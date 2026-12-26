@@ -4,13 +4,14 @@
  * @module @moonweaveai/orsus-space/space-root
  */
 
-import { mkdirSync, realpathSync, watch, type FSWatcher } from 'node:fs'
+import { mkdirSync, realpathSync } from 'node:fs'
 import { mkdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { defineDomain, domainTable, type Domain } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
+import { isIgnoredProjectPath, watchProjectDirectory, type ProjectWatch } from './project-watch.ts'
 import { workspaceRecordId, workspaceRecordPath, type WorkspaceRecordFields } from './workspace-record.ts'
 
 /** Resolved host directory binding for one Space. */
@@ -130,7 +131,6 @@ declare module '@moonweaveai/cordis' {
 }
 
 const WATCH_DEBOUNCE_MS = 120
-const IGNORED_SEGMENTS = new Set(['.git', 'node_modules', '.orsus-trash', '.dsh-trash', '.DS_Store'])
 const SHELL_TOOL_NAMES = new Set(['bash', 'pwsh', 'shell', 'run_command'])
 
 /**
@@ -184,14 +184,6 @@ function toPosixRelative(raw: string): string {
   return raw.split(sep).join('/').replace(/^\/+|\/+$/gu, '')
 }
 
-function isIgnoredRelativePath(relPath: string): boolean {
-  if (relPath === '') return false
-  for (const segment of relPath.split('/')) {
-    if (IGNORED_SEGMENTS.has(segment)) return true
-  }
-  return false
-}
-
 function extractTargetPath(ctx: Context, target: unknown): string | undefined {
   const fsService = readFsService(ctx)
   if (typeof fsService?.processPath === 'function') {
@@ -220,7 +212,7 @@ function extractTargetPath(ctx: Context, target: unknown): string | undefined {
 export class SpaceRootService {
   private readonly ensuredRoots = new Map<string, ResolvedSpaceRoot>()
   private readonly inFlight = new Map<string, Promise<ResolvedSpaceRoot>>()
-  private readonly watchers = new Map<string, { readonly rootDir: string; readonly watcher: FSWatcher }>()
+  private readonly watchers = new Map<string, { readonly rootDir: string; readonly watcher: ProjectWatch }>()
   private readonly pendingPaths = new Map<string, { readonly rootDir: string; readonly paths: Set<string>; full: boolean; source: SpaceFsTouchedEvent['source'] }>()
   private readonly debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly sessionSpaces = new Map<string, string>()
@@ -511,7 +503,7 @@ export class SpaceRootService {
   ): void {
     const resolved = this.peek(spaceId)
     if (resolved === undefined) return
-    const normalized = paths.map(toPosixRelative).filter(path => path !== '' && !isIgnoredRelativePath(path))
+    const normalized = paths.map(toPosixRelative).filter(path => path !== '' && !isIgnoredProjectPath(path))
     this.ctx.emit('space-fs/touched', {
       spaceId,
       rootDir: resolved.rootDir,
@@ -624,21 +616,20 @@ export class SpaceRootService {
       this.watchers.delete(spaceId)
     }
     try {
-      const watcher = watch(rootDir, { recursive: true, persistent: false }, (_eventType, filename) => {
-        if (this.disposed) return
-        const rel = typeof filename === 'string' ? toPosixRelative(filename) : ''
-        if (rel !== '' && isIgnoredRelativePath(rel)) return
-        this.scheduleTouch(spaceId, rootDir, rel === '' ? [] : [rel], 'watch')
-      })
-      watcher.on('error', () => {
-        if (this.watchers.get(spaceId)?.watcher === watcher) {
-          closeWatcherQuietly(watcher)
-          this.watchers.delete(spaceId)
-        }
+      const watcher = watchProjectDirectory(rootDir, {
+        changed: (path) => {
+          if (!this.disposed) this.scheduleTouch(spaceId, rootDir, path === '' ? [] : [path], 'watch')
+        },
+        failed: () => {
+          if (this.watchers.get(spaceId)?.watcher === watcher) {
+            closeWatcherQuietly(watcher)
+            this.watchers.delete(spaceId)
+          }
+        },
       })
       this.watchers.set(spaceId, { rootDir, watcher })
     } catch (_watchError: unknown) {
-      // Recursive fs.watch is unavailable on some platforms or transient test paths; explicit hooks still sync.
+      // A directory that cannot be observed still syncs through the explicit hooks.
     }
   }
 
@@ -659,7 +650,7 @@ export class SpaceRootService {
     } else {
       for (const path of paths) {
         const normalized = toPosixRelative(path)
-        if (normalized !== '' && !isIgnoredRelativePath(normalized)) entry.paths.add(normalized)
+        if (normalized !== '' && !isIgnoredProjectPath(normalized)) entry.paths.add(normalized)
       }
     }
     if (source !== 'watch') entry.source = source
@@ -752,7 +743,7 @@ export class SpaceRootService {
   }
 }
 
-function closeWatcherQuietly(watcher: FSWatcher): void {
+function closeWatcherQuietly(watcher: ProjectWatch): void {
   try {
     watcher.close()
   } catch (_closeError: unknown) {

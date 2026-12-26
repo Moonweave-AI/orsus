@@ -12,6 +12,36 @@ export interface ProcessShutdown {
 }
 
 /**
+ * Route the process's stop requests to `interrupt`, each with its exit code. SIGTERM is a supervisor's ordinary stop
+ * request and exits 0 on every surface — the launcher does not know whether the app considered its work complete.
+ * SIGINT is a user interrupt and reports 130. SIGHUP reports a closed terminal window with 129; without a handler it
+ * would end the process at once and leave programs that Orsus started running. A closed window also refuses every
+ * further write with EIO, which counts as the same report; other output errors stay fatal.
+ * @param source - Process whose signals and output streams request a stop.
+ * @param interrupt - Receives the exit code of each request; a repeated one may force the exit.
+ */
+export function onStopRequests(
+  source: Pick<NodeJS.Process, 'on'> & Record<'stdout' | 'stderr', NodeJS.EventEmitter>, interrupt: (code: number) => void,
+): void {
+  source.on('SIGTERM', () => { interrupt(0) })
+  source.on('SIGINT', () => { interrupt(130) })
+  let closed = false
+  const windowClosed = (): void => {
+    // The system, the shell and each write can report the same closed window, which must not force the exit.
+    if (closed) return
+    closed = true
+    interrupt(129)
+  }
+  source.on('SIGHUP', windowClosed)
+  for (const output of [source.stdout, source.stderr]) {
+    output.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EIO') throw error
+      windowClosed()
+    })
+  }
+}
+
+/**
  * Create one process-exit controller around an application disposer.
  * @param dispose - Whole-application teardown that resolves at quiescence.
  * @param forceExit - Function that exits the process immediately, replaceable by tests.

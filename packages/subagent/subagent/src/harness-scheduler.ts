@@ -6,7 +6,7 @@
  * @module @moonweaveai/orsus-subagent/harness-scheduler
  */
 
-import { execFile, spawn } from 'node:child_process'
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -130,6 +130,11 @@ export interface HarnessSchedulerConfig {
   readonly maxConcurrentPerHarness?: number | undefined
   /** Maximum concurrent runs allowed across the entire fleet (default `6`). */
   readonly maxTotalConcurrent?: number | undefined
+  /**
+   * Milliseconds a command-line agent gets to end after it was asked to stop, and to finish its output after it
+   * ended (default `5000`). Then it is killed, or its output is closed.
+   */
+  readonly cliGraceMs?: number | undefined
   /** Default working directory for runs dispatched without an explicit `cwd`. */
   readonly defaultCwd?: string | undefined
   /** Override `$ORSUS_HOME` root used for managed worktrees and run state persistence. */
@@ -515,118 +520,138 @@ function createGitFallbackWorktreePool(orsusHome: string): HarnessWorktreePool {
   }
 }
 
-function runGenericCliProcess(request: HarnessExecutionRequest): Promise<HarnessExecutionHandle> {
+/** A command-line agent that has not ended, together with the programs it started. */
+interface LiveCli {
+  /** End everything by force without waiting, for a host that is about to exit. */
+  kill(): void
+  /** Settles once the run has ended. */
+  readonly ended: Promise<unknown>
+}
+
+function runGenericCliProcess(
+  request: HarnessExecutionRequest, graceMs: number, live: Set<LiveCli>,
+): Promise<HarnessExecutionHandle> {
   const child = spawn(request.descriptor.command, [...request.descriptor.args], {
     cwd: request.cwd,
     env: { ...process.env, ...(request.env ?? {}) },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
+    // Its own process group, so that a stop also reaches the programs that the CLI started.
+    detached: process.platform !== 'win32',
   })
   let output = ''
   let stderr = ''
   let suspended = false
-  const sendPosixSignal = (sig: 'SIGSTOP' | 'SIGCONT'): boolean => {
-    if (process.platform === 'win32' || child.pid === undefined || child.exitCode !== null || child.killed) {
-      return false
-    }
+  /** Signal the CLI and every program of its process group; Windows has no such signals. */
+  const signalGroup = (signal: NodeJS.Signals | 0): boolean => {
+    if (process.platform === 'win32' || child.pid === undefined) return false
     try {
-      process.kill(child.pid, sig)
+      process.kill(-child.pid, signal)
       return true
     } catch {
       return false
     }
   }
-  const onAbort = (): void => {
-    if (suspended) {
-      sendPosixSignal('SIGCONT')
-      suspended = false
+  const taskkill = ['/PID', String(child.pid), '/T', '/F']
+  const stopTree = async (): Promise<void> => {
+    if (child.pid === undefined) return
+    if (process.platform === 'win32') {
+      await new Promise<void>((resolveStop) => { execFile('taskkill', taskkill, { windowsHide: true }, () => { resolveStop() }) })
+      return
     }
-    child.kill('SIGTERM')
-  }
-  request.signal.addEventListener('abort', onAbort, { once: true })
-
-  child.stdout.on('data', (chunk: Buffer | string) => {
-    const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
-    output += text
-    request.onEvent({
-      kind: 'output-chunk',
-      runId: request.runId,
-      harnessId: request.descriptor.id,
-      timestamp: Date.now(),
-      text,
-    })
-  })
-  child.stderr.on('data', (chunk: Buffer | string) => {
-    stderr += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
-  })
-
-  try {
-    child.stdin.write(`${request.prompt}\n`)
-    child.stdin.end()
-  } catch {
-    // Ignore early stdin close.
-  }
-
-  const result = new Promise<HarnessAdapterRunResult>((resolveResult) => {
-    child.once('error', (error) => {
-      request.signal.removeEventListener('abort', onAbort)
-      resolveResult({
-        output,
-        stopReason: request.signal.aborted ? 'aborted' : 'error',
-        diagnostic: error.message,
-        failoverEligible: !request.signal.aborted,
-      })
-    })
-    child.once('close', (code) => {
-      request.signal.removeEventListener('abort', onAbort)
-      if (request.signal.aborted) {
-        resolveResult({ output, stopReason: 'aborted' })
+    if (suspended) signalGroup('SIGCONT')
+    suspended = false
+    signalGroup('SIGTERM')
+    const deadline = Date.now() + graceMs
+    while (signalGroup(0)) {
+      if (Date.now() >= deadline) {
+        signalGroup('SIGKILL')
         return
       }
-      if (code === 0) {
-        resolveResult({ output: output.trim(), stopReason: 'completed' })
-        return
-      }
-      const detail = stderr.trim() || `CLI process exited with status ${String(code)}`
-      resolveResult({
-        output,
-        stopReason: 'error',
-        diagnostic: detail,
-        failoverEligible: FAILOVER_DIAGNOSTIC_PATTERN.test(detail),
+      await new Promise((resume) => { setTimeout(resume, 20) })
+    }
+  }
+  let ended = false
+  let stopping: Promise<void> | undefined
+  /** Stop a run that has not ended; what a completed CLI left running stays. */
+  const terminate = (): void => { if (!ended) stopping ??= stopTree() }
+  if (request.signal.aborted) terminate()
+  else request.signal.addEventListener('abort', terminate, { once: true })
+
+  child.once('exit', () => {
+    // A program that the CLI left running can keep its output open.
+    const drain = setTimeout(() => {
+      child.stdout.destroy()
+      child.stderr.destroy()
+    }, graceMs)
+    child.once('close', () => { clearTimeout(drain) })
+  })
+  const ending = new Promise<{ readonly error: Error } | { readonly code: number | null }>((resolveEnding) => {
+    child.on('error', (error) => { resolveEnding({ error }) })
+    child.once('close', (code) => { resolveEnding({ code }) })
+  })
+  const settle = async (): Promise<HarnessAdapterRunResult> => {
+    const end = await ending
+    request.signal.removeEventListener('abort', terminate)
+    // A stopped run has ended only when nothing that the CLI started can still change the files.
+    await stopping
+    ended = true
+    const { aborted } = request.signal
+    if ('error' in end) {
+      return { output, stopReason: aborted ? 'aborted' : 'error', diagnostic: end.error.message, failoverEligible: !aborted }
+    }
+    if (aborted) return { output, stopReason: 'aborted' }
+    if (end.code === 0) return { output: output.trim(), stopReason: 'completed' }
+    const detail = stderr.trim() || `CLI process exited with status ${String(end.code)}`
+    return { output, stopReason: 'error', diagnostic: detail, failoverEligible: FAILOVER_DIAGNOSTIC_PATTERN.test(detail) }
+  }
+  const result = settle()
+  const cli: LiveCli = {
+    kill: () => {
+      if (process.platform === 'win32') spawnSync('taskkill', taskkill, { windowsHide: true, stdio: 'ignore' })
+      else signalGroup('SIGKILL')
+    },
+    ended: result,
+  }
+  live.add(cli)
+  void result.finally(() => { live.delete(cli) })
+
+  // A process that could not start may have no streams; its `error` event reports why.
+  if (child.pid !== undefined) {
+    child.stdout.setEncoding('utf8').on('data', (text: string) => {
+      output += text
+      request.onEvent({
+        kind: 'output-chunk',
+        runId: request.runId,
+        harnessId: request.descriptor.id,
+        timestamp: Date.now(),
+        text,
       })
     })
-  })
+    child.stderr.setEncoding('utf8').on('data', (text: string) => { stderr += text })
+    // A CLI may end before it has read the prompt; `close` then reports its exit code and stderr.
+    child.stdin.on('error', () => {})
+    child.stdin.end(`${request.prompt}\n`)
+  }
 
   return Promise.resolve({
     result,
     pause(): Promise<boolean> {
       if (suspended) return Promise.resolve(true)
-      const ok = sendPosixSignal('SIGSTOP')
+      const ok = child.exitCode === null && child.signalCode === null && signalGroup('SIGSTOP')
       if (ok) suspended = true
       return Promise.resolve(ok)
     },
     resume(): Promise<boolean> {
       if (!suspended) return Promise.resolve(true)
-      const ok = sendPosixSignal('SIGCONT')
+      const ok = signalGroup('SIGCONT')
       suspended = false
       return Promise.resolve(ok)
     },
-    interrupt(): void {
-      if (suspended) {
-        sendPosixSignal('SIGCONT')
-        suspended = false
-      }
-      child.kill('SIGTERM')
-    },
+    interrupt: terminate,
     async dispose(): Promise<void> {
-      request.signal.removeEventListener('abort', onAbort)
-      if (suspended) {
-        sendPosixSignal('SIGCONT')
-        suspended = false
-      }
-      if (child.exitCode === null && !child.killed) {
-        child.kill('SIGTERM')
-      }
+      request.signal.removeEventListener('abort', terminate)
+      terminate()
       await result
     },
   })
@@ -651,10 +676,12 @@ export class HarnessScheduler extends Service {
   static Config = z.object({
     maxConcurrentPerHarness: z.number().default(2),
     maxTotalConcurrent: z.number().default(6),
+    cliGraceMs: z.number().min(1).default(5_000),
   })
 
   private readonly maxConcurrentPerHarness: number
   private readonly maxTotalConcurrent: number
+  private readonly cliGraceMs: number
   private readonly defaultCwd: string
   private readonly orsusHome: string
   private readonly runsPersistencePath: string | undefined
@@ -666,6 +693,7 @@ export class HarnessScheduler extends Service {
   private readonly fanOuts = new Map<string, MutableFanOutState>()
   private readonly queue: MutableRunState[] = []
   private readonly activeByHarness = new Map<string, Set<string>>()
+  private readonly liveClis = new Set<LiveCli>()
   private readonly listeners = new Set<(event: HarnessRunEvent) => void>()
   private readonly approvalListeners = new Set<(approvals: readonly HarnessPendingApproval[]) => void>()
   private readonly pendingApprovals = new Map<string, {
@@ -685,6 +713,7 @@ export class HarnessScheduler extends Service {
     super(ctx, 'harnessScheduler')
     this.maxConcurrentPerHarness = Math.max(1, config.maxConcurrentPerHarness ?? 2)
     this.maxTotalConcurrent = Math.max(1, config.maxTotalConcurrent ?? 6)
+    this.cliGraceMs = config.cliGraceMs ?? 5_000
     this.defaultCwd = this.sanitizeCwd(config.defaultCwd) ?? this.sanitizeCwd(process.cwd()) ?? process.cwd()
     this.orsusHome = resolveOrsusHomeDir(config.orsusHome)
     this.runsPersistencePath = this.resolveRunsPersistencePath(config)
@@ -703,17 +732,25 @@ export class HarnessScheduler extends Service {
       }
     })
 
-    ctx.effect(() => async () => {
-      for (const pending of [...this.pendingApprovals.values()]) {
-        pending.cleanup()
-        pending.deferred.resolve('cancelled')
+    ctx.effect(() => {
+      // A host that exits before a stop has taken effect would leave the programs of a CLI running.
+      const killClis = (): void => { for (const cli of this.liveClis) cli.kill() }
+      process.on('exit', killClis)
+      return async () => {
+        for (const pending of [...this.pendingApprovals.values()]) {
+          pending.cleanup()
+          pending.deferred.resolve('cancelled')
+        }
+        this.pendingApprovals.clear()
+        const running = [...this.runs.values()].filter(
+          run => run.status === 'queued' || run.status === 'running' || run.status === 'paused',
+        )
+        await Promise.allSettled(running.map(run => this.cancelRun(run.runId)))
+        // A run that was cancelled earlier can still be stopping.
+        await Promise.allSettled([...this.liveClis].map(cli => cli.ended))
+        process.off('exit', killClis)
+        this.persistState()
       }
-      this.pendingApprovals.clear()
-      const running = [...this.runs.values()].filter(
-        run => run.status === 'queued' || run.status === 'running' || run.status === 'paused',
-      )
-      await Promise.allSettled(running.map(run => this.cancelRun(run.runId)))
-      this.persistState()
     }, 'harnessScheduler.dispose()')
   }
 
@@ -1048,10 +1085,9 @@ export class HarnessScheduler extends Service {
     if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
     if (!run.paused || run.status !== 'paused') return false
     run.paused = false
-    if (run.handle !== undefined) {
-      if (run.handle.resume !== undefined) {
-        await run.handle.resume()
-      }
+    // A run with a controller holds its slot already, even while its worktree is still being prepared.
+    if (run.controller !== undefined) {
+      await run.handle?.resume?.()
       run.status = 'running'
       this.emitEvent({
         kind: 'status',
@@ -1920,6 +1956,8 @@ export class HarnessScheduler extends Service {
 
       const handle = await this.launchOnHarness(run, descriptor, controller.signal)
       run.handle = handle
+      // Paused while its worktree was being prepared.
+      if (run.paused) await handle.pause?.()
       if (handle.sessionId !== undefined && handle.sessionId.length > 0) {
         run.sessionId = handle.sessionId
         this.persistState()
@@ -2035,17 +2073,18 @@ export class HarnessScheduler extends Service {
       run.harnessId = next.id
       run.family = next.family
       run.providerName = next.providerName
-      run.status = 'queued'
+      // A paused run stays paused until it is resumed, which queues it then.
+      run.status = run.paused ? 'paused' : 'queued'
       run.controller = undefined
       run.handle = undefined
       run.diagnostic = `Failed over from "${failedHarnessId}" (${diagnostic ?? 'startup failure'}) to "${next.id}"`
-      this.enqueue(run)
+      if (!run.paused) this.enqueue(run)
       this.emitEvent({
         kind: 'status',
         runId: run.runId,
         harnessId: run.harnessId,
         timestamp: this.now(),
-        status: 'queued',
+        status: run.status,
         reason: run.diagnostic,
       })
       this.pumpQueue()
@@ -2113,7 +2152,7 @@ export class HarnessScheduler extends Service {
     }
 
     if (descriptor.protocol === 'cli') {
-      return runGenericCliProcess(execRequest)
+      return runGenericCliProcess(execRequest, this.cliGraceMs, this.liveClis)
     }
 
     const subagents = this.ctx.get('subagents')

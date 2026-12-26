@@ -141,11 +141,9 @@ export async function execSshCommand(
         })
       })
     })
-    if (options.stdin !== undefined) {
-      child.stdin.end(options.stdin)
-    } else {
-      child.stdin.end()
-    }
+    // A remote command may end before it has read all input; `close` then reports its exit code and stderr.
+    child.stdin.on('error', () => {})
+    child.stdin.end(options.stdin)
   })
 }
 

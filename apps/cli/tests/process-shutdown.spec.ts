@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createProcessShutdown,
+  onStopRequests,
   PROCESS_SHUTDOWN_TIMEOUT_MS,
 } from '../src/process-shutdown.ts'
 
@@ -175,5 +177,18 @@ describe('process shutdown', () => {
     expect(complete).toHaveBeenCalledOnce()
     expect(exit).toHaveBeenCalledOnce()
     expect(exit).toHaveBeenCalledWith(130)
+  })
+
+  it('gives each stop request its exit code and takes a closed terminal window only once', () => {
+    const stdout = new EventEmitter()
+    const stderr = new EventEmitter()
+    const source = Object.assign(new EventEmitter() as EventEmitter & Pick<NodeJS.Process, 'on'>, { stdout, stderr })
+    const interrupt = vi.fn()
+    onStopRequests(source, interrupt)
+    stderr.emit('error', Object.assign(new Error('write EIO'), { code: 'EIO' }))
+    for (const signal of ['SIGHUP', 'SIGHUP', 'SIGTERM', 'SIGINT', 'SIGINT']) source.emit(signal)
+    expect(interrupt.mock.calls).toEqual([[129], [0], [130], [130]])
+    const brokenPipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' })
+    expect(() => stdout.emit('error', brokenPipe)).toThrow(brokenPipe)
   })
 })

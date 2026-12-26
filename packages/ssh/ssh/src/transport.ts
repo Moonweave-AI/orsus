@@ -402,12 +402,25 @@ export class SshTransport implements HelperTransport {
       stdio: ['pipe', 'pipe', 'pipe'],
       ...(spawnEnv === undefined ? {} : { env: spawnEnv }),
     })
+    // A bridge that cannot start or loses a pipe also closes, and its close ends the stream.
+    const awaitClose = (): void => {}
+    bridge.on('error', awaitClose)
+    bridge.stdin.on('error', awaitClose)
+    bridge.stdout.on('error', awaitClose)
     bridge.stderr.resume()
     this.bridgeProcesses.add(bridge)
-    bridge.once('close', () => { this.bridgeProcesses.delete(bridge) })
+    let bridgeClosed = false
+    bridge.once('close', () => {
+      bridgeClosed = true
+      this.bridgeProcesses.delete(bridge)
+    })
 
     const server = createServer({ allowHalfOpen: true }, (peer) => {
       server.close()
+      if (bridgeClosed) {
+        peer.destroy()
+        return
+      }
       bridge.stdout.pipe(peer)
       peer.pipe(bridge.stdin)
       const teardown = (): void => {
@@ -415,7 +428,11 @@ export class SshTransport implements HelperTransport {
         bridge.kill('SIGTERM')
       }
       bridge.once('error', teardown)
-      bridge.once('close', () => { peer.end() })
+      bridge.once('close', () => {
+        peer.unpipe(bridge.stdin)
+        peer.resume() // Unread input would keep the stream open after its bridge is gone.
+        peer.end()
+      })
       peer.once('error', teardown)
       peer.once('close', () => { bridge.kill('SIGTERM') })
     })

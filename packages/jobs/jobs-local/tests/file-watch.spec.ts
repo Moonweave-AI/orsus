@@ -95,6 +95,9 @@ describe('startFileWatchJob', () => {
         clearInterval(touch)
       }
       expect(() => startFileWatchJob(harness().jobs, { path: join(dir, 'missing') })).toThrow(/ENOENT/)
+      if (process.platform !== 'darwin' && process.platform !== 'win32') {
+        expect(() => startFileWatchJob(harness().jobs, { path: dir, recursive: true })).toThrow(/subdirectories is unavailable/)
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

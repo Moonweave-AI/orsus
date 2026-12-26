@@ -492,6 +492,166 @@ describe('Phase 3 managed llama-server dual lifecycle, idle eviction, restart ba
   })
 })
 
+describe('managed llama-server recovery', () => {
+  const embedFile = Buffer.from('embedding model')
+  const rerankFile = Buffer.from('reranker model')
+  const base = { tier: 'tier1_balanced', revision: 'main', estimatedRamMb: 512, optional: false } as const
+  const embedAsset: LocalModelAssetSpec = {
+    ...base, id: 'embed', role: 'embedding', name: 'embed.gguf', repoId: 'test/embed', urlPath: '/embed.gguf',
+    sha256: sha256Buffer(embedFile), bytes: embedFile.byteLength, dimensions: 2, pooling: 'last',
+  }
+  const rerankAsset: LocalModelAssetSpec = {
+    ...base, id: 'rerank', role: 'reranker', name: 'rerank.gguf', repoId: 'test/rerank', urlPath: '/rerank.gguf',
+    sha256: sha256Buffer(rerankFile), bytes: rerankFile.byteLength, pooling: 'rank',
+  }
+
+  function recovery(options: { readonly reranker?: boolean; readonly healthy?: () => boolean; readonly broken?: () => boolean } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-runtime-recovery-'))
+    onTestFinished(() => { rmSync(dir, { recursive: true, force: true }) })
+    writeFileSync(join(dir, embedAsset.name), embedFile)
+    if (options.reranker !== false) writeFileSync(join(dir, rerankAsset.name), rerankFile)
+    const binaryPath = join(dir, 'llama-server')
+    writeFileSync(binaryPath, '', { mode: 0o755 })
+    const servers: { readonly role: string; readonly crash: () => void; stopped: boolean }[] = []
+    const mgr = new OrsusLocalModelManager({
+      storageDir: dir, assets: [embedAsset, rerankAsset], binaryPath,
+      restartBackoffBaseMs: 1, restartBackoffMaxMs: 1, maxRestartAttempts: 2, healthPollIntervalMs: 1,
+      totalMemBytesImpl: () => 16 * 1024 ** 3, freeMemBytesImpl: () => 8 * 1024 ** 3, freeDiskBytesImpl: () => 20 * 1024 ** 3,
+      spawnImpl: (_command, args) => {
+        const fake = makeFakeChildProcess(() => { server.stopped = true })
+        const server = {
+          role: args.includes('--reranking') ? 'reranker' : 'embedding', stopped: false,
+          crash: () => { server.stopped = true; fake.triggerCrash(1) },
+        }
+        servers.push(server)
+        if (options.broken?.() === true) setImmediate(server.crash)
+        return fake.proc
+      },
+      fetchImpl: async (url) => {
+        if (url.endsWith('/health')) return new Response(null, { status: options.healthy?.() === false ? 503 : 200 })
+        if (url.endsWith('/v1/embeddings')) return Response.json({ data: [{ index: 0, embedding: [3, 4] }] })
+        return Response.json({ results: [{ index: 0, relevance_score: 1 }] })
+      },
+    })
+    onTestFinished(() => mgr.dispose())
+    const running = () => servers.filter(server => !server.stopped).map(server => server.role)
+    return { mgr, port: mgr.createLocalRetrievalPort(), servers, running }
+  }
+  const rerankInput = { query: 'release', candidates: [{ id: 'a', text: 'note' }] }
+
+  it('keeps embeddings available when a request asks for a reranker that is not installed', async () => {
+    const { mgr, port, running } = recovery({ reranker: false })
+    await mgr.startRuntime({ tier: 'tier1_balanced' })
+    for (let request = 0; request < 3; request += 1) {
+      await expect(mgr.rerank(rerankInput)).rejects.toMatchObject({ code: 'CONFIGURATION_ERROR' })
+    }
+    expect(port.isEmbeddingReady()).toBe(true)
+    expect((await mgr.getStatus()).runtimeState).toBe('running')
+    expect(running()).toEqual(['embedding'])
+  })
+
+  it('restarts only the server that ended', async () => {
+    const { mgr, servers, running } = recovery()
+    await mgr.startRuntime({ tier: 'tier1_balanced' })
+    servers[1]!.crash()
+    await expect(mgr.rerank(rerankInput)).resolves.toMatchObject({ items: [{ id: 'a' }] })
+    expect(servers.map(server => server.role)).toEqual(['embedding', 'reranker', 'reranker'])
+    servers[0]!.crash()
+    await mgr.embed({ texts: ['note'], role: 'document' })
+    expect(servers.map(server => server.role)).toEqual(['embedding', 'reranker', 'reranker', 'embedding'])
+    expect(running()).toEqual(['reranker', 'embedding'])
+    await mgr.stopRuntime()
+    expect(running()).toEqual([])
+  })
+
+  it('shares one restart between requests that arrive together', async () => {
+    const { mgr, servers, running } = recovery()
+    await mgr.startRuntime({ tier: 'tier1_balanced' })
+    servers[0]!.crash()
+    await Promise.all(Array.from({ length: 6 }, () => mgr.embed({ texts: ['note'], role: 'document' })))
+    expect(servers).toHaveLength(3)
+    expect(running()).toEqual(['reranker', 'embedding'])
+  })
+
+  it('starts one pair of servers for starts that arrive together', async () => {
+    const { mgr, running } = recovery()
+    const [first, second] = await Promise.all([mgr.startRuntime({ tier: 'tier1_balanced' }), mgr.startRuntime({ tier: 'tier1_balanced' })])
+    expect(first).toBe(second)
+    expect(running()).toEqual(['embedding', 'reranker'])
+  })
+
+  it('leaves no server behind when it is stopped while starting', async () => {
+    const { mgr, servers, running } = recovery({ healthy: () => false })
+    const start = expect(mgr.startRuntime({ tier: 'tier1_balanced' })).rejects.toThrow('stopped while it was starting')
+    await expect.poll(() => servers.length).toBe(1)
+    await mgr.stopRuntime()
+    expect(running()).toEqual([])
+    await start
+    expect(await mgr.getStatus()).toMatchObject({ runtimeState: 'stopped', lastError: null })
+  })
+
+  it('ends every start that was waiting when it is stopped', async () => {
+    let healthy = false
+    const { mgr, servers, running } = recovery({ healthy: () => healthy })
+    const starts = Array.from({ length: 3 }, () =>
+      expect(mgr.startRuntime({ tier: 'tier1_balanced' })).rejects.toThrow('stopped while it was starting'))
+    await expect.poll(() => servers.length).toBe(1)
+    healthy = true
+    await mgr.stopRuntime()
+    await Promise.all(starts)
+    expect(servers).toHaveLength(1)
+    expect(running()).toEqual([])
+    expect((await mgr.getStatus()).runtimeState).toBe('stopped')
+  })
+
+  it.each(['stopped', 'changed'] as const)('ends a restart when the runtime is %s at its beginning', async (event) => {
+    const { mgr, servers, running } = recovery()
+    await mgr.startRuntime({ tier: 'tier1_balanced' })
+    servers[1]!.crash()
+    const request = expect(mgr.rerank(rerankInput)).rejects.toThrow('stopped or changed while it was restarting')
+    if (event === 'stopped') await mgr.stopRuntime()
+    else await mgr.setActiveTier('tier0_zero_download', { triggerReindex: false })
+    await request
+    expect(servers).toHaveLength(2)
+    expect(running()).toEqual([])
+  })
+
+  it('restarts a reranker again after a start repaired it', async () => {
+    let broken = false
+    const { mgr, servers, running } = recovery({ broken: () => broken, healthy: () => !broken })
+    await mgr.startRuntime({ tier: 'tier1_balanced' })
+    broken = true
+    servers[1]!.crash()
+    await expect(mgr.rerank(rerankInput)).rejects.toThrow('exceeded maxRestartAttempts')
+    broken = false
+    await mgr.startRuntime()
+    servers.at(-1)!.crash()
+    await expect(mgr.rerank(rerankInput)).resolves.toMatchObject({ items: [{ id: 'a' }] })
+    expect(running()).toEqual(['embedding', 'reranker'])
+  })
+})
+
+describe('managed llama-server that cannot start', () => {
+  it.skipIf(process.platform === 'win32')('reports the start failure of an executable file whose interpreter is missing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-runtime-start-'))
+    onTestFinished(() => { rmSync(dir, { recursive: true, force: true }) })
+    const model = Buffer.from('model')
+    const asset: LocalModelAssetSpec = {
+      id: 'start_test', tier: 'tier1_eco', role: 'embedding', name: 'start.gguf', repoId: 'test/start', revision: 'main', urlPath: '/start.gguf',
+      sha256: sha256Buffer(model), bytes: model.byteLength, estimatedRamMb: 512, dimensions: 3, pooling: 'last', optional: false,
+    }
+    writeFileSync(join(dir, asset.name), model)
+    const binaryPath = join(dir, 'llama-server')
+    writeFileSync(binaryPath, '#!/nonexistent/interpreter\n', { mode: 0o755 })
+    const mgr = new OrsusLocalModelManager({
+      storageDir: dir, assets: [asset], binaryPath, fetchImpl: async () => { throw new Error('not listening') },
+      totalMemBytesImpl: () => 16 * 1024 * 1024 * 1024, freeMemBytesImpl: () => 8 * 1024 * 1024 * 1024,
+    })
+    onTestFinished(() => mgr.dispose())
+    await expect(mgr.startRuntime({ port: 19301 })).rejects.toThrow('llama-server (embedding) could not be started: spawn')
+  })
+})
+
 describe('runtime download failures and pack removal', () => {
   const emptyStorage = () => {
     const dir = mkdtempSync(join(tmpdir(), 'orsus-runtime-fail-'))

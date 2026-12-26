@@ -39,7 +39,7 @@ export type FileWatchOpen = (
 export interface FileWatchSpec {
   /** File or directory to watch. A path that does not exist fails the start. */
   readonly path: string
-  /** Watch a directory's subdirectories too. Defaults to false. */
+  /** Watch a directory's subdirectories too, on macOS and Windows. Defaults to false. */
   readonly recursive?: boolean | undefined
   /** Complete after this many changes. Absent keeps watching until the job is killed. */
   readonly stopAfter?: number | undefined
@@ -49,15 +49,23 @@ export interface FileWatchSpec {
   readonly toolCall?: JobToolCall | undefined
 }
 
+/** `fs.watch`, except where Node's recursive watch can throw outside any caller and end the program. */
+const openWatcher: FileWatchOpen = (path, options, listener) => {
+  if (options.recursive && process.platform !== 'darwin' && process.platform !== 'win32') {
+    throw new Error(`file-watch: watching subdirectories is unavailable on ${process.platform}`)
+  }
+  return fsWatch(path, options, listener)
+}
+
 /**
  * Start a file-watch job.
  * @param jobs - the registry (`ctx.jobs`); only `start` is used.
  * @param spec - path, recursion, completion count, owner, and creating tool call.
- * @param open - watcher factory; defaults to `fs.watch`.
+ * @param open - watcher factory; defaults to `fs.watch`, which watches subdirectories on macOS and Windows only.
  * @returns the id of the registered job.
- * @throws the filesystem error when the path cannot be watched; nothing is registered.
+ * @throws the error when the path or its subdirectories cannot be watched; nothing is registered.
  */
-export function startFileWatchJob(jobs: Pick<JobRegistry, 'start'>, spec: FileWatchSpec, open: FileWatchOpen = fsWatch): JobId {
+export function startFileWatchJob(jobs: Pick<JobRegistry, 'start'>, spec: FileWatchSpec, open: FileWatchOpen = openWatcher): JobId {
   return jobs.start({
     kind: 'file-watch',
     label: `watch ${spec.path}`,

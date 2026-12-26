@@ -1256,7 +1256,26 @@ async function locateLlamaServerBinaryWithSource(
   return { source: 'missing', binaryPath: null }
 }
 
+/** Options of {@link OrsusLocalModelManager.startRuntime}. */
+export interface LocalRuntimeStartOptions {
+  /** Retrieval tier to serve; omitted, the selected or installed one. */
+  readonly tier?: LocalRetrievalTier | undefined
+  /** Loopback port of the embedding server; omitted, a free one. */
+  readonly port?: number | undefined
+  /** Loopback port of the reranker; omitted, a free one. */
+  readonly rerankPort?: number | undefined
+  /** Start although the machine has less memory than the tier asks for. */
+  readonly allowLowRamOverride?: boolean | undefined
+  /** Start although the disk has less free space than the tier asks for. */
+  readonly allowLowDiskOverride?: boolean | undefined
+  /** Context size in tokens. */
+  readonly ctxSize?: number | undefined
+  /** Cancels the start. */
+  readonly signal?: AbortSignal | undefined
+}
+
 interface ManagedServerHandle {
+  readonly binary: string
   readonly role: 'embedding' | 'reranker'
   readonly proc: ChildProcess
   readonly detachedGroup: boolean
@@ -1281,6 +1300,10 @@ function sendSignalToProcessOrGroup(proc: ChildProcess, detachedGroup: boolean, 
   } catch (_directKillErr) {
     // Process already exited.
   }
+}
+
+function stoppedWhileStarting(): ModelGatewayError {
+  return new ModelGatewayError('CONFIGURATION_ERROR', 'The local model runtime was stopped while it was starting')
 }
 
 async function terminateManagedServer(handle: ManagedServerHandle, gracePeriodMs: number): Promise<void> {
@@ -1355,8 +1378,15 @@ export class OrsusLocalModelManager {
   private sigtermCleanupHook: (() => void) | null = null
   private lastActivityAt: string | null = null
   private lastError: string | null = null
-  private restartCount = 0
+  private restartCounts = { embedding: 0, reranker: 0 }
+  private readonly restarting = new Map<'embedding' | 'reranker', Promise<ManagedServerHandle>>()
+  /** The running {@link startRuntime}; starts run one after another and a stop cancels the current one. */
+  private pendingStart: { readonly controller: AbortController; readonly settled: Promise<void> } | null = null
+  /** Every spawned server that has not exited, including one that is not ready yet. */
+  private readonly liveServers = new Set<ManagedServerHandle>()
   private tierGeneration = 0
+  /** Raised by each stop, so that starts and restarts requested before it end. */
+  private stopCount = 0
   private verifiedAssetIds = new Set<string>()
   private reindexStatus: BackgroundReindexStatus = createIdleReindexStatus()
   private activeReindexController: AbortController | null = null
@@ -2285,7 +2315,9 @@ export class OrsusLocalModelManager {
     }
     if (this.runtimeState === 'running' && this.idleEvictMs > 0) {
       this.idleTimer = setTimeout(() => {
-        void this.stopRuntime()
+        // A start in progress decides about the servers itself.
+        if (this.pendingStart === null) void this.stopServers()
+        else this.touchActivity()
       }, this.idleEvictMs)
       this.idleTimer.unref()
     }
@@ -2294,12 +2326,7 @@ export class OrsusLocalModelManager {
   private registerProcessCleanupHooks(): void {
     if (this.exitCleanupHook !== null) return
     const killAllSync = (): void => {
-      if (this.embedServer !== null) {
-        sendSignalToProcessOrGroup(this.embedServer.proc, this.embedServer.detachedGroup, 'SIGTERM')
-      }
-      if (this.rerankServer !== null) {
-        sendSignalToProcessOrGroup(this.rerankServer.proc, this.rerankServer.detachedGroup, 'SIGTERM')
-      }
+      for (const server of this.liveServers) sendSignalToProcessOrGroup(server.proc, server.detachedGroup, 'SIGTERM')
     }
     const onSignal = (): void => {
       killAllSync()
@@ -2366,6 +2393,7 @@ export class OrsusLocalModelManager {
     })
 
     const handle: ManagedServerHandle = {
+      binary: params.binary,
       role: params.role,
       proc,
       detachedGroup,
@@ -2375,7 +2403,8 @@ export class OrsusLocalModelManager {
       ctxSize: params.ctxSize,
     }
 
-    const exitState: { exited: boolean; code: number | null } = { exited: false, code: null }
+    this.liveServers.add(handle)
+    const exitState: { exited: boolean; code: number | null; startFailure?: Error } = { exited: false, code: null }
     let stderrTail = ''
     proc.stderr?.on('data', (chunk: unknown) => {
       const text = typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : ''
@@ -2383,7 +2412,12 @@ export class OrsusLocalModelManager {
         stderrTail = (stderrTail + text).slice(-512)
       }
     })
+    proc.once('error', (error) => {
+      exitState.startFailure = error
+      if (proc.pid === undefined) this.liveServers.delete(handle)
+    })
     proc.once('exit', (code) => {
+      this.liveServers.delete(handle)
       exitState.exited = true
       exitState.code = code
       if (params.role === 'embedding' && this.embedServer === handle) {
@@ -2401,6 +2435,9 @@ export class OrsusLocalModelManager {
     try {
       while (Date.now() < deadline) {
         params.signal?.throwIfAborted()
+        if (exitState.startFailure !== undefined) {
+          throw new ModelGatewayError('NETWORK_ERROR', `llama-server (${params.role}) could not be started: ${exitState.startFailure.message}`)
+        }
         if (exitState.exited) {
           const detail = stderrTail.trim()
           throw new ModelGatewayError(
@@ -2441,30 +2478,42 @@ export class OrsusLocalModelManager {
    * @param options - optional tier, loopback port(s), low-RAM/disk overrides, context size, and cancellation signal.
    * @returns loopback embedding base URL (e.g. `http://127.0.0.1:<port>/v1`).
    */
-  async startRuntime(options?: {
-    readonly tier?: LocalRetrievalTier | undefined
-    readonly port?: number | undefined
-    readonly rerankPort?: number | undefined
-    readonly allowLowRamOverride?: boolean | undefined
-    readonly allowLowDiskOverride?: boolean | undefined
-    readonly ctxSize?: number | undefined
-    readonly signal?: AbortSignal | undefined
-  }): Promise<string> {
-    const requestedTier = options?.tier
+  async startRuntime(options?: LocalRuntimeStartOptions): Promise<string> {
+    const stops = this.stopCount
+    while (this.pendingStart !== null) {
+      await this.pendingStart.settled
+      options?.signal?.throwIfAborted()
+      if (stops !== this.stopCount) throw stoppedWhileStarting()
+    }
+    const controller = new AbortController()
+    const signal = options?.signal === undefined ? controller.signal : AbortSignal.any([options.signal, controller.signal])
+    const start = this.startServers({ ...options, signal })
+    const finish = (): void => { this.pendingStart = null }
+    this.pendingStart = { controller, settled: start.then(finish, finish) }
+    return await start
+  }
+
+  private async startServers(options: LocalRuntimeStartOptions & { readonly signal: AbortSignal }): Promise<string> {
+    const requestedTier = options.tier
     if (this.runtimeState === 'running' && this.embedServer !== null
       && (requestedTier === undefined || requestedTier === 'tier0_zero_download'
         || normalizeHardwareTier(requestedTier) === this.resolvedHardwareTier)) {
+      const { binary, ctxSize, endpointUrl } = this.embedServer
       this.touchActivity()
-      return this.embedServer.endpointUrl
+      if (this.rerankServer === null) {
+        this.rerankServer = await this.startReranker(this.resolvedHardwareTier, binary, ctxSize, options)
+        this.restartCounts.reranker = 0
+      }
+      return endpointUrl
     }
 
     const rec = this.recommendTier()
-    if (rec.lowRamProtected && options?.allowLowRamOverride !== true) {
+    if (rec.lowRamProtected && options.allowLowRamOverride !== true) {
       throw new ModelGatewayError('MEMORY_BUDGET_EXCEEDED', rec.reason, {
         details: { hostTotalRamMb: rec.hostTotalRamMb, minRamMbForTier1: rec.minRamMbForTier1 },
       })
     }
-    if (rec.lowDiskProtected && options?.allowLowDiskOverride !== true) {
+    if (rec.lowDiskProtected && options.allowLowDiskOverride !== true) {
       throw new ModelGatewayError('MEMORY_BUDGET_EXCEEDED', rec.reason, {
         details: { hostFreeDiskMb: rec.hostFreeDiskMb, minFreeDiskMbForTier1Eco: rec.minFreeDiskMbForTier1Eco },
       })
@@ -2479,9 +2528,9 @@ export class OrsusLocalModelManager {
       // Auto-select whichever installed tier matches disk (prefer balanced if installed, else eco).
       const balancedEmbed = this.resolvePrimaryEmbeddingAsset('tier1_balanced')
       const ecoEmbed = this.resolvePrimaryEmbeddingAsset('tier1_eco')
-      if (balancedEmbed && (await verifyAssetOnDisk(join(this.storageDir, balancedEmbed.name), balancedEmbed, options?.signal))) {
+      if (balancedEmbed && (await verifyAssetOnDisk(join(this.storageDir, balancedEmbed.name), balancedEmbed, options.signal))) {
         resolvedTier = 'tier1_balanced'
-      } else if (ecoEmbed && (await verifyAssetOnDisk(join(this.storageDir, ecoEmbed.name), ecoEmbed, options?.signal))) {
+      } else if (ecoEmbed && (await verifyAssetOnDisk(join(this.storageDir, ecoEmbed.name), ecoEmbed, options.signal))) {
         resolvedTier = 'tier1_eco'
       } else {
         resolvedTier = rec.recommendedHardwareTier === 'tier0_zero_download' ? 'tier1_eco' : rec.recommendedHardwareTier
@@ -2492,10 +2541,10 @@ export class OrsusLocalModelManager {
     if (!primaryEmbed) {
       throw new ModelGatewayError('CONFIGURATION_ERROR', `No primary Tier 1 embedding asset configured for '${resolvedTier}'`)
     }
-    const ctxSize = options?.ctxSize ?? this.spec.defaultCtxSize
+    const ctxSize = options.ctxSize ?? this.spec.defaultCtxSize
     embeddingSpaceForAsset(primaryEmbed, primaryEmbed.queryInstruction ?? '', ctxSize)
     const embedModelPath = join(this.storageDir, primaryEmbed.name)
-    if (!(await verifyAssetOnDisk(embedModelPath, primaryEmbed, options?.signal))) {
+    if (!(await verifyAssetOnDisk(embedModelPath, primaryEmbed, options.signal))) {
       throw new ModelGatewayError(
         'CONFIGURATION_ERROR',
         `Tier 1 model asset ${primaryEmbed.name} is not installed or failed SHA-256 verification; run installTier() or installTier1() first.`,
@@ -2510,22 +2559,22 @@ export class OrsusLocalModelManager {
       )
     }
 
-    const embedPort = options?.port ?? (await allocateLoopbackPort())
+    const embedPort = options.port ?? (await allocateLoopbackPort())
 
-    options?.signal?.throwIfAborted()
+    options.signal.throwIfAborted()
     if (resolvedTier !== this.resolvedHardwareTier) {
       this.tierGeneration += 1
       this.lastStartOptions = null
-      await this.stopRuntime()
-      options?.signal?.throwIfAborted()
+      await this.stopServers()
+      options.signal.throwIfAborted()
     }
     this.runtimeState = 'starting'
     this.runtimeBinaryPath = runtimeInfo.binaryPath
     this.lastError = null
     this.lastStartOptions = {
       tier: requestedTier,
-      allowLowRamOverride: options?.allowLowRamOverride,
-      allowLowDiskOverride: options?.allowLowDiskOverride,
+      allowLowRamOverride: options.allowLowRamOverride,
+      allowLowDiskOverride: options.allowLowDiskOverride,
       ctxSize,
     }
 
@@ -2538,39 +2587,24 @@ export class OrsusLocalModelManager {
         modelFilePath: embedModelPath,
         port: embedPort,
         ctxSize,
-        signal: options?.signal,
+        signal: options.signal,
       })
       this.embedServer = embedHandle
 
       // Optionally start fast cross-encoder reranker if installed for tier1_balanced.
-      const rerankAsset = this.resolveRerankerAsset(resolvedTier)
-      if (rerankAsset !== undefined) {
-        const rerankPath = join(this.storageDir, rerankAsset.name)
-        if (await verifyAssetOnDisk(rerankPath, rerankAsset, options?.signal)) {
-          const rerankPort = options?.rerankPort ?? (await allocateLoopbackPort())
-          const rerankHandle = await this.spawnManagedServer({
-            role: 'reranker',
-            binary: runtimeInfo.binaryPath,
-            asset: rerankAsset,
-            modelFilePath: rerankPath,
-            port: rerankPort,
-            ctxSize,
-            signal: options?.signal,
-          })
-          this.rerankServer = rerankHandle
-        }
-      }
+      // One that outlived a crash of the embedding server keeps serving.
+      this.rerankServer ??= await this.startReranker(resolvedTier, runtimeInfo.binaryPath, ctxSize, options)
 
-      options?.signal?.throwIfAborted()
+      options.signal.throwIfAborted()
       this.runtimeState = 'running'
       this.resolvedHardwareTier = resolvedTier
       this.activeTier = requestedTier ?? 'tier1_compact_local'
-      this.restartCount = 0
+      this.restartCounts = { embedding: 0, reranker: 0 }
       this.touchActivity()
       return embedHandle.endpointUrl
     } catch (err) {
-      await this.stopRuntime()
-      if (options?.signal?.aborted === true) {
+      await this.stopServers()
+      if (options.signal.aborted) {
         this.lastStartOptions = null
         this.lastError = null
         throw err
@@ -2581,13 +2615,48 @@ export class OrsusLocalModelManager {
     }
   }
 
+  private async hasRerankerFile(): Promise<boolean> {
+    const asset = this.resolveRerankerAsset(this.resolvedHardwareTier)
+    if (asset === undefined) return false
+    try {
+      return (await stat(join(this.storageDir, asset.name))).size === asset.bytes
+    } catch (error) {
+      if (isErrnoCode(error, 'ENOENT')) return false
+      throw error
+    }
+  }
+
+  /** Start the reranker of `tier` when its model file is installed; `null` when the tier runs without one. */
+  private async startReranker(
+    tier: HardwareTierId,
+    binary: string,
+    ctxSize: number,
+    options: { readonly rerankPort?: number | undefined; readonly signal: AbortSignal },
+  ): Promise<ManagedServerHandle | null> {
+    const asset = this.resolveRerankerAsset(tier)
+    if (asset === undefined) return null
+    const modelFilePath = join(this.storageDir, asset.name)
+    if (!(await verifyAssetOnDisk(modelFilePath, asset, options.signal))) return null
+    const port = options.rerankPort ?? (await allocateLoopbackPort())
+    return await this.spawnManagedServer({ role: 'reranker', binary, asset, modelFilePath, port, ctxSize, signal: options.signal })
+  }
+
   private async ensureServerWithRestartBackoff(role: 'embedding' | 'reranker'): Promise<ManagedServerHandle> {
     const existing = role === 'embedding' ? this.embedServer : this.rerankServer
     if (existing !== null && existing.proc.exitCode === null && !existing.proc.killed) {
       this.touchActivity()
       return existing
     }
+    // Requests that find the same server missing share one restart and its attempts.
+    let restart = this.restarting.get(role)
+    if (restart === undefined) {
+      restart = this.restartServer(role).finally(() => { this.restarting.delete(role) })
+      this.restarting.set(role, restart)
+    }
+    return await restart
+  }
 
+  private async restartServer(role: 'embedding' | 'reranker'): Promise<ManagedServerHandle> {
     const restartOptions = this.lastStartOptions
     if (restartOptions === null) {
       throw new ModelGatewayError(
@@ -2597,26 +2666,40 @@ export class OrsusLocalModelManager {
     }
 
     const restartGeneration = this.tierGeneration
-    while (this.restartCount < this.spec.maxRestartAttempts) {
-      const delayMs = Math.min(
-        this.spec.restartBackoffMaxMs,
-        this.spec.restartBackoffBaseMs * 2 ** this.restartCount,
-      )
-      this.restartCount += 1
-      await this.spec.sleepImpl(delayMs)
-      if (restartGeneration !== this.tierGeneration) {
-        throw new ModelGatewayError('CONFIGURATION_ERROR', 'The selected local model changed while the runtime was restarting')
-      }
-      try {
-        await this.startRuntime(restartOptions)
-        const restarted = role === 'embedding' ? this.embedServer : this.rerankServer
-        if (restarted !== null) return restarted
-      } catch (err) {
-        this.lastError = err instanceof Error ? err.message : String(err)
-      }
+    const stops = this.stopCount
+    const assertWanted = (): void => {
+      if (restartGeneration === this.tierGeneration && stops === this.stopCount) return
+      throw new ModelGatewayError('CONFIGURATION_ERROR', 'The local model runtime was stopped or changed while it was restarting')
     }
 
-    this.runtimeState = 'error'
+    const missingReranker = new ModelGatewayError('CONFIGURATION_ERROR', 'No verified local reranker is installed for the selected tier.')
+    if (role === 'reranker' && !(await this.hasRerankerFile())) throw missingReranker
+
+    while (this.restartCounts[role] < this.spec.maxRestartAttempts) {
+      const delayMs = Math.min(
+        this.spec.restartBackoffMaxMs,
+        this.spec.restartBackoffBaseMs * 2 ** this.restartCounts[role],
+      )
+      this.restartCounts[role] += 1
+      await this.spec.sleepImpl(delayMs)
+      assertWanted()
+      try {
+        await this.startRuntime(restartOptions)
+      } catch (err) {
+        assertWanted()
+        this.lastError = err instanceof Error ? err.message : String(err)
+        continue
+      }
+      const restarted = role === 'embedding' ? this.embedServer : this.rerankServer
+      if (restarted !== null) {
+        this.restartCounts[role] = 0
+        return restarted
+      }
+      if (role === 'reranker') throw missingReranker
+    }
+
+    // Embeddings keep working without a reranker.
+    if (role === 'embedding') this.runtimeState = 'error'
     throw new ModelGatewayError(
       'NETWORK_ERROR',
       `Managed llama-server (${role}) exceeded maxRestartAttempts (${this.spec.maxRestartAttempts}): ${this.lastError ?? 'process exited'}`,
@@ -2765,6 +2848,14 @@ export class OrsusLocalModelManager {
    * @returns void.
    */
   async stopRuntime(): Promise<void> {
+    this.stopCount += 1
+    const pending = this.pendingStart
+    pending?.controller.abort(stoppedWhileStarting())
+    await pending?.settled
+    await this.stopServers()
+  }
+
+  private async stopServers(): Promise<void> {
     if (this.idleTimer !== null) {
       clearTimeout(this.idleTimer)
       this.idleTimer = null
@@ -2974,7 +3065,7 @@ export class OrsusLocalModelManager {
       installedDiskBytes,
       ...this.getActivity(),
       runtimeBinaryPath: this.runtimeBinaryPath ?? runtime.binaryPath,
-      restartCount: this.restartCount,
+      restartCount: this.restartCounts.embedding + this.restartCounts.reranker,
       idleEvictMs: this.idleEvictMs,
       lastActivityAt: this.lastActivityAt,
       packs: this.buildPackDescriptors(assets, runtime, recommendation),

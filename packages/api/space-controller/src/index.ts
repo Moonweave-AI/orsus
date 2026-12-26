@@ -9,7 +9,6 @@ import type { ProjectGraphAccess, ProjectGraphOverviewRequest, ProjectGraphOptio
  */
 
 import { createHash } from 'node:crypto'
-import { watch, type FSWatcher } from 'node:fs'
 import { realpath, rm, stat } from 'node:fs/promises'
 import { homedir, hostname, platform } from 'node:os'
 import { posix, relative, sep } from 'node:path'
@@ -40,7 +39,8 @@ declare module '@moonweaveai/orsus-typert-protocol' {
 }
 import { WorkspaceId, realpathNormalize, namesRepositoryMetadata } from '@moonweaveai/orsus-workspace'
 import { ProjectEntryError, moveProjectEntry, resolveTrashLocation, trashProjectEntry, type TrashLocation } from './project-files.ts'
-import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError, pageMutationRevision, transitionTask } from '@moonweaveai/orsus-space'
+import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError,
+  pageMutationRevision, transitionTask, watchProjectDirectory, type ProjectWatch } from '@moonweaveai/orsus-space'
 import type { AccessRequestRecord, BlockAuthor } from '@moonweaveai/orsus-space/types'
 import type { CommentMentioned } from '@moonweaveai/orsus-space'
 import { contentReferenceLink, spaceContentReference } from '@moonweaveai/orsus-space/references'
@@ -294,7 +294,7 @@ export class SpaceController extends TypertRemoteService {
   private retentionSweep: Promise<void> | undefined
 
   private readonly registry: SpaceRegistry
-  private readonly watchers = new Map<string, FSWatcher>()
+  private readonly watchers = new Map<string, ProjectWatch>()
   private readonly dirtyPages = new Set<string>()
 
   /**
@@ -4992,11 +4992,13 @@ export class SpaceController extends TypertRemoteService {
     for (const mount of mounts) {
       const key = `${spaceId}\0${mount.id}`
       if (this.watchers.has(key)) continue
-      const watcher = watch(this.projectRoot(spaceId, mount.id), { recursive: true }, () => { void this.scanMount(spaceId).catch(report) })
-      watcher.on('error', (error: unknown) => {
-        report(error)
-        watcher.close()
-        this.watchers.delete(key)
+      const watcher = watchProjectDirectory(this.projectRoot(spaceId, mount.id), {
+        changed: () => { void this.scanMount(spaceId).catch(report) },
+        failed: (error) => {
+          report(error)
+          watcher.close()
+          this.watchers.delete(key)
+        },
       })
       this.watchers.set(key, watcher)
     }

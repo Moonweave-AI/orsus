@@ -219,7 +219,7 @@ None. The ledger does not assemble a model request.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Project listings are supplied by the caller. `observeDigest` records a disk change when that caller reports one. This package does not watch the directory itself.
+- Project listings are supplied by the caller. `observeDigest` records a disk change when that caller reports one. `ctx.spaceRoot` observes a mounted directory and announces changed paths as `space-fs/touched`; it skips folders that the Host user cannot read and does not follow links.
 - `sweepTrash` purges eligible pages whose trash time is older than 30 days. Every retained candidate, producer read, acceptance, and delivery protects its Space evidence pages and ancestor paths regardless of current reader permissions, including unapproved and unselected candidate history. Expiry serializes with run and evidence writes. Explicit purge remains destructive and can make historical evidence unavailable. Nothing in this package calls expiry on a timer.
 - Agent replies are not generated here. The mention event is the handoff to the session runtime.
 - An active directory workspace mounts into at most one space. Detaching a mount does not delete pages or runs.

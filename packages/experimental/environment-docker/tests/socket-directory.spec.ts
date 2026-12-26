@@ -28,7 +28,11 @@ function idleSession(): ExecSession {
 }
 
 function listen(path: string): Promise<Server> {
-  const server = createServer((socket) => { socket.end('x') })
+  const server = createServer((socket) => {
+    // The test closes its stream without reading, which Linux reports to this side as a reset connection.
+    socket.on('error', () => undefined)
+    socket.end('x')
+  })
   onTestFinished(async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) })
   return new Promise((resolve) => { server.listen(path, () => { resolve(server) }) })
 }

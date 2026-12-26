@@ -920,6 +920,155 @@ describe('harness runs without a registered execution adapter', () => {
     expect(engine.dispose).toHaveBeenCalledOnce()
   })
 
+  it('keeps a paused run paused when its agent fails, and runs it on another one after it was resumed', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(HarnessRegistry, { probeDeps: makeProbeDeps() })
+    await ctx.harnessRegistry.probeAll()
+    const failure = Promise.withResolvers<undefined>()
+    const started: string[] = []
+    for (const harnessId of ['claude-code', 'codex', 'opencode', 'gemini-cli', 'orsus']) {
+      ctx.harnessRegistry.registerAdapter({
+        harnessId,
+        start: () => {
+          started.push(harnessId)
+          return Promise.resolve({
+            result: harnessId === 'claude-code'
+              ? failure.promise.then(() => ({ output: '', stopReason: 'error' as const, diagnostic: 'HTTP 429', failoverEligible: true }))
+              : Promise.resolve({ output: 'done', stopReason: 'completed' as const }),
+            interrupt() {},
+            dispose: () => Promise.resolve(),
+          })
+        },
+      })
+    }
+    await ctx.plugin(HarnessScheduler, { defaultCwd: tmpdir() })
+    const { runId } = ctx.harnessScheduler.dispatch({
+      prompt: 'Fix tests', label: 'paused', preferredHarness: 'claude-code', allowFailover: true, isolateWorktree: false,
+    })
+    await vi.waitFor(() => { expect(started).toEqual(['claude-code']) })
+    await ctx.harnessScheduler.pauseRun(runId)
+    failure.resolve(undefined)
+    await vi.waitFor(() => { expect(ctx.harnessScheduler.getRun(runId)?.failoverFrom).toBe('claude-code') })
+    expect(ctx.harnessScheduler.getRun(runId)).toMatchObject({ status: 'paused' })
+    expect(started).toEqual(['claude-code'])
+    expect(await ctx.harnessScheduler.resumeRun(runId)).toBe(true)
+    await expect(ctx.harnessScheduler.waitForRun(runId)).resolves.toMatchObject({ status: 'completed', output: 'done' })
+  })
+
+  describe.skipIf(process.platform === 'win32')('command-line agents', () => {
+    async function dispatch(script: string, prompt = 'Fix tests', worktreePool?: HarnessWorktreePool) {
+      const ctx = new Context()
+      onTestFinished(() => ctx.fiber.dispose())
+      await ctx.plugin(HarnessRegistry, { probeDeps: makeProbeDeps({ resolveBinary: () => Promise.resolve('/bin/sh') }) })
+      await ctx.harnessRegistry.registerCustomHarness({
+        id: 'cli', displayName: 'CLI', command: '/bin/sh', args: ['-c', script], protocol: 'cli',
+      })
+      await ctx.harnessRegistry.probeAll()
+      await ctx.plugin(HarnessScheduler, { defaultCwd: tmpdir(), cliGraceMs: 200, ...(worktreePool === undefined ? {} : { worktreePool }) })
+      const run = ctx.harnessScheduler.dispatch(
+        { prompt, label: 'cli-run', preferredHarness: 'cli', allowFailover: false, isolateWorktree: worktreePool !== undefined },
+        { parent: makeAgentWithOpenTurn() },
+      )
+      return { ctx, scheduler: ctx.harnessScheduler, runId: run.runId }
+    }
+
+    it('reports a CLI that ends before it has read the prompt', async () => {
+      const { scheduler, runId } = await dispatch('exec 0<&-; echo "not logged in" >&2; sleep 0.2; exit 4', 'x'.repeat(4 * 1024 * 1024))
+      await expect(scheduler.waitForRun(runId))
+        .resolves.toMatchObject({ status: 'failed', diagnostic: expect.stringContaining('not logged in') as string })
+    })
+
+    it('completes a run whose CLI left a program running', async () => {
+      const { scheduler, runId } = await dispatch('sleep 20 & echo $!')
+      const run = await scheduler.waitForRun(runId)
+      expect(run).toMatchObject({ status: 'completed' })
+      process.kill(Number(run.output))
+    })
+
+    it('cancels a CLI that ignores the request to stop', async () => {
+      const { scheduler, runId } = await dispatch('trap "" TERM; echo ready; while :; do sleep 0.05; done')
+      await vi.waitFor(() => { expect(scheduler.getRun(runId)?.output).toContain('ready') })
+      await scheduler.cancelRun(runId)
+      await expect(scheduler.waitForRun(runId)).resolves.toMatchObject({ status: 'cancelled' })
+    })
+
+    it('stops the programs that a cancelled CLI started', async () => {
+      const { scheduler, runId } = await dispatch('(trap "" TERM; echo ready; while :; do sleep 0.05; done) & echo "pid=$!"; wait')
+      await vi.waitFor(() => { expect(scheduler.getRun(runId)?.output).toMatch(/pid=\d+\n[^]*ready|ready\n[^]*pid=\d+\n/u) })
+      const started = Number(/pid=(\d+)/u.exec(scheduler.getRun(runId)!.output)![1])
+      await scheduler.cancelRun(runId)
+      await expect(scheduler.waitForRun(runId)).resolves.toMatchObject({ status: 'cancelled' })
+      await vi.waitFor(() => { expect(() => process.kill(started, 0)).toThrow('ESRCH') })
+    })
+
+    const stubborn = 'trap "" TERM HUP; echo "pid=$$."; while :; do sleep 0.05; done'
+    async function programOf(scheduler: HarnessScheduler, runId: string): Promise<number> {
+      await vi.waitFor(() => { expect(scheduler.getRun(runId)?.output).toMatch(/pid=\d+\./u) })
+      return Number(/pid=(\d+)/u.exec(scheduler.getRun(runId)!.output)![1])
+    }
+
+    it('ends a CLI by force when the host exits at once', async () => {
+      const others = process.listeners('exit')
+      const { ctx, scheduler, runId } = await dispatch(stubborn)
+      const program = await programOf(scheduler, runId)
+      const added = process.listeners('exit').filter(listener => !others.includes(listener))
+      expect(added).toHaveLength(1)
+      added[0]!.call(process, 0)
+      await vi.waitFor(() => { expect(() => process.kill(program, 0)).toThrow('ESRCH') })
+      await ctx.fiber.dispose()
+      expect(process.listeners('exit')).not.toContain(added[0])
+    })
+
+    it('waits on disposal for a CLI that was cancelled before', async () => {
+      const { ctx, scheduler, runId } = await dispatch(stubborn)
+      const program = await programOf(scheduler, runId)
+      const cancelled = scheduler.cancelRun(runId)
+      await ctx.fiber.dispose()
+      expect(() => process.kill(program, 0)).toThrow('ESRCH')
+      await cancelled
+    })
+
+    function slowWorktrees() {
+      const ready = Promise.withResolvers<undefined>()
+      const createDetached = vi.fn<HarnessWorktreePool['createDetached']>(async (target) => {
+        await ready.promise
+        return { path: target.cwd, branch: 'slow', baseCommit: 'abc1234', repositoryRoot: target.cwd }
+      })
+      const pool: HarnessWorktreePool = {
+        createDetached, merge: vi.fn(), remove: async () => {},
+        diff: async worktreePath => ({ filesChanged: 0, insertions: 0, deletions: 0, files: [], patch: '', worktreePath }),
+      }
+      return { pool, ready, createDetached }
+    }
+
+    it('holds a CLI that was paused while its worktree was being prepared', async () => {
+      const { pool, ready } = slowWorktrees()
+      const { scheduler, runId } = await dispatch('sleep 0.3; echo done', 'Fix tests', pool)
+      await scheduler.pauseRun(runId)
+      ready.resolve(undefined)
+      await new Promise((resolve) => { setTimeout(resolve, 900) })
+      expect(scheduler.getRun(runId)).toMatchObject({ status: 'paused' })
+      await scheduler.resumeRun(runId)
+      await expect(scheduler.waitForRun(runId)).resolves.toMatchObject({ status: 'completed', output: 'done' })
+    })
+
+    it('runs a CLI once when it is paused and resumed while its worktree is being prepared', async () => {
+      const { pool, ready, createDetached } = slowWorktrees()
+      const { scheduler, runId } = await dispatch('echo done', 'Fix tests', pool)
+      await scheduler.pauseRun(runId)
+      await scheduler.resumeRun(runId)
+      ready.resolve(undefined)
+      await expect(scheduler.waitForRun(runId)).resolves.toMatchObject({ status: 'completed', output: 'done' })
+      expect(createDetached).toHaveBeenCalledOnce()
+    })
+
+    it('joins a character that arrives in two pieces', async () => {
+      const { scheduler, runId } = await dispatch(String.raw`printf '\346\226'; sleep 0.2; printf '\207'`)
+      await expect(scheduler.waitForRun(runId)).resolves.toMatchObject({ status: 'completed', output: '文' })
+    })
+  })
+
   it('runs a harness through its subagent provider and fails the run when the provider cannot start', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())

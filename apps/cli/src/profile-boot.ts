@@ -37,7 +37,7 @@ import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { installProxyFromEnvironment } from '@moonweaveai/orsus-http-proxy'
 import { ORSUS_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
 import { provideCmdline, type AppReady } from '@moonweaveai/orsus-cmdline'
-import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
+import { createProcessShutdown, onStopRequests, type ProcessShutdown } from './process-shutdown.ts'
 
 const NAME = 'orsus'
 
@@ -312,11 +312,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     }
     // Signals own teardown throughout the startup window, not only after boot()
     // settles: an inserted provider can publish before sibling rows finish mounting.
-    // SIGTERM is a supervisor's ordinary stop request and exits 0 on every
-    // surface — the launcher does not know whether the app considered its work
-    // complete; SIGINT is a user interrupt and reports 130.
-    process.on('SIGTERM', () => { interrupt(0) })
-    process.on('SIGINT', () => { interrupt(130) })
+    onStopRequests(process, interrupt)
     installFailLoud(NAME, process, async () => {
       await app.current?.fiber.dispose()
     })

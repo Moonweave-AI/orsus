@@ -175,6 +175,7 @@ export type { UndoCommand, UndoHandler } from './undo.ts'
 export type { PageWritePreconditions, SpaceWritePreconditions } from './mutation.ts'
 export { mayActInSession, mayRestoreSession, mayStopSession } from './session-rights.ts'
 export { SpaceRootService, sanitizeSpaceRootSegment } from './space-root.ts'
+export { watchProjectDirectory, type ProjectWatch, type ProjectWatchListener } from './project-watch.ts'
 export { workspaceRecordId, workspaceRecordPath, type WorkspaceRecordFields } from './workspace-record.ts'
 export type {
   ResolvedSpaceRoot, ResolveSpaceDirSyncOptions, SpaceFsTouchedEvent, SpaceRootPathMatch, SpaceRootSpacePort,

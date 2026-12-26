@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { createConnection } from 'node:net'
+import { createConnection, createServer } from 'node:net'
 import { join } from 'node:path'
 import type { TLSSocket } from 'node:tls'
 import { promisify } from 'node:util'
@@ -37,10 +37,12 @@ import {
   REMOTE_NODE_HELPER_HASH,
   REMOTE_NODE_HELPER_SOURCE,
   ReconnectingRemoteHelperConnection,
+  SshTransport,
   bootstrapRemoteHelper,
   buildSshArgs,
   computeReconnectDelayMs,
   createAskpassSession,
+  execSshCommand,
   probeHost,
   sshBinaryForPlatform,
   validateSshConnectionOptions,
@@ -341,25 +343,26 @@ describe('automatic remote helper bootstrap', () => {
 })
 
 describe.skipIf(process.platform === 'win32')('processes of the uploaded helper', () => {
-  async function started() {
+  async function started(env: NodeJS.ProcessEnv = process.env, source = REMOTE_NODE_HELPER_SOURCE) {
     const dir = await realpath(await mkdtemp(join(tmpdir(), 'orsus-boot-control-')))
     const script = join(dir, 'helper.mjs')
-    await writeFile(script, REMOTE_NODE_HELPER_SOURCE, 'utf8')
-    const child = spawn(process.execPath, [script], { stdio: ['pipe', 'pipe', 'pipe'] })
+    await writeFile(script, source, 'utf8')
+    const child = spawn(process.execPath, [script], { env, stdio: ['pipe', 'pipe', 'pipe'] })
     const peer = new SshRpcPeer(child.stdout, child.stdin, 4 * 1024 * 1024, 16, async () => null)
     onTestFinished(async () => {
       peer.close()
       child.kill('SIGTERM')
       await rm(dir, { recursive: true, force: true })
     })
-    const prepare = async (argv: readonly string[]) => await peer.request('process.prepare', {
-      argv, cwd: dir, env: {}, graceMs: 1000, stdio: { stdin: 'ignore', stdout: { maxBytes: 4096 }, stderr: { maxBytes: 4096 }, control: 'pipe' },
+    const collected = { stdio: { stdin: 'ignore', stdout: { maxBytes: 4096 }, stderr: { maxBytes: 4096 }, control: 'pipe' } }
+    const prepare = async (argv: readonly string[], streams: Record<string, unknown> = collected) => await peer.request('process.prepare', {
+      argv, cwd: dir, env: {}, graceMs: 1000, ...streams,
     }, preparedSchema)
     const connect = async (name: string, endpoint: SshStreamEndpoint): Promise<TLSSocket> => {
       const socket = await authenticateStream(createConnection({ path: endpoint.path, allowHalfOpen: true }), endpoint.capability, 5000)
       return name === 'control' ? socket : socket.resume()
     }
-    return { dir, peer, prepare, connect }
+    return { dir, peer, prepare, connect, child, script }
   }
 
   it('reports the digest of the PTC worker and connects a child to its control channel', async () => {
@@ -390,6 +393,388 @@ describe.skipIf(process.platform === 'win32')('processes of the uploaded helper'
     await expect(peer.request('process.start', { id }, z.object({}))).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await peer.request('heartbeat', {}, z.null())).toBeNull()
     for (const socket of sockets) socket.destroy()
+  })
+
+  const pipes = { stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' } }
+  const outcomeSchema = z.looseObject({ outcome: z.object({ exitCode: z.number().nullable(), signal: z.string().nullable() }) })
+
+  it.each([
+    ['stops reading its input', 'exec 0<&-; sleep 0.2; exit 4', 'stdin', { exitCode: 4, signal: null }],
+    ['writes to an output that the client closed', 'while :; do echo line; done', 'stdout', { exitCode: null, signal: 'SIGPIPE' }],
+  ] as const)('keeps serving when a command %s', async (_case, script, stream, outcome) => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const { id, streams } = await prepare(['/bin/sh', '-c', script], pipes)
+    const sockets = Object.fromEntries(await Promise.all(Object.entries(streams)
+      .map(async ([name, endpoint]) => {
+        const socket = await connect(name, endpoint)
+        socket.on('error', () => {})
+        return [name, socket] as const
+      })))
+    await peer.request('process.start', { id }, z.object({}))
+    if (stream === 'stdin') sockets.stdin!.write(Buffer.alloc(4 * 1024 * 1024))
+    else {
+      await once(sockets.stdout!, 'data')
+      sockets.stdout!.destroy()
+    }
+    expect(await peer.request('process.done', { id }, outcomeSchema)).toMatchObject({ outcome })
+    expect(await peer.request('heartbeat', {}, z.null())).toBeNull()
+    for (const socket of Object.values(sockets)) socket.destroy()
+  })
+
+  it('refuses a terminal program that cannot start and keeps serving', async () => {
+    const { dir, peer, prepare, connect } = await started({ ...process.env, PATH: '/nonexistent' })
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const { id, streams } = await prepare([join(dir, 'missing')], { terminal: { cols: 80, rows: 24 } })
+    const terminal = await connect('terminal', streams.terminal!)
+    await expect(peer.request('process.start', { id }, z.object({}))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await peer.request('heartbeat', {}, z.null())).toBeNull()
+    terminal.destroy()
+  })
+
+  it('closes the streams of a program that could not start', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const { id, streams } = await prepare([join(dir, 'missing')], pipes)
+    const sockets = await Promise.all(Object.entries(streams).map(([name, endpoint]) => connect(name, endpoint)))
+    const closed = Promise.all(sockets.map(socket => once(socket.resume(), 'end')))
+    await expect(peer.request('process.start', { id }, z.object({}))).rejects.toMatchObject({ code: 'ENOENT' })
+    await closed
+    for (const socket of sockets) socket.destroy()
+  })
+
+  it('does not run a command that was stopped while it was starting', async () => {
+    const { dir, peer, prepare } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const { id } = await prepare(['/usr/bin/touch', join(dir, 'ran')], pipes)
+    const start = expect(peer.request('process.start', { id }, z.object({}))).rejects.toThrow('SSH stream reservation closed')
+    await peer.request('process.terminate', { id }, z.null())
+    await start
+    await expect(peer.request('process.start', { id }, z.object({}))).rejects.toThrow('Unknown process id')
+    await expect(realpath(join(dir, 'ran'))).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('reports a command as stopped once it and everything it started have ended', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const ignoring = 'trap "" TERM; while :; do sleep 0.05; done'
+    const { id, streams } = await prepare(['/bin/sh', '-c', `(${ignoring}) & echo $!; ${ignoring}`], { ...pipes, graceMs: 300 })
+    const sockets = Object.fromEntries(await Promise.all(Object.entries(streams)
+      .map(async ([name, endpoint]) => [name, await connect(name, endpoint)] as const)))
+    const pid = once(sockets.stdout!, 'data')
+    await peer.request('process.start', { id }, z.object({}))
+    const background = Number(String((await pid)[0]))
+    expect(process.kill(background, 0)).toBe(true)
+    await peer.request('process.terminate', { id }, z.null())
+    expect(() => process.kill(background, 0)).toThrow('ESRCH')
+    for (const socket of Object.values(sockets)) socket.destroy()
+  })
+
+  it('ends with its connection although a prepared command was never connected', async () => {
+    const { dir, peer, prepare, child } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    await prepare(['/bin/echo'], pipes)
+    const exited = once(child, 'exit')
+    child.stdin.end()
+    expect((await exited)[0]).toBe(0)
+  })
+
+  it('delivers the last bytes of a stream to a slow reader before its bridge ends', async () => {
+    const { dir, script } = await started()
+    const path = join(dir, 'stdout')
+    const bytes = 3 * 1024 * 1024
+    const server = createServer((socket) => { socket.end(Buffer.alloc(bytes, 'x')) })
+    onTestFinished(() => { server.close() })
+    await new Promise<void>((resolve) => { server.listen(path, resolve) })
+    const bridge = spawn(process.execPath, [script, 'stream-bridge', path], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const exited = once(bridge, 'close')
+    bridge.stdin.end()
+    let received = 0
+    for await (const chunk of bridge.stdout) {
+      received += (chunk as Buffer).length
+      await new Promise((resolve) => { setTimeout(resolve, 2) })
+    }
+    expect(received).toBe(bytes)
+    expect((await exited)[0]).toBe(0)
+  })
+
+  it('passes long typed input on completely and reports the exit code of a terminal program', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const text = 'x'.repeat(200_000)
+    const command = `stty raw -echo; echo ready; head -c ${String(text.length)} | wc -c; exit 7`
+    const { id, streams } = await prepare(['/bin/sh', '-c', command], { terminal: { cols: 80, rows: 24 } })
+    const terminal = await connect('control', streams.terminal!)
+    let output = ''
+    const ready = Promise.withResolvers<undefined>()
+    terminal.resume().on('data', (chunk: Buffer) => {
+      output += chunk.toString()
+      if (output.includes('ready')) ready.resolve(undefined)
+    })
+    await peer.request('process.start', { id }, z.object({ pid: z.number() }))
+    await ready.promise
+    await peer.request('terminal.write', { id, value: text }, z.null())
+    expect(await peer.request('process.done', { id }, outcomeSchema)).toMatchObject({ outcome: { exitCode: 7 } })
+    await vi.waitFor(() => { expect(output).toContain('200000') })
+    terminal.destroy()
+  })
+
+  /** Runs `command` in a terminal and collects what it shows. */
+  async function inTerminal(command: string, graceMs = 1000, env = process.env) {
+    const helper = await started(env)
+    const { dir, peer, prepare, connect } = helper
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const { id, streams } = await prepare(['/bin/sh', '-c', command], { graceMs, terminal: { cols: 80, rows: 24 } })
+    const terminal = await connect('terminal', streams.terminal!)
+    onTestFinished(() => { terminal.destroy() })
+    let output = ''
+    terminal.on('data', (chunk: Buffer) => { output += chunk.toString() })
+    const ended = once(terminal, 'end')
+    await peer.request('process.start', { id }, z.object({ pid: z.number() }))
+    const shows = async (text: string): Promise<string> => {
+      await vi.waitFor(() => { expect(output).toContain(text) }, 10_000)
+      return output
+    }
+    const done = () => peer.request('process.done', { id }, outcomeSchema)
+    return { ...helper, id, shows, done, ended }
+  }
+
+  it.each(['KILL', 'TERM'])('reports a terminal program that ended with SIG%s', async (signal) => {
+    const { done } = await inTerminal(`kill -${signal} $$`)
+    expect(await done()).toMatchObject({ outcome: { exitCode: null, signal: `SIG${signal}` } })
+  })
+
+  it('stops every program of a terminal, also one that ignores the request', async () => {
+    const ignoring = 'trap "" HUP TERM; while :; do sleep 0.05; done'
+    const { peer, id, shows, done } = await inTerminal(`set -m; (${ignoring}) & echo "pid=$!."; ${ignoring}`, 300)
+    const background = Number(/pid=(\d+)\./u.exec(await shows('.'))![1])
+    expect(process.kill(background, 0)).toBe(true)
+    await peer.request('process.terminate', { id }, z.null())
+    await vi.waitFor(() => { expect(() => process.kill(background, 0)).toThrow('ESRCH') })
+    expect(await done()).toMatchObject({ outcome: { exitCode: null, signal: 'SIGKILL' } })
+  })
+
+  it('stops the programs of a terminal when the helper is killed', async () => {
+    const { child, shows } = await inTerminal('trap "" HUP TERM; echo "pid=$$."; while :; do sleep 0.05; done', 300)
+    const program = Number(/pid=(\d+)\./u.exec(await shows('.'))![1])
+    child.kill('SIGKILL')
+    await vi.waitFor(() => { expect(() => process.kill(program, 0)).toThrow('ESRCH') }, 10_000)
+  })
+
+  it.each([
+    ['is silent', '/bin/sleep 30'],
+    ['keeps writing', 'while :; do echo line; done'],
+  ])('ends a terminal without Python although a program that it left running %s', async (_case, program) => {
+    const { peer, id, shows, done, ended } = await inTerminal(
+      `(${program}) & echo "pid=$!."; exit 4`, 200, { ...process.env, PATH: '/nonexistent' })
+    const left = Number(/pid=(\d+)\./u.exec(await shows('pid='))![1])
+    expect(await done()).toMatchObject({ outcome: { exitCode: 4 } })
+    await ended
+    expect(process.kill(left, 0)).toBe(true)
+    await peer.request('process.terminate', { id }, z.null())
+    await vi.waitFor(() => { expect(() => process.kill(left, 0)).toThrow('ESRCH') })
+  })
+
+  it('delivers a signal to a program that has closed its terminal', async () => {
+    const { peer, id, shows, done } = await inTerminal(
+      'trap "exit 3" INT; echo ready; exec 0<&- >/dev/null 2>&1; while :; do sleep 0.05; done')
+    await shows('ready')
+    await new Promise((resolve) => { setTimeout(resolve, 300) })
+    await peer.request('terminal.signal', { id, value: 'SIGINT' }, z.number())
+    expect(await done()).toMatchObject({ outcome: { exitCode: 3, signal: null } })
+  })
+
+  it.skipIf(process.platform === 'linux')('stops every program of a terminal although listing the programs takes long', async () => {
+    const bin = await mkdtemp(join(tmpdir(), 'orsus-slow-ps-'))
+    onTestFinished(() => rm(bin, { recursive: true, force: true }))
+    await writeFile(join(bin, 'ps'), '#!/bin/sh\n/bin/sleep 0.4\nexec /bin/ps "$@"\n', { mode: 0o755 })
+    const ignoring = 'trap "" HUP TERM; while :; do /bin/sleep 0.05; done'
+    const { peer, id, shows } = await inTerminal(
+      `set -m; (${ignoring}) & echo "pid=$!."; ${ignoring}`, 300, { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` })
+    const background = Number(/pid=(\d+)\./u.exec(await shows('.'))![1])
+    await peer.request('process.terminate', { id }, z.null())
+    await vi.waitFor(() => { expect(() => process.kill(background, 0)).toThrow('ESRCH') })
+  })
+
+  it('delivers all output of a terminal program that ended before a slow reader has read it', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const command = 'head -c 400000 /dev/zero | tr "\\0" x'
+    const { id, streams } = await prepare(['/bin/sh', '-c', command], { graceMs: 1, terminal: { cols: 80, rows: 24 } })
+    const terminal = await connect('control', streams.terminal!)
+    onTestFinished(() => { terminal.destroy() })
+    await peer.request('process.start', { id }, z.object({ pid: z.number() }))
+    let received = 0
+    for await (const chunk of terminal) {
+      received += (chunk as Buffer).length
+      await new Promise((resolve) => { setTimeout(resolve, 20) })
+    }
+    expect(received).toBe(400_000)
+    expect(await peer.request('process.wait', { id }, z.boolean())).toBe(true)
+  })
+
+  /** Acknowledges collected output as a client does, after `delayMs`. */
+  function acknowledge(socket: TLSSocket, delayMs: number): void {
+    onTestFinished(() => { socket.destroy() })
+    new SshRpcPeer(socket, socket, 64 * 1024, 1, async () => {
+      await new Promise((resolve) => { setTimeout(resolve, delayMs) })
+      return null
+    })
+  }
+
+  it('reports the collected output of a command whose background program keeps writing', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const collect = { graceMs: 200, stdio: { stdin: 'ignore', stdout: { maxBytes: 8 }, stderr: { maxBytes: 8 } } }
+    const { id, streams } = await prepare(['/bin/sh', '-c', '(while :; do echo x; done) & exit 5'], collect)
+    for (const endpoint of Object.values(streams)) acknowledge(await connect('control', endpoint), 20)
+    await peer.request('process.start', { id }, z.object({}))
+    expect(await peer.request('process.done', { id }, outcomeSchema)).toMatchObject({ outcome: { exitCode: 5 } })
+    await peer.request('process.terminate', { id }, z.null())
+    expect(await peer.request('process.wait', { id }, z.boolean())).toBe(true)
+  })
+
+  it('can still stop a program that a command left running without open pipes', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const { id, streams } = await prepare(['/bin/sh', '-c', 'sleep 30 >/dev/null 2>&1 & echo $!'], { ...pipes, graceMs: 300 })
+    const sockets = Object.fromEntries(await Promise.all(Object.entries(streams)
+      .map(async ([name, endpoint]) => [name, await connect(name, endpoint)] as const)))
+    const pid = once(sockets.stdout!, 'data')
+    await peer.request('process.start', { id }, z.object({}))
+    const left = Number(String((await pid)[0]))
+    onTestFinished(() => { try { process.kill(left) } catch (_ended: unknown) { /* The test stopped it. */ } })
+    expect(await peer.request('process.done', { id }, outcomeSchema)).toMatchObject({ outcome: { exitCode: 0 } })
+    let ended = false
+    const waiting = peer.request('process.wait', { id }, z.boolean()).then((result) => {
+      ended = true
+      return result
+    })
+    await new Promise((resolve) => { setTimeout(resolve, 300) })
+    expect(ended).toBe(false)
+    await peer.request('process.terminate', { id }, z.null())
+    expect(await waiting).toBe(true)
+    await vi.waitFor(() => { expect(() => process.kill(left, 0)).toThrow('ESRCH') })
+    for (const socket of Object.values(sockets)) socket.destroy()
+  })
+
+  it('collects output for a client that follows the protocol', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const collect = { stdio: { stdin: 'ignore', stdout: { maxBytes: 8 }, stderr: { maxBytes: 8 } } }
+    const { id, streams } = await prepare(['/bin/sh', '-c', 'echo first; sleep 0.3; echo second'], collect)
+    const tails: string[] = []
+    for (const [name, endpoint] of Object.entries(streams)) {
+      const socket = await connect('control', endpoint)
+      onTestFinished(() => { socket.destroy() })
+      new SshRpcPeer(socket, socket, 64 * 1024, 1, async (method, params) => {
+        const { tail } = z.object({ tail: z.string(), totalBytes: z.number() }).parse(params)
+        if (name === 'stdout') tails.push(`${method}:${Buffer.from(tail, 'base64').toString()}`)
+        return null
+      })
+    }
+    await peer.request('process.start', { id }, z.object({}))
+    const collected = z.looseObject({ collected: z.object({ stdout: z.object({ tail: z.string(), totalBytes: z.number() }) }) })
+    const result = await peer.request('process.done', { id }, collected)
+    expect(result.collected.stdout).toEqual({ tail: Buffer.from('\nsecond\n').toString('base64'), totalBytes: 13 })
+    expect(tails).toContain('snapshot:first\n')
+  })
+
+  it('reports a command that left a program with open pipes running, and can still stop that program', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const { id, streams } = await prepare(['/bin/sh', '-c', 'sleep 30 & echo $!'], { ...pipes, graceMs: 300 })
+    const sockets = Object.fromEntries(await Promise.all(Object.entries(streams)
+      .map(async ([name, endpoint]) => [name, await connect(name, endpoint)] as const)))
+    const pid = once(sockets.stdout!, 'data')
+    await peer.request('process.start', { id }, z.object({}))
+    expect(await peer.request('process.done', { id }, outcomeSchema)).toMatchObject({ outcome: { exitCode: 0 } })
+    const left = Number(String((await pid)[0]))
+    expect(process.kill(left, 0)).toBe(true)
+    await peer.request('process.terminate', { id }, z.null())
+    await vi.waitFor(() => { expect(() => process.kill(left, 0)).toThrow('ESRCH') })
+    expect(await peer.request('process.wait', { id }, z.boolean())).toBe(true)
+    for (const socket of Object.values(sockets)) socket.destroy()
+  })
+
+  it('stops a command although a program outside its group holds the control channel', async () => {
+    const { dir, peer, prepare, connect } = await started()
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const program = `const stdio = ['ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', 'ignore', 7]
+      const { pid } = require('node:child_process').spawn('sleep', ['30'], { detached: true, stdio })
+      console.log(pid)
+      setInterval(() => {}, 1000)`
+    const { id, streams } = await prepare([process.execPath, '-e', program], { stdio: { ...pipes.stdio, control: 'pipe' }, graceMs: 300 })
+    const sockets = Object.fromEntries(await Promise.all(Object.entries(streams)
+      .map(async ([name, endpoint]) => [name, await connect(name, endpoint)] as const)))
+    const pid = once(sockets.stdout!, 'data')
+    await peer.request('process.start', { id }, z.object({}))
+    const outside = Number(String((await pid)[0]))
+    onTestFinished(() => { process.kill(outside) })
+    await peer.request('process.terminate', { id }, z.null())
+    expect(await peer.request('process.done', { id }, outcomeSchema)).toMatchObject({ outcome: { signal: 'SIGTERM' } })
+    expect(await peer.request('process.wait', { id }, z.boolean())).toBe(true)
+    for (const socket of Object.values(sockets)) socket.destroy()
+  })
+
+  it('releases a prepared command that nobody starts', async () => {
+    const source = REMOTE_NODE_HELPER_SOURCE.replace('PREPARATION_MS = 30000', 'PREPARATION_MS = 200')
+    const { dir, peer, prepare } = await started(process.env, source)
+    await peer.request('hello', { protocol: SSH_PROTOCOL_VERSION, workspace: dir, leaseMs: 30_000 }, helloSchema)
+    const { id, streams } = await prepare(['/bin/echo'], pipes)
+    await vi.waitFor(async () => { await expect(realpath(streams.stdout!.path)).rejects.toMatchObject({ code: 'ENOENT' }) })
+    await expect(peer.request('process.start', { id }, z.object({}))).rejects.toThrow('Unknown process id')
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('OpenSSH processes that end early', () => {
+  /** An executable that stands in for OpenSSH. */
+  async function fakeSsh(script: string): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-fake-ssh-'))
+    onTestFinished(() => rm(dir, { recursive: true, force: true }))
+    const binary = join(dir, 'ssh')
+    await writeFile(binary, `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+    return binary
+  }
+  const large = Buffer.alloc(4 * 1024 * 1024, 'x')
+
+  it('reports the exit code and message of a command that did not read its input', async () => {
+    const binary = await fakeSsh('exec 0<&-; echo "permission denied" >&2; sleep 0.2; exit 13')
+    await expect(execSshCommand(binary, [], { stdin: large.toString(), timeoutMs: 10_000 }))
+      .resolves.toEqual({ stdout: '', stderr: 'permission denied\n', exitCode: 13 })
+  })
+
+  it.each([
+    ['stops reading', 'exec 0<&-; sleep 0.2; exit 1'],
+    ['ends at once', 'exit 1'],
+  ])('ends the stream of a Windows client whose bridge %s', async (_case, bridge) => {
+    const binary = await fakeSsh(`case "$*" in *stream-bridge*) ${bridge};; esac; exec cat`)
+    const transport = new SshTransport({
+      host: 'windows-alias', launch: { kind: 'executable' }, helper: '/opt/orsus/dsh-ssh-helper', requestTimeoutMs: 5000,
+      platform: 'win32', sshBinary: binary,
+    })
+    onTestFinished(() => transport.close())
+    const channel = await transport.open()
+    const socket = await channel.openStream({ path: '/run/orsus-helper/h-1/stdin', capability: 'b'.repeat(64) })
+    socket.on('error', () => {})
+    const closed = once(socket.resume(), 'close')
+    socket.end(large)
+    await closed
+  })
+
+  it('refuses the stream of a Windows client whose bridge cannot start', async () => {
+    const binary = await fakeSsh('exec cat')
+    const transport = new SshTransport({
+      host: 'windows-alias', launch: { kind: 'executable' }, helper: '/opt/orsus/dsh-ssh-helper', requestTimeoutMs: 5000,
+      platform: 'win32', sshBinary: binary,
+    })
+    onTestFinished(() => transport.close())
+    const channel = await transport.open()
+    await rm(binary)
+    const socket = await channel.openStream({ path: '/run/orsus-helper/h-1/stdin', capability: 'b'.repeat(64) })
+    socket.on('error', () => {})
+    socket.end()
+    await once(socket.resume(), 'close')
   })
 })
 
