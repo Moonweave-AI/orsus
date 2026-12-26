@@ -232,8 +232,8 @@ importers:
         specifier: 11.28.5
         version: 11.28.5
       publint:
-        specifier: ^0.3.24
-        version: 0.3.24
+        specifier: ^0.3.25
+        version: 0.3.25
       semver:
         specifier: ^7.8.6
         version: 7.8.6
@@ -248,7 +248,7 @@ importers:
         version: 8.2.0
       tsdown:
         specifier: ^0.22.2
-        version: 0.22.2(oxc-resolver@11.20.0)(publint@0.3.24)(tsx@4.23.13)(typescript@6.0.3)
+        version: 0.22.2(oxc-resolver@11.20.0)(publint@0.3.25)(tsx@4.23.13)(typescript@6.0.3)
       tsx:
         specifier: ^4.23.13
         version: 4.23.13
@@ -8336,7 +8336,7 @@ importers:
         version: link:../../storage/storage-domain
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@9.4.0)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -8621,7 +8621,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -8703,7 +8703,7 @@ importers:
         version: link:../../session/working-directory
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -8801,7 +8801,7 @@ importers:
         version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -8893,7 +8893,7 @@ importers:
         version: 1.61.1
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -8963,7 +8963,7 @@ importers:
         version: 1.61.1
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -9207,7 +9207,7 @@ importers:
         version: link:../../llm/token-meter
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -9292,7 +9292,7 @@ importers:
         version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -9356,7 +9356,7 @@ importers:
         version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -11330,7 +11330,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -11397,7 +11397,7 @@ importers:
         version: link:../../util/time
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -11479,7 +11479,7 @@ importers:
         version: link:../../interaction/user-questions
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -11558,7 +11558,7 @@ importers:
         version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -11850,7 +11850,7 @@ importers:
         version: link:../../workflow/workflow
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -11932,7 +11932,7 @@ importers:
         version: link:../webhook
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12086,7 +12086,7 @@ importers:
         version: 1.61.1
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12117,7 +12117,7 @@ importers:
         version: link:../../ssh/remote-helper
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12151,7 +12151,7 @@ importers:
         version: link:../../ssh/remote-helper
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12200,7 +12200,7 @@ importers:
         version: link:../../subprocess/subprocess
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12240,7 +12240,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12304,7 +12304,7 @@ importers:
         version: link:../../ssh/subprocess-remote-helper
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12401,7 +12401,7 @@ importers:
         version: 9.0.0
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12459,7 +12459,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12526,7 +12526,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12572,7 +12572,7 @@ importers:
         version: link:../../storage/storage-domain
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -12758,7 +12758,7 @@ importers:
         version: link:../../interaction/user-questions
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -13069,7 +13069,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -13233,7 +13233,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -13291,7 +13291,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -13322,7 +13322,7 @@ importers:
         version: link:../media
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -13380,7 +13380,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -13619,7 +13619,7 @@ importers:
         version: link:../../storage/storage-sqlite
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -13735,7 +13735,7 @@ importers:
         version: link:../../storage/storage-domain
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14158,7 +14158,7 @@ importers:
         version: 2.11.0(@opentelemetry/api@1.9.1)
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14225,7 +14225,7 @@ importers:
         version: link:../../util/time
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14277,7 +14277,7 @@ importers:
         version: link:../../util/time
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14329,7 +14329,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14378,7 +14378,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14436,7 +14436,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14482,7 +14482,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14564,7 +14564,7 @@ importers:
         version: 5.5.2
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14622,7 +14622,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14668,7 +14668,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14819,7 +14819,7 @@ importers:
         version: 8.18.1
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -14928,7 +14928,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -15264,7 +15264,7 @@ importers:
         version: link:../../session/working-directory
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -15316,7 +15316,7 @@ importers:
         version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -15515,7 +15515,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -15838,7 +15838,7 @@ importers:
         version: link:../../session/working-directory
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -15905,7 +15905,7 @@ importers:
         version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -16024,7 +16024,7 @@ importers:
         version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -16466,7 +16466,7 @@ importers:
         version: link:../../core/session
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -16527,7 +16527,7 @@ importers:
         version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -16634,7 +16634,7 @@ importers:
         version: link:../../typert/registry
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -16940,7 +16940,7 @@ importers:
         version: link:../../storage/storage-domain
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -17022,7 +17022,7 @@ importers:
         version: link:../../interaction/user-questions
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -17095,7 +17095,7 @@ importers:
         version: link:../../typert/protocol
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -17168,7 +17168,7 @@ importers:
         version: link:../../workspace/workspace
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -17244,7 +17244,7 @@ importers:
         version: link:../../storage/storage-domain
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -17296,7 +17296,7 @@ importers:
         version: link:../../storage/storage-domain
       tsdown:
         specifier: ^0.15.0
-        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3)
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -25521,6 +25521,12 @@ packages:
     peerDependencies:
       hono: ^4
 
+  '@hono/node-server@2.1.11':
+    resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      hono: ^4 || ^5.0.0-0
+
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
     engines: {node: '>=18.18.0'}
@@ -28698,6 +28704,10 @@ packages:
   cross-dirname@0.1.0:
     resolution: {integrity: sha512-+R08/oI0nl3vfPcqftZRpytksBXDzOUveBq/NBVx0sUp1axwzPQrKinNx5yd5sxPu8j1wIy8AfnVQ+5eFdha6Q==}
 
+  cross-spawn@7.0.6:
+    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+    engines: {node: '>= 8'}
+
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
@@ -29653,6 +29663,10 @@ packages:
     resolution: {integrity: sha512-F/1DnUGPopORZi0ni+CvrCgHQ5FyEAHRLSApuYWMmrbSwoN2Mn/7k+Gl38gJnR7yyDZk6WLXwiGod1JOWNDKGw==}
     hasBin: true
 
+  hono@4.13.22:
+    resolution: {integrity: sha512-wncKd5/40Pj8grx0RZ2fgNIicFEmVFwIHT5UFLTnphR8I6AQWFf9c2JoM6ZJ9g8y4pMzg3sNlCVNe0m2Yclg0Q==}
+    engines: {node: '>=16.9.0'}
+
   hono@4.13.28:
     resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
     engines: {node: '>=16.9.0'}
@@ -29799,6 +29813,10 @@ packages:
   into-stream@9.1.0:
     resolution: {integrity: sha512-DRsRnQrbzdFjaQ1oe4C6/EIUymIOEix1qROEJTF9dbMq+M4Zrm6VaLp6SD/B9IsiEjPZuBSnWWFN+udajugdWA==}
     engines: {node: '>=20'}
+
+  ip-address@10.7.6:
+    resolution: {integrity: sha512-00LYkM6byILa9eQIx6qoaXCM40xTLd56AZ4vyaPW3YTyb49VZYPo5xsiAq4tuQ54GH4R7gVdYScJ1B7B77PuTg==}
+    engines: {node: '>= 12'}
 
   ip-address@10.7.8:
     resolution: {integrity: sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg==}
@@ -31264,8 +31282,8 @@ packages:
   psl@1.15.0:
     resolution: {integrity: sha512-JZd3gMVBAVQkSs6HdNZo9Sdo0LNcQeMNP3CozBJb3JYC/QUYZTnKxP+f8oWRX4rHP5EurWxqAHTSwUCjlNKa1w==}
 
-  publint@0.3.24:
-    resolution: {integrity: sha512-9zS56KrKBoqi5Qt8h92uMP8TTM9AYZSgnmCo4u2priMqkOZvQnTsziZ2p5LJ2ywbYkAjoCDp2jda9u4cgFefIw==}
+  publint@0.3.25:
+    resolution: {integrity: sha512-WMMbn/d7JqRlfXQL/JUI4n5skC8cJ5WVr8/wT5mmiYWkUdENkZr1I5rgs2+dQPVRgoJd+JRYtB46MTsuDylw9g==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -31293,8 +31311,8 @@ packages:
     resolution: {integrity: sha512-sW09qAaIaVrB8p5tTWxx32sY5b0gZnF2tMBX/vwlv4iv5lvri8GnpYWKRKunDgrOF0YgjFZOPvUh8/QMmYhoww==}
     engines: {node: '>=0.6'}
 
-  qs@6.17.2:
-    resolution: {integrity: sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==}
+  qs@6.17.1:
+    resolution: {integrity: sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==}
     engines: {node: '>=0.6'}
 
   quansync@1.0.0:
@@ -32622,6 +32640,18 @@ packages:
 
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
+
+  ws@8.23.0:
+    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
 
   ws@8.23.4:
     resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
@@ -34110,6 +34140,10 @@ snapshots:
     dependencies:
       hono: 4.13.28
 
+  '@hono/node-server@2.1.11(hono@4.13.22)':
+    dependencies:
+      hono: 4.13.22
+
   '@humanfs/core@0.19.2':
     dependencies:
       '@humanfs/types': 0.15.0
@@ -34691,17 +34725,17 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 1.19.20(hono@4.13.28)
+      '@hono/node-server': 2.1.11(hono@4.13.22)
       ajv: 8.20.0
       ajv-formats: 3.0.1
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.1.2
+      cross-spawn: 7.0.6
       eventsource: 3.0.7
       eventsource-parser: 3.1.0
       express: 5.2.1(supports-color@10.2.2)
       express-rate-limit: 8.5.2(express@5.2.1(supports-color@10.2.2))
-      hono: 4.13.28
+      hono: 4.13.22
       jose: 6.2.3
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -36848,7 +36882,7 @@ snapshots:
       http-errors: 2.0.1
       iconv-lite: 0.7.3
       on-finished: 2.4.1
-      qs: 6.17.2
+      qs: 6.17.1
       raw-body: 3.0.2
       type-is: 2.1.0
     transitivePeerDependencies:
@@ -37200,6 +37234,12 @@ snapshots:
 
   cross-dirname@0.1.0:
     optional: true
+
+  cross-spawn@7.0.6:
+    dependencies:
+      path-key: 3.1.1
+      shebang-command: 2.0.0
+      which: 2.0.2
 
   cross-spawn@7.1.2:
     dependencies:
@@ -37886,7 +37926,7 @@ snapshots:
       '@humanwhocodes/retry': 0.4.3
       '@types/estree': 1.0.9
       ajv: 6.15.0
-      cross-spawn: 7.1.2
+      cross-spawn: 7.0.6
       debug: 4.4.3(supports-color@10.2.2)
       escape-string-regexp: 4.0.0
       eslint-scope: 9.1.2
@@ -37996,7 +38036,7 @@ snapshots:
   express-rate-limit@8.5.2(express@5.2.1(supports-color@10.2.2)):
     dependencies:
       express: 5.2.1(supports-color@10.2.2)
-      ip-address: 10.7.8
+      ip-address: 10.7.6
 
   express@5.2.1(supports-color@10.2.2):
     dependencies:
@@ -38020,7 +38060,7 @@ snapshots:
       once: 1.4.0
       parseurl: 1.3.3
       proxy-addr: 2.0.8
-      qs: 6.16.3
+      qs: 6.17.1
       range-parser: 1.3.0
       router: 2.2.0(supports-color@10.2.2)
       send: 1.2.1(supports-color@10.2.2)
@@ -38429,7 +38469,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.4
+      ws: 8.23.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -38470,6 +38510,8 @@ snapshots:
       '@types/hast': 3.0.5
 
   he@1.2.0: {}
+
+  hono@4.13.22: {}
 
   hono@4.13.28: {}
 
@@ -38646,6 +38688,8 @@ snapshots:
   internmap@2.0.3: {}
 
   into-stream@9.1.0: {}
+
+  ip-address@10.7.6: {}
 
   ip-address@10.7.8: {}
 
@@ -40213,7 +40257,7 @@ snapshots:
     dependencies:
       punycode: 2.3.1
 
-  publint@0.3.24:
+  publint@0.3.25:
     dependencies:
       '@publint/pack': 0.1.7
       package-manager-detector: 1.8.0
@@ -40242,7 +40286,7 @@ snapshots:
       es-define-property: 1.0.1
       side-channel: 1.1.1
 
-  qs@6.17.2:
+  qs@6.17.1:
     dependencies:
       es-define-property: 1.0.1
       side-channel: 1.1.1
@@ -41188,7 +41232,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  tsdown@0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@10.2.2)(typescript@5.9.3):
+  tsdown@0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@10.2.2)(typescript@5.9.3):
     dependencies:
       ansis: 4.3.1
       cac: 6.7.14
@@ -41205,7 +41249,7 @@ snapshots:
       tree-kill: 1.2.2
       unconfig: 7.5.0
     optionalDependencies:
-      publint: 0.3.24
+      publint: 0.3.25
       typescript: 5.9.3
     transitivePeerDependencies:
       - '@emnapi/core'
@@ -41216,7 +41260,7 @@ snapshots:
       - supports-color
       - vue-tsc
 
-  tsdown@0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3):
+  tsdown@0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.25)(supports-color@9.4.0)(typescript@5.9.3):
     dependencies:
       ansis: 4.3.1
       cac: 6.7.14
@@ -41233,7 +41277,7 @@ snapshots:
       tree-kill: 1.2.2
       unconfig: 7.5.0
     optionalDependencies:
-      publint: 0.3.24
+      publint: 0.3.25
       typescript: 5.9.3
     transitivePeerDependencies:
       - '@emnapi/core'
@@ -41244,7 +41288,7 @@ snapshots:
       - supports-color
       - vue-tsc
 
-  tsdown@0.22.2(oxc-resolver@11.20.0)(publint@0.3.24)(tsx@4.23.13)(typescript@6.0.3):
+  tsdown@0.22.2(oxc-resolver@11.20.0)(publint@0.3.25)(tsx@4.23.13)(typescript@6.0.3):
     dependencies:
       ansis: 4.3.1
       cac: 7.0.0
@@ -41262,7 +41306,7 @@ snapshots:
       tree-kill: 1.2.2
       unconfig-core: 7.5.0
     optionalDependencies:
-      publint: 0.3.24
+      publint: 0.3.25
       tsx: 4.23.13
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -41791,6 +41835,8 @@ snapshots:
       strip-ansi: 7.2.0
 
   wrappy@1.0.2: {}
+
+  ws@8.23.0: {}
 
   ws@8.23.4: {}
 
