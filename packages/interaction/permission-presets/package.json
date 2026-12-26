@@ -62,7 +62,7 @@
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@moonweaveai/orsus-shell": "workspace:*",

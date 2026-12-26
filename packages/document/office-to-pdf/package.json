@@ -61,6 +61,6 @@
     "@moonweaveai/schemastery": "workspace:~",
     "@moonweaveai/orsus-brand": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   }
 }

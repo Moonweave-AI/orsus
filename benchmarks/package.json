@@ -47,7 +47,7 @@
     "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
-    "zod": "^4.4.3",
+    "zod": "^4.6.7",
     "@moonweaveai/orsus-experimental-agent-bus": "workspace:*",
     "@moonweaveai/orsus-experimental-computer-use-host-screen": "workspace:*",
     "@moonweaveai/orsus-experimental-duty": "workspace:*",

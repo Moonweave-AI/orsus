@@ -63,7 +63,7 @@
     "@moonweaveai/orsus-deque": "workspace:*",
     "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "ws": "^8.21.3",
+    "ws": "^8.23.4",
     "@moonweaveai/orsus-typert-protocol": "workspace:*"
   },
   "peerDependencies": {
@@ -80,6 +80,6 @@
     "@moonweaveai/orsus-util-crypto": "workspace:*",
     "@types/ws": "^8.18.1",
     "@moonweaveai/cordis": "workspace:~",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   }
 }

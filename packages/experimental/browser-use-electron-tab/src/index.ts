@@ -155,6 +155,11 @@ export interface AgentBrowserTabHandle {
    */
   subscribePage(listener: () => void): () => void
   /**
+   * @param listener - Receives each DevTools event of this page by name and parameters.
+   * @returns Disposer for the subscription.
+   */
+  subscribePageEvents(listener: (method: string, params: Readonly<Record<string, unknown>>) => void): () => void
+  /**
    * @param listener - Releases a dock connection when the tab closes.
    * @returns Disposer for the subscription.
    */
@@ -855,6 +860,9 @@ class AgentTabSessionSlot {
         pageListeners.add(listener)
         return () => { pageListeners.delete(listener) }
       },
+      subscribePageEvents: listener => this.bridge.onCdpEvent(opened.tabId, ({ method, params = {}, sessionId }) => {
+        if (sessionId === undefined) listener(method, params)
+      }),
       onClosed: (listener) => {
         closedListeners.add(listener)
         return () => { closedListeners.delete(listener) }

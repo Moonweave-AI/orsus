@@ -278,17 +278,48 @@ function acceptedParameters(method: CuaRequestMethod): readonly string[] {
   return [...names]
 }
 
-/** Closest parameter variant's problems: a union reports the variant with the fewest. */
+/**
+ * Parameter variants closest to the caller's arguments: those that refuse the fewest given names, then those with the
+ * fewest fixed values, such as `relative: false`, that differ, then those with the fewest problems.
+ * @param variants - problems of each variant of a failed union.
+ * @returns the closest variants, in schema order.
+ */
+export function closestVariants(variants: readonly (readonly z.core.$ZodIssue[])[]): readonly (readonly z.core.$ZodIssue[])[] {
+  const distances = [
+    (issues: readonly z.core.$ZodIssue[]) => issues.flatMap(issue => issue.code === 'unrecognized_keys' ? issue.keys : []).length,
+    (issues: readonly z.core.$ZodIssue[]) => issues.filter(issue => issue.code === 'invalid_value' && issue.values.length === 1).length,
+    (issues: readonly z.core.$ZodIssue[]) => issues.length,
+  ]
+  return distances.reduce((candidates, distance) => {
+    const shortest = Math.min(...candidates.map(distance))
+    return candidates.filter(issues => distance(issues) === shortest)
+  }, variants)
+}
+
+/**
+ * Problems of a refused request, with those of every parameter variant of its method. Zod alone reports a single variant
+ * when that one has nothing but unknown names, although another may be closer.
+ * @param method - method of the request.
+ * @param params - its refused parameters.
+ * @param issues - what {@link Request} reported.
+ * @returns the reported problems, with one union problem for the parameters.
+ */
+export function requestProblems(method: unknown, params: unknown, issues: readonly z.core.$ZodIssue[]): readonly z.core.$ZodIssue[] {
+  const variants = Request.options.find(option => option.shape.method.value === method)?.shape.params
+  if (!(variants instanceof z.ZodUnion) || issues.every(issue => issue.path[0] !== 'params')) return issues
+  return [...issues.filter(issue => issue.path[0] !== 'params'), {
+    code: 'invalid_union', path: ['params'], message: 'Invalid input', input: params,
+    errors: variants.options.map(variant => variant.safeParse(params).error?.issues ?? []),
+  }]
+}
+
+/** Problems of the closest parameter variants; `or` separates variants that are equally close. */
 function issueLines(issues: readonly z.core.$ZodIssue[], prefix: readonly PropertyKey[] = []): readonly string[] {
   return issues.flatMap((issue): readonly string[] => {
     const path = [...prefix, ...issue.path].map(String).join('.') || 'arguments'
     if (issue.code === 'invalid_union') {
-      const branches = issue.errors.map(branch => issueLines(branch, [...prefix, ...issue.path]))
-      const closest = branches.reduce<readonly string[] | undefined>(
-        (best, branch) => best === undefined || branch.length < best.length ? branch : best,
-        undefined,
-      )
-      return closest ?? [`${path}: ${issue.message}`]
+      const forms = new Set(closestVariants(issue.errors).map(closest => issueLines(closest, [...prefix, ...issue.path]).join('; ')))
+      return [forms.size === 0 ? `${path}: ${issue.message}` : [...forms].join(' or ')]
     }
     if (issue.code === 'unrecognized_keys') return [`${issue.keys.join(', ')} ${issue.keys.length === 1 ? 'is' : 'are'} not accepted in ${path}`]
     return [`${path}: ${issue.message}`]
@@ -307,6 +338,7 @@ export type CuaArgumentValidation =
  */
 export function validateCuaArguments(args: unknown): CuaArgumentValidation {
   const method = typeof args === 'object' && args !== null && 'method' in args ? args.method : undefined
+  const params = typeof args === 'object' && args !== null && 'params' in args ? args.params : undefined
   if (cuaMethodEffect(method) === undefined) {
     const hint = typeof method === 'string' ? methodHint(method) : undefined
     const given = typeof method === 'string' ? `"${method}"` : 'a missing method'
@@ -321,7 +353,7 @@ export function validateCuaArguments(args: unknown): CuaArgumentValidation {
   const accepted = acceptedParameters(checked)
   return {
     ok: false,
-    message: `Invalid arguments for cua ${checked}: ${issueLines(parsed.error.issues).join('; ')}. ${checked} takes ${accepted.length === 0 ? 'no parameters' : accepted.join(', ')} under params.`,
+    message: `Invalid arguments for cua ${checked}: ${issueLines(requestProblems(method, params, parsed.error.issues)).join('; ')}. ${checked} takes ${accepted.length === 0 ? 'no parameters' : accepted.join(', ')} under params.`,
   }
 }
 

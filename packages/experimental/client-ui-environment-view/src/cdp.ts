@@ -27,6 +27,14 @@ export interface CdpSink {
   /** The browser has no page to show. */
   waiting(): void
   /**
+   * One DevTools event of the followed page.
+   * @param method - event name.
+   * @param params - event parameters.
+   */
+  pageEvent?(method: string, params: Record<string, unknown>): void
+  /** The view stops following its page, to follow another one or none. */
+  pageLeft?(): void
+  /**
    * The connection ended.
    * @param error - the failure, or `undefined` when the client closed it.
    */
@@ -423,6 +431,7 @@ export class CdpScreencast {
   }
 
   private event(method: string, params: Record<string, unknown>, sessionId: string | undefined): void {
+    if (sessionId !== undefined && sessionId === this.page?.sessionId) this.options.sink.pageEvent?.(method, params)
     switch (method) {
       case 'Target.targetCreated': {
         const created = targetInfo.safeParse(params)
@@ -505,6 +514,7 @@ export class CdpScreencast {
         : this.pages.at(-1)
       if (targetId === undefined) {
         this.page = undefined
+        this.options.sink.pageLeft?.()
         this.canGoBack = false
         this.canGoForward = false
         this.options.sink.waiting()
@@ -513,6 +523,7 @@ export class CdpScreencast {
       if (this.page?.targetId === targetId) return
       const previous = this.page
       this.page = undefined
+      this.options.sink.pageLeft?.()
       if (previous !== undefined) {
         try {
           await this.call('Page.stopScreencast', {}, previous.sessionId)

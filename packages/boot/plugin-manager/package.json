@@ -73,7 +73,7 @@
     "@moonweaveai/schemastery": "workspace:~",
     "execa": "^10.0.1",
     "yaml": "^2.9.0",
-    "zod": "4.4.3",
+    "zod": "4.6.7",
     "@moonweaveai/orsus-util-values": "workspace:*"
   },
   "peerDependencies": {

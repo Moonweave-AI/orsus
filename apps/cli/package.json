@@ -91,7 +91,7 @@
     "@moonweaveai/schemastery": "workspace:~",
     "commander": "^15.0.0",
     "js-yaml": "^4.3.2",
-    "node-addon-require-builtin": "^0.1.9",
+    "node-addon-require-builtin": "^0.1.10",
     "@moonweaveai/orsus-http-proxy": "workspace:*",
     "@moonweaveai/orsus-mcp-resources": "workspace:*",
     "@moonweaveai/orsus-plugin-manager": "workspace:*",
@@ -159,7 +159,7 @@
     "@types/ws": "8.18.1",
     "ajv": "^8.20.0",
     "execa": "^10.0.1",
-    "ws": "8.21.3"
+    "ws": "8.23.4"
   },
   "exports": {
     "./profile-boot": {

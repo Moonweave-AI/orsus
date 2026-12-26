@@ -37,7 +37,7 @@
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
     "@moonweaveai/orsus-timeout": "workspace:*",
-    "zod": "4.4.3",
+    "zod": "4.6.7",
     "sherpa-onnx-node": "1.13.8"
   },
   "peerDependencies": {

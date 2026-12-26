@@ -40,7 +40,7 @@
   "dependencies": {
     "@moonweaveai/orsus-session-format": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.4",
     "@moonweaveai/orsus-brand": "workspace:*"
   },
   "peerDependencies": {

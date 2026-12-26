@@ -27,6 +27,7 @@ import { EnvironmentViewError } from './errors.ts'
 import { connectHostDesktop } from './host-desktop.ts'
 import { isAcceptableInput } from './input.ts'
 import { FrameMailbox } from './mailbox.ts'
+import { PageInput } from './page-input.ts'
 import { RfbInput } from './rfb-input.ts'
 import { EnvironmentTakeover, takeoverView, type TakeoverRecord } from './takeover.ts'
 import type {
@@ -1267,36 +1268,36 @@ export default class EnvironmentViewController extends TypertRemoteService {
       })
       publishMeta()
       await tab.setVisibility(true)
-      return {
-        tab,
-        apply: async (input) => {
-          if (input.type === 'vnc' || tab.inputLocked || this.activeAgentTabs()?.inspect(agent) !== tab) return false
-          if (input.type === 'viewport') {
-            // Simultaneous viewers must not resize the page back and forth.
-            if (this.tabViewers.get(tab) === 1) {
-              await tab.setVisibility(true, { x: 0, y: 0, width: input.width, height: input.height })
-            }
-            return true
+      const page = this.pageInput(authority, async (input) => {
+        if (input.type === 'vnc' || tab.inputLocked || this.activeAgentTabs()?.inspect(agent) !== tab) return false
+        if (input.type === 'viewport') {
+          // Simultaneous viewers must not resize the page back and forth.
+          if (this.tabViewers.get(tab) === 1) {
+            await tab.setVisibility(true, { x: 0, y: 0, width: input.width, height: input.height })
           }
-          if (input.type === 'browser-nav' && input.action === 'new-tab') return false
-          if (input.type === 'select-tab' && input.targetId !== tab.targetId) return false
-          const keyCode = input.type === 'key' ? virtualKeyCode(input.code) : undefined
-          const normalized = input.type === 'navigate'
-            ? { ...input, url: normalizeNavigationUrl(input.url, process.env['ORSUS_SEARXNG_URL']?.trim() || DEFAULT_HOST_SEARXNG_URL) }
-            : keyCode === undefined ? input : { ...input, windowsVirtualKeyCode: keyCode }
-          try {
-            return await authority.apply(async () => {
-              await tab.sendDockInput(normalized, signal)
-              publishMeta()
-            })
-          } catch (error) {
-            if (typeof error === 'object' && error !== null && 'code' in error
-              && (error.code === 'AGENT_TAB_TAKEOVER_ACTIVE' || error.code === 'AGENT_TAB_NAVIGATION_BLOCKED'
-                || error.code === 'AGENT_TAB_CDP_REFUSED')) return false
-            throw error
-          }
-        },
-      }
+          return true
+        }
+        if (input.type === 'browser-nav' && input.action === 'new-tab') return false
+        if (input.type === 'select-tab' && input.targetId !== tab.targetId) return false
+        const keyCode = input.type === 'key' ? virtualKeyCode(input.code) : undefined
+        const normalized = input.type === 'navigate'
+          ? { ...input, url: normalizeNavigationUrl(input.url, process.env['ORSUS_SEARXNG_URL']?.trim() || DEFAULT_HOST_SEARXNG_URL) }
+          : keyCode === undefined ? input : { ...input, windowsVirtualKeyCode: keyCode }
+        try {
+          return await authority.apply(async () => {
+            await tab.sendDockInput(normalized, signal)
+            publishMeta()
+          })
+        } catch (error) {
+          if (typeof error === 'object' && error !== null && 'code' in error
+            && (error.code === 'AGENT_TAB_TAKEOVER_ACTIVE' || error.code === 'AGENT_TAB_NAVIGATION_BLOCKED'
+              || error.code === 'AGENT_TAB_CDP_REFUSED')) return false
+          throw error
+        }
+      })
+      const offPageEvents = tab.subscribePageEvents?.((method, params) => { page.observe(method, params) })
+      if (offPageEvents !== undefined) cleanups.push(offPageEvents)
+      return { tab, apply: input => page.apply(input) }
     }
     const browserEnvironment = this.ctx.get('browserEnvironment')
     if (browserEnvironment === undefined) { close('unavailable'); return undefined }
@@ -1308,6 +1309,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
     const searchEngineOrigin = isHostWorld
       ? process.env['ORSUS_SEARXNG_URL']?.trim() || DEFAULT_HOST_SEARXNG_URL
       : this.config.isolatedSearchOrigin
+    const page = this.pageInput(authority, input => input.type === 'vnc'
+      ? Promise.resolve(true)
+      : authority.apply(async () => { await cdp.input(input) }))
     const cdp = await CdpScreencast.open({
       endpoint, bearerSecret, quality: this.config.screencastQuality,
       maxWidth: this.config.screencastMaxWidth, maxHeight: this.config.screencastMaxHeight,
@@ -1318,11 +1322,23 @@ export default class EnvironmentViewController extends TypertRemoteService {
         frame: (data, width, height) => { mailbox.push({ type: 'frame', data, width, height }) },
         browserMeta: (meta) => { mailbox.push({ type: 'browser-meta', ...meta }) },
         waiting: () => { mailbox.push({ type: 'waiting' }) },
+        pageEvent: (method, params) => { page.observe(method, params) },
+        pageLeft: () => { page.leave() },
         closed: (error) => { close(error === undefined ? 'ended' : 'failed') },
       },
     }, signal)
     cleanups.push(() => cdp.close())
-    return { apply: input => input.type === 'vnc' ? Promise.resolve(true) : authority.apply(async () => { await cdp.input(input) }) }
+    return { apply: input => page.apply(input) }
+  }
+
+  private pageInput(authority: HumanInput, send: (input: ViewInput) => Promise<boolean>): PageInput {
+    return new PageInput({
+      send,
+      holder: () => authority.current(),
+      now: () => this.clock.now().getTime(),
+      limitMs: this.config.cdpTimeoutMs,
+      warn: (error) => { this.ctx.logger.warn('A reload that waited for a page could not be sent.', { reason: asError(error).name }) },
+    })
   }
 
   private async connectDesktop(

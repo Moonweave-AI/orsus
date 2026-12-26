@@ -180,7 +180,8 @@ describe('episode extraction', () => {
     const output = JSON.stringify({
       summary: 'Ada completed the work.', facts: [],
       commitments: [
-        { to: 'Bea', what: 'Share the result', due: instant },
+        // Models leave out the seconds at times; the reply still counts.
+        { to: 'Bea', what: 'Share the result', due: instant.replace(':00.000Z', 'Z') },
         { to: 'Bea', what: 'Review the result' },
       ],
     })

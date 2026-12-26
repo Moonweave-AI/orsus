@@ -6,7 +6,7 @@ import { createLazyRequire } from '@moonweaveai/orsus-lazy-require'
 
 const requireKoffi = createLazyRequire<typeof import('koffi')['default']>('koffi', import.meta.url)
 
-/** Replace the current process image while preserving the supplied argv and environment. */
+/** Replace the current process image, keeping argv and environment and handing over blocking standard descriptors. */
 export type LinuxExecve = (
   file: string,
   argv: string[],
@@ -25,7 +25,11 @@ type NativeFcntl = (fd: number, command: number, argument: number) => number
 const STANDARD_FILE_DESCRIPTORS = [0, 1, 2] as const
 const F_GETFD = 1
 const F_SETFD = 2
+const F_GETFL = 3
+const F_SETFL = 4
 const FD_CLOEXEC = 1
+/** `O_NONBLOCK` on Linux x64 and arm64. */
+const O_NONBLOCK = 0o4000
 
 let cachedExecve: LinuxExecve | undefined
 
@@ -60,14 +64,15 @@ export function loadLinuxExecve(): LinuxExecve {
     const descriptors = control === 'pipe'
       ? [...STANDARD_FILE_DESCRIPTORS, SUBPROCESS_CONTROL_FD]
       : STANDARD_FILE_DESCRIPTORS
-    for (const fd of descriptors) {
-      const flags = nativeFcntl(fd, F_GETFD, 0)
+    const clearFlag = (fd: number, read: number, write: number, flag: number): void => {
+      const flags = nativeFcntl(fd, read, 0)
       if (flags === -1) throw systemError(koffi.errno(), 'fcntl')
-      if ((flags & FD_CLOEXEC) === 0) continue
-      if (nativeFcntl(fd, F_SETFD, flags & ~FD_CLOEXEC) === -1) {
-        throw systemError(koffi.errno(), 'fcntl')
-      }
+      if ((flags & flag) === 0) return
+      if (nativeFcntl(fd, write, flags & ~flag) === -1) throw systemError(koffi.errno(), 'fcntl')
     }
+    for (const fd of descriptors) clearFlag(fd, F_GETFD, F_SETFD, FD_CLOEXEC)
+    // Node makes its own piped output non-blocking. A target that inherits that state fails with EAGAIN once the pipe is full.
+    for (const fd of STANDARD_FILE_DESCRIPTORS) clearFlag(fd, F_GETFL, F_SETFL, O_NONBLOCK)
     nativeExecve(
       file,
       [...argv, null],

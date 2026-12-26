@@ -400,6 +400,22 @@ describe('browser-use-electron-tab relay security, target isolation, and screenc
     expect(ctx.agentBrowserTabs.inspect(agent)).toBe(handle)
   })
 
+  it('passes on the page events of this tab, without those of its workers', async () => {
+    const { ctx, agents, bridge } = await setupPlugin()
+    const agent = makeFakeAgent('events-agent')
+    agents.set(agent.id, agent)
+    const tab = await ctx.agentBrowserTabs.open(agent)
+    const listener = vi.fn()
+    const stop = tab.subscribePageEvents(listener)
+    bridge.emitCdpEvent(tab.tabId, 'Page.frameNavigated', { frame: { id: 'main' } })
+    bridge.emitCdpEvent(tab.tabId, 'Page.frameNavigated', { frame: { id: 'worker' } }, 'worker-session')
+    bridge.emitCdpEvent(tab.tabId, 'Page.loadEventFired')
+    expect(listener.mock.calls).toEqual([['Page.frameNavigated', { frame: { id: 'main' } }], ['Page.loadEventFired', {}]])
+    stop()
+    bridge.emitCdpEvent(tab.tabId, 'Page.loadEventFired')
+    expect(listener).toHaveBeenCalledTimes(2)
+  })
+
   it('routes human input only to this live tab and checks history, direct URLs, and cancellation', async () => {
     const { ctx, agents, bridge } = await setupPlugin({
       history: () => ({

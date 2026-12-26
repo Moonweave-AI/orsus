@@ -72,6 +72,28 @@ describe('CdpScreencast', () => {
     await settle()
   })
 
+  it('passes on the events of the followed page only, and tells when it leaves that page', async () => {
+    const pageEvent = vi.fn()
+    const pageLeft = vi.fn()
+    browser.pages.push('p1')
+    await connect({ sink: { ...sink as CdpSink, pageEvent, pageLeft } })
+    await waitFor(() => { expect(browser.sent('Page.startScreencast')).toHaveLength(1) })
+    pageLeft.mockClear()
+    browser.emit('Page.frameStartedNavigating', { url: 'http://site/a' }, 'S-p1')
+    browser.emit('Page.frameStartedNavigating', { url: 'http://site/b' }, 'S-other')
+    browser.emit('Page.frameStartedNavigating', { url: 'http://site/c' })
+    await waitFor(() => { expect(pageEvent).toHaveBeenCalled() })
+    await settle()
+    expect(pageEvent.mock.calls).toEqual([['Page.frameStartedNavigating', { url: 'http://site/a' }]])
+    expect(pageLeft).not.toHaveBeenCalled()
+    browser.createPage('p2')
+    await waitFor(() => { expect(pageLeft).toHaveBeenCalledOnce() })
+    browser.destroyPage('p2')
+    browser.destroyPage('p1')
+    await waitFor(() => { expect(sink.waiting).toHaveBeenCalled() })
+    expect(pageLeft.mock.calls.length).toBeGreaterThan(1)
+  })
+
   it('does not follow a page that went away while its attach was in flight', async () => {
     browser.hold.add('Target.attachToTarget')
     browser.pages.push('p1')

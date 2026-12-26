@@ -1,4 +1,7 @@
+import { spawn } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { runnerEnvironment, spawnRunnerInvocation } from '../src/runner-launch.ts'
+import { cleanupLinuxLaunchFiles, createLinuxLaunchFiles } from '../src/runner-protocol.ts'
 
 afterEach(() => {
   vi.doUnmock('@moonweaveai/orsus-lazy-require')
@@ -6,10 +9,34 @@ afterEach(() => {
 })
 
 describe.skipIf(process.platform !== 'linux')('Linux libc execve binding', () => {
+  it('lets a target print more than the pipe holds while the reader is slow', async () => {
+    const bytes = 4_000_000
+    const files = createLinuxLaunchFiles({ cwd: '/', env: { PATH: '/usr/bin:/bin' } })
+    try {
+      const invocation = spawnRunnerInvocation()
+      const child = spawn(invocation[0], [...invocation.slice(1), '--', '/bin/sh', '-c', `head -c ${bytes} /dev/zero`], {
+        env: runnerEnvironment(files.requestPath, invocation), stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      let received = 0
+      let errors = ''
+      child.stdout.on('data', (chunk: Buffer) => {
+        received += chunk.length
+        child.stdout.pause()
+        setTimeout(() => { child.stdout.resume() }, 1)
+      })
+      child.stderr.on('data', (chunk: Buffer) => { errors += chunk.toString() })
+      const code = await new Promise((resolve) => { child.on('close', resolve) })
+      expect({ code, received, errors }).toEqual({ code: 0, received: bytes, errors: '' })
+    } finally {
+      cleanupLinuxLaunchFiles(files)
+    }
+  }, 60_000)
+
   it.each([undefined, 'pipe'] as const)('preserves inherited stdio with control %s and reports execve errno', async (control) => {
     const nativeExecve = vi.fn(() => -1)
     const nativeFcntl = vi.fn((fd: number, command: number) => {
-      if (command === 2) return 0
+      if (command === 2 || command === 4) return 0
+      if (command === 3) return [0, 0o4001, 0o4002][fd]
       return fd === 7 ? 1 : [1, 0, 5][fd]
     })
     const func = vi.fn((declaration: string) => declaration.includes('execve')
@@ -43,6 +70,11 @@ describe.skipIf(process.platform !== 'linux')('Linux libc execve binding', () =>
       [2, 1, 0],
       [2, 2, 4],
       ...control === 'pipe' ? [[7, 1, 0], [7, 2, 0]] : [],
+      [0, 3, 0],
+      [1, 3, 0],
+      [1, 4, 1],
+      [2, 3, 0],
+      [2, 4, 2],
     ])
     expect(nativeExecve).toHaveBeenCalledExactlyOnceWith(
       '/missing/tool',

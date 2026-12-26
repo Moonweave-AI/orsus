@@ -147,7 +147,7 @@
     "micromark-extension-math": "^3.1.0",
     "@moonweaveai/orsus-workspace-tools": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
-    "zod": "4.4.3",
+    "zod": "4.6.7",
     "@moonweaveai/orsus-project-graph": "workspace:*"
   }
 }

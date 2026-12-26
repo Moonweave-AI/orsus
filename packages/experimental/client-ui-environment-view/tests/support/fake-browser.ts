@@ -16,6 +16,8 @@ export class FakeCdpBrowser {
   readonly calls: CdpCall[] = []
   /** Methods answered with a CDP error. */
   readonly refuse = new Set<string>()
+  /** Results by method; other methods answer with an empty one. */
+  readonly results = new Map<string, Record<string, unknown>>()
   /** Methods never answered. */
   readonly ignore = new Set<string>()
   /** Methods answered without a result member. */
@@ -130,7 +132,9 @@ export class FakeCdpBrowser {
       return
     }
     const targetId = request.params?.targetId
-    const result = request.method === 'Target.attachToTarget' && typeof targetId === 'string' ? { sessionId: `S-${targetId}` } : {}
+    const result = request.method === 'Target.attachToTarget' && typeof targetId === 'string'
+      ? { sessionId: `S-${targetId}` }
+      : this.results.get(request.method) ?? {}
     const body = this.bare.has(request.method) ? { id: request.id } : { id: request.id, result }
     const reply = (): void => { socket.send(JSON.stringify(body)) }
     if (this.hold.has(request.method)) this.held.push(reply)

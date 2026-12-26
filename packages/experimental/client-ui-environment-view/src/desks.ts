@@ -143,6 +143,7 @@ export interface AgentBrowserTabHandleLike {
   updateDockBounds?(bounds: DockBoundsRect, signal?: AbortSignal): Promise<void>
   setVisibility(visible: boolean, bounds?: DockBoundsRect): Promise<void>
   subscribePage?(listener: () => void): () => void
+  subscribePageEvents?(listener: (method: string, params: Readonly<Record<string, unknown>>) => void): () => void
   onClosed?(listener: () => void): () => void
   sendDockInput(
     input: Exclude<ViewInput, { type: 'vnc' | 'viewport' }> & { windowsVirtualKeyCode?: number },

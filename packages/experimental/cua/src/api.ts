@@ -2,7 +2,7 @@
 import { Buffer } from 'node:buffer'
 import type { z } from 'zod'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import { ActionResult, AnnotateResult, AppResult, AppsResult, CapabilitiesResult, FoundAppsResult, HoverResult, Request, ScreenshotResult, ShowResult, StateResult, WindowsResult } from './protocol.ts'
+import { ActionResult, AnnotateResult, AppResult, AppsResult, CapabilitiesResult, FoundAppsResult, HoverResult, Request, closestVariants, requestProblems, ScreenshotResult, ShowResult, StateResult, WindowsResult } from './protocol.ts'
 import type { CuaApi, CuaApp, CuaAppHandle, CuaDispatch, CuaObservationOptions, CuaObservationSink, CuaOperation, CuaScreenshot, CuaSurface, CuaWindow } from './types.ts'
 export type * from './types.ts'
 
@@ -10,9 +10,7 @@ function requestIssueMessage(issues: readonly z.core.$ZodIssue[], parent: readon
   return [...new Set(issues.map((issue) => {
     const path = [...parent, ...issue.path]
     if (issue.code === 'invalid_union') {
-      const fewest = Math.min(...issue.errors.map(branch => branch.length))
-      return [...new Set(issue.errors.filter(branch => branch.length === fewest)
-        .map(branch => requestIssueMessage(branch, path)))].join(' or ')
+      return [...new Set(closestVariants(issue.errors).map(variant => requestIssueMessage(variant, path)))].join(' or ')
     }
     // The facade supplies the method and wrapper; failures belong to params.
     const fields = path.slice(1)
@@ -53,7 +51,7 @@ function keyChord(chord: string): { key: string; modifiers: string[] } {
 export function createCuaApi(dispatch: CuaDispatch, sink?: CuaObservationSink): CuaApi {
   const call = (method: CuaOperation['method'], params: Record<string, JsonValue>) => {
     const request = Request.safeParse({ method, params })
-    if (!request.success) throw new Error(`${method} ${requestIssueMessage(request.error.issues)}`)
+    if (!request.success) throw new Error(`${method} ${requestIssueMessage(requestProblems(method, params, request.error.issues))}`)
     return dispatch(request.data)
   }
   const action = async (method: CuaOperation['method'], params: Record<string, JsonValue>) => ActionResult.parse(await call(method, params))

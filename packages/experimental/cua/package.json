@@ -90,7 +90,7 @@
   "dependencies": {
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "zod": "^4.4.3",
+    "zod": "^4.6.7",
     "@moonweaveai/orsus-brand": "workspace:*",
     "@moonweaveai/orsus-atomic-write": "workspace:*"
   },

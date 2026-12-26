@@ -28,7 +28,7 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/orsus-package-manifest": "workspace:*",
-    "semver": "^7.8.5"
+    "semver": "^7.8.6"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

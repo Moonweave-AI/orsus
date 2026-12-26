@@ -63,7 +63,7 @@
   "dependencies": {
     "@moonweaveai/orsus-util-crypto": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "zod": "4.4.3",
+    "zod": "4.6.7",
     "@moonweaveai/orsus-timeout": "workspace:*",
     "@moonweaveai/orsus-brand": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",

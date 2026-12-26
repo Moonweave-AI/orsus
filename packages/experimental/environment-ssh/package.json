@@ -49,7 +49,7 @@
     "@moonweaveai/orsus-ssh": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",

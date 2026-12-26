@@ -31,7 +31,7 @@
     "@moonweaveai/schemastery": "workspace:~",
     "@unified-latex/unified-latex-types": "^1.8.4",
     "@unified-latex/unified-latex-util-parse": "^1.8.4",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",

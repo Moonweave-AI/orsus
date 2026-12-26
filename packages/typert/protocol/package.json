@@ -37,7 +37,7 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/orsus-brand": "workspace:*",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

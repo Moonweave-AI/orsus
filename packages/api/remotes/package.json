@@ -91,7 +91,7 @@
     "@moonweaveai/orsus-user-approval": "workspace:*",
     "@moonweaveai/orsus-user-questions": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "zod": "4.4.3",
+    "zod": "4.6.7",
     "@moonweaveai/orsus-command-feedback": "workspace:*",
     "@moonweaveai/orsus-api-terminal-controller": "workspace:*",
     "@moonweaveai/orsus-plugin-manager": "workspace:*",

@@ -190,3 +190,29 @@ it('names the parameter a method does not accept and what it takes', () => {
   expect(result.message).toMatch(/pressKey takes appHandle, key, modifiers/)
   expect(validateCuaArguments({ method: 'pressKey', params: { appHandle: 'app', key: 'a' } }).ok).toBe(true)
 })
+
+it.each([
+  ['a coordinate and the button', { x: 1001, y: 5, relative: true, mouseButton: 'primary' },
+    'params.x: Too big: expected number to be <=1000; params.mouseButton: Invalid option: expected one of "left"|"right"|"middle". '],
+  ['a forgotten window', { windowId: undefined, x: 10, y: 10 }, 'params.windowId: Invalid input: expected number, received undefined. '],
+  ['an unknown name', { x: 10, y: 10, button: 'right' }, 'button is not accepted in params. '],
+  ['a click count that no form allows', { x: 10, y: 10, clickCount: 3 },
+    'params.clickCount: Invalid input: expected 1 or params.clickCount: Invalid input: expected 2. '],
+])('names %s of a click', (_case, given, problems) => {
+  const result = validateCuaArguments({ method: 'click', params: { appHandle: 'app', windowId: 3, ...given } })
+  expect(result).toEqual({ ok: false, message: expect.stringContaining(`Invalid arguments for cua click: ${problems}`) as string })
+})
+
+it.each([
+  ['one coordinate out of range', { x: 1001, y: 0, relative: true }, 'params.x: Too big: expected number to be <=1000. '],
+  ['both coordinates out of range', { x: 1001, y: 1002, relative: true },
+    'params.x: Too big: expected number to be <=1000; params.y: Too big: expected number to be <=1000. '],
+  ['a text instead of true or false', { x: 10, y: 10, relative: 'true' },
+    'params.relative: Invalid input: expected false or params.relative: Invalid input: expected true. '],
+  ['no coordinates', {}, 'params.x: Invalid input: expected number, received undefined; params.y: Invalid input: expected number, received undefined. '],
+])('names exactly what is wrong for %s', (_case, given, problems) => {
+  for (const method of ['hover', 'click']) {
+    const result = validateCuaArguments({ method, params: { appHandle: 'app', snapshotId: 'state', windowId: 3, ...given } })
+    expect(result).toEqual({ ok: false, message: expect.stringContaining(`Invalid arguments for cua ${method}: ${problems}`) as string })
+  }
+})

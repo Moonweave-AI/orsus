@@ -15,8 +15,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { chromiumArgv, resolveChromiumCommand } from '@moonweaveai/orsus-experimental-browser-use-env'
 import { systemClock } from '@moonweaveai/orsus-util-time'
+import { brandString } from '@moonweaveai/orsus-brand'
 import { CdpScreencast } from '../src/cdp.ts'
-import type { BrowserMetaState } from '../src/types.ts'
+import { PageInput } from '../src/page-input.ts'
+import type { BrowserMetaState, TakeoverId } from '../src/types.ts'
 
 async function pickFreePort(): Promise<number> {
   return await new Promise<number>((resolve, reject) => {
@@ -147,6 +149,10 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
     const frames: Array<{ readonly data: string; readonly width: number; readonly height: number }> = []
     const metas: BrowserMetaState[] = []
     const abort = new AbortController()
+    const takeover = brandString<TakeoverId>('person')
+    const page = new PageInput({
+      send: input => cdp.input(input), holder: () => takeover, now: Date.now, limitMs: 10_000, warn: (error) => { throw error },
+    })
     const cdp = await CdpScreencast.open({
       endpoint,
       quality: 70,
@@ -163,6 +169,8 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
         frame: (data, width, height) => { frames.push({ data, width, height }) },
         browserMeta: (meta) => { metas.push(meta) },
         waiting: () => {},
+        pageEvent: (method, params) => { page.observe(method, params) },
+        pageLeft: () => { page.leave() },
         closed: () => {},
       },
     }, abort.signal)
@@ -175,7 +183,7 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
     await vi.waitFor(() => { expect(metas.length).toBeGreaterThan(0) }, { timeout: 10_000 })
     // Only the requested navigation can satisfy the page-ready check.
     expect(domEvents.some(ev => ev.kind === 'load' && ev.value === 'page1')).toBe(false)
-    expect(await cdp.input({ type: 'navigate', url: `${baseUrl}/` })).toBe(true)
+    expect(await page.apply({ type: 'navigate', url: `${baseUrl}/` })).toBe(true)
 
     await vi.waitFor(() => {
       const latest = metas.at(-1)
@@ -193,26 +201,26 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
     expect(jpegBytes[1]).toBe(0xd8)
 
     // 2. Real human pointer click on #click-btn mutates the live DOM.
-    await cdp.input({ type: 'pointer', action: 'move', x: 140, y: 70, button: 'none', clicks: 0, modifiers: 0 })
-    await cdp.input({ type: 'pointer', action: 'down', x: 140, y: 70, button: 'left', clicks: 1, modifiers: 0 })
-    await cdp.input({ type: 'pointer', action: 'up', x: 140, y: 70, button: 'left', clicks: 1, modifiers: 0 })
+    await page.apply({ type: 'pointer', action: 'move', x: 140, y: 70, button: 'none', clicks: 0, modifiers: 0 })
+    await page.apply({ type: 'pointer', action: 'down', x: 140, y: 70, button: 'left', clicks: 1, modifiers: 0 })
+    await page.apply({ type: 'pointer', action: 'up', x: 140, y: 70, button: 'left', clicks: 1, modifiers: 0 })
     await vi.waitFor(() => {
       expect(domEvents.some(ev => ev.kind === 'click' && ev.value === 'ok')).toBe(true)
     }, { timeout: 5_000 })
 
     // 3. Real human click + text + Enter key in #text-box mutates the live DOM.
-    await cdp.input({ type: 'pointer', action: 'down', x: 140, y: 144, button: 'left', clicks: 1, modifiers: 0 })
-    await cdp.input({ type: 'pointer', action: 'up', x: 140, y: 144, button: 'left', clicks: 1, modifiers: 0 })
-    await cdp.input({ type: 'text', text: 'hello-cua' })
-    await cdp.input({ type: 'key', action: 'down', key: 'Enter', code: 'Enter', text: '\r', modifiers: 0 })
-    await cdp.input({ type: 'key', action: 'up', key: 'Enter', code: 'Enter', modifiers: 0 })
+    await page.apply({ type: 'pointer', action: 'down', x: 140, y: 144, button: 'left', clicks: 1, modifiers: 0 })
+    await page.apply({ type: 'pointer', action: 'up', x: 140, y: 144, button: 'left', clicks: 1, modifiers: 0 })
+    await page.apply({ type: 'text', text: 'hello-cua' })
+    await page.apply({ type: 'key', action: 'down', key: 'Enter', code: 'Enter', text: '\r', modifiers: 0 })
+    await page.apply({ type: 'key', action: 'up', key: 'Enter', code: 'Enter', modifiers: 0 })
     await vi.waitFor(() => {
       expect(domEvents.some(ev => ev.kind === 'input' && ev.value === 'hello-cua')).toBe(true)
       expect(domEvents.some(ev => ev.kind === 'enter' && ev.value === 'hello-cua')).toBe(true)
     }, { timeout: 5_000 })
 
     // 4. Real omnibox navigate -> Page 2 -> back -> forward -> reload.
-    expect(await cdp.input({ type: 'navigate', url: `${baseUrl}/page2` })).toBe(true)
+    expect(await page.apply({ type: 'navigate', url: `${baseUrl}/page2` })).toBe(true)
     await vi.waitFor(() => {
       const latest = metas.at(-1)
       expect(latest?.url).toBe(`${baseUrl}/page2`)
@@ -221,14 +229,14 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
       expect(domEvents.some(ev => ev.kind === 'load' && ev.value === 'page2')).toBe(true)
     }, { timeout: 10_000 })
 
-    expect(await cdp.input({ type: 'browser-nav', action: 'back' })).toBe(true)
+    expect(await page.apply({ type: 'browser-nav', action: 'back' })).toBe(true)
     await vi.waitFor(() => {
       const latest = metas.at(-1)
       expect(latest?.url).toBe(`${baseUrl}/`)
       expect(latest?.canGoForward).toBe(true)
     }, { timeout: 10_000 })
 
-    expect(await cdp.input({ type: 'browser-nav', action: 'forward' })).toBe(true)
+    expect(await page.apply({ type: 'browser-nav', action: 'forward' })).toBe(true)
     await vi.waitFor(() => {
       const latest = metas.at(-1)
       expect(latest?.url).toBe(`${baseUrl}/page2`)
@@ -236,14 +244,14 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
     }, { timeout: 10_000 })
 
     const page2LoadsBefore = domEvents.filter(ev => ev.kind === 'load' && ev.value === 'page2').length
-    expect(await cdp.input({ type: 'browser-nav', action: 'reload' })).toBe(true)
+    expect(await page.apply({ type: 'browser-nav', action: 'reload' })).toBe(true)
     await vi.waitFor(() => {
       const page2LoadsAfter = domEvents.filter(ev => ev.kind === 'load' && ev.value === 'page2').length
       expect(page2LoadsAfter).toBeGreaterThan(page2LoadsBefore)
     }, { timeout: 10_000 })
 
     // 5. Real omnibox natural search query routes directly to configured searchEngineOrigin/search?q=...
-    expect(await cdp.input({ type: 'navigate', url: 'orsus cloud desktop' })).toBe(true)
+    expect(await page.apply({ type: 'navigate', url: 'orsus cloud desktop' })).toBe(true)
     await vi.waitFor(() => {
       const latest = metas.at(-1)
       expect(latest?.url).toBe(`${baseUrl}/search?q=orsus%20cloud%20desktop`)
@@ -251,7 +259,7 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
     }, { timeout: 10_000 })
 
     // 6. Real New Tab opens a second browser target loaded at startUrl.
-    expect(await cdp.input({ type: 'browser-nav', action: 'new-tab' })).toBe(true)
+    expect(await page.apply({ type: 'browser-nav', action: 'new-tab' })).toBe(true)
     await vi.waitFor(() => {
       const latest = metas.at(-1)
       expect((latest?.tabs.length ?? 0)).toBeGreaterThanOrEqual(2)

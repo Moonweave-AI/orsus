@@ -152,7 +152,8 @@ describe('session snapshots', () => {
     expect(existsSync(join(root, '.git/hook-ran'))).toBe(false)
     expect(gitState(root)).toEqual(before)
     expect(git(root, 'for-each-ref', 'refs/orsus/checkpoints').trim().split('\n')).toHaveLength(2)
-    expect(readdirSync(temp)).toEqual([])
+    // Starting Git leaves the launcher's own files there on Linux; snapshots leave none.
+    expect(readdirSync(temp).filter(name => !/^(?:orsus-subprocess-|tsx-)/u.test(name))).toEqual([])
   })
 
   it('saves and restores files that are tracked although an ignore rule matches them', async () => {

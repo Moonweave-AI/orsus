@@ -18278,7 +18278,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentBrowserTabHandle',
-    declaration: 'export interface AgentBrowserTabHandle {\n    readonly partitionKey: string;\n    readonly canGoBack: boolean;\n    readonly canGoForward: boolean;\n    sendDockInput(input: DockInput, signal: AbortSignal): Promise<void>;\n    subscribePage(listener: () => void): () => void;\n    onClosed(listener: () => void): () => void;\n    readonly tabId: string;\n    readonly targetId: string;\n    readonly partition: string;\n    readonly endpoint: string;\n    readonly tokenizedEndpoint: string;\n    readonly wsEndpoint: string;\n    readonly tokenizedWsEndpoint: string;\n    readonly bearerSecret: string | undefined;\n    readonly url: string;\n    readonly title: string;\n    readonly screencastRunning: boolean;\n    readonly inputLocked: boolean;\n    readonly signInState: AgentTabSignInHandoffState;\n    setVisibility(visible: boolean, bounds?: ElectronTabBounds): Promise<void>;\n    reparent(mode: ElectronTabReparentMode, bounds?: ElectronTabBounds, signal?: AbortSignal): Promise<void>;\n    inspectAuthSurface(signal?: AbortSignal): Promise<AuthSurfaceDetection>;\n    beginSignInHandoff(options?: BeginSignInHandoffOptions): Promise<AgentTabSignInHandoffState>;\n    completeSignInHandoff(options?: CompleteSignInHandoffOptions): Promise<CompleteSignInHandoffResult>;\n    updateDockBounds(bounds: ElectronTabBounds, signal?: AbortSignal): Promise<void>;\n    subscribeScreencast(listener: (frame: ScreencastFrame) => void): () => void;\n}',
+    declaration: 'export interface AgentBrowserTabHandle {\n    readonly partitionKey: string;\n    readonly canGoBack: boolean;\n    readonly canGoForward: boolean;\n    sendDockInput(input: DockInput, signal: AbortSignal): Promise<void>;\n    subscribePage(listener: () => void): () => void;\n    subscribePageEvents(listener: (method: string, params: Readonly<Record<string, unknown>>) => void): () => void;\n    onClosed(listener: () => void): () => void;\n    readonly tabId: string;\n    readonly targetId: string;\n    readonly partition: string;\n    readonly endpoint: string;\n    readonly tokenizedEndpoint: string;\n    readonly wsEndpoint: string;\n    readonly tokenizedWsEndpoint: string;\n    readonly bearerSecret: string | undefined;\n    readonly url: string;\n    readonly title: string;\n    readonly screencastRunning: boolean;\n    readonly inputLocked: boolean;\n    readonly signInState: AgentTabSignInHandoffState;\n    setVisibility(visible: boolean, bounds?: ElectronTabBounds): Promise<void>;\n    reparent(mode: ElectronTabReparentMode, bounds?: ElectronTabBounds, signal?: AbortSignal): Promise<void>;\n    inspectAuthSurface(signal?: AbortSignal): Promise<AuthSurfaceDetection>;\n    beginSignInHandoff(options?: BeginSignInHandoffOptions): Promise<AgentTabSignInHandoffState>;\n    completeSignInHandoff(options?: CompleteSignInHandoffOptions): Promise<CompleteSignInHandoffResult>;\n    updateDockBounds(bounds: ElectronTabBounds, signal?: AbortSignal): Promise<void>;\n    subscribeScreencast(listener: (frame: /* …truncated — full shape in source */',
   },
   {
     name: 'AgentCancelCause',
@@ -28351,14 +28351,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScratchpadEntryKind',
     declaration: 'export type ScratchpadEntryKind = \'agenda\' | \'observation\' | \'model-reply\' | \'suppression\' | \'error\';',
-  },
-  {
-    name: 'ScreencastFormat',
-    declaration: 'export type ScreencastFormat = \'jpeg\' | \'png\';',
-  },
-  {
-    name: 'ScreencastFrame',
-    declaration: 'export interface ScreencastFrame {\n    readonly tabId: string;\n    readonly data: string;\n    readonly format: ScreencastFormat;\n    readonly width: number;\n    readonly height: number;\n    readonly timestamp: number;\n    readonly sessionId: number;\n}',
   },
   {
     name: 'ScreenDisplayProvider',

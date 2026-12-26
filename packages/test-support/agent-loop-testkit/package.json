@@ -58,6 +58,6 @@
     "@moonweaveai/orsus-storage": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
     "@moonweaveai/orsus-util-time": "workspace:*",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   }
 }

@@ -41,8 +41,8 @@
     "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "fast-xml-parser": "5.11.1",
-    "zod": "4.4.3"
+    "fast-xml-parser": "5.12.1",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -63,7 +63,7 @@
     "@moonweaveai/orsus-web": "workspace:*"
   },
   "devDependencies": {
-    "@modelcontextprotocol/server": "2.2.0",
+    "@modelcontextprotocol/server": "2.3.1",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-agent": "workspace:*",
     "@moonweaveai/orsus-agent-loop": "workspace:*",

@@ -43,7 +43,7 @@
     "@moonweaveai/schemastery": "workspace:~",
     "koffi": "3.1.1",
     "sharp": "^0.35.3",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",

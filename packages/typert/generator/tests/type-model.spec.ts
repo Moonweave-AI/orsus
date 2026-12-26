@@ -1751,7 +1751,9 @@ describe('FaceModelEmitter', { timeout: 60_000 }, () => {
         skipLibCheck: false,
         target: ts.ScriptTarget.ES2024,
         lib: ['lib.es2024.d.ts'],
-        types: [],
+        // Zod's declarations name the platform's URL class; a host face is consumed under Node.
+        types: ['node'],
+        typeRoots: [join(import.meta.dirname, '../../../../node_modules/@types')],
         module: ts.ModuleKind.ESNext,
         moduleResolution: ts.ModuleResolutionKind.Bundler,
       },

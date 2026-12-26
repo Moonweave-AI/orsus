@@ -27,6 +27,8 @@ export default defineConfig([
     dts: false,
     clean: false,
     noExternal: [/.*/],
+    // License notices of the inlined dependencies stay; their documentation comments do not.
+    outputOptions: { comments: { jsdoc: false } },
     plugins: [
       {
         // The llm package index registers the model runtime, which this server does not need and which carries decorator syntax; HarnessError lives in one dependency-free module.

@@ -230,7 +230,7 @@ describe('journal', () => {
     expect(opened.call({ method: 'handshake', role: 'query', params: { protocolVersion: 1 } })).toMatchObject({ protocolVersion: 1 })
     expect(() => opened.call({ method: 'connect_source', role: 'control', params: {
       sourceId: 'wx', platform: 'wechat', accountId: 'account-1', generation: 1,
-    } })).toThrow(/blocked|not bundled|not implemented/)
+    } })).toThrow(/WeChat (?:key )?capture (?:is blocked|is not implemented|helper is bundled)/)
     const expectedSources: unknown = expect.arrayContaining([expect.objectContaining({ sourceId: 'wx', state: 'unsupported' })])
     expect(opened.call({ method: 'get_source_status', role: 'query', params: {} })).toMatchObject({ sources: expectedSources })
   })

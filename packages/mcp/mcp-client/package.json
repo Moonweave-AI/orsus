@@ -47,10 +47,10 @@
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@modelcontextprotocol/client": "2.2.0",
+    "@modelcontextprotocol/client": "2.3.1",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/orsus-brand": "workspace:*",
-    "zod": "4.4.3",
+    "zod": "4.6.7",
     "@moonweaveai/orsus-credentials": "workspace:*"
   },
   "devDependencies": {
@@ -75,8 +75,8 @@
     "@modelcontextprotocol/server-filesystem": "^2026.8.31",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-http-proxy": "workspace:*",
-    "@modelcontextprotocol/server": "2.2.0",
-    "@modelcontextprotocol/node": "2.0.0",
+    "@modelcontextprotocol/server": "2.3.1",
+    "@modelcontextprotocol/node": "2.1.1",
     "@moonweaveai/orsus-mcp-resources": "workspace:*",
     "@moonweaveai/orsus-system-prompt": "workspace:*"
   },

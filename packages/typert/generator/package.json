@@ -43,6 +43,6 @@
     "@moonweaveai/orsus-tool-cordis": "workspace:*",
     "@moonweaveai/orsus-typert-registry": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   }
 }

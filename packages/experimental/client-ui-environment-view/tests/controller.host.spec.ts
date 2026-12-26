@@ -161,6 +161,8 @@ describe('EnvironmentViewController', () => {
       const frame = { data: 'AA==', width: 100, height: 90 }
       const unsubscribe = vi.fn()
       let emit = (): void => {}
+      let pageEvent = (_method: string, _params: object): void => {}
+      const offPageEvents = vi.fn()
       const tab = {
         tabId: 'tab-7', targetId: 'target', url: 'https://example.org', title: 'Example', inputLocked: false,
         signInState: { active: false, reparentedToDock: false }, canGoBack: false, canGoForward: false,
@@ -170,6 +172,7 @@ describe('EnvironmentViewController', () => {
         },
         setVisibility: vi.fn(async (visible: boolean, bounds?: object) => { if (visible && bounds === undefined) emit() }),
         sendDockInput: vi.fn(async () => {}),
+        subscribePageEvents: (listener: typeof pageEvent) => { pageEvent = listener; return offPageEvents },
       }
       const open = vi.fn(async () => tab)
       const setSignIn = (active: boolean) => {
@@ -208,6 +211,19 @@ describe('EnvironmentViewController', () => {
         uplink.push({ type: 'navigate', url: 'example.com' })
         await vi.waitFor(() => {
           expect(tab.sendDockInput).toHaveBeenCalledWith({ type: 'navigate', url: 'https://example.com' }, expect.any(AbortSignal))
+        })
+        // A reload pressed while Back is on its way follows once that page is shown.
+        const history = { frameId: 'main', loaderId: 'back', url: 'https://example.org/before' }
+        uplink.push({ type: 'browser-nav', action: 'back' })
+        await vi.waitFor(() => { expect(tab.sendDockInput).toHaveBeenCalledTimes(2) })
+        pageEvent('Page.frameStartedNavigating', { ...history, navigationType: 'historyDifferentDocument' })
+        uplink.push({ type: 'browser-nav', action: 'reload' })
+        uplink.push({ type: 'text', text: 'after both' })
+        await vi.waitFor(() => { expect(tab.sendDockInput).toHaveBeenLastCalledWith({ type: 'text', text: 'after both' }, expect.any(AbortSignal)) })
+        expect(tab.sendDockInput).toHaveBeenCalledTimes(3)
+        pageEvent('Page.frameNavigated', { type: 'Navigation', frame: history })
+        await vi.waitFor(() => {
+          expect(tab.sendDockInput).toHaveBeenLastCalledWith({ type: 'browser-nav', action: 'reload' }, expect.any(AbortSignal))
         })
         const resumed = vi.fn()
         const tools = controller.takeover.waitForReturn(fake.agent.id, signal()).then(resumed)
@@ -487,6 +503,55 @@ describe('EnvironmentViewController', () => {
       uplink.push({ type: 'vnc', data: 'AA==' })
       await vi.waitFor(() => { expect(cdp().sent('Input.dispatchMouseEvent')).toHaveLength(1) })
       await controller.returnTakeover(fake.agent, signal())
+    })
+
+    it('sends a reload held for a Back page under the same takeover, and drops it once control has returned', async () => {
+      const collector = attach('browser')
+      const viewId = await viewIdOf(collector)
+      await vi.waitFor(() => { expect(cdp().sent('Page.startScreencast')).toHaveLength(1) })
+      cdp().results.set('Page.getNavigationHistory', {
+        currentIndex: 1, entries: [{ id: 1, url: 'http://site/a' }, { id: 2, url: 'http://site/b' }],
+      })
+      const history = { frameId: 'main', id: 'main', loaderId: 'back', url: 'http://site/a' }
+      for (const [round, returns] of [true, false].entries()) {
+        controller.startTakeover(fake.agent, 'browser', viewId, signal())
+        uplink.push({ type: 'browser-nav', action: 'back' })
+        await vi.waitFor(() => { expect(cdp().sent('Page.navigateToHistoryEntry')).toHaveLength(round + 1) })
+        cdp().emit('Page.frameStartedNavigating', { ...history, navigationType: 'historyDifferentDocument' }, 'S-p1')
+        await vi.waitFor(() => { expect(cdp().sent('Page.getNavigationHistory').length).toBeGreaterThan(round) })
+        uplink.push({ type: 'text', text: 'before the reload' })
+        await vi.waitFor(() => { expect(cdp().sent('Input.insertText')).toHaveLength(2 * round + 1) })
+        uplink.push({ type: 'browser-nav', action: 'reload' })
+        uplink.push({ type: 'text', text: 'after the reload' })
+        await vi.waitFor(() => { expect(cdp().sent('Input.insertText')).toHaveLength(2 * round + 2) })
+        expect(cdp().sent('Page.reload')).toEqual([])
+        if (returns) await controller.returnTakeover(fake.agent, signal())
+        cdp().emit('Page.frameNavigated', { type: 'Navigation', frame: history }, 'S-p1')
+        if (!returns) await vi.waitFor(() => { expect(cdp().sent('Page.reload')).toHaveLength(1) })
+      }
+      expect(kinds(collector)).not.toContain('refused')
+    })
+
+    it('logs a held reload that the browser refuses, and keeps the view open', async () => {
+      const collector = attach('browser')
+      const viewId = await viewIdOf(collector)
+      await vi.waitFor(() => { expect(cdp().sent('Page.startScreencast')).toHaveLength(1) })
+      const warned = vi.spyOn(ctx.logger, 'warn')
+      cdp().refuse.add('Page.reload')
+      controller.startTakeover(fake.agent, 'browser', viewId, signal())
+      const history = { frameId: 'main', id: 'main', loaderId: 'back', url: 'http://site/a' }
+      cdp().emit('Page.frameStartedNavigating', { ...history, navigationType: 'historyDifferentDocument' }, 'S-p1')
+      uplink.push(move)
+      await vi.waitFor(() => { expect(cdp().sent('Input.dispatchMouseEvent')).toHaveLength(1) })
+      uplink.push({ type: 'browser-nav', action: 'reload' })
+      uplink.push(move)
+      await vi.waitFor(() => { expect(cdp().sent('Input.dispatchMouseEvent')).toHaveLength(2) })
+      expect(cdp().sent('Page.reload')).toEqual([])
+      cdp().emit('Page.frameNavigated', { type: 'Navigation', frame: history }, 'S-p1')
+      await vi.waitFor(() => { expect(warned).toHaveBeenCalledWith('A reload that waited for a page could not be sent.', { reason: 'EnvironmentViewError' }) })
+      uplink.push(move)
+      await vi.waitFor(() => { expect(cdp().sent('Input.dispatchMouseEvent')).toHaveLength(3) })
+      expect(kinds(collector)).not.toContain('closed')
     })
 
     it('treats a takeover of the other surface as watching', async () => {
