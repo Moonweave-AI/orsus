@@ -108,6 +108,15 @@ async function readAll(socket: Socket): Promise<Buffer> {
   return Buffer.concat(chunks)
 }
 
+/**
+ * The first reply on a connection, or `undefined` when the relay refused it. The client keeps its own side open, so a
+ * refusal that arrives before its bytes are sent shows as an end without a close.
+ */
+async function firstReply(socket: Socket): Promise<string | undefined> {
+  const [reply] = await Promise.race([once(socket, 'data'), once(socket, 'end'), once(socket, 'close')]) as [Buffer?]
+  return reply?.toString()
+}
+
 describe('relay and Host tunnel together', () => {
   it('speaks the frame format of the Host codec', () => {
     expect(relayModule.FRAME).toEqual(FRAME)
@@ -204,8 +213,8 @@ describe('relay and Host tunnel together', () => {
     await vi.waitFor(async () => {
       const third = client(proxyPort)
       third.write('three')
-      expect((await Promise.race([once(third, 'data'), once(third, 'close')]) as [Buffer | boolean])[0]?.toString()).toBe('three')
-    })
+      expect(await firstReply(third)).toBe('three')
+    }, { timeout: 5000 })
   })
 
   it('stops when the Host closes the tunnel', async () => {
