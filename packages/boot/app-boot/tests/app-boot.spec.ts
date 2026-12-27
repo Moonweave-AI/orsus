@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -121,9 +121,12 @@ describe('loadLayeredEnv', () => {
   })
 
   it('honors mixed-case Windows proxy variables and case-folded home directories', () => {
-    const home = join(tmp(), 'OrsusHome')
-    writeFileSync(join(tmp(), 'unused'), '')
+    const parent = tmp()
+    const home = join(parent, 'OrsusHome')
+    const otherCase = join(parent, 'orsushome')
     mkdirSync(home, { recursive: true })
+    // A case-sensitive disk needs the second spelling as a link; Windows and macOS already open it.
+    if (!existsSync(otherCase)) symlinkSync(home, otherCase)
     writeFileSync(join(home, '.env'), 'HTTP_PROXY=http://127.0.0.1:8118\n')
     for (const name of ['HTTP_PROXY', 'http_proxy', 'Http_Proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy', 'ORSUS_DISABLE_SYSTEM_PROXY', 'Orsus_Disable_System_Proxy']) {
       Reflect.deleteProperty(process.env, name)
@@ -131,7 +134,7 @@ describe('loadLayeredEnv', () => {
     vi.stubEnv('ORSUS_HOME', home)
     try {
       // Calling from the same home path with altered case treats its .env as the home layer on win32.
-      const homeSnapshot = loadLayeredEnv(NAME, home.toLowerCase(), vi.fn(), {
+      const homeSnapshot = loadLayeredEnv(NAME, otherCase, vi.fn(), {
         platform: 'win32',
         systemProxy: { HTTP_PROXY: 'http://127.0.0.1:8080' },
       })

@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { withFileLock, writeFileAtomic } from '../src/index.ts'
+import { renameWithRetry, withFileLock, writeFileAtomic } from '../src/index.ts'
 
 const state = vi.hoisted(() => ({
   afterClaim: undefined as ((claim: string) => Promise<void>) | undefined,
@@ -195,6 +195,22 @@ describe('writeFileAtomic', () => {
     expect(state.renameAttempts).toBe(9)
     expect(await readFile(target, 'utf8')).toBe('old')
     expect((await readdir(dir)).filter(entry => entry.includes('.tmp'))).toEqual([])
+  })
+
+  it('moves a directory once another Windows program lets go of it', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    vi.useFakeTimers()
+    const dir = await scratch()
+    await mkdir(join(dir, 'notes'))
+    state.renameFailures.push('EBUSY')
+
+    const move = renameWithRetry(join(dir, 'notes'), join(dir, 'archive'))
+    await vi.waitFor(() => { expect(state.renameAttempts).toBeGreaterThan(0) })
+    await vi.runAllTimersAsync()
+    await move
+
+    expect(state.renameAttempts).toBe(2)
+    expect(await readdir(dir)).toEqual(['archive'])
   })
 
   it('does not retry a Windows rename failure without a transient code', async () => {

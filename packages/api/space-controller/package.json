@@ -137,6 +137,7 @@
     "@moonweaveai/orsus-data-files": "workspace:*"
   },
   "dependencies": {
+    "@moonweaveai/orsus-atomic-write": "workspace:*",
     "mime-types": "^3.0.2",
     "pdfjs-dist": "6.3.289",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",

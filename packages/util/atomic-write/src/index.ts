@@ -21,18 +21,25 @@ const WINDOWS_RENAME_RETRY_INITIAL_MS = 20
 const WINDOWS_RENAME_RETRY_MAX_MS = 200
 const WINDOWS_RENAME_RETRY_LIMIT = 8
 
-/** Whether Windows reported temporary interference with an atomic replacement. */
+/** Whether Windows reported temporary interference with a rename. */
 function isTransientWindowsRenameError(error: unknown): boolean {
   if (process.platform !== 'win32') return false
   return WINDOWS_TRANSIENT_RENAME_ERRORS.has((error as NodeJS.ErrnoException | null)?.code ?? '')
 }
 
-/** Replace the target after bounded retries for transient Windows interference. */
-async function renameAtomicTemp(temp: string, filename: string): Promise<void> {
+/**
+ * Rename one entry on the same filesystem. While another Windows program, such as a virus scanner, briefly holds
+ * either path, the rename is retried after `EACCES`, `EBUSY`, and `EPERM` for a bounded interval of about one second.
+ * Other platforms rename once.
+ * @param from - existing path.
+ * @param to - new path; a file already there is replaced.
+ * @throws the last filesystem error when the rename still fails.
+ */
+export async function renameWithRetry(from: string, to: string): Promise<void> {
   let delay = WINDOWS_RENAME_RETRY_INITIAL_MS
   for (let retries = 0;; retries += 1) {
     try {
-      await rename(temp, filename)
+      await rename(from, to)
       return
     } catch (error) {
       if (!isTransientWindowsRenameError(error)) throw error
@@ -87,7 +94,7 @@ export async function writeFileAtomic(filename: string, content: string | Uint8A
   const temp = `${filename}.${randomBytes(6).toString('hex')}.tmp`
   try {
     await writeFile(temp, content, { mode: options.mode, flag: 'wx' })
-    await renameAtomicTemp(temp, filename)
+    await renameWithRetry(temp, filename)
   } catch (error) {
     await rm(temp, { force: true })
     throw error

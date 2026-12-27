@@ -435,7 +435,8 @@ export async function changedPaths(
 
 /**
  * Write the content a snapshot tree holds at each path into the work tree, replacing what is there, with every
- * filter driver and hook disabled so the bytes land unchanged. File modes and symbolic links come from the tree.
+ * filter driver and hook disabled. File modes and symbolic links come from the tree; line endings follow the
+ * repository's `core.autocrlf`, `core.eol`, and `text` settings, as in the snapshot.
  * @param git - command runner.
  * @param workspace - addressed repository.
  * @param tree - snapshot tree id to read content from.

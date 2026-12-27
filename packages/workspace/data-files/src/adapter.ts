@@ -4,10 +4,11 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
-import { opendir, rename, writeFile, mkdir, mkdtemp, rm, chmod, link } from 'node:fs/promises'
+import { opendir, writeFile, mkdir, mkdtemp, rm, chmod, link } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join, posix } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import { WorkspaceId, namesRepositoryMetadata } from '@moonweaveai/orsus-workspace'
 import { SpaceStateError } from '@moonweaveai/orsus-space'
@@ -253,10 +254,10 @@ export class FilesAdapter implements DataAdapter {
             await chmod(temp, creating || from.info === undefined ? 0o600 : Number(from.info.mode & 0o777n))
             await verifyParents(to)
             if (creating) await link(temp, to.absolute)
-            else await rename(temp, to.absolute)
+            else await renameWithRetry(temp, to.absolute)
           } finally { await rm(staging, { recursive: true, force: true }) }
         } else if (creating && next.kind === 'container') await mkdir(to.absolute, { mode: 0o700 })
-        else await rename(from.absolute, to.absolute)
+        else await renameWithRetry(from.absolute, to.absolute)
         await verifyParents(from); await verifyParents(to)
         return await this.finish(access, operation, intent, root)
       } catch (error) {

@@ -135,24 +135,14 @@ class CreateGoalOutput2(TypedDict):
     activation: Literal["armed", "disarmed"]
 
 class DispatchHarnessArgs(TypedDict):
-    # Short (3-6 word) label describing this task.
+    # Short (3-6 word) name of the task, shown to the person.
     description: str
-    # Complete self-contained task prompt for the selected harness.
+    # Complete self-contained task for the worker.
     prompt: str
-    # Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id).
-    harness: NotRequired[str]
-    # Optional capabilities required from candidate harnesses.
-    required_capabilities: NotRequired[list[Literal["streaming", "worktree", "steer", "approvalForwarding", "mcp", "structuredDiff"]]]
-    # Scheduling priority (urgent, high, normal, low). Defaults to normal.
-    priority: NotRequired[Literal["urgent", "high", "normal", "low"]]
-    # Provision an isolated Git worktree and branch for this run.
+    # CLI agent id from list_harnesses, e.g. claude-code, codex, gemini-cli, grok.
+    harness: str
+    # Run in a separate Git worktree and branch, for workers that edit the same files.
     isolate_worktree: NotRequired[bool]
-    # Fail over automatically to the next healthy harness on startup/quota error (default true).
-    allow_failover: NotRequired[bool]
-    # Optional working directory override.
-    cwd: NotRequired[str]
-    # Optional USD budget cap for this run.
-    budget_usd: NotRequired[float]
     # Additional keys beyond those declared are allowed.
 
 class DispatchHarnessOutput(TypedDict):
@@ -267,7 +257,7 @@ class HarnessRunControlArgs(TypedDict):
     run_id: NotRequired[str]
     # Fan-out comparison group id (required for accept_winner).
     fan_out_id: NotRequired[str]
-    # Steering instruction message (required for steer).
+    # Message for the worker (required for steer); a finished worker starts another turn with it.
     message: NotRequired[str]
     # Additional keys beyond those declared are allowed.
 
@@ -605,7 +595,7 @@ class Tools(Protocol):
     async def create_goal(self, args: CreateGoalArgs) -> CreateGoalOutput1 | CreateGoalOutput2:
         """Create a persisted goal that keeps this session working across automatic continuation rounds. Use it when the direct human request is a long-running objective, even if the user did not say \"goal\"; not for single-turn work."""
     async def dispatch_harness(self, args: DispatchHarnessArgs) -> DispatchHarnessOutput:
-        """Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover."""
+        """Start another command-line agent (Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Cursor, Grok and more; see list_harnesses) as a worker on one part of the current task. It runs in this folder under this Session's approvals while you keep working, and its result reaches you as a message; do not poll or repeat its work. The worker does not see this conversation, so give it everything it needs in the prompt."""
     async def edit(self, args: EditArgs) -> EditOutput:
         """Edit an existing UTF-8 text file by replacing literal text."""
     async def exit_plan_mode(self, args: ExitPlanModeArgs) -> ExitPlanModeOutput:
@@ -631,7 +621,7 @@ class Tools(Protocol):
     async def list_agents(self, args: ListAgentsArgs) -> list[ListAgentsOutput1 | ListAgentsOutput2]:
         """List subagents you started, with their ids, labels, and status. running means it is working; inactive means it is not currently working. You will be notified when a subagent finishes; there is no need to keep checking its status. Use send_message to continue the conversation."""
     async def list_harnesses(self, args: ListHarnessesArgs) -> list[ListHarnessesOutput]:
-        """List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization."""
+        """List the command-line agents installed on this computer and switched on (Claude Code, Codex, Gemini CLI and others), with their health, version and sign-in state."""
     async def read(self, args: ReadArgs) -> ReadOutput:
         """Read a UTF-8 text file and return line-numbered content."""
     async def read_image(self, args: ReadImageArgs) -> ReadImageOutput:

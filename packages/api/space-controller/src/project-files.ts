@@ -5,8 +5,9 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { link, lstat, mkdir, rename, unlink, writeFile } from 'node:fs/promises'
+import { link, lstat, mkdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, join, sep } from 'node:path'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { ProjectCreateError, parentChain, projectCreateTarget, type ProjectCreateTarget } from './mount.ts'
 
 /** Why an entry operation was refused or failed. */
@@ -117,7 +118,7 @@ export async function moveProjectEntry(root: string, from: string, to: string, a
     if (info.isFile()) {
       await link(source.absolute, destination.absolute)
       await unlink(source.absolute)
-    } else await rename(source.absolute, destination.absolute)
+    } else await renameWithRetry(source.absolute, destination.absolute)
   } catch (error) { throw entryError(error) }
 }
 
@@ -147,7 +148,7 @@ export async function trashProjectEntry(root: string, relativePath: string, tras
       const record = `[Trash Info]\nPath=${encodeURI(source.absolute)}\nDeletionDate=${now.toISOString().slice(0, 19)}\n`
       await writeFile(join(trash.info, `${stored}.trashinfo`), record, { flag: 'wx' })
     }
-    await rename(source.absolute, join(trash.files, stored))
+    await renameWithRetry(source.absolute, join(trash.files, stored))
   } catch (error) {
     if (trash.info !== null) await unlink(join(trash.info, `${stored}.trashinfo`)).catch((cause: unknown) => { void cause })
     throw entryError(error)

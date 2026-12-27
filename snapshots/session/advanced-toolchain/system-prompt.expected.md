@@ -120,26 +120,16 @@ interface ToolArgsMap {
     /** Optional positive safe-integer limit on automatic continuation rounds. */
     max_goal_rounds?: number;
   } & Record<string, JsonValue>;
-  /** Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover. */
+  /** Start another command-line agent (Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Cursor, Grok and more; see list_harnesses) as a worker on one part of the current task. It runs in this folder under this Session's approvals while you keep working, and its result reaches you as a message; do not poll or repeat its work. The worker does not see this conversation, so give it everything it needs in the prompt. */
   dispatch_harness: {
-    /** Short (3-6 word) label describing this task. */
+    /** Short (3-6 word) name of the task, shown to the person. */
     description: string;
-    /** Complete self-contained task prompt for the selected harness. */
+    /** Complete self-contained task for the worker. */
     prompt: string;
-    /** Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id). */
-    harness?: string;
-    /** Optional capabilities required from candidate harnesses. */
-    required_capabilities?: ("streaming" | "worktree" | "steer" | "approvalForwarding" | "mcp" | "structuredDiff")[];
-    /** Scheduling priority (urgent, high, normal, low). Defaults to normal. */
-    priority?: "urgent" | "high" | "normal" | "low";
-    /** Provision an isolated Git worktree and branch for this run. */
+    /** CLI agent id from list_harnesses, e.g. claude-code, codex, gemini-cli, grok. */
+    harness: string;
+    /** Run in a separate Git worktree and branch, for workers that edit the same files. */
     isolate_worktree?: boolean;
-    /** Fail over automatically to the next healthy harness on startup/quota error (default true). */
-    allow_failover?: boolean;
-    /** Optional working directory override. */
-    cwd?: string;
-    /** Optional USD budget cap for this run. */
-    budget_usd?: number;
   } & Record<string, JsonValue>;
   /** Edit an existing UTF-8 text file by replacing literal text. */
   edit: {
@@ -204,7 +194,7 @@ interface ToolArgsMap {
     run_id?: string;
     /** Fan-out comparison group id (required for accept_winner). */
     fan_out_id?: string;
-    /** Steering instruction message (required for steer). */
+    /** Message for the worker (required for steer); a finished worker starts another turn with it. */
     message?: string;
   } & Record<string, JsonValue>;
   /** Ask a subagent to stop its current work. This call returns without waiting for it to stop. You can continue a local direct child's conversation later with send_message. External executions stop permanently and cannot receive follow-ups. Subagents it started will keep running. */
@@ -235,7 +225,7 @@ interface ToolArgsMap {
     /** children (default) lists direct children, which accept send_message in any status. descendants lists the whole tree below you with each entry's parent session id and depth; entries deeper than 1 accept only interrupt_agent. */
     scope?: "children" | "descendants";
   } & Record<string, JsonValue>;
-  /** List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization. */
+  /** List the command-line agents installed on this computer and switched on (Claude Code, Codex, Gemini CLI and others), with their health, version and sign-in state. */
   list_harnesses: {
     /** Run a fresh live binary/version/auth probe before returning results (default false). */
     probe?: boolean;

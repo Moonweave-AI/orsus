@@ -26,6 +26,7 @@
     "@moonweaveai/orsus-storage-domain": "workspace:*"
   },
   "dependencies": {
+    "@moonweaveai/orsus-atomic-write": "workspace:*",
     "zod": "4.6.7",
     "@moonweaveai/schemastery": "workspace:~"
   },

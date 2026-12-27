@@ -123,67 +123,31 @@
     },
     {
       "name": "dispatch_harness",
-      "description": "Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover.",
+      "description": "Start another command-line agent (Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Cursor, Grok and more; see list_harnesses) as a worker on one part of the current task. It runs in this folder under this Session's approvals while you keep working, and its result reaches you as a message; do not poll or repeat its work. The worker does not see this conversation, so give it everything it needs in the prompt.",
       "parameters": {
         "type": "object",
         "properties": {
           "description": {
             "type": "string",
-            "description": "Short (3-6 word) label describing this task."
+            "description": "Short (3-6 word) name of the task, shown to the person."
           },
           "prompt": {
             "type": "string",
-            "description": "Complete self-contained task prompt for the selected harness."
+            "description": "Complete self-contained task for the worker."
           },
           "harness": {
             "type": "string",
-            "description": "Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id)."
-          },
-          "required_capabilities": {
-            "type": "array",
-            "description": "Optional capabilities required from candidate harnesses.",
-            "items": {
-              "type": "string",
-              "enum": [
-                "streaming",
-                "worktree",
-                "steer",
-                "approvalForwarding",
-                "mcp",
-                "structuredDiff"
-              ]
-            }
-          },
-          "priority": {
-            "type": "string",
-            "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
-            "enum": [
-              "urgent",
-              "high",
-              "normal",
-              "low"
-            ]
+            "description": "CLI agent id from list_harnesses, e.g. claude-code, codex, gemini-cli, grok."
           },
           "isolate_worktree": {
             "type": "boolean",
-            "description": "Provision an isolated Git worktree and branch for this run."
-          },
-          "allow_failover": {
-            "type": "boolean",
-            "description": "Fail over automatically to the next healthy harness on startup/quota error (default true)."
-          },
-          "cwd": {
-            "type": "string",
-            "description": "Optional working directory override."
-          },
-          "budget_usd": {
-            "type": "number",
-            "description": "Optional USD budget cap for this run."
+            "description": "Run in a separate Git worktree and branch, for workers that edit the same files."
           }
         },
         "required": [
           "description",
-          "prompt"
+          "prompt",
+          "harness"
         ]
       }
     },
@@ -377,7 +341,7 @@
           },
           "message": {
             "type": "string",
-            "description": "Steering instruction message (required for steer)."
+            "description": "Message for the worker (required for steer); a finished worker starts another turn with it."
           }
         },
         "required": [
@@ -472,7 +436,7 @@
     },
     {
       "name": "list_harnesses",
-      "description": "List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization.",
+      "description": "List the command-line agents installed on this computer and switched on (Claude Code, Codex, Gemini CLI and others), with their health, version and sign-in state.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -995,67 +959,31 @@
       },
       {
         "name": "dispatch_harness",
-        "description": "Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover.",
+        "description": "Start another command-line agent (Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Cursor, Grok and more; see list_harnesses) as a worker on one part of the current task. It runs in this folder under this Session's approvals while you keep working, and its result reaches you as a message; do not poll or repeat its work. The worker does not see this conversation, so give it everything it needs in the prompt.",
         "parameters": {
           "type": "object",
           "properties": {
             "description": {
               "type": "string",
-              "description": "Short (3-6 word) label describing this task."
+              "description": "Short (3-6 word) name of the task, shown to the person."
             },
             "prompt": {
               "type": "string",
-              "description": "Complete self-contained task prompt for the selected harness."
+              "description": "Complete self-contained task for the worker."
             },
             "harness": {
               "type": "string",
-              "description": "Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id)."
-            },
-            "required_capabilities": {
-              "type": "array",
-              "description": "Optional capabilities required from candidate harnesses.",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "streaming",
-                  "worktree",
-                  "steer",
-                  "approvalForwarding",
-                  "mcp",
-                  "structuredDiff"
-                ]
-              }
-            },
-            "priority": {
-              "type": "string",
-              "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
-              "enum": [
-                "urgent",
-                "high",
-                "normal",
-                "low"
-              ]
+              "description": "CLI agent id from list_harnesses, e.g. claude-code, codex, gemini-cli, grok."
             },
             "isolate_worktree": {
               "type": "boolean",
-              "description": "Provision an isolated Git worktree and branch for this run."
-            },
-            "allow_failover": {
-              "type": "boolean",
-              "description": "Fail over automatically to the next healthy harness on startup/quota error (default true)."
-            },
-            "cwd": {
-              "type": "string",
-              "description": "Optional working directory override."
-            },
-            "budget_usd": {
-              "type": "number",
-              "description": "Optional USD budget cap for this run."
+              "description": "Run in a separate Git worktree and branch, for workers that edit the same files."
             }
           },
           "required": [
             "description",
-            "prompt"
+            "prompt",
+            "harness"
           ]
         }
       },
@@ -1249,7 +1177,7 @@
             },
             "message": {
               "type": "string",
-              "description": "Steering instruction message (required for steer)."
+              "description": "Message for the worker (required for steer); a finished worker starts another turn with it."
             }
           },
           "required": [
@@ -1344,7 +1272,7 @@
       },
       {
         "name": "list_harnesses",
-        "description": "List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization.",
+        "description": "List the command-line agents installed on this computer and switched on (Claude Code, Codex, Gemini CLI and others), with their health, version and sign-in state.",
         "parameters": {
           "type": "object",
           "properties": {

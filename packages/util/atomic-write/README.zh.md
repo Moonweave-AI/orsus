@@ -36,7 +36,7 @@ declare const text: string
 await writeFileAtomic('/home/u/.orsus/cordis.patch.yml', text, { mode: 0o600 })
 ```
 
-父目录会按需创建，读取方只会观察到旧内容或完整的新内容。在 Windows 上，报告为 `EACCES`、`EBUSY` 或 `EPERM` 的瞬时替换干扰会在有界时间内重试；任何剩余失败都会移除临时文件，并保持目标文件不变。
+父目录会按需创建，读取方只会观察到旧内容或完整的新内容。在 Windows 上，报告为 `EACCES`、`EBUSY` 或 `EPERM` 的瞬时替换干扰会在有界时间内重试；任何剩余失败都会移除临时文件，并保持目标文件不变。`renameWithRetry(from, to)` 为普通重命名提供同样的重试，例如移动目录或已暂存的文件。
 
 ### 协调写入方
 

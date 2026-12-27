@@ -4,6 +4,6 @@
   "include": ["src"],
   "references": [
     { "path": "../../../vendor/cosmokit" }, { "path": "../../../vendor/cordis" }, { "path": "../../../vendor/schemastery" },
-    { "path": "../data-tree" }, { "path": "../space" }, { "path": "../workspace" }, { "path": "../../storage/storage-domain" }
+    { "path": "../data-tree" }, { "path": "../space" }, { "path": "../workspace" }, { "path": "../../storage/storage-domain" }, { "path": "../../util/atomic-write" }
   ]
 }

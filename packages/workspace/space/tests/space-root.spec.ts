@@ -1,5 +1,6 @@
 /** Unit tests for SpaceRootService (`ctx.spaceRoot`) and bi-directional `space-fs/touched` sync. */
 
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -340,10 +341,13 @@ describe('SpaceRootService.locatePath', () => {
     })
     const managed = join(home, 'workspaces', 'space-win')
     await mkdir(managed, { recursive: true })
+    const otherCase = join(home, 'Workspaces')
+    // A case-sensitive disk needs the second spelling as a link; Windows and macOS already open it.
+    if (!existsSync(otherCase)) await symlink(join(home, 'workspaces'), otherCase)
     const ctx = new Context()
     disposers.push(() => ctx.fiber.dispose())
     ctx.provide('workspaceRegistry' as never, {
-      get: (id: string) => id === 'ws-win' ? { id, path: `${managed.toLowerCase()}/` } : undefined,
+      get: (id: string) => id === 'ws-win' ? { id, path: `${join(otherCase, 'space-win')}/` } : undefined,
     } as never)
     expect(await isManagedSpaceDirectory(ctx, 'space-win', 'ws-win', 'win32')).toBe(true)
   })
