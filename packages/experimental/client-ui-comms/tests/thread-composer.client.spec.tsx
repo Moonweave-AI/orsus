@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
-import { ThreadComposer, type ThreadComposerProps, conversationScope } from '../src/messages/Thread.tsx'
+import { ThreadComposer, type ThreadComposerProps, conversationScope, renderTextWithMentions } from '../src/messages/Thread.tsx'
 import { OutboxList, useOutbox } from '../src/messages/outbox.tsx'
 import { createDirectory } from '../src/messages/model.ts'
 import { en } from '../src/messages/locales.ts'
@@ -536,16 +536,17 @@ describe('composer mentions and routing', () => {
 
 describe('the CLI agents group of the @ list', () => {
   const cliAgents = [
-    { id: 'codex', name: 'Codex', detail: 'Ready', group: 'CLI agents', icon: () => null },
-    { id: 'claude-code', name: 'Claude Code', detail: 'Ready', group: 'CLI agents', icon: () => null },
+    { id: 'codex', name: 'Codex', detail: 'Ready', group: 'CLI agents', icon: () => <i data-mark="codex" /> },
+    { id: 'claude-code', name: 'Claude Code', detail: 'Ready', group: 'CLI agents', icon: () => <i data-mark="claude-code" /> },
   ]
 
-  it('lists them after the people and writes the picked name as plain text', () => {
+  it('lists them after the people, shows the picked one with its mark and sends its name in the text', () => {
     const { box, onSend } = mount({ cliAgents })
     type(box, '@c')
     expect(screen.getByText('CLI agents')).toBeTruthy()
     fireEvent.click(screen.getByRole('option', { name: /Claude Code/ }))
-    expect(box.textContent).toBe('@Claude Code ')
+    expect(box.textContent).toBe('Claude Code ')
+    expect(box.querySelector('[data-mark="claude-code"]')).not.toBeNull()
     expect(screen.queryByRole('listbox')).toBeNull()
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(onSend).toHaveBeenCalledWith('g1', '@Claude Code', undefined)
@@ -555,10 +556,19 @@ describe('the CLI agents group of the @ list', () => {
     const { box } = mount({ cliAgents })
     type(box, '@cod')
     fireEvent.keyDown(box, { key: 'Enter' })
-    expect(box.textContent).toBe('@Codex ')
+    expect(box.textContent).toBe('Codex ')
     cleanup()
     const people = mount({ cliAgents, group: group({ members: ['me', 'h2'] }) })
     type(people.box, '@cod')
     expect(screen.queryByText('CLI agents')).toBeNull()
+  })
+
+  it('draws the mark beside the name in a sent message, and a member of the same name keeps their face', () => {
+    const { container, rerender } = render(<>{renderTextWithMentions('@Claude Code compare', createDirectory([], cliAgents))}</>)
+    expect(container.querySelector('[data-mark="claude-code"]')).not.toBeNull()
+    expect(container.textContent).toBe('Claude Code compare')
+    const member = { id: 'h9', kind: 'human', name: 'Codex', status: 'active' } as PersonEntity
+    rerender(<>{renderTextWithMentions('@Codex hello', createDirectory([member], cliAgents))}</>)
+    expect(container.querySelector('[data-mark]')).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 /** Dialogs of the organization page: New agent, Retire, Restore, and Delete permanently. */
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ErrorBar, ConfirmDialog, CreateDialog, Dialog, IconTrashOutlineRegular, kit, QuietField, SettingsDialog, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { CliMark, ErrorBar, ConfirmDialog, CreateDialog, Dialog, IconTrashOutlineRegular, kit, QuietField, SettingsDialog, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import { modelName, outcomeErrorText, type ModelOption, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
 import { FullAccessFormConfirmation } from './full-access.tsx'
@@ -79,11 +79,11 @@ export function encodeHarnessDirective(prompt: string, harnessId: string): strin
 export function harnessSelectOptions(
   t: PeopleT,
   current?: string  ,
-): readonly { readonly id: string; readonly label: string }[] {
-  const base = AGENT_HARNESS_IDS.map(id => ({ id, label: t(`harness.${id}`) }))
+): readonly { readonly id: string; readonly label: string; readonly art: ReactNode }[] {
+  const base = AGENT_HARNESS_IDS.map(id => ({ id: id as string, label: t(`harness.${id}`), art: <CliMark id={id} /> }))
   const normalized = current?.trim().toLowerCase()
   if (normalized !== undefined && normalized !== '' && !base.some(item => item.id === normalized)) {
-    return [...base, { id: normalized, label: normalized }]
+    return [...base, { id: normalized, label: normalized, art: <CliMark id={normalized} /> }]
   }
   return base
 }

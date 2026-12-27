@@ -9,6 +9,8 @@ import type {} from '@moonweaveai/orsus-client-ui-sidebar-terminal/client'
 import type { NS } from '../locales.ts'
 import { createWorkers } from './store.ts'
 import { agentLine, cliMentionRows, cliMentionSource, mentionable } from './mentions.ts'
+import { cliIcon } from './CliLogo.tsx'
+import { CliReference, cliReferenceRule, followAgentNames } from './user-text.tsx'
 import { AgentsSection, type AgentsSectionInjected } from './AgentsSection.tsx'
 import { ChannelMarks, SidebarMarks } from './SidebarMarks.tsx'
 import { WorkerDock, type WorkerDockInjected } from './WorkerDock.tsx'
@@ -104,6 +106,12 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
   })
 
   ctx.provide('cliMentionRows', cliMentionRows(store, t))
+  ctx.inject(['uiConversation'], (scope) => {
+    scope.effect(() => followAgentNames(store, agents => scope.uiConversation.userText.register(cliReferenceRule(agents))),
+      'ui-subagent: CLI names in sent messages')
+    scope.slots.inject('conversation.user.text.node', () => scope.slots.register(
+      { name: 'conversation.user.text.node', key: 'cli-agent', priority: 100 }, CliReference))
+  })
   ctx.inject(['inputTriggers'], (scope) => {
     scope.effect(() => scope.inputTriggers.registerSource(cliMentionSource(() => store.getSnapshot().agents, t)), 'ui-subagent: CLI mentions')
   })
@@ -118,8 +126,12 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
           id: agent.id,
           label: agent.displayName,
           detail: agentLine(agent, t),
+          icon: cliIcon(agent.id),
         }))),
-        onSelect: (option, session) => { actions.requestMention(session.sessionId, `@${option.label} `) },
+        onSelect: (option, session) => {
+          const agent = store.getSnapshot().agents.find(item => item.id === option.id)
+          if (agent !== undefined) actions.requestMention(session.sessionId, agent)
+        },
       },
     }), 'ui-subagent: CLI agent command')
   })

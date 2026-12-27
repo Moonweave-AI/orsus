@@ -1,5 +1,6 @@
 /** Editor-facing ranges, reference projections, and the composer keyboard interface. */
 import type { LexicalEditor } from 'lexical'
+import type { CliReferenceKind } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InputState } from './input.ts'
 import type { InputSubmitMode } from './composer-submission.ts'
 
@@ -19,6 +20,7 @@ export interface ReferenceInsert {
     | 'session' | 'file' | 'folder'
     | 'doc' | 'db' | 'task' | 'project' | 'milestone' | 'goal' | 'run'
     | 'person' | 'agent' | 'team' | 'role' | 'group' | 'message' | 'block' | 'entity'
+    | CliReferenceKind
   readonly clipboardText: string
 }
 

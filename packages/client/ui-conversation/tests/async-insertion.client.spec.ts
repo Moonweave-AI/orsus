@@ -36,3 +36,14 @@ it('refuses results captured before a user edit or after editor disposal', () =>
   input.dispose()
   expect(input.actions.insertText('late voice', latest)).toBe(false)
 })
+
+it('replaces a captured span with a reference and refuses it after disposal', () => {
+  const input = shell()
+  const reference = { source: 'cli-agents', ref: '@Codex', label: 'Codex', appearance: 'cli-codex', clipboardText: '@Codex' } as const
+  input.setDraft('ask ')
+  expect(input.actions.insertReference(reference, input.actions.captureInsertion())).toBe(true)
+  expect(input.state.getSnapshot().occurrences).toMatchObject([{ source: 'cli-agents', ref: '@Codex' }])
+  const latest = input.actions.captureInsertion()
+  input.dispose()
+  expect(input.actions.insertReference(reference, latest)).toBe(false)
+})

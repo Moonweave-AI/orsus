@@ -1,15 +1,8 @@
-/** A CLI agent's mark: its initials on a neutral tile, with the worker's state as a dot. */
+/** A CLI agent's mark with the worker's state as a dot. */
 import type { ReactNode } from 'react'
-import type { StateDotState } from '@moonweaveai/orsus-client-ui-primitives'
+import { CliMark, type StateDotState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HarnessRunStatus } from '@moonweaveai/orsus-subagent/harness-types'
 import css from './workers.module.css'
-
-const MARKS: Readonly<Record<string, readonly [string, string]>> = {
-  'claude-code': ['CC', 'orange'], codex: ['Cx', 'emerald'], 'gemini-cli': ['Ge', 'indigo'], antigravity: ['Ag', 'violet'],
-  opencode: ['Oc', 'slate'], cursor: ['Cu', 'slate'], grok: ['Gk', 'slate'], copilot: ['Co', 'sky'], qwen: ['Qw', 'violet'],
-  kimi: ['Ki', 'sky'], goose: ['Go', 'teal'], amp: ['Am', 'rose'], cline: ['Cl', 'teal'], auggie: ['Au', 'fuchsia'],
-  crush: ['Cr', 'fuchsia'], droid: ['Dr', 'amber'], pi: ['Pi', 'amber'], aider: ['Ai', 'emerald'],
-}
 
 /**
  * @param status - a worker's state.
@@ -23,12 +16,11 @@ export function workerDot(status: HarnessRunStatus, asking = false): StateDotSta
   return status === 'failed' ? 'error' : 'idle'
 }
 
-/** The tile for one CLI agent. */
+/** The mark of one CLI agent. */
 export function CliLogo({ id, dot }: { readonly id: string; readonly dot?: StateDotState | undefined }) {
-  const [initials, hue] = MARKS[id] ?? [id.slice(0, 2), 'slate']
   return (
-    <span className={css.logo} data-hue={hue} aria-hidden="true">
-      {initials}
+    <span className={css.logo} aria-hidden="true">
+      <CliMark id={id} />
       {dot !== undefined && <span className={css.logoDot} data-state={dot} />}
     </span>
   )

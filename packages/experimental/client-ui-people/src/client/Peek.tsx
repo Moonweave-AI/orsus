@@ -9,7 +9,7 @@ import {
   Plus, Shield,
 } from 'lucide-react'
 import {
-  Button, EmptyState, FileTypeIcon, IconEllipsisOutlineRegular, IconSettingsOutlineRegular,
+  Button, CliMark, EmptyState, FileTypeIcon, IconEllipsisOutlineRegular, IconSettingsOutlineRegular,
   IconUserOutlineRegular, IconWarningTriangleOutlineRegular, Menu, SidePeekContext,
   StatRow, TaskStatusIcon, Toast, TrayCard, WeekCard, countWriting, durationParts, durationWriting, fileSizeText, kit,
   type TaskStatusIconStatus, type WeekFigureWords, formatUiPrimitiveText,
@@ -830,7 +830,7 @@ function AgentBody({
               <PropertyRow label={t('peek.model')}>
                 {route === undefined ? <span className={css.dim}>{t('not.set')}</span> : modelName(model.modelOptions, route)}
               </PropertyRow>
-              {harnessId !== 'orsus' && <PropertyRow label={t('peek.harness')}>{harnessLabel}</PropertyRow>}
+              {harnessId !== 'orsus' && <PropertyRow label={t('peek.harness')}><span className={css.line}><CliMark id={harnessId} />{harnessLabel}</span></PropertyRow>}
               {team !== undefined && (
                 <PropertyRow label={t('peek.team')}>
                   <span className={css.line}>

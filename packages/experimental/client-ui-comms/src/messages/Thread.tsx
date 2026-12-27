@@ -768,7 +768,12 @@ interface MountedMentionChip {
   readonly id: string
   readonly name: string
   readonly host: HTMLSpanElement
+  /** The program's mark when the chip names a CLI agent. */
+  readonly icon?: CliMentionRow['icon'] | undefined
 }
+
+/** Start of a chip id that names a CLI agent instead of a member. */
+const CLI_CHIP = 'cli:'
 
 interface MentionMatch {
   readonly node: Text
@@ -844,7 +849,7 @@ function serializeEditor(root: HTMLElement): SerializedComposer {
       const prev = parts[parts.length - 1] ?? ''
       if (prev !== '' && !/[\s(（【「『,，.。!！?？:：;；]$/u.test(prev)) parts.push(' ')
       parts.push(`@${chipName}`)
-      if (!seenIds.has(chipId)) {
+      if (!chipId.startsWith(CLI_CHIP) && !seenIds.has(chipId)) {
         seenIds.add(chipId)
         mentionedIds.push(chipId)
       }
@@ -1077,11 +1082,11 @@ export function ThreadComposer({
     if (chip !== undefined) removeChipElement(chip.host, true)
   }, [mountedChips, removeChipElement])
 
-  const pickMention = (person: PersonEntity): void => {
+  const insertChip = (named: Pick<MountedMentionChip, 'id' | 'name' | 'icon'>): void => {
     const editor = editorRef.current
     if (editor === null || locked) return
     const activeMatch = findMentionMatch(editor) ?? mentionMatch
-    const alreadyPresent = mountedChips.some(chip => chip.id === person.id && chip.host.isConnected && editor.contains(chip.host))
+    const alreadyPresent = mountedChips.some(chip => chip.id === named.id && chip.host.isConnected && editor.contains(chip.host))
     if (alreadyPresent) {
       if (activeMatch !== null && activeMatch.node.isConnected) {
         const before = activeMatch.node.data.slice(0, activeMatch.atOffset)
@@ -1100,12 +1105,12 @@ export function ThreadComposer({
     }
 
     chipSeqRef.current += 1
-    const key = `${person.id}-${chipSeqRef.current}`
+    const key = `${named.id}-${chipSeqRef.current}`
     const host = document.createElement('span')
     host.contentEditable = 'false'
     host.className = css.composerMentionChip ?? ''
-    host.dataset['mentionChip'] = person.id
-    host.dataset['mentionName'] = person.name
+    host.dataset['mentionChip'] = named.id
+    host.dataset['mentionName'] = named.name
     host.dataset['mentionKey'] = key
 
     if (activeMatch !== null && activeMatch.node.isConnected) {
@@ -1133,7 +1138,7 @@ export function ThreadComposer({
 
     setMountedChips(current => [
       ...current.filter(chip => chip.host.isConnected && editor.contains(chip.host)),
-      { key, id: person.id, name: person.name, host },
+      { ...named, key, host },
     ])
     syncFromDom()
     setMentionMatch(null)
@@ -1141,24 +1146,11 @@ export function ThreadComposer({
     setMentionDismissed(false)
   }
 
-  // A CLI agent is named in plain words: the Host reads the name from the message text.
+  const pickMention = (person: PersonEntity): void => { insertChip({ id: person.id, name: person.name }) }
+
+  // The Host reads a CLI agent's name from the message text; the chip only shows it, so it adds no mentioned member.
   const pickCliAgent = (agent: CliMentionRow): void => {
-    const editor = editorRef.current
-    if (editor === null || locked) return
-    const match = findMentionMatch(editor) ?? mentionMatch
-    const token = `@${agent.name} `
-    if (match !== null && match.node.isConnected) {
-      const before = match.node.data.slice(0, match.atOffset)
-      match.node.data = `${before}${token}${match.node.data.slice(match.endOffset).replace(/^ /u, '')}`
-      placeCaret(editor, match.node, before.length + token.length)
-    } else {
-      const node = document.createTextNode(token)
-      editor.appendChild(node)
-      placeCaret(editor, node, token.length)
-    }
-    syncFromDom()
-    setMentionMatch(null)
-    setActiveMentionIdx(0)
+    insertChip({ id: `${CLI_CHIP}${agent.id}`, name: agent.name, icon: agent.icon })
   }
 
   const pickAt = (index: number): void => {
@@ -1519,7 +1511,7 @@ export function ThreadComposer({
             />
             {mountedChips.map(chip => createPortal(
               <>
-                <PersonAvatar dir={dir} id={chip.id} size={16} live={false} />
+                {chip.icon === undefined ? <PersonAvatar dir={dir} id={chip.id} size={16} live={false} /> : <chip.icon />}
                 <span>{chip.name}</span>
                 <button
                   type="button"

@@ -508,6 +508,8 @@ describe('client bundle purity gate', () => {
     expect(resolveId('@moonweaveai/orsus-native-command/types')).toBeNull()
     expect(() => resolveId('@moonweaveai/orsus-native-command')).toThrow('client bundle purity')
     expect(() => resolveId('@moonweaveai/orsus-host-open-in-app')).toThrow(/purity/)
+    expect(resolveId('@moonweaveai/orsus-subagent/harness-types')).toBeNull()
+    expect(() => resolveId('@moonweaveai/orsus-subagent')).toThrow(/purity/)
     expect(resolveId('@moonweaveai/orsus-plugin-manager/registry')).toBeNull()
     expect(() => resolveId('@moonweaveai/orsus-plugin-manager')).toThrow(/purity/)
     expect(() => resolveId('@moonweaveai/orsus-plugin-manager/registry/internal')).toThrow(/purity/)

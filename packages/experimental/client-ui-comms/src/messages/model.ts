@@ -1,5 +1,6 @@
 /** Pure helpers of the Messages page: people lookup, conversation naming, grouping of messages and reactions. */
 
+import type { CliMentionRow } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { GroupEntity, GroupSection, MessageEntity, PersonEntity } from './entities.ts'
 import type { MessagesT } from './types.ts'
@@ -39,14 +40,17 @@ export interface Directory {
   readonly human: (id: string) => boolean
   /** All cached people. */
   readonly all: readonly PersonEntity[]
+  /** CLI agents a message can name with `@`; they are programs, not members. */
+  readonly cli: readonly CliMentionRow[]
 }
 
 /**
  * Build a person lookup.
  * @param people - cached `person` entities.
+ * @param cli - CLI agents a message can name.
  * @returns the lookup.
  */
-export function createDirectory(people: readonly PersonEntity[]): Directory {
+export function createDirectory(people: readonly PersonEntity[], cli: readonly CliMentionRow[] = []): Directory {
   kit.syncAgentLooks(people as readonly (PersonEntity & { readonly avatar?: string })[])
   const byId = new Map<string, PersonEntity>(people.map(person => [person.id, person]))
   return {
@@ -54,6 +58,7 @@ export function createDirectory(people: readonly PersonEntity[]): Directory {
     name: id => byId.get(id)?.name ?? id,
     human: id => byId.get(id)?.kind === 'human',
     all: people,
+    cli,
   }
 }
 

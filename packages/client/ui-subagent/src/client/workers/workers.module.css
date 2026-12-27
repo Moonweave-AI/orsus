@@ -1,13 +1,4 @@
-.logo { position: relative; display: inline-grid; place-items: center; flex: none; inline-size: 18px; block-size: 18px; border-radius: var(--dsw-radius-4); font: var(--dsw-type-caption-strong); font-size: var(--dsw-font-size-11); background: var(--dsw-cat-slate-tint); color: var(--dsw-cat-slate-text); }
-.logo[data-hue='orange'] { background: var(--dsw-cat-orange-tint); color: var(--dsw-cat-orange-text); }
-.logo[data-hue='emerald'] { background: var(--dsw-cat-emerald-tint); color: var(--dsw-cat-emerald-text); }
-.logo[data-hue='indigo'] { background: var(--dsw-cat-indigo-tint); color: var(--dsw-cat-indigo-text); }
-.logo[data-hue='violet'] { background: var(--dsw-cat-violet-tint); color: var(--dsw-cat-violet-text); }
-.logo[data-hue='sky'] { background: var(--dsw-cat-sky-tint); color: var(--dsw-cat-sky-text); }
-.logo[data-hue='teal'] { background: var(--dsw-cat-teal-tint); color: var(--dsw-cat-teal-text); }
-.logo[data-hue='rose'] { background: var(--dsw-cat-rose-tint); color: var(--dsw-cat-rose-text); }
-.logo[data-hue='fuchsia'] { background: var(--dsw-cat-fuchsia-tint); color: var(--dsw-cat-fuchsia-text); }
-.logo[data-hue='amber'] { background: var(--dsw-cat-amber-tint); color: var(--dsw-cat-amber-text); }
+.logo { position: relative; display: inline-grid; place-items: center; flex: none; inline-size: 18px; block-size: 18px; color: var(--dsw-text-1); }
 .logoDot { position: absolute; inset-inline-end: -2px; inset-block-end: -2px; inline-size: 6px; block-size: 6px; border-radius: var(--dsw-radius-full); background: var(--dsw-text-disabled); }
 .logoDot[data-state='ongoing'] { background: var(--dsw-info-dot); }
 .logoDot[data-state='warning'] { background: var(--dsw-warn-dot); }
@@ -86,7 +77,7 @@ pre.stepBody { padding: 8px 10px; border-radius: var(--dsw-radius-8); background
 .agentDetail input { min-inline-size: 0; inline-size: 180px; }
 .field { display: inline-flex; align-items: center; gap: 6px; }
 .note { color: var(--dsw-text-3); font: var(--dsw-type-caption); }
-.agentDetail a { color: var(--dsw-accent-text); }
+.agentDetail a, .agentControls a { color: var(--dsw-accent-text); }
 .agentDetail code { font-family: var(--dsw-font-mono); color: var(--dsw-text-2); user-select: all; }
 .addForm { display: flex; flex-wrap: wrap; gap: 8px; padding-block-start: 12px; }
 .absent { padding-block-start: 12px; }

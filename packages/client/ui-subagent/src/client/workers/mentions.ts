@@ -1,11 +1,23 @@
 /** The "CLI agents" group of the `@` menu and the composer's "+" menu row. */
-import type { InputTriggerSource } from '@moonweaveai/orsus-client-ui-input-trigger/client'
+import type { InputTriggerSource, ReferenceInsert } from '@moonweaveai/orsus-client-ui-input-trigger/client'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { CliMentionRow } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { HarnessDescriptor } from '@moonweaveai/orsus-subagent/harness-types'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from '../locales.ts'
 import { cliIcon } from './CliLogo.tsx'
+
+const SOURCE = 'cli-agents'
+
+/**
+ * The chip that names a CLI agent in the composer; the Host reads the same `@name` a person could type.
+ * @param agent - a CLI agent.
+ * @returns the chip to insert.
+ */
+export function cliReference(agent: Pick<HarnessDescriptor, 'id' | 'displayName'>): ReferenceInsert {
+  const text = `@${agent.displayName}`
+  return { source: SOURCE, ref: text, label: agent.displayName, appearance: `cli-${agent.id}`, clipboardText: text }
+}
 
 /**
  * Tell why a CLI agent cannot take a task now.
@@ -87,7 +99,7 @@ export function cliMentionRows(
 export function cliMentionSource(agents: () => readonly HarnessDescriptor[], t: TranslateNS<typeof NS>): InputTriggerSource {
   return {
     trigger: '@',
-    name: 'cli-agents',
+    name: SOURCE,
     order: -1,
     candidates(_session, { query }) {
       const needle = query.trim().toLowerCase()
@@ -97,12 +109,17 @@ export function cliMentionSource(agents: () => readonly HarnessDescriptor[], t: 
           name: agent.displayName,
           description: agentLine(agent, t),
           section: t('worker.group'),
-          value: agent.displayName,
+          value: agent.id,
           icon: cliIcon(agent.id),
         })))
     },
     onPick({ candidate }) {
-      return { text: `@${candidate.value ?? candidate.name} ` }
+      const agent = agents().find(item => item.id === candidate.value)
+      return agent === undefined ? { text: `@${candidate.name} ` } : { insert: cliReference(agent) }
+    },
+    codec: {
+      clipboardText: ref => ref,
+      serialize: ref => Promise.resolve(ref),
     },
   }
 }

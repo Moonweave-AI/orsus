@@ -653,3 +653,25 @@ export interface HarnessPauseResult {
   /** Resulting paused state after the operation. */
   readonly paused: boolean
 }
+
+/** Other spellings people type after `@`. */
+const MENTION_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  'claude-code': ['claude'],
+  'gemini-cli': ['gemini'],
+  antigravity: ['agy'],
+  copilot: ['github copilot'],
+  qwen: ['qwen code'],
+}
+
+/**
+ * Match the ways a message names one CLI agent with `@`: its name, its id or a usual short form.
+ * A following path or word character means the text names a file or another word, not the agent.
+ * @param agent - a CLI agent.
+ * @returns a new global pattern, so its search position belongs to the caller.
+ */
+export function harnessMentionPattern(agent: Pick<HarnessDescriptor, 'id' | 'displayName'>): RegExp {
+  const spellings = [agent.displayName, agent.id, ...MENTION_ALIASES[agent.id] ?? []]
+    .toSorted((left, right) => right.length - left.length)
+    .map(text => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+  return new RegExp(`(?<![\\w@/\\\\.])@(?:${spellings.join('|')})(?![\\w\\-./\\\\])`, 'giu')
+}

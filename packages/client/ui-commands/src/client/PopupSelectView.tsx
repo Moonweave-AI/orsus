@@ -144,6 +144,7 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
       onClick={() => { void popup.select(index) }}
       onMouseEnter={() => { popup.highlight(index) }}
     >
+      {option.icon !== undefined && <span className={css.icon} aria-hidden="true"><option.icon size={16} /></span>}
       <span className={css.label}>
         <span className={css.labelText}>{option.label}</span>
         {option.badge !== undefined && <sup className={css.badge}>{option.badge}</sup>}

@@ -23,7 +23,7 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * Render message text with inline `@mention` avatar chips for recognized people in `dir`.
+ * Render message text with inline `@mention` chips for the people and CLI agents in `dir`: a face or the program's mark.
  * Matches longer names before shorter prefixes and enforces a trailing word-character boundary
  * so `@test role 2` matches cleanly without being split by `@test role`.
  * @param text - raw message text or single line.
@@ -32,15 +32,14 @@ function escapeRegExp(value: string): string {
  */
 export function renderTextWithMentions(text: string, dir: Directory): ReactNode {
   if (text === '' || !text.includes('@')) return text
-  const sorted = dir.all
-    .filter(person => person.name.trim() !== '')
-    .toSorted((a, b) => b.name.length - a.name.length)
-  if (sorted.length === 0) return text
-  const byName = new Map<string, PersonEntity>()
-  for (const person of sorted) {
-    if (!byName.has(person.name)) byName.set(person.name, person)
+  const byName = new Map<string, { readonly id: string; readonly icon: ReactNode }>()
+  for (const { id, name } of dir.all) {
+    if (name.trim() !== '' && !byName.has(name)) byName.set(name, { id, icon: <PersonAvatar dir={dir} id={id} size={16} live={false} /> })
   }
-  const names = [...byName.keys()].map(escapeRegExp).join('|')
+  // A member keeps the name when a program is called the same.
+  for (const { id, name, icon: Icon } of dir.cli) if (!byName.has(name)) byName.set(name, { id, icon: <Icon /> })
+  if (byName.size === 0) return text
+  const names = [...byName.keys()].toSorted((a, b) => b.length - a.length).map(escapeRegExp).join('|')
   const re = new RegExp(`@(${names})(?![A-Za-z0-9_])`, 'g')
   const nodes: ReactNode[] = []
   let lastIndex = 0
@@ -48,15 +47,14 @@ export function renderTextWithMentions(text: string, dir: Directory): ReactNode 
   for (let match = re.exec(text); match !== null; match = re.exec(text)) {
     const start = match.index
     if (start > 0 && /[A-Za-z0-9_]/.test(text.charAt(start - 1))) continue
-    const matchedName = match[1]
-    const person = matchedName === undefined ? undefined : byName.get(matchedName)
-    if (person === undefined) continue
+    const name = match[1] as string // The pattern's one group always takes part.
+    const { id, icon } = byName.get(name) as { readonly id: string; readonly icon: ReactNode }
     matched = true
     if (start > lastIndex) nodes.push(text.slice(lastIndex, start))
     nodes.push(
-      <span key={`mention-${start}-${person.id}`} className={css.mentionChip}>
-        <PersonAvatar dir={dir} id={person.id} size={16} live={false} />
-        <span>{person.name}</span>
+      <span key={`mention-${start}-${id}`} className={css.mentionChip}>
+        {icon}
+        <span>{name}</span>
       </span>,
     )
     lastIndex = start + match[0].length

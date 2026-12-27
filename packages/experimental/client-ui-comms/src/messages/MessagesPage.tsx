@@ -273,7 +273,7 @@ export function MessagesPage({
     root.current?.querySelector<HTMLButtonElement>('[data-add-member] button')?.focus({ preventScroll: true })
   }, [dialog])
 
-  const { dir, effectiveSelf, groups } = useMessagesContext(peopleView.items, groupsView.items, self)
+  const { dir, effectiveSelf, groups } = useMessagesContext(peopleView.items, groupsView.items, self, cliAgents)
   // A forwarded copy shows the original's text behind a marker, or says the original is gone.
   const all = useMemo(() => visibleMessages(messagesView.items, groups).map(message => message.forwardedFrom === undefined
     ? message.notice === undefined ? message : { ...message, text: messageText(t, message) }

@@ -102,7 +102,7 @@ function props(
     useTrajectory: unused,
     inputActions: {
       captureInsertion: unused,
-      insertText: unused,
+      insertText: unused, insertReference: unused,
       setDraft: unused,
       persistDraft: unused,
       addAttachments: unused,

@@ -3,11 +3,15 @@ import {
   Bot, CalendarDays, CheckSquare, Clock, Database, FileText, Flag, FolderKanban, Hash, Layers, MessageSquare,
   Play, Shield, Tag, Target, User, Users, Zap,
 } from 'lucide-react'
+import { CliMark } from './CliMark.tsx'
 import { ICON_MEDIUM_STROKE, ICON_REGULAR_STROKE } from './icons/index.tsx'
 import type { IconProps } from './icons/props.ts'
 import {
   BrowseOutlineArtwork, ChatLinesOutlineArtwork, FolderCloseArtwork,
 } from './icons/shared-artwork.tsx'
+
+/** A command-line agent by its id; its glyph is the program's own mark. */
+export type CliReferenceKind = `cli-${string}`
 
 /** Reference domains with distinct composer, chip, card, and transcript glyphs. */
 export type ReferenceIconKind =
@@ -15,6 +19,7 @@ export type ReferenceIconKind =
   | 'doc' | 'db' | 'task' | 'project' | 'milestone' | 'goal' | 'run'
   | 'person' | 'agent' | 'team' | 'role' | 'group' | 'message'
   | 'block' | 'schedule' | 'automation' | 'label' | 'entity'
+  | CliReferenceKind
 
 /** Props shared by inline reference glyphs. */
 export interface ReferenceIconProps extends IconProps {
@@ -28,7 +33,7 @@ interface WeightedReferenceIconProps extends ReferenceIconProps {
 /**
  * Render the icon that identifies one inline reference domain.
  * @param props - Reference kind, optional size, and optional CSS class.
- * @returns The corresponding decorative current-color SVG glyph.
+ * @returns The corresponding decorative SVG glyph: in the text colour, or a command-line agent's own mark.
  */
 function ReferenceIconArtwork({ kind, size = 16, className, strokeWidth }: WeightedReferenceIconProps): ReactNode {
   switch (kind) {
@@ -53,6 +58,7 @@ function ReferenceIconArtwork({ kind, size = 16, className, strokeWidth }: Weigh
     case 'automation': return <Zap size={size} className={className} strokeWidth={strokeWidth} />
     case 'label': return <Tag size={size} className={className} strokeWidth={strokeWidth} />
     case 'entity': return <Layers size={size} className={className} strokeWidth={strokeWidth} />
+    default: return <CliMark id={kind.slice('cli-'.length)} size={size} className={className} />
   }
 }
 

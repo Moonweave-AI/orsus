@@ -117,7 +117,7 @@ export {
   PermissionIconWorkspaceWriteMedium, PermissionIconWorkspaceWriteRegular,
 } from './PermissionIcon.tsx'
 export { ReferenceIconMedium, ReferenceIconRegular } from './ReferenceIcon.tsx'
-export type { ReferenceIconKind, ReferenceIconProps } from './ReferenceIcon.tsx'
+export type { CliReferenceKind, ReferenceIconKind, ReferenceIconProps } from './ReferenceIcon.tsx'
 export { LinkIconMedium, LinkIconRegular, classifyLinkPath } from './LinkIcon.tsx'
 export type { LinkIconKind, LinkIconProps } from './LinkIcon.tsx'
 export { FileTypeIcon, classifyFileType, fileExtension } from './FileTypeIcon.tsx'
@@ -251,6 +251,7 @@ export { ImageLightbox } from './ImageLightbox.tsx'
 export type { ImageLightboxLabels } from './ImageLightbox.tsx'
 export { AppMark } from './AppMark.tsx'
 export type { AppMarkProps, AppMarkSize } from './AppMark.tsx'
+export { CliMark } from './CliMark.tsx'
 export { ProviderMark } from './ProviderMark.tsx'
 export type { ProviderMarkName } from './ProviderMark.tsx'
 

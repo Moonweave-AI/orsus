@@ -275,6 +275,13 @@ export interface InputActions {
    * @returns false when the draft changed or submission locked the editor.
    */
   insertText(text: string, span: TokenSpan): boolean
+  /**
+   * Insert one reference chip, followed by a space unless one is already next.
+   * @param reference - the chip; its source must be a registered input-trigger source with a codec.
+   * @param span - captured selection and draft revision.
+   * @returns false when the draft changed or submission locked the editor.
+   */
+  insertReference(reference: ReferenceInsert, span: TokenSpan): boolean
   /** Replace the whole draft: plain text removes all chips, a snapshot keeps the ones it names. */
   setDraft(text: DraftInput): void
   /** Write the current semantic document through the mounted persistence callback. */

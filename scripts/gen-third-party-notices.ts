@@ -803,6 +803,10 @@ ${patchedLines.join('\n')}
 
 The optional experimental Inspector distributes a locally compiled copy of [chrome-devtools-frontend ${DEVTOOLS_NPM_VERSION}](https://www.npmjs.com/package/chrome-devtools-frontend/v/${DEVTOOLS_NPM_VERSION}), from upstream revision [${DEVTOOLS_SOURCE_REVISION}](https://chromium.googlesource.com/devtools/devtools-frontend/+/${DEVTOOLS_SOURCE_REVISION}). The build includes the Chromium [BSD-3-Clause license](packages/experimental/inspector/assets/devtools/LICENSE) and the third-party license and notice files supplied by the npm source. The Chromium root license does not replace those dependencies' licenses.
 
+## Marks of command-line agents
+
+The interface marks each command-line agent with its maker's logo ([source](packages/client/ui-primitives/src/cli-marks.ts)). The logos are trademarks of their owners and only name the programs; their use implies no endorsement. The Codex, Antigravity, Grok, Goose, and Amp outlines come from [lobe-icons](https://github.com/lobehub/lobe-icons), Copyright (c) 2023 LobeHub, under the MIT License, whose permission notice reads as in [LICENSE](LICENSE).
+
 ${renderClaudeDistribution(claudeDistribution)}
 ${kitRuntime ? `
 ## LibreOffice conversion kit

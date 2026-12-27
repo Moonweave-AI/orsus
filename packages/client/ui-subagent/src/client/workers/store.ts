@@ -35,7 +35,7 @@ export interface WorkersState {
   readonly approvals: readonly HarnessPendingApproval[]
   readonly transcripts: Readonly<Record<string, readonly HarnessTranscriptItem[]>>
   /** A mention waiting to be written into one Session's composer. */
-  readonly mention?: { readonly sessionId: string; readonly text: string } | undefined
+  readonly mention?: { readonly sessionId: string; readonly agent: HarnessDescriptor } | undefined
   /** True while the Host is being asked which CLIs are installed. */
   readonly checking: boolean
   readonly error?: string | undefined
@@ -81,7 +81,7 @@ export interface WorkerActions {
   readonly keep: (runId: string, kept: boolean) => void
   /** Take finished workers out of that list, except the kept ones. */
   readonly clearFinished: (runIds: readonly string[]) => void
-  readonly requestMention: (sessionId: string, text: string) => void
+  readonly requestMention: (sessionId: string, agent: HarnessDescriptor) => void
   readonly clearMention: () => void
   readonly dismissError: () => void
 }
@@ -260,7 +260,7 @@ export function createWorkers(ctx: Context): { readonly store: SnapshotStore<Wor
       const { kept, cleared } = store.getSnapshot()
       saveList({ kept, cleared: [...new Set([...cleared, ...runIds.filter(id => !kept.includes(id))])] })
     },
-    requestMention(sessionId, text) { patch({ mention: { sessionId, text } }) },
+    requestMention(sessionId, agent) { patch({ mention: { sessionId, agent } }) },
     clearMention() { patch({ mention: undefined }) },
     dismissError() { patch({ error: undefined }) },
   }

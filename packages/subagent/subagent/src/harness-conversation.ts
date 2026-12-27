@@ -10,7 +10,7 @@ import { createUserMessage, type ContextFormed, type UserMessage } from '@moonwe
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-working-directory'
 import type {} from '@moonweaveai/orsus-session-projection'
-import type { HarnessDescriptor, HarnessRunRecord } from './harness-types.ts'
+import { harnessMentionPattern, type HarnessDescriptor, type HarnessRunRecord } from './harness-types.ts'
 import { workerResultKey } from './projection.ts'
 
 declare module '@moonweaveai/orsus-llm' {
@@ -33,19 +33,6 @@ declare module '@moonweaveai/orsus-llm' {
 const MAX_RESULT_CHARS = 16_000
 const MAX_LABEL_CHARS = 60
 
-/** Other spellings people type after `@`. */
-const ALIASES: Readonly<Record<string, readonly string[]>> = {
-  'claude-code': ['claude'],
-  'gemini-cli': ['gemini'],
-  antigravity: ['agy'],
-  copilot: ['github copilot'],
-  qwen: ['qwen code'],
-}
-
-function escapePattern(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
-}
-
 /**
  * Find the CLI agents a message names with `@`.
  * @param text - the message as typed.
@@ -60,10 +47,7 @@ export function cliMentions(
   const named: HarnessDescriptor[] = []
   for (const agent of agents) {
     if (agent.id === 'orsus') continue
-    const spellings = [agent.displayName, agent.id, ...ALIASES[agent.id] ?? []]
-      .toSorted((left, right) => right.length - left.length).map(escapePattern)
-    // A following path or word character means the text names a file or another word, not the CLI.
-    const mention = new RegExp(`(?<![\\w@/\\\\.])@(?:${spellings.join('|')})(?![\\w\\-./\\\\])`, 'giu')
+    const mention = harnessMentionPattern(agent)
     if (!mention.test(text)) continue
     named.push(agent)
     rest = rest.replace(mention, ' ')

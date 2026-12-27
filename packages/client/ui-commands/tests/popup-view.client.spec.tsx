@@ -140,6 +140,13 @@ describe('PopupSelectView', () => {
     expect(rowLabels()).toEqual(['Dark', 'Light', 'Sepia'])
   })
 
+  it('draws the icon of an option that has one before its label', async () => {
+    const icon: NonNullable<SelectOption['icon']> = ({ size }) => <svg data-testid="mark" width={size} />
+    await mountOpen({ options: () => Promise.resolve([{ id: 'codex', label: 'Codex', icon }, { id: 'none', label: 'No icon' }]) })
+    expect(screen.getByRole('option', { name: 'Codex' }).firstElementChild?.contains(screen.getByTestId('mark'))).toBe(true)
+    expect(screen.getAllByTestId('mark')).toHaveLength(1)
+  })
+
   it('renders an optional option badge as a superscript marker', async () => {
     await mountOpen({
       options: () => Promise.resolve([{ id: 'auto', label: 'Auto review', badge: 'EXP' }]),

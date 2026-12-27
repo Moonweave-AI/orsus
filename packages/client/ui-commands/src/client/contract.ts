@@ -34,6 +34,8 @@ export interface SelectOption {
   /** Optional short marker rendered as a superscript beside the label. */
   readonly badge?: string
   readonly detail?: string
+  /** Decorative glyph before the label. */
+  readonly icon?: ComponentType<IconProps>
   /** Equal group names share a sticky heading; groups retain first-occurrence order. */
   readonly group?: SelectOptionGroup
   /**

@@ -7,6 +7,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-c
 import type { NS } from '../locales.ts'
 import { isLive, sessionWorkers, type WorkerActions, type WorkersState } from './store.ts'
 import { CliLogo, workerDot } from './CliLogo.tsx'
+import { cliReference } from './mentions.ts'
 import { formatElapsed } from './time.ts'
 import css from './workers.module.css'
 
@@ -36,7 +37,7 @@ export function WorkerDock({
   const approvals = useWorkers(state => state.approvals)
   const agents = useWorkers(state => state.agents)
   const error = useWorkers(state => state.error)
-  const mention = useWorkers(state => state.mention?.sessionId === sessionId ? state.mention.text : undefined)
+  const mention = useWorkers(state => state.mention?.sessionId === sessionId ? state.mention.agent : undefined)
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   useDismissOnOutsidePointer(root, open, setOpen)
@@ -56,7 +57,7 @@ export function WorkerDock({
   }, [open])
   useEffect(() => {
     if (mention === undefined) return
-    inputActions.insertText(mention, inputActions.captureInsertion())
+    inputActions.insertReference(cliReference(mention), inputActions.captureInsertion())
     clearMention()
   }, [mention, inputActions, clearMention])
 
