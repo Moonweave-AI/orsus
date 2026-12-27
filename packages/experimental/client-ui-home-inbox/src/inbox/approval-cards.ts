@@ -7,6 +7,8 @@ import type { InboxEntity } from './kinds.ts'
 export interface ApprovalCards {
   /** Translator of the `approval` namespace. */
   readonly t: ApprovalCardTranslate
+  /** Picks the reader's language from a request's `similar` phrase; English without it. */
+  readonly resolveText?: ((text: { readonly en: string; readonly [locale: string]: string }) => string) | undefined
   /** Opens the live view where a human completes the step of an approval; the action shows only with it. */
   readonly onOpenTakeover?: ((item: InboxEntity) => void) | undefined
 }

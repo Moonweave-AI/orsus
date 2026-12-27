@@ -74,9 +74,13 @@ kind: "package-reference"
 | `evaluate(agent, toolName, input, charter, effect?)` | 返回形成有效级别的各项级别。经证明的 `read` 使用读取类别；经证明的 `write` 永远不使用读取类别。 |
 | `inbox()` | 返回已注册的收件箱端口（如有）。 |
 
-授权额度（`ctx.autonomyAllowances`）是带 `once`、`session`、`hour` 范围的已存授权，存放在 `autonomy_cap` 域（版本 2）的 `autonomy_allowances` 表。闸门在 `describeApproval` 之前先查询它们。携带 `scope` 的人类决定会创建额度，并绑定到人类批准的操作：顶层 `operation` 或 `action` 参数取值与批准时相同的调用，否则仅限参数与批准时相同的调用。敏感调用不接受 `session` 或 `hour` 额度，因此对外发送、给人类发消息、合并与部署、花费、人员变动、shell 命令和终端输入始终逐次批准；该调用本身仍会运行，拒绝会被记录。出口闸门（`registerSinkGate`，由污点包使用）点名的调用只询问一次，附带闸门给出的理由与完整调用，任何额度都不覆盖它，其答复也不存储额度；拒绝策略交由闸门处理，且不改变任何章程。`always` 则通过常驻智能体章程的比较并交换，以该决定为审批引用，把插件权限从 `ask` 改为 `write`。`Remote` `autonomy-allowance` 供 Space 所有者与管理员列出和撤销额度，过期清扫会结束已到期的 hour 额度。`experimental/client-ui-people` 的智能体档案页展示该列表并提供撤销操作。已批准且未指明 Session 的草稿，其 `once` 许可覆盖该智能体任一 Session 中的一次调用。
+授权额度（`ctx.autonomyAllowances`）是带 `once`、`session`、`hour`、`always` 范围的已存授权，存放在 `autonomy_cap` 域（版本 2）的 `autonomy_allowances` 表。人选择“本次会话内”或“以后都允许”时，答复连同所批准调用的键一起保存（`matcher.kind: 'similar'`），例如 `bash:gh pr`、`files:/tmp/report`、`web:example.com`、`local:files` 或 `tool:<name>`。只有当后续调用的每个部分都有已覆盖的键时，它才覆盖该调用，因此 `&&` 后面的第二条命令仍会询问。普通会话把这类答复按文件夹保存在 `autonomy_smart_policy` 域。保存答复时，同一会话中已在等待的同类问题也会一并得到处理。`hour` 额度绑定到所批准的操作或参数。敏感类别的调用，以及出口闸门（`registerSinkGate`，由污点包使用）点名的 `credential-use` 或 `capability-install` 类出口，每次都询问，其答复不保存任何内容。远程命名空间 `autonomyAllowance` 供 Space 所有者与管理员列出和收回额度；`listAnswers` 与 `withdrawAnswer` 还提供普通会话中给出的答复，仅限所有者，并显示在设置 › 通知与权限中。过期清扫会结束已到期的 `hour` 额度。已批准且未指明 Session 的草稿，其 `once` 许可覆盖该智能体任一 Session 中的一次调用。
 
-高风险调用（第 3 级）每次都会询问。已保存的 `session`、`hour` 或 `always` 许可仍然保留，但不覆盖此类调用；只有绑定到完全相同参数的 `once` 许可才覆盖。
+最高风险（第 3 级）的调用每次都会询问；只有绑定到完全相同参数的 `once` 许可才覆盖它。例外是对工作区外某个文件夹的普通文件修改、向某个远程仓库的非强制推送，以及向某台主机发送数据，人可以对该文件夹、仓库或主机放行。用户主目录、根目录下的一级文件夹、启动文件和系统文件夹除外。
+
+在 `Approve for me` 模式下，由模型代替人作出决定。闸门依次处理：安全底线和策略的拒绝；策略规定只能由人决定的类别；已保存的答复；明显无害的调用（第 0 和 1 级：读取、修改工作区内的文件、测试和构建），这类调用立即运行，其中 shell 命令只有属于 [shell-instant.ts](src/shell-instant.ts) 中少数几种简单形式时才算；其余所有调用，无论风险高低，都交给通过 `registerContextualReviewer` 注册的审核器（[auto-review](../auto-review/README.zh.md)）。规则不决定这类调用，只向审核器提供事实，例如某条命令会发布软件包或打开密钥，由审核器对照人的要求来权衡。审核器认为需要时才询问人。审核器没有给出明确答复或未挂载时，安装依赖、删除构建文件夹等日常工作在沙箱内运行，其余询问。读取过他人所写的文字后，审核器会得到提示，只有本地文件操作和普通网页读取无需审核即可运行。命令行智能体通过 `decideHarnessAction` 得到同样的决定。
+
+`decideHarnessAction` 让命令行智能体请求的操作经过同样的规则。对于某个智能体 Session 启动的，适用该 Session 的模式、历史和长期回答。对于没有 Session 的运行（`run`），适用该运行的模式，审核器把它的 `task` 当作指令，“本次会话内”的回答持续到该运行结束，“以后一律”的回答归属于该运行的文件夹，与该文件夹中的普通 Session 共用。规则不可用时，向人询问一次。
 
 持久选择放行的每次调用都会记入 Session，带 `source: 'allowance'`，并在已知时带 `by`，即授予它的人：回答方报告的人；若卡片回答时未指明任何人，则为该 Session 的唯一所有者。新许可覆盖到的未决收件箱审批，记录为由该许可及其授予人批准。无法指明任何成员时，许可不存储 `by`，日志条目也不带它，且该许可不会结束任何未决收件箱条目。
 

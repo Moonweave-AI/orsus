@@ -22,6 +22,7 @@ export function toolCallOf(
     callId: req.callId,
     ...(fresh ? { freshApproval: true } : {}),
     ...(req.jobScoped === true ? { jobScoped: true } : {}),
+    ...(req.similar === undefined ? {} : { similar: req.similar }),
     ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
     ...(req.riskTier === undefined ? {} : { riskTier: req.riskTier }),
   }

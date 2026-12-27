@@ -399,6 +399,7 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): 
       pluginId: freshApproval ? undefined : item.toolCall.pluginId,
       freshApproval: freshApproval ? true : undefined,
       jobScoped: item.toolCall.jobScoped,
+      similar: freshApproval ? undefined : item.toolCall.similar,
     }),
     channelId,
     workSession: workSessionOf(item),

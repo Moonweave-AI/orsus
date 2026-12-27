@@ -24,7 +24,7 @@ import type { EnvironmentViewKey, NS } from './locales.ts'
 import { ScreencastSurface } from './ScreencastSurface.tsx'
 import { signInSite, SignInViewportSlot } from './SignInHandoffBanner.tsx'
 import { SshHostStatus, SshProfileModal, sshProblemText, type EnvironmentTranslate } from './SshProfileModal.tsx'
-import type { SshProfilesRemote } from './ssh-profiles.ts'
+import { connectSshProfile, type SshProfilesRemote } from './ssh-profiles.ts'
 import type { VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
 import { VncSurface, type VncViewerFactory } from './VncSurface.tsx'
 import { EnvironmentTargetPill, type EnvironmentTargetPillInjected } from './EnvironmentTargetPill.tsx'
@@ -645,21 +645,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     : <NetworkLine network={network} busy={state.deskBusy} t={translate} className={css.notice}
       onLifecycle={(request) => { void model.runDeskLifecycle(request) }} />
 
-  const handleConnectSshProfile = async (profileId: string): Promise<void> => {
-    if (sshProfiles?.bindSession !== undefined) {
-      const followed = model.followSshConnect()
-      try {
-        if (await sshProfiles.bindSession(props.sessionId, profileId) === 'queued') throw new Error(t('ssh.queued'))
-      } finally {
-        void followed()
-      }
-      await model.refreshControlPlane(true)
-      model.reload()
-      return
-    }
-    const failure = await model.switchTarget(`ssh:${profileId}`)
-    if (failure !== undefined) throw typeof failure === 'string' ? new Error(failure) : failure
-  }
+  const handleConnectSshProfile = (profileId: string): Promise<void> => connectSshProfile(model, sshProfiles, props.sessionId, profileId, t)
 
   // The host being connected, else the one in use.
   const sshTarget = controlPlane?.targets.find(target => target.setup !== undefined)

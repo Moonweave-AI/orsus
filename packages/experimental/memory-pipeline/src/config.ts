@@ -27,6 +27,7 @@ export const DEFAULT_PIPELINE_CONFIG: PipelineConfig = {
     worker_lease_ms: 300_000,
     worker_retry_ms: 30_000,
     idle_flush_ms: 30_000,
+    resume_session_limit: 20,
     flush_deadline_ms: 30_000,
     passage_target_tokens: 768,
     passage_max_tokens: 1024,
@@ -130,6 +131,7 @@ const NUMBER_BOUNDS = {
     max_observation_bytes: 256,
     synthesis_context_turns: 0,
     idle_flush_ms: 0,
+    resume_session_limit: 0,
     flush_deadline_ms: 100,
   },
   reflect: {

@@ -22,6 +22,7 @@ export interface FinishedProgram {
 /**
  * Decode one stream. Linux programs write UTF-8; `wsl.exe` may write its own messages as UTF-16LE, which alone
  * contains zero bytes.
+ * @returns a function that decodes the next chunk of the stream; it keeps a character that a chunk cuts apart.
  */
 export function decoder(): (chunk: Buffer) => string {
   const narrow = new StringDecoder('utf8')

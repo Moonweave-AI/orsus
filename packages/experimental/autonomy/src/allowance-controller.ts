@@ -1,6 +1,6 @@
 /**
  * Host RPC namespace `autonomyAllowance`: members who own or administer a Space list and revoke the stored
- * allowances of its agents.
+ * allowances of its agents, and its owner also the answers given in ordinary Sessions of this computer.
  * @module @moonweaveai/orsus-experimental-autonomy/allowance-controller
  */
 
@@ -9,8 +9,13 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typ
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/orsus-experimental-space-peer-auth'
 import type {} from '@moonweaveai/orsus-space'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
-import { AllowanceId, type AllowanceRecord, type AllowanceView, type ListAllowancesRequest, type RevokeAllowanceRequest } from './allowance-types.ts'
+import {
+  AllowanceId, type AllowanceRecord, type AllowanceView, type LastingAnswerView, type ListAllowancesRequest,
+  type RevokeAllowanceRequest, type WithdrawAnswerRequest,
+} from './allowance-types.ts'
 import { AllowanceNotFound } from './errors.ts'
+import { similarTextOf } from './similar.ts'
+import type { WorkAllowanceRecord, WorkAllowanceStore } from './smart-policy-storage.ts'
 
 /** Host services the controller reads. */
 export const allowanceControllerInject = ['autonomyAllowances', 'residents', 'spaceRegistry'] as const
@@ -21,12 +26,23 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
+/** What the owning plugin passes to the controller. */
+export interface AllowanceControllerOptions {
+  /** Answers given in ordinary Sessions; absent when the host keeps none. */
+  readonly workAnswers?: Pick<WorkAllowanceStore, 'listDurable' | 'revokeDurable'> | undefined
+}
+
+const WORKSPACE_SCOPE = 'workspace:'
+
 /** Controller of the `autonomyAllowance` namespace. */
 export class AllowanceController extends TypertRemoteService {
   static readonly inject = allowanceControllerInject
 
-  /** @param ctx - Host context carrying the services in {@link allowanceControllerInject}. */
-  constructor(ctx: Context) {
+  /**
+   * @param ctx - Host context carrying the services in {@link allowanceControllerInject}.
+   * @param options - stores that are not Context services.
+   */
+  constructor(ctx: Context, private readonly options: AllowanceControllerOptions = {}) {
     super(ctx, 'autonomyAllowanceController', { namespace: 'autonomyAllowance' })
   }
 
@@ -45,7 +61,49 @@ export class AllowanceController extends TypertRemoteService {
     return this.ctx.autonomyAllowances.list({ residentId: resident, includeEnded: request.includeEnded })
       .flatMap(record => this.view(record, member))
   }
+
+  /**
+   * List the "from now on" answers that still cover calls, newest first.
+   * @param signal - cancels the call.
+   * @returns the answers for agents of the caller's Space, and for its owner those of ordinary Sessions by folder.
+   */
+  @Remote('listAnswers')
+  async listAnswers(signal: AbortSignal): Promise<readonly LastingAnswerView[]> {
+    signal.throwIfAborted()
+    const member = this.authorize()
+    const agents = this.ctx.autonomyAllowances.list().flatMap(record => this.view(record, member))
+      .filter(record => record.scope === 'always')
+      .map((record): LastingAnswerView => ({
+        id: record.id, kind: 'agent', place: record.agentName, createdAt: record.createdAt,
+        text: similarTextOf(record.matcher.kind === 'similar' ? record.matcher.keys : [`tool:${record.toolName}`]),
+      }))
+    const folders = this.folderAnswers(member).map((record): LastingAnswerView => ({
+      id: record.id, kind: 'folder', place: record.scopeKey.slice(WORKSPACE_SCOPE.length), createdAt: record.createdAt,
+      text: similarTextOf([record.pattern ?? `tool:${record.toolName}`]),
+    }))
+    return [...agents, ...folders].sort((left, right) => right.createdAt - left.createdAt)
+  }
   /* oxlint-enable typescript/require-await */
+
+  /**
+   * Take back one "from now on" answer; the next call that it covered asks again. An answer already taken back is
+   * accepted, so two open windows do not disagree.
+   * @param request - kind and id of the answer.
+   * @param signal - cancels the call before the change starts.
+   * @throws RemoteError `autonomy-allowance/not-found` when the caller cannot see an answer with that id.
+   */
+  @Remote('withdrawAnswer')
+  async withdrawAnswer(request: WithdrawAnswerRequest, signal: AbortSignal): Promise<void> {
+    if (request.kind === 'agent') {
+      await this.revoke({ id: request.id }, signal)
+      return
+    }
+    signal.throwIfAborted()
+    const member = this.authorize()
+    if (this.roleOf(member) !== 'owner') throw notFound(request.id)
+    this.reauthorize(member)
+    await this.options.workAnswers?.revokeDurable(request.id)
+  }
 
   /**
    * Revoke one allowance of the caller's Space. Revoking an already revoked allowance returns it unchanged.
@@ -77,6 +135,17 @@ export class AllowanceController extends TypertRemoteService {
     const resident = this.ctx.residents.get(record.residentId)
     if (resident === undefined || resident.charter.personaPage.spaceId !== member.spaceId) return []
     return [{ ...record, status: this.ctx.autonomyAllowances.statusOf(record), agentName: resident.name }]
+  }
+
+  /** Answers of ordinary Sessions name folders of this computer, so only the owner sees them. */
+  private folderAnswers(member: VerifiedSpaceMember): readonly WorkAllowanceRecord[] {
+    if (this.roleOf(member) !== 'owner') return []
+    return (this.options.workAnswers?.listDurable() ?? []).filter(record => record.scopeKey.startsWith(WORKSPACE_SCOPE))
+  }
+
+  private roleOf(member: VerifiedSpaceMember): string | undefined {
+    return this.ctx.spaceRegistry.listMembers(member.spaceId)
+      .find(item => item.principalId === member.principalId && item.status === 'active')?.role
   }
 
   private authorize(): VerifiedSpaceMember {

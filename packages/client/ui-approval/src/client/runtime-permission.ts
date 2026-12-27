@@ -28,7 +28,11 @@ export interface ApprovalScopeCandidate {
   /** The item names no Session, so the Host refuses `session`. */
   readonly sessionless?: boolean | undefined
   /** Optional attached tool call payload. */
-  readonly toolCall?: { readonly freshApproval?: boolean | undefined } | undefined
+  readonly toolCall?: {
+    readonly freshApproval?: boolean | undefined
+    /** What a standing answer also allows; present only when the asker stores such an answer. */
+    readonly similar?: { readonly en: string; readonly [locale: string]: string } | undefined
+  } | undefined
 }
 
 /**
@@ -49,12 +53,15 @@ export function isRuntimePermissionItem(item: RuntimePermissionCandidate): boole
 /**
  * Allow scopes an approval offers. Repeatable tool approvals offer once, session, one hour, and always;
  * fresh-approval sink calls and items the Host accepts only once offer only once; other one-off approvals offer once
- * and always. An item that names no Session offers no `session`.
+ * and always. A call that says what is similar offers once, session, and always, since its asker stores no one-hour
+ * answer. An item that names no Session offers no `session`.
  * @param item - approval fields determining allowed scopes.
  * @returns the scopes in display order.
  */
 export function scopesOf(item: ApprovalScopeCandidate): readonly AllowScope[] {
   if (item.onceOnly === true || item.toolCall?.freshApproval === true) return ['once']
-  const scopes: readonly AllowScope[] = item.repeatable ? ['once', 'session', 'hour', 'always'] : ['once', 'always']
+  const scopes: readonly AllowScope[] = item.toolCall?.similar !== undefined
+    ? ['once', 'session', 'always']
+    : item.repeatable ? ['once', 'session', 'hour', 'always'] : ['once', 'always']
   return item.sessionless === true ? scopes.filter(scope => scope !== 'session') : scopes
 }

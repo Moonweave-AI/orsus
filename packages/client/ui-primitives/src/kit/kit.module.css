@@ -311,7 +311,8 @@
 .apvH { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; }
 .tile { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--dsw-radius-8); background: var(--dsw-state-selected); color: var(--dsw-text-2); flex: none; }
 .apvKv { display: grid; grid-template-columns: 88px 1fr; gap: 4px 12px; padding: 4px 16px 12px 56px; font-size: var(--dsw-font-size-13); }
-.apvF { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--dsw-border-subtle); }
+.apvF { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--dsw-border-subtle); }
+.apvSimilar { padding: 0 12px 10px 16px; text-align: right; overflow-wrap: anywhere; font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); }
 .apv[data-s='resolved'] { background: none; }
 .apvF .kbd, .dpF .kbd { margin-right: 2px; }
 .dpF .kbd { background: var(--dsw-state-selected); }

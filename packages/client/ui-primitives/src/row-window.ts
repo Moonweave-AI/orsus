@@ -118,7 +118,8 @@ function rowAt(offsets: readonly number[], position: number): number {
  * @param options - row keys and how the list behaves.
  * @returns the segments to draw and the ref of the element that holds them.
  */
-export function useRowWindow({ keys, estimate, pinned, end = false, threshold = DRAW_ALL }: RowWindowOptions): RowWindow {
+export function useRowWindow(options: RowWindowOptions): RowWindow {
+  const { keys, estimate, pinned, end = false, threshold = DRAW_ALL } = options
   const windowed = keys.length > threshold
   const [list, setList] = useState<HTMLElement | null>(null)
   const [view, setView] = useState<View>()

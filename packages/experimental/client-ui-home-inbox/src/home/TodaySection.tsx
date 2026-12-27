@@ -117,7 +117,7 @@ export function TodaySection({
           <div className={css.dayScroll}>
             <div className={css.dayTrack} style={{ height }}>
               {hours.map((h) => {
-                const hideLabel = showNow && Math.abs(nowHour - h) < (xPct(nowHour) > 97 ? 1.2 : 0.8)
+                const hideLabel = showNow && Math.abs(nowHour - h) < (xPct(nowHour) > 97 || xPct(nowHour) < 3 ? 1.2 : 0.8)
                 return (
                   <span key={h}>
                     {!hideLabel && (
@@ -131,7 +131,7 @@ export function TodaySection({
               })}
 
               {showNow && (
-                <span className={`${css.dayNow} ${css.tnum}`} data-t={nowClock} data-edge={xPct(nowHour) > 97 || undefined} style={{ left: `${xPct(nowHour)}%` }} />
+                <span className={`${css.dayNow} ${css.tnum}`} data-t={nowClock} data-edge={xPct(nowHour) > 97 ? 'end' : xPct(nowHour) < 3 ? 'start' : undefined} style={{ left: `${xPct(nowHour)}%` }} />
               )}
 
               {events.map((ev) => {

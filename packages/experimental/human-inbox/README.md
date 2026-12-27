@@ -74,6 +74,8 @@ The provider exposes a copy of its configured phrases through the optional read-
 
 An `approval` item posted by the answerer carries `toolCall`: `sessionId`, `callId`, `toolName`, and, when the requesting policy described the call with `describeToolApproval`, `pluginId` and `arguments` (the complete argument JSON text). An approval UI shows these fields and settles the item with `decide(id, 'approved' | 'rejected', { kind: 'human', principal })`; the decision applies to that call only. The urgency check does not scan `arguments`.
 
+`toolCall.similar` says what a standing answer also allows; items stored without it load unchanged, and a call that needs its own decision never keeps it. For a mirrored Session approval that carries it, an Inbox decision reports its `session` or `always` scope to the asker, which stores the rule; the mirror stores no allowance for the whole tool.
+
 Item kinds are `approval`, `draft`, `requisition`, `proposal`, `mention`, `assignment`, `reminder`, `brief`, `alert`, and `question`. The first four are decided with `approved` or `rejected`; a `question` is answered with `answerQuestion`; the others are acknowledged with `done`. An item carries `to` (recipient principals), `from` (a member), `title`, `body`, `basis`, `section` (default: the kind), `state` (`open`, `approved`, `rejected`, `done`, or `expired`), `createdAt`, and optional `expiresAt`. `basis` holds the evidence shown beside the item: `trigger`, `triage`, `facts` (fact ids), and `diff`.
 
 A package that turns an out-of-level action into a draft posts a `draft` item with its `basis` and waits for `onChange`; it never decides. Agents cannot decide: `decide` refuses any actor that is not a human recipient.

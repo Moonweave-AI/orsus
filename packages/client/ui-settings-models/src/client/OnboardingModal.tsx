@@ -11,14 +11,16 @@ const ignoreImplicitDismiss = (): void => {}
  * Render a blocking onboarding dialog and keep the application root inert.
  * @param props.title - accessible and visible dialog title.
  * @param props.focusTitle - focus the title when the step has no form control.
+ * @param props.picture - decorative picture above a centered title and body.
  * @param props.children - step-owned body and actions.
  * @returns the body-portaled modal.
  */
 export function OnboardingModal({
-  title, focusTitle = false, children,
+  title, focusTitle = false, picture, children,
 }: {
   title: string
   focusTitle?: boolean
+  picture?: ReactNode
   children: ReactNode
 }): ReactNode {
   const titleRef = useRef<HTMLHeadingElement | null>(null)
@@ -33,7 +35,7 @@ export function OnboardingModal({
 
   useEffect(() => {
     if (focusTitle) titleRef.current?.focus()
-  }, [focusTitle])
+  }, [focusTitle, title])
 
   return (
     <Modal
@@ -43,7 +45,8 @@ export function OnboardingModal({
       headless
       className={css.dialog as string}
     >
-      <div className={css.content}>
+      {picture}
+      <div className={css.content} data-centered={picture === undefined ? undefined : ''}>
         <h2 ref={titleRef} className={css.title} tabIndex={focusTitle ? -1 : undefined}>{title}</h2>
         <div className={css.body}>{children}</div>
       </div>

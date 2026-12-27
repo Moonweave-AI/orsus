@@ -194,6 +194,8 @@ interface SessionSearchPage<T> {
   items: readonly T[]
   /** Opaque continuation cursor, absent on the final page. */
   nextCursor?: SessionSearchCursor
+  /** Present when some stored Session could not be read, so matches in it are missing. */
+  incomplete?: true
 }
 ```
 

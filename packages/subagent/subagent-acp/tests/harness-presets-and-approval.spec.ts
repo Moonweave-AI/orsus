@@ -137,6 +137,42 @@ describe('subagent-acp built-in presets and unified ctx.approval forwarding', ()
     disposeAnswerer()
   })
 
+  it.each([['always-first', 'yes'], ['always-only', 'forever']])(
+    'asks with the command an earlier update announced and answers one time where the child offers it (%s)',
+    async (offer, chosen) => {
+      const ctx = new Context()
+      onTestFinished(() => ctx.fiber.dispose())
+      await mountWorkingDirectoryFixture(ctx)
+      await ctx.plugin(LocalSubprocessProvider)
+      await ctx.plugin(ApprovalService, { policy: 'ask' })
+      await ctx.plugin(HarnessRegistry, { probeDeps: { resolveBinary: () => Promise.resolve(undefined) } })
+      await ctx.plugin(SubagentRuntime)
+      await ctx.plugin(acp, {
+        preset: 'opencode', command: process.execPath, args: ['--import', 'tsx/esm', MOCK_SERVER],
+        permission: 'orsus-approval', env: { MOCK_PERMISSION: '1', MOCK_ANNOUNCE: offer },
+      })
+      const reasons: (string | undefined)[] = []
+      ctx.on('approval/request', (request) => {
+        reasons.push(request.reason)
+        return Promise.resolve('allowed-once' as const)
+      })
+      const run = await ctx.harnessRegistry.getAdapter('opencode')!.start({
+        runId: `run-acp-${offer}`,
+        descriptor: ctx.harnessRegistry.getHarness('opencode')!,
+        prompt: 'Run tests',
+        label: offer,
+        cwd: process.cwd(),
+        signal: new AbortController().signal,
+        parent: makeParentAgent(`acp-${offer}`),
+        onEvent: () => {},
+      })
+      const result = await run.result
+      await run.dispose()
+      expect(reasons).toEqual(['opencode wants to run the command: npm test'])
+      expect(result.output).toContain(`chose ${chosen}`)
+    },
+  )
+
   it('unwraps Windows .cmd shims found through custom ACP environment overrides', () => {
     const shim = 'D:\\custom-tools\\acme-cli.cmd'
     const env = { Path: 'D:\\custom-tools', PATHEXT: '.EXE;.CMD' }

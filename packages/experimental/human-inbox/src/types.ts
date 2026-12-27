@@ -362,6 +362,8 @@ export interface InboxToolCall {
   readonly freshApproval?: boolean | undefined
   /** An allowance "for this session" ends with the job that asked. */
   readonly jobScoped?: boolean | undefined
+  /** What a standing answer also allows; the asker stores that answer, so the mirror stores none for the whole tool. */
+  readonly similar?: { readonly en: string; readonly [locale: string]: string } | undefined
 }
 
 /** What a human decided about the item of one described call; the autonomy gate stores the allowance this names. */

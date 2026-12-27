@@ -13,15 +13,18 @@ import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/ors
 import type { ApprovalSource, InboxBasis, InboxItemId, ToolApprovalDetail } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { ApprovalScope } from './allowance-types.ts'
 import type { ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
+import type { HarnessActionDecision, HarnessActionRequest } from './harness-action-types.ts'
 import type { ContextualRiskReviewer, RiskAuditEntry, RiskRule } from './risk-policy.ts'
 import type {
   ActionClass, AutonomyLevel, Charter, DutyId, PrincipalId, ResidentId,
 } from '@moonweaveai/orsus-experimental-resident/types'
 
 export * from './allowance-types.ts'
+export type * from './harness-action-types.ts'
 export type { ActionClassKind, ActionClassPolicy, AutonomyActionClass, Stage2ActionClass } from './action-classes.ts'
 export type {
-  ContextualReviewRequest, ContextualReviewVerdict, ContextualRiskReviewer, LocalizedRiskReason,
+  ContextualReviewRequest, ContextualReviewVerdict, ExternalReviewAction, OutsideInfluence, StandingAnswer,
+  ContextualRiskReviewer, LocalizedRiskReason,
   PathGuardVerdict, PermissionMode, RiskAssessment, RiskAssessmentInput, RiskAuditEntry, RiskImpactScope,
   RiskPolicyDecision, RiskRule, RiskRuleEffect, RiskTier, ShellSegmentAssessment,
 } from './risk-policy.ts'
@@ -591,6 +594,14 @@ export interface AutonomyService {
    * @returns the active reviewer, or undefined when none is registered.
    */
   contextualReviewer?(): ContextualRiskReviewer | undefined
+  /**
+   * Decide what a command-line agent wants to do, by the rules that apply to a Session's own tools: lasting answers, the
+   * risk rules, and the reviewer. For an agent's Session the caller handles full access and the `never` policy. Without
+   * those rules the decision is `ask`.
+   * @param request - the action, for an agent's Session or for a run without one.
+   * @returns the decision; `ask` carries the card fields and stores a lasting answer through `remember`. Never rejects.
+   */
+  decideHarnessAction?(request: HarnessActionRequest): Promise<HarnessActionDecision>
   /**
    * Add a static `allow` / `ask` / `deny` rule to the smart risk policy evaluator.
    * @param rule - rule to add.

@@ -490,7 +490,7 @@ async function writeProfileManifest(home: string, profile: 'desktop' | 'web', sp
     '- id: ui-settings-general',
     '  name: "@moonweaveai/orsus-client-ui-settings-general"',
     '  config:',
-    '    welcomeNoticeVersion: "2026-09-28.1"',
+    '    welcomeNoticeVersion: "2026-12-27.1"',
     '- id: ui-settings-models',
     '  name: "@moonweaveai/orsus-client-ui-settings-models"',
     '  config:',

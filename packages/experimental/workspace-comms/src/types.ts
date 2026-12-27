@@ -368,6 +368,8 @@ export interface InboxFields {
     readonly pluginId?: string
     readonly freshApproval?: boolean
     readonly jobScoped?: boolean
+    /** What a standing answer also allows; present only when the asker stores such an answer. */
+    readonly similar?: { readonly en: string; readonly [locale: string]: string }
   }
   /** Chat channel id associated with this approval when triggered from a `chat:<channelId>` thread. */
   readonly channelId?: string

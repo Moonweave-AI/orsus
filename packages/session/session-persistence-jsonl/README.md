@@ -92,11 +92,11 @@ Historical body preparation completes the parent catalog through [V3→V4](../se
 
 Historical `stat` and `list` revisions require metadata work proportional to the root’s Session count. Fresh body preparation scans all selected headers and decodes direct-child bodies; memo reuse still scans membership and checks revisions. Read-only access never publishes an upgrade, so cold processes and evicted preparations repeat that work. Current V4 body reads and revisions avoid the historical corpus scan. See the [measured costs and diagnostic command](../../../.agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md#catalog-scan-measurements).
 
+An entry that cannot be listed costs only itself. `list()` leaves out a session whose directory or log is refused, busy, unreadable, empty, damaged, of an unsupported format, present twice, filed under the wrong project, or present in both encodings, and `problems()` names each one with its path, reason, and session id when known. Nothing is deleted. While an entry is only unreadable (refused, busy, or an I/O error), no historical session is published in a new format.
+
 -----
 
 <a id="understand-the-implementation"></a>
-An entry that cannot be listed costs only itself. `list()` leaves out a session whose directory or log is refused, busy, unreadable, empty, damaged, of an unsupported format, present twice, filed under the wrong project, or present in both encodings, and `problems()` names each one with its path, reason, and session id when known. Nothing is deleted. While an entry is only unreadable (refused, busy, or an I/O error), no historical session is published in a new format.
-
 ## Understand the implementation
 
 <details>

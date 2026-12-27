@@ -2,6 +2,7 @@
 import { Worker, type WorkerOptions } from 'node:worker_threads'
 import type { IndexParseRequest, IndexParseResult } from './parse.ts'
 
+/* jscpd:ignore-start -- tsx and the worker file must resolve from the package that owns the worker. */
 function workerSpawn(): { readonly entry: URL; readonly options: WorkerOptions } {
   /* v8 ignore next -- built-artifact runs own the bundled path. */
   if (!import.meta.url.endsWith('.ts')) return { entry: new URL('./worker.cjs', import.meta.url), options: { execArgv: [] } }
@@ -14,6 +15,7 @@ function workerSpawn(): { readonly entry: URL; readonly options: WorkerOptions }
   ].join('\n')
   return { entry: new URL(`data:text/javascript,${encodeURIComponent(bootstrap)}`), options: { execArgv: [] } }
 }
+/* jscpd:ignore-end */
 
 /**
  * Whether a Worker message is a parse result: an index object (with an optional string map of external specs),

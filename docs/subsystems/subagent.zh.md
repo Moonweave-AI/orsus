@@ -589,9 +589,9 @@ Host Remote controller for the Orca-style Harness Fleet Console. Delegates all s
 @Remote listPendingApprovals(signal: AbortSignal): Promise<readonly HarnessPendingApproval[]>
 
 /**
- * Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.
+ * Resolve one pending interactive Fleet approval prompt.
  * @param approvalId - Pending approval identifier.
- * @param decision - Operator verdict (`allow` or `deny`).
+ * @param decision - Operator verdict; see {@link HarnessApprovalDecision}.
  * @param signal - Request cancellation signal.
  * @returns Whether the pending approval was found and resolved.
  */
@@ -778,11 +778,12 @@ onApprovalsChanged(listener: (approvals: readonly HarnessPendingApproval[]) => v
 
 /**
  * Enqueue an interactive Fleet Console approval prompt for a UI-dispatched run and
- * await the operator's `allow` or `deny` verdict (or run cancellation).
- * @param request - Run, harness, tool, risk tier, reason, and cancellation signal.
- * @returns Operator verdict or `'cancelled'` if aborted.
+ * await the operator's verdict (or run cancellation).
+ * @param request - The pending entry's fields without its identity, and a cancellation signal.
+ * @returns Operator verdict, or `'cancelled'` if aborted. `'allow-session'` and `'allow-always'` are returned only
+ * for a request that names `similar`; the caller stores that standing answer.
  */
-requestFleetApproval(request: { readonly runId: string readonly harnessId: string readonly toolName: string readonly kind?: string | undefined readonly riskLevel: 'low' | 'medium' | 'high' readonly reason: string readonly signal?: AbortSignal | undefined }): Promise<'allow' | 'deny' | 'cancelled'>
+requestFleetApproval( request: Omit<HarnessPendingApproval, 'approvalId' | 'createdAt' | 'riskLevel'> & { readonly riskLevel: ApprovalRiskLevel readonly signal?: AbortSignal | undefined }, ): Promise<'allow' | 'allow-session' | 'allow-always' | 'deny' | 'cancelled'>
 
 /**
  * List all currently pending interactive Fleet approval prompts ordered oldest-first.
@@ -791,9 +792,9 @@ requestFleetApproval(request: { readonly runId: string readonly harnessId: strin
 listPendingApprovals(): readonly HarnessPendingApproval[]
 
 /**
- * Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.
+ * Resolve one pending interactive Fleet approval prompt.
  * @param approvalId - Pending approval identifier.
- * @param decision - Operator decision (`allow` or `deny`).
+ * @param decision - Operator decision; see {@link HarnessApprovalDecision}.
  * @returns `true` if a matching pending approval was resolved, `false` if already settled or unknown.
  */
 resolveFleetApproval(approvalId: string, decision: HarnessApprovalDecision): boolean
@@ -843,17 +844,19 @@ async resumeRun(runId: string): Promise<boolean>
  * Deliver a mid-run steering instruction to a queued or running harness task.
  * @param runId - Target run identifier.
  * @param message - Steering instruction text.
+ * @param context - Who wrote the message.
  * @returns `true` if delivered or queued for delivery on start.
  */
-async steerRun(runId: string, message: string): Promise<boolean>
+async steerRun(runId: string, message: string, context: HarnessMessageContext = {}): Promise<boolean>
 
 /**
  * Send a message to a worker: steer it while it works, or start its next turn when it has finished.
  * @param runId - target worker.
  * @param message - the person's or agent's message.
+ * @param context - who wrote the message.
  * @returns `true` when the message was accepted.
  */
-async sendToRun(runId: string, message: string): Promise<boolean>
+async sendToRun(runId: string, message: string, context: HarnessMessageContext = {}): Promise<boolean>
 
 /**
  * One worker's conversation so far.
@@ -861,6 +864,14 @@ async sendToRun(runId: string, message: string): Promise<boolean>
  * @returns the transcript in order; empty for an unknown id.
  */
 transcript(runId: string): readonly HarnessTranscriptItem[]
+
+/**
+ * What the rules that decide a worker's actions need beside its parent's Session.
+ * @param runId - target worker.
+ * @returns the folder chosen for it, the messages a person wrote to it, oldest first, and the parent's input that
+ * the Session log does not hold yet; undefined for an unknown id.
+ */
+runInstructions(runId: string): { readonly folder: string readonly task: readonly string[] readonly pendingInput?: readonly UserMessage[] | undefined } | undefined
 
 /**
  * Choose the model of one worker's next turns. After the CLI refused a model, choosing its default also
@@ -970,6 +981,8 @@ getBudgetSummary(): HarnessBudgetSummary
  */
 getSnapshot(): HarnessFleetSnapshot
 ```
+
+Types: [UserMessage](session.zh.md)
 
 Source: [`packages/subagent/subagent/src/harness-scheduler.ts`](../../packages/subagent/subagent/src/harness-scheduler.ts)
 

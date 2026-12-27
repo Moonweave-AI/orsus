@@ -4,7 +4,7 @@ import { ArrowUp, ChevronRight, Folder, GitBranch, Square } from 'lucide-react'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import { Button, cliFailureWords, ErrorBar, IconButton, isComposingKey, Switch, TextShimmer, toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
-import type { HarnessTranscriptItem } from '@moonweaveai/orsus-subagent/harness-types'
+import type { HarnessLocalizedText, HarnessTranscriptItem } from '@moonweaveai/orsus-subagent/harness-types'
 import type { NS } from '../locales.ts'
 import { isLive, type WorkerActions, type WorkersState } from './store.ts'
 import { CliLogo, workerDot } from './CliLogo.tsx'
@@ -19,6 +19,8 @@ export type WorkerTabInjected = { readonly hooks: { readonly workers: Observable
   & {
     /** Open a terminal with this sign-in command typed in; `false` when no terminal can open. */
     readonly signIn: (command: string) => boolean
+    /** A Host-supplied text in the language on screen. */
+    readonly resolveText: (text: HarnessLocalizedText) => string
   }
 
 function folderName(path: string): string {
@@ -91,7 +93,8 @@ function Entry({ item, name, onSignIn, t }: {
 
 /** The body of one worker tab. */
 export function WorkerTab({
-  useResource, useTabInfo, useWorkers, watchTranscript, send, stop, answer, keep, chooseModel, allowConversation, dismissError, signIn, t,
+  useResource, useTabInfo, useWorkers, watchTranscript, send, stop, answer, keep, chooseModel, allowConversation, dismissError, signIn,
+  resolveText, t,
 }: PropsRuntime<'sidebar.right.pane.tab'> & InjectFace<WorkerTabInjected> & PropsLocale<typeof NS>) {
   const { tab } = useTabInfo()
   const runId = useResource<'cliworker'>(tab.contentId).value?.runId
@@ -146,9 +149,23 @@ export function WorkerTab({
         {asking.map(question => (
           <div key={question.approvalId} className={css.question} role="group" aria-label={t('worker.state.asking')}>
             <div className={css.questionText}>{t('worker.question', { name, tool: toolDisplayName(question.toolName) })}</div>
+            <div className={css.questionDetail}>
+              {question.displayReason === undefined ? question.reason : resolveText(question.displayReason)}
+            </div>
+            {question.similar !== undefined && (
+              <div className={css.questionDetail}>{t('worker.similar', { scope: resolveText(question.similar) })}</div>
+            )}
             <div className={css.questionActions}>
               <Button size="sm" variant="primary" onClick={() => { void answer(question.approvalId, 'allow') }}>{t('worker.allowOnce')}</Button>
-              <Button size="sm" variant="secondary" onClick={() => { void answer(question.approvalId, 'allow-worker') }}>{t('worker.allowWorker')}</Button>
+              {question.similar !== undefined && (
+                <>
+                  <Button size="sm" variant="secondary" onClick={() => { void answer(question.approvalId, 'allow-session') }}>{t('worker.allowSession')}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => { void answer(question.approvalId, 'allow-always') }}>{t('worker.allowAlways')}</Button>
+                </>
+              )}
+              {question.similar === undefined && question.workerAllowance !== false && (
+                <Button size="sm" variant="secondary" onClick={() => { void answer(question.approvalId, 'allow-worker') }}>{t('worker.allowWorker')}</Button>
+              )}
               <Button size="sm" variant="ghost" onClick={() => { void answer(question.approvalId, 'deny') }}>{t('worker.deny')}</Button>
             </div>
           </div>

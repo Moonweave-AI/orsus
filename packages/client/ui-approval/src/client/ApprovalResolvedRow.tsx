@@ -5,6 +5,10 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import css from './ApprovalResolvedRow.module.css'
 
+const ALLOWED_TEXT = {
+  once: 'resolved.allowed', session: 'resolved.allowedSession', always: 'resolved.allowedAlways', 'not-kept': 'resolved.notKept',
+} as const
+
 /** Hook and dismiss command supplied by the registration. */
 export interface ApprovalResolvedInjected {
   hooks: { resolvedApprovals: ResolvedApprovals }
@@ -29,14 +33,13 @@ export function ApprovalResolvedRow({ sessionId, useResolvedApprovals, dismiss, 
   const allowed = entry.outcome === 'allowed-once'
   const time = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' })
     .format(entry.time)
+  const text = t(allowed ? ALLOWED_TEXT[entry.scope] : 'resolved.rejected', { toolName: toolDisplayName(entry.toolName), time })
   return (
     <div className={css.root} role="status" data-approval-resolved={entry.outcome}>
       <span className={css.icon} data-outcome={entry.outcome} aria-hidden="true">
         {allowed ? <IconCheckOutlineRegular size={14} /> : <IconCloseOutlineRegular size={14} />}
       </span>
-      <span className={css.text}>
-        {t(allowed ? 'resolved.allowed' : 'resolved.rejected', { toolName: toolDisplayName(entry.toolName), time })}
-      </span>
+      <span className={css.text} title={text}>{text}</span>
       <IconButton size="xs" icon={IconCloseOutlineRegular} label={t('resolved.dismiss')}
         onClick={() => { dismiss(sessionId) }} />
     </div>

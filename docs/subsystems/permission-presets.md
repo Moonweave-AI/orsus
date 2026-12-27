@@ -90,10 +90,11 @@ Contextual LLM reviewer service exposed as `ctx.autoReview`.
 
 ```ts cordis-catalog
 /**
- * Evaluate one pending tool call against the session's instructions and history.
+ * Evaluate one pending action against the instructions and history of its Session, or against the task a person gave
+ * an external agent without one.
  * Fails safe to `{ decision: 'uncertain' }` on missing model route, timeout, abort,
  * transport error, or invalid model output.
- * @param request - agent, pending execution, optional risk hint, and abort signal.
+ * @param request - agent or task, pending action, optional risk hint, and abort signal.
  * @returns structured verdict guiding whether smart auto-approval may proceed or must prompt.
  */
 reviewContextualAction(request: ContextualAutoReviewRequest): Promise<ContextualAutoReviewVerdict>

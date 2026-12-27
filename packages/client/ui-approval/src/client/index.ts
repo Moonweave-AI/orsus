@@ -120,7 +120,8 @@ async function persistApprovalScopeGrant(
   scope: 'session' | 'always',
 ): Promise<void> {
   // A request without a capability or marked freshApproval needed a decision of its own; no grant follows from it.
-  if (pending.capability === undefined || pending.freshApproval) return
+  // With `similar` the asker stores its own narrower rule, and a grant of the whole capability would allow more.
+  if (pending.capability === undefined || pending.freshApproval || pending.similar !== undefined) return
   const store = optionalWorkspaceStoreOf(ctx)
   if (store === undefined) return
   try {
@@ -234,11 +235,25 @@ interface PendingApprovalRemoteFace {
   replayPendingApprovals?(sessionId: SessionId): Promise<{ readonly ok: true; readonly value: number } | { readonly ok: false }>
 }
 
-function pendingApprovalRemoteOf(remote: object): PendingApprovalRemoteFace | undefined {
-  if (!('permissionPresets' in remote)) return undefined
-  const presets = remote.permissionPresets
-  if (typeof presets !== 'object' || presets === null) return undefined
-  return presets
+/** The Host's approval service. The gateway provides each Remote namespace as a service of its own, not as a property of `remote`. */
+function pendingApprovalRemoteOf(ctx: ClientContext): PendingApprovalRemoteFace | undefined {
+  return ctx.get('remote.permissionPresets') as PendingApprovalRemoteFace | undefined
+}
+
+/**
+ * Answer the request on the Host together with its standing scope; the listener's own reply carries the outcome alone.
+ * @returns whether the Host took the answer with this scope.
+ */
+async function keepStandingAnswer(
+  ctx: ClientContext, requestId: string, outcome: ApprovalDecision, scope: ApprovalGrantScope,
+): Promise<boolean> {
+  try {
+    const reply = await pendingApprovalRemoteOf(ctx)?.resolvePendingApproval?.(requestId, outcome, scope)
+    return reply?.ok === true && reply.value
+  } catch {
+    // The connection failed; the card then says that only this call was allowed.
+    return false
+  }
 }
 
 function requestIdentity(
@@ -284,6 +299,7 @@ async function answerApproval(
     ...(request.capability === undefined ? {} : { capability: request.capability }),
     ...(request.freshApproval === undefined ? {} : { freshApproval: request.freshApproval }),
     ...(request.jobScoped === undefined ? {} : { jobScoped: request.jobScoped }),
+    ...(request.similar === undefined ? {} : { similar: request.similar }),
     ...(request.riskTier === undefined ? {} : { riskTier: request.riskTier }),
     ...(request.riskLevel === undefined ? {} : { riskLevel: request.riskLevel }),
     ...(request.riskReason === undefined ? {} : { riskReason: request.riskReason }),
@@ -302,14 +318,12 @@ async function answerApproval(
   try {
     try {
       const outcome = await pending.result
-      const scope = pending.scope
-      if (scope !== 'once' && pending.requestId !== undefined) {
-        const remote = pendingApprovalRemoteOf(ctx.remote)
-        if (remote?.resolvePendingApproval !== undefined) {
-          await remote.resolvePendingApproval(pending.requestId, outcome, scope).catch(() => undefined)
-        }
-      }
-      resolved.record(sessionId, { key: pending.key, toolName: pending.toolName, outcome, time: Date.now() })
+      const { scope } = pending
+      const kept = scope === 'once' || pending.requestId === undefined
+        || await keepStandingAnswer(ctx, pending.requestId, outcome, scope)
+      resolved.record(sessionId, {
+        key: pending.key, toolName: pending.toolName, outcome, time: Date.now(), scope: kept ? scope : 'not-kept',
+      })
       return outcome
     } catch (error) {
       if (pending.isDelegation(error)) return await next()
@@ -353,7 +367,7 @@ function syncPendingApprovals(
 
   const recoverForSession = async (sessionId: SessionId): Promise<void> => {
     if (disposed || querying.has(sessionId)) return
-    const remote = pendingApprovalRemoteOf(ctx.remote)
+    const remote = pendingApprovalRemoteOf(ctx)
     if (remote?.pendingApprovals === undefined) return
     querying.add(sessionId)
     try {
@@ -377,6 +391,7 @@ function syncPendingApprovals(
           ...(item.capability === undefined ? {} : { capability: item.capability }),
           ...(item.freshApproval === undefined ? {} : { freshApproval: item.freshApproval }),
           ...(item.jobScoped === undefined ? {} : { jobScoped: item.jobScoped }),
+          ...(item.similar === undefined ? {} : { similar: item.similar }),
           ...(item.riskTier === undefined ? {} : { riskTier: item.riskTier }),
           ...(item.riskLevel === undefined ? {} : { riskLevel: item.riskLevel }),
           ...(item.riskReason === undefined ? {} : { riskReason: item.riskReason }),
@@ -394,7 +409,7 @@ function syncPendingApprovals(
         activeCards.set(identity, card)
         void pending.result.then(async (outcome) => {
           const scope = pending.scope
-          resolved.record(displaySessionId, { key: pending.key, toolName: pending.toolName, outcome, time: Date.now() })
+          resolved.record(displaySessionId, { key: pending.key, toolName: pending.toolName, outcome, time: Date.now(), scope })
           if (remote.resolvePendingApproval !== undefined) {
             if (scope === 'once') {
               await remote.resolvePendingApproval(item.requestId, outcome)

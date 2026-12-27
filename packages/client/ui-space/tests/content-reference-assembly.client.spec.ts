@@ -207,7 +207,7 @@ test('uses the composed member connection provider and reports an exchange refus
   mock.load({ unary: {
     'space/listSpaces': host.api.listSpaces,
     'space/watchMount': ok({ changed: 0 }),
-    'space/snapshot': snapshot,
+    'space/snapshot': snapshot, 'space/snapshotChanges': host.api.snapshotChanges,
     'space/login': async (request: Parameters<typeof host.api.login>[0]) => {
       const result = await host.api.login(request)
       if (loginBarrier.pending !== undefined) {
@@ -240,7 +240,7 @@ test('uses the composed member connection provider and reports an exchange refus
   expect(active?.aborted).toBe(true)
   expect(screen()).toMatchObject({ actorId: null, memberName: null, snapshot: null })
   await expect.poll(screen).toMatchObject({ status: 'ready', actorId: null })
-  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null, track: true })
 
   await actions.login('Reader', 'fixture-reader')
   expect(screen()).toMatchObject({ actorId: member.principalId })
@@ -248,7 +248,7 @@ test('uses the composed member connection provider and reports an exchange refus
   generation.abort()
   expect(screen()).toMatchObject({ actorId: null, memberName: null, snapshot: null })
   await expect.poll(screen).toMatchObject({ status: 'ready', actorId: null })
-  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null, track: true })
 
   const resume = Promise.withResolvers<undefined>()
   loginBarrier.pending = resume.promise

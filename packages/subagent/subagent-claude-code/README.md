@@ -57,7 +57,7 @@ The layer inserts Host rows only, so any profile can select it, including the sh
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-subagent-claude-code) is the exhaustive source for every accepted field and its JSDoc. A configured `model` passes unchanged to every query from that provider instance; omission leaves native model selection in force. Credential-shaped ambient variables are removed before the explicit `env` overlay, so an API key intended for the child must be supplied there. The provider omits the SDK `settingSources` option, so Claude Code reads the host's normal user, project, and local settings relative to the selected child working directory. It does not copy or filter those files, or create or modify login state.
 
-`forwardApprovals` (default `false`) sends the program's permission requests to Orsus approvals. A Fleet worker asks in its own tab, so for it `dontAsk` is replaced by `default`.
+`forwardApprovals` (default `false`) sends the program's permission requests to Orsus approvals. A Fleet worker asks in its own tab, so for it `dontAsk` is replaced by `default`. Each request says what the tool will do: a command and the run's folder, the files to write or read, the address to fetch, or otherwise the tool's input.
 
 <a id="exposing-the-tool"></a>
 ### Exposing the tool

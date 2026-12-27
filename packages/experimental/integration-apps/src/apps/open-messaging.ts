@@ -7,6 +7,7 @@ import type { AppContext, AppDefinition, AppEvent, AuthField, LocalText } from '
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { buildInboundEvent, readChatWebhook } from './messaging-protocol.ts'
+import { seenMessages } from './watch-position.ts'
 
 const label = (en: string, zh: string): LocalText => ({ en, zh })
 const field = (key: string, name: LocalText, placeholder: string): AuthField => ({ key, label: name, kind: 'text', placeholder })
@@ -183,16 +184,11 @@ function gateway(kind: keyof typeof links): AppDefinition {
           path: '_matrix/client/v3/rooms/{roomId}/messages', params: { roomId: target.roomId },
           query: { dir: 'b', limit: 30, filter: JSON.stringify({ types: ['m.room.message'] }) },
         })
-        const prev = cursor ? z.object({ keys: z.array(z.string()) }).safeParse(JSON.parse(cursor)) : undefined
-        const isSeed = prev === undefined || !prev.success
-        const seen = new Set(prev?.success ? prev.data.keys : [])
-        const nextKeys: string[] = []
+        const seen = seenMessages(cursor)
         const emitted: AppEvent[] = []
         for (const ev of [...page.chunk].reverse()) {
           if (ev.type !== 'm.room.message') continue
-          nextKeys.push(ev.event_id)
-          if (isSeed || seen.has(ev.event_id)) continue
-          seen.add(ev.event_id)
+          if (!seen.isNew(ev.event_id)) continue
           const msgtype = ev.content.msgtype ?? 'm.text'
           const bodyText = ev.content.body ?? `[${msgtype}]`
           emitted.push(...buildInboundEvent({
@@ -207,8 +203,7 @@ function gateway(kind: keyof typeof links): AppDefinition {
             group: true,
           }))
         }
-        const keys = [...new Set([...nextKeys, ...(prev?.success ? prev.data.keys : [])])].slice(0, 400)
-        return { events: emitted, cursor: JSON.stringify({ keys }) }
+        return { events: emitted, cursor: seen.cursor() }
       },
     },
     presentation: {

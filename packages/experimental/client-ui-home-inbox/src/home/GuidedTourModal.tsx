@@ -1,11 +1,11 @@
 /** On-demand Space tour with live setup status and actions for unfinished steps. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ErrorBar,
-  BrandMark, IconAgentPresetOutlineRegular, IconCheckCircleFillRegular, IconCheckOutlineRegular,
+  BrandMark, IconCheckCircleFillRegular, IconCheckOutlineRegular,
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
-  IconCordisPluginOutlineRegular, IconFolderKanbanOutlineRegular, IconHomeOutlineRegular,
+
   IconPlusOutlineRegular, IconRightUpOutlineRegular, IconSettingsOutlineRegular,
-  IconSkillOutlineRegular, IconWarningTriangleOutlineRegular, kit, Button, useModalLayer,
+  IconWarningTriangleOutlineRegular, kit, Button, useModalLayer,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -59,15 +59,8 @@ interface StepError {
   readonly needsModel?: boolean
 }
 
-function stepIcon(id: TourStepId): ReactNode {
-  switch (id) {
-    case 'home': return <IconHomeOutlineRegular size={20} />
-    case 'docs': return <IconSkillOutlineRegular size={20} />
-    case 'agents': return <IconAgentPresetOutlineRegular size={20} />
-    case 'projects': return <IconFolderKanbanOutlineRegular size={20} />
-    case 'customize': return <IconCordisPluginOutlineRegular size={20} />
-  }
-}
+/** The character that leads each step. */
+const GUIDES: Readonly<Record<TourStepId, string>> = { home: 'av36', docs: 'av37', agents: 'av19', projects: 'av20', customize: 'av11' }
 
 /**
  * Render the 5-step interactive guided tour dialog.
@@ -98,6 +91,8 @@ export function GuidedTourModal({
 
   const clamped = Math.max(0, Math.min(TOUR_STEPS.length - 1, step))
   const current = TOUR_STEPS[clamped] ?? FIRST_STEP
+  const guide = kit.getAnimeAvatarById(GUIDES[current.id])
+  const theme = kit.useLabTheme()
   const isFirst = clamped === 0
   const isLast = clamped === TOUR_STEPS.length - 1
 
@@ -413,7 +408,9 @@ export function GuidedTourModal({
 
         <div className={css.body}>
           <div className={css.hero}>
-            <span className={css.heroIcon} aria-hidden="true">{stepIcon(current.id)}</span>
+            <span key={current.id} className={css.heroFace} aria-hidden="true">
+              {guide !== undefined && <kit.AnimeAvatar seat={guide} size={64} theme={theme} mood="happy" live />}
+            </span>
             <div className={css.heroText}>
               <div className={css.heroTitleRow}>
                 <h2 id={titleId} className={css.title}>{t(`tour.step.${current.id}.title`)}</h2>

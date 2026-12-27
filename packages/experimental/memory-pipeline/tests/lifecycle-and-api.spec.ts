@@ -857,6 +857,8 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
     expect(coldStatus?.llm.configured).toBe(false)
     await expect(ctx.memory.recall({ resident, text: 'zero Docker', limit: 5 }))
       .rejects.toMatchObject({ code: 'LLM_NOT_CONFIGURED' })
+    // A search without model steps needs no language model.
+    expect((await ctx.memory.recall({ resident, text: 'zero Docker', limit: 5, modelSteps: false })).map(fact => fact.id)).toEqual([factId])
 
     provideRecallModel(ctx)
     await ctx.memory.pauseFact(resident, factId, true)
@@ -877,8 +879,10 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
       .rejects.toMatchObject({ name: 'AbortError' })
     expect(search).not.toHaveBeenCalled()
 
-    // A layered compile carries the same budget and cancellation.
+    // A layered compile carries the same budget and cancellation, and the choice to do without model steps.
     const request = { principalId: 'owner', query: 'zero Docker' }
+    await ctx.memory.compileLayered({ ...request, modelSteps: false }).catch((error: unknown) => error)
+    expect(search.mock.lastCall?.[1].budget).toMatchObject({ retrieval_model_tokens: 0 })
     const live = new AbortController().signal
     await ctx.memory.compileLayered({ ...request, deadlineMs: 20_000.5, signal: live }).catch((error: unknown) => error)
     expect(search.mock.lastCall?.[1].budget).toMatchObject({ deadline_ms: 20_000 })

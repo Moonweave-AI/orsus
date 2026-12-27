@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { SshRpcPeer } from '@moonweaveai/orsus-remote-helper'
 import { SshConnection } from '../src/index.ts'
 import type { Config } from '../src/index.ts'
+import { runRemoteShell } from './fixtures/remote-shell.ts'
 
 const transport = vi.hoisted(() => ({ spawn: vi.fn(), exec: vi.fn(), connect: vi.fn(), tls: vi.fn(), directory: vi.fn(), remove: vi.fn() }))
 vi.mock('node:child_process', async original => ({ ...await original<typeof import('node:child_process')>(), spawn: transport.spawn, execFile: transport.exec }))
@@ -95,7 +96,11 @@ function setup(options: {
   transport.directory.mockResolvedValue('/virtual/ssh-startup')
   if (options.directoryFailure !== undefined) transport.directory.mockRejectedValueOnce(options.directoryFailure)
   transport.remove.mockResolvedValue(undefined)
-  transport.spawn.mockReturnValue(child)
+  let remoteCommand: string | undefined
+  transport.spawn.mockImplementation((_file: string, args: string[]) => {
+    remoteCommand = runRemoteShell(args, child.stdout)
+    return child
+  })
   transport.exec.mockImplementation((_file: string, args: string[], _options: unknown, callback: (error: Error | null) => void) => {
     const command = new Child()
     queueMicrotask(() => { callback(args.includes('forward') ? options.forwardFailure ?? null : null); command.kill() })
@@ -131,7 +136,7 @@ function setup(options: {
     }
   })
   service = new SshConnection(ctx, { ...config, ...options.config })
-  return { service, child, helper, raw, secure, calls, requestEntered: requestEntered.promise,
+  return { service, child, remoteCommand: () => remoteCommand, helper, raw, secure, calls, requestEntered: requestEntered.promise,
     helloEntered: helloEntered.promise, releaseHello: () => { releaseHello.resolve(undefined) }, release: () => { released.resolve(null) } }
 }
 
@@ -172,7 +177,7 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     const argv = transport.spawn.mock.calls[0]?.[1] as string[]
     expect(argv).toContain('StrictHostKeyChecking=yes')
     expect(argv).toContain('ForwardAgent=no')
-    expect(argv.at(-1)).toBe("'/remote/node' '--disable-sigusr1' '/remote/helper'\\''s file.js'")
+    expect(test.remoteCommand()).toBe("'/remote/node' '--disable-sigusr1' '/remote/helper'\\''s file.js'")
     expect(test.calls[0]?.params).toEqual({ protocol: 2, workspace: '/remote/workspace', leaseMs: 30_000, bootstrapPath: '/remote/process.js' })
   })
 
@@ -190,8 +195,7 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     })
     await test.service.ready
     expect(test.service.ptcLaunch).toEqual({ kind: 'embedded', executable: '/canonical/dsh-ssh-helper' })
-    const argv = transport.spawn.mock.calls[0]?.[1] as string[]
-    expect(argv.at(-1)).toBe("NODE_OPTIONS='--disable-sigusr1' '/remote/helper with spaces'")
+    expect(test.remoteCommand()).toBe("NODE_OPTIONS='--disable-sigusr1' '/remote/helper with spaces'")
     expect(test.calls[0]?.params).toEqual({ protocol: 2, workspace: '/remote/workspace', leaseMs: 30_000 })
   })
 

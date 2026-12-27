@@ -214,6 +214,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/orsus-client-ui-space': ['lib/client.*.js'],
   '@moonweaveai/orsus-experimental-client-ui-environment-view': ['lib/client.*.js'],
   '@moonweaveai/orsus-client-ui-screen-bar': ['lib/client.*.js'],
+  '@moonweaveai/orsus-experimental-client-ui-customize': ['lib/client.*.js'],
   '@moonweaveai/orsus-client-web': ['lib/**/*.css', 'lib/apply-injections.js'],
   '@moonweaveai/orsus-client-ui-theme': ['lib/styles'],
   // The physical-key protocol is a public entry usable without the browser service.

@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-27-environment-notice.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-27-environment-notice.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-27-environment-notice:
+  en: 3e0ab96a464c3b07
+  zh: 57ad174b3f5f83c7
+/2026-12-27-environment-notice/summary:
+  en: 1e821aa6ce17e509
+  zh: 67c034d2f149d957
+/2026-12-27-environment-notice/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-27-environment-notice/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-27-environment-notice/compatibility:
+  en: 140e0d67766b1d7a
+  zh: 6a3f38eecc874138
+/2026-12-27-environment-notice/verification:
+  en: 16b35ef74721dfae
+  zh: c3b759772cff12a1
+/2026-12-27-environment-notice/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

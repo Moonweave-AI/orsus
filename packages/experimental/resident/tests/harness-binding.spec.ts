@@ -2,7 +2,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { ResidentId, type MemoryBundle } from '@moonweaveai/orsus-experimental-memory'
-import { createUserMessage } from '@moonweaveai/orsus-llm'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { createUserMessage, type UserMessage } from '@moonweaveai/orsus-llm'
 import { Session, SessionId } from '@moonweaveai/orsus-session'
 import { registerResidentIdentity } from '../src/context.ts'
 import { residentDomainSpec } from '../src/schema.ts'
@@ -98,7 +99,7 @@ describe('resident harness binding & directive resolution', () => {
       preferredHarness: 'codex',
       prompt: 'Review auth middleware',
       cwd: '/workspaces/space-1',
-    }))
+    }), undefined)
 
     // Native Orsus resident returns undefined (handled natively by AgentLoop)
     expect(await threads.delegateExternalHarnessTurn(nativeResident.id, 'Hello')).toBeUndefined()
@@ -152,10 +153,12 @@ describe('resident harness binding & directive resolution', () => {
     await agent.whenIdle()
 
     expect(dispatch).toHaveBeenCalledTimes(1)
-    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
-      preferredHarness: 'codex',
-      prompt: 'Audit the scheduler module',
-    }))
+    const [request, context] = dispatch.mock.calls[0] as [object, { parent: Agent; awaitsResult: true; pendingInput: UserMessage[] }]
+    expect(request).toMatchObject({ preferredHarness: 'codex', prompt: 'Audit the scheduler module' })
+    // The thread's own rules decide the worker's actions, and the turn records the result itself.
+    expect(context.parent).toBe(agent)
+    expect(context.awaitsResult).toBe(true)
+    expect(context.pendingInput.map(message => message.source.kind)).toEqual(['user'])
     const eventsAfterCodex = agent.session.snapshotEvents()
     const assistantMsg = eventsAfterCodex.find(
       ev => ev.type === 'assistant/message' && ev.data.message.source.provider === 'codex',
@@ -322,7 +325,7 @@ describe('resident live 5-layer prompt-compile memory injection', () => {
     expect(await assemble()).toEqual([])
     expect(await assemble()).toEqual([])
     expect(compileLayered).toHaveBeenCalledTimes(1)
-    expect(compileLayered).toHaveBeenCalledWith(expect.objectContaining({ deadlineMs: 100 }))
+    expect(compileLayered).toHaveBeenCalledWith(expect.objectContaining({ deadlineMs: 100, modelSteps: false }))
     expect(compileLayered.mock.calls[0]?.[0].signal?.aborted).toBe(true)
 
     dispose()

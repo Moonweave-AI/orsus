@@ -18,6 +18,10 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./allowance-types": {
+      "types": "./lib/types/allowance-types.d.ts",
+      "default": "./lib/types/allowance-types.js"
+    },
     "./types": {
       "types": "./lib/types/types.d.ts",
       "default": "./lib/types/types.js"

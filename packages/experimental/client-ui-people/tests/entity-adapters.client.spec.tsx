@@ -250,7 +250,7 @@ describe('client-ui-people entity adapters', () => {
       open: vi.fn(),
     }))
     expect(chipView.container.textContent).toContain('Scout')
-    expect(chipView.container.querySelector('svg')).toBeTruthy()
+    expect(chipView.container.querySelector('img')).toBeTruthy()
     cleanup()
 
     registry.open({ kind: 'role', id: 'r1' }, 'peek')

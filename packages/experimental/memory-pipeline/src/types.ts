@@ -136,6 +136,7 @@ export interface PipelineConfig {
     readonly worker_retry_ms: number
     /** Idle duration in milliseconds after a Session turn completes before triggering automatic `flushSession` (0 disables idle flush). */
     readonly idle_flush_ms: number
+    readonly resume_session_limit: number
     /** Maximum wait budget in milliseconds for one lifecycle-triggered `flushSession` call before recording a timeout diagnostic. */
     readonly flush_deadline_ms: number
     /** Preferred token size of one retrievable passage MemCell cut from a batch. */

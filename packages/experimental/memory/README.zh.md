@@ -31,7 +31,7 @@ kind: "package-reference"
 
 | 方法 | 用途 |
 |---|---|
-| `recall(query)` | 与 `text` 和 `entities` 相关、在 `asOf` 时成立的事实 |
+| `recall(query)` | 与 `text` 和 `entities` 相关、在 `asOf` 时成立的事实；`modelSteps: false` 使搜索不调用语言模型 |
 | `compile(query, { asOf?, recordedBy?, tokenBudget })` | 一个 `MemoryBundle`：在预算内放得下的 `facts`、`episodes`、`contradictions` 以及 `trustFloor` |
 | `remember(write)` | 存储一条事实，返回其 `FactId` |
 | `invalidate(id, at, reason, actor)` | 自 `at` 起使事实退出召回，但不删除 |

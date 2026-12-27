@@ -349,6 +349,7 @@ export function apply(ctx: ClientContext): void {
   // Open in takeover shows only while the Environment tab plugin is loaded.
   const cards: ApprovalCards = {
     t: ctx.locale.bind('approval'),
+    resolveText: text => ctx.locale.resolveText(text),
     values: requestValues,
     worded: item => withSandboxWords(item, ctx.locale.bind(INBOX_LOCALE_NAMESPACE)),
     words: request => requestWords(request, ctx.locale.bind(INBOX_LOCALE_NAMESPACE),

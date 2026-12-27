@@ -12,6 +12,7 @@ import type {
   ClusterAgentItem,
   ClusterInlinePrompt,
   ClusterMissionGroup,
+  ClusterPromptDecision,
   ResidentProfileRemoteClient,
 } from './cluster-types.ts'
 
@@ -107,7 +108,7 @@ async function reloadKind(ws: ClusterWorkspaceAct | undefined, kind: string): Pr
  */
 export function createClusterMutationHandlers(env: ClusterMutationEnv): {
   openAgentSession: (sessionId?: SessionId, leadSessionId?: SessionId, residentId?: string) => Promise<void>
-  decidePrompt: (prompt: ClusterInlinePrompt, decision: 'allow' | 'deny', answerText?: string, choice?: string) => Promise<void>
+  decidePrompt: (prompt: ClusterInlinePrompt, decision: ClusterPromptDecision, answerText?: string, choice?: string) => Promise<void>
   sendAgentMessage: (agent: ClusterAgentItem, text: string) => Promise<boolean>
   sendPlanWish: (mission: ClusterMissionGroup, text: string) => Promise<boolean>
   stopAgentWork: (agent: ClusterAgentItem) => Promise<void>
@@ -170,7 +171,7 @@ export function createClusterMutationHandlers(env: ClusterMutationEnv): {
 
   const decidePrompt = async (
     prompt: ClusterInlinePrompt,
-    decision: 'allow' | 'deny',
+    decision: ClusterPromptDecision,
     answerText?: string,
     choice?: string,
   ): Promise<void> => {
@@ -217,7 +218,7 @@ export function createClusterMutationHandlers(env: ClusterMutationEnv): {
       return
     }
     if (prompt.source === 'fleet-approval' && typeof remotes.harnessFleet?.resolveFleetApproval === 'function') {
-      unwrap(await remotes.harnessFleet.resolveFleetApproval(prompt.id, decision === 'allow' ? 'allow' : 'deny', env.getSignal()))
+      unwrap(await remotes.harnessFleet.resolveFleetApproval(prompt.id, decision, env.getSignal()))
       return
     }
     // Nothing can deliver this answer: the prompt stays and says so.

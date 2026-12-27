@@ -1465,6 +1465,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the active reviewer, or undefined when none is registered.',
       },
       {
+        signature: 'decideHarnessAction?(request: HarnessActionRequest): Promise<HarnessActionDecision>',
+        description: 'Decide what a command-line agent wants to do, by the rules that apply to a Session\'s own tools: lasting answers, the risk rules, and the reviewer. For an agent\'s Session the caller handles full access and the `never` policy. Without those rules the decision is `ask`.',
+        parameters: [{ name: 'request', description: 'the action, for an agent\'s Session or for a run without one.' }],
+        returns: 'the decision; `ask` carries the card fields and stores a lasting answer through `remember`. Never rejects.',
+      },
+      {
         signature: 'addRiskRule?(rule: RiskRule): () => void',
         description: 'Add a static `allow` / `ask` / `deny` rule to the smart risk policy evaluator.',
         parameters: [{ name: 'rule', description: 'rule to add.' }],
@@ -1507,6 +1513,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the allowances of agents whose persona page is in the caller\'s Space.',
       },
       {
+        signature: '@Remote(\'listAnswers\') async listAnswers(signal: AbortSignal): Promise<readonly LastingAnswerView[]>',
+        description: 'List the "from now on" answers that still cover calls, newest first.',
+        parameters: [{ name: 'signal', description: 'cancels the call.' }],
+        returns: 'the answers for agents of the caller\'s Space, and for its owner those of ordinary Sessions by folder.',
+      },
+      {
+        signature: '@Remote(\'withdrawAnswer\') async withdrawAnswer(request: WithdrawAnswerRequest, signal: AbortSignal): Promise<void>',
+        description: 'Take back one "from now on" answer; the next call that it covered asks again. An answer already taken back is accepted, so two open windows do not disagree.',
+        parameters: [{ name: 'request', description: 'kind and id of the answer.' }, { name: 'signal', description: 'cancels the call before the change starts.' }],
+        throws: ['RemoteError `autonomy-allowance/not-found` when the caller cannot see an answer with that id.'],
+      },
+      {
         signature: '@Remote(\'revoke\') async revoke(request: RevokeAllowanceRequest, signal: AbortSignal): Promise<AllowanceView>',
         description: 'Revoke one allowance of the caller\'s Space. Revoking an already revoked allowance returns it unchanged.',
         parameters: [{ name: 'request', description: 'the allowance id.' }, { name: 'signal', description: 'cancels the call before the revocation starts.' }],
@@ -1532,6 +1550,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Cover one call with the earliest matching active allowance, and record the use.',
         parameters: [{ name: 'call', description: 'resident, Session, tool, and arguments of the call.' }],
         returns: 'the allowance that covered the call; undefined when none matches.',
+        throws: ['AllowanceClosed when the autonomy plugin unloads.'],
+      },
+      {
+        signature: 'useSimilar(call: SimilarCall): Promise<AllowanceRecord | undefined>',
+        description: 'Cover one call with allowances given for similar calls, and record the use on the one that covers its first key.',
+        parameters: [{ name: 'call', description: 'resident, Session, and keys of the call.' }],
+        returns: 'that allowance; undefined when a key is not covered.',
         throws: ['AllowanceClosed when the autonomy plugin unloads.'],
       },
       {
@@ -1608,8 +1633,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     methods: [
       {
         signature: 'reviewContextualAction(request: ContextualAutoReviewRequest): Promise<ContextualAutoReviewVerdict>',
-        description: 'Evaluate one pending tool call against the session\'s instructions and history. Fails safe to `{ decision: \'uncertain\' }` on missing model route, timeout, abort, transport error, or invalid model output.',
-        parameters: [{ name: 'request', description: 'agent, pending execution, optional risk hint, and abort signal.' }],
+        description: 'Evaluate one pending action against the instructions and history of its Session, or against the task a person gave an external agent without one. Fails safe to `{ decision: \'uncertain\' }` on missing model route, timeout, abort, transport error, or invalid model output.',
+        parameters: [{ name: 'request', description: 'agent or task, pending action, optional risk hint, and abort signal.' }],
         returns: 'structured verdict guiding whether smart auto-approval may proceed or must prompt.',
       },
     ],
@@ -5431,8 +5456,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async resolveFleetApproval( approvalId: string, decision: HarnessApprovalDecision, signal: AbortSignal, ): Promise<HarnessResolveApprovalResult>',
-        description: 'Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.',
-        parameters: [{ name: 'approvalId', description: 'Pending approval identifier.' }, { name: 'decision', description: 'Operator verdict (`allow` or `deny`).' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        description: 'Resolve one pending interactive Fleet approval prompt.',
+        parameters: [{ name: 'approvalId', description: 'Pending approval identifier.' }, { name: 'decision', description: 'Operator verdict; see {@link HarnessApprovalDecision}.' }, { name: 'signal', description: 'Request cancellation signal.' }],
         returns: 'Whether the pending approval was found and resolved.',
       },
       {
@@ -5630,10 +5655,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Disposer detaching the listener.',
       },
       {
-        signature: 'requestFleetApproval(request: { readonly runId: string readonly harnessId: string readonly toolName: string readonly kind?: string | undefined readonly riskLevel: \'low\' | \'medium\' | \'high\' readonly reason: string readonly signal?: AbortSignal | undefined }): Promise<\'allow\' | \'deny\' | \'cancelled\'>',
-        description: 'Enqueue an interactive Fleet Console approval prompt for a UI-dispatched run and await the operator\'s `allow` or `deny` verdict (or run cancellation).',
-        parameters: [{ name: 'request', description: 'Run, harness, tool, risk tier, reason, and cancellation signal.' }],
-        returns: 'Operator verdict or `\'cancelled\'` if aborted.',
+        signature: 'requestFleetApproval( request: Omit<HarnessPendingApproval, \'approvalId\' | \'createdAt\' | \'riskLevel\'> & { readonly riskLevel: ApprovalRiskLevel readonly signal?: AbortSignal | undefined }, ): Promise<\'allow\' | \'allow-session\' | \'allow-always\' | \'deny\' | \'cancelled\'>',
+        description: 'Enqueue an interactive Fleet Console approval prompt for a UI-dispatched run and await the operator\'s verdict (or run cancellation).',
+        parameters: [{ name: 'request', description: 'The pending entry\'s fields without its identity, and a cancellation signal.' }],
+        returns: 'Operator verdict, or `\'cancelled\'` if aborted. `\'allow-session\'` and `\'allow-always\'` are returned only for a request that names `similar`; the caller stores that standing answer.',
       },
       {
         signature: 'listPendingApprovals(): readonly HarnessPendingApproval[]',
@@ -5643,8 +5668,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'resolveFleetApproval(approvalId: string, decision: HarnessApprovalDecision): boolean',
-        description: 'Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.',
-        parameters: [{ name: 'approvalId', description: 'Pending approval identifier.' }, { name: 'decision', description: 'Operator decision (`allow` or `deny`).' }],
+        description: 'Resolve one pending interactive Fleet approval prompt.',
+        parameters: [{ name: 'approvalId', description: 'Pending approval identifier.' }, { name: 'decision', description: 'Operator decision; see {@link HarnessApprovalDecision}.' }],
         returns: '`true` if a matching pending approval was resolved, `false` if already settled or unknown.',
       },
       {
@@ -5678,15 +5703,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '`true` if the run resumed cleanly.',
       },
       {
-        signature: 'async steerRun(runId: string, message: string): Promise<boolean>',
+        signature: 'async steerRun(runId: string, message: string, context: HarnessMessageContext = {}): Promise<boolean>',
         description: 'Deliver a mid-run steering instruction to a queued or running harness task.',
-        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'message', description: 'Steering instruction text.' }],
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'message', description: 'Steering instruction text.' }, { name: 'context', description: 'Who wrote the message.' }],
         returns: '`true` if delivered or queued for delivery on start.',
       },
       {
-        signature: 'async sendToRun(runId: string, message: string): Promise<boolean>',
+        signature: 'async sendToRun(runId: string, message: string, context: HarnessMessageContext = {}): Promise<boolean>',
         description: 'Send a message to a worker: steer it while it works, or start its next turn when it has finished.',
-        parameters: [{ name: 'runId', description: 'target worker.' }, { name: 'message', description: 'the person\'s or agent\'s message.' }],
+        parameters: [{ name: 'runId', description: 'target worker.' }, { name: 'message', description: 'the person\'s or agent\'s message.' }, { name: 'context', description: 'who wrote the message.' }],
         returns: '`true` when the message was accepted.',
       },
       {
@@ -5694,6 +5719,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'One worker\'s conversation so far.',
         parameters: [{ name: 'runId', description: 'target worker.' }],
         returns: 'the transcript in order; empty for an unknown id.',
+      },
+      {
+        signature: 'runInstructions(runId: string): { readonly folder: string readonly task: readonly string[] readonly pendingInput?: readonly UserMessage[] | undefined } | undefined',
+        description: 'What the rules that decide a worker\'s actions need beside its parent\'s Session.',
+        parameters: [{ name: 'runId', description: 'target worker.' }],
+        returns: 'the folder chosen for it, the messages a person wrote to it, oldest first, and the parent\'s input that the Session log does not hold yet; undefined for an unknown id.',
       },
       {
         signature: 'async setRunModel(runId: string, model: string | null): Promise<HarnessRunRecord>',
@@ -10290,8 +10321,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy',
         description: 'Resolve the complete policy for one capability call. An approved explicit mode outranks the session\'s last `sandbox/mode` event, which outranks the deployment default. A session cwd is its workspace-write boundary; the configured root is the fallback for agentless calls and sessions without a cwd.',
-        parameters: [{ name: 'request', description: 'optional session and approved mode override.' }],
+        parameters: [{ name: 'request', description: 'optional session, tool call, and approved mode override.' }],
         returns: 'the fully resolved per-call mode and absolute workspace root.',
+      },
+      {
+        signature: 'allowWorkspaceWrite(session: Session, callId: SandboxCallId): () => void',
+        description: 'Let one tool call that a person allowed modify files in the workspace of a `read-only` Session. Other calls keep the Session\'s mode, and a wider mode is unchanged.',
+        parameters: [{ name: 'session', description: 'the calling Session.' }, { name: 'callId', description: 'the allowed call.' }],
+        returns: 'ends the permission; the caller runs it when the call has finished.',
       },
       {
         signature: 'async allowWritableFolder(session: Session, requested: string): Promise<string>',
@@ -18826,7 +18863,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AllowanceMatcher',
-    declaration: 'export type AllowanceMatcher = {\n    readonly kind: \'any\';\n} | {\n    readonly kind: \'arguments\';\n    readonly sha256: string;\n} | {\n    readonly kind: \'operation\';\n    readonly field: string;\n    readonly value: string;\n};',
+    declaration: 'export type AllowanceMatcher = {\n    readonly kind: \'any\';\n} | {\n    readonly kind: \'arguments\';\n    readonly sha256: string;\n} | {\n    readonly kind: \'operation\';\n    readonly field: string;\n    readonly value: string;\n} | {\n    readonly kind: \'similar\';\n    readonly keys: readonly string[];\n};',
   },
   {
     name: 'AllowanceRecord',
@@ -18958,7 +18995,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApprovalDetails',
-    declaration: 'export interface ApprovalDetails {\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n    readonly jobScoped?: boolean;\n    readonly riskTier?: ApprovalRiskTier;\n    readonly riskLevel?: ApprovalRiskLevel;\n    readonly riskReason?: string;\n    readonly impactScope?: string;\n    readonly matchedRule?: string;\n    readonly agentId?: string;\n    readonly computerAct?: ComputerActApprovalPayload;\n    readonly targetFingerprint?: string;\n    readonly policyRevision?: number;\n}',
+    declaration: 'export interface ApprovalDetails {\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n    readonly jobScoped?: boolean;\n    readonly riskTier?: ApprovalRiskTier;\n    readonly riskLevel?: ApprovalRiskLevel;\n    readonly riskReason?: string;\n    readonly impactScope?: string;\n    readonly similar?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly matchedRule?: string;\n    readonly agentId?: string;\n    readonly computerAct?: ComputerActApprovalPayload;\n    readonly targetFingerprint?: string;\n    readonly policyRevision?: number;\n}',
   },
   {
     name: 'ApprovalFinding',
@@ -20650,7 +20687,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CompileQuery',
-    declaration: 'export interface CompileQuery {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly text: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly limit: number;\n    readonly minTrust?: Trust | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly includeProcedures?: boolean | undefined;\n    readonly clientId?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly deadlineMs?: number | undefined;\n}',
+    declaration: 'export interface CompileQuery {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly text: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly limit: number;\n    readonly minTrust?: Trust | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly includeProcedures?: boolean | undefined;\n    readonly clientId?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly deadlineMs?: number | undefined;\n    readonly modelSteps?: boolean | undefined;\n}',
   },
   {
     name: 'CompileRoutineResult',
@@ -21046,7 +21083,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ContextualAutoReviewRequest',
-    declaration: 'export interface ContextualAutoReviewRequest {\n    readonly agent: Agent;\n    readonly exec: ToolExecution;\n    readonly riskHint?: {\n        readonly tier?: number;\n        readonly impactScope?: string;\n        readonly reason?: string;\n    };\n    readonly signal?: AbortSignal;\n}',
+    declaration: 'export type ContextualAutoReviewRequest = ContextualReviewSubject & ({\n    readonly agent: Agent;\n    readonly exec?: ToolExecution | undefined;\n    readonly externalAction?: ExternalReviewAction | undefined;\n    readonly pendingInput?: readonly UserMessage[];\n    readonly task?: never;\n} | {\n    readonly task: readonly string[];\n    readonly externalAction: ExternalReviewAction;\n    readonly agent?: never;\n    readonly exec?: never;\n    readonly pendingInput?: never;\n});',
   },
   {
     name: 'ContextualAutoReviewVerdict',
@@ -21054,7 +21091,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ContextualReviewRequest',
-    declaration: 'export interface ContextualReviewRequest {\n    readonly agent: Agent;\n    readonly exec: ToolExecution;\n    readonly assessment: RiskAssessment;\n    readonly signal: AbortSignal;\n}',
+    declaration: 'export interface ContextualReviewRequest {\n    readonly agent: Agent;\n    readonly exec?: ToolExecution | undefined;\n    readonly externalAction?: ExternalReviewAction | undefined;\n    readonly assessment: RiskAssessment;\n    readonly outsideContentRead?: boolean | undefined;\n    readonly signal: AbortSignal;\n    readonly facts?: readonly string[] | undefined;\n}',
   },
   {
     name: 'ContextualReviewVerdict',
@@ -23361,12 +23398,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HarnessAcceptWinnerResult {\n    readonly fanOutId: string;\n    readonly winnerRunId: string;\n    readonly mergedBranch?: string | undefined;\n    readonly disposedWorktrees: readonly string[];\n    readonly diff?: HarnessDiffSummary | undefined;\n}',
   },
   {
+    name: 'HarnessActionDecision',
+    declaration: 'export type HarnessActionDecision = {\n    readonly action: \'allow\';\n    readonly reason: string;\n    readonly origin: ApprovalDecisionOrigin;\n} | {\n    readonly action: \'deny\';\n    readonly reason: string;\n} | {\n    readonly action: \'ask\';\n    readonly details: Pick<ApprovalDetails, \'displayReason\' | \'riskTier\' | \'riskLevel\' | \'riskReason\' | \'impactScope\' | \'matchedRule\' | \'similar\' | \'capability\' | \'freshApproval\'>;\n    remember(scope: \'session\' | \'always\', grantedBy?: string): Promise<void>;\n};',
+  },
+  {
+    name: 'HarnessActionRequest',
+    declaration: 'export type HarnessActionRequest = HarnessActionQuestion & ({\n    readonly agent: Agent;\n    readonly pendingInput?: readonly UserMessage[];\n    readonly run?: never;\n} | {\n    readonly run: HarnessWorkerRun;\n    readonly agent?: never;\n});',
+  },
+  {
     name: 'HarnessAdapterRunResult',
     declaration: 'export interface HarnessAdapterRunResult {\n    readonly output: string;\n    readonly stopReason: \'completed\' | \'aborted\' | \'error\' | \'max-tokens\' | \'refusal\';\n    readonly diagnostic?: string | undefined;\n    readonly telemetry?: HarnessTelemetry | undefined;\n    readonly failoverEligible?: boolean | undefined;\n}',
   },
   {
     name: 'HarnessApprovalDecision',
-    declaration: 'export type HarnessApprovalDecision = \'allow\' | \'allow-worker\' | \'deny\';',
+    declaration: 'export type HarnessApprovalDecision = \'allow\' | \'allow-session\' | \'allow-always\' | \'allow-worker\' | \'deny\';',
   },
   {
     name: 'HarnessAuthStatus',
@@ -23406,7 +23451,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HarnessDispatchContext',
-    declaration: 'export interface HarnessDispatchContext {\n    readonly parent?: Agent | undefined;\n    readonly defaultCwd?: string | undefined;\n}',
+    declaration: 'export interface HarnessDispatchContext {\n    readonly parent?: Agent | undefined;\n    readonly defaultCwd?: string | undefined;\n    readonly awaitsResult?: boolean | undefined;\n    readonly pendingInput?: readonly UserMessage[] | undefined;\n    readonly fromPerson?: boolean | undefined;\n}',
   },
   {
     name: 'HarnessDispatchRequest',
@@ -23445,6 +23490,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type HarnessHealthState = \'ready\' | \'unauthenticated\' | \'missing\' | \'degraded\';',
   },
   {
+    name: 'HarnessLocalizedText',
+    declaration: 'export interface HarnessLocalizedText {\n    readonly en: string;\n    readonly [locale: string]: string;\n}',
+  },
+  {
+    name: 'HarnessMessageContext',
+    declaration: 'export interface HarnessMessageContext {\n    readonly fromPerson?: boolean | undefined;\n}',
+  },
+  {
     name: 'HarnessModelOption',
     declaration: 'export interface HarnessModelOption {\n    readonly id: string;\n    readonly name: string;\n}',
   },
@@ -23454,7 +23507,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HarnessPendingApproval',
-    declaration: 'export interface HarnessPendingApproval {\n    readonly approvalId: string;\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly toolName: string;\n    readonly kind?: string | undefined;\n    readonly riskLevel: \'low\' | \'medium\' | \'high\';\n    readonly reason: string;\n    readonly createdAt: number;\n}',
+    declaration: 'export interface HarnessPendingApproval {\n    readonly approvalId: string;\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly toolName: string;\n    readonly kind?: string | undefined;\n    readonly riskLevel: \'low\' | \'medium\' | \'high\';\n    readonly reason: string;\n    readonly displayReason?: HarnessLocalizedText | undefined;\n    readonly similar?: HarnessLocalizedText | undefined;\n    readonly riskTier?: 0 | 1 | 2 | 3 | undefined;\n    readonly riskReason?: string | undefined;\n    readonly impactScope?: string | undefined;\n    readonly matchedRule?: string | undefined;\n    readonly capability?: string | undefined;\n    readonly freshApproval?: boolean | undefined;\n    readonly workerAllowance?: false | undefined;\n    readonly createdAt: number;\n}',
   },
   {
     name: 'HarnessPermissionMode',
@@ -23522,7 +23575,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HarnessTranscriptItem',
-    declaration: 'export type HarnessTranscriptItem = {\n    readonly kind: \'user\';\n    readonly text: string;\n    readonly at: number;\n} | {\n    readonly kind: \'thinking\';\n    readonly text: string;\n    readonly at: number;\n} | {\n    readonly kind: \'text\';\n    readonly text: string;\n    readonly at: number;\n} | {\n    readonly kind: \'tool\';\n    readonly callId?: string | undefined;\n    readonly name: string;\n    readonly status: \'started\' | \'completed\' | \'denied\' | \'failed\';\n    readonly input?: string | undefined;\n    readonly output?: string | undefined;\n    readonly at: number;\n} | {\n    readonly kind: \'files\';\n    readonly files: readonly HarnessDiffFile[];\n    readonly at: number;\n} | {\n    readonly kind: \'error\';\n    readonly text: string;\n    readonly at: number;\n} | {\n    readonly kind: \'read\';\n    readonly messages: number;\n    readonly chars: number;\n    readonly at: number;\n};',
+    declaration: 'export type HarnessTranscriptItem = {\n    readonly kind: \'user\';\n    readonly text: string;\n    readonly at: number;\n    readonly fromPerson?: true | undefined;\n} | {\n    readonly kind: \'thinking\';\n    readonly text: string;\n    readonly at: number;\n} | {\n    readonly kind: \'text\';\n    readonly text: string;\n    readonly at: number;\n} | {\n    readonly kind: \'tool\';\n    readonly callId?: string | undefined;\n    readonly name: string;\n    readonly status: \'started\' | \'completed\' | \'denied\' | \'failed\';\n    readonly input?: string | undefined;\n    readonly output?: string | undefined;\n    readonly at: number;\n} | {\n    readonly kind: \'files\';\n    readonly files: readonly HarnessDiffFile[];\n    readonly at: number;\n} | {\n    readonly kind: \'error\';\n    readonly text: string;\n    readonly at: number;\n} | {\n    readonly kind: \'read\';\n    readonly messages: number;\n    readonly chars: number;\n    readonly at: number;\n};',
+  },
+  {
+    name: 'HarnessWorkerRun',
+    declaration: 'export interface HarnessWorkerRun {\n    readonly id: string;\n    readonly permissionMode: PermissionMode;\n    readonly folder?: string;\n    readonly task: readonly string[];\n}',
   },
   {
     name: 'HarnessWorkspaceOption',
@@ -23990,7 +24047,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InboxToolCall',
-    declaration: 'export interface InboxToolCall {\n    readonly sessionId: SessionId;\n    readonly callId?: ToolCallId | undefined;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments?: string | undefined;\n    readonly freshApproval?: boolean | undefined;\n    readonly jobScoped?: boolean | undefined;\n}',
+    declaration: 'export interface InboxToolCall {\n    readonly sessionId: SessionId;\n    readonly callId?: ToolCallId | undefined;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments?: string | undefined;\n    readonly freshApproval?: boolean | undefined;\n    readonly jobScoped?: boolean | undefined;\n    readonly similar?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    } | undefined;\n}',
   },
   {
     name: 'InboxWording',
@@ -24453,6 +24510,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface L2VisualAdapter {\n    groundAndExecute(request: RouterActionRequest, marks: readonly SetOfMarkBox[], signal?: AbortSignal): Promise<L2ExecutionResult>;\n}',
   },
   {
+    name: 'LastingAnswerView',
+    declaration: 'export interface LastingAnswerView {\n    readonly id: string;\n    readonly kind: \'agent\' | \'folder\';\n    readonly place: string;\n    readonly text: Readonly<Record<string, string>>;\n    readonly createdAt: number;\n}',
+  },
+  {
     name: 'LatencyAnomaly',
     declaration: 'export interface LatencyAnomaly {\n    readonly traceId: string;\n    readonly spanId: string;\n    readonly service: string;\n    readonly operation: string;\n    readonly durationMs: number;\n    readonly selfTimeMs: number;\n    readonly baselineMedianMs?: number | undefined;\n    readonly ratio?: number | undefined;\n    readonly thresholdMs: number;\n}',
   },
@@ -24466,7 +24527,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LayeredMemoryCompileRequest',
-    declaration: 'export interface LayeredMemoryCompileRequest extends CanonicalMemoryScopeInput {\n    readonly query: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly limit?: number | undefined;\n    readonly tokenBudget?: number | undefined;\n    readonly minTrust?: Trust | undefined;\n    readonly asOf?: Date | undefined;\n    readonly recordedBy?: Date | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly includeProcedures?: boolean | undefined;\n    readonly clientId?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly deadlineMs?: number | undefined;\n}',
+    declaration: 'export interface LayeredMemoryCompileRequest extends CanonicalMemoryScopeInput {\n    readonly query: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly limit?: number | undefined;\n    readonly tokenBudget?: number | undefined;\n    readonly minTrust?: Trust | undefined;\n    readonly asOf?: Date | undefined;\n    readonly recordedBy?: Date | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly includeProcedures?: boolean | undefined;\n    readonly clientId?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly deadlineMs?: number | undefined;\n    readonly modelSteps?: boolean | undefined;\n}',
   },
   {
     name: 'LearningCycleId',
@@ -27502,7 +27563,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RecallQuery',
-    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly text: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly asOf?: Date | undefined;\n    readonly recordedBy?: Date | undefined;\n    readonly limit: number;\n    readonly minTrust?: Trust | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly clientId?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly deadlineMs?: number | undefined;\n}',
+    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly text: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly asOf?: Date | undefined;\n    readonly recordedBy?: Date | undefined;\n    readonly limit: number;\n    readonly minTrust?: Trust | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly clientId?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly deadlineMs?: number | undefined;\n    readonly modelSteps?: boolean | undefined;\n}',
   },
   {
     name: 'RecallScoreBreakdown',
@@ -28497,6 +28558,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SandboxActionResult {\n    readonly environmentId: EnvironmentId;\n    readonly ok: boolean;\n    readonly exitCode?: number | undefined;\n    readonly stdout?: string | undefined;\n    readonly stderr?: string | undefined;\n    readonly gui?: EnvironmentGuiStatus | undefined;\n}',
   },
   {
+    name: 'SandboxCallId',
+    declaration: 'export type SandboxCallId = SessionEventMap[\'tool/call\'][\'callId\'];',
+  },
+  {
     name: 'SandboxCreateEnvOptions',
     declaration: 'export interface SandboxCreateEnvOptions {\n    readonly owner: EnvironmentOwner;\n    readonly actor?: EnvironmentActor | undefined;\n    readonly request?: EnvironmentRequest | undefined;\n    readonly desktopProfile?: EnvironmentDesktopProfile | undefined;\n    readonly persistentVolumes?: boolean | undefined;\n    readonly autoFallbackToHost?: boolean | undefined;\n    readonly autoStart?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
@@ -28530,7 +28595,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SandboxPolicyRequest',
-    declaration: 'export interface SandboxPolicyRequest {\n    session?: Session;\n    mode?: SandboxMode;\n}',
+    declaration: 'export interface SandboxPolicyRequest {\n    callId?: SandboxCallId;\n    session?: Session;\n    mode?: SandboxMode;\n}',
   },
   {
     name: 'SandboxReadDeny',
@@ -29858,7 +29923,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ShellSegmentAssessment',
-    declaration: 'export interface ShellSegmentAssessment {\n    readonly raw: string;\n    readonly command: string;\n    readonly tier: RiskTier;\n    readonly impactScope: RiskImpactScope;\n    readonly rule: string;\n    readonly reason: string;\n    readonly usesInternet: boolean;\n    readonly patternKey?: string;\n    readonly protectedPath?: string;\n}',
+    declaration: 'export interface ShellSegmentAssessment {\n    readonly raw: string;\n    readonly command: string;\n    readonly tier: RiskTier;\n    readonly impactScope: RiskImpactScope;\n    readonly rule: string;\n    readonly reason: string;\n    readonly usesInternet: boolean;\n    readonly patternKey?: string;\n    readonly protectedPath?: string;\n    readonly writePaths?: readonly string[];\n    readonly elsewhere?: boolean;\n    readonly everyday?: boolean;\n}',
   },
   {
     name: 'SideChatId',
@@ -29883,6 +29948,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SilentTickFinding',
     declaration: 'export interface SilentTickFinding extends FindingBase {\n    readonly grader: \'silent-ticks\';\n    readonly direction: \'too-silent\' | \'too-noisy\';\n    readonly silent: number;\n    readonly total: number;\n    readonly ratio: number;\n}',
+  },
+  {
+    name: 'SimilarCall',
+    declaration: 'export interface SimilarCall {\n    readonly residentId: ResidentId;\n    readonly sessionId: SessionId;\n    readonly keys: readonly string[];\n}',
   },
   {
     name: 'SinkCall',
@@ -32823,6 +32892,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WeeklySchedule',
     declaration: 'export interface WeeklySchedule {\n    readonly weekly: {\n        readonly days: readonly number[];\n        readonly minute: number;\n    };\n    readonly utcOffsetMinutes: number;\n    readonly timeZone?: string | undefined;\n}',
+  },
+  {
+    name: 'WithdrawAnswerRequest',
+    declaration: 'export interface WithdrawAnswerRequest {\n    readonly kind: LastingAnswerView[\'kind\'];\n    readonly id: string;\n}',
   },
   {
     name: 'WorkflowAgentEndInfo',

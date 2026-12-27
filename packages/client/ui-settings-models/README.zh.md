@@ -103,7 +103,7 @@ Models 页面包含 **Orsus 账号**（`orsus-account`，英文为 **Orsus Accou
 
 ### 引导协调器
 
-预览版说明在 `src/client/locales.ts` 中持有精确文案，并在 `src/onboarding-copy.ts` 中持有确认版本。认证浏览器通过共享配置表单比较并写入 `ui-settings-general.welcomeNoticeVersion`；只有显式点击「继续」才会记录当前版本；命名空间不可用或写入被拒时，声明保持未确认状态。已确认旧版的用户会再次看到当前说明。Orsus 步骤面向 `llm-orsus` 中的 `orsus-official`，在共享引导模态框内以仅凭据模式渲染既有 `ProviderEditor`；`credentials.set` 仍是唯一的机密写入，且不改变任何提供商设置。
+第一步是六张短卡片组成的新手引导，画面使用共享头像名册中的角色（`CharacterScene`）。它在 `src/client/locales.ts` 中持有文案，并在 `src/onboarding-copy.ts` 中持有确认版本。认证浏览器通过共享配置表单比较并写入 `ui-settings-general.welcomeNoticeVersion`；只有点击「跳过」或最后一张卡片的按钮才会记录当前版本；命名空间不可用或写入被拒时，引导保持未确认状态。已确认旧版的用户会再次看到当前引导。Orsus 步骤面向 `llm-orsus` 中的 `orsus-official`，在共享引导模态框内以仅凭据模式渲染既有 `ProviderEditor`；`credentials.set` 仍是唯一的机密写入，且不改变任何提供商设置。
 
 </details>
 

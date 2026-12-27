@@ -10500,6 +10500,9 @@ importers:
       '@moonweaveai/orsus-client-ui-renderer':
         specifier: workspace:*
         version: link:../../client/ui-renderer
+      '@moonweaveai/orsus-client-ui-settings':
+        specifier: workspace:*
+        version: link:../../client/ui-settings
       '@moonweaveai/orsus-client-ui-sidebar':
         specifier: workspace:*
         version: link:../../client/ui-sidebar

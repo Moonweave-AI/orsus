@@ -74,6 +74,8 @@ kind: "package-reference"
 
 答复器发布的 `approval` 事项带有 `toolCall`：`sessionId`、`callId`、`toolName`，以及当请求方策略用 `describeToolApproval` 描述过该调用时的 `pluginId` 和 `arguments`（完整的参数 JSON 文本）。审批界面展示这些字段，并用 `decide(id, 'approved' | 'rejected', { kind: 'human', principal })` 结束事项；决定只适用于这一次调用。紧迫措辞检查不扫描 `arguments`。
 
+`toolCall.similar` 说明长期允许还会放行什么；未带此字段的已存储项照常加载，需要单独决定的调用从不保留它。对带有该字段的镜像会话审批，收件箱决定会把 `session` 或 `always` 范围告知发起方，由发起方保存规则；镜像不会为整个工具保存授权。
+
 条目种类为 `approval`、`draft`、`requisition`、`proposal`、`mention`、`assignment`、`reminder`、`brief`、`alert`、`question`。前四种以 `approved` 或 `rejected` 决定，`question` 以 `answerQuestion` 回答，其余以 `done` 确认。条目含 `to`（收件主体）、`from`（成员）、`title`、`body`、`basis`、`section`（默认为种类名）、`state`（`open`、`approved`、`rejected`、`done`、`expired`）、`createdAt` 与可选的 `expiresAt`。`basis` 保存条目旁展示的依据：`trigger`、`triage`、`facts`（事实 id）与 `diff`。
 
 把超出自主级别的行动转为草稿的包，投递带 `basis` 的 `draft` 条目并通过 `onChange` 等待，自己从不做决定。agent 不能做决定：`decide` 拒绝任何不是人类收件人的决定者。

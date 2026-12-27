@@ -211,10 +211,11 @@ function assertPositiveFinite(name: string, value: number): void {
 const DENIAL_SIGNATURES = {
   bwrap: ['read-only file system'],
   landlock: ['permission denied'],
-  seatbelt: ['operation not permitted'],
+  // npm names only the code and blames the owner of its cache folder.
+  seatbelt: ['operation not permitted', 'error code eperm'],
   // pwsh/.NET: "Access to the path '...' is denied."; cmd: "Access is denied.";
   // Node EACCES: "permission denied"; EPERM: "operation not permitted".
-  'windows-acl': ['access is denied', 'access to the path', 'permission denied', 'operation not permitted'],
+  'windows-acl': ['access is denied', 'access to the path', 'permission denied', 'operation not permitted', 'error code eperm'],
   runnerCommand: ['read-only file system', 'permission denied'],
 } as const satisfies Record<SelectedRunner['runner'] | 'runnerCommand', readonly string[]>
 

@@ -12,7 +12,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { SESSION_FORMAT_VERSION, Session, SessionId } from '@moonweaveai/orsus-session'
 import { isReadDenied } from '@moonweaveai/orsus-sandbox'
-import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode } from '@moonweaveai/orsus-sandbox-policy'
+import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode, type SandboxCallId } from '@moonweaveai/orsus-sandbox-policy'
 import SessionProjectionRegistry from '@moonweaveai/orsus-session-projection'
 import SystemPrompt, { renderContextSnapshot, renderPrompt } from '@moonweaveai/orsus-system-prompt'
 
@@ -69,6 +69,27 @@ describe('SandboxPolicyService', () => {
     } finally {
       await ctx.fiber.dispose()
     }
+  })
+
+  it('lets only the allowed call of a read-only Session write in its workspace, until the call ends', async () => {
+    const ctx = await mounted()
+    const [work, other] = [session('work', '/work'), session('other', '/other')]
+    const [allowed, next] = ['call-1' as SandboxCallId, 'call-2' as SandboxCallId]
+    const end = ctx.sandboxPolicy.allowWorkspaceWrite(work, allowed)
+    expect(ctx.sandboxPolicy.resolve({ session: work, callId: allowed })).toMatchObject({ mode: 'workspace-write', workspaceRoot: '/work' })
+    for (const request of [{ session: work }, { session: work, callId: next }, { session: other, callId: allowed }, { callId: allowed }]) {
+      expect(ctx.sandboxPolicy.resolve(request).mode).toBe('read-only')
+    }
+    ctx.sandboxPolicy.allowWorkspaceWrite(work, next)()
+    end()
+    expect(ctx.sandboxPolicy.resolve({ session: work, callId: allowed }).mode).toBe('read-only')
+  })
+
+  it('keeps a wider mode for an allowed call', async () => {
+    const ctx = await mounted({ mode: 'danger-full-access' })
+    const work = session('work', '/work')
+    ctx.sandboxPolicy.allowWorkspaceWrite(work, 'call-1' as SandboxCallId)
+    expect(ctx.sandboxPolicy.resolve({ session: work, callId: 'call-1' as SandboxCallId }).mode).toBe('danger-full-access')
   })
 
   it('resolves the deployment policy for an agentless call', async () => {

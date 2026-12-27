@@ -1274,3 +1274,35 @@ it('keeps the typed notice and the policy that asked on a stored item', async ()
   })
   expect(held.askedBy).toEqual(askedBy)
 })
+
+/** The next item the inbox posts. */
+function nextPostedItem(ctx: Awaited<ReturnType<typeof boot>>['ctx']): Promise<HumanInboxItem> {
+  return new Promise((resolve) => {
+    const stop = ctx.humanInbox.onChange((change) => { if (change.type === 'posted') { stop(); resolve(change.item) } })
+  })
+}
+
+it('keeps what is similar on the item, reports the chosen scope to the asker, and stores no rule for the whole tool', async () => {
+  const { ctx } = await boot()
+  organization(ctx, { alice: 'owner' })
+  ctx.on('approval/request', () => new Promise<ApprovalOutcome>(() => {}))
+  const agent = await ctx.agentLoop.create(SessionId('similar-approval'), { provider: 'mock', model: 'mock' })
+  agent.session.append('turn/start', { turn: 1 })
+  const similar = { en: 'commands that start with `docker`', zh: '以 `docker` 开头的命令' }
+  for (const scope of ['always', 'session'] as const) {
+    const posted = nextPostedItem(ctx)
+    const answered = ctx.approval.requestWithDecision({ agent, toolName: 'bash', similar })
+    const item = await posted
+    expect(item.toolCall?.similar).toEqual(similar)
+    await ctx.humanInbox.decide(item.id, 'approved', alice, undefined, undefined, scope)
+    await expect(answered).resolves.toEqual({ outcome: 'allowed-once', scope })
+  }
+  // Another call of the tool is asked again: only the asker knows which calls are similar.
+  const posted = nextPostedItem(ctx)
+  const other = ctx.approval.request({ agent, toolName: 'bash' })
+  const item = await posted
+  expect(item.toolCall).not.toHaveProperty('similar')
+  await ctx.humanInbox.decide(item.id, 'rejected', alice)
+  await expect(other).resolves.toBe('rejected')
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+})

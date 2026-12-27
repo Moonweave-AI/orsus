@@ -169,6 +169,7 @@ export function registerResidentIdentity(
               includeProcedures: true,
               signal,
               deadlineMs: memoryBudgetMs,
+              modelSteps: false,
             })
             const bundle = await unlessAborted(search, signal)
             if (budget?.aborted === true) giveUpOnMemory()

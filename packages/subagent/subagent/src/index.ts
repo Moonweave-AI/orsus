@@ -109,6 +109,7 @@ export type {
 export { HarnessScheduler } from './harness-scheduler.ts'
 export type {
   HarnessDispatchContext,
+  HarnessMessageContext,
   HarnessRunListFilter,
   HarnessSchedulerConfig,
   HarnessWorktreePool,

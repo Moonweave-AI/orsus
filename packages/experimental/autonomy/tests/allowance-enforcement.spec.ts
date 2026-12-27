@@ -129,7 +129,7 @@ describe('allowance from a decision scope', () => {
     s.human.scope = 'session'
     await s.host.run(agent, 'save', { path: 'a.txt' })
     const [record] = s.host.ctx.autonomyAllowances.list()
-    expect(record?.matcher).toEqual({ kind: 'any' })
+    expect(record?.matcher).toEqual({ kind: 'similar', keys: ['tool:save'] })
     s.human.scope = undefined
     await s.host.run(agent, 'save', { path: 'a.txt' })
     await s.host.run(agent, 'save', { path: 'b.txt' })
@@ -142,7 +142,7 @@ describe('allowance from a decision scope', () => {
     const agent = resident(s, 'ask')
     s.human.scope = 'hour'
     await s.host.run(agent, 'save', { action: 'create', title: 'a' })
-    expect(s.host.ctx.autonomyAllowances.list()[0]?.matcher).toEqual({ kind: 'any' })
+    expect(s.host.ctx.autonomyAllowances.list()[0]?.matcher).toEqual({ kind: 'similar', keys: ['tool:save'] })
     s.human.scope = undefined
     await s.host.run(agent, 'save', { action: 'create', title: 'b' })
     await s.host.run(agent, 'save', { action: 'delete', title: 'a' })
@@ -250,7 +250,10 @@ describe('allowance from a decision scope', () => {
     const warn = vi.spyOn(s.host.ctx.logger, 'warn').mockImplementation(() => {})
     await (s.host.ctx.autonomyAllowances as AutonomyAllowances).dispose()
     expect((await s.host.run(agent, 'save')).isError).toBe(false)
-    expect(warn.mock.calls.flat().join('\n')).toContain("scope chosen for 'save' was not applied")
+    expect(warn.mock.calls.flat().join('\n')).toMatch(/storing the '(?:session|always)' answer for 'save' failed/u)
+    // The answer still covers this Session.
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    expect(s.asked).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -267,7 +270,7 @@ describe('always', () => {
     s.human.scope = undefined
     expect((await s.host.run(agent, 'save')).isError).toBe(false)
     expect(s.asked).toHaveBeenCalledTimes(1)
-    expect(s.host.ctx.autonomyAllowances.list()).toMatchObject([{ scope: 'always', toolName: 'save', matcher: { kind: 'any' } }])
+    expect(s.host.ctx.autonomyAllowances.list()).toMatchObject([{ scope: 'always', toolName: 'save', matcher: { kind: 'similar', keys: ['tool:save'] } }])
   })
 
   it('persists an always allowance on L2 class prompts even when plugin permission is already write', async () => {
@@ -303,7 +306,10 @@ describe('always', () => {
     vi.spyOn(s.host.ctx.autonomyAllowances, 'grant').mockRejectedValue(new Error('storage offline'))
     const warn = vi.spyOn(s.host.ctx.logger, 'warn').mockImplementation(() => {})
     expect((await s.host.run(agent, 'save')).isError).toBe(false)
-    expect(warn.mock.calls.flat().join('\n')).toContain("scope chosen for 'save' was not applied")
+    expect(warn.mock.calls.flat().join('\n')).toMatch(/storing the '(?:session|always)' answer for 'save' failed/u)
+    // The answer still covers this Session.
+    expect((await s.host.run(agent, 'save')).isError).toBe(false)
+    expect(s.asked).toHaveBeenCalledTimes(1)
   })
 })
 

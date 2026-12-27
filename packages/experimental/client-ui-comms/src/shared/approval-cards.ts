@@ -8,6 +8,8 @@ import type { InboxEntity } from '../kinds.ts'
 export interface ApprovalCards {
   /** Translator of the `approval` namespace. */
   readonly t: ApprovalCardTranslate
+  /** Picks the reader's language from a request's `similar` phrase; English without it. */
+  readonly resolveText?: ((text: { readonly en: string; readonly [locale: string]: string }) => string) | undefined
   /** The sentence of a workspace action an agent asks for, in the reader's language; stored keys never reach a bar. */
   readonly words: (request: InboxRequest) => { readonly title: string; readonly detail?: string }
   /** The values a request carries, one `name: value` line each; an approver reads them before allowing. */

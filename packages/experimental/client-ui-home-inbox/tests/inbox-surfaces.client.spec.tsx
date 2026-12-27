@@ -557,8 +557,26 @@ describe('approval card without a named asker', () => {
 
   it('offers no session choice for a request that names no Session', () => {
     card({ repeatable: true, sessionless: true })
+    expect(screen.getByRole('button', { name: 'Allow similar from now on' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+  })
+
+  it('shows what is similar in the reader\'s language, keeps both lasting choices on the card, and sends their scope', () => {
+    const onAllow = vi.fn()
+    const toolCall = { toolName: 'bash', sessionId: 's', similar: { en: 'docker commands', zh: 'docker 命令' } }
+    const cards = { t: (key: string) => key, resolveText: (text: { readonly zh?: string; readonly en: string }) => text.zh ?? text.en }
+    render(<ApprovalCard item={item('p', { kind: 'approval', toolCall })} agent={undefined} approver="Alice" t={t}
+      globalKeys={false} cards={cards} onAllow={onAllow} onDeny={() => undefined} />)
+    expect(screen.getByText('Similar: docker 命令')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Allow similar from now on' }))
+    expect(onAllow).toHaveBeenCalledWith('always')
+  })
+
+  it('offers only one allow for a call that needs its own decision, even with a similar phrase', () => {
+    card({ repeatable: true, toolCall: { toolName: 'bash', sessionId: 's', freshApproval: true, similar: { en: 'docker commands' } } })
+    expect(screen.queryByRole('button', { name: 'Allow similar from now on' })).toBeNull()
+    expect(screen.queryByText(/Similar:/)).toBeNull()
   })
 
   it('names the Work Session or an unknown member, never the sender id, and why the autonomy level asked', () => {

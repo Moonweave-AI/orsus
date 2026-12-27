@@ -544,6 +544,7 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
           allowSession: 'Allow session',
           allowJob: 'Allow job',
           allowAlways: 'Allow always',
+          similar: () => 'Allow similar',
           reject: 'Deny',
           failed: 'Failed',
           details: 'Details',

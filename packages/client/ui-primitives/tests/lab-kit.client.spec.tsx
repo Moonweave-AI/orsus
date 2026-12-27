@@ -263,8 +263,18 @@ describe('lab AgentApproval', () => {
 
   it('offers only the lasting choices it is given', () => {
     render(<kit.AgentApproval actor={actor} title="Run code" repeatable scopes={['once', 'hour', 'always']} />)
+    expect(screen.getByRole('button', { name: 'Allow similar from now on' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+  })
+
+  it('offers lasting choices and says what they cover when the request names what is similar', () => {
+    const onDecide = vi.fn()
+    render(<kit.AgentApproval actor={actor} title="Run code" similar="commands that start with `docker`" onDecide={onDecide} />)
+    expect(screen.getByRole('button', { name: /Allow once/ })).toBeTruthy()
+    expect(screen.getByText('Similar: commands that start with `docker`')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Allow similar from now on' }))
+    expect(onDecide).toHaveBeenCalledWith({ decision: 'allow', scope: 'always' })
   })
 
   it('renders banner and done lines', () => {

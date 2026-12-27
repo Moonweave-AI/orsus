@@ -96,6 +96,11 @@ export interface LayeredMemoryCompileRequest extends CanonicalMemoryScopeInput {
   readonly signal?: AbortSignal | undefined
   /** Time in milliseconds after which the caller stops waiting, for a provider that can bound its own work. */
   readonly deadlineMs?: number | undefined
+  /**
+   * Whether the search may ask a language model, for example which time span the text means. Each question takes
+   * seconds, so a search that a prompt waits for passes false. Defaults to true.
+   */
+  readonly modelSteps?: boolean | undefined
 }
 
 /** Minimal provider surface consumed by {@link compileLayeredMemory}. */
@@ -273,6 +278,7 @@ export function resolveLayeredMemoryCompileSpec(
     ...(request.clientId === undefined ? {} : { clientId: request.clientId }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
     ...(request.deadlineMs === undefined ? {} : { deadlineMs: request.deadlineMs }),
+    ...(request.modelSteps === undefined ? {} : { modelSteps: request.modelSteps }),
   }
   const options: CompileOptions = {
     tokenBudget,

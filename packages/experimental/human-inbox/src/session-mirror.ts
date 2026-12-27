@@ -18,6 +18,11 @@ import type { HumanInboxProvider } from './service.ts'
 import { toolCallOf } from './tool-call.ts'
 import { needsOneTimeDecision, type InboxDecisionScope, type InboxItemId, type MemberRef } from './types.ts'
 
+/** The scope field of a decision origin; approval decisions have no one-hour scope, so that choice reports none. */
+function grantedScope(scope: InboxDecisionScope | undefined): { readonly scope?: 'once' | 'session' | 'always' } {
+  return scope === undefined || scope === 'hour' ? {} : { scope }
+}
+
 /** Author recorded on a mirrored item: the Session answerer, which has no resident identity. */
 const MIRROR_AUTHOR: MemberRef = { kind: 'agent', resident: ResidentId('session') }
 
@@ -281,7 +286,9 @@ export function registerSessionMirrors(
         activeMirrors.delete(change.item.id)
         inbox.markSettledByWaiter(change.item.id)
         if (decision.verdict === 'approved' && !fresh && !(late && (scope === 'session' || scope === 'once'))) {
-          recordAllowance(active.principal, active.sessionId, active.toolName, by, scope, decision.at, false)
+          // With `similar` the asker stores the standing answer; a rule for the whole tool would allow more.
+          const own = call?.similar === undefined ? scope : 'once'
+          recordAllowance(active.principal, active.sessionId, active.toolName, by, own, decision.at, false)
         }
         active.resolve({ outcome, by, scope })
         return
@@ -289,7 +296,7 @@ export function registerSessionMirrors(
       if (decision.verdict === 'approved' && call !== undefined && !fresh && !(late && (scope === 'session' || scope === 'once'))) {
         const principal = change.item.to[0]
         if (principal !== undefined) {
-          recordAllowance(principal, call.sessionId, call.toolName, by, scope, decision.at, true)
+          recordAllowance(principal, call.sessionId, call.toolName, by, call.similar === undefined ? scope : 'once', decision.at, true)
         }
       }
     })
@@ -350,9 +357,10 @@ export function registerSessionMirrors(
           const decision = existing.decision
           if (decision !== undefined && decision.by.kind === 'human') {
             if (principal !== undefined && !fresh) {
-              recordAllowance(principal, session.id, req.toolName, decision.by.principal, decision.scope ?? 'once', decision.at, false)
+              const own = req.similar === undefined ? decision.scope ?? 'once' : 'once'
+              recordAllowance(principal, session.id, req.toolName, decision.by.principal, own, decision.at, false)
             }
-            ctx.get('approval')?.noteDecision(req, { by: decision.by.principal, source: 'inbox' })
+            ctx.get('approval')?.noteDecision(req, { by: decision.by.principal, source: 'inbox', ...grantedScope(decision.scope) })
           }
           return 'allowed-once'
         }
@@ -384,7 +392,7 @@ export function registerSessionMirrors(
         const first = await Promise.race([sessionPromise, inboxPromise])
         if (first.winner === 'inbox') {
           void sessionPromise.catch(() => undefined)
-          ctx.get('approval')?.noteDecision(req, { by: first.by, source: 'inbox' })
+          ctx.get('approval')?.noteDecision(req, { by: first.by, source: 'inbox', ...grantedScope(first.scope) })
           return first.outcome
         }
         if (first.winner === 'session-error') {
@@ -397,7 +405,7 @@ export function registerSessionMirrors(
           const outcome = await inbox.awaitOutcome(itemId, req.signal)
           const decided = inbox.get(itemId)?.decision
           if (decided !== undefined && decided.by.kind === 'human') {
-            ctx.get('approval')?.noteDecision(req, { by: decided.by.principal, source: 'inbox' })
+            ctx.get('approval')?.noteDecision(req, { by: decided.by.principal, source: 'inbox', ...grantedScope(decided.scope) })
           }
           return outcome
         }

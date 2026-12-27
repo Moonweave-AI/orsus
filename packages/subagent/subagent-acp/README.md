@@ -44,6 +44,8 @@ Choose this backend when the child must run with its own runtime, model, and too
 | `disposeGraceMs` | `3000` | Bound for observing structured process facts after failure and, on POSIX, the SIGTERM-to-SIGKILL grace |
 | `startTimeoutMs` | `120000` | Time allowed for the program to start its thread or session before the run fails as `time-limit` |
 
+Presets may set `permission` to `orsus-approval`, which sends each request to Orsus approvals with the tool call's command and folder, the files it writes or reads, the address it fetches, or otherwise its raw input. An allowed call is answered with the child's `allow_once` option where it offers one.
+
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-subagent-acp) is the exhaustive source for every accepted field and its JSDoc.
 
 An Orsus child uses the product launcher and an explicit absolute `ORSUS_HOME`. The isolated home prevents a nested runtime from discovering the launching person's profiles or credentials; the generic ACP provider does not impose this requirement on non-Orsus agents.

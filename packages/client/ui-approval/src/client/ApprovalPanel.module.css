@@ -261,6 +261,17 @@
   flex: 1 1 auto;
 }
 
+/* What a standing answer covers, on its own line under the decisions. */
+.similar {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
 .key {
   color: inherit;
   font: var(--dsw-type-caption);

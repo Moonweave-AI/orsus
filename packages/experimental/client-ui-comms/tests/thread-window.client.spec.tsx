@@ -26,7 +26,7 @@ const dir = createDirectory([
 const group = {
   id: EntityId('g1'), rev: 1, kind: 'group', name: 'Launch', members: ['me', 'a1'], lead: 'a1', left: [], trashed: false,
   readOnly: false, sec: 'groups', unread: 0, muted: false, needs: false, by: 'me',
-} as unknown as GroupEntity
+} as GroupEntity
 const thread: readonly MessageEntity[] = Array.from({ length: 5000 }, (_, i) => ({
   id: EntityId(`m${i}`), rev: 1, conv: 'g1', from: i % 2 === 0 ? 'a1' : 'me', at: NOW + i, text: `Text ${i}`, rx: {},
   edited: false, deleted: false, card: false,

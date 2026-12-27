@@ -428,16 +428,19 @@ describe('a delivery that must not wait or must not start', () => {
   it('starts the turn without memory when recall exceeds its budget, says so, and aborts the recall', async () => {
     let seen: AbortSignal | undefined
     let deadline: number | undefined
+    let modelSteps: boolean | undefined
     const h = await boot({ memoryRecallBudgetMs: 100 }, {
       recall: (query) => {
         seen = query.signal
         deadline = query.deadlineMs
+        modelSteps = query.modelSteps
         return new Promise<readonly MemoryItem[]>(() => {})
       },
     })
     const decision = await h.ctx.duties.deliverDirectMessage(direct('m1'))
     expect(decision).toMatchObject({ decision: 'activated', withoutMemory: true })
     expect(deadline).toBe(100)
+    expect(modelSteps).toBe(false)
     expect(seen?.aborted).toBe(true)
     expect(h.injected.map(message => message.content)).toEqual([[{
       type: 'text', text: '[resident:memory] Memory did not answer within 0.1 s. This turn starts without recalled memory.',

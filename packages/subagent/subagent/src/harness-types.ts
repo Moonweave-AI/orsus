@@ -186,8 +186,21 @@ export type HarnessCollaborationMode = 'auto' | 'compare' | 'advisor'
 /** Permission mode governing tool approvals for UI-dispatched and delegated harness runs. */
 export type HarnessPermissionMode = 'ask' | 'auto' | 'full'
 
-/** Operator decision resolving one pending interactive Fleet approval prompt. */
-export type HarnessApprovalDecision = 'allow' | 'allow-worker' | 'deny'
+/**
+ * Operator decision resolving one pending interactive Fleet approval prompt. `allow` answers this request only.
+ * `allow-session` and `allow-always` also store the standing answer the request names in `similar`; on a request
+ * without `similar` they count as `allow`. `allow-worker` allows the same kind of action for the rest of this
+ * worker's run.
+ */
+export type HarnessApprovalDecision = 'allow' | 'allow-session' | 'allow-always' | 'allow-worker' | 'deny'
+
+/** One short text in the languages the Host supplies; `en` is always present. */
+export interface HarnessLocalizedText {
+  /** English text. */
+  readonly en: string
+  /** Text per other locale, for example `zh`. */
+  readonly [locale: string]: string
+}
 
 /** Lifecycle state of a scheduled harness run. */
 export type HarnessRunStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
@@ -208,6 +221,24 @@ export interface HarnessPendingApproval {
   readonly riskLevel: 'low' | 'medium' | 'high'
   /** Safe concise explanation shown to the operator. */
   readonly reason: string
+  /** What the harness is about to do, in the operator's language. */
+  readonly displayReason?: HarnessLocalizedText | undefined
+  /** What a standing answer also allows; present only when one can be stored. */
+  readonly similar?: HarnessLocalizedText | undefined
+  /** Four-tier risk classification of the rules that asked. */
+  readonly riskTier?: 0 | 1 | 2 | 3 | undefined
+  /** Why the rules asked. */
+  readonly riskReason?: string | undefined
+  /** Label of the surface the action affects. */
+  readonly impactScope?: string | undefined
+  /** Identifier of the rule that asked. */
+  readonly matchedRule?: string | undefined
+  /** Capability the action needs. */
+  readonly capability?: string | undefined
+  /** True when this exact call needs a fresh decision; no standing answer applies. */
+  readonly freshApproval?: boolean | undefined
+  /** False when `allow-worker` does not apply because Orsus rules decided to ask; it then counts as `allow`. */
+  readonly workerAllowance?: false | undefined
   /** Epoch timestamp (ms) when the prompt entered the queue. */
   readonly createdAt: number
 }
@@ -452,7 +483,13 @@ export interface HarnessRunRecord {
 
 /** One entry of a worker's transcript. */
 export type HarnessTranscriptItem =
-  | { readonly kind: 'user'; readonly text: string; readonly at: number }
+  | {
+    readonly kind: 'user'
+    readonly text: string
+    readonly at: number
+    /** Set when a person wrote it for a worker without a Session, so the reviewer may take it as their instruction. */
+    readonly fromPerson?: true | undefined
+  }
   | { readonly kind: 'thinking'; readonly text: string; readonly at: number }
   | { readonly kind: 'text'; readonly text: string; readonly at: number }
   | {
@@ -677,3 +714,16 @@ export function harnessMentionPattern(agent: Pick<HarnessDescriptor, 'id' | 'dis
     .map(text => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
   return new RegExp(`(?<![\\w@/\\\\.])@(?:${spellings.join('|')})(?![\\w\\-/\\\\]|\\.\\w)`, 'giu')
 }
+
+/** What an external harness wants to do, read by its adapter from the harness's own protocol. */
+export type HarnessAction =
+  /** Run one shell command, in `cwd` when the harness names one. */
+  | { readonly kind: 'command'; readonly command: string; readonly cwd?: string | undefined }
+  /** Create, change, move, or delete these files. */
+  | { readonly kind: 'write'; readonly paths: readonly string[] }
+  /** Read these files or directories. */
+  | { readonly kind: 'read'; readonly paths: readonly string[] }
+  /** Fetch one address. */
+  | { readonly kind: 'fetch'; readonly url: string }
+  /** Anything the adapter cannot name; `input` is the harness's own arguments, when it sent any. */
+  | { readonly kind: 'other'; readonly input?: unknown }

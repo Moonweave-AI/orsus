@@ -1,0 +1,57 @@
+/* "Allowed from now on" list under the permission choice. */
+
+.block {
+  padding: 16px 0;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+}
+
+.title {
+  font: var(--dsw-type-label);
+  color: var(--dsw-text-1);
+}
+
+.desc {
+  margin-top: 4px;
+  font: var(--dsw-type-caption);
+  color: var(--dsw-text-3);
+}
+
+.list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 0;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.what {
+  font: var(--dsw-type-label-regular);
+  color: var(--dsw-text-1);
+  overflow-wrap: anywhere;
+}
+
+.where {
+  font: var(--dsw-type-caption);
+  color: var(--dsw-text-3);
+  overflow-wrap: anywhere;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font: var(--dsw-type-caption);
+  color: var(--dsw-text-3);
+}

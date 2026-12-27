@@ -14,7 +14,7 @@ import type { DeskListSnapshot, ExecutionTargetKind, ExecutionTargetSummary } fr
 import type { EnvironmentViewModel, EnvironmentViewState } from './model.ts'
 import { canCreateComputer, ComputerSetup, isManagedRuntime, RuntimeOptions } from './DeskOptions.tsx'
 import { SshHostStatus, SshProfileModal, sshFailureOf, sshProblemText, type EnvironmentTranslate } from './SshProfileModal.tsx'
-import { SshConnectError, type SshHostKey, type SshProfilesRemote } from './ssh-profiles.ts'
+import { connectSshProfile, SshConnectError, type SshHostKey, type SshProfilesRemote } from './ssh-profiles.ts'
 import css from './environment-view.module.css'
 
 const noSubscription = (): void => {}
@@ -301,21 +301,7 @@ export function EnvironmentTargetPill({
     void sshProfiles?.cancelConnect?.(alias).catch(showFailure)
   }
 
-  const handleConnectProfile = async (profileId: string): Promise<void> => {
-    if (sshProfiles?.bindSession !== undefined) {
-      const followed = model.followSshConnect()
-      try {
-        if (await sshProfiles.bindSession(sessionId, profileId) === 'queued') throw new Error(t('ssh.queued'))
-      } finally {
-        void followed()
-      }
-      await model.refreshControlPlane(true)
-      model.reload()
-      return
-    }
-    const failure = await model.switchTarget(`ssh:${profileId}`)
-    if (failure !== undefined) throw typeof failure === 'string' ? new Error(failure) : failure
-  }
+  const handleConnectProfile = (profileId: string): Promise<void> => connectSshProfile(model, sshProfiles, sessionId, profileId, t)
 
   const selectTarget = (targetId: string, alreadyActive = false): void => {
     closeAndFocus()

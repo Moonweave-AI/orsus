@@ -6,7 +6,7 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { INBOX_ACTIVITY_VERBS, INBOX_RISK_MODES, InboxItemId, type HumanInboxItem, type InboxRiskMode, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { INBOX_ACTIVITY_VERBS, InboxItemId, type HumanInboxItem, type InboxRiskMode, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import type { MemberPreferences } from '@moonweaveai/orsus-member-preferences'
@@ -204,6 +204,12 @@ function asQuestions(value: unknown): HomeNeedQuestion[] | undefined {
   return out.length === 0 ? undefined : out
 }
 
+const RISK_MODES: Readonly<Record<InboxRiskMode, true>> = { 'read-only': true, 'workspace-write': true, 'danger-full-access': true }
+
+function asRiskMode(value: unknown): InboxRiskMode | undefined {
+  return typeof value === 'string' && Object.hasOwn(RISK_MODES, value) ? value as InboxRiskMode : undefined
+}
+
 function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
   const {
     id, kind, agent, title, status, at, later, snoozedUntil, risk, toolCall,
@@ -240,7 +246,7 @@ function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
   const wording = asWording(row['wording'], title, body, toolName)
   const parsedConsequence = typeof consequence === 'string' && consequence.trim() !== '' ? consequence.trim() : undefined
   const sandboxMode = consequence !== undefined && consequence === riskObj?.['note']
-    ? INBOX_RISK_MODES.find(mode => mode === riskObj['sandboxMode'])
+    ? asRiskMode(riskObj['sandboxMode'])
     : undefined
   const parsedBody = typeof body === 'string' && body.trim() !== '' ? body.trim().slice(0, NEED_TEXT_CHARS) : undefined
   const questions = asQuestions(row['questions'])

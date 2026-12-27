@@ -694,8 +694,9 @@ describe('a viewer of the Space', () => {
 describe('team and role rows', () => {
   const pictured = model.people.map(person => person.kind === 'agent' || person.id === 'ming'
     ? { ...person, kind: 'agent' as const, avatar: '#ff0000' } : person)
-  const chosenColor = (within: Element) => [...within.querySelectorAll<HTMLElement>('[data-k="agent"]')]
-    .map(face => face.innerHTML).join('')
+  // A resting face is one image whose address holds the drawing.
+  const chosenColor = (within: Element) => [...within.querySelectorAll<HTMLImageElement>('[data-k="agent"] img')]
+    .map(face => decodeURIComponent(face.src)).join('')
 
   it('opens a team from its row, adds a role from it, and says when the search matches no team', () => {
     page({ ...model, people: pictured })

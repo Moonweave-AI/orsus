@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-当委派工作需要在父会话工作区中的真实无人值守 Codex 会话内运行时，把 `@moonweaveai/orsus-subagent-codex` 安装进 Profile。每次委派都会为一个自包含文本任务使用全新且隔离的 Codex 线程，并且只返回所选答案或安全失败诊断。原生 Codex 配置和身份验证继续作为权威来源，而 `permissionMode` 选择非交互式审批和沙箱行为。它运行计算机上安装的 `codex` 程序；只有在未安装时才使用 `@openai/codex` 附带的副本，桌面安装包不包含该副本。
+当委派工作需要在父会话工作区中的真实无人值守 Codex 会话内运行时，把 `@moonweaveai/orsus-subagent-codex` 安装进 Profile。每次委派都会为一个自包含文本任务使用全新且隔离的 Codex 线程，并且只返回所选答案或安全失败诊断。原生 Codex 配置和身份验证继续作为权威来源，而 `permissionMode` 选择非交互式审批和沙箱行为。它运行计算机上安装的 `codex` 程序，或 `env` 所设 `PATH` 上的第一个 `codex`；只有两者都找不到时才使用 `@openai/codex` 附带的副本，桌面安装包不包含该副本。
 
 ## 目录
 
@@ -56,7 +56,7 @@ Web 和 Desktop 已经运行此提供方：它由工作区层挂载，**设置 �
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-subagent-codex)是每个受支持字段及其 JSDoc 的穷尽式真源。已配置的 `model` 会原样传给每个临时 `thread/start`；省略时保留原生模型选择。提供方不会发现模型、改写别名、选择 `modelProvider` 或 `serviceTier`，也不会设置 fallback。具有凭证特征的环境变量会在显式 `env` 覆盖生效前被移除，因此供子进程使用的 API 密钥必须在该配置中显式提供。
 
-`forwardApprovals`（默认 `false`）将程序的批准请求交给 Orsus 审批。部署模式为 `never` 的 Fleet 工作代理仍通过 Orsus 询问。
+`forwardApprovals`（默认 `false`）将程序的批准请求交给 Orsus 审批。部署模式为 `never` 的 Fleet 工作代理仍通过 Orsus 询问。每个请求会写明命令及其目录、某项改动涉及的文件或网络主机；其他情况则附带原始请求。
 
 <a id="exposing-the-tool"></a>
 ### 暴露工具
@@ -138,7 +138,7 @@ Bundle 将 `tool-subagent-codex` 作为 Host 条目插入，因此 `subagent_cod
 
 #### 模型看到什么
 
-Codex 子级会在一个全新的临时线程中，以单个轮次接收这些独立文本块。它的工作区是所选子级工作目录；所选提供方实例会固定已配置的模型、环境、非交互审批策略与沙箱模式，而省略的模型及其余产品设置来自 Codex 原生配置。可执行版本来自 Bundle 锁定的平台载荷。
+Codex 子级会在一个全新的临时线程中，以单个轮次接收这些独立文本块。它的工作区是所选子级工作目录；所选提供方实例会固定已配置的模型、环境、非交互审批策略与沙箱模式，而省略的模型及其余产品设置来自 Codex 原生配置。可执行文件是上述已安装的 `codex` 程序；未找到时使用 Bundle 锁定的平台载荷。
 
 #### Token 影响
 

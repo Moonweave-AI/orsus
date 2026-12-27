@@ -33,6 +33,20 @@ interface AskUserQuestionOption {
  * either way — an intent changes presentation only, never the protocol.
  */
 type AskUserQuestionIntent = {
+  /**
+   * Consent for Computer Use to control one application. A UI that knows the tag words the question, its detail and
+   * its options in the reader's language; each option keeps its label as the value that is answered.
+   */
+  kind: 'app-access'
+  /** Application name. */
+  app: string
+  /** Where the application's executable is. */
+  path: string
+  /** Whether the reply that asks may also be allowed all applications. */
+  allApps: boolean
+  /** The delegated agent the access is for, when the question comes from one. */
+  delegate?: string
+} | {
   /** A plan submitted for review: `detail` is the plan markdown `ask()` requires, and the decision approves or declines it. */
   kind: 'plan-review'
   /**

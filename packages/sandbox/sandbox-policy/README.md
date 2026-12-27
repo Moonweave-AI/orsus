@@ -79,6 +79,8 @@ This section explains policy resolution, the per-session store, and the model-vi
 
 `resolve({ session, mode })` returns one complete per-call policy: an approved explicit mode outranks the session's last `sandbox/mode` event, which outranks the deployment default. The session's immutable `cwd` supplies the workspace root; otherwise the configured fallback applies. Absolute execution-world spelling is preserved. Enforcing providers canonicalize the root on their own filesystem, so remote `symlink/..` paths are never resolved on the Harness host.
 
+`allowWorkspaceWrite(session, callId)` lets one tool call that a person allowed write in the workspace of a `read-only` Session until the returned function runs. `resolve({ session, callId })` then returns `workspace-write` for that call only.
+
 `restrictReads` lets one owner name the paths a Session must not read; a second registration throws. `resolve` then attaches the canonical `readDeny` in every mode, and `readDenyOf` returns the same value to in-process readers.
 
 Every other Session gets Host-secret protection as `hostSecretProtection`: the Harness homes and the files `ctx.credentials.secretPaths()` and `replacedSecretPaths()` name. `orsus-runtimes`, `skills`, `AGENTS.md`, `attachments`, `cache/attachments`, and a workspace strictly inside a home stay readable, as does the `.env` in the Host's working directory when it lies outside every home. In-process file readers use `fileReadDenyOf`, which returns the restriction or else this protection, on every OS. Seatbelt and bubblewrap apply it to shells; every other route runs without it, and `shellProtectionOf` reports `absent`. A restricted Session never receives it, so its refusals are unchanged.

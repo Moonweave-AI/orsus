@@ -78,6 +78,7 @@ export function ApprovalRequest({ current, pendingCount, agentName, act, t, card
         allowSession: t('approval.allowSession'),
         allowJob: t('approval.allowJob'),
         allowAlways: t('approval.allowAlways'),
+        similar: what => t('approval.similar', { what }),
         reject: t('approval.reject'),
         failed: t('approval.failed'),
         details: t('approval.details'),

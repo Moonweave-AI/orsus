@@ -219,7 +219,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   }
   /** Resolve the complete standing policy for this call when a confining executor is mounted. */
   const resolveSandboxPolicy = (exec: ToolExecution): SandboxExecutionPolicy | undefined =>
-    sandboxPolicy?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session })
+    sandboxPolicy?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session, callId: exec.callId })
 
   // A confining executor comes with the policy service, which already registers the projection.
   const sessionModes = observeSandboxModes(ctx, { label: 'tool-bash.sandboxMode', registerProjection: defaultMode === undefined })

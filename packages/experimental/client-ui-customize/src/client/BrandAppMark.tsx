@@ -34,9 +34,7 @@ const BRAND_BY_NAME: Readonly<Record<string, string>> = {
   'activepieces ce': 'activepieces',
   'openai-news': 'openai',
   'openai news': 'openai',
-  deepseek: 'deepseek',
   'deepseek-news': 'deepseek',
-  qwen: 'qwen',
   'qwen-news': 'qwen',
   'zhipu-news': 'zhipu',
   'zhipu ai': 'zhipu',
@@ -45,30 +43,17 @@ const BRAND_BY_NAME: Readonly<Record<string, string>> = {
   'rocket-chat': 'rocketdotchat',
   'github-discussions': 'github',
   'github discussions': 'github',
-  wechat: 'wechat',
-  qq: 'qq',
-  telegram: 'telegram',
-  discord: 'discord',
-  line: 'line',
-  whatsapp: 'whatsapp',
-  messenger: 'messenger',
-  viber: 'viber',
-  signal: 'signal',
-  imessage: 'imessage',
-  matrix: 'matrix',
-  mattermost: 'mattermost',
-  zulip: 'zulip',
-  xmpp: 'xmpp',
-  gitter: 'gitter',
-  discourse: 'discourse',
-  jitsi: 'jitsi',
-  mumble: 'mumble',
-  ntfy: 'ntfy',
-  notion: 'notion',
-  obsidian: 'obsidian',
-  tailscale: 'tailscale',
-  github: 'github',
 }
+
+/** Ids of apps that have a logo of the same name. */
+const NAMED_LIKE_LOGO: ReadonlySet<string> = new Set([
+  'deepseek', 'qwen', 'wechat', 'qq', 'telegram', 'discord', 'line', 'whatsapp',
+  'messenger', 'viber', 'signal', 'imessage', 'matrix', 'mattermost', 'zulip', 'xmpp',
+  'gitter', 'discourse', 'jitsi', 'mumble', 'ntfy', 'notion', 'obsidian', 'tailscale',
+  'github',
+])
+
+const namedLogo = (key: string): string | undefined => BRAND_BY_NAME[key] ?? (NAMED_LIKE_LOGO.has(key) ? key : undefined)
 
 /**
  * Find the logo of an app or catalogue row.
@@ -78,9 +63,9 @@ const BRAND_BY_NAME: Readonly<Record<string, string>> = {
  */
 export function resolveBrandMark(idOrName: string, mark?: string): string | undefined {
   const given = mark?.trim()
-  if (given !== undefined && given !== '' && !given.startsWith('generic:')) return BRAND_BY_NAME[given.toLowerCase()] ?? given
+  if (given !== undefined && given !== '' && !given.startsWith('generic:')) return namedLogo(given.toLowerCase()) ?? given
   const key = idOrName.trim().toLowerCase().replace(/^mcp:/u, '')
-  return BRAND_BY_NAME[key] ?? (key in inkMarks || isDrawnMark(key) ? key : given)
+  return namedLogo(key) ?? (key in inkMarks || isDrawnMark(key) ? key : given)
 }
 
 /**

@@ -308,7 +308,7 @@
       name: '@moonweaveai/orsus-experimental-auto-review'
       config:
         registerAutoPreset: false
-        contextualTimeoutMs: 15000
+        contextualTimeoutMs: 45000
 
     - id: user-model
       name: '@moonweaveai/orsus-experimental-user-model'

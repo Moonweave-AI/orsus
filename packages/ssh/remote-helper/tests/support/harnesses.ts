@@ -154,6 +154,9 @@ if (control >= 0) {
   }
   process.exit(0)
 }
+// The server's shell prints the start marker before it starts the helper.
+const marker = /^echo (orsus-start-[0-9a-f]+); /.exec(args.at(-1))
+if (marker !== null) process.stdout.write(marker[1] + '\\n')
 const child = spawn(process.execPath, ['--import', 'tsx/esm', ${JSON.stringify(helperMain)}], { stdio: 'inherit', cwd: ${JSON.stringify(repositoryRoot)} })
 process.on('SIGTERM', () => { child.kill('SIGTERM') })
 child.on('exit', (code) => { process.exit(code === null ? 1 : code) })

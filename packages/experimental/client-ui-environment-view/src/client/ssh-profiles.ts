@@ -8,6 +8,8 @@
 import type { ExecutionTargetSummary } from '../types.ts'
 import type { Context } from '@moonweaveai/cordis'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import type { EnvironmentViewModel } from './model.ts'
+import type { EnvironmentTranslate } from './SshProfileModal.tsx'
 
 /** Authentication strategy configured for an SSH profile. */
 export type SshAuthMethod = 'agent' | 'key' | 'password' | 'ssh-config'
@@ -742,4 +744,35 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       },
     }),
   }
+}
+
+/**
+ * Connect a Session to a saved SSH profile and follow the connection until it stands.
+ * @param model - the environment view of the Session.
+ * @param profiles - the profile service; without its binding the control plane switches the target.
+ * @param sessionId - the Session to connect.
+ * @param profileId - the profile to use.
+ * @param t - the dictionary, for the message that the Session is busy.
+ * @throws the reason why the Session is not connected.
+ */
+export async function connectSshProfile(
+  model: Pick<EnvironmentViewModel, 'followSshConnect' | 'refreshControlPlane' | 'reload' | 'switchTarget'>,
+  profiles: SshProfilesRemote | undefined,
+  sessionId: string,
+  profileId: string,
+  t: EnvironmentTranslate,
+): Promise<void> {
+  if (profiles?.bindSession !== undefined) {
+    const followed = model.followSshConnect()
+    try {
+      if (await profiles.bindSession(sessionId, profileId) === 'queued') throw new Error(t('ssh.queued'))
+    } finally {
+      void followed()
+    }
+    await model.refreshControlPlane(true)
+    model.reload()
+    return
+  }
+  const failure = await model.switchTarget(`ssh:${profileId}`)
+  if (failure !== undefined) throw typeof failure === 'string' ? new Error(failure) : failure
 }

@@ -18,6 +18,9 @@
  *                        `dispose()` must still kill the process.
  * - `MOCK_PERMISSION`  — if `1`, the agent calls `session/request_permission`
  *                        before answering, to exercise the client's auto-answer.
+ * - `MOCK_ANNOUNCE`    — if `always-first` or `always-only` (with MOCK_PERMISSION),
+ *                        announce the tool call's kind and input before asking, offer an
+ *                        `allow_always` option that way, and stream the chosen option id.
  * - `MOCK_PERMISSION_IGNORE_DECISION` — if `1`, continue after a denied
  *                        permission so the terminal failure can carry the
  *                        provider's fixed permission fact.
@@ -97,6 +100,7 @@ const HANG = process.env.MOCK_HANG === '1'
 const WANT_PERMISSION = process.env.MOCK_PERMISSION === '1'
 const IGNORE_PERMISSION_DECISION = process.env.MOCK_PERMISSION_IGNORE_DECISION === '1'
 const NO_ALLOW = process.env.MOCK_NO_ALLOW === '1'
+const ANNOUNCE = process.env.MOCK_ANNOUNCE
 const THOUGHT = process.env.MOCK_THOUGHT === '1'
 const CRASH_ON_INITIALIZE = process.env.MOCK_CRASH_ON_INITIALIZE === '1'
 const CRASH_ON_CANCEL = process.env.MOCK_CRASH_ON_CANCEL === '1'
@@ -160,6 +164,16 @@ function makeAgent() {
           watcher.close()
         }
       }
+      let chosen: string | undefined
+      if (ANNOUNCE !== undefined) {
+        await conn.notify(methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: 'tool_call', toolCallId: 'mock-call', title: 'mock side effect', kind: 'execute',
+            rawInput: { command: 'npm test' },
+          },
+        })
+      }
       if (WANT_PERMISSION) {
         // Ask the client to approve before answering; honor its decision. Under
         // MOCK_NO_ALLOW the only options are reject-shaped, so an `allow`-policy
@@ -167,7 +181,8 @@ function makeAgent() {
         const options = NO_ALLOW
           ? [{ optionId: 'no', name: 'Reject', kind: 'reject_once' as const }]
           : [
-            { optionId: 'yes', name: 'Allow', kind: 'allow_once' as const },
+            ...ANNOUNCE === undefined ? [] : [{ optionId: 'forever', name: 'Always allow', kind: 'allow_always' as const }],
+            ...ANNOUNCE === 'always-only' ? [] : [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' as const }],
             { optionId: 'no', name: 'Reject', kind: 'reject_once' as const },
           ]
         const decision = await conn.request(methods.client.session.requestPermission, {
@@ -179,6 +194,7 @@ function makeAgent() {
           },
           options,
         }) as RequestPermissionResponse
+        if (decision.outcome.outcome === 'selected') chosen = decision.outcome.optionId
         if (decision.outcome.outcome === 'cancelled' && !IGNORE_PERMISSION_DECISION) {
           return { stopReason: 'cancelled' }
         }
@@ -197,7 +213,10 @@ function makeAgent() {
         sessionId: params.sessionId,
         update: {
           sessionUpdate: 'agent_message_chunk',
-          content: { type: 'text', text: ECHO_CWD ? `${process.cwd()}\n${sessionCwd ?? ''}` : TEXT },
+          content: {
+            type: 'text',
+            text: ECHO_CWD ? `${process.cwd()}\n${sessionCwd ?? ''}` : ANNOUNCE === undefined ? TEXT : `chose ${chosen}`,
+          },
         },
       })
       if (CRASH_AFTER_CHUNK) {

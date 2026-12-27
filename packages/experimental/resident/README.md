@@ -150,6 +150,8 @@ A thread is one Agent and Session that works one topic key for one resident. The
 
 Duty opens each daily triage Session through a restricted Agent. Its tool mask covers inherited and locally registered tools, including later registrations. Ordinary open, resume, and fork reject those Session IDs. Mutable access to managed resident IDs requires the Resident owner in the current profile. See the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.md) for existing callers.
 
+A thread of a resident bound to a command-line agent hands each turn to that agent through `ctx.harnessScheduler` with the thread's Agent as parent, so the thread's permission rules, mode, history, and lasting answers decide what the agent may do. The turn records the result itself.
+
 A work thread closes after `threadIdleCloseMinutes` without an `openThread` call while its Agent is idle; a running Agent counts as active, and becoming idle restarts the idle time. Closing disposes the Agent if this package created it, then marks the record `closed`. The next call for the key reopens the thread on the same Session. The work-thread timer applies only to work threads. Duty releases its triage Agent after a batch and keeps the Session for the next batch. A failed close is logged and retried after another idle period.
 
 During unload, new and queued opens reject with `ResidentThreadsClosed`. The plugin drains thread operations already in flight before it closes storage. The Agents it owns stop. After a Host restart the next call resumes the stored Session, and an Agent that never wrote an event, which has no stored Session, is created again under its id. Open work threads found at load keep their idle deadline, so a stale one closes right after load.

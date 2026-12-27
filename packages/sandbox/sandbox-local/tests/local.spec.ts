@@ -227,7 +227,7 @@ describe('the platform chains', () => {
     expect(confined).toEqual({
       argv: ['sandbox-exec', ...seatbeltProfileArgs(RO), '--', 'bash', '-c', 'echo hi'],
       enforcement: 'full',
-      denialSignatures: ['operation not permitted'],
+      denialSignatures: ['operation not permitted', 'error code eperm'],
       runnerFailureRules: [{ fatalSignatures: ['sandbox-exec: '] }],
     })
     expect(probeSeatbelt).not.toHaveBeenCalled()
@@ -392,7 +392,7 @@ describe('the default seatbelt probe (sandbox-exec contract)', () => {
     expect(confined).toEqual({
       argv: [exec, ...seatbeltProfileArgs(RO), '--', 'true'],
       enforcement: 'full',
-      denialSignatures: ['operation not permitted'],
+      denialSignatures: ['operation not permitted', 'error code eperm'],
       runnerFailureRules: [{ fatalSignatures: ['sandbox-exec: '] }],
     })
   })
@@ -419,7 +419,7 @@ describe('the windows-acl probe (runner invocation contract)', () => {
     expect(probeWindowsAcl).toHaveBeenCalledTimes(1)
     expect(confined.argv.slice(-4)).toEqual(['--mode', 'read-only', '--', 'true'])
     expect(confined.enforcement).toBe('partial')
-    expect(confined.denialSignatures).toEqual(['access is denied', 'access to the path', 'permission denied', 'operation not permitted'])
+    expect(confined.denialSignatures).toEqual(['access is denied', 'access to the path', 'permission denied', 'operation not permitted', 'error code eperm'])
     expect(confined.runnerFailureRules).toEqual([{ allowedExitCodes: [127], fatalSignatures: ['windows-acl-run: '] }])
   })
 

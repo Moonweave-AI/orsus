@@ -191,6 +191,88 @@ describe('subagent-codex harness registry, unified approval forwarding, steer, a
   })
 })
 
+describe('which codex a delegation starts', () => {
+  it.each([
+    ['the one found on this computer', {}, '/found/codex', true],
+    ['the one on the PATH the deployment set', { PATH: '/deployment/bin' }, '/found/codex', false],
+    ['the one a PATH search finds when none was detected', {}, undefined, false],
+  ] as const)('starts %s', async (_name, env, found, used) => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await mountWorkingDirectoryFixture(ctx)
+    const spawned: (readonly string[])[] = []
+    ctx.provide('subprocess' as never, {
+      spawn: (spec: { argv: readonly string[] }) => {
+        spawned.push(spec.argv)
+        throw new Error('not started')
+      },
+    } as never)
+    await ctx.plugin(HarnessRegistry, { probeDeps: { resolveBinary: () => Promise.resolve(undefined) } })
+    await ctx.plugin(SubagentRuntime)
+    await ctx.plugin(codex, { env: { ...env } })
+    vi.spyOn(ctx.harnessRegistry, 'executableOf').mockReturnValue(found)
+    await expect(ctx.harnessRegistry.getAdapter('codex')!.start({
+      runId: 'cx-which',
+      descriptor: ctx.harnessRegistry.getHarness('codex')!,
+      prompt: 'Run tests',
+      label: 'which',
+      cwd: process.cwd(),
+      signal: new AbortController().signal,
+      onEvent: () => {},
+    })).rejects.toThrow('subagent-codex')
+    expect(spawned[0]?.includes('/found/codex')).toBe(used)
+  })
+})
+
+describe('what a Codex approval request names', () => {
+  it('takes the files of a change from the item announced before the request', async () => {
+    const serverToClient = new PassThrough()
+    const clientToServer = new PassThrough()
+    const send = (frame: object): void => { serverToClient.write(`${JSON.stringify(frame)}\n`) }
+    clientToServer.on('data', (chunk: Buffer) => {
+      for (const line of chunk.toString('utf8').split('\n').filter(Boolean)) {
+        const frame = JSON.parse(line) as { id?: number; method?: string }
+        if (frame.method === 'initialize') send({ id: frame.id, result: { capabilities: {} } })
+        if (frame.method === 'thread/start') send({ id: frame.id, result: { thread: { id: 'th', ephemeral: true } } })
+        if (frame.method === 'turn/start') {
+          send({ id: frame.id, result: { turn: { id: 'tu' } } })
+          send({ method: 'item/started', params: { threadId: 'th', turnId: 'tu', item: { type: 'reasoning' } } })
+          send({
+            method: 'item/started',
+            params: { threadId: 'th', turnId: 'tu', item: { id: 'f1', type: 'fileChange', changes: [{ path: '/w/a.ts' }] } },
+          })
+          send({ id: 1, method: 'item/fileChange/requestApproval', params: { threadId: 'th', turnId: 'tu', itemId: 'f1' } })
+        }
+        if (frame.id === 1) send({ id: 2, method: 'item/fileChange/requestApproval', params: { threadId: 'th', turnId: 'tu' } })
+        if (frame.id === 2) {
+          send({
+            method: 'item/completed',
+            params: { threadId: 'th', turnId: 'tu', item: { id: 'm', type: 'agentMessage', phase: 'final_answer', text: 'ok' } },
+          })
+          send({ method: 'turn/completed', params: { threadId: 'th', turn: { id: 'tu', status: 'completed' } } })
+        }
+      }
+    })
+    const actions: unknown[] = []
+    const wire = new CodexAppServerWire(serverToClient, clientToServer, 'approve-for-me', undefined, {
+      requestApproval: (prompt) => {
+        actions.push(prompt.action)
+        return Promise.resolve({ decision: 'allowed', mode: 'ask', reason: 'ok' })
+      },
+    })
+    wire.start()
+    const signal = new AbortController().signal
+    await wire.initialize(signal)
+    await wire.startThread(process.cwd(), signal)
+    await wire.runTurn(['edit'], signal)
+    wire.close()
+    expect(actions).toEqual([
+      { kind: 'write', paths: ['/w/a.ts'] },
+      { kind: 'other', input: { threadId: 'th', turnId: 'tu' } },
+    ])
+  })
+})
+
 describe('subagent-codex worker model and permission', () => {
   it('asks the app-server for the worker’s model and to ask, and says readably that the model is refused', async () => {
     const ctx = new Context()

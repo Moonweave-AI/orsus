@@ -14,6 +14,7 @@ import { ApprovalResolvedRow } from '../src/client/ApprovalResolvedRow.tsx'
 import { ResolvedApprovals } from '../src/client/resolved-approvals.ts'
 import type { ApprovalComposerProps, ApprovalInjected } from '../src/client/contract/slots.ts'
 import { PendingApproval } from '../src/client/contract/slots.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { apply, discardingCommand, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
@@ -369,8 +370,8 @@ describe('approval Remote Event consumer', () => {
     const resolvePendingApproval = vi.fn(async () => ({ ok: true as const, value: true }))
     ctx.provide('remote', {
       $on: () => () => {},
-      permissionPresets: { pendingApprovals, resolvePendingApproval },
     } as never)
+    ctx.provide('remote.permissionPresets', { pendingApprovals, resolvePendingApproval } as never)
     ctx.provide('shortcuts', { registerFixed: vi.fn(() => () => {}), describeBinding: () => ({ keys: ['Mod', 'Enter'] }) } as never)
     ctx.provide('sessions', {
       scopeOf,
@@ -460,8 +461,9 @@ function panelProps(
     deny: 'Deny',
     'key.deny': 'D',
     allowOnce: 'Allow once',
-    allowSession: 'Allow for session',
-    allowAlways: 'Always allow',
+    allowSession: 'Allow similar in this session',
+    allowAlways: 'Allow similar from now on',
+    similar: 'Similar: {what}',
     details: 'Details',
     hideDetails: 'Hide details',
   }
@@ -560,7 +562,7 @@ describe('ApprovalPanel', () => {
   })
 
   it('persists session and always scope grants before resolving allowed-once', async () => {
-    for (const [scope, buttonName] of [['session', /Allow for session/], ['always', /Always allow/]] as const) {
+    for (const [scope, buttonName] of [['session', /Allow similar in this session/], ['always', /Allow similar from now on/]] as const) {
       const pending = new PendingApproval(id('s1'), {
         toolName: 'write',
         actorName: 'Scout',
@@ -580,7 +582,7 @@ describe('ApprovalPanel', () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'write', capability: 'write' })
     const applyScopeGrant = vi.fn(async () => { throw new Error('store offline') })
     render(<ApprovalPanel {...panelProps(pending, vi.fn(() => null), applyScopeGrant)} />)
-    fireEvent.click(screen.getByRole('button', { name: /Always allow/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Allow similar from now on/ }))
     await expect(pending.result).resolves.toBe('allowed-once')
     expect(applyScopeGrant).toHaveBeenCalledWith(pending, 'always')
   })
@@ -593,8 +595,8 @@ describe('ApprovalPanel', () => {
 
     expect(screen.getByText('git push')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Open in takeover' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Always allow' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Allow similar from now on' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Allow similar in this session' })).toBeNull()
   })
 
   it('shows a request its presenter asks to review as a card with the command and both answers', () => {
@@ -608,14 +610,14 @@ describe('ApprovalPanel', () => {
     expect(screen.getByRole('heading', { name: 'Discard the retry change' })).toBeTruthy()
     expect(screen.getByText('A checkpoint is saved first')).toBeTruthy()
     expect(screen.getByText('git restore auth/retry.ts')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Allow$/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Always allow/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Allow once/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Allow similar from now on/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Deny$/ })).toBeTruthy()
 
     view.rerender(<ApprovalRequestCard pending={pending} reason="Discard the retry change" detail={null} preview={null}
       review={{}} locked={true} t={t} />)
     expect(screen.queryByText('git restore auth/retry.ts')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Allow$/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Allow/ })).toBeNull()
   })
 
   it('marks a reviewed request of medium risk with the warning tone', () => {
@@ -629,9 +631,9 @@ describe('ApprovalPanel', () => {
   })
 
   it.each([
-    [/Allow$/, 'allowed-once', 'once'],
-    ['Allow for session', 'allowed-once', 'session'],
-    ['Always allow', 'allowed-once', 'always'],
+    [/Allow once/, 'allowed-once', 'once'],
+    ['Allow similar in this session', 'allowed-once', 'session'],
+    ['Allow similar from now on', 'allowed-once', 'always'],
     [/Deny$/, 'rejected', 'once'],
   ] as const)('answers a reviewed request with %s, stating its consequence and high risk when it has no reason', async (name, outcome, scope) => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash', capability: 'bash', riskLevel: 'high' })
@@ -886,7 +888,7 @@ describe('resolved approval row', () => {
         useSyncExternalStore(store.subscribe, () => selector(store.getSnapshot()))) as never
       const view = render(<ApprovalResolvedRow sessionId={id('s1')} useResolvedApprovals={useResolved} dismiss={dismiss} t={t} />)
       expect(view.container.firstChild).toBeNull()
-      act(() => { store.record(id('s1'), { key: 'k', toolName: 'bash', outcome, time: 0 }) })
+      act(() => { store.record(id('s1'), { key: 'k', toolName: 'bash', outcome, time: 0, scope: 'once' }) })
       expect(view.getByRole('status').textContent).toContain(text)
       fireEvent.click(view.getByRole('button', { name: 'Dismiss' }))
       expect(dismiss).toHaveBeenCalledWith(id('s1'))
@@ -894,6 +896,26 @@ describe('resolved approval row', () => {
       expect(seen).toHaveLength(2)
     },
   )
+
+  it.each([
+    ['always', 'always', async () => ({ ok: true as const, value: true })],
+    ['session', 'session', async () => ({ ok: true as const, value: true })],
+    ['always', 'not-kept', async () => ({ ok: true as const, value: false })],
+    ['always', 'not-kept', async () => ({ ok: false as const })],
+    ['always', 'not-kept', async () => { throw new Error('offline') }],
+  ] as const)('gives a live answer for %s to the Host and records it as %s', async (scope, recorded, reply) => {
+    const bench = await setupPlugin()
+    const resolvePendingApproval = vi.fn(reply)
+    bench.ctx.provide('remote.permissionPresets', { resolvePendingApproval } as never)
+    const owner = createScope(bench.ctx, id('s1'))
+    await owner.fiber.await()
+    const result = bench.listener.call(owner.ctx, { toolName: 'bash', requestId: 'req-live' } as never, () => Promise.resolve('unavailable'))
+    await bench.pending.getSnapshot()[0]!.answer('allowed-once', scope)
+    await expect(result).resolves.toBe('allowed-once')
+    expect(resolvePendingApproval).toHaveBeenCalledExactlyOnceWith('req-live', 'allowed-once', scope)
+    expect(bench.dock().options.inject().hooks.resolvedApprovals.getSnapshot().get(id('s1'))).toMatchObject({ scope: recorded })
+    await owner.fiber.dispose()
+  })
 
   it('preserves server riskTier/riskLevel/riskReason/impactScope/matchedRule/agentId, renders PersonAvatar, and submits Work Session scopes atomically', async () => {
     const pending = new PendingApproval(id('s-work'), {
@@ -926,7 +948,7 @@ describe('resolved approval row', () => {
     expect(screen.getByText('tier2:package-install')).toBeTruthy()
 
     // Clicking "Allow for session" resolves decision with atomic `'session'` scope even without workspaceStore!
-    fireEvent.click(screen.getByRole('button', { name: 'Allow for session' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Allow similar in this session' }))
     await expect(pending.decision).resolves.toEqual({ outcome: 'allowed-once', scope: 'session' })
     expect(pending.scope).toBe('session')
   })
@@ -952,8 +974,8 @@ describe('resolved approval row', () => {
     }))
     ctx.provide('remote', {
       $on: () => () => {},
-      permissionPresets: { pendingApprovals, resolvePendingApproval },
     } as never)
+    ctx.provide('remote.permissionPresets', { pendingApprovals, resolvePendingApproval } as never)
     ctx.provide('shortcuts', { registerFixed: vi.fn(() => () => {}), describeBinding: () => ({ keys: ['Mod', 'Enter'] }) } as never)
     ctx.provide('sessions', {
       scopeOf: () => undefined,
@@ -1048,5 +1070,52 @@ describe('resolved approval row', () => {
     vi.spyOn(first, 'answer').mockRejectedValueOnce(new Error('rpc disconnected'))
     fireEvent.click(screen.getByRole('button', { name: 'allowAlike' }))
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('failed') })
+  })
+})
+
+describe('standing answers that say what is similar', () => {
+  const similar = { en: 'commands that start with `docker`', zh: '以 `docker` 开头的命令' }
+  const words = (dictionary: Record<string, string>) => (key: string, params?: Record<string, string | number>): string =>
+    (dictionary[key] ?? key).replace(/\{(\w+)\}/gu, (_, name: string) => String(params?.[name] ?? ''))
+
+  it.each([
+    [en, 'en', 'Allow once', 'Allow similar in this session', 'Allow similar from now on', `Similar: ${similar.en}`],
+    [zh, 'zh', '仅允许本次', '本次会话内同类都允许', '以后同类都允许', `同类包括：${similar.zh}`],
+  ] as const)('offers them without a capability and answers with their scope', async (dictionary, language, once, session, always, line) => {
+    for (const [name, scope] of [[session, 'session'], [always, 'always']] as const) {
+      const pending = new PendingApproval(id('s1'), { toolName: 'bash', similar })
+      render(<ApprovalRequestCard pending={pending} reason="Run docker" detail={null} locked={false} t={words(dictionary)}
+        resolveText={text => text[language] ?? text.en} />)
+      expect(screen.getByRole('button', { name: new RegExp(once, 'u') })).toBeTruthy()
+      expect(screen.getByText(line)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name }))
+      await expect(pending.decision).resolves.toEqual({ outcome: 'allowed-once', scope })
+      cleanup()
+    }
+  })
+
+  it('names the end of the job for a job-scoped request', () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', similar, jobScoped: true })
+    render(<ApprovalRequestCard pending={pending} reason="Run docker" detail={null} locked={false} t={words(en)} />)
+    expect(screen.getByRole('button', { name: 'Allow similar in this job' })).toBeTruthy()
+    expect(screen.getByText(`Similar: ${similar.en}`)).toBeTruthy()
+  })
+
+  it.each([
+    { freshApproval: true, capability: 'bash', similar },
+    {},
+    { similar, locked: true },
+  ])('offers none and says nothing for %o', (patch) => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', ...patch })
+    render(<ApprovalRequestCard pending={pending} reason="Run docker" detail={null} locked={pending.locked} t={words(en)} />)
+    expect(screen.queryByRole('button', { name: /Allow similar/u })).toBeNull()
+    expect(screen.queryByText(/Similar:/u)).toBeNull()
+  })
+
+  it('says nothing about similar requests for one that only names a capability', () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', capability: 'bash' })
+    render(<ApprovalRequestCard pending={pending} reason="Run docker" detail={null} locked={false} t={words(en)} />)
+    expect(screen.getByRole('button', { name: 'Allow similar from now on' })).toBeTruthy()
+    expect(screen.queryByText(/Similar:/u)).toBeNull()
   })
 })

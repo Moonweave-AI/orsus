@@ -101,7 +101,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-常驻智能体的工作线程收到一块已记录的文本。标签写出作者、频道和引用。`content_json` 是消息正文。
+常驻智能体的工作线程收到一块已记录的文本。标签写出作者、频道和引用。`content_json` 是消息正文。与队友同属一个轮次的回合还带有 `<floor_control>`：该常驻智能体在轮次中的位置、谁已回复、谁在同时工作、谁在排队、谁接收它的结果。把结果带回给交接方的回合则改为逐一列出队友：`replied`、`ended without a reply` 或 `was stopped by a person`。
 
 ##### 聊天框
 
@@ -112,8 +112,6 @@ channel: <channel id>
 references_json: []
 content_json: "<content>"
 ```
-
-与队友同属一个轮次的回合还带有 `<floor_control>`：该常驻智能体在轮次中的位置、谁已回复、谁在同时工作、谁在排队、谁接收它的结果。把结果带回给交接方的回合则改为逐一列出队友：`replied`、`ended without a reply` 或 `was stopped by a person`。
 
 #### Token 影响
 

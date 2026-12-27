@@ -23,6 +23,7 @@ import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId, continuationStateOf, isGovernedApproval, isInboxUnread, isPersonalAcknowledgement, needsOneTimeDecision } from './types.ts'
 import type {
+  InboxToolCall,
   AuditAppendOptions, AuditStreamQuery, AuditStreamRecord, AuditStreamService, ComputerActApprovalPayload, NewAuditStreamRecord,
   ContinuationQuery, HumanInboxService, InboxAction, InboxApprovalOwner, InboxApproverPolicy, InboxAuditAction,
   InboxAuditActor, InboxAuditEntry,
@@ -290,6 +291,7 @@ export class HumanInboxProvider implements HumanInboxService {
       readonly callId?: ToolApprovalDetail['callId'] | undefined
       readonly freshApproval?: boolean | undefined
       readonly jobScoped?: boolean | undefined
+      readonly similar?: InboxToolCall['similar']
       readonly computerAct?: ComputerActApprovalPayload | undefined
       readonly riskTier?: InboxRisk['tier']
     },
@@ -317,6 +319,7 @@ export class HumanInboxProvider implements HumanInboxService {
         },
         ...freshApproval ? { freshApproval: true } : {},
         ...call.jobScoped === true ? { jobScoped: true } : {},
+        ...freshApproval || call.similar === undefined ? {} : { similar: call.similar },
       },
     })
     if (detail !== undefined) detail.itemId = stored.id

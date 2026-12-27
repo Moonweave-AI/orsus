@@ -471,7 +471,9 @@ describe('real Claude Agent SDK 0.3.263 and its distributed Claude Code 2.1.263 
     const result = await run.result
     expect(result.output).toEqual([])
     expect(result.stopReason).toBe('error')
-    expect(result.diagnostic).toBe(expectedObservedFailure(outcome))
+    // An early exit ends with the last lines of the program's error output.
+    expect(result.diagnostic?.split('\nError output:\n')[0]).toBe(expectedObservedFailure(outcome))
+    expect(result.diagnostic).not.toContain(fakeKey)
     await run.dispose()
     expect(fixture.requests).toHaveLength(1)
     expect(fixture.requests[0]!.headers['x-api-key']).toBe(fakeKey)

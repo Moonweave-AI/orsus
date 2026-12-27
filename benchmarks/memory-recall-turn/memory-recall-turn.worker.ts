@@ -293,6 +293,8 @@ async function measureReplyPath(
           retainProjection: { status: 'complete' },
         }
       },
+      resumeSessionLimit: 0,
+      listPendingSessions: async () => [],
       listObservedNamespaces: () => [NAMESPACE],
       namespaceToScope: () => scope,
       reportWarning: () => undefined,

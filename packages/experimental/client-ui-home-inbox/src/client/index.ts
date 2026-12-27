@@ -2,6 +2,7 @@
 
 import type { UiHomeCaptureTask } from '../home/captureTask.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
+import { registerAllowedAnswers } from '../allowed/mount.ts'
 import { pagesInject, registerPages } from './pages.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -29,5 +30,6 @@ export const inject = ['slots', 'locale']
  * @param ctx - Client Context that owns the panels.
  */
 export async function apply(ctx: ClientContext): Promise<void> {
+  void ctx.inject(['remote'], registerAllowedAnswers)
   await ctx.inject(pagesInject, registerPages)
 }

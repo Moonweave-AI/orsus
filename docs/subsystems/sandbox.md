@@ -92,6 +92,8 @@ type HostSecretProtectionStatus = 'enforced' | 'absent'
 ```ts type-equiv
 /** Inputs that select the sandbox policy for one capability call. */
 interface SandboxPolicyRequest {
+  /** The tool call that runs, so that {@link SandboxPolicyService.allowWorkspaceWrite} reaches it. */
+  callId?: SandboxCallId
   /** Calling session; its immutable cwd becomes the workspace boundary. */
   session?: Session
   /** Explicit approved mode override, which outranks session policy. */
@@ -242,10 +244,19 @@ The sandbox-policy service (`ctx.sandboxPolicy`). Owns the deployment default mo
  * deployment default. A session cwd is its workspace-write boundary; the
  * configured root is the fallback for agentless calls and sessions without a
  * cwd.
- * @param request - optional session and approved mode override.
+ * @param request - optional session, tool call, and approved mode override.
  * @returns the fully resolved per-call mode and absolute workspace root.
  */
 resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy
+
+/**
+ * Let one tool call that a person allowed modify files in the workspace of a `read-only` Session. Other calls keep
+ * the Session's mode, and a wider mode is unchanged.
+ * @param session - the calling Session.
+ * @param callId - the allowed call.
+ * @returns ends the permission; the caller runs it when the call has finished.
+ */
+allowWorkspaceWrite(session: Session, callId: SandboxCallId): () => void
 
 /**
  * Add one folder outside the workspace to the Session's writable folders. A

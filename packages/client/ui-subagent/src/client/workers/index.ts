@@ -114,7 +114,7 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
       inject: (): WorkerTabInjected => ({
         hooks, watchTranscript: actions.watchTranscript, keep: actions.keep, send: actions.send, stop: actions.stop, answer: actions.answer,
         chooseModel: actions.chooseModel, allowConversation: actions.allowConversation, dismissError: actions.dismissError,
-        signIn,
+        signIn, resolveText: ctx.locale.resolveText.bind(ctx.locale),
       }),
     }, WorkerTab))
   })

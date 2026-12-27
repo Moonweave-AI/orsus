@@ -15,6 +15,7 @@ export const allowanceMatcherSchema: z.ZodType<AllowanceMatcher> = z.discriminat
   z.object({ kind: z.literal('any') }).strict(),
   z.object({ kind: z.literal('arguments'), sha256: z.string().regex(/^[0-9a-f]{64}$/u) }).strict(),
   z.object({ kind: z.literal('operation'), field: z.string().min(1), value: z.string().min(1) }).strict(),
+  z.object({ kind: z.literal('similar'), keys: z.array(z.string().min(1)).min(1) }).strict(),
 ])
 
 /** Validation schema of a stored allowance. */

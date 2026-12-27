@@ -9,9 +9,18 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { clip, hmacMatches, secretMatches } from '@moonweaveai/orsus-experimental-integrations/define'
 import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
-import type { AppEvent, WebhookDelivery, WebhookSource } from '@moonweaveai/orsus-experimental-integrations/types'
+import type { AppEvent, LocalText, WebhookDelivery, WebhookSource } from '@moonweaveai/orsus-experimental-integrations/types'
 import { XMLParser } from 'fast-xml-parser'
 import { z } from 'zod'
+
+/** Names of the values that a new message gives to an automation. */
+export const messageTriggerFields: Readonly<Record<string, LocalText>> = {
+  chat: { en: 'Conversation ID', zh: '会话 ID' },
+  text: { en: 'Message text', zh: '消息正文' },
+  author: { en: 'Sender', zh: '发送人' },
+  messageId: { en: 'Message ID', zh: '消息 ID' },
+  messageType: { en: 'Message type', zh: '消息类型' },
+}
 
 /** Normalized message item usable across `messages.list`, `events.poll`, and `events.webhook`. */
 export interface NormalizedMessage {

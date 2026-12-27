@@ -195,6 +195,8 @@ export interface ApprovalDetails {
   readonly riskReason?: string
   /** Impact scope label describing the affected surface. */
   readonly impactScope?: string
+  /** What a standing answer to this request would allow as well, in one short phrase; absent when the asker stores no standing answer. */
+  readonly similar?: { readonly en: string; readonly [locale: string]: string }
   /** Policy rule identifier that triggered this escalation. */
   readonly matchedRule?: string
   /** Identifier of the requesting Resident or Agent. */

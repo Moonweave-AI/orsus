@@ -71,6 +71,7 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
           shortcuts={index === 0}
           locked={approval.locked || props.canApprove?.(approval) === false}
           t={props.t}
+          resolveText={props.resolveReason}
           guard={props.allowPendingInteraction}
           applyScopeGrant={props.applyScopeGrant}
           loadCropImage={props.loadCropImage}
@@ -102,12 +103,14 @@ export interface ApprovalRequestCardProps {
   readonly review?: { readonly why?: string | undefined; readonly command?: string | undefined } | undefined
   /** Whether this card takes focus and the ⌘↵ and D keys; one card of a stack does. */
   readonly shortcuts?: boolean
-  /** Standing grants offered beside allowing once; defaults to both when the request names a capability that may be remembered. */
+  /** Standing grants offered beside allowing once; defaults to both when the request may be remembered. */
   readonly grants?: readonly Exclude<ApprovalGrantScope, 'once'>[]
   /** Whether the reader may not decide. */
   readonly locked: boolean
   /** Translator of the `approval` namespace. */
   readonly t: ApprovalCardTranslate
+  /** Picks the reader's language from the request's `similar` phrase; English without it. */
+  readonly resolveText?: ((text: NonNullable<PendingApproval['similar']>) => string) | undefined
   /** Access check run before a decision is sent. */
   readonly guard?: (() => Promise<boolean>) | undefined
   /** Stores a standing grant before the decision is sent. */
@@ -125,7 +128,7 @@ export interface ApprovalRequestCardProps {
  */
 export function ApprovalRequestCard({
   pending, reason, detail, preview = detail, action: extraAction, shortcuts = true, grants, locked, t, guard, applyScopeGrant,
-  loadCropImage, onTakeControl, review, requester,
+  loadCropImage, onTakeControl, review, requester, resolveText,
 }: ApprovalRequestCardProps) {
   const [answered, setAnswered] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -154,9 +157,17 @@ export function ApprovalRequestCard({
     // Focus moves only on mount: a card that later becomes first must not take it from the person.
   }, [])
   const stillAnswerable = (): boolean => active.current && pending.answerable
-  // A request without a capability, marked freshApproval, or carrying computerAct needed a one-shot decision.
-  const standing = pending.capability !== undefined && !pending.freshApproval && pending.computerAct === undefined
+  // Marked freshApproval or carrying computerAct, or naming neither a capability nor what is similar: once only.
+  const standing = (pending.capability !== undefined || pending.similar !== undefined)
+    && !pending.freshApproval && pending.computerAct === undefined
   const offered = grants ?? (standing ? ['session', 'always'] : [])
+  const similar = offered.length === 0 || pending.similar === undefined
+    ? null
+    : (
+      <p className={css.similar} data-approval-similar="">
+        {t('similar', { what: resolveText?.(pending.similar) ?? pending.similar.en })}
+      </p>
+    )
   // One decision at a time: the guard runs first, and a failure makes the card answerable again.
   const decide = (act: () => Promise<void>): void => {
     if (locked || waiting.current || !pending.answerable) return
@@ -315,7 +326,8 @@ export function ApprovalRequestCard({
               </div>
             ) : (
               <div className={css.reviewFoot}>
-                {decisions(t('deny'), t('allow'))}
+                {decisions(t('deny'), t(offered.length > 0 ? 'allowOnce' : 'allow'))}
+                {similar}
               </div>
             )}
           </section>
@@ -386,6 +398,7 @@ export function ApprovalRequestCard({
             ) : (
               <div className={css.scopeActions}>
                 {decisions(t('reject'), t('allowOnce'))}
+                {similar}
               </div>
             )}
           </section>

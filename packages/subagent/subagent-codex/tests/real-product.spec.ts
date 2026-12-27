@@ -461,11 +461,10 @@ describe('real @openai/codex 0.153.4 product', () => {
       expect(harness.handles).toHaveLength(1)
       harness.handles[0]!.terminate()
       const outcome = await harness.handles[0]!.done
-      await expect(run.result).resolves.toEqual({
-        output: [],
-        diagnostic: expectedProcessExitDiagnostic(outcome),
-        stopReason: 'error',
-      })
+      const result = await run.result
+      expect(result).toMatchObject({ output: [], stopReason: 'error' })
+      // An early exit ends with the last lines of the program's error output.
+      expect(result.diagnostic?.split('\nError output:\n')[0]).toBe(expectedProcessExitDiagnostic(outcome))
       await run.dispose()
       await expectQuiescent(harness.handles)
     }

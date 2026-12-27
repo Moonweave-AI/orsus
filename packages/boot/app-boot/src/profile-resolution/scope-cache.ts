@@ -45,7 +45,10 @@ export class ScopeInputs {
   private readonly started = Date.now()
   private unsettled = false
 
-  /** @param path - a file whose content, or a directory whose entries, the graph depends on; it may be absent. */
+  /**
+   * Record one input in its present state; only its first call per path counts.
+   * @param path - a file whose content, or a directory whose entries, the graph depends on; it may be absent.
+   */
   add(path: string): void {
     if (this.states.has(path)) return
     const { state, changedMs } = stateOf(path)
@@ -53,7 +56,10 @@ export class ScopeInputs {
     if (changedMs > this.started - UNSETTLED_MS) this.unsettled = true
   }
 
-  /** @returns the recorded paths and states, or undefined when one of them changed too recently to be trusted. */
+  /**
+   * List what was recorded.
+   * @returns the recorded paths and states, or undefined when one of them changed too recently to be trusted.
+   */
   settled(): readonly (readonly [string, State])[] | undefined {
     return this.unsettled ? undefined : [...this.states]
   }

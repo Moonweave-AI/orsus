@@ -151,6 +151,8 @@ kind: "package-reference"
 
 Duty 通过受限 Agent 打开每日分流 Session。其工具掩码覆盖继承工具和本地注册工具，包括之后添加的工具。普通打开、恢复和分叉会拒绝这些 Session ID。对受管常驻 Session 的可写访问要求当前配置加载 Resident 所有者。现有调用方参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.zh.md)。
 
+绑定到命令行智能体的常驻智能体线程，通过 `ctx.harnessScheduler` 把每一轮交给该智能体，并以线程的 Agent 作为父级，因此由线程的权限规则、模式、历史和长期回答决定该智能体可以做什么。结果由该轮次自行记录。
+
 工作线程在 Agent 空闲期间连续 `threadIdleCloseMinutes` 没有 `openThread` 调用后关闭；运行中的 Agent 视为活跃，变为空闲会重新开始计时。关闭时先释放由本包创建的 Agent，再把记录标记为 `closed`。该键的下一次调用会在同一个 Session 上重新打开线程。空闲计时器仅适用于工作线程。Duty 在每批分流后释放 Agent，保留 Session 供下一批使用。关闭失败会被记录日志，并在又一个空闲期后重试。
 
 卸载插件时，新的与排队中的打开请求会以 `ResidentThreadsClosed` 拒绝。插件等待已开始的线程操作完成后再释放存储领域。插件所属的线程 Agent 会停止。Host 重启后，下一次调用恢复已存的 Session；从未写入事件的 Agent 没有已存 Session，会以原 id 重新创建。加载时发现的打开工作线程保留其空闲截止时间，因此过期的线程会在加载后立即关闭。

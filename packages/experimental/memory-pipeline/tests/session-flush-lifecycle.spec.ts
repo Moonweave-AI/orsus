@@ -144,6 +144,73 @@ describe('MM-2 retain flush configuration validation', () => {
   })
 })
 
+describe('turns that an earlier process left unprocessed (fake clock)', () => {
+  const scope: MemoryScope = { layer: 'space', id: 'home' }
+  const setup = async (options: {
+    readonly pending: () => Promise<readonly { readonly namespace: 'team:home'; readonly sessionId: string }[]>
+    readonly outcome?: (sessionId: string) => EngineFlushSessionResult['derivationFailure']
+    readonly limit?: number
+  }) => {
+    const ctx = await createSessionContext()
+    const clock = new FakeFlushTimerHost()
+    const flushed: string[] = []
+    const listPendingSessions = vi.fn(options.pending)
+    const reportWarning = vi.fn()
+    const controller = new SessionFlushLifecycleController({
+      idleFlushMs: 5_000, flushDeadlineMs: 2_000, retryMs: 60_000, maxTrackedSessions: 32,
+      resumeSessionLimit: options.limit ?? 3, listPendingSessions,
+      executeFlush: async (_resident, sessionId) => {
+        flushed.push(sessionId)
+        const derivationFailure = options.outcome?.(sessionId)
+        return { ...emptyFlushResult(scope, sessionId), ...(derivationFailure === undefined ? {} : { derivationFailure }) }
+      },
+      listObservedNamespaces: () => [], namespaceToScope: () => scope, reportWarning, timerHost: clock,
+    })
+    controller.attach(ctx)
+    return { ctx, clock, flushed, listPendingSessions, reportWarning, controller }
+  }
+  const sessions = (...ids: string[]) => async () => ids.map(sessionId => ({ namespace: 'team:home' as const, sessionId }))
+
+  it('processes them in order after the idle delay, except in a session that is at work', async () => {
+    const { ctx, clock, flushed, listPendingSessions, controller } = await setup({ pending: sessions('new', 'busy', 'old') })
+    ctx.sessions.create(SessionId('busy')).append('turn/start', { turn: 1 })
+    await clock.advanceBy(4_999)
+    expect(listPendingSessions).not.toHaveBeenCalled()
+    await clock.advanceBy(1)
+    await vi.waitFor(() => { expect(flushed).toEqual(['new', 'old']) })
+    expect(listPendingSessions.mock.calls).toEqual([[3]])
+    await controller.dispose()
+  })
+
+  it('goes on after an answer that cannot be used, and stops when the model cannot be reached', async () => {
+    const { clock, flushed, controller } = await setup({
+      pending: sessions('unusable', 'unreachable', 'later'),
+      outcome: id => id === 'later' ? undefined : { code: id === 'unusable' ? 'MODEL_OUTPUT_REJECTED' : 'MODEL_UNAVAILABLE', seqStart: 1, seqEnd: 1 },
+    })
+    await clock.advanceBy(5_000)
+    await vi.waitFor(() => { expect(controller.getActiveFailures()).toHaveLength(2) })
+    await flushMicrotasks()
+    expect(flushed).toEqual(['unusable', 'unreachable'])
+    await controller.dispose()
+  })
+
+  it('does nothing when switched off or stopped, and reports a list that cannot be read', async () => {
+    const off = await setup({ pending: sessions('a'), limit: 0 })
+    await off.clock.advanceBy(60_000)
+    expect(off.listPendingSessions).not.toHaveBeenCalled()
+    await off.controller.dispose()
+    const stopped = await setup({ pending: sessions('a') })
+    await stopped.controller.dispose()
+    await stopped.clock.advanceBy(60_000)
+    expect(stopped.listPendingSessions).not.toHaveBeenCalled()
+    const unreadable = await setup({ pending: () => Promise.reject(new Error('disk error')) })
+    await unreadable.clock.advanceBy(5_000)
+    expect(unreadable.reportWarning).toHaveBeenCalledWith(expect.stringContaining('could not be listed'), expect.objectContaining({ message: 'disk error' }))
+    expect(unreadable.flushed).toEqual([])
+    await unreadable.controller.dispose()
+  })
+})
+
 describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
   it('triggers idle flush after idleFlushMs following turn/end and resets timer on new activity', async () => {
     const ctx = await createSessionContext()
@@ -161,6 +228,8 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
         flushed.push({ resident: res, sessionId: sid, scope: sc })
         return emptyFlushResult(sc, sid)
       },
+      resumeSessionLimit: 0,
+      listPendingSessions: async () => [],
       listObservedNamespaces: () => [],
       namespaceToScope: () => scope,
       reportWarning: () => {},
@@ -213,6 +282,8 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
         await new Promise<void>((resolve) => { releaseFlush = resolve })
         return emptyFlushResult(sc, sid)
       },
+      resumeSessionLimit: 0,
+      listPendingSessions: async () => [],
       listObservedNamespaces: () => [],
       namespaceToScope: () => scope,
       reportWarning: () => {},
@@ -259,6 +330,8 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
         await new Promise<void>((resolve) => { gates.push(resolve) })
         return emptyFlushResult(sc, sid)
       },
+      resumeSessionLimit: 0,
+      listPendingSessions: async () => [],
       listObservedNamespaces: () => [],
       namespaceToScope: () => scope,
       reportWarning: () => {},
@@ -307,6 +380,8 @@ describe('MM-2 SessionFlushLifecycleController (fake clock)', () => {
         flushedAt.push(clock.now() - start)
         return flush()
       },
+      resumeSessionLimit: 0,
+      listPendingSessions: async () => [],
       listObservedNamespaces: () => [],
       namespaceToScope: () => scope,
       reportWarning: () => {},

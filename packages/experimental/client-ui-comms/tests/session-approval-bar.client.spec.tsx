@@ -80,3 +80,28 @@ describe('a stored approval decision', () => {
     expect(within(cards[0] as HTMLElement).getByText('Discards work', { exact: false })).toBeTruthy()
   })
 })
+
+describe('a stored approval that says what is similar', () => {
+  it('shows it in the reader\'s language and stores the chosen scope', async () => {
+    const run = vi.fn(() => Promise.resolve({ ok: true }))
+    const similar = { en: 'docker commands', zh: 'docker 命令' }
+    const stored = { ...(item as object), toolCall: { sessionId: 's1', toolName: 'bash', arguments: '', similar } } as never as InboxEntity
+    const view = render(
+      <SessionApprovalBar
+        sessionId={'s1' as SessionId}
+        useWorkSessions={select => select({ items: [] } as never)}
+        usePeople={select => select([])}
+        useItems={select => select([stored])}
+        selection={selection as never}
+        act={run as never}
+        cards={{
+          t: (key: string, params?: Record<string, string | number>) => key === 'similar' ? `同类包括：${String(params?.['what'])}` : key,
+          resolveText: text => text['zh'] ?? text.en, words: () => ({ title: '' }), values: () => undefined, worded: value => value,
+        }}
+      />,
+    )
+    expect(view.getByText('同类包括：docker 命令')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: 'allowAlways' }))
+    await waitFor(() => { expect(run).toHaveBeenCalledWith('allowRequest', { id: 'i1', scope: 'always' }) })
+  })
+})

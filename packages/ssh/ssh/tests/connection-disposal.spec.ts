@@ -5,6 +5,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { SshRpcPeer } from '@moonweaveai/orsus-remote-helper'
 import { SshConnection } from '../src/index.ts'
+import { runRemoteShell } from './fixtures/remote-shell.ts'
 
 const transport = vi.hoisted(() => ({ spawn: vi.fn(), execFile: vi.fn(), connect: vi.fn(), tlsConnect: vi.fn() }))
 vi.mock('node:child_process', async importOriginal => ({
@@ -78,7 +79,10 @@ async function setup(phase: 'connect' | 'authenticate', pauseControl?: 'forward'
   const controlAborted = Promise.withResolvers<undefined>()
   let finishControl: (() => void) | undefined
   let controlChild: HelperChild | undefined
-  transport.spawn.mockReturnValue(child)
+  transport.spawn.mockImplementation((_file: string, args: string[]) => {
+    runRemoteShell(args, child.stdout)
+    return child
+  })
   transport.execFile.mockImplementation((
     _file: string, args: string[], options: { signal: AbortSignal },
     callback: (error: Error | null, stdout: string, stderr: string) => void,

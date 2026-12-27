@@ -611,6 +611,18 @@ const searchIndexes = [
 /** `jobs.last_error` of a dead job row that records an interval whose derivation was given up. */
 const REJECTED_PIECE_ERROR = 'MODEL_OUTPUT_REJECTED'
 
+/** Live observations of one tenant whose Retain job is still open, after the checkpoint of their Session. */
+const PENDING_RETAIN_SOURCES = `FROM observations o
+       JOIN jobs j ON j.tenant_id = o.tenant_id AND j.namespace = o.namespace
+         AND j.job_type = 'segment' AND j.idempotency_key = 'retain:' || o.observation_id
+         AND j.status IN ('pending', 'running', 'retry')
+       LEFT JOIN retain_checkpoints c ON c.tenant_id = o.tenant_id AND c.namespace = o.namespace AND c.session_id = o.session_id
+       WHERE o.tenant_id = ?
+         AND o.retention_status = 'active'
+         AND o.sequence >= CASE WHEN c.completed_memcell_ids_json IS NULL THEN COALESCE(c.seq_start, 1) ELSE c.seq_end + 1 END
+         AND NOT EXISTS (SELECT 1 FROM tombstones t WHERE t.tenant_id = o.tenant_id
+           AND t.target_id = o.observation_id)`
+
 /**
  * Production embedded SQLite storage engine backed by Node's built-in `node:sqlite` (`DatabaseSync`),
  * requiring zero Docker containers, zero native addons, and zero external runtime services.
@@ -2556,18 +2568,30 @@ export class EmbeddedMemoryStorage {
     this.#assertOpen()
     if (!namespaces.length || !sessionIds.length) return []
     const rows = queryAllRows(this.#db,
-      `SELECT DISTINCT o.namespace, o.session_id FROM observations o
-       JOIN jobs j ON j.tenant_id = o.tenant_id AND j.namespace = o.namespace
-         AND j.job_type = 'segment' AND j.idempotency_key = 'retain:' || o.observation_id
-         AND j.status IN ('pending', 'running', 'retry')
-       LEFT JOIN retain_checkpoints c ON c.tenant_id = o.tenant_id AND c.namespace = o.namespace AND c.session_id = o.session_id
-       WHERE o.tenant_id = ? AND o.namespace IN (SELECT value FROM json_each(?)) AND o.session_id IN (SELECT value FROM json_each(?))
-         AND o.retention_status = 'active'
-         AND o.sequence >= CASE WHEN c.completed_memcell_ids_json IS NULL THEN COALESCE(c.seq_start, 1) ELSE c.seq_end + 1 END
-         AND NOT EXISTS (SELECT 1 FROM tombstones t WHERE t.tenant_id = o.tenant_id
-           AND t.target_id = o.observation_id)
+      `SELECT DISTINCT o.namespace, o.session_id ${PENDING_RETAIN_SOURCES}
+         AND o.namespace IN (SELECT value FROM json_each(?)) AND o.session_id IN (SELECT value FROM json_each(?))
        ORDER BY o.session_id, o.namespace`,
       tenantId, JSON.stringify(namespaces), JSON.stringify(sessionIds))
+    return rows.map(row => ({ namespace: parseQualifiedNamespace(row['namespace']), sessionId: colString(row['session_id']) }))
+  }
+
+  /**
+   * Find the Sessions of every namespace that have live, queued observations of one source after their Retain
+   * checkpoint, so that work which a closed process left behind can continue.
+   * @param tenantId - Owning tenant.
+   * @param sourceId - Source whose observations count.
+   * @param limit - Most pairs to return.
+   * @returns Unique pending pairs, the most recently observed first.
+   */
+  async recentPendingRetainSessions(
+    tenantId: string, sourceId: string, limit: number,
+  ): Promise<readonly { namespace: QualifiedNamespace; sessionId: string }[]> {
+    this.#assertOpen()
+    const rows = queryAllRows(this.#db,
+      `SELECT o.namespace, o.session_id ${PENDING_RETAIN_SOURCES}
+         AND o.source_id = ?
+       GROUP BY o.namespace, o.session_id ORDER BY MAX(o.received_at) DESC, o.session_id, o.namespace LIMIT ?`,
+      tenantId, sourceId, limit)
     return rows.map(row => ({ namespace: parseQualifiedNamespace(row['namespace']), sessionId: colString(row['session_id']) }))
   }
 

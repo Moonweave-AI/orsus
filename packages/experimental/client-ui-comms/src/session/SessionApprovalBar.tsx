@@ -73,6 +73,7 @@ class StoredApproval extends PendingApproval {
       ...lockReason === undefined ? {} : { lockReason },
       freshApproval: toolCall?.freshApproval === true,
       jobScoped: toolCall?.jobScoped === true,
+      ...toolCall?.similar === undefined || toolCall.freshApproval === true ? {} : { similar: toolCall.similar },
       ...pluginId === undefined || toolCall?.freshApproval === true ? {} : { pluginId },
       ...item.risk === undefined ? {} : { riskLevel: item.risk.level, riskTier: item.risk.tier },
       ...summary === '' || summary === reason || summary === toolName ? {} : { impactScope: summary },
@@ -213,6 +214,7 @@ function StoredApprovalCard({ sessionId, item: stored, agentName, shortcuts, act
         grants={scopesOf(item).filter(scope => scope === 'session' || scope === 'always')}
         locked={viewer}
         t={cards.t}
+        resolveText={cards.resolveText}
         action={card?.takeover === true && takeover !== undefined
           ? <Button size="sm" variant="outline" onClick={takeover}>{cards.t('card.takeover')}</Button>
           : undefined}

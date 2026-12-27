@@ -13,7 +13,7 @@ afterEach(cleanup)
 
 const labels: InlineApprovalLabels = {
   barAria: 'Approval', needsPermission: 'Needs permission', allowOnce: 'Allow once', allowSession: 'Allow for session', allowJob: 'Allow for this job',
-  allowAlways: 'Always allow', reject: 'Reject', failed: 'Action failed', details: 'Details', hideDetails: 'Hide details',
+  allowAlways: 'Always allow', similar: () => 'Allow similar from now on', reject: 'Reject', failed: 'Action failed', details: 'Details', hideDetails: 'Hide details',
 }
 const cardT: ApprovalCards['t'] = (key, params) => approvalEn[key].replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name]))
 

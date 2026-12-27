@@ -86,8 +86,8 @@ async function setup(options: {
       approvalListener = fn
       return () => {}
     },
-    permissionPresets: { pendingApprovals },
   } as never)
+  ctx.provide('remote.permissionPresets', { pendingApprovals } as never)
   ctx.provide('shortcuts', { registerFixed: vi.fn(() => () => {}), describeBinding: () => ({ keys: [] }) } as never)
   ctx.provide('sessions', {
     scopeOf: (owner: Context) => scopeOf(owner) ?? id('s1'),
@@ -179,6 +179,28 @@ describe('approval session sync edges', () => {
     await liveCards[1]!.answer('rejected')
     await expect(liveFresh).resolves.toBe('allowed-once')
     await expect(liveNormal).resolves.toBe('rejected')
+    await bench.ctx.fiber.dispose()
+  })
+})
+
+describe('what is similar', () => {
+  it('reaches both live and recovered cards', async () => {
+    const similar = { en: 'docker commands', zh: 'docker 命令' }
+    const bench = await setup({
+      pendingApprovals: async () => ({
+        ok: true,
+        value: [{ requestId: 'rec-1', sessionId: id('s1'), rootSessionId: id('s1'), toolName: 'bash', similar }],
+      }),
+    })
+    await vi.waitFor(() => { expect(bench.cards.size).toBe(1) })
+    expect([...bench.cards.keys()][0]?.similar).toEqual(similar)
+    const live = bench.onRequest()!.call(bench.ctx.extend({ session: id('s1') }),
+      { requestId: 'live-1', toolName: 'write', similar }, () => Promise.resolve('unavailable'))
+    await vi.waitFor(() => { expect(bench.cards.size).toBe(2) })
+    const card = [...bench.cards.keys()][1]!
+    expect(card.similar).toEqual(similar)
+    await card.answer('allowed-once', 'always')
+    await expect(live).resolves.toBe('allowed-once')
     await bench.ctx.fiber.dispose()
   })
 })

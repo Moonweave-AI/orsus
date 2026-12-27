@@ -426,6 +426,8 @@ describe('Q03 R03 memory authority regressions', () => {
           retainProjection: { status: 'complete' },
         }
       },
+      resumeSessionLimit: 0,
+      listPendingSessions: async () => [],
       listObservedNamespaces: sid => (sid === sessionId ? [namespace] : []),
       namespaceToScope: () => ({ layer: 'space', id: 'q03-cancel' }),
       reportWarning: () => {},

@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { watchContent } from '@moonweaveai/orsus-client-ui-primitives'
 
-const EMPTY_NODE = ':scope > [data-slot="conversation.chat.node"]:empty'
+const BLANK_NODE = ':scope > [data-slot="conversation.chat.node"]:empty'
 const TURN_NAME = '[data-chat-turn-header] > [data-slot] > *'
 
 /** Rows of each column that name an agent. */
@@ -33,7 +33,7 @@ export function useRowMarks(ref: RefObject<HTMLElement | null>, turnRow: boolean
     if (row === null) return
     const column = row.closest('[data-chat-column]')
     return watchContent(row, () => {
-      row.toggleAttribute('data-chat-node-empty', row.querySelector(EMPTY_NODE) !== null)
+      row.toggleAttribute('data-chat-node-empty', row.querySelector(BLANK_NODE) !== null)
       if (!turnRow) return
       const names = row.querySelector(TURN_NAME) !== null
       row.toggleAttribute('data-chat-turn-silent', !names && row.querySelector('[data-turn-process]') === null)

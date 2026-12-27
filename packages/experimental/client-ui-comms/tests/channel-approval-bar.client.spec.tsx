@@ -83,10 +83,10 @@ describe('ChannelApprovalBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'once' }) })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Allow for session' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Allow similar in this session' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'session' }) })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Allow similar from now on' }))
     await waitFor(() => {
       expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'always' })
     })

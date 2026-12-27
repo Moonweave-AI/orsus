@@ -147,15 +147,15 @@
   gap: var(--dsw-space-3);
 }
 
-.heroIcon {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--dsw-radius-12);
+.heroFace {
   display: grid;
+  flex: none;
   place-items: center;
-  background: var(--dsw-bg-raised);
-  color: var(--dsw-text-2);
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--dsw-accent) 14%, transparent);
 }
 
 .heroText {

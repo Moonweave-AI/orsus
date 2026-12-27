@@ -203,6 +203,8 @@ class AcpProvider implements SubagentProvider {
           toolName: prompt.toolName,
           kind: prompt.kind,
           reason: prompt.reason,
+          action: prompt.action,
+          cwd,
           parent: request.parent,
           signal: request.signal,
           unattendedFallback: 'reject',

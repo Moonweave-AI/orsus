@@ -143,7 +143,7 @@ describe('limit', () => {
 describe('Config', () => {
   it('defaults to 24 residents and 120 idle minutes', () => {
     expect(Config({})).toEqual({
-      maxResidents: 24, threadIdleCloseMinutes: 120, requireToolPolicy: false,
+      maxResidents: 24, threadIdleCloseMinutes: 120, memoryRecallBudgetMs: 15_000, requireToolPolicy: false,
       requireReadIsolation: false, requireBudgetAdmission: false, requireWorkforceAdmission: false,
     })
   })

@@ -631,7 +631,10 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       requestTitle: (request: InboxRequest) => requestWords(request, tInbox).title,
       requestDetail: (request: InboxRequest) => requestWords(request, tInbox).detail,
       tInbox,
-      approvalCards: { t: ctx.locale.bind('approval') },
+      approvalCards: {
+        t: ctx.locale.bind('approval'),
+        resolveText: (text: { readonly en: string; readonly [locale: string]: string }) => ctx.locale.resolveText(text),
+      },
       decideInbox: async (decision: InboxDecisionAction) => {
         const res = await decideInboxAction((name, input) => store.act(name, input), decision, tInbox)
         if (!res.ok) return res
@@ -773,7 +776,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       ...inbox,
       hooks: { ...inbox.hooks, locale, members },
       t: tInbox,
-      cards: { t: ctx.locale.bind('approval') },
+      cards: { t: ctx.locale.bind('approval'), resolveText: text => ctx.locale.resolveText(text) },
       onFocusItem,
       onOpenNotifications: openSettings('general'),
       onOpenAgentSettings: openSettings('agents'),

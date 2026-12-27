@@ -237,6 +237,7 @@ function TeamBody({
               <span className={css.asker}>{agent.name}</span>
               <ClusterInlineQuestionBox
                 key={agent.prompt.id} prompt={agent.prompt} readOnly={cluster.readOnly} onDecide={clusterActions.decidePrompt} t={t}
+                resolveText={clusterActions.resolveText}
               />
             </div>
           ))}

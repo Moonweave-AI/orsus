@@ -40,7 +40,7 @@ const excluded = (namespace: string, reason: string, methods: readonly string[])
 const EXCLUDED: Readonly<Record<string, string>> = {
   ...excluded('integrationsController', 'Uses accounts and sign-ins that were connected on the owner device.', [
     'directory', 'connections', 'connect', 'check', 'update', 'disconnect', 'signInBegin', 'signInState', 'signInCancel',
-    'read', 'prepare', 'run', 'selection', 'select', 'receipts', 'webhook', 'settings',
+    'read', 'prepare', 'run', 'selection', 'select', 'receipts', 'webhook', 'settings', 'changes',
   ]),
   ...excluded('codeReviewController', 'Reads and changes repositories through the accounts connected on the owner device.', [
     'list', 'resolveLink', 'detail', 'files', 'comment', 'reply', 'resolve', 'submit', 'merge', 'setLabels', 'setReviewers',

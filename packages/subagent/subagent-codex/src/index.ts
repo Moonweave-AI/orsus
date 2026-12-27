@@ -76,6 +76,16 @@ export const Config: z<Config> = z.object({
 
 type ResolvedConfig = Omit<Required<Config>, 'model'> & Pick<Config, 'model'>
 
+/**
+ * The `codex` found on this computer, which may live where the Host's `PATH` does not reach. An environment that
+ * sets its own `PATH` for the child chooses the program itself, so the search is left to the run.
+ */
+function installedCodex(ctx: Context, env: Readonly<Record<string, string>>): { readonly executable?: string } {
+  if (Object.keys(env).some(key => key.toUpperCase() === 'PATH')) return {}
+  const executable = ctx.get('harnessRegistry')?.executableOf('codex')
+  return executable === undefined ? {} : { executable }
+}
+
 class CodexProvider implements SubagentProvider {
   readonly capabilities: SubagentCapabilities = NO_START_CAPABILITIES
   readonly inheritsParentContext = false
@@ -105,9 +115,7 @@ class CodexProvider implements SubagentProvider {
       env: this.config.env,
       disposeGraceMs: this.config.disposeGraceMs,
       startTimeoutMs: this.config.startTimeoutMs,
-      // The path the person set for Codex in Settings applies to delegation too.
-      ...this.ctx.get('harnessRegistry')?.executableOf('codex') === undefined
-        ? {} : { executable: this.ctx.get('harnessRegistry')?.executableOf('codex') },
+      ...installedCodex(this.ctx, this.config.env),
       harnessId: 'codex',
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
       ...this.config.forwardApprovals
@@ -117,6 +125,8 @@ class CodexProvider implements SubagentProvider {
             toolName: prompt.toolName,
             kind: prompt.kind,
             reason: prompt.reason,
+            action: prompt.action,
+            cwd,
             parent: request.parent,
             signal: request.signal,
             unattendedFallback: 'reject',
@@ -200,8 +210,7 @@ export function apply(ctx: Context, config: Config): void {
               sandbox: 'workspace-write',
             },
           },
-          ...scope.get('harnessRegistry')?.executableOf('codex') === undefined
-            ? {} : { executable: scope.get('harnessRegistry')?.executableOf('codex') },
+          ...installedCodex(scope, { ...resolved.env, ...(request.env ?? {}) }),
           env: { ...resolved.env, ...(request.env ?? {}) },
           disposeGraceMs: resolved.disposeGraceMs,
           startTimeoutMs: resolved.startTimeoutMs,
@@ -215,6 +224,8 @@ export function apply(ctx: Context, config: Config): void {
             toolName: prompt.toolName,
             kind: prompt.kind,
             reason: prompt.reason,
+            action: prompt.action,
+            cwd,
             parent: request.parent,
             permissionMode: request.permissionMode,
             signal: request.signal,

@@ -221,6 +221,8 @@ export async function launchAcpHarnessRun(
         toolName: approvalReq.toolName,
         kind: approvalReq.kind,
         reason: approvalReq.reason,
+        action: approvalReq.action,
+        cwd,
         parent: request.parent,
         permissionMode: request.permissionMode,
         signal: request.signal,

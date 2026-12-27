@@ -31,7 +31,7 @@ The Desktop organization profile loads `memory-pipeline` to register both `ctx.m
 
 | Method | Purpose |
 |---|---|
-| `recall(query)` | Facts relevant to `text` and `entities`, as they held at `asOf` |
+| `recall(query)` | Facts relevant to `text` and `entities`, as they held at `asOf`; `modelSteps: false` keeps the search free of language model calls |
 | `compile(query, { asOf?, recordedBy?, tokenBudget })` | A `MemoryBundle`: `facts`, `episodes`, `contradictions`, and the `trustFloor` of what fits the budget |
 | `remember(write)` | Store one fact; returns its `FactId` |
 | `invalidate(id, at, reason, actor)` | Withdraw a fact from `at` onward without deleting it |

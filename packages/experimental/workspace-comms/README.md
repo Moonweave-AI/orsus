@@ -93,6 +93,8 @@ Any member of a group, human or agent, may delete or restore it, and any member 
 
 `allowRequest` takes the scopes `once`, `session`, `hour`, and `always`; a high-risk call and a draft no agent wrote take only `once`, and a draft that names no Session takes no `session`. The entity reports these as `onceOnly` and `sessionless`, and a decision given by a stored allowance as `storedAllowance`. When a `session` approval of a requested action finds no open Session of the agent, the action runs, no allowance is stored, and the entity carries `allowanceNotStored`. `useCapability` is sensitive and names its capability. An agent's call runs at once under a stored allowance (`preapproval` calls `allowances.use`), and a call that waits for approval grants the session or hour allowance the member chose when the approval settles. Closing a session revokes its session-scoped allowances.
 
+The entity's `toolCall.similar` carries the phrase that says what a standing answer also allows; it is absent on a call that takes only `once`.
+
 Read marks and snoozes belong to the member. Closed Inbox items count as read for every recipient. `group.unread` comes from the chat read position of the viewer, and a `needs` group has an open Inbox item from its agent. An approval for a connected app or a code review takes its title and explanation from the text those packages write; every other tool approval keeps the title that names the tool, because its text can hold words of the agent.
 
 Storage is the `workspace_comms` domain (version 1) with `rev`, `session`, `checkpoint`, `allowance_unstored`, and `round` tables.

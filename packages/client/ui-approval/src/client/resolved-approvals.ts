@@ -1,7 +1,7 @@
 /** Live record of the latest answered approval per Session, shown as a folded row. */
 import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { ApprovalDecision } from './contract/slots.ts'
+import type { ApprovalDecision, ApprovalGrantScope } from './contract/slots.ts'
 
 /** One answered approval. The Session log already records the outcome; this record only keeps the card visible until reload. */
 export interface ResolvedApproval {
@@ -13,6 +13,8 @@ export interface ResolvedApproval {
   readonly outcome: ApprovalDecision
   /** Unix epoch ms when the decision was given. */
   readonly time: number
+  /** How far the answer reaches; `not-kept` when the Host did not store the standing answer the person chose. */
+  readonly scope: ApprovalGrantScope | 'not-kept'
 }
 
 /** Latest resolved approval per Session. */

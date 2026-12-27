@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Install `@moonweaveai/orsus-subagent-codex` into a Profile when delegated work should run in a genuine, unattended Codex session in the parent Session's workspace. Each delegation uses a fresh isolated Codex thread for one self-contained text task and returns only the selected answer or a safe failure diagnostic. Native Codex configuration and authentication remain authoritative, while `permissionMode` selects the non-interactive approval and sandbox behavior. It runs the `codex` program installed on the computer, and the copy from `@openai/codex` only where none is installed; desktop installers do not carry that copy.
+Install `@moonweaveai/orsus-subagent-codex` into a Profile when delegated work should run in a genuine, unattended Codex session in the parent Session's workspace. Each delegation uses a fresh isolated Codex thread for one self-contained text task and returns only the selected answer or a safe failure diagnostic. Native Codex configuration and authentication remain authoritative, while `permissionMode` selects the non-interactive approval and sandbox behavior. It runs the `codex` program installed on the computer, or the first one on the `PATH` that `env` sets, and the copy from `@openai/codex` only where neither gives one; desktop installers do not carry that copy.
 
 ## Table of Contents
 
@@ -56,7 +56,7 @@ The layer inserts Host rows only, so any profile can select it, including the sh
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-subagent-codex) is the exhaustive source for every accepted field and its JSDoc. A configured `model` passes unchanged on each ephemeral `thread/start`; omission leaves native model selection in force. The provider does not discover models, rewrite aliases, select `modelProvider` or `serviceTier`, or set a fallback. Credential-shaped ambient variables are removed before the explicit `env` overlay, so an API key intended for the child must be supplied there.
 
-`forwardApprovals` (default `false`) sends the program's approval requests to Orsus approvals. A Fleet worker whose deployment mode is `never` still asks through Orsus.
+`forwardApprovals` (default `false`) sends the program's approval requests to Orsus approvals. A Fleet worker whose deployment mode is `never` still asks through Orsus. Each request names a command and its folder, the files of a change, or the network host; anything else carries the raw request.
 
 <a id="exposing-the-tool"></a>
 ### Exposing the tool
@@ -138,7 +138,7 @@ Read these pages when the package-level contract is not enough. They move from t
 
 #### What the model sees
 
-The Codex child receives the standalone text blocks as one turn in a fresh ephemeral thread. Its workspace is the selected child working directory; the selected Provider instance fixes any configured model, environment, non-interactive approval policy, and sandbox mode, while an omitted model and every other product setting come from native Codex configuration. The executable version comes from the Bundle's pinned platform payload.
+The Codex child receives the standalone text blocks as one turn in a fresh ephemeral thread. Its workspace is the selected child working directory; the selected Provider instance fixes any configured model, environment, non-interactive approval policy, and sandbox mode, while an omitted model and every other product setting come from native Codex configuration. The executable is that installed `codex` program, or the Bundle's pinned platform payload where none is found.
 
 #### Token effect
 

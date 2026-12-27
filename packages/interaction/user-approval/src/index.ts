@@ -158,7 +158,7 @@ function presentedFields(
   ApprovalRequest,
   'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability' | 'freshApproval'
   | 'riskTier' | 'riskLevel' | 'riskReason' | 'impactScope' | 'matchedRule' | 'agentId' | 'computerAct'
-  | 'targetFingerprint' | 'policyRevision' | 'jobScoped'
+  | 'targetFingerprint' | 'policyRevision' | 'jobScoped' | 'similar'
 > {
   return {
     ...(req.callId === undefined ? {} : { callId: req.callId }),
@@ -178,6 +178,7 @@ function presentedFields(
     ...(req.targetFingerprint === undefined ? {} : { targetFingerprint: req.targetFingerprint }),
     ...(req.policyRevision === undefined ? {} : { policyRevision: req.policyRevision }),
     ...(req.jobScoped === undefined ? {} : { jobScoped: req.jobScoped }),
+    ...(req.similar === undefined ? {} : { similar: req.similar }),
   }
 }
 

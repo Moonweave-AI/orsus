@@ -826,6 +826,9 @@ function canonicalizeDigestValue(value: unknown): unknown {
   return value
 }
 
+/** Source of observations that hold the turns of a conversation. */
+const CONVERSATION_SOURCE_ID = 'orsus-session'
+
 const EXTRACTION_DIGEST_VERSION = 2
 
 function buildCanonicalExtractionPayload(extraction: MemoryExtraction, includeV2Fields: boolean): Record<string, unknown> {
@@ -1249,6 +1252,18 @@ async function openConflictsAmong(
   const open = await readOpenConflicts(pipeline.storage, tenantId, namespaces, new Date())
   return open.filter(conflict => conflict.group.some(fact => facts.has(fact.fact_id)
     || fact.source_refs.some(ref => sources.has(ref.observation_id))))
+}
+
+/**
+ * What a caller allows one search to use.
+ * @param query - the search of the caller.
+ * @returns the limits for the pipeline, which takes whole milliseconds and at least 100 of them.
+ */
+function searchLimits(query: Pick<RecallQuery, 'deadlineMs' | 'modelSteps'>): { deadline_ms?: number; retrieval_model_tokens?: number } {
+  return {
+    ...(query.deadlineMs === undefined ? {} : { deadline_ms: Math.max(100, Math.trunc(query.deadlineMs)) }),
+    ...(query.modelSteps === false ? { retrieval_model_tokens: 0 } : {}),
+  }
 }
 
 /** A context pack and the conflict warning that together stay within the reader budget. */
@@ -1741,8 +1756,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       query: text,
       entities: spec.entities,
       ...productRecallTime(spec, query),
-      // The pipeline takes whole milliseconds, and at least 100 of them.
-      ...(query.deadlineMs === undefined ? {} : { budget: { deadline_ms: Math.max(100, Math.trunc(query.deadlineMs)) } }),
+      budget: searchLimits(query),
       include_mental_models: false,
       graph_expansion: this.graphExpansionEnabled(),
     }, { referenceTime: spec.asOf, admitCandidates: admission.admitCandidates, evidenceMode: 'fact', signal: query.signal })
@@ -1784,7 +1798,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       ...productRecallTime(spec.query, options),
       budget: {
         memory_tokens: spec.tokenBudget,
-        ...(query.deadlineMs === undefined ? {} : { deadline_ms: Math.max(100, Math.trunc(query.deadlineMs)) }),
+        ...searchLimits(query),
       },
       include_mental_models: allowSources,
       graph_expansion: this.graphExpansionEnabled(),
@@ -3004,7 +3018,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
           idempotency_key: originalSourceId,
           namespace,
           session_id: session,
-          source_id: 'orsus-session',
+          source_id: CONVERSATION_SOURCE_ID,
           source_event_id: sourceEventId,
           original_source_id: originalSourceId,
           evidence_family_id: originalSourceId,
@@ -4737,6 +4751,9 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
       retryMs: config.pipeline.config.retain.worker_retry_ms,
       maxTrackedSessions,
       listObservedNamespaces: sessionId => activePipeline.listObservedNamespacesForSession(tenantId, sessionId),
+      resumeSessionLimit: config.pipeline.config.retain.resume_session_limit,
+      listPendingSessions: async limit =>
+        activePipeline.storage.recentPendingRetainSessions?.(tenantId, CONVERSATION_SOURCE_ID, limit) ?? [],
       ...flushTargetHooks(ctx, engineService),
       timerHost: config.flushTimerHost,
     })
@@ -5194,6 +5211,9 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
         if (!accepting || active === undefined) return []
         return active.pipeline.listObservedNamespacesForSession(tenantId, sessionId)
       },
+      resumeSessionLimit: pipelineConfig.retain.resume_session_limit,
+      listPendingSessions: async limit =>
+        active?.pipeline.storage.recentPendingRetainSessions?.(tenantId, CONVERSATION_SOURCE_ID, limit) ?? [],
       ...flushTargetHooks(ctx, engineService),
       timerHost: rawConfig.flushTimerHost,
     })

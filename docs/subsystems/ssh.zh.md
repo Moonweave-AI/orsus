@@ -62,6 +62,10 @@ interface Config {
   knownHostsFile?: string
   /** Optional ProxyJump bastion specification (`-J`). */
   proxyJump?: string
+  /** OpenSSH client config file (`-F`); defaults to the person's own configuration. */
+  sshConfigFile?: string
+  /** Sign-in the person chose; without it OpenSSH and its configuration decide. */
+  authentication?: 'password' | 'key'
   /** Host key verification policy (`'yes'` or `'accept-new'`); defaults to `'yes'`. */
   strictHostKeyChecking?: SshStrictHostKeyChecking
   /** Whether to forward the local SSH agent; defaults to `false`. */

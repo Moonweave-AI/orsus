@@ -227,6 +227,7 @@ export async function recallForThread(
         resident: residentId,
         text: text.trim(),
         limit,
+        modelSteps: false,
         signal: abort.signal,
         ...(budget === undefined ? {} : { deadlineMs: budget.budgetMs }),
       }),

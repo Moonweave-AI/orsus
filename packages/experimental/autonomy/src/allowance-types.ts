@@ -5,7 +5,7 @@
  */
 
 import type { Branded } from '@moonweaveai/orsus-brand'
-import type { SessionId } from '@moonweaveai/orsus-session'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ActionClass, PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 
 /** Lifetimes of a stored allowance: one call, the rest of one Session, one hour, or always. */
@@ -46,6 +46,8 @@ export type AllowanceMatcher =
   | { readonly kind: 'arguments'; readonly sha256: string }
   /** Calls whose top-level string argument `field` equals `value`, for tools that take an `operation` argument. */
   | { readonly kind: 'operation'; readonly field: string; readonly value: string }
+  /** Calls similar to the approved one, of any tool: each key of the call must be covered (see `similarScopeOf`). */
+  | { readonly kind: 'similar'; readonly keys: readonly string[] }
 
 /** Why an allowance stopped covering calls, in the order the store checks them. */
 export type AllowanceStatus = 'active' | 'revoked' | 'used' | 'expired'
@@ -126,6 +128,16 @@ export interface AllowanceCall {
   readonly oneTimeOnly?: boolean | undefined
 }
 
+/** One call that allowances for similar calls may cover. */
+export interface SimilarCall {
+  /** Resident making the call. */
+  readonly residentId: ResidentId
+  /** Calling Session. */
+  readonly sessionId: SessionId
+  /** Keys of the call, from `similarScopeOf`; the resident's allowances must cover each of them. */
+  readonly keys: readonly string[]
+}
+
 /** Selection of {@link AutonomyAllowanceService.list}. */
 export interface AllowanceFilter {
   /** Only this resident's allowances. */
@@ -165,6 +177,14 @@ export interface AutonomyAllowanceService {
    * @throws AllowanceClosed when the autonomy plugin unloads.
    */
   use(call: AllowanceCall): Promise<AllowanceRecord | undefined>
+
+  /**
+   * Cover one call with allowances given for similar calls, and record the use on the one that covers its first key.
+   * @param call - resident, Session, and keys of the call.
+   * @returns that allowance; undefined when a key is not covered.
+   * @throws AllowanceClosed when the autonomy plugin unloads.
+   */
+  useSimilar(call: SimilarCall): Promise<AllowanceRecord | undefined>
 
   /**
    * Revoke one allowance. Repeating the call for a revoked allowance returns it unchanged.
@@ -226,6 +246,28 @@ export interface ListAllowancesRequest {
   readonly residentId?: string | undefined
   /** Also list allowances that no longer cover calls. */
   readonly includeEnded?: boolean | undefined
+}
+
+/** One "from now on" answer, as the list in Settings shows it. */
+export interface LastingAnswerView {
+  /** Id for `withdrawAnswer`. */
+  readonly id: string
+  /** Whether it covers one agent or every ordinary Session in one folder. */
+  readonly kind: 'agent' | 'folder'
+  /** Name of the agent, or path of the folder. */
+  readonly place: string
+  /** Calls it covers, by language tag. */
+  readonly text: Readonly<Record<string, string>>
+  /** Epoch milliseconds when a person gave it. */
+  readonly createdAt: number
+}
+
+/** Request of `withdrawAnswer`. */
+export interface WithdrawAnswerRequest {
+  /** Kind of the answer, from the list. */
+  readonly kind: LastingAnswerView['kind']
+  /** Id of the answer, from the list. */
+  readonly id: string
 }
 
 /** Request of `revoke`. */

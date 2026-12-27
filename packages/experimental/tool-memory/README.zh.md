@@ -61,7 +61,7 @@ kind: "package-reference"
 
 ### 每轮记忆
 
-在普通的顶层工作会话中，本包无需工具调用即可保存和召回记忆。轮次完成时，它把所有者输入的提示词文本交给 `ctx.memory.retainConversationTurn`。若该轮次未调用工具且未收到附加上下文，还会一并交出最终回复。resident 片段采用同一条准入规则，符合已知凭据格式的文本会被丢弃。通过外部绑定关联到处于活跃状态且未被冻结的 resident 的工作会话，保存到该 resident 的私有 agent 作用域。未绑定的会话保存到所属 Space，没有所属 Space 时保存到所有者的全局作用域。提供方稍后在会话空闲或关闭时提取事实。某一步领取人的提示词时，本包从会话的读取作用域编译记忆，其中包括已绑定 resident 的 agent 作用域，并将记忆以 `memory-recall` 上下文消息记入日志。任一召回条目为 `untrusted` 时，该消息的信任为 `untrusted`，否则为 `internal`，且从不算作所有者输入。[resident 包](../resident/README.zh.md)负责已登记的 resident 线程。子代理会话和外部绑定指向不可用 resident 的会话不参与此流程。保存或召回失败只记录警告，不会让轮次失败。没有 `retainConversationTurn` 的提供方仍可提供召回。
+在普通的顶层工作会话中，本包无需工具调用即可保存和召回记忆。轮次完成时，它把所有者输入的提示词文本交给 `ctx.memory.retainConversationTurn`。若该轮次未调用工具且未收到附加上下文，还会一并交出最终回复。resident 片段采用同一条准入规则，符合已知凭据格式的文本会被丢弃。通过外部绑定关联到处于活跃状态且未被冻结的 resident 的工作会话，保存到该 resident 的私有 agent 作用域。未绑定的会话保存到所属 Space，没有所属 Space 时保存到所有者的全局作用域。提供方稍后在会话空闲或关闭时提取事实。某一步领取人的提示词时，本包从会话的读取作用域编译记忆，其中包括已绑定 resident 的 agent 作用域，并将记忆以 `memory-recall` 上下文消息记入日志。由于回答要等待这次搜索，它只使用已存储的索引（`modelSteps: false`）；需要模型参与的深入搜索由智能体自行调用 `memory_recall` 完成。任一召回条目为 `untrusted` 时，该消息的信任为 `untrusted`，否则为 `internal`，且从不算作所有者输入。[resident 包](../resident/README.zh.md)负责已登记的 resident 线程。子代理会话和外部绑定指向不可用 resident 的会话不参与此流程。保存或召回失败只记录警告，不会让轮次失败。没有 `retainConversationTurn` 的提供方仍可提供召回。
 
 ### MCP 访问与遗忘申请
 

@@ -71,20 +71,22 @@ export interface SshCommandOutput {
   readonly exitCode: number | null
 }
 
+/** How one SSH command runs. */
+export interface SshCommandOptions {
+  /** Data for the standard input. */
+  readonly stdin?: string | Uint8Array | undefined
+  /** Total deadline; without one only cancellation or the end of the connection stops the command. */
+  readonly timeoutMs?: number | undefined
+  /** Stops the command. */
+  readonly signal?: AbortSignal | undefined
+  /** Environment of the SSH client. */
+  readonly env?: NodeJS.ProcessEnv | undefined
+  /** Called as parts of `stdin` are taken by the SSH client. */
+  readonly onStdinProgress?: ((sent: number, total: number) => void) | undefined
+}
+
 /** Injectable command executor for deterministic probe and bootstrap testing. */
-export type SshCommandExecutor = (
-  binary: string,
-  args: readonly string[],
-  options: {
-    readonly stdin?: string | Uint8Array | undefined
-    /** Total deadline; without one only cancellation or the end of the connection stops the command. */
-    readonly timeoutMs?: number | undefined
-    readonly signal?: AbortSignal | undefined
-    readonly env?: NodeJS.ProcessEnv | undefined
-    /** Called as parts of `stdin` are taken by the SSH client. */
-    readonly onStdinProgress?: ((sent: number, total: number) => void) | undefined
-  },
-) => Promise<SshCommandOutput>
+export type SshCommandExecutor = (binary: string, args: readonly string[], options: SshCommandOptions) => Promise<SshCommandOutput>
 
 const PROBE_OK_MARKER = 'orsus-ok'
 const PROBE_HELPER_MARKER = 'orsus-helper-ok'
@@ -145,13 +147,7 @@ async function feed(
 export async function execSshCommand(
   binary: string,
   args: readonly string[],
-  options: {
-    readonly stdin?: string | Uint8Array | undefined
-    readonly timeoutMs?: number | undefined
-    readonly signal?: AbortSignal | undefined
-    readonly env?: NodeJS.ProcessEnv | undefined
-    readonly onStdinProgress?: ((sent: number, total: number) => void) | undefined
-  },
+  options: SshCommandOptions,
 ): Promise<SshCommandOutput> {
   const signals = [
     ...(options.signal === undefined ? [] : [options.signal]),

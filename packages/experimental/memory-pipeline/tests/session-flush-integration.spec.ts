@@ -103,7 +103,12 @@ async function waitForCondition(predicate: () => Promise<boolean>, timeoutMs = 5
   throw new Error(`Condition did not become true within ${String(timeoutMs)}ms`)
 }
 
-async function mountEmbeddedLifecycleFixture(options: { readonly idleFlushMs: number; readonly flushDeadlineMs: number }) {
+async function mountEmbeddedLifecycleFixture(options: {
+  readonly idleFlushMs: number
+  readonly flushDeadlineMs: number
+  /** Fills the storage before the plugin starts, as an earlier process would. */
+  readonly before?: (pipeline: MemoryPipeline) => Promise<void>
+}) {
   const ctx = new Context()
   activeContexts.add(ctx)
   await ctx.plugin(SessionStore)
@@ -136,6 +141,7 @@ async function mountEmbeddedLifecycleFixture(options: { readonly idleFlushMs: nu
       },
     },
   })
+  await options.before?.(pipeline)
   applyMemoryPipelineBridge(ctx, {
     pipeline,
     tenantId: 'default',
@@ -209,6 +215,29 @@ describe('MM-2 embedded retain lifecycle integration (Session A -> flush -> Sess
     const doctor = await ctx.memoryEngine!.runDoctor!()
     expect(doctor.status).toBe('ready')
     expect(doctor.retainFlush).toMatchObject({ ready: true, degraded: false })
+  })
+
+  it('continues after a restart with the turns a closed process saved, and leaves indexed workspace pages alone', async () => {
+    const resident = ResidentId('erin')
+    const namespace = `agent_private:${resident}` as const
+    const { ctx, pipeline } = await mountEmbeddedLifecycleFixture({
+      idleFlushMs: 60,
+      flushDeadlineMs: 10_000,
+      before: async (earlier) => {
+        for (const [sessionId, sourceId] of [['closed-chat', 'orsus-session'], ['orsus-workspace:s1', 'orsus-workspace']] as const) {
+          await earlier.ingest(makePrincipal('default', [namespace]), {
+            idempotency_key: sessionId, namespace, session_id: sessionId, source_id: sourceId, source_event_id: 'turn-1',
+            event_time: '2026-11-15T12:00:00.000Z', speaker_id: 'owner', speaker_role: 'user', source_kind: 'direct_statement',
+            content: 'Our deployment freeze window is Thursdays at 16:00 UTC.',
+          })
+        }
+      },
+    })
+    await waitForCondition(async () => (await ctx.memoryEngine!.queryFactsAsOf(resident, {
+      validAt: '2026-11-16T00:00:00.000Z', query: 'deployment freeze window',
+    })).facts.length > 0)
+    expect(await pipeline.storage.pendingRetainSessions('default', [namespace], ['closed-chat', 'orsus-workspace:s1']))
+      .toEqual([{ namespace, sessionId: 'orsus-workspace:s1' }])
   })
 
   it('flushes Session A automatically after idleFlushMs so Session B recalls the derived fact while Session A stays open', async () => {

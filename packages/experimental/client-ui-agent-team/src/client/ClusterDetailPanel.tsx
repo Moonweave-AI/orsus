@@ -24,7 +24,9 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from './locales.ts'
-import type { ClusterAgentItem, ClusterInlinePrompt, ClusterMissionGroup, ClusterPageActions } from './cluster-types.ts'
+import type {
+  ClusterAgentItem, ClusterInlinePrompt, ClusterMissionGroup, ClusterPageActions, ClusterPromptDecision,
+} from './cluster-types.ts'
 import css from './ClusterPage.module.css'
 
 /** Unsent texts and running sends of the Swarm fields, kept by their owner for as long as it stays mounted. */
@@ -77,6 +79,8 @@ export interface ClusterInlineQuestionProps {
   readonly compact?: boolean
   readonly onDecide: ClusterPageActions['decidePrompt']
   readonly t: TranslateNS<typeof NS>
+  /** A Host-supplied text in the language on screen; without it the card shows the English text. */
+  readonly resolveText?: ClusterPageActions['resolveText']
   /** Owner of the unsent answer; without it the answer lasts as long as the card. */
   readonly drafts?: ClusterDrafts | undefined
   /** Called when the answer field gets focus. */
@@ -96,6 +100,7 @@ export function ClusterInlineQuestionBox({
   t,
   drafts,
   onAnswerFocus,
+  resolveText = text => text.en,
 }: ClusterInlineQuestionProps) {
   const [answerDraft, setAnswerDraft] = useDraft(drafts, `answer:${prompt.id}`)
   const [busy, setBusy] = useState(false)
@@ -103,7 +108,10 @@ export function ClusterInlineQuestionBox({
   const options = firstQuestion?.options ?? []
   const isQuestion = prompt.source === 'inbox-question' || prompt.source === 'session-question'
 
-  const settle = (decision: 'allow' | 'deny', text?: string, choice?: string): void => {
+  const detail = prompt.localizedDetail === undefined ? prompt.detail : resolveText(prompt.localizedDetail)
+  const fleet = prompt.source === 'fleet-approval'
+
+  const settle = (decision: ClusterPromptDecision, text?: string, choice?: string): void => {
     if (busy || readOnly) return
     setBusy(true)
     void onDecide(prompt, decision, text, choice)
@@ -120,17 +128,21 @@ export function ClusterInlineQuestionBox({
   return (
     <div className={compact ? `${css.promptCard} ${css.promptCardCompact}` : css.promptCard} data-cluster-prompt={prompt.source}>
       <div className={css.promptTitle}>{prompt.title}</div>
-      {(prompt.detail !== undefined || prompt.addedLines !== undefined || prompt.deletedLines !== undefined) && (
+      {(detail !== undefined || prompt.addedLines !== undefined || prompt.deletedLines !== undefined) && (
         <div className={css.promptDetail}>
-          {prompt.detail}
+          {detail}
           {(prompt.addedLines !== undefined || prompt.deletedLines !== undefined) && (
             <span className={css.diffInline}>
-              {prompt.detail !== undefined ? ' ' : ''}
+              {detail !== undefined ? ' ' : ''}
               {prompt.addedLines !== undefined && <span className={css.diffPlus}>+{prompt.addedLines}</span>}
               {prompt.deletedLines !== undefined && <span className={css.diffMinus}> −{prompt.deletedLines}</span>}
             </span>
           )}
         </div>
+      )}
+
+      {prompt.similar !== undefined && (
+        <div className={css.promptDetail}>{t('cluster.similar', { scope: resolveText(prompt.similar) })}</div>
       )}
 
       {prompt.answerElsewhere === true ? (
@@ -193,6 +205,20 @@ export function ClusterInlineQuestionBox({
           >
             {t('cluster.allowOnce')}
           </Button>
+          {prompt.similar !== undefined && (['allow-session', 'allow-always'] as const).map(standing => (
+            <Button
+              key={standing}
+              variant="secondary"
+              size="sm"
+              disabled={busy || readOnly}
+              onClick={(e) => {
+                e.stopPropagation()
+                settle(standing)
+              }}
+            >
+              {t(standing === 'allow-session' ? 'cluster.allowSession' : 'cluster.allowAlways')}
+            </Button>
+          ))}
           <Button
             variant="ghost"
             size="sm"
@@ -202,7 +228,7 @@ export function ClusterInlineQuestionBox({
               settle('deny')
             }}
           >
-            {t('cluster.notNow')}
+            {t(fleet ? 'cluster.deny' : 'cluster.notNow')}
           </Button>
         </div>
       )}
@@ -342,6 +368,7 @@ export function ClusterDetailPanel({ agent, readOnly, actions, t, drafts, offerM
         {agent.prompt !== undefined ? (
           <ClusterInlineQuestionBox
             key={agent.prompt.id} prompt={agent.prompt} readOnly={readOnly} onDecide={actions.decidePrompt} t={t}
+            resolveText={actions.resolveText}
             drafts={kept} onAnswerFocus={keepShown}
           />
         ) : (

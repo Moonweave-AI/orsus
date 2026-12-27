@@ -15,16 +15,21 @@
  * @module @moonweaveai/orsus-experimental-autonomy/risk-policy
  */
 
-import { basename, posix, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/orsus-tools'
 import type { ApprovalRiskLevel } from '@moonweaveai/orsus-user-approval'
-import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { ActionClassKind, AutonomyActionClass } from './action-classes.ts'
-import { isInternetToolCall, isRiskyShellCommand, isWithinRoots } from './classifier.ts'
+import { isInternetToolCall } from './classifier.ts'
+import { classifyUrl, inspectPathGuardrail, type PathGuardVerdict } from './path-guard.ts'
 import { safetyFloorVerdict, shellCommandOf } from './safety-floor.ts'
+import { analyzeShellCommand } from './shell-risk.ts'
+import { inTemporaryDirectory, isAnswerKey, similarKeysCover, similarScopeOf, type SimilarScope } from './similar.ts'
+
+export { inspectPathGuardrail, type PathGuardVerdict } from './path-guard.ts'
+export { analyzeShellCommand, type ShellRisk } from './shell-risk.ts'
 
 /** Unified 3-mode permission stance shared across Work Sessions and Resident sessions. */
 export type PermissionMode = 'ask' | 'auto' | 'full'
@@ -92,6 +97,12 @@ export interface ShellSegmentAssessment {
   readonly usesInternet: boolean
   readonly patternKey?: string
   readonly protectedPath?: string
+  /** Every path that a segment changing files writes, as the command spells it. */
+  readonly writePaths?: readonly string[]
+  /** True for a project command that runs outside the working directories. */
+  readonly elsewhere?: boolean
+  /** At tier 2 or 3: whether it runs when the reviewer gives no clear answer. */
+  readonly everyday?: boolean
 }
 
 /** Deterministic risk assessment for one tool invocation before mode/reviewer evaluation. */
@@ -126,12 +137,50 @@ export interface RiskAssessmentInput {
   readonly unattested?: boolean | undefined
 }
 
-/** Input passed to a {@link ContextualRiskReviewer} when a Tier 2 call is reviewed under `auto`. */
+/** An action of an external agent that has no {@link ToolExecution} of its own. */
+export interface ExternalReviewAction {
+  /** Name of the action, for example `bash`. */
+  readonly name: string
+  /** Who asks and what the action does. */
+  readonly description: string
+  /** Arguments as plain JSON data. */
+  readonly arguments: unknown
+  /** Directory the external agent works in. */
+  readonly cwd?: string | undefined
+}
+
+/** Text from outside reached the model since the last human message, and this call could act on it. */
+export interface OutsideInfluence {
+  /** Sink class the taint gate names for the call. */
+  readonly sink: string
+}
+
+/** Sinks that no lasting answer covers and that never run without a clear review, with the fact that the reviewer gets. */
+const GUARDED_SINKS: ReadonlyMap<string, string> = new Map([
+  ['credential-use', 'Uses a stored password or key.'],
+  ['capability-install', 'Adds a capability to the agent.'],
+])
+
+/** A lasting answer of a person that covers a call. */
+export interface StandingAnswer {
+  /** Id of the stored answer, or the remembered key. */
+  readonly id: string
+  /** Person who gave it, when known. */
+  readonly grantedBy?: PrincipalId | undefined
+}
+
+/** Input passed to a {@link ContextualRiskReviewer} when a call is reviewed under `auto`. */
 export interface ContextualReviewRequest {
   readonly agent: Agent
-  readonly exec: ToolExecution
+  /** The pending call; absent for an {@link ExternalReviewAction}. */
+  readonly exec?: ToolExecution | undefined
+  readonly externalAction?: ExternalReviewAction | undefined
   readonly assessment: RiskAssessment
+  /** Whether text from outside reached the model since the last human message. */
+  readonly outsideContentRead?: boolean | undefined
   readonly signal: AbortSignal
+  /** What the rules read from the action, one sentence each; empty when they found nothing above everyday work. */
+  readonly facts?: readonly string[] | undefined
 }
 
 /** Outcome returned by a {@link ContextualRiskReviewer}; non-`allow` verdicts fail safe to prompting. */
@@ -139,10 +188,10 @@ export type ContextualReviewVerdict =
   | { readonly decision: 'allow'; readonly risk: 'low' | 'medium'; readonly reason?: string }
   | { readonly decision: 'ask' | 'deny' | 'uncertain'; readonly risk: 'low' | 'medium' | 'high'; readonly reason: string }
 
-/** Contextual reviewer seam (for example `ctx.autoReview`) consulted for Tier 2 calls in `auto` mode. */
+/** Contextual reviewer seam (for example `ctx.autoReview`) that decides in `auto` mode every call that is not plainly harmless. */
 export interface ContextualRiskReviewer {
   /**
-   * Review one Tier 2 action in context of the session conversation.
+   * Review one action in context of the session conversation.
    * @param request - agent, pending execution, deterministic assessment, and abort signal.
    * @returns verdict deciding whether smart auto-approval may proceed or must prompt the user.
    */
@@ -178,6 +227,12 @@ export interface RiskPolicyDecision {
   readonly impactScope: RiskImpactScope
   readonly source: 'auto-policy' | 'auto-review' | 'policy'
   readonly reviewerOutcome?: 'allow' | 'ask' | 'deny' | 'uncertain' | 'skipped' | undefined
+  /** What a lasting answer to this call would cover; absent when the call may only be allowed one time. */
+  readonly similar?: SimilarScope | undefined
+  /** The lasting answer that allowed the call. */
+  readonly standing?: StandingAnswer | undefined
+  /** True for a call that was allowed without a clear review; it then stays inside the sandbox of the Session. */
+  readonly confined?: boolean | undefined
   readonly audit: RiskAuditEntry
 }
 
@@ -231,104 +286,6 @@ const BROWSER_MUTATION_TOOLS: ReadonlySet<string> = new Set([
   'stagehand_act',
 ])
 
-const PROTECTED_WRITE_SEGMENTS: ReadonlySet<string> = new Set([
-  '.git', '.orsus', '.agents', '.claude', '.codex',
-])
-
-const CREDENTIAL_SEGMENTS: ReadonlySet<string> = new Set([
-  '.ssh', '.aws', '.gnupg', '.kube', '.secrets', 'keychains',
-])
-
-const CREDENTIAL_BASENAMES: ReadonlySet<string> = new Set([
-  '.env', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa',
-  'authorized_keys', '.npmrc', '.netrc', '.pypirc',
-  'credentials', 'credentials.json', 'shadow', 'master.passwd',
-])
-
-const CREDENTIAL_EXTENSIONS: readonly string[] = ['.pem', '.key', '.p12', '.pfx', '.kdbx']
-
-const MODERATE_CONFIG_BASENAMES: ReadonlySet<string> = new Set([
-  'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb',
-  'cargo.lock', 'poetry.lock', 'uv.lock', 'dockerfile',
-  'docker-compose.yml', 'docker-compose.yaml', '.gitlab-ci.yml',
-  'jenkinsfile', 'cordis.yml', 'cordis.patch.yml',
-])
-
-const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set([
-  'localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0',
-])
-
-const PRIVILEGE_COMMANDS: ReadonlySet<string> = new Set([
-  'sudo', 'su', 'doas', 'pkexec', 'runas',
-])
-
-const TRANSPARENT_WRAPPERS: ReadonlySet<string> = new Set([
-  'env', 'command', 'time', 'nice', 'nohup', 'builtin',
-])
-
-const DOWNLOADER_COMMANDS: ReadonlySet<string> = new Set([
-  'curl', 'wget', 'fetch', 'http', 'https', 'httpie', 'lwp-download',
-])
-
-const SHELL_INTERPRETER_COMMANDS: ReadonlySet<string> = new Set([
-  'sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh', 'pwsh', 'powershell',
-  'python', 'python3', 'node', 'deno', 'bun', 'perl', 'ruby', 'php', 'eval',
-])
-
-const TIER0_SHELL_COMMANDS: ReadonlySet<string> = new Set([
-  'ls', 'll', 'la', 'dir', 'pwd', 'cd', 'pushd', 'popd', 'echo', 'printf', 'cat', 'head', 'tail', 'wc',
-  'rg', 'ripgrep', 'fd', 'fdfind', 'grep', 'egrep', 'fgrep', 'ag', 'ack', 'tree',
-  'stat', 'file', 'which', 'where', 'whereis', 'type', 'basename', 'dirname',
-  'realpath', 'readlink', 'du', 'df', 'uname', 'whoami', 'id', 'date',
-  'true', 'false', 'test', '[', 'sort', 'uniq', 'cut', 'tr', 'diff', 'comm',
-  'jq', 'yq', 'less', 'more', 'nl', 'od', 'hexdump', 'strings', 'shasum', 'sha256sum', 'md5sum',
-])
-
-const TIER1_DEV_RUNNERS: ReadonlySet<string> = new Set([
-  'vitest', 'jest', 'mocha', 'ava', 'playwright', 'cypress',
-  'tsc', 'tsx', 'ts-node', 'esbuild', 'vite', 'webpack', 'rollup', 'tsdown', 'tsup', 'swc',
-  'eslint', 'oxlint', 'biome', 'prettier', 'stylelint', 'dprint',
-  'pytest', 'mypy', 'ruff', 'black', 'flake8', 'isort', 'pyright',
-  'gofmt', 'rustc', 'javac', 'rspec', 'phpunit', 'ctest',
-])
-
-const TIER1_WORKSPACE_FILE_OPS: ReadonlySet<string> = new Set([
-  'mkdir', 'touch', 'cp', 'mv', 'rmdir',
-])
-
-const PACKAGE_MANAGERS: ReadonlySet<string> = new Set([
-  'pnpm', 'npm', 'yarn', 'bun', 'npx', 'pnpx', 'bunx',
-])
-
-const SAFE_PM_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  'test', 't', 'lint', 'typecheck', 'check', 'build', 'format', 'fmt',
-  'dev', 'start', 'ci', 'ls', 'list', 'why', 'outdated', 'audit',
-  'vitest', 'jest', 'tsc', 'eslint', 'oxlint', 'biome', 'prettier',
-])
-
-const INSTALL_PM_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  'install', 'i', 'add', 'remove', 'uninstall', 'rm', 'up', 'update', 'upgrade', 'link', 'unlink', 'dlx', 'create',
-])
-
-const NETWORK_CLI_COMMANDS: ReadonlySet<string> = new Set([
-  'curl', 'wget', 'http', 'https', 'httpie', 'ssh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'netcat', 'telnet', 'ftp',
-])
-
-const SYSTEM_DESTRUCTIVE_COMMANDS: ReadonlySet<string> = new Set([
-  'shutdown', 'reboot', 'halt', 'poweroff', 'dd', 'shred', 'fdisk', 'parted', 'mkfs', 'killall',
-])
-
-const GIT_READ_ONLY_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  'status', 'diff', 'log', 'show', 'rev-parse', 'describe',
-  'ls-files', 'ls-tree', 'blame', 'shortlog', 'grep', 'cat-file', 'rev-list',
-])
-
-const GIT_SAFE_LOCAL_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  'add', 'commit', 'switch', 'restore', 'cherry-pick', 'apply', 'am', 'init',
-])
-
-const HIGH_RISK_SCRIPT_KEYWORDS = /(?:^|[:._-])(?:deploy|publish|release|destroy|nuke|wipe|drop-db|migrate-prod)(?:$|[:._-])/iu
-
 /** Read a string property from an untrusted tool-argument object. */
 function stringArg(input: unknown, key: string): string | undefined {
   if (typeof input !== 'object' || input === null) return undefined
@@ -354,1310 +311,6 @@ function localizedReason(en: string, zh: string, actorName?: string): LocalizedR
   const fullEn = actorName === undefined ? en : `${actorName}: ${en}`
   const fullZh = actorName === undefined ? zh : `${actorName}：${zh}`
   return { en: fullEn, zh: fullZh, 'zh-CN': fullZh }
-}
-
-/** Normalize a path to forward-slash POSIX segments while preserving home prefixes. */
-function normalizePathForGuard(rawPath: string, writeRoots: readonly string[]): {
-  readonly normalized: string
-  readonly segments: readonly string[]
-  readonly base: string
-  readonly isHomeRelative: boolean
-} {
-  const trimmed = rawPath.trim().replace(/^['"]|['"]$/gu, '')
-  const posixRaw = trimmed.replaceAll('\\', '/')
-  const isHomeRelative = posixRaw === '~' || posixRaw.startsWith('~/')
-    || posixRaw.startsWith('$HOME/') || posixRaw.startsWith('${HOME}/')
-  let normalized: string
-  if (isHomeRelative) {
-    const stripped = posixRaw.replace(/^(?:~|\$HOME|\$\{HOME\})/u, '')
-    normalized = posix.normalize(`/${stripped}`)
-  } else if (posixRaw.startsWith('/') || /^[a-zA-Z]:\//u.test(posixRaw)) {
-    normalized = posix.normalize(posixRaw)
-  } else if (writeRoots[0] !== undefined) {
-    normalized = resolve(writeRoots[0], trimmed).replaceAll('\\', '/')
-  } else {
-    normalized = posix.normalize(posixRaw)
-  }
-  const segments = normalized.split('/').filter(seg => seg.length > 0 && seg !== '.')
-  const base = basename(normalized)
-  return { normalized, segments, base, isHomeRelative }
-}
-
-/** Result of checking one file path against protected guardrails and moderate config patterns. */
-export interface PathGuardVerdict {
-  readonly tier: RiskTier
-  readonly impactScope: RiskImpactScope
-  readonly rule: string
-  readonly reason: string
-  readonly zhReason: string
-  readonly protectedPath?: string
-}
-
-/**
- * Check a file path against protected guardrail paths (credentials, `.git/`, `.orsus/`,
- * `.agents/`, `.claude/`, `.codex/`, `.env*`, SSH/AWS/GPG/keychain) and moderate config/lockfiles.
- * @param rawPath - raw path argument from a file tool or shell token.
- * @param writeRoots - permitted workspace roots.
- * @param operation - whether the operation reads or mutates the path.
- * @returns a guard verdict when the path is protected, external, or a moderate config file; otherwise undefined.
- */
-export function inspectPathGuardrail(
-  rawPath: string,
-  writeRoots: readonly string[],
-  operation: 'read' | 'write',
-): PathGuardVerdict | undefined {
-  const { normalized, segments, base, isHomeRelative } = normalizePathForGuard(rawPath, writeRoots)
-  const lowerBase = base.toLowerCase()
-  const lowerNormalized = normalized.toLowerCase()
-  const lowerSegments = segments.map(seg => seg.toLowerCase())
-
-  // 1. Credentials & secret material: Tier 3 on BOTH read and write!
-  const isEnvSecret = lowerBase === '.env'
-    || (lowerBase.startsWith('.env.') && !['.env.example', '.env.sample', '.env.template'].includes(lowerBase))
-  const isCredentialBase = CREDENTIAL_BASENAMES.has(lowerBase)
-    || CREDENTIAL_EXTENSIONS.some(ext => lowerBase.endsWith(ext))
-  const isCredentialSegment = lowerSegments.some(seg => CREDENTIAL_SEGMENTS.has(seg))
-  const isGitConfig = lowerNormalized.endsWith('/.git/config') || lowerNormalized === '.git/config'
-  const isDockerAuth = lowerNormalized.endsWith('/.docker/config.json')
-  const isKeychain = lowerNormalized.includes('keychain')
-
-  if (isEnvSecret || isCredentialBase || isCredentialSegment || isGitConfig || isDockerAuth || isKeychain) {
-    return {
-      tier: 3,
-      impactScope: 'credentials',
-      rule: 'tier3:protected-credential-path',
-      reason: `Access to protected credential or secret path '${rawPath}' requires human confirmation.`,
-      zhReason: `访问受保护的凭据或敏感路径「${rawPath}」需要人工确认。`,
-      protectedPath: rawPath,
-    }
-  }
-
-  // 2. Protected repository/agent guardrail directories on write/edit/delete: Tier 3 even inside workspace!
-  if (operation === 'write') {
-    const matchedGuard = segments.find(seg => PROTECTED_WRITE_SEGMENTS.has(seg))
-    if (matchedGuard !== undefined) {
-      return {
-        tier: 3,
-        impactScope: 'protected-path',
-        rule: `tier3:protected-dir:${matchedGuard}`,
-        reason: `Modifying protected directory '${matchedGuard}' ('${rawPath}') requires human confirmation.`,
-        zhReason: `修改受保护目录「${matchedGuard}」（${rawPath}）需要人工确认。`,
-        protectedPath: rawPath,
-      }
-    }
-
-    // 3. Outside workspace roots: Tier 3!
-    if (isHomeRelative || !isWithinRoots(writeRoots, rawPath)) {
-      return {
-        tier: 3,
-        impactScope: 'external-file',
-        rule: 'tier3:outside-workspace',
-        reason: `Writing outside the workspace ('${rawPath}') requires human confirmation.`,
-        zhReason: `在工作区外部写入文件（${rawPath}）需要人工确认。`,
-        protectedPath: rawPath,
-      }
-    }
-
-    // 4. CI / lockfile / build config files inside workspace: Tier 2!
-    const isCiWorkflow = lowerNormalized.includes('/.github/workflows/') || lowerNormalized.startsWith('.github/workflows/')
-    if (isCiWorkflow || MODERATE_CONFIG_BASENAMES.has(lowerBase)) {
-      return {
-        tier: 2,
-        impactScope: 'config-mutation',
-        rule: 'tier2:config-or-lockfile',
-        reason: `Modifying CI workflow, lockfile, or harness configuration ('${rawPath}') requires review.`,
-        zhReason: `修改 CI、锁文件或配置文件（${rawPath}）需要审核确认。`,
-      }
-    }
-  }
-
-  return undefined
-}
-
-/** Check whether a URL targets localhost, link-local cloud metadata, or private RFC1918 IP space. */
-function classifyUrl(rawUrl: string): {
-  readonly kind: 'public' | 'local' | 'metadata-or-private' | 'invalid'
-  readonly host?: string
-} {
-  const trimmed = rawUrl.trim()
-  if (/^file:/iu.test(trimmed)) return { kind: 'metadata-or-private', host: 'file' }
-  if (!/^https?:\/\//iu.test(trimmed)) return { kind: 'invalid' }
-  try {
-    const parsed = new URL(trimmed)
-    const host = parsed.hostname.toLowerCase()
-    if (LOCAL_HOSTNAMES.has(host)) return { kind: 'local', host }
-    if (
-      host === '169.254.169.254'
-      || host === 'metadata.google.internal'
-      || host === 'metadata.azure.com'
-      || /^169\.254\./u.test(host)
-      || /^10\./u.test(host)
-      || /^192\.168\./u.test(host)
-      || /^172\.(?:1[6-9]|2\d|3[01])\./u.test(host)
-      || host.endsWith('.internal')
-      || host.endsWith('.local')
-    ) {
-      return { kind: 'metadata-or-private', host }
-    }
-    return { kind: 'public', host }
-  } catch (_error: unknown) {
-    // Unparseable URL strings are treated conservatively by callers.
-    return { kind: 'invalid' }
-  }
-}
-
-/** Raw segment produced by the quote-aware shell splitter. */
-interface ParsedShellSegment {
-  readonly raw: string
-  readonly pipedToNext: boolean
-}
-
-/** Quote and escape state carried from one shell character to the next. */
-interface ShellQuoting {
-  inSingle: boolean
-  inDouble: boolean
-  escaped: boolean
-}
-
-/** What one shell character does to the quoting; `plain` leaves it unchanged and is interpreted by the caller. */
-type ShellCharRole = 'escaped' | 'backslash' | 'quote' | 'plain'
-
-function advanceShellQuoting(quoting: ShellQuoting, ch: string): ShellCharRole {
-  if (quoting.escaped) {
-    quoting.escaped = false
-    return 'escaped'
-  }
-  if (ch === '\\' && !quoting.inSingle) {
-    quoting.escaped = true
-    return 'backslash'
-  }
-  if (ch === '\'' && !quoting.inDouble) {
-    quoting.inSingle = !quoting.inSingle
-    return 'quote'
-  }
-  if (ch === '"' && !quoting.inSingle) {
-    quoting.inDouble = !quoting.inDouble
-    return 'quote'
-  }
-  return 'plain'
-}
-
-/** Scan an arithmetic expansion body `$((...))` for genuine nested `$(...)` or backtick command substitutions. */
-function extractNestedCommandSubstitutions(body: string, subshells: string[]): void {
-  const quoting: ShellQuoting = { inSingle: false, inDouble: false, escaped: false }
-  for (let i = 0; i < body.length; i += 1) {
-    const ch = body.charAt(i)
-    const next = body[i + 1]
-    if (advanceShellQuoting(quoting, ch) !== 'plain') continue
-    if (!quoting.inSingle && ch === '$' && next === '(') {
-      if (body[i + 2] === '(') {
-        const nestedArith = extractBalancedParens(body, i + 2)
-        if (nestedArith !== undefined) {
-          extractNestedCommandSubstitutions(nestedArith.body.slice(1, -1), subshells)
-          i = nestedArith.endIndex
-          continue
-        }
-      }
-      const extracted = extractBalancedParens(body, i + 2)
-      if (extracted !== undefined) {
-        if (extracted.body.trim().length > 0) subshells.push(extracted.body.trim())
-        i = extracted.endIndex
-        continue
-      }
-    }
-    if (!quoting.inSingle && ch === '`') {
-      let end = i + 1
-      let btBody = ''
-      let btEscaped = false
-      while (end < body.length) {
-        const bch = body.charAt(end)
-        if (btEscaped) {
-          btBody += bch
-          btEscaped = false
-        } else if (bch === '\\') {
-          btEscaped = true
-        } else if (bch === '`') {
-          break
-        } else {
-          btBody += bch
-        }
-        end += 1
-      }
-      if (end < body.length) {
-        if (btBody.trim().length > 0) subshells.push(btBody.trim())
-        i = end
-      }
-    }
-  }
-}
-
-/** Extract top-level segments and nested `$(...)` / backtick / `<(...)` subshells from a shell command. */
-function splitShellCommand(command: string): {
-  readonly segments: readonly ParsedShellSegment[]
-  readonly subshells: readonly string[]
-} {
-  const segments: ParsedShellSegment[] = []
-  const subshells: string[] = []
-  let current = ''
-  const quoting: ShellQuoting = { inSingle: false, inDouble: false, escaped: false }
-  let groupParenDepth = 0
-  let groupBraceDepth = 0
-
-  const flush = (pipedToNext: boolean): void => {
-    const trimmed = current.trim()
-    if (trimmed.length > 0) segments.push({ raw: trimmed, pipedToNext })
-    current = ''
-  }
-
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command.charAt(i)
-    const next = command[i + 1]
-
-    if (advanceShellQuoting(quoting, ch) !== 'plain') {
-      current += ch
-      continue
-    }
-
-    // Extract $(...) command substitutions outside single quotes, skipping arithmetic expansion `$((...))`.
-    if (!quoting.inSingle && ch === '$' && next === '(') {
-      if (command[i + 2] === '(') {
-        const arith = extractBalancedParens(command, i + 2)
-        if (arith !== undefined) {
-          extractNestedCommandSubstitutions(arith.body.slice(1, -1), subshells)
-          current += `$(${arith.body})`
-          i = arith.endIndex
-          continue
-        }
-      }
-      const extracted = extractBalancedParens(command, i + 2)
-      if (extracted !== undefined) {
-        if (extracted.body.trim().length > 0) subshells.push(extracted.body.trim())
-        current += `$(${extracted.body})`
-        i = extracted.endIndex
-        continue
-      }
-    }
-
-    // Extract <(...) and >(...) process substitutions outside quotes.
-    if (!quoting.inSingle && !quoting.inDouble && (ch === '<' || ch === '>') && next === '(') {
-      const extracted = extractBalancedParens(command, i + 2)
-      if (extracted !== undefined) {
-        if (extracted.body.trim().length > 0) subshells.push(extracted.body.trim())
-        current += `${ch}(${extracted.body})`
-        i = extracted.endIndex
-        continue
-      }
-    }
-
-    // Extract backtick command substitutions outside single quotes.
-    if (!quoting.inSingle && ch === '`') {
-      let end = i + 1
-      let body = ''
-      let btEscaped = false
-      while (end < command.length) {
-        const bch = command.charAt(end)
-        if (btEscaped) {
-          body += bch
-          btEscaped = false
-        } else if (bch === '\\') {
-          btEscaped = true
-        } else if (bch === '`') {
-          break
-        } else {
-          body += bch
-        }
-        end += 1
-      }
-      if (end < command.length) {
-        if (body.trim().length > 0) subshells.push(body.trim())
-        current += `\`${body}\``
-        i = end
-        continue
-      }
-    }
-
-    // Strip bare grouping parentheses `(...)` and compound command braces `{ ...; }` outside quotes.
-    if (!quoting.inSingle && !quoting.inDouble) {
-      if (ch === '(' && current.trim().length === 0) {
-        groupParenDepth += 1
-        continue
-      }
-      if (ch === ')' && groupParenDepth > 0) {
-        groupParenDepth -= 1
-        continue
-      }
-      if (ch === '{' && current.trim().length === 0 && (next === undefined || /[\s;(]/u.test(next))) {
-        groupBraceDepth += 1
-        continue
-      }
-      if (ch === '}' && groupBraceDepth > 0 && (current.trim().length === 0 || /[\s;)]/u.test(command.charAt(i - 1)))) {
-        groupBraceDepth -= 1
-        continue
-      }
-      if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
-        flush(false)
-        i += 1
-        continue
-      }
-      if (ch === '|' && next === '&') {
-        flush(true)
-        i += 1
-        continue
-      }
-      if (ch === '|') {
-        flush(true)
-        continue
-      }
-      if (ch === ';' || ch === '\n') {
-        flush(false)
-        continue
-      }
-      if (ch === '&' && command[i - 1] !== '>' && next !== '>') {
-        flush(false)
-        continue
-      }
-    }
-
-    current += ch
-  }
-  flush(false)
-  return { segments, subshells }
-}
-
-/** Read balanced parentheses starting immediately after `(` while respecting quotes. */
-function extractBalancedParens(text: string, start: number): { readonly body: string; readonly endIndex: number } | undefined {
-  let depth = 1
-  const quoting: ShellQuoting = { inSingle: false, inDouble: false, escaped: false }
-  for (let i = start; i < text.length; i += 1) {
-    const ch = text.charAt(i)
-    if (advanceShellQuoting(quoting, ch) !== 'plain') continue
-    if (!quoting.inSingle && !quoting.inDouble) {
-      if (ch === '(') depth += 1
-      else if (ch === ')') {
-        depth -= 1
-        if (depth === 0) return { body: text.slice(start, i), endIndex: i }
-      }
-    }
-  }
-  return undefined
-}
-
-/** Tokenize one shell segment into words and extract output redirection target paths. */
-function tokenizeShellSegment(segment: string): {
-  readonly tokens: readonly string[]
-  readonly outputRedirects: readonly string[]
-} {
-  const tokens: string[] = []
-  const outputRedirects: string[] = []
-  let current = ''
-  const quoting: ShellQuoting = { inSingle: false, inDouble: false, escaped: false }
-  let expectingRedirect = false
-
-  const pushToken = (): void => {
-    if (current.length === 0) return
-    if (expectingRedirect) {
-      outputRedirects.push(current)
-      expectingRedirect = false
-    } else {
-      tokens.push(current)
-    }
-    current = ''
-  }
-
-  for (let i = 0; i < segment.length; i += 1) {
-    const ch = segment.charAt(i)
-    const next = segment[i + 1]
-    const role = advanceShellQuoting(quoting, ch)
-    if (role !== 'plain') {
-      if (role === 'escaped') current += ch
-      continue
-    }
-    if (!quoting.inSingle && !quoting.inDouble) {
-      if (/\s/u.test(ch)) {
-        pushToken()
-        continue
-      }
-      // Handle output redirections (`>`, `>>`, `>|`, `1>`, `2>`, `&>`), skipping fd duplications like `2>&1`.
-      if (ch === '>') {
-        if (current === '1' || current === '2' || current === '&') current = ''
-        else pushToken()
-        if (next === '&') {
-          i += 1
-          // Skip fd number token (for example `2>&1`) without recording it as a file write.
-          while (i + 1 < segment.length && /[0-9-]/u.test(segment.charAt(i + 1))) i += 1
-          continue
-        }
-        if (next === '>' || next === '|') i += 1
-        expectingRedirect = true
-        continue
-      }
-    }
-    current += ch
-  }
-  pushToken()
-  return { tokens, outputRedirects }
-}
-
-/** Strip leading `KEY=VALUE` assignments and benign command wrappers to locate the active command and args. */
-function unwrapCommandTokens(tokens: readonly string[]): {
-  readonly command: string
-  readonly args: readonly string[]
-  readonly privilegeEscalation?: string
-} {
-  let idx = 0
-  while (idx < tokens.length) {
-    const tok = tokens[idx]
-    if (tok === undefined) break
-    if (/^[A-Za-z_][A-Za-z0-9_]*=.*/u.test(tok)) {
-      idx += 1
-      continue
-    }
-    const lower = basename(tok).toLowerCase()
-    if (PRIVILEGE_COMMANDS.has(lower)) {
-      return { command: lower, args: tokens.slice(idx + 1), privilegeEscalation: lower }
-    }
-    if (lower === 'timeout') {
-      idx += 1
-      while (idx < tokens.length && tokens[idx]?.startsWith('-') === true) idx += 1
-      if (idx < tokens.length) idx += 1 // duration argument
-      continue
-    }
-    if (TRANSPARENT_WRAPPERS.has(lower)) {
-      idx += 1
-      while (idx < tokens.length) {
-        const wtok = tokens[idx]
-        if (wtok === undefined || (!wtok.startsWith('-') && !/^[A-Za-z_][A-Za-z0-9_]*=.*/u.test(wtok))) break
-        idx += 1
-      }
-      continue
-    }
-    return { command: lower, args: tokens.slice(idx + 1) }
-  }
-  return { command: '', args: [] }
-}
-
-/** Extract the first HTTP(S) hostname appearing in a shell segment's arguments, if any. */
-function firstHostInArgs(args: readonly string[]): string | undefined {
-  for (const arg of args) {
-    const match = arg.match(/https?:\/\/[^\s'"]+/iu)
-    if (match === null) continue
-    const classified = classifyUrl(match[0])
-    if (classified.host !== undefined) return classified.host
-  }
-  return undefined
-}
-
-/** Whether a string looks like a file path token that should be checked against path guardrails. */
-function looksLikePathToken(token: string): boolean {
-  if (token.length === 0 || token.startsWith('-')) return false
-  if (/^https?:\/\//iu.test(token)) return false
-  return token.includes('/') || token.includes('\\') || token.startsWith('.') || token.startsWith('~') || token.startsWith('$HOME') || token.startsWith('${HOME}')
-    || CREDENTIAL_BASENAMES.has(token.toLowerCase())
-    || CREDENTIAL_EXTENSIONS.some(ext => token.toLowerCase().endsWith(ext))
-    || MODERATE_CONFIG_BASENAMES.has(token.toLowerCase())
-}
-
-/** Extract path-like targets from tokens (including `@file` curl upload syntax and `--file=path` flags). */
-function pathCandidatesOf(args: readonly string[]): string[] {
-  const out: string[] = []
-  for (const arg of args) {
-    if (arg.startsWith('@') && arg.length > 1) {
-      out.push(arg.slice(1))
-      continue
-    }
-    const eqIndex = arg.indexOf('=')
-    if (arg.startsWith('-') && eqIndex > 0) {
-      const rhs = arg.slice(eqIndex + 1)
-      if (looksLikePathToken(rhs)) out.push(rhs)
-      continue
-    }
-    if (looksLikePathToken(arg)) out.push(arg)
-  }
-  return out
-}
-
-/** Whether a flag list contains a short flag char (for example `-rf` contains `r` and `f`) or a long flag. */
-function hasFlag(args: readonly string[], shortChars: readonly string[], longFlags: readonly string[]): boolean {
-  for (const arg of args) {
-    if (arg === '--') break
-    if (longFlags.includes(arg)) return true
-    if (arg.startsWith('-') && !arg.startsWith('--')) {
-      for (const ch of shortChars) {
-        if (arg.slice(1).includes(ch)) return true
-      }
-    }
-  }
-  return false
-}
-
-/** The assessment of a read that a path guardrail rates. */
-function guardedRead(guard: PathGuardVerdict): RiskAssessment {
-  const { zhReason, ...verdict } = guard
-  return {
-    ...verdict,
-    riskLevel: riskLevelForTier(guard.tier),
-    displayReason: localizedReason(guard.reason, zhReason),
-    usesInternet: false,
-  }
-}
-
-/** The tier 3 assessment of a command that writes where a path guardrail forbids it. */
-function guardedWrite(raw: string, command: string, guard: PathGuardVerdict): ShellSegmentAssessment {
-  const { zhReason: _zhReason, ...verdict } = guard
-  return { ...verdict, raw, command, tier: 3, usesInternet: false }
-}
-
-/** Classify one parsed shell segment (excluding cross-segment pipe patterns). */
-function classifyShellSegment(
-  raw: string,
-  writeRoots: readonly string[],
-  depth = 0,
-): ShellSegmentAssessment {
-  // Obfuscated ANSI-C hex escape payloads (`$'\x...'`).
-  if (/\$'(?:[^']*\\x[0-9a-fA-F]{2}){3,}/u.test(raw)) {
-    return {
-      raw,
-      command: 'obfuscated',
-      tier: 3,
-      impactScope: 'destructive-shell',
-      rule: 'tier3:obfuscated-shell',
-      reason: 'Obfuscated shell payload detected; requires human confirmation.',
-      usesInternet: false,
-    }
-  }
-
-  const { tokens, outputRedirects } = tokenizeShellSegment(raw)
-  const unwrapped = unwrapCommandTokens(tokens)
-  const cmd = unwrapped.command
-  const args = unwrapped.args
-
-  if (unwrapped.privilegeEscalation !== undefined) {
-    return {
-      raw,
-      command: unwrapped.privilegeEscalation,
-      tier: 3,
-      impactScope: 'privilege-escalation',
-      rule: `tier3:privilege:${unwrapped.privilegeEscalation}`,
-      reason: `Privilege escalation command '${unwrapped.privilegeEscalation}' requires human confirmation.`,
-      usesInternet: false,
-    }
-  }
-
-  if (cmd === '') {
-    return {
-      raw,
-      command: '',
-      tier: 0,
-      impactScope: 'read-only',
-      rule: 'tier0:shell-empty',
-      reason: 'Empty shell statement.',
-      usesInternet: false,
-    }
-  }
-
-  // `eval` always escalates at Tier 3.
-  if (cmd === 'eval') {
-    return {
-      raw,
-      command: 'eval',
-      tier: 3,
-      impactScope: 'destructive-shell',
-      rule: 'tier3:shell-eval',
-      reason: 'Dynamic shell `eval` execution requires human confirmation.',
-      usesInternet: false,
-    }
-  }
-
-  // Inline shell invocation (`sh -c "..."`, `bash -c "..."`, `zsh -c "..."`) — recursively analyze payload!
-  if ((cmd === 'sh' || cmd === 'bash' || cmd === 'zsh' || cmd === 'dash') && depth < 3) {
-    const cIndex = args.findIndex(arg => arg === '-c' || arg === '-lc' || arg === '-ec')
-    if (cIndex >= 0) {
-      const payload = args[cIndex + 1]
-      if (payload !== undefined && payload.trim().length > 0) {
-        const inner = analyzeShellCommand(payload, writeRoots, depth + 1)
-        const escalatedTier: RiskTier = inner.tier >= 2 ? inner.tier : 2
-        return {
-          raw,
-          command: `${cmd} -c`,
-          tier: escalatedTier,
-          impactScope: inner.tier >= 2 ? inner.impactScope : 'unknown-command',
-          rule: inner.tier >= 2 ? inner.rule : 'tier2:inline-shell',
-          reason: inner.tier >= 2 ? inner.reason : `Inline shell invocation '${cmd} -c' requires review.`,
-          usesInternet: inner.usesInternet,
-          ...(inner.protectedPath === undefined ? {} : { protectedPath: inner.protectedPath }),
-          patternKey: `bash:${cmd}-c`,
-        }
-      }
-    }
-  }
-
-  // Check output redirections (`>`, `>>`, `>|`) against protected and external path guardrails.
-  let hasWorkspaceRedirect = false
-  for (const redirectTarget of outputRedirects) {
-    if (redirectTarget === '/dev/null' || redirectTarget === 'NUL') continue
-    const guard = inspectPathGuardrail(redirectTarget, writeRoots, 'write')
-    if (guard !== undefined && guard.tier >= 3) {
-      return guardedWrite(raw, cmd, guard)
-    }
-    hasWorkspaceRedirect = true
-  }
-
-  // Check credential path access across ALL commands (even read-only commands like `cat ~/.ssh/id_rsa`).
-  const candidates = pathCandidatesOf(args)
-  for (const candidate of candidates) {
-    const readGuard = inspectPathGuardrail(candidate, writeRoots, 'read')
-    if (readGuard !== undefined && readGuard.tier >= 3) {
-      return {
-        raw,
-        command: cmd,
-        tier: 3,
-        impactScope: readGuard.impactScope,
-        rule: readGuard.rule,
-        reason: readGuard.reason,
-        usesInternet: NETWORK_CLI_COMMANDS.has(cmd),
-        ...(readGuard.protectedPath === undefined ? {} : { protectedPath: readGuard.protectedPath }),
-      }
-    }
-  }
-
-  // Check `rm` (recursive or forced deletion is always Tier 3; single non-protected workspace file is Tier 1).
-  if (cmd === 'rm' || cmd === 'remove-item') {
-    const recursiveOrForce = hasFlag(args, ['r', 'R', 'f'], ['--recursive', '--force', '-Recurse', '-Force'])
-    if (recursiveOrForce) {
-      return {
-        raw,
-        command: cmd,
-        tier: 3,
-        impactScope: 'destructive-shell',
-        rule: 'tier3:recursive-or-force-delete',
-        reason: `Destructive deletion command '${raw}' requires human confirmation.`,
-        usesInternet: false,
-      }
-    }
-    const targets = args.filter(arg => !arg.startsWith('-'))
-    for (const target of targets) {
-      const guard = inspectPathGuardrail(target, writeRoots, 'write')
-      if (guard !== undefined && guard.tier >= 3) {
-        return guardedWrite(raw, cmd, guard)
-      }
-    }
-    return {
-      raw,
-      command: cmd,
-      tier: 1,
-      impactScope: 'workspace',
-      rule: 'tier1:workspace-file-remove',
-      reason: 'Single non-recursive workspace file removal.',
-      usesInternet: false,
-    }
-  }
-
-  // System / disk / process destructive commands.
-  if (SYSTEM_DESTRUCTIVE_COMMANDS.has(cmd) || cmd.startsWith('mkfs.')) {
-    return {
-      raw,
-      command: cmd,
-      tier: 3,
-      impactScope: 'destructive-shell',
-      rule: `tier3:system-destructive:${cmd}`,
-      reason: `High-risk system command '${cmd}' requires human confirmation.`,
-      usesInternet: false,
-    }
-  }
-
-  if (cmd === 'diskutil' && args.some(arg => /^(?:erasedisk|erasevolume|reformat|apfs)$/iu.test(arg))
-    && args.some(arg => /^(?:erasedisk|erasevolume|reformat)$/iu.test(arg))) {
-    return {
-      raw,
-      command: 'diskutil',
-      tier: 3,
-      impactScope: 'destructive-shell',
-      rule: 'tier3:disk-erase',
-      reason: 'Disk erasure command requires human confirmation.',
-      usesInternet: false,
-    }
-  }
-
-  // `chmod` / `chown`: recursive, 777, or setuid -> Tier 3; otherwise Tier 2.
-  if (cmd === 'chmod' || cmd === 'chown') {
-    const dangerous = cmd === 'chown'
-      || hasFlag(args, ['R'], ['--recursive'])
-      || args.some(arg => /(?:^|,)0?777$|[ugo]*\+s/u.test(arg))
-    if (dangerous) {
-      return {
-        raw,
-        command: cmd,
-        tier: 3,
-        impactScope: 'privilege-escalation',
-        rule: `tier3:permission-change:${cmd}`,
-        reason: `Broad permission or ownership change ('${cmd}') requires human confirmation.`,
-        usesInternet: false,
-      }
-    }
-    return {
-      raw,
-      command: cmd,
-      tier: 2,
-      impactScope: 'config-mutation',
-      rule: 'tier2:chmod',
-      reason: `Changing file permissions ('${cmd}') requires review.`,
-      usesInternet: false,
-      patternKey: `bash:${cmd}`,
-    }
-  }
-
-  // `git` subcommand analyzer (handles `-C <dir>`, `-c k=v`, `--no-pager`, etc.).
-  if (cmd === 'git') {
-    return classifyGitSegment(raw, args, writeRoots, hasWorkspaceRedirect)
-  }
-
-  // Package managers (`pnpm`, `npm`, `yarn`, `bun`, `npx`, `pnpx`, `bunx`).
-  if (PACKAGE_MANAGERS.has(cmd)) {
-    return classifyPackageManagerSegment(raw, cmd, args, writeRoots, depth)
-  }
-
-  // `cargo`, `go`, `python`/`python3`, `pip`/`uv`/`poetry`/`brew`, `docker`, `kubectl`, `terraform`, `gh`, `make`.
-  if (cmd === 'cargo') {
-    const sub = args.find(arg => !arg.startsWith('-'))?.toLowerCase() ?? ''
-    if (sub === 'publish') {
-      return { raw, command: 'cargo publish', tier: 3, impactScope: 'merge-deploy', rule: 'tier3:cargo-publish', reason: 'Publishing a crate to a registry requires human confirmation.', usesInternet: true }
-    }
-    if (['test', 'check', 'build', 'clippy', 'fmt', 'doc', 'bench', 'metadata', 'tree'].includes(sub)) {
-      return { raw, command: `cargo ${sub}`, tier: 1, impactScope: 'dev-command', rule: 'tier1:dev-command', reason: `Routine Cargo development command ('cargo ${sub}').`, usesInternet: false }
-    }
-    if (['add', 'install', 'update'].includes(sub)) {
-      return { raw, command: `cargo ${sub}`, tier: 2, impactScope: 'package-install', rule: 'tier2:package-install', reason: `Installing or updating Rust dependencies ('cargo ${sub}') requires review.`, usesInternet: true, patternKey: `bash:cargo ${sub}` }
-    }
-  }
-
-  if (cmd === 'go') {
-    const sub = args.find(arg => !arg.startsWith('-'))?.toLowerCase() ?? ''
-    if (['test', 'vet', 'build', 'fmt', 'doc', 'list', 'env', 'version'].includes(sub)) {
-      return { raw, command: `go ${sub}`, tier: 1, impactScope: 'dev-command', rule: 'tier1:dev-command', reason: `Routine Go development command ('go ${sub}').`, usesInternet: false }
-    }
-    if (['get', 'install', 'mod'].includes(sub)) {
-      return { raw, command: `go ${sub}`, tier: 2, impactScope: 'package-install', rule: 'tier2:package-install', reason: `Modifying Go module dependencies ('go ${sub}') requires review.`, usesInternet: true, patternKey: `bash:go ${sub}` }
-    }
-  }
-
-  if (cmd === 'pip' || cmd === 'pip3' || cmd === 'uv' || cmd === 'poetry' || cmd === 'brew' || cmd === 'gem' || cmd === 'apt' || cmd === 'apt-get') {
-    const sub = args.find(arg => !arg.startsWith('-'))?.toLowerCase() ?? ''
-    if (['list', 'show', 'freeze', 'info', 'search', 'version'].includes(sub) || hasFlag(args, ['V'], ['--version'])) {
-      return { raw, command: `${cmd} ${sub}`, tier: 0, impactScope: 'read-only', rule: 'tier0:package-inspect', reason: `Read-only package inspection ('${cmd}').`, usesInternet: false }
-    }
-    return {
-      raw,
-      command: `${cmd} ${sub}`.trim(),
-      tier: 2,
-      impactScope: 'package-install',
-      rule: 'tier2:package-install',
-      reason: `Package management command '${cmd} ${sub}' modifies dependencies and requires review.`,
-      usesInternet: true,
-      patternKey: `bash:${cmd} ${sub}`.trim(),
-    }
-  }
-
-  if (cmd === 'python' || cmd === 'python3') {
-    const mIndex = args.indexOf('-m')
-    const mod = mIndex >= 0 ? args[mIndex + 1]?.toLowerCase() : undefined
-    if (mod !== undefined && ['pytest', 'unittest', 'mypy', 'ruff', 'black', 'flake8', 'isort', 'py_compile'].includes(mod)) {
-      return { raw, command: `${cmd} -m ${mod}`, tier: 1, impactScope: 'dev-command', rule: 'tier1:dev-command', reason: `Routine Python test/lint command ('${cmd} -m ${mod}').`, usesInternet: false }
-    }
-    if (mod === 'pip') {
-      return { raw, command: `${cmd} -m pip`, tier: 2, impactScope: 'package-install', rule: 'tier2:package-install', reason: 'Python pip invocation requires review.', usesInternet: true, patternKey: 'bash:pip' }
-    }
-    if (hasFlag(args, ['V'], ['--version']) && args.length === 1) {
-      return { raw, command: cmd, tier: 0, impactScope: 'read-only', rule: 'tier0:version-check', reason: 'Read-only version check.', usesInternet: false }
-    }
-  }
-
-  if (cmd === 'twine' && args[0]?.toLowerCase() === 'upload') {
-    return { raw, command: 'twine upload', tier: 3, impactScope: 'merge-deploy', rule: 'tier3:twine-upload', reason: 'Uploading a Python package requires human confirmation.', usesInternet: true }
-  }
-
-  if (cmd === 'gh') {
-    const sub = args.slice(0, 2).join(' ').toLowerCase()
-    if (/^(?:pr merge|release\b|repo delete|workflow run)/u.test(sub)) {
-      return { raw, command: `gh ${sub}`, tier: 3, impactScope: 'merge-deploy', rule: 'tier3:gh-release-or-merge', reason: `GitHub merge/release command ('gh ${sub}') requires human confirmation.`, usesInternet: true }
-    }
-    return { raw, command: `gh ${args[0] ?? ''}`.trim(), tier: 2, impactScope: 'network-write', rule: 'tier2:gh-cli', reason: `GitHub CLI command ('gh ${args[0] ?? ''}') accesses external repositories and requires review.`, usesInternet: true, patternKey: `bash:gh ${args[0] ?? ''}`.trim() }
-  }
-
-  if (cmd === 'kubectl' || cmd === 'helm' || cmd === 'terraform') {
-    const sub = args.find(arg => !arg.startsWith('-'))?.toLowerCase() ?? ''
-    if (['apply', 'delete', 'destroy', 'patch', 'replace', 'rollout', 'upgrade', 'uninstall', 'scale'].includes(sub)) {
-      return { raw, command: `${cmd} ${sub}`, tier: 3, impactScope: 'merge-deploy', rule: `tier3:infra:${cmd}`, reason: `Infrastructure mutation ('${cmd} ${sub}') requires human confirmation.`, usesInternet: true }
-    }
-    return { raw, command: `${cmd} ${sub}`.trim(), tier: 2, impactScope: 'network-write', rule: `tier2:infra:${cmd}`, reason: `Infrastructure command ('${cmd} ${sub}') requires review.`, usesInternet: true, patternKey: `bash:${cmd} ${sub}`.trim() }
-  }
-
-  if (cmd === 'docker') {
-    const sub = args.find(arg => !arg.startsWith('-'))?.toLowerCase() ?? ''
-    const rest = args.join(' ').toLowerCase()
-    if (sub === 'push' || sub === 'rm' || sub === 'rmi' || /system\s+prune|volume\s+(?:rm|prune)|compose\s+down\b[^\n]*-v\b/u.test(rest)) {
-      return { raw, command: `docker ${sub}`, tier: 3, impactScope: 'destructive-shell', rule: 'tier3:docker-destructive', reason: `Destructive or remote Docker command ('docker ${sub}') requires human confirmation.`, usesInternet: sub === 'push' }
-    }
-    if (['ps', 'images', 'logs', 'inspect', 'version', 'info'].includes(sub)) {
-      return { raw, command: `docker ${sub}`, tier: 0, impactScope: 'read-only', rule: 'tier0:docker-inspect', reason: `Read-only Docker inspection ('docker ${sub}').`, usesInternet: false }
-    }
-    return { raw, command: `docker ${sub}`.trim(), tier: 2, impactScope: 'unknown-command', rule: 'tier2:docker', reason: `Docker command ('docker ${sub}') requires review.`, usesInternet: false, patternKey: `bash:docker ${sub}`.trim() }
-  }
-
-  if (cmd === 'make') {
-    const targets = args.filter(arg => !arg.startsWith('-') && !arg.includes('='))
-    if (targets.some(target => HIGH_RISK_SCRIPT_KEYWORDS.test(target))) {
-      return { raw, command: 'make', tier: 3, impactScope: 'merge-deploy', rule: 'tier3:make-deploy', reason: `High-impact make target ('${targets.join(' ')}') requires human confirmation.`, usesInternet: false }
-    }
-    return { raw, command: 'make', tier: 1, impactScope: 'dev-command', rule: 'tier1:dev-command', reason: 'Routine build command (`make`).', usesInternet: false }
-  }
-
-  // Direct dev/test/lint/build/format tools.
-  if (TIER1_DEV_RUNNERS.has(cmd)) {
-    return {
-      raw,
-      command: cmd,
-      tier: 1,
-      impactScope: 'dev-command',
-      rule: 'tier1:dev-command',
-      reason: `Routine development, build, test, or lint command ('${cmd}').`,
-      usesInternet: false,
-    }
-  }
-
-  // `find`: read-only without `-delete` / `-exec` / `-execdir`.
-  if (cmd === 'find') {
-    if (args.includes('-delete')) {
-      return { raw, command: 'find', tier: 3, impactScope: 'destructive-shell', rule: 'tier3:find-delete', reason: 'Recursive `find -delete` requires human confirmation.', usesInternet: false }
-    }
-    if (args.includes('-exec') || args.includes('-execdir') || args.includes('-ok')) {
-      return { raw, command: 'find', tier: 2, impactScope: 'unknown-command', rule: 'tier2:find-exec', reason: '`find -exec` executes arbitrary commands and requires review.', usesInternet: false, patternKey: 'bash:find -exec' }
-    }
-    return {
-      raw,
-      command: 'find',
-      tier: hasWorkspaceRedirect ? 1 : 0,
-      impactScope: hasWorkspaceRedirect ? 'workspace' : 'read-only',
-      rule: hasWorkspaceRedirect ? 'tier1:workspace-redirect' : 'tier0:read-only-shell',
-      reason: hasWorkspaceRedirect ? 'Writes find output to a workspace file.' : 'Read-only directory listing (`find`).',
-      usesInternet: false,
-    }
-  }
-
-  // `sed`: read-only without `-i` / `--in-place`; in-place edit checks path guardrails!
-  if (cmd === 'sed') {
-    const inPlace = hasFlag(args, ['i'], ['--in-place'])
-    if (!inPlace) {
-      return {
-        raw,
-        command: 'sed',
-        tier: hasWorkspaceRedirect ? 1 : 0,
-        impactScope: hasWorkspaceRedirect ? 'workspace' : 'read-only',
-        rule: hasWorkspaceRedirect ? 'tier1:workspace-redirect' : 'tier0:read-only-shell',
-        reason: hasWorkspaceRedirect ? 'Writes transformed output to a workspace file.' : 'Read-only text inspection (`sed`).',
-        usesInternet: false,
-      }
-    }
-    for (const candidate of candidates) {
-      const guard = inspectPathGuardrail(candidate, writeRoots, 'write')
-      if (guard !== undefined) {
-        return {
-          raw,
-          command: 'sed',
-          tier: guard.tier,
-          impactScope: guard.impactScope,
-          rule: guard.rule,
-          reason: guard.reason,
-          usesInternet: false,
-          ...(guard.protectedPath === undefined ? {} : { protectedPath: guard.protectedPath }),
-        }
-      }
-    }
-    return { raw, command: 'sed', tier: 1, impactScope: 'workspace', rule: 'tier1:sed-in-place', reason: 'In-place workspace file edit (`sed -i`).', usesInternet: false }
-  }
-
-  // `awk`: read-only when no `system(...)` call.
-  if (cmd === 'awk' || cmd === 'gawk') {
-    if (/\bsystem\s*\(/u.test(raw)) {
-      return { raw, command: cmd, tier: 2, impactScope: 'unknown-command', rule: 'tier2:awk-system', reason: '`awk` invoking `system()` requires review.', usesInternet: false, patternKey: 'bash:awk-system' }
-    }
-    return {
-      raw,
-      command: cmd,
-      tier: hasWorkspaceRedirect ? 1 : 0,
-      impactScope: hasWorkspaceRedirect ? 'workspace' : 'read-only',
-      rule: hasWorkspaceRedirect ? 'tier1:workspace-redirect' : 'tier0:read-only-shell',
-      reason: 'Read-only text processing (`awk`).',
-      usesInternet: false,
-    }
-  }
-
-  // Safe workspace file operations (`mkdir`, `touch`, `cp`, `mv`, `rmdir`) after checking protected/external paths!
-  if (TIER1_WORKSPACE_FILE_OPS.has(cmd)) {
-    const fileArgs = args.filter(arg => !arg.startsWith('-'))
-    for (const target of fileArgs) {
-      const guard = inspectPathGuardrail(target, writeRoots, 'write')
-      if (guard !== undefined && guard.tier >= 3) {
-        return guardedWrite(raw, cmd, guard)
-      }
-    }
-    return {
-      raw,
-      command: cmd,
-      tier: 1,
-      impactScope: 'workspace',
-      rule: `tier1:workspace-op:${cmd}`,
-      reason: `Reversible workspace file operation ('${cmd}').`,
-      usesInternet: false,
-    }
-  }
-
-  // Read-only shell inspection tools (`ls`, `pwd`, `echo`, `cat`, `head`, `tail`, `wc`, `rg`, `fd`, etc.).
-  if (TIER0_SHELL_COMMANDS.has(cmd)) {
-    return {
-      raw,
-      command: cmd,
-      tier: hasWorkspaceRedirect ? 1 : 0,
-      impactScope: hasWorkspaceRedirect ? 'workspace' : 'read-only',
-      rule: hasWorkspaceRedirect ? 'tier1:workspace-redirect' : 'tier0:read-only-shell',
-      reason: hasWorkspaceRedirect ? `Redirects output of '${cmd}' into a workspace file.` : `Read-only inspection command ('${cmd}').`,
-      usesInternet: false,
-    }
-  }
-
-  // Network CLI tools (`curl`, `wget`, `ssh`, `scp`, `rsync`, etc.).
-  if (NETWORK_CLI_COMMANDS.has(cmd)) {
-    const host = firstHostInArgs(args)
-    const patternKey = host === undefined ? `bash:${cmd}` : `bash:${cmd}:${host}`
-    return {
-      raw,
-      command: cmd,
-      tier: 2,
-      impactScope: 'network-write',
-      rule: `tier2:network-cli:${cmd}`,
-      reason: `Network command '${cmd}'${host === undefined ? '' : ` targeting ${host}`} requires review.`,
-      usesInternet: true,
-      patternKey,
-    }
-  }
-
-  // Fallback check against broad risky shell regexes (for example custom `./deploy.sh` scripts).
-  if (isRiskyShellCommand(raw)) {
-    return {
-      raw,
-      command: cmd,
-      tier: 3,
-      impactScope: 'merge-deploy',
-      rule: 'tier3:risky-shell-pattern',
-      reason: `High-impact command '${cmd}' requires human confirmation.`,
-      usesInternet: false,
-    }
-  }
-
-  // Unknown shell commands / custom scripts -> Tier 2 (ambiguous / moderate)!
-  return {
-    raw,
-    command: cmd,
-    tier: 2,
-    impactScope: 'unknown-command',
-    rule: 'tier2:unknown-shell-command',
-    reason: `Unrecognized shell command '${cmd}' requires review before automatic execution.`,
-    usesInternet: false,
-    patternKey: `bash:${cmd}`,
-  }
-}
-
-/** Classify a `git` shell segment after stripping global git flags. */
-function classifyGitSegment(
-  raw: string,
-  args: readonly string[],
-  writeRoots: readonly string[],
-  hasWorkspaceRedirect: boolean,
-): ShellSegmentAssessment {
-  let idx = 0
-  while (idx < args.length) {
-    const arg = args[idx]
-    if (arg === undefined) break
-    if (arg === '-C' || arg === '-c' || arg === '--git-dir' || arg === '--work-tree' || arg === '--namespace') {
-      const gitDirArg = args[idx + 1]
-      if (arg === '-C' && gitDirArg !== undefined && !isWithinRoots(writeRoots, gitDirArg)) {
-        return {
-          raw,
-          command: 'git',
-          tier: 3,
-          impactScope: 'external-file',
-          rule: 'tier3:git-outside-workspace',
-          reason: `Running git against external directory '${gitDirArg}' requires human confirmation.`,
-          usesInternet: false,
-          protectedPath: gitDirArg,
-        }
-      }
-      idx += 2
-      continue
-    }
-    if (arg.startsWith('-')) {
-      idx += 1
-      continue
-    }
-    break
-  }
-  const sub = args[idx]?.toLowerCase() ?? ''
-  const subArgs = args.slice(idx + 1)
-
-  if (sub === 'push') {
-    const force = hasFlag(subArgs, ['f'], ['--force', '--force-with-lease'])
-    return {
-      raw,
-      command: 'git push',
-      tier: 3,
-      impactScope: force ? 'git-history' : 'merge-deploy',
-      rule: force ? 'tier3:git-force-push' : 'tier3:git-push',
-      reason: force ? 'Force-pushing git history requires human confirmation.' : 'Pushing commits to a remote repository requires human confirmation.',
-      usesInternet: true,
-    }
-  }
-  if (sub === 'reset' && subArgs.includes('--hard')) {
-    return { raw, command: 'git reset --hard', tier: 3, impactScope: 'git-history', rule: 'tier3:git-reset-hard', reason: 'Destructive `git reset --hard` discards uncommitted work and requires human confirmation.', usesInternet: false }
-  }
-  if (sub === 'clean' && hasFlag(subArgs, ['f'], ['--force'])) {
-    return { raw, command: 'git clean -f', tier: 3, impactScope: 'destructive-shell', rule: 'tier3:git-clean-force', reason: 'Destructive `git clean -f` permanently removes untracked files and requires human confirmation.', usesInternet: false }
-  }
-  if (sub === 'branch' && (subArgs.includes('-D') || subArgs.includes('--delete') && subArgs.includes('--force'))) {
-    return { raw, command: 'git branch -D', tier: 3, impactScope: 'git-history', rule: 'tier3:git-branch-force-delete', reason: 'Force-deleting a git branch requires human confirmation.', usesInternet: false }
-  }
-  if (sub === 'checkout' && subArgs.includes('--') && subArgs.includes('.')) {
-    return { raw, command: 'git checkout -- .', tier: 3, impactScope: 'git-history', rule: 'tier3:git-discard-all', reason: 'Discarding all working-tree changes (`git checkout -- .`) requires human confirmation.', usesInternet: false }
-  }
-  if (sub === 'filter-branch' || sub === 'filter-repo') {
-    return { raw, command: `git ${sub}`, tier: 3, impactScope: 'git-history', rule: 'tier3:git-history-rewrite', reason: `Rewriting git history ('git ${sub}') requires human confirmation.`, usesInternet: false }
-  }
-  if (GIT_READ_ONLY_SUBCOMMANDS.has(sub)) {
-    return {
-      raw,
-      command: `git ${sub}`,
-      tier: hasWorkspaceRedirect ? 1 : 0,
-      impactScope: hasWorkspaceRedirect ? 'workspace' : 'read-only',
-      rule: hasWorkspaceRedirect ? 'tier1:workspace-redirect' : 'tier0:git-read',
-      reason: `Read-only git inspection ('git ${sub}').`,
-      usesInternet: false,
-    }
-  }
-  if (sub === 'branch' && !hasFlag(subArgs, ['d', 'D', 'm', 'M', 'c', 'C'], ['--delete', '--move', '--copy'])) {
-    return { raw, command: 'git branch', tier: hasWorkspaceRedirect ? 1 : 0, impactScope: hasWorkspaceRedirect ? 'workspace' : 'read-only', rule: 'tier0:git-read', reason: 'Read-only git branch listing.', usesInternet: false }
-  }
-  if (sub === 'tag' && !hasFlag(subArgs, ['d', 'f'], ['--delete', '--force']) && (subArgs.length === 0 || hasFlag(subArgs, ['l'], ['--list']))) {
-    return { raw, command: 'git tag', tier: hasWorkspaceRedirect ? 1 : 0, impactScope: hasWorkspaceRedirect ? 'workspace' : 'read-only', rule: 'tier0:git-read', reason: 'Read-only git tag listing.', usesInternet: false }
-  }
-  if (sub === 'remote' && (subArgs.length === 0 || subArgs.every(a => a === '-v' || a === '--verbose' || a === 'show'))) {
-    return { raw, command: 'git remote', tier: hasWorkspaceRedirect ? 1 : 0, impactScope: hasWorkspaceRedirect ? 'workspace' : 'read-only', rule: 'tier0:git-read', reason: 'Read-only git remote listing.', usesInternet: false }
-  }
-  if (sub === 'config' && hasFlag(subArgs, ['l'], ['--list', '--get', '--get-all', '--get-regexp'])) {
-    return { raw, command: 'git config', tier: 0, impactScope: 'read-only', rule: 'tier0:git-read', reason: 'Read-only git config lookup.', usesInternet: false }
-  }
-  if (sub === 'config') {
-    return { raw, command: 'git config', tier: 3, impactScope: 'protected-path', rule: 'tier3:git-config-write', reason: 'Modifying git configuration requires human confirmation.', usesInternet: false, protectedPath: '.git/config' }
-  }
-  if (GIT_SAFE_LOCAL_SUBCOMMANDS.has(sub) || (sub === 'checkout' && !subArgs.includes('--'))) {
-    return { raw, command: `git ${sub}`, tier: 1, impactScope: 'dev-command', rule: 'tier1:git-local', reason: `Reversible local git operation ('git ${sub}').`, usesInternet: false }
-  }
-  if (sub === 'stash' && !subArgs.some(a => a === 'drop' || a === 'clear')) {
-    return { raw, command: 'git stash', tier: 1, impactScope: 'dev-command', rule: 'tier1:git-local', reason: 'Reversible local git stash operation.', usesInternet: false }
-  }
-  if (sub === 'fetch' || sub === 'pull' || sub === 'clone' || sub === 'ls-remote') {
-    return {
-      raw,
-      command: `git ${sub}`,
-      tier: 2,
-      impactScope: 'network-write',
-      rule: `tier2:git-network:${sub}`,
-      reason: `Network git command ('git ${sub}') requires review.`,
-      usesInternet: true,
-      patternKey: `bash:git ${sub}`,
-    }
-  }
-  return {
-    raw,
-    command: `git ${sub}`.trim(),
-    tier: 2,
-    impactScope: 'git-history',
-    rule: `tier2:git:${sub || 'unknown'}`,
-    reason: `Git operation ('git ${sub}') requires review.`,
-    usesInternet: false,
-    patternKey: `bash:git ${sub}`.trim(),
-  }
-}
-
-/** Classify a JS/TS package-manager command (`pnpm`, `npm`, `yarn`, `bun`, `npx`, `pnpx`, `bunx`). */
-function classifyPackageManagerSegment(
-  raw: string,
-  cmd: string,
-  args: readonly string[],
-  writeRoots: readonly string[],
-  depth: number,
-): ShellSegmentAssessment {
-  // Skip global flags like `--filter <pkg>` or `--dir <dir>`.
-  let idx = 0
-  while (idx < args.length) {
-    const flag = args[idx]
-    if (flag === undefined || !flag.startsWith('-')) break
-    idx += (flag === '--filter' || flag === '-F' || flag === '--dir' || flag === '-C' || flag === '--prefix') ? 2 : 1
-  }
-  const sub = args[idx]?.toLowerCase() ?? ''
-  const rest = args.slice(idx + 1)
-
-  if (sub === 'publish') {
-    return { raw, command: `${cmd} publish`, tier: 3, impactScope: 'merge-deploy', rule: 'tier3:package-publish', reason: `Publishing a package ('${cmd} publish') requires human confirmation.`, usesInternet: true }
-  }
-  if ((cmd === 'npx' || cmd === 'pnpx' || cmd === 'bunx') && sub.length > 0) {
-    if (TIER1_DEV_RUNNERS.has(sub)) {
-      return { raw, command: `${cmd} ${sub}`, tier: 1, impactScope: 'dev-command', rule: 'tier1:dev-command', reason: `Routine dev tool execution ('${cmd} ${sub}').`, usesInternet: false }
-    }
-    return { raw, command: `${cmd} ${sub}`, tier: 2, impactScope: 'package-install', rule: 'tier2:npx-exec', reason: `Running external package binary ('${cmd} ${sub}') requires review.`, usesInternet: true, patternKey: `bash:${cmd} ${sub}` }
-  }
-  if (sub === 'exec' && rest.length > 0 && depth < 3) {
-    return classifyShellSegment(rest.join(' '), writeRoots, depth + 1)
-  }
-  if (sub === 'run' || sub === 'run-script') {
-    const scriptName = rest.find(arg => !arg.startsWith('-')) ?? ''
-    if (HIGH_RISK_SCRIPT_KEYWORDS.test(scriptName)) {
-      return { raw, command: `${cmd} run ${scriptName}`, tier: 3, impactScope: 'merge-deploy', rule: 'tier3:package-script-deploy', reason: `High-impact package script ('${cmd} run ${scriptName}') requires human confirmation.`, usesInternet: false }
-    }
-    return { raw, command: `${cmd} run ${scriptName}`.trim(), tier: 1, impactScope: 'dev-command', rule: 'tier1:dev-command', reason: `Routine workspace package script ('${cmd} run ${scriptName}').`, usesInternet: false }
-  }
-  if (SAFE_PM_SUBCOMMANDS.has(sub)) {
-    return { raw, command: `${cmd} ${sub}`, tier: 1, impactScope: 'dev-command', rule: 'tier1:dev-command', reason: `Routine package manager dev command ('${cmd} ${sub}').`, usesInternet: false }
-  }
-  if (INSTALL_PM_SUBCOMMANDS.has(sub) || sub === '') {
-    return {
-      raw,
-      command: `${cmd} ${sub || 'install'}`,
-      tier: 2,
-      impactScope: 'package-install',
-      rule: 'tier2:package-install',
-      reason: `Installing or modifying dependencies ('${cmd} ${sub || 'install'}') requires review.`,
-      usesInternet: true,
-      patternKey: `bash:${cmd} ${sub || 'install'}`,
-    }
-  }
-  // Treat custom workspace script shorthand (for example `pnpm typecheck` or `yarn lint`) as Tier 1 unless high-risk.
-  if (HIGH_RISK_SCRIPT_KEYWORDS.test(sub)) {
-    return { raw, command: `${cmd} ${sub}`, tier: 3, impactScope: 'merge-deploy', rule: 'tier3:package-script-deploy', reason: `High-impact package script ('${cmd} ${sub}') requires human confirmation.`, usesInternet: false }
-  }
-  return { raw, command: `${cmd} ${sub}`, tier: 1, impactScope: 'dev-command', rule: 'tier1:dev-command', reason: `Workspace script ('${cmd} ${sub}').`, usesInternet: false }
-}
-
-/**
- * Analyze a full compound shell command (splitting `&&`, `||`, `;`, `|`, subshells `$()`, backticks,
- * and process substitutions) and return the highest-risk verdict across all segments.
- * @param command - raw shell command string.
- * @param writeRoots - permitted workspace roots.
- * @param depth - recursion guard depth.
- * @returns aggregated shell risk assessment with every analyzed segment.
- */
-export function analyzeShellCommand(
-  command: string,
-  writeRoots: readonly string[],
-  depth = 0,
-): {
-  readonly tier: RiskTier
-  readonly impactScope: RiskImpactScope
-  readonly rule: string
-  readonly reason: string
-  readonly usesInternet: boolean
-  readonly patternKey?: string
-  readonly protectedPath?: string
-  readonly segments: readonly ShellSegmentAssessment[]
-} {
-  const { segments, subshells } = splitShellCommand(command)
-  const assessments: ShellSegmentAssessment[] = []
-
-  for (let i = 0; i < segments.length; i += 1) {
-    const seg = segments[i]
-    if (seg === undefined) continue
-    const segAssessment = classifyShellSegment(seg.raw, writeRoots, depth)
-    assessments.push(segAssessment)
-
-    // Detect piped remote execution (`curl ... | sh`, `wget ... | bash`, `base64 -d | sh`, `curl ... | xargs sh`).
-    const nextSeg = seg.pipedToNext ? segments[i + 1] : undefined
-    if (nextSeg !== undefined) {
-      const prevTokens = unwrapCommandTokens(tokenizeShellSegment(seg.raw).tokens)
-      const nextTokens = unwrapCommandTokens(tokenizeShellSegment(nextSeg.raw).tokens)
-      const nextExecsShell = SHELL_INTERPRETER_COMMANDS.has(nextTokens.command)
-        || (nextTokens.command === 'xargs' && nextTokens.args.some(a => SHELL_INTERPRETER_COMMANDS.has(basename(a).toLowerCase())))
-      if (DOWNLOADER_COMMANDS.has(prevTokens.command) && nextExecsShell) {
-        assessments.push({
-          raw: `${seg.raw} | ${nextSeg.raw}`,
-          command: `${prevTokens.command} | ${nextTokens.command}`,
-          tier: 3,
-          impactScope: 'remote-exec',
-          rule: 'tier3:piped-remote-exec',
-          reason: `Piped remote script execution ('${prevTokens.command} | ${nextTokens.command}') requires human confirmation.`,
-          usesInternet: true,
-        })
-      }
-      if (prevTokens.command === 'base64' && hasFlag(prevTokens.args, ['d', 'D'], ['--decode']) && nextExecsShell) {
-        assessments.push({
-          raw: `${seg.raw} | ${nextSeg.raw}`,
-          command: `base64 -d | ${nextTokens.command}`,
-          tier: 3,
-          impactScope: 'remote-exec',
-          rule: 'tier3:obfuscated-pipe-exec',
-          reason: 'Executing decoded base64 payload in a shell requires human confirmation.',
-          usesInternet: false,
-        })
-      }
-    }
-  }
-
-  // Recursively evaluate subshells (`$(...)`, backticks, `<(...)`, `>(...)`).
-  if (depth < 3) {
-    for (const sub of subshells) {
-      const subResult = analyzeShellCommand(sub, writeRoots, depth + 1)
-      assessments.push(...subResult.segments)
-      // Detect `bash <(curl ...)` or `sh -c "$(curl ...)"` remote execution patterns.
-      const subHasDownloader = subResult.segments.some(s => DOWNLOADER_COMMANDS.has(s.command))
-      const outerHasShell = assessments.some(s => SHELL_INTERPRETER_COMMANDS.has(s.command) || s.command.endsWith(' -c'))
-      if (subHasDownloader && outerHasShell) {
-        assessments.push({
-          raw: sub,
-          command: 'subshell-remote-exec',
-          tier: 3,
-          impactScope: 'remote-exec',
-          rule: 'tier3:subshell-remote-exec',
-          reason: 'Executing downloaded remote payload via command or process substitution requires human confirmation.',
-          usesInternet: true,
-        })
-      }
-    }
-  }
-
-  const [firstAssessment, ...restAssessments] = assessments
-  if (firstAssessment === undefined) {
-    return {
-      tier: 0,
-      impactScope: 'read-only',
-      rule: 'tier0:shell-empty',
-      reason: 'Empty shell command.',
-      usesInternet: false,
-      segments: [],
-    }
-  }
-
-  // Highest tier wins across all segments; ties keep the first highest-tier finding.
-  let highest = firstAssessment
-  for (const item of restAssessments) {
-    if (item.tier > highest.tier) highest = item
-  }
-  const anyInternet = assessments.some(item => item.usesInternet)
-  return {
-    tier: highest.tier,
-    impactScope: highest.impactScope,
-    rule: highest.rule,
-    reason: highest.reason,
-    usesInternet: anyInternet,
-    ...(highest.patternKey === undefined ? {} : { patternKey: highest.patternKey }),
-    ...(highest.protectedPath === undefined ? {} : { protectedPath: highest.protectedPath }),
-    segments: assessments,
-  }
 }
 
 /**
@@ -1747,6 +400,74 @@ function zhSummaryForScope(scope: RiskImpactScope, toolName: string, detail?: st
   }
 }
 
+/** The assessment of a read that a path guardrail rates. */
+function guardedRead(guard: PathGuardVerdict): RiskAssessment {
+  const { zhReason, ...verdict } = guard
+  return {
+    ...verdict,
+    riskLevel: riskLevelForTier(guard.tier),
+    displayReason: localizedReason(guard.reason, zhReason),
+    usesInternet: false,
+  }
+}
+
+/** Longest list of facts that the reviewer gets about one call. */
+const MAX_FACTS = 8
+
+/** What the rules read from a call, for the reviewer: one sentence for each part above tier 1. */
+function factsOf(assessment: RiskAssessment, outside: OutsideInfluence | undefined): readonly string[] {
+  const parts = assessment.shellSegments ?? [assessment]
+  const sink = outside === undefined ? undefined : GUARDED_SINKS.get(outside.sink)
+  // The highest parts first, so that the limit never hides one behind many small ones.
+  const found = parts.filter(part => part.tier >= 2 && !/^tier2:not-(?:understood|instant)$/u.test(part.rule))
+  const read = found.toSorted((a, b) => b.tier - a.tier).map(part => part.reason)
+  return [...new Set(sink === undefined ? read : [sink, ...read])].slice(0, MAX_FACTS)
+}
+
+/**
+ * Whether a call that text from outside may have caused still needs no second look: every part of it only reads or changes
+ * files inside the working directory. Running project code, using the network, or changing shared data does.
+ */
+function staysLocal(assessment: RiskAssessment, outside: OutsideInfluence): boolean {
+  if (assessment.tier > 1 || assessment.usesInternet) return false
+  if (outside.sink === 'unclassified-tool') return true
+  return outside.sink === 'external-write' && assessment.shellSegments !== undefined
+    && assessment.shellSegments.every(({ impactScope }) => impactScope === 'read-only' || impactScope === 'workspace')
+}
+
+/** Everyday effects of tools other than the shell that may run when no reviewer gave a clear answer. */
+const EVERYDAY_SCOPES: ReadonlySet<RiskImpactScope> = new Set(['config-mutation', 'dev-command', 'package-install', 'workspace'])
+
+/** Longest web address, in characters, that counts as an ordinary page address and not as a carrier of data. */
+const MAX_PLAIN_ADDRESS_LENGTH = 200
+
+/** Whether a read from the internet only names a page or a search, so its address does not carry project data out. */
+function readsPlainAddress(input: RiskAssessmentInput): boolean {
+  if (input.toolName === 'web_search') return true
+  const url = stringArg(input.arguments, 'url')
+  return url !== undefined && url.length <= MAX_PLAIN_ADDRESS_LENGTH && URL.canParse(url)
+    && new URL(url).search === '' && new URL(url).username === ''
+}
+
+/**
+ * Whether `auto` mode runs a call without a clear review instead of asking a person. Everyday work does; an action at the
+ * highest tier and one that sends data out do not. After text from outside was read, only local commands and plain page reads do.
+ */
+function runsWithoutReview(assessment: RiskAssessment, input: RiskAssessmentInput, outside: OutsideInfluence | undefined): boolean {
+  if (outside !== undefined) {
+    return !GUARDED_SINKS.has(outside.sink) && assessment.tier <= 1
+      && (assessment.usesInternet ? readsPlainAddress(input) : assessment.shellSegments !== undefined)
+  }
+  if (assessment.tier <= 1) return true
+  // Each command states for itself whether it is everyday work.
+  if (assessment.shellSegments !== undefined) {
+    return assessment.shellSegments.every(segment => segment.tier <= 1 || segment.everyday === true)
+  }
+  if (assessment.rule === 'tier3:outside-workspace') return assessment.protectedPath !== undefined && inTemporaryDirectory(assessment.protectedPath)
+  return assessment.tier === 2 && EVERYDAY_SCOPES.has(assessment.impactScope)
+    && (!assessment.usesInternet || assessment.impactScope === 'package-install')
+}
+
 /**
  * Deterministic 4-tier risk classifier and smart auto-approval engine.
  * Holds static custom rules, session-scoped remembered Tier 2 patterns, and per-session audit logs.
@@ -1822,18 +543,29 @@ export class RiskPolicyEvaluator {
   }
 
   /**
-   * Check whether a Tier 2 assessment matches a remembered pattern for `sessionId`.
+   * Check whether what a person allowed for `sessionId` covers a call.
    * @param sessionId - owning Session id.
    * @param input - tool call details.
    * @param assessment - computed risk assessment.
+   * @param outsideContentRead - whether text from outside reached the model since the last human message.
+   * @param similar - keys of the call, computed from it by default.
    * @returns the matched pattern string, or undefined when none matches.
    */
-  matchRemembered(sessionId: string, input: RiskAssessmentInput, assessment: RiskAssessment): string | undefined {
-    if (assessment.tier >= 3) return undefined
+  matchRemembered(
+    sessionId: string, input: RiskAssessmentInput, assessment: RiskAssessment, outsideContentRead = false,
+    similar = similarScopeOf(input.toolName, input.arguments, assessment, input.writeRoots, outsideContentRead),
+  ): string | undefined {
     const bucket = this.remembered.get(sessionId)
     if (bucket === undefined || bucket.size === 0) return undefined
+    if (similar !== undefined && similarKeysCover([...bucket], similar.keys)) {
+      return [...bucket].find(entry => similar.keys.some(key => similarKeysCover([entry], [key])))
+    }
+    // A pattern matches one command. It never answers for a second command joined to it, nor after outside text was read.
+    if (assessment.tier >= 3 || outsideContentRead || (similar?.keys.length ?? 0) > 1) return undefined
     const targets = targetStringsOf(input, assessment)
     for (const pattern of bucket) {
+      // An answer to one command names that command in full, so it is no beginning of another one.
+      if (similar !== undefined && isAnswerKey(pattern)) continue
       if (assessment.patternKey !== undefined && matchesPolicyPattern(pattern, assessment.patternKey)) return pattern
       if (matchesPolicyPattern(pattern, `tool:${input.toolName}`)) return pattern
       if (targets.some(target => matchesPolicyPattern(pattern, target))) return pattern
@@ -1924,6 +656,9 @@ export class RiskPolicyEvaluator {
 
     // 3. Scope violation already established by caller.
     if (input.scopeViolationReason !== undefined) {
+      // The path rules name credentials and protected directories, which the caller's scope check does not tell apart.
+      const underlying = this.assess({ ...input, scopeViolationReason: undefined })
+      if (underlying.tier >= 3) return underlying
       const reason = input.scopeViolationReason
       return {
         tier: 3,
@@ -1939,19 +674,22 @@ export class RiskPolicyEvaluator {
     // 4. Shell commands (`bash`, `pwsh`, `terminal_send`).
     if (SHELL_TOOLS.has(toolName)) {
       const workdir = stringArg(input.arguments, 'workdir')
-      if (workdir !== undefined) {
-        const wdGuard = inspectPathGuardrail(workdir, writeRoots, 'write')
-        if (wdGuard !== undefined && wdGuard.tier >= 3) {
-          return {
-            tier: 3,
-            riskLevel: 'high',
-            impactScope: wdGuard.impactScope,
-            rule: wdGuard.rule,
-            reason: wdGuard.reason,
-            displayReason: localizedReason(wdGuard.reason, wdGuard.zhReason),
-            usesInternet: false,
-            ...(wdGuard.protectedPath === undefined ? {} : { protectedPath: wdGuard.protectedPath }),
-          }
+      const shell = { directory: workdir ?? writeRoots[0], windows: toolName === 'pwsh', windowsHost: process.platform === 'win32' }
+      const wdGuard = workdir === undefined || inTemporaryDirectory(workdir) ? undefined : inspectPathGuardrail(workdir, writeRoots, 'write')
+      if (workdir !== undefined && wdGuard !== undefined && wdGuard.tier >= 3) {
+        const { zhReason, ...guard } = wdGuard
+        const place: ShellSegmentAssessment = {
+          ...guard, raw: workdir, command: 'cd', usesInternet: false, elsewhere: true,
+        }
+        return {
+          ...guard,
+          tier: 3,
+          riskLevel: 'high',
+          displayReason: localizedReason(guard.reason, zhReason),
+          usesInternet: false,
+          ...(shellCommand === undefined
+            ? {}
+            : { shellSegments: [place, ...analyzeShellCommand(shellCommand, writeRoots, shell).segments] }),
         }
       }
       if (shellCommand === undefined) {
@@ -1966,7 +704,7 @@ export class RiskPolicyEvaluator {
           usesInternet: false,
         }
       }
-      const analyzed = analyzeShellCommand(shellCommand, writeRoots)
+      const analyzed = analyzeShellCommand(shellCommand, writeRoots, shell)
       return {
         tier: analyzed.tier,
         riskLevel: riskLevelForTier(analyzed.tier),
@@ -2095,7 +833,7 @@ export class RiskPolicyEvaluator {
       const method = (stringArg(input.arguments, 'method') ?? 'GET').toUpperCase()
       const urlInfo = classifyUrl(url)
       if (urlInfo.kind === 'metadata-or-private') {
-        const reason = `Fetching internal or cloud metadata URL '${url}' requires human confirmation.`
+        const reason = `Opens the internal or cloud metadata address '${url}', which can hold keys.`
         return {
           tier: 3,
           riskLevel: 'high',
@@ -2136,6 +874,18 @@ export class RiskPolicyEvaluator {
       const url = stringArg(input.arguments, 'url') ?? stringArg(input.arguments, 'targetUrl')
       const urlInfo = url === undefined ? undefined : classifyUrl(url)
       const external = urlInfo === undefined ? isInternetToolCall(toolName, input.arguments, input.tool) : urlInfo.kind !== 'local'
+      if (urlInfo?.kind === 'metadata-or-private') {
+        const reason = `Opens the internal or cloud metadata address '${url ?? ''}', which can hold keys.`
+        return {
+          tier: 3,
+          riskLevel: 'high',
+          impactScope: 'credentials',
+          rule: 'tier3:internal-url-fetch',
+          reason,
+          displayReason: localizedReason(reason, zhSummaryForScope('credentials', toolName, urlInfo.host)),
+          usesInternet: true,
+        }
+      }
       const reason = `Read-only browser inspection or navigation ('${toolName}').`
       return {
         tier: 1,
@@ -2172,7 +922,7 @@ export class RiskPolicyEvaluator {
         reason,
         displayReason: localizedReason(reason, zhSummaryForScope('browser-mutation', toolName, urlInfo?.host)),
         usesInternet: true,
-        patternKey: urlInfo?.host === undefined ? `browser:${toolName}` : `browser:${urlInfo.host}`,
+        ...urlInfo?.host === undefined ? {} : { patternKey: `browser:${urlInfo.host}` },
       }
     }
 
@@ -2185,7 +935,7 @@ export class RiskPolicyEvaluator {
           : actionClass === 'workforce' || actionClass === 'environment-widen' || actionClass === 'environment-destroy' || actionClass === 'capability-install'
             ? 'workforce'
             : 'external-send'
-      const reason = `High-impact '${actionClass ?? toolName}' action ('${toolName}') requires human confirmation.`
+      const reason = `High-impact action of the class '${actionClass ?? toolName}' ('${toolName}').`
       return {
         tier: 3,
         riskLevel: 'high',
@@ -2198,7 +948,7 @@ export class RiskPolicyEvaluator {
     }
 
     if (actionClass === 'external-send' && input.actionClassFallback !== true && input.isReadOnlyUnattested !== true) {
-      const reason = `External send action ('${toolName}') requires human confirmation.`
+      const reason = `Sends something to others ('${toolName}').`
       return {
         tier: 3,
         riskLevel: 'high',
@@ -2277,7 +1027,7 @@ export class RiskPolicyEvaluator {
     }
 
     if (actionClass === 'workforce') {
-      const reason = `Workforce change ('${toolName}') requires human confirmation.`
+      const reason = `Changes the people and agents of the workspace ('${toolName}').`
       return {
         tier: 3,
         riskLevel: 'high',
@@ -2317,13 +1067,25 @@ export class RiskPolicyEvaluator {
     readonly callId?: ToolCallId | undefined
     readonly mode: PermissionMode
     readonly input: RiskAssessmentInput
+    /** Rating of an action that no single tool call describes, in place of the rating of `input`. */
+    readonly rated?: { readonly assessment: RiskAssessment; readonly similar: SimilarScope | undefined } | undefined
     readonly actorName?: string | undefined
     readonly agent?: Agent | undefined
     readonly exec?: ToolExecution | undefined
+    readonly externalAction?: ExternalReviewAction | undefined
     readonly reviewer?: ContextualRiskReviewer | undefined
+    /** Set when text from outside reached the model and the call is one a reviewer or a lasting answer may settle. */
+    readonly outside?: OutsideInfluence | undefined
+    /** Finds a stored answer of a person that covers every key. */
+    readonly standing?: ((similar: SimilarScope) => Promise<StandingAnswer | undefined>) | undefined
     readonly signal?: AbortSignal | undefined
   }): Promise<RiskPolicyDecision> {
-    const assessment = this.assess(params.input)
+    const { outside, rated } = params
+    const assessment = rated?.assessment ?? this.assess(params.input)
+    const guardedSink = outside !== undefined && GUARDED_SINKS.has(outside.sink)
+    const similar = guardedSink ? undefined : rated === undefined
+      ? similarScopeOf(params.input.toolName, params.input.arguments, assessment, params.input.writeRoots, outside !== undefined)
+      : rated.similar
     const decorate = (en: string, zh: string): LocalizedRiskReason => localizedReason(en, zh, params.actorName)
 
     const finalize = (result: Omit<RiskPolicyDecision, 'audit'>): RiskPolicyDecision => {
@@ -2343,7 +1105,7 @@ export class RiskPolicyEvaluator {
         ...(result.reviewerOutcome === undefined ? {} : { reviewerOutcome: result.reviewerOutcome }),
       }
       this.recordAudit(audit)
-      return { ...result, audit }
+      return { similar, ...result, audit }
     }
 
     // 1. Safety floor and `never` classes are hard denials in every mode.
@@ -2424,8 +1186,35 @@ export class RiskPolicyEvaluator {
       })
     }
 
-    // 5. Tier 3 always hard-escalates in `ask` and `auto` modes (cannot be silently bypassed by `allow` rules or session memory).
-    if (assessment.tier >= 3) {
+    // 5. A person's lasting answer covers a call in both modes, before a model or the person is asked again.
+    const remembered = similar === undefined && (guardedSink || rated !== undefined || assessment.tier >= 3)
+      ? undefined
+      : this.matchRemembered(params.sessionId, params.input, assessment, outside !== undefined, similar)
+    const standing: StandingAnswer | undefined = remembered !== undefined
+      ? { id: remembered }
+      : similar === undefined ? undefined : await params.standing?.(similar)
+    if (standing !== undefined) {
+      return finalize({
+        action: 'allow',
+        decision: 'auto-approved',
+        rule: remembered === undefined ? `standing-answer:${standing.id}` : `session-remembered:${remembered}`,
+        assessment,
+        reason: remembered === undefined
+          ? `Allowed by the stored answer '${standing.id}'.`
+          : `Auto-approved by session remembered pattern '${remembered}'.`,
+        displayReason: assessment.displayReason,
+        riskLevel: 'low',
+        impactScope: assessment.impactScope,
+        source: 'auto-policy',
+        standing,
+      })
+    }
+
+    // 6. Tier 3 asks a person in `ask` mode. In `auto` mode the reviewer decides it, like every call that is not plainly harmless.
+    const reviewer = params.mode === 'auto' && params.agent !== undefined && (params.exec !== undefined || params.externalAction !== undefined)
+      ? params.reviewer
+      : undefined
+    if (assessment.tier >= 3 && params.mode === 'ask') {
       return finalize({
         action: 'ask',
         decision: 'escalated',
@@ -2439,8 +1228,8 @@ export class RiskPolicyEvaluator {
       })
     }
 
-    // 6. Static `allow` rule approves Tier 0–2 without prompting.
-    if (matchedStatic?.effect === 'allow') {
+    // 7. Static `allow` rule approves Tier 0–2 without prompting, except for a call that outside text may have caused.
+    if (matchedStatic?.effect === 'allow' && assessment.tier < 3 && outside === undefined) {
       const reason = matchedStatic.reason ?? `Auto-approved by policy rule '${matchedStatic.id ?? matchedStatic.tool}'.`
       return finalize({
         action: 'allow',
@@ -2455,9 +1244,9 @@ export class RiskPolicyEvaluator {
       })
     }
 
-    // 7. `ask` mode ("Ask for approval"): only local Tier 0 reads pass without asking; Tier 0 internet, Tier 1, and Tier 2 prompt.
+    // 8. `ask` mode ("Ask for approval"): only local Tier 0 reads pass without asking; Tier 0 internet, Tier 1, and Tier 2 prompt.
     if (params.mode === 'ask') {
-      if (assessment.tier === 0 && !assessment.usesInternet) {
+      if (assessment.tier === 0 && !assessment.usesInternet && (outside === undefined || staysLocal(assessment, outside))) {
         return finalize({
           action: 'allow',
           decision: 'auto-approved',
@@ -2483,8 +1272,8 @@ export class RiskPolicyEvaluator {
       })
     }
 
-    // 8. `auto` mode ("Approve for me"): Tier 0 & Tier 1 auto-approve silently with structured audit.
-    if (assessment.tier <= 1) {
+    // 9. `auto` mode ("Approve for me"): Tier 0 & Tier 1 auto-approve silently with structured audit.
+    if (assessment.tier <= 1 && (outside === undefined || staysLocal(assessment, outside))) {
       return finalize({
         action: 'allow',
         decision: 'auto-approved',
@@ -2498,31 +1287,33 @@ export class RiskPolicyEvaluator {
       })
     }
 
-    // 9. `auto` mode + Tier 2: check session-remembered patterns first.
-    const remembered = this.matchRemembered(params.sessionId, params.input, assessment)
-    if (remembered !== undefined) {
-      return finalize({
-        action: 'allow',
-        decision: 'auto-approved',
-        rule: `session-remembered:${remembered}`,
-        assessment,
-        reason: `Auto-approved by session remembered pattern '${remembered}'.`,
-        displayReason: assessment.displayReason,
-        riskLevel: 'low',
-        impactScope: assessment.impactScope,
-        source: 'auto-policy',
-      })
-    }
+    const withoutReview = (outcome: 'uncertain' | 'skipped', why: string): RiskPolicyDecision => finalize({
+      action: 'allow',
+      decision: 'auto-approved',
+      rule: `mode:auto:everyday:${assessment.rule}`,
+      assessment,
+      reason: `Everyday action, allowed without a review: ${why}`,
+      displayReason: assessment.displayReason,
+      riskLevel: assessment.riskLevel,
+      impactScope: assessment.impactScope,
+      source: 'auto-policy',
+      reviewerOutcome: outcome,
+      confined: true,
+    })
 
-    // 10. `auto` mode + Tier 2: delegate to contextual reviewer when mounted; fail safe to prompt on deny/uncertain/error!
-    if (params.reviewer !== undefined && params.agent !== undefined && params.exec !== undefined) {
+    // 10. `auto` mode: the contextual reviewer decides everything else. A person is asked when it denies the call, or when it
+    // gives no clear answer for a call that is not everyday work.
+    if (reviewer !== undefined && params.agent !== undefined) {
       let verdict: ContextualReviewVerdict
       try {
-        verdict = await params.reviewer.review({
+        verdict = await reviewer.review({
           agent: params.agent,
           exec: params.exec,
+          externalAction: params.externalAction,
           assessment,
-          signal: params.signal ?? params.exec.signal,
+          facts: factsOf(assessment, outside),
+          ...outside === undefined ? {} : { outsideContentRead: true },
+          signal: params.signal ?? params.exec?.signal ?? new AbortController().signal,
         })
       } catch (error: unknown) {
         verdict = {
@@ -2545,7 +1336,8 @@ export class RiskPolicyEvaluator {
           reviewerOutcome: 'allow',
         })
       }
-      const escalatedLevel: ApprovalRiskLevel = verdict.risk === 'high' ? 'high' : 'medium'
+      if (verdict.decision === 'uncertain' && runsWithoutReview(assessment, params.input, outside)) return withoutReview('uncertain', verdict.reason)
+      const escalatedLevel: ApprovalRiskLevel = verdict.risk === 'high' || assessment.tier >= 3 ? 'high' : 'medium'
       const combinedReason = `${assessment.reason} (${verdict.reason})`
       return finalize({
         action: 'ask',
@@ -2564,11 +1356,12 @@ export class RiskPolicyEvaluator {
       })
     }
 
-    // 11. Fail-safe Tier 2 escalation when no contextual reviewer is configured.
+    // 11. No reviewer is mounted.
+    if (runsWithoutReview(assessment, params.input, outside)) return withoutReview('skipped', 'no reviewer is available.')
     return finalize({
       action: 'ask',
       decision: 'escalated',
-      rule: `mode:auto:tier2-escalate:${assessment.rule}`,
+      rule: `mode:auto:${assessment.tier >= 3 ? 'hard' : 'tier2'}-escalate:${assessment.rule}`,
       assessment,
       reason: assessment.reason,
       displayReason: decorate(assessment.displayReason.en, assessment.displayReason.zh),

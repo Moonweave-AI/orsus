@@ -28,9 +28,11 @@ function native(
   roleOverrides?: OrsusLlmRoleOverrides,
   providerTemperature: number | null = 0.25,
   supportsJsonSchemaOutput = false,
+  efforts?: readonly { readonly id: string }[],
 ) {
   const ctx = new Context()
   const calls: Route[] = []
+  const chosenEfforts: unknown[] = []
   const requests: {
     readonly system: string
     readonly jsonSchemaOutput?: { readonly name: string; readonly schema: Readonly<Record<string, unknown>> }
@@ -42,13 +44,19 @@ function native(
   ctx.provide('llm', {
     async prepareCall(
       config: Route, _signal: AbortSignal,
-      configure: (controls: object, model: { readonly defaultMaxTokens: number }) => { readonly maxTokens: number },
+      configure: (controls: object, model: {
+        readonly defaultMaxTokens: number
+        readonly reasoning?: { readonly efforts: readonly { readonly id: string }[] }
+      }) => { readonly maxTokens: number; readonly reasoningEffort?: string },
     ) {
       const completion = completions[calls.length]
       if (completion === undefined) throw new Error('Unexpected extra call')
       calls.push(config)
+      const { provider: _provider, model: _model, ...controls } = config
+      const configured = configure(controls, { defaultMaxTokens: 300, ...(efforts === undefined ? {} : { reasoning: { efforts } }) })
+      chosenEfforts.push(configured.reasoningEffort)
       return {
-        config: { ...config, temperature: providerTemperature ?? undefined, ...configure({}, { defaultMaxTokens: 300 }) },
+        config: { ...config, temperature: providerTemperature ?? undefined, ...configured },
         ...(supportsJsonSchemaOutput ? { supportsJsonSchemaOutput: true } : {}),
         async *stream(input: (typeof requests)[number]) {
           requests.push(input)
@@ -59,7 +67,7 @@ function native(
       }
     },
   })
-  return { adapter: createOrsusCtxLlmAdapter({ ctx, getRoleOverrides: () => roleOverrides ?? {} }), calls, requests }
+  return { adapter: createOrsusCtxLlmAdapter({ ctx, getRoleOverrides: () => roleOverrides ?? {} }), calls, requests, chosenEfforts }
 }
 
 function gateway(completions: readonly Completion[]) {
@@ -90,6 +98,15 @@ function gateway(completions: readonly Completion[]) {
 }
 
 describe('memory model structured output', () => {
+  it('asks a reasoning model to reason as little as it can, whatever level the person chose for conversations', async () => {
+    const reasoning = native([{ content: valid }], undefined, 0.25, false, [{ id: 'off' }, { id: 'low' }, { id: 'high' }])
+    await reasoning.adapter.generateJson(request)
+    expect(reasoning.chosenEfforts).toEqual(['off'])
+    const plain = native([{ content: valid }])
+    await plain.adapter.generateJson(request)
+    expect(plain.chosenEfforts).toEqual(['low'])
+  })
+
   it('uses the same versioned V9 extract_window schema and instructions through the native model service', async () => {
     const response = { episodes: [], assertions: [] }
     const { adapter, requests } = native([{ content: response }], undefined, null, true)

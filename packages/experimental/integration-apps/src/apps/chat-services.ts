@@ -10,12 +10,13 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { clip, defineApp, operation, tokenAuth } from '@moonweaveai/orsus-experimental-integrations/define'
 import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
 import type {
-  AppContext, AppDefinition, AppEvent, AuthField, AuthMethod, EventSource, LocalText, OperationDefinition,
+  AppContext, AppDefinition, AppEvent, AuthField, AuthMethod, EventSource, LocalText, OperationDefinition, OperationResult,
 } from '@moonweaveai/orsus-experimental-integrations/types'
+import type { AppPresentation, LiveView } from '@moonweaveai/orsus-experimental-integrations'
 import { z } from 'zod'
 import {
   formatLocalWechatMessage, listLocalQqConversations, listLocalQqMessages, resolveLocalWechatAccount,
-  type LocalMessageHostResolver,
+  type LocalMessageHostResolver, type LocalWechatContact,
 } from './local-message-bridge.ts'
 import {
   buildDirectoryUpdatedEvent, buildInboundEvent, decodeDingTalkMessage, decodeDiscordMessage, decodeFeishuMessage,
@@ -26,7 +27,19 @@ import { watchPosition } from './watch-position.ts'
 
 const id = z.string().min(1)
 const target = z.string().regex(/^[\w:@.+=-]{1,256}$/u)
+const nameSearch = z.strictObject({ search: z.string().max(120).optional() })
 const accountTitle: LocalText = { en: 'Connected account', zh: '已连接账号' }
+const accountView: LiveView = { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } }
+/** How the shared read operations of chat services are shown. */
+const chatResults = {
+  'account.get': { kind: 'items', title: 'account' },
+  'chats.list': { kind: 'items', title: 'name', details: ['id'] },
+  'messages.list': { kind: 'messages', author: 'author', text: 'text', at: 'at' },
+} as const satisfies AppPresentation['results']
+const directoryResults = {
+  ...chatResults,
+  'contacts.list': { kind: 'items', title: 'name', details: ['id', 'detail'] },
+} as const satisfies AppPresentation['results']
 const textTitle: LocalText = { en: 'Message text', zh: '消息正文' }
 const chatTitle: LocalText = { en: 'Conversation ID', zh: '会话 ID' }
 const messageTriggerFields: Readonly<Record<string, LocalText>> = {
@@ -273,6 +286,18 @@ function extractHookList(raw: unknown): readonly Record<string, unknown>[] {
 }
 
 function buildWechatApp(hostOf: LocalMessageHostResolver): AppDefinition {
+  async function localWechatContacts(
+    context: AppContext, kind: 'friend' | 'group', search: string | undefined, row: (contact: LocalWechatContact) => JsonValue,
+  ): Promise<OperationResult> {
+    const { runtime, account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
+    const page = await runtime.wechatContacts(account.accountId, {
+      kind,
+      ...(search ? { search } : {}),
+      limit: Math.min(context.maxItems, 200),
+    })
+    return { data: page.items.slice(0, context.maxItems).map(row), more: page.nextCursor !== null }
+  }
+
   const localDbAuth: AuthMethod = {
     id: 'local-db',
     label: { en: 'Local WeChat DB (Recommended)', zh: '本地微信数据库（推荐）' },
@@ -482,23 +507,13 @@ function buildWechatApp(hostOf: LocalMessageHostResolver): AppDefinition {
     title: { en: 'WeChat groups', zh: '微信群聊名单' },
     description: 'List all WeChat group chats with resolved group names and member counts.',
     effect: 'read',
-    input: z.strictObject({ search: z.string().max(120).optional() }),
+    input: nameSearch,
     async run(context, { search }) {
       const mode = detectWechatMode(context)
       if (mode === 'local-db') {
-        const { runtime, account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
-        const page = await runtime.wechatContacts(account.accountId, {
-          kind: 'group',
-          ...(search ? { search } : {}),
-          limit: Math.min(context.maxItems, 200),
-        })
-        const rows = page.items.map(c => ({
-          id: c.conversationId,
-          name: c.name,
-          memberCount: c.memberCount ?? 0,
-          kind: 'group',
+        return await localWechatContacts(context, 'group', search, c => ({
+          id: c.conversationId, name: c.name, memberCount: c.memberCount ?? 0, kind: 'group',
         }))
-        return { data: rows.slice(0, context.maxItems), more: page.nextCursor !== null }
       }
       if (mode === 'hook') {
         const { groups } = await readHookContactsAndGroups(context)
@@ -515,24 +530,13 @@ function buildWechatApp(hostOf: LocalMessageHostResolver): AppDefinition {
     title: { en: 'WeChat friends', zh: '微信好友名单' },
     description: 'List all WeChat friends with resolved remark names, nicknames, and wxids.',
     effect: 'read',
-    input: z.strictObject({ search: z.string().max(120).optional() }),
+    input: nameSearch,
     async run(context, { search }) {
       const mode = detectWechatMode(context)
       if (mode === 'local-db') {
-        const { runtime, account } = await resolveLocalWechatAccount(hostOf(), wechatAccount(context), context.signal)
-        const page = await runtime.wechatContacts(account.accountId, {
-          kind: 'friend',
-          ...(search ? { search } : {}),
-          limit: Math.min(context.maxItems, 200),
-        })
-        const rows = page.items.map(c => ({
-          id: c.contactId,
-          name: c.name,
-          nickname: c.nickname ?? '',
-          remark: c.remark ?? '',
-          kind: 'friend',
+        return await localWechatContacts(context, 'friend', search, c => ({
+          id: c.contactId, name: c.name, nickname: c.nickname ?? '', remark: c.remark ?? '', kind: 'friend',
         }))
-        return { data: rows.slice(0, context.maxItems), more: page.nextCursor !== null }
       }
       if (mode === 'hook') {
         const { friends } = await readHookContactsAndGroups(context)
@@ -1458,7 +1462,7 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
       views: [
         { id: 'groups', title: { en: 'QQ groups', zh: 'QQ 群聊' }, operation: 'groups.list', input: {}, empty: { en: 'No QQ groups found', zh: '暂无 QQ 群聊' } },
         { id: 'contacts', title: { en: 'QQ friends', zh: 'QQ 好友' }, operation: 'contacts.list', input: {}, empty: { en: 'No QQ friends found', zh: '暂无 QQ 好友' } },
-        { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } },
+        accountView,
       ],
       results: {
         'account.get': { kind: 'items', title: 'account', details: ['mode'] },
@@ -1779,14 +1783,11 @@ function buildFeishuApp(): AppDefinition {
       views: [
         { id: 'chats', title: { en: 'Conversations', zh: '群聊与会话' }, operation: 'chats.list', input: {}, empty: { en: 'No Feishu chats yet', zh: '暂无飞书会话' } },
         { id: 'contacts', title: { en: 'Contacts', zh: '通讯录' }, operation: 'contacts.list', input: {}, empty: { en: 'No Feishu contacts loaded', zh: '暂无飞书联系人' } },
-        { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } },
+        accountView,
       ],
       results: {
-        'account.get': { kind: 'items', title: 'account' },
-        'chats.list': { kind: 'items', title: 'name', details: ['id'] },
-        'contacts.list': { kind: 'items', title: 'name', details: ['id', 'detail'] },
+        ...directoryResults,
         'groups.members': { kind: 'items', title: 'name', details: ['id'] },
-        'messages.list': { kind: 'messages', author: 'author', text: 'text', at: 'at' },
       },
       drafts: { 'messages.send': { kind: 'message', to: ['chat'], text: 'text' } },
     },
@@ -1814,6 +1815,12 @@ function detectWecomMode(context: AppContext): WecomMode {
   if (context.secret('token')) return 'token'
   if (context.secret('webhookKey')) return 'webhook-bot'
   return 'app'
+}
+
+async function sendWecomRobot(context: AppContext, content: string): Promise<string> {
+  const key = required(context, 'webhookKey')
+  await context.http.json(accepted, { method: 'POST', path: 'webhook/send', query: { key }, json: { msgtype: 'text', text: { content } } })
+  return 'webhook-sent'
 }
 
 async function wecomAccessToken(context: AppContext): Promise<string> {
@@ -2010,9 +2017,7 @@ function buildWecomApp(): AppDefinition {
   // Keeps strict single-recipient UserID validation: rejects `@all` and `a|b`.
   const sendMemberOp = sendOp('WeCom', 'member UserID', 2048, async (context, touser, content) => {
     if (detectWecomMode(context) === 'webhook-bot') {
-      const key = required(context, 'webhookKey')
-      await context.http.json(accepted, { method: 'POST', path: 'webhook/send', query: { key }, json: { msgtype: 'text', text: { content } } })
-      return 'webhook-sent'
+      return await sendWecomRobot(context, content)
     }
     const token = await wecomAccessToken(context)
     const result = await context.http.json(accepted.extend({
@@ -2028,9 +2033,7 @@ function buildWecomApp(): AppDefinition {
 
   const sendGroupOp = sendOp('WeCom', 'appchat chatid or group robot', 2048, async (context, chatid, content) => {
     if (detectWecomMode(context) === 'webhook-bot') {
-      const key = required(context, 'webhookKey')
-      await context.http.json(accepted, { method: 'POST', path: 'webhook/send', query: { key }, json: { msgtype: 'text', text: { content } } })
-      return 'webhook-sent'
+      return await sendWecomRobot(context, content)
     }
     const token = await wecomAccessToken(context)
     await context.http.json(accepted, {
@@ -2125,7 +2128,7 @@ function buildWecomApp(): AppDefinition {
       views: [
         { id: 'contacts', title: { en: 'Members', zh: '企业成员' }, operation: 'contacts.list', input: {}, empty: { en: 'No WeCom members loaded', zh: '暂无企业成员' } },
         { id: 'chats', title: { en: 'Channels', zh: '客服与入口' }, operation: 'chats.list', input: {}, empty: { en: 'No WeCom channels', zh: '暂无会话入口' } },
-        { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } },
+        accountView,
       ],
       results: {
         'account.get': { kind: 'items', title: 'account' },
@@ -2240,14 +2243,9 @@ function buildSlackApp(): AppDefinition {
       views: [
         { id: 'chats', title: { en: 'Channels & DMs', zh: '频道与私信' }, operation: 'chats.list', input: {}, empty: { en: 'No Slack conversations', zh: '暂无 Slack 会话' } },
         { id: 'contacts', title: { en: 'Members', zh: '成员名单' }, operation: 'contacts.list', input: {}, empty: { en: 'No Slack members', zh: '暂无成员' } },
-        { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } },
+        accountView,
       ],
-      results: {
-        'account.get': { kind: 'items', title: 'account' },
-        'chats.list': { kind: 'items', title: 'name', details: ['id'] },
-        'contacts.list': { kind: 'items', title: 'name', details: ['id', 'detail'] },
-        'messages.list': { kind: 'messages', author: 'author', text: 'text', at: 'at' },
-      },
+      results: directoryResults,
       drafts: { 'messages.send': { kind: 'message', to: ['chat'], text: 'text' } },
     },
     examples: [
@@ -2441,7 +2439,7 @@ function buildTelegramApp(): AppDefinition {
       accent: '#229ed9',
       views: [
         { id: 'chats', title: { en: 'Active chats', zh: '活跃会话' }, operation: 'chats.list', input: {}, empty: { en: 'Send a message to your bot to appear here', zh: '向机器人发送消息后将在此显示会话' } },
-        { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } },
+        accountView,
       ],
       results: {
         'account.get': { kind: 'items', title: 'account' },
@@ -2557,13 +2555,9 @@ function buildDiscordApp(): AppDefinition {
       accent: '#5865f2',
       views: [
         { id: 'chats', title: { en: 'Channels', zh: '频道列表' }, operation: 'chats.list', input: {}, empty: { en: 'No Discord channels found', zh: '暂无 Discord 频道' } },
-        { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } },
+        accountView,
       ],
-      results: {
-        'account.get': { kind: 'items', title: 'account' },
-        'chats.list': { kind: 'items', title: 'name', details: ['id'] },
-        'messages.list': { kind: 'messages', author: 'author', text: 'text', at: 'at' },
-      },
+      results: chatResults,
       drafts: { 'messages.send': { kind: 'message', to: ['chat'], text: 'text' } },
     },
     examples: [
@@ -2659,14 +2653,9 @@ function buildTeamsApp(): AppDefinition {
       views: [
         { id: 'chats', title: { en: 'Chats', zh: '会话列表' }, operation: 'chats.list', input: {}, empty: { en: 'No Teams chats', zh: '暂无 Teams 会话' } },
         { id: 'contacts', title: { en: 'People', zh: '联系人' }, operation: 'contacts.list', input: {}, empty: { en: 'No contacts loaded', zh: '暂无联系人' } },
-        { id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } },
+        accountView,
       ],
-      results: {
-        'account.get': { kind: 'items', title: 'account' },
-        'chats.list': { kind: 'items', title: 'name', details: ['id'] },
-        'contacts.list': { kind: 'items', title: 'name', details: ['id', 'detail'] },
-        'messages.list': { kind: 'messages', author: 'author', text: 'text', at: 'at' },
-      },
+      results: directoryResults,
       drafts: { 'messages.send': { kind: 'message', to: ['chat'], text: 'text' } },
     },
     examples: [
@@ -2804,7 +2793,7 @@ function buildDingtalkApp(): AppDefinition {
     },
     presentation: {
       accent: '#0089ff',
-      views: [{ id: 'account', title: accountTitle, operation: 'account.get', input: {}, empty: { en: 'No account', zh: '暂无账号' } }],
+      views: [accountView],
       results: { 'account.get': { kind: 'items', title: 'account' } },
       drafts: {
         'messages.send': { kind: 'message', to: ['chat'], text: 'text' },

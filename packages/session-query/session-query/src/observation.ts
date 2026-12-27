@@ -3,7 +3,6 @@
 import type { Context } from '@moonweaveai/cordis'
 import { SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
 import type { Session, SessionEvent, SessionHeader, SessionId , SessionLogOffset as SessionLogOffsetType , SessionSeqCursor } from '@moonweaveai/orsus-session'
-import { SessionPersistenceCorruptionError } from '@moonweaveai/orsus-session-persistence'
 import type SessionPersistence from '@moonweaveai/orsus-session-persistence'
 import type {
   SessionPersistenceRevision,
@@ -209,7 +208,8 @@ export class SessionObservationReader {
     if (recorded < 0) return
     const message = `the log holds no events, but events through seq ${String(recorded)} were stored`
     throw new SessionQueryError(`stored session "${sessionId}" is corrupt: ${message}`, 'SESSION_QUERY_CORRUPT_SESSION', {
-      cause: new SessionPersistenceCorruptionError(message, {}),
+      // Readers recognise damage by this name; the package that declares the class is an optional peer.
+      cause: Object.assign(new Error(message), { name: 'SessionPersistenceCorruptionError' }),
     })
   }
 

@@ -15,6 +15,7 @@ import {
   PROTOCOL_VERSION,
   type ContentBlock as AcpContentBlock,
   type StopReason,
+  type ToolCallUpdate,
   type ToolKind,
 } from '@agentclientprotocol/sdk'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
@@ -33,7 +34,9 @@ import {
   subprocessRunHandle,
   withErrorOutput,
 } from '@moonweaveai/orsus-subagent'
+import { acpAction } from './action.ts'
 import type {
+  HarnessAction,
   HarnessApprovalForwardResult,
   HarnessDiffSummary,
   HarnessPlatform,
@@ -57,6 +60,8 @@ export interface AcpApprovalPrompt {
   readonly kind: ToolKind | 'unknown'
   /** Concise safe description of the requested action. */
   readonly reason: string
+  /** The command, files, or address the request is about. */
+  readonly action: HarnessAction
 }
 
 /** Extended ACP subagent run handle supporting mid-run steer, POSIX pause/resume, interrupt, and telemetry reads. */
@@ -180,8 +185,11 @@ const ACP_TOOL_KINDS: ReadonlySet<string> = new Set([
   'execute', 'think', 'fetch', 'switch_mode', 'other',
 ])
 
-/** Fixed safe failure text derived only from provider-owned structured facts. */
-function failureDiagnostic(facts: AcpFailureFacts): string {
+/**
+ * Fixed safe failure text derived only from provider-owned structured facts. A permission decision follows the
+ * failure line, so the program's error output stays last.
+ */
+function failureDiagnostic(facts: AcpFailureFacts, decided?: string): string {
   const fields = [
     'provider: ACP',
     `stage: ${facts.stage}`,
@@ -196,7 +204,8 @@ function failureDiagnostic(facts: AcpFailureFacts): string {
     fields.push(`signal: ${facts.outcome.signal}`)
   }
   if (facts.code !== undefined) fields.push(`code: ${facts.code}`)
-  return withErrorOutput(`Subagent failure (${fields.join('; ')})`, facts.output)
+  const line = `Subagent failure (${fields.join('; ')})`
+  return withErrorOutput(decided === undefined ? line : `${line}\n${decided}`, facts.output)
 }
 
 /** Fixed permission fact; ACP tool titles and option text never enter it. */
@@ -206,8 +215,7 @@ function permissionDiagnostic(permission: AcpPermissionDecision): string {
 
 /** Put the operation failure first, followed by the latest permission decision. */
 function diagnosticText(facts: AcpFailureFacts, permission?: AcpPermissionDecision): string {
-  const failure = failureDiagnostic(facts)
-  return permission === undefined ? failure : `${failure}\n${permissionDiagnostic(permission)}`
+  return failureDiagnostic(facts, permission === undefined ? undefined : permissionDiagnostic(permission))
 }
 
 class AcpRunFailure extends Error {
@@ -663,6 +671,10 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
 
   // Later updates of one tool call usually omit its title.
   const toolNames = new Map<string, string>()
+  /** What the updates of each tool call said so far: a permission request may repeat none of it. */
+  const toolCalls = new Map<string, Partial<ToolCallUpdate>>()
+  const known = (call: ToolCallUpdate): Partial<ToolCallUpdate> =>
+    Object.fromEntries(Object.entries(call).filter(([, value]) => value !== undefined && value !== null))
   const clientApp = createAcpClientApp({ name: 'orsus-subagent-acp' })
     .onNotification(methods.client.session.update, ({ params }) => {
       const update = params.update
@@ -689,7 +701,10 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         const toolName = typeof rec['title'] === 'string' && rec['title'].trim().length > 0
           ? rec['title'].trim()
           : toolNames.get(callId ?? '') ?? (typeof rec['kind'] === 'string' ? rec['kind'] : 'tool')
-        if (callId !== undefined) toolNames.set(callId, toolName)
+        if (callId !== undefined) {
+          toolNames.set(callId, toolName)
+          toolCalls.set(callId, { ...toolCalls.get(callId), ...known(update) })
+        }
         const input = rec['rawInput'] === undefined ? undefined : JSON.stringify(rec['rawInput'], null, 2)
         const output = Array.isArray(rec['content'])
           ? rec['content'].map((part: unknown) => typeof part === 'object' && part !== null && 'content' in part
@@ -730,6 +745,10 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
       return Promise.resolve()
     })
     .onRequest(methods.client.session.requestPermission, async ({ params }) => {
+      const toolCall = {
+        ...toolCalls.get(params.toolCall.toolCallId),
+        ...known(params.toolCall),
+      }
       const reqKind = permissionRequestKind(params.toolCall.kind)
       const toolTitle = typeof params.toolCall.title === 'string' && params.toolCall.title.trim().length > 0
         ? params.toolCall.title.trim()
@@ -740,9 +759,11 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
           toolName: toolTitle,
           kind: reqKind,
           reason: `ACP harness "${eventHarnessId}" requested permission for ${toolTitle} (${reqKind})`,
+          action: acpAction(toolCall, permissionRequestKind(toolCall.kind)),
         })
         if (forwarded.decision === 'allowed') {
-          const allow = params.options.find(o => o.kind === 'allow_once' || o.kind === 'allow_always')
+          // An `allow_always` answer would let the harness stop asking Orsus, so the one-time option comes first.
+          const allow = params.options.find(o => o.kind === 'allow_once') ?? params.options.find(o => o.kind === 'allow_always')
           if (allow !== undefined) {
             latestPermission = {
               policy: 'orsus-approval',

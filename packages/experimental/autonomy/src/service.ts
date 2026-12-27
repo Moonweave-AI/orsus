@@ -15,6 +15,8 @@ import { approvalScopesOf } from './allowance-scope.ts'
 import type { ApprovalScope } from './allowance-types.ts'
 import { STAGE2_ACTION_POLICIES, isStage2ActionClass, type ActionClassPolicy, type Stage2ActionClass } from './action-classes.ts'
 import { ActionClassifier, DEFAULT_ACTION_CLASS } from './classifier.ts'
+import { askWithoutRules } from './harness-action.ts'
+import type { HarnessActionDecision, HarnessActionRequest } from './harness-action-types.ts'
 import { inputTrustOf, turnPrompterAfter, type TurnPrompter } from './input-trust.ts'
 import { RiskPolicyEvaluator } from './risk-policy.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
@@ -101,6 +103,7 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly queuedTurns = new WeakMap<Session, number>()
   /** Token ceiling and spend of the trigger work that is still open on a Session. */
   private readonly budgets = new WeakMap<Session, { cap: number; spent: number }>()
+  private harnessDecider: ((request: HarnessActionRequest) => Promise<HarnessActionDecision>) | undefined
   /** Who chose each remembered pattern of a Session, when known. */
   private readonly patternGrantors = new Map<SessionId, Map<string, PrincipalId>>()
   private readonly reviewers: { readonly reviewer: ContextualRiskReviewer }[] = []
@@ -308,6 +311,24 @@ export class AutonomyServiceImpl implements AutonomyService {
   /** @inheritdoc */
   contextualReviewer(): ContextualRiskReviewer | undefined {
     return this.reviewers[0]?.reviewer
+  }
+
+  /**
+   * Install the function behind {@link decideHarnessAction}.
+   * @param decide - decides one action of a command-line agent.
+   * @returns a disposer that removes it.
+   */
+  registerHarnessDecider(decide: (request: HarnessActionRequest) => Promise<HarnessActionDecision>): () => void {
+    this.harnessDecider = decide
+    return () => { if (this.harnessDecider === decide) this.harnessDecider = undefined }
+  }
+
+  /** @inheritdoc */
+  async decideHarnessAction(request: HarnessActionRequest): Promise<HarnessActionDecision> {
+    if (this.harnessDecider === undefined) {
+      return askWithoutRules('The rules of Orsus for command-line agents are not available, so a person decides.')
+    }
+    return await this.harnessDecider(request)
   }
 
   /** @inheritdoc */

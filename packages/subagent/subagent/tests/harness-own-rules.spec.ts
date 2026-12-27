@@ -239,4 +239,50 @@ describe('what a conversation hears of its workers', () => {
     await connect(second, () => undefined)
     expect((await turn(second, parent.agent)).messages.map(text)).toEqual([expect.stringContaining('interrupted by a restart')])
   })
+
+  it('does not hear a second time of the turn its caller awaits, but of later turns and of an interrupted one', async () => {
+    const home = temporaryHome()
+    const first = await host(home)
+    const parent = conversation()
+    answering(first, () => Promise.resolve({ output: 'forty two', stopReason: 'completed' }))
+    await connect(first, () => parent.agent)
+    const run = first.harnessScheduler.dispatch(
+      { prompt: 'count', preferredHarness: 'codex' }, { parent: parent.agent, awaitsResult: true },
+    )
+    expect((await first.harnessScheduler.waitForRun(run.runId)).resultOwed).toBeUndefined()
+    expect([...parent.woken, ...parent.inbox.nextStep]).toEqual([])
+    expect((await turn(first, parent.agent)).messages).toEqual([])
+
+    // Nobody awaits a follow-up.
+    expect(await first.harnessScheduler.sendToRun(run.runId, 'again')).toBe(true)
+    await vi.waitFor(() => { expect(parent.woken).toHaveLength(1) })
+    expect(text(parent.woken[0])).toContain('forty two')
+
+    // A restart ends the caller too, whether the host stopped the worker or just ended.
+    for (const stop of [true, false]) {
+      const directory = temporaryHome()
+      const before = await host(directory)
+      answering(before, () => new Promise(() => {}))
+      before.harnessRegistry.registerAdapter({
+        harnessId: 'claude-code',
+        start: () => {
+          const ended = Promise.withResolvers<HarnessAdapterRunResult>()
+          return Promise.resolve({
+            result: ended.promise,
+            interrupt: () => { ended.resolve({ output: '', stopReason: 'aborted' }) },
+            dispose: () => Promise.resolve(),
+          })
+        },
+      })
+      const other = conversation()
+      const working = before.harnessScheduler.dispatch(
+        { prompt: 'count', preferredHarness: stop ? 'claude-code' : 'codex' }, { parent: other.agent, awaitsResult: true },
+      )
+      await vi.waitFor(() => { expect(before.harnessScheduler.getRun(working.runId)?.status).toBe('running') })
+      if (stop) await before.fiber.dispose()
+      const after = await host(directory)
+      await connect(after, () => undefined)
+      expect((await turn(after, other.agent)).messages.map(text)).toEqual([expect.stringContaining('interrupted by a restart')])
+    }
+  })
 })

@@ -93,6 +93,8 @@ space-chat、human-inbox 和 autonomy 不保存修订号，也不发布实体补
 
 `allowRequest` 接受范围 `once`、`session`、`hour` 和 `always`；高风险调用和非智能体撰写的草稿只接受 `once`，未指明 Session 的草稿不接受 `session`。实体以 `onceOnly` 和 `sessionless` 报告这两点，以 `storedAllowance` 报告由已存许可给出的决定。当所请求操作的 `session` 审批找不到该智能体的打开会话时，操作照常执行，不存储许可，实体带有 `allowanceNotStored`。`useCapability` 是 sensitive 的并指明其能力。智能体的调用在已存许可下立即执行（`preapproval` 调用 `allowances.use`）；等待审批的调用在审批结清时授予成员所选的会话或一小时许可。结束会话会撤销其会话范围的许可。
 
+实体的 `toolCall.similar` 携带说明长期允许还会放行什么的短语；只接受 `once` 的调用没有此字段。
+
 已读标记和稍后处理属于成员。已处理的收件箱事项对所有收件人均显示为已读。`group.unread` 来自查看者的聊天已读位置，`needs` 群组有来自其智能体的未处理收件箱条目。连接应用和代码评审的批准请求使用这些包写出的文字作为标题和说明；其他工具的批准请求保留写明工具名称的标题，因为其文字可能包含智能体的话。
 
 存储是 `workspace_comms` 存储域（版本 1），含 `rev`、`session`、`checkpoint`、`allowance_unstored` 和 `round` 表。

@@ -538,6 +538,13 @@ export class ResidentThreads {
       readonly permissionMode?: 'ask' | 'auto' | 'full' | undefined
       readonly isolateWorktree?: boolean | undefined
       readonly signal?: AbortSignal | undefined
+      /**
+       * Thread Agent the turn belongs to: its rules, mode, history, and lasting answers decide the actions of the
+       * command-line agent, and the caller records the result.
+       */
+      readonly parent?: Agent | undefined
+      /** Input of the running turn that the Session log does not hold yet. */
+      readonly pendingInput?: readonly UserMessage[] | undefined
     } = {},
   ): Promise<{
     readonly runId: string
@@ -560,7 +567,11 @@ export class ResidentThreads {
           readonly permissionMode?: 'ask' | 'auto' | 'full' | undefined
           readonly isolateWorktree?: boolean | undefined
           readonly allowFailover?: boolean | undefined
-        }): { readonly runId: string } | Promise<{ readonly runId: string }>
+        }, context?: {
+            readonly parent: Agent
+            readonly awaitsResult: true
+            readonly pendingInput?: readonly UserMessage[] | undefined
+          }): { readonly runId: string } | Promise<{ readonly runId: string }>
         waitForRun(runId: string): Promise<{
           readonly runId: string
           readonly harnessId: string
@@ -586,7 +597,13 @@ export class ResidentThreads {
       permissionMode: options.permissionMode ?? 'auto',
       isolateWorktree: options.isolateWorktree ?? false,
       allowFailover: false,
-    })
+    }, options.parent === undefined
+      ? undefined
+      : {
+        parent: options.parent,
+        awaitsResult: true,
+        ...options.pendingInput === undefined ? {} : { pendingInput: options.pendingInput },
+      })
     const onAbort = (): void => {
       void scheduler.cancelRun?.(dispatched.runId)
     }
@@ -849,6 +866,8 @@ export class ResidentThreads {
           const delegated = await this.delegateExternalHarnessTurn(residentId, promptText, {
             cwd: session.header.cwd,
             signal,
+            parent: agent,
+            pendingInput: userMessages,
           })
           if (delegated === undefined) return upstream
           if (delegated.status !== 'completed' && delegated.output.trim().length === 0) {

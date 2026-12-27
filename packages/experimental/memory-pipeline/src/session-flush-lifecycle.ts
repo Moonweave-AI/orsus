@@ -20,7 +20,7 @@ import type { QualifiedNamespace } from './types.ts'
 export type RetainFlushTimerHandle = ReturnType<typeof setTimeout>
 
 /** Trigger reason that initiated a lifecycle retain flush. */
-export type RetainFlushTrigger = 'idle' | 'session_close' | 'trailing' | 'retry'
+export type RetainFlushTrigger = 'idle' | 'session_close' | 'trailing' | 'retry' | 'resume'
 
 /** Injectable timer and clock surface for deterministic fake-clock tests. */
 export interface RetainFlushTimerHost {
@@ -63,6 +63,12 @@ export interface SessionFlushLifecycleOptions {
   ) => Promise<EngineFlushSessionResult>
   /** Discover additional namespaces with observed conversational turns for a Session. */
   readonly listObservedNamespaces: (sessionId: string) => readonly QualifiedNamespace[]
+  /** Most Sessions whose turns an earlier process left unprocessed that one start continues (0 continues none). */
+  readonly resumeSessionLimit: number
+  /** List those Sessions, the latest first, by the turns of their conversations; a storage that cannot returns none. */
+  readonly listPendingSessions: (
+    limit: number,
+  ) => Promise<readonly { readonly namespace: QualifiedNamespace; readonly sessionId: string }[]>
   /** Map a pipeline namespace back into an Orsus {@link MemoryScope}. */
   readonly namespaceToScope: (namespace: QualifiedNamespace) => MemoryScope
   /** Log a quiet warning diagnostic when a background flush fails or times out. */
@@ -147,13 +153,15 @@ export class SessionFlushLifecycleController {
   private lastSuccessAt: string | undefined
   private accepting = true
   private stopListeners: readonly (() => void)[] = []
+  private resumeTimer: RetainFlushTimerHandle | undefined
 
   constructor(private readonly options: SessionFlushLifecycleOptions) {
     this.timerHost = options.timerHost ?? DEFAULT_TIMER_HOST
   }
 
   /**
-   * Subscribe to `session/event` and `session/disposed` on the Cordis context.
+   * Subscribe to `session/event` and `session/disposed` on the Cordis context, and continue once, after the idle
+   * delay, with the turns that an earlier process saved but did not process.
    * @param ctx - Cordis context owning the lifecycle subscriptions.
    */
   attach(ctx: Context): void {
@@ -185,6 +193,8 @@ export class SessionFlushLifecycleController {
       this.triggerFlushForSession(session.id, 'session_close', false)
     })
     this.stopListeners = [stopEvent, stopDisposed]
+    if (this.options.idleFlushMs <= 0 || this.options.resumeSessionLimit <= 0) return
+    this.resumeTimer = this.timerHost.setTimeout(() => { void this.resumePending() }, this.options.idleFlushMs)
   }
 
   /**
@@ -313,6 +323,7 @@ export class SessionFlushLifecycleController {
       this.timerHost.clearTimeout(handle)
     }
     this.idleTimers.clear()
+    if (this.resumeTimer !== undefined) this.timerHost.clearTimeout(this.resumeTimer)
     for (const { handle } of this.retries.values()) this.timerHost.clearTimeout(handle)
     this.retries.clear()
     this.dirtyWhileInFlight.clear()
@@ -346,6 +357,27 @@ export class SessionFlushLifecycleController {
       this.triggerFlushForSession(sessionId, 'idle', false)
     }, this.options.idleFlushMs)
     this.idleTimers.set(sessionId, handle)
+  }
+
+  /** One Session at a time, so that a long backlog does not become many model requests at once. */
+  private async resumePending(): Promise<void> {
+    let pending: Awaited<ReturnType<SessionFlushLifecycleOptions['listPendingSessions']>>
+    try {
+      pending = await this.options.listPendingSessions(this.options.resumeSessionLimit)
+    } catch (error) {
+      this.options.reportWarning('The unprocessed turns of earlier sessions could not be listed.', describeError(error))
+      return
+    }
+    for (const { namespace, sessionId } of pending) {
+      const scope = this.options.namespaceToScope(namespace)
+      const targetKey = makeTargetKey(scope, sessionId)
+      if (!this.accepting) return
+      // An active turn, a waiting idle flush, or a running flush derives the same interval.
+      if (this.activeTurnSessions.has(sessionId) || this.idleTimers.has(sessionId) || this.inFlight.has(targetKey)) continue
+      this.launchTargetFlush(targetKey, { resident: residentForScope(scope), scope }, sessionId, 'resume')
+      await this.inFlight.get(targetKey)
+      if (this.failures.get(targetKey)?.code === 'MODEL_UNAVAILABLE') return
+    }
   }
 
   private resolveTargetsForSession(sessionId: string): readonly RetainFlushTarget[] {

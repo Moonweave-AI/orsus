@@ -11,12 +11,14 @@ import { isModelRefusal } from '@moonweaveai/orsus-subagent'
 import type { Readable, Writable } from 'node:stream'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type {
+  HarnessAction,
   HarnessApprovalForwardResult,
   HarnessRunEvent,
   HarnessTelemetry,
   SubagentResult,
 } from '@moonweaveai/orsus-subagent'
 import { JsonRpcLineTransport } from '@moonweaveai/orsus-sdk-protocol'
+import { codexApprovalAction } from './action.ts'
 import type { CodexPermissionMode } from './run.ts'
 
 /** Normalized Codex command/file approval prompt forwarded to Orsus `ctx.approval`. */
@@ -27,6 +29,8 @@ export interface CodexApprovalPrompt {
   readonly kind: 'execute' | 'edit'
   /** Concise safe description of the requested operation. */
   readonly reason: string
+  /** The command, address, or files the request is about. */
+  readonly action: HarnessAction
 }
 
 /** Optional normalized event and approval forwarding hooks for {@link CodexAppServerWire}. */
@@ -303,6 +307,8 @@ export class CodexAppServerWire {
   private terminalObserved = false
   private closed = false
   private streamedDelta = false
+  /** Announced command and file change items by id: an approval request refers to one of them. */
+  private readonly announcedItems = new Map<string, JsonObject>()
   private telemetry: HarnessTelemetry = { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 }
 
   constructor(
@@ -784,17 +790,19 @@ export class CodexAppServerWire {
 
   private async forwardApproval(
     provisional: boolean,
-    toolName: string,
+    toolName: 'commandExecution' | 'fileChange',
     kind: 'execute' | 'edit',
     requestKind: 'command approval' | 'file approval',
     params: JsonObject,
   ): Promise<{ readonly decision: string }> {
     const bridge = this.hooks?.requestApproval
     if (bridge === undefined) return { decision: unattendedDecision(params) }
+    const item = typeof params.itemId === 'string' ? this.announcedItems.get(params.itemId) : undefined
     const verdict = await bridge({
       toolName,
       kind,
       reason: `Codex requested ${requestKind}`,
+      action: codexApprovalAction(toolName, params, item),
     })
     this.emitEvent({
       kind: 'approval',
@@ -882,7 +890,9 @@ export class CodexAppServerWire {
     if (method === 'item/started') {
       const item = params.item
       if (params.threadId !== this.threadId || item === null || typeof item !== 'object' || Array.isArray(item)) return
-      this.emitToolItem(item as JsonObject, 'started')
+      const announced = item as JsonObject
+      if (typeof announced.id === 'string') this.announcedItems.set(announced.id, announced)
+      this.emitToolItem(announced, 'started')
       return
     }
     if (method === 'turn/started') {

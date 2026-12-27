@@ -41,6 +41,7 @@
         "@moonweaveai/orsus-client-ui-layout",
         "@moonweaveai/orsus-client-ui-primitives",
         "@moonweaveai/orsus-client-ui-renderer",
+        "@moonweaveai/orsus-client-ui-settings",
         "@moonweaveai/orsus-client-ui-sidebar",
         "@moonweaveai/orsus-client-ui-space",
         "@moonweaveai/orsus-experimental-client-workspace-store"
@@ -82,6 +83,7 @@
     "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
     "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/orsus-client-ui-settings": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar-right": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@moonweaveai/orsus-client-ui-space": "workspace:*",

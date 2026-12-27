@@ -868,12 +868,16 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
 
         const rosterAgents = roomAgentProfilesOf(c, activeAgentIds)
 
-        // 2b. Human-only mention (explicitly names humans and no agents): post without waking agents.
-        if (mentionedHumans.length > 0 && combined.length === 0 && !addressesEveryone(text)) {
+        const postToPeople = async () => {
           c.floorController?.recordHumanTurn(conv)
           const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
           return postedOutcome(c, conv, posted.message.id, posted.deliveries)
+        }
+
+        // 2b. Human-only mention (explicitly names humans and no agents): post without waking agents.
+        if (mentionedHumans.length > 0 && combined.length === 0 && !addressesEveryone(text)) {
+          return await postToPeople()
         }
 
         // 2c. Explicit mixed @Human + @Agent confirmation gates still use the human-gate coordinator.
@@ -913,10 +917,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           targetAgents = next === undefined ? unaddressedRecipients(c, channel, humanRef) : [next]
         }
         if (targetAgents.length === 0) {
-          c.floorController?.recordHumanTurn(conv)
-          const posted = await postChat({ routed: false, deferDelivery: true })
-          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
-          return postedOutcome(c, conv, posted.message.id, posted.deliveries)
+          return await postToPeople()
         }
 
         const rounds = c.floorController

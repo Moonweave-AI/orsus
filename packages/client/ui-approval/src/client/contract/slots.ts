@@ -139,6 +139,8 @@ export interface ApprovalPresentationRequest {
   readonly capability?: string
   /** True when the call requires a fresh human decision and offers no standing grant. */
   readonly freshApproval?: boolean
+  /** What a standing answer also allows, one short phrase per language; present only when the asker stores such an answer. */
+  readonly similar?: { readonly en: string; readonly [locale: string]: string }
   /** An allowance "for this session" ends with this job. */
   readonly jobScoped?: boolean
   /** Four-tier risk classification supplied by the Host smart policy. */
@@ -208,6 +210,8 @@ export class PendingApproval {
   readonly freshApproval: boolean
   /** Whether an allowance "for this session" ends with this job. */
   readonly jobScoped: boolean
+  /** What a standing answer also allows, when the asker stores one. */
+  readonly similar: ApprovalPresentationRequest['similar']
   /** Host-provided four-tier risk classification, when supplied. */
   readonly riskTier: ApprovalRiskTier | undefined
   /** Host-provided risk severity level, when supplied. */
@@ -255,6 +259,7 @@ export class PendingApproval {
     this.capability = request.capability
     this.freshApproval = request.freshApproval === true
     this.jobScoped = request.jobScoped === true
+    this.similar = request.similar
     this.riskTier = request.riskTier
     this.riskLevel = request.riskLevel
     this.riskReason = request.riskReason

@@ -98,8 +98,8 @@ async function mount(host: ReturnType<typeof fakeClientModuleHost>, config: Conf
         return async () => {}
       },
     },
-  } as unknown as HostConnectionHandle
-  ctx.provide('clientModules', host as unknown as ClientModuleRegistry)
+  } as HostConnectionHandle
+  ctx.provide('clientModules', host as typeof host & ClientModuleRegistry)
   ctx.provide('connection', connection)
   const events: unknown[][] = []
   ctx.on('client-hmr/graph-changed', () => { events.push(['graph-changed']) })

@@ -143,7 +143,8 @@
 .dayTick { position: absolute; top: 24px; bottom: 0; width: 1px; background: var(--dsw-border-subtle); }
 .dayNow { position: absolute; top: 20px; bottom: 0; width: 2px; background: var(--dsw-accent); pointer-events: none; }
 .dayNow::before { content: attr(data-t); position: absolute; top: -20px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: var(--dsw-radius-control); background: var(--dsw-accent); color: var(--dsw-accent-fg); font-size: var(--dsw-font-size-11); line-height: var(--dsw-leading-11); font-weight: var(--dsw-font-weight-medium); white-space: nowrap; }
-.dayNow[data-edge]::before { right: 0; left: auto; transform: none; }
+.dayNow[data-edge='end']::before { right: 0; left: auto; transform: none; }
+.dayNow[data-edge='start']::before { left: 0; transform: none; }
 .dayEvent { position: absolute; top: 30px; height: 44px; box-sizing: border-box; border: 0; border-radius: var(--dsw-radius-8); padding: 5px 10px; background: var(--hue-tint); color: var(--hue-ink); font: inherit; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); text-align: left; overflow: hidden; cursor: pointer; }
 .dayEvent:disabled, .dayRun:disabled { cursor: default; }
 .dayEvent b { display: block; font-weight: var(--dsw-font-weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

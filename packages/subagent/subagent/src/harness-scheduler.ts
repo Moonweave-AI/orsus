@@ -14,6 +14,8 @@ import { basename, dirname, join, resolve, win32 } from 'node:path'
 import { renameSyncWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
+import type { UserMessage } from '@moonweaveai/orsus-llm'
+import type { ApprovalRiskLevel } from '@moonweaveai/orsus-user-approval'
 import z from '@moonweaveai/schemastery'
 import { createOrsusNativeAdapter } from './harness-native.ts'
 import { createStreamJsonReader } from './harness-stream-json.ts'
@@ -129,6 +131,24 @@ export interface HarnessDispatchContext {
   readonly parent?: Agent | undefined
   /** Fallback working directory when the request omits `cwd`. */
   readonly defaultCwd?: string | undefined
+  /**
+   * The caller awaits the first turn and records its result itself, so the conversation does not receive it again.
+   * Later turns, and a first turn that a restart interrupted, reach the conversation as usual.
+   */
+  readonly awaitsResult?: boolean | undefined
+  /** Input of the parent's running turn that its Session log does not hold while the first turn works. */
+  readonly pendingInput?: readonly UserMessage[] | undefined
+  /** A person wrote the prompt; see {@link HarnessMessageContext.fromPerson}. */
+  readonly fromPerson?: boolean | undefined
+}
+
+/** Who wrote a message sent to a worker. */
+export interface HarnessMessageContext {
+  /**
+   * A person wrote it. Only an entry point that takes input from a person sets this: the rules that decide the actions
+   * of a worker without a Session treat such text as the person's instruction.
+   */
+  readonly fromPerson?: boolean | undefined
 }
 
 /** Configuration for {@link HarnessScheduler}. */
@@ -221,6 +241,11 @@ function isPersistedFanOutGroup(value: unknown): value is HarnessFanOutGroup {
 }
 
 const TRANSCRIPT_KINDS: ReadonlySet<unknown> = new Set(['user', 'thinking', 'text', 'tool', 'files', 'error', 'read'])
+
+/** A message sent to a worker, as its transcript keeps it. */
+function userItem(text: string, at: number, { fromPerson }: HarnessMessageContext): HarnessTranscriptItem {
+  return { kind: 'user', text, at, ...fromPerson === true ? { fromPerson } : {} }
+}
 
 function isTranscriptItem(value: unknown): value is HarnessTranscriptItem {
   return isRecord(value) && TRANSCRIPT_KINDS.has(value['kind'])
@@ -354,6 +379,9 @@ interface MutableRunState {
   readonly budgetUsd?: number | undefined
   permissionMode: HarnessPermissionMode
   readonly parent?: Agent | undefined
+  /** The dispatching caller awaits the turn in progress; see {@link HarnessDispatchContext.awaitsResult}. */
+  awaited?: boolean | undefined
+  pendingInput?: readonly UserMessage[] | undefined
   sessionId?: string | undefined
   worktreePath?: string | undefined
   worktreeBranch?: string | undefined
@@ -781,7 +809,7 @@ export class HarnessScheduler extends Service {
   private readonly approvalListeners = new Set<(approvals: readonly HarnessPendingApproval[]) => void>()
   private readonly pendingApprovals = new Map<string, {
     readonly record: HarnessPendingApproval
-    readonly deferred: PromiseWithResolvers<'allow' | 'deny' | 'cancelled'>
+    readonly deferred: PromiseWithResolvers<'allow' | 'allow-session' | 'allow-always' | 'deny' | 'cancelled'>
     readonly cleanup: () => void
   }>()
   private sequenceCounter = 0
@@ -860,33 +888,30 @@ export class HarnessScheduler extends Service {
 
   /**
    * Enqueue an interactive Fleet Console approval prompt for a UI-dispatched run and
-   * await the operator's `allow` or `deny` verdict (or run cancellation).
-   * @param request - Run, harness, tool, risk tier, reason, and cancellation signal.
-   * @returns Operator verdict or `'cancelled'` if aborted.
+   * await the operator's verdict (or run cancellation).
+   * @param request - The pending entry's fields without its identity, and a cancellation signal.
+   * @returns Operator verdict, or `'cancelled'` if aborted. `'allow-session'` and `'allow-always'` are returned only
+   * for a request that names `similar`; the caller stores that standing answer.
    */
-  requestFleetApproval(request: {
-    readonly runId: string
-    readonly harnessId: string
-    readonly toolName: string
-    readonly kind?: string | undefined
-    readonly riskLevel: 'low' | 'medium' | 'high'
-    readonly reason: string
-    readonly signal?: AbortSignal | undefined
-  }): Promise<'allow' | 'deny' | 'cancelled'> {
+  requestFleetApproval(
+    request: Omit<HarnessPendingApproval, 'approvalId' | 'createdAt' | 'riskLevel'> & {
+      readonly riskLevel: ApprovalRiskLevel
+      readonly signal?: AbortSignal | undefined
+    },
+  ): Promise<'allow' | 'allow-session' | 'allow-always' | 'deny' | 'cancelled'> {
     if (request.signal?.aborted) return Promise.resolve('cancelled')
-    if (this.runs.get(request.runId)?.allowedActions.has(request.kind ?? request.toolName)) return Promise.resolve('allow')
+    if (request.workerAllowance !== false
+      && this.runs.get(request.runId)?.allowedActions.has(request.kind ?? request.toolName)) return Promise.resolve('allow')
     const approvalId = `happr-${randomUUID().slice(0, 10)}`
+    const { signal, riskLevel, kind, ...fields } = request
     const record: HarnessPendingApproval = {
+      ...fields,
       approvalId,
-      runId: request.runId,
-      harnessId: request.harnessId,
-      toolName: request.toolName,
-      ...(request.kind === undefined ? {} : { kind: request.kind }),
-      riskLevel: request.riskLevel,
-      reason: request.reason,
+      ...(kind === undefined ? {} : { kind }),
+      riskLevel: riskLevel === 'critical' ? 'high' : riskLevel,
       createdAt: this.now(),
     }
-    const deferred = Promise.withResolvers<'allow' | 'deny' | 'cancelled'>()
+    const deferred = Promise.withResolvers<'allow' | 'allow-session' | 'allow-always' | 'deny' | 'cancelled'>()
     const onAbort = (): void => {
       const removed = this.pendingApprovals.delete(approvalId)
       if (removed) {
@@ -894,9 +919,9 @@ export class HarnessScheduler extends Service {
         deferred.resolve('cancelled')
       }
     }
-    request.signal?.addEventListener('abort', onAbort, { once: true })
+    signal?.addEventListener('abort', onAbort, { once: true })
     const cleanup = (): void => {
-      request.signal?.removeEventListener('abort', onAbort)
+      signal?.removeEventListener('abort', onAbort)
     }
     this.pendingApprovals.set(approvalId, { record, deferred, cleanup })
     this.emitApprovalsChanged()
@@ -914,9 +939,9 @@ export class HarnessScheduler extends Service {
   }
 
   /**
-   * Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.
+   * Resolve one pending interactive Fleet approval prompt.
    * @param approvalId - Pending approval identifier.
-   * @param decision - Operator decision (`allow` or `deny`).
+   * @param decision - Operator decision; see {@link HarnessApprovalDecision}.
    * @returns `true` if a matching pending approval was resolved, `false` if already settled or unknown.
    */
   resolveFleetApproval(approvalId: string, decision: HarnessApprovalDecision): boolean {
@@ -924,7 +949,9 @@ export class HarnessScheduler extends Service {
     if (entry === undefined) return false
     this.pendingApprovals.delete(approvalId)
     entry.cleanup()
-    if (decision === 'allow-worker') this.runs.get(entry.record.runId)?.allowedActions.add(entry.record.kind ?? entry.record.toolName)
+    if (decision === 'allow-worker' && entry.record.workerAllowance !== false) {
+      this.runs.get(entry.record.runId)?.allowedActions.add(entry.record.kind ?? entry.record.toolName)
+    }
     this.emitEvent({
       kind: 'approval',
       runId: entry.record.runId,
@@ -935,7 +962,8 @@ export class HarnessScheduler extends Service {
       mode: 'fleet-interactive',
     })
     this.emitApprovalsChanged()
-    entry.deferred.resolve(decision === 'deny' ? 'deny' : 'allow')
+    const standing = (decision === 'allow-session' || decision === 'allow-always') && entry.record.similar !== undefined
+    entry.deferred.resolve(decision === 'deny' ? 'deny' : standing ? decision : 'allow')
     return true
   }
 
@@ -998,12 +1026,14 @@ export class HarnessScheduler extends Service {
       budgetUsd: request.budgetUsd,
       permissionMode: request.permissionMode ?? chosen.permissionMode ?? 'ask',
       parent: context.parent,
+      ...context.awaitsResult === true ? { awaited: true } : {},
+      ...context.pendingInput === undefined ? {} : { pendingInput: context.pendingInput },
       startedBy: request.startedBy ?? (context.parent === undefined ? 'member' : 'agent'),
       ...chosen.model === undefined ? {} : { model: chosen.model, requestedModel: chosen.model },
       // Only the member's own setting or switch allows this; no dispatch request carries it.
       ...chosen.readConversation === true ? { readConversation: true } : {},
       branch: this.inspectWorkspaceGit(cwd).defaultBranch || undefined,
-      transcript: [{ kind: 'user', text: prompt, at: createdAt }],
+      transcript: [userItem(prompt, createdAt, context)],
       allowedActions: new Set<string>(),
       ...(reroutedFrom === undefined ? {} : { failoverFrom: reroutedFrom }),
       ...this.freshRunProgress(),
@@ -1093,7 +1123,7 @@ export class HarnessScheduler extends Service {
         startedBy: 'agent',
         ...descriptor.model === undefined ? {} : { model: descriptor.model, requestedModel: descriptor.model },
         ...descriptor.readConversation === true ? { readConversation: true } : {},
-        transcript: [{ kind: 'user', text: prompt, at: createdAt }],
+        transcript: [userItem(prompt, createdAt, context)],
         allowedActions: new Set<string>(),
         runId,
         fanOutId,
@@ -1224,9 +1254,10 @@ export class HarnessScheduler extends Service {
    * Deliver a mid-run steering instruction to a queued or running harness task.
    * @param runId - Target run identifier.
    * @param message - Steering instruction text.
+   * @param context - Who wrote the message.
    * @returns `true` if delivered or queued for delivery on start.
    */
-  async steerRun(runId: string, message: string): Promise<boolean> {
+  async steerRun(runId: string, message: string, context: HarnessMessageContext = {}): Promise<boolean> {
     const run = this.runs.get(runId)
     if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
     const trimmed = message.trim()
@@ -1241,7 +1272,7 @@ export class HarnessScheduler extends Service {
       run.pendingSteers.push(trimmed)
     }
     run.steeredCount += 1
-    this.transcriptOf(run).push({ kind: 'user', text: trimmed, at: this.now() })
+    this.transcriptOf(run).push(userItem(trimmed, this.now(), context))
     this.emitEvent({
       kind: 'steer',
       runId: run.runId,
@@ -1256,22 +1287,23 @@ export class HarnessScheduler extends Service {
    * Send a message to a worker: steer it while it works, or start its next turn when it has finished.
    * @param runId - target worker.
    * @param message - the person's or agent's message.
+   * @param context - who wrote the message.
    * @returns `true` when the message was accepted.
    */
-  async sendToRun(runId: string, message: string): Promise<boolean> {
+  async sendToRun(runId: string, message: string, context: HarnessMessageContext = {}): Promise<boolean> {
     const run = this.runs.get(runId)
     if (run === undefined) throw new Error(`harness-scheduler: unknown run "${runId}"`)
     const trimmed = message.trim()
     if (trimmed.length === 0) return false
-    if (run.status !== 'completed' && run.status !== 'failed' && run.status !== 'cancelled') return this.steerRun(runId, trimmed)
+    if (run.status !== 'completed' && run.status !== 'failed' && run.status !== 'cancelled') return this.steerRun(runId, trimmed, context)
     // A stopped worker's last turn can still be ending; its settlement would otherwise overwrite the next turn.
     const ending = run.lifecycle
     if (ending !== undefined) {
       await ending
       if (run.lifecycle === ending) run.lifecycle = undefined
-      return this.sendToRun(runId, message)
+      return this.sendToRun(runId, message, context)
     }
-    this.transcriptOf(run).push({ kind: 'user', text: trimmed, at: this.now() })
+    this.transcriptOf(run).push(userItem(trimmed, this.now(), context))
     this.requeue(run, trimmed)
     return true
   }
@@ -1284,6 +1316,26 @@ export class HarnessScheduler extends Service {
   transcript(runId: string): readonly HarnessTranscriptItem[] {
     const run = this.runs.get(runId)
     return run === undefined ? [] : [...this.transcriptOf(run)]
+  }
+
+  /**
+   * What the rules that decide a worker's actions need beside its parent's Session.
+   * @param runId - target worker.
+   * @returns the folder chosen for it, the messages a person wrote to it, oldest first, and the parent's input that
+   * the Session log does not hold yet; undefined for an unknown id.
+   */
+  runInstructions(runId: string): {
+    readonly folder: string
+    readonly task: readonly string[]
+    readonly pendingInput?: readonly UserMessage[] | undefined
+  } | undefined {
+    const run = this.runs.get(runId)
+    if (run === undefined) return undefined
+    return {
+      folder: run.requestedCwd,
+      task: this.transcriptOf(run).flatMap(item => item.kind === 'user' && item.fromPerson === true ? [item.text] : []),
+      ...run.pendingInput === undefined ? {} : { pendingInput: run.pendingInput },
+    }
   }
 
   /**
@@ -1366,6 +1418,9 @@ export class HarnessScheduler extends Service {
     run.modelRefused = undefined
     run.stoppedBy = undefined
     run.resultOwed = undefined
+    // Nobody awaits a later turn, and the parent's Session has logged its input by now.
+    run.awaited = undefined
+    run.pendingInput = undefined
     run.output = ''
     run.status = 'queued'
     run.endedAt = undefined
@@ -2616,7 +2671,9 @@ export class HarnessScheduler extends Service {
       this.emitApprovalsChanged()
     }
     this.closeTranscript(run)
+    // A caller that awaits the turn records its result itself; after a restart it no longer can.
     run.resultOwed = run.conversation?.startsWith('session:') === true && (run.status !== 'cancelled' || run.stoppedBy !== undefined)
+      && (run.awaited !== true || run.stoppedBy === 'restart')
       ? true
       : undefined
     const snapshot = this.toRunRecord(run)

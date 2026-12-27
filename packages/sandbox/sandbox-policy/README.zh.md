@@ -79,6 +79,8 @@ kind: "package-reference"
 
 `resolve({ session, mode })` 返回一份完整的逐调用策略：已批准的显式模式优先于会话最后一条 `sandbox/mode` 事件，后者又优先于部署默认值。会话的不可变 `cwd` 提供工作区根目录；否则使用配置的回退值。执行环境中的绝对路径写法保持不变。执行限制的提供方在自己的文件系统上规范化根目录，因此远端 `symlink/..` 路径绝不会在 Harness 主机上解析。
 
+`allowWorkspaceWrite(session, callId)` 让由人允许的一次工具调用可以写入 `read-only` 会话的工作区，直到返回的函数运行为止。此时 `resolve({ session, callId })` 只对这一次调用返回 `workspace-write`。
+
 `restrictReads` 允许一个所有者指定某个会话不得读取的路径；第二次注册会抛出错误。之后 `resolve` 在任何模式下都附加规范化的 `readDeny`，`readDenyOf` 向进程内读取方返回同一值。
 
 其他所有会话以 `hostSecretProtection` 获得 Host 机密保护：Harness 主目录以及 `ctx.credentials.secretPaths()` 与 `replacedSecretPaths()` 指定的文件。`orsus-runtimes`、`skills`、`AGENTS.md`、`attachments`、`cache/attachments` 以及严格位于主目录内部的工作区仍可读取；位于所有主目录之外的 Host 工作目录 `.env` 同样可读。进程内文件读取方使用 `fileReadDenyOf`（返回读取限制，否则返回该保护），在所有操作系统上生效。Seatbelt 与 bubblewrap 对 Shell 执行该保护；其他路径在没有保护的情况下运行，`shellProtectionOf` 报告 `absent`。受限会话从不获得它，因此其拒绝行为不变。

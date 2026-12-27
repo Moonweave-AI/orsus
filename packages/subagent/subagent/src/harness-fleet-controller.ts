@@ -229,7 +229,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal.throwIfAborted()
     this.assertWritable('dispatchRun')
     try {
-      return await Promise.resolve(this.requireScheduler().dispatch(request))
+      return await Promise.resolve(this.requireScheduler().dispatch(request, { fromPerson: true }))
     } catch (error: unknown) {
       rethrowAsRemoteError(error, 'harnessFleet/dispatch-failed')
     }
@@ -250,7 +250,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal.throwIfAborted()
     this.assertWritable('fanOutRuns')
     try {
-      return await Promise.resolve(this.requireScheduler().fanOut(request))
+      return await Promise.resolve(this.requireScheduler().fanOut(request, { fromPerson: true }))
     } catch (error: unknown) {
       rethrowAsRemoteError(error, 'harnessFleet/fanout-failed')
     }
@@ -268,7 +268,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal.throwIfAborted()
     this.assertWritable('sendToRun')
     try {
-      return { accepted: await this.requireScheduler().sendToRun(runId, message) }
+      return { accepted: await this.requireScheduler().sendToRun(runId, message, { fromPerson: true }) }
     } catch (error: unknown) {
       rethrowAsRemoteError(error, 'harnessFleet/steer-failed')
     }
@@ -356,7 +356,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal.throwIfAborted()
     this.assertWritable('steerRun')
     try {
-      const accepted = await this.requireScheduler().steerRun(runId, message)
+      const accepted = await this.requireScheduler().steerRun(runId, message, { fromPerson: true })
       return { accepted }
     } catch (error: unknown) {
       signal.throwIfAborted()
@@ -529,9 +529,9 @@ export class HarnessFleetController extends TypertRemoteService {
   }
 
   /**
-   * Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.
+   * Resolve one pending interactive Fleet approval prompt.
    * @param approvalId - Pending approval identifier.
-   * @param decision - Operator verdict (`allow` or `deny`).
+   * @param decision - Operator verdict; see {@link HarnessApprovalDecision}.
    * @param signal - Request cancellation signal.
    * @returns Whether the pending approval was found and resolved.
    */

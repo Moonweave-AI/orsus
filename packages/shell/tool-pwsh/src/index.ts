@@ -229,7 +229,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   /* jscpd:ignore-end */
   /** Resolve the complete standing policy for this call when a confining executor is mounted. */
   const resolveSandboxPolicy = (exec: ToolExecution): SandboxExecutionPolicy | undefined =>
-    sandboxPolicy?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session })
+    sandboxPolicy?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session, callId: exec.callId })
 
   /* jscpd:ignore-start -- deliberate mirror of orsus-tool-bash's escalation resolver (pwsh-tool-and-executor Agent Note). */
   /**

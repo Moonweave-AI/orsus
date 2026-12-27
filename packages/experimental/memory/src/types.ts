@@ -193,6 +193,11 @@ export interface RecallQuery {
   readonly signal?: AbortSignal | undefined
   /** Time in milliseconds after which the caller stops waiting, for a provider that can bound its own work. */
   readonly deadlineMs?: number | undefined
+  /**
+   * Whether the search may ask a language model, for example which time span the text means. Each question takes
+   * seconds, so a search that a prompt waits for passes false. Defaults to true.
+   */
+  readonly modelSteps?: boolean | undefined
 }
 
 /** A {@link RecallQuery} with every default applied; providers search with this value. */
@@ -381,6 +386,11 @@ export interface CompileQuery {
   readonly signal?: AbortSignal | undefined
   /** Time in milliseconds after which the caller stops waiting, for a provider that can bound its own work. */
   readonly deadlineMs?: number | undefined
+  /**
+   * Whether the search may ask a language model, for example which time span the text means. Each question takes
+   * seconds, so a search that a prompt waits for passes false. Defaults to true.
+   */
+  readonly modelSteps?: boolean | undefined
 }
 
 /** How {@link MemoryService.compile} evaluates and bounds a bundle. */

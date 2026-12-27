@@ -57,7 +57,7 @@ Web 和 Desktop 已经运行此提供方：它由工作区层挂载，**设置 �
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-subagent-claude-code)是每个受支持字段及其 JSDoc 的穷尽式真源。已配置的 `model` 会原样传给该提供方实例的每次 query；省略时保留原生模型选择。具有凭证特征的环境变量会在显式 `env` 覆盖生效前被移除，因此供子进程使用的 API 密钥必须在该配置中显式提供。提供方省略 SDK 的 `settingSources` 选项，因此 Claude Code 会相对于所选子级工作目录 读取宿主机常规的用户、项目与本地设置。它不会复制或过滤这些文件，也不会创建或修改登录状态。
 
-`forwardApprovals`（默认 `false`）将程序的权限请求交给 Orsus 审批。Fleet 工作代理在自己的标签页中询问，因此对它会将 `dontAsk` 替换为 `default`。
+`forwardApprovals`（默认 `false`）将程序的权限请求交给 Orsus 审批。Fleet 工作代理在自己的标签页中询问，因此对它会将 `dontAsk` 替换为 `default`。每个请求都说明工具要做什么：命令及本次运行的目录、要写入或读取的文件、要获取的网址，其他情况则给出工具的输入。
 
 <a id="exposing-the-tool"></a>
 ### 暴露工具

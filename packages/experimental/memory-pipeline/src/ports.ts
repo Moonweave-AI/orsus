@@ -497,6 +497,9 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
   /** List authorized Session and namespace pairs with unprocessed Retain sources. */
   pendingRetainSessions: EmbeddedMemoryStorage['pendingRetainSessions']
 
+  /** List the latest Sessions with unprocessed Retain sources; absent where a namespace must be named to be read. */
+  recentPendingRetainSessions?: EmbeddedMemoryStorage['recentPendingRetainSessions']
+
   /** Return observation IDs whose Retain segmentation job was explicitly cancelled. */
   listCancelledRetainObservationIds: EmbeddedMemoryStorage['listCancelledRetainObservationIds']
 

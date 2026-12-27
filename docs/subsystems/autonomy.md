@@ -315,6 +315,15 @@ registerContextualReviewer?(reviewer: ContextualRiskReviewer): () => void
 contextualReviewer?(): ContextualRiskReviewer | undefined
 
 /**
+ * Decide what a command-line agent wants to do, by the rules that apply to a Session's own tools: lasting answers, the
+ * risk rules, and the reviewer. For an agent's Session the caller handles full access and the `never` policy. Without
+ * those rules the decision is `ask`.
+ * @param request - the action, for an agent's Session or for a run without one.
+ * @returns the decision; `ask` carries the card fields and stores a lasting answer through `remember`. Never rejects.
+ */
+decideHarnessAction?(request: HarnessActionRequest): Promise<HarnessActionDecision>
+
+/**
  * Add a static `allow` / `ask` / `deny` rule to the smart risk policy evaluator.
  * @param rule - rule to add.
  * @returns an idempotent disposer that removes this rule.
@@ -371,6 +380,22 @@ Controller of the `autonomyAllowance` namespace.
 @Remote('list') async list(request: ListAllowancesRequest, signal: AbortSignal): Promise<readonly AllowanceView[]>
 
 /**
+ * List the "from now on" answers that still cover calls, newest first.
+ * @param signal - cancels the call.
+ * @returns the answers for agents of the caller's Space, and for its owner those of ordinary Sessions by folder.
+ */
+@Remote('listAnswers') async listAnswers(signal: AbortSignal): Promise<readonly LastingAnswerView[]>
+
+/**
+ * Take back one "from now on" answer; the next call that it covered asks again. An answer already taken back is
+ * accepted, so two open windows do not disagree.
+ * @param request - kind and id of the answer.
+ * @param signal - cancels the call before the change starts.
+ * @throws RemoteError `autonomy-allowance/not-found` when the caller cannot see an answer with that id.
+ */
+@Remote('withdrawAnswer') async withdrawAnswer(request: WithdrawAnswerRequest, signal: AbortSignal): Promise<void>
+
+/**
  * Revoke one allowance of the caller's Space. Revoking an already revoked allowance returns it unchanged.
  * @param request - the allowance id.
  * @param signal - cancels the call before the revocation starts.
@@ -406,6 +431,14 @@ grant(request: GrantAllowanceRequest): Promise<AllowanceRecord>
  * @throws AllowanceClosed when the autonomy plugin unloads.
  */
 use(call: AllowanceCall): Promise<AllowanceRecord | undefined>
+
+/**
+ * Cover one call with allowances given for similar calls, and record the use on the one that covers its first key.
+ * @param call - resident, Session, and keys of the call.
+ * @returns that allowance; undefined when a key is not covered.
+ * @throws AllowanceClosed when the autonomy plugin unloads.
+ */
+useSimilar(call: SimilarCall): Promise<AllowanceRecord | undefined>
 
 /**
  * Revoke one allowance. Repeating the call for a revoked allowance returns it unchanged.

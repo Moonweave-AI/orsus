@@ -535,7 +535,7 @@ describe('Thread components and MessagesPage interactions', () => {
     // Both user and agent bubbles + ThreadPanel render inline mention chips without splitting "@test role 2"
     const chips = container.querySelectorAll('[class*="mentionChip"]')
     expect(chips.length).toBe(7)
-    expect(chips[0]?.querySelector('svg')).toBeTruthy()
+    expect(chips[0]?.querySelector('img')).toBeTruthy()
     expect(chips[0]?.lastElementChild?.textContent).toBe('test role 2')
     expect(chips[1]?.lastElementChild?.textContent).toBe('test role')
     expect(chips[2]?.lastElementChild?.textContent).toBe('test role 2')

@@ -182,6 +182,15 @@ interface RecallQuery {
   readonly recordUse?: boolean | undefined
   /** Optional harness/client attribution id logged on `RECALL` lifecycle events (defaults to `'orsus'`). */
   readonly clientId?: string | undefined
+  /** Aborted when the caller stops waiting. A provider should then stop working and may reject. */
+  readonly signal?: AbortSignal | undefined
+  /** Time in milliseconds after which the caller stops waiting, for a provider that can bound its own work. */
+  readonly deadlineMs?: number | undefined
+  /**
+   * Whether the search may ask a language model, for example which time span the text means. Each question takes
+   * seconds, so a search that a prompt waits for passes false. Defaults to true.
+   */
+  readonly modelSteps?: boolean | undefined
 }
 ```
 

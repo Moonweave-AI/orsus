@@ -116,6 +116,8 @@ interface PreparedCallLike {
 interface ModelLimitsLike {
   readonly context?: { readonly contextWindow?: number | undefined } | undefined
   readonly defaultMaxTokens?: number | undefined
+  /** Reasoning levels the model offers, least first. */
+  readonly reasoning?: { readonly efforts: readonly { readonly id: string }[] } | undefined
 }
 
 interface LlmRuntimeLike {
@@ -316,12 +318,17 @@ function negotiateOrsusCtxMaxTokens(requestedMaxTokens: number, model: ModelLimi
   return effective
 }
 
-/** Prepare one call whose output limit fits the route, so that the prepared settings can be dispatched unchanged. */
+/**
+ * Prepare one call whose output limit fits the route, so that the prepared settings can be dispatched unchanged. The
+ * model reasons as little as it can: a memory task fills in a fixed form, and reasoning counts towards the output
+ * limit, so a model that reasons at length is cut off before it answers.
+ */
 async function prepareMemoryCall(llm: LlmRuntimeLike, route: ModelRoute, requestedMaxTokens: number, signal: AbortSignal) {
   let maxTokens = requestedMaxTokens
   const prepared = await llm.prepareCall?.({ ...route }, signal, (controls, model) => {
     maxTokens = negotiateOrsusCtxMaxTokens(requestedMaxTokens, model)
-    return { ...controls, maxTokens }
+    const leastEffort = model.reasoning?.efforts[0]?.id
+    return { ...controls, maxTokens, ...(leastEffort === undefined ? {} : { reasoningEffort: leastEffort }) }
   })
   return { prepared, maxTokens }
 }

@@ -60,6 +60,8 @@ export function ApprovalCard({ item, agent, approver, t, globalKeys = true, onAl
     ? undefined
     : approvalCardOf(call.toolName, call.arguments, { generic: call.freshApproval === true })
   const takeover = cards?.onOpenTakeover
+  const scopes = scopesOf(item)
+  const similar = scopes.length > 1 ? item.toolCall?.similar : undefined
   // A short call with no dedicated card reads as one more row; longer arguments take the block below the rows.
   const inline = card === undefined && call?.arguments !== undefined && call.arguments.length <= INLINE_ARGUMENTS && !call.arguments.includes('\n')
   if (inline) rows.push([t('arguments'), <span key="args" className={css.mono}>{call.arguments}</span>])
@@ -86,7 +88,8 @@ export function ApprovalCard({ item, agent, approver, t, globalKeys = true, onAl
       risk={approvalRisk(item)}
       repeatable={item.repeatable}
       jobScoped={call?.jobScoped === true}
-      scopes={scopesOf(item)}
+      scopes={scopes}
+      similar={similar === undefined ? undefined : cards?.resolveText?.(similar) ?? similar.en}
       rows={rows}
       preview={preview}
       onDecide={(choice) => { if (choice.decision === 'allow') onAllow(choice.scope); else onDeny() }} />

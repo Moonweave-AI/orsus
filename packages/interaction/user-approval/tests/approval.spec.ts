@@ -65,6 +65,25 @@ describe('ApprovalService.request', () => {
     expect(seen).toEqual([undefined, true])
   })
 
+  it('passes what is similar to the answerer and to a replayed request', async () => {
+    const ctx = await mounted()
+    const { agent } = fakeAgent()
+    const similar = { en: 'docker commands', zh: 'docker 命令' }
+    const seen: unknown[] = []
+    const answered = Promise.withResolvers<'allowed-once'>()
+    ctx.on('approval/request', (request) => {
+      seen.push(request.similar)
+      return answered.promise
+    })
+    const outcome = ctx.approval.request(requestOf(agent, { similar }))
+    await vi.waitFor(() => { expect(seen).toHaveLength(1) })
+    expect(ctx.approval.replayPending(agent.session.id)).toBe(1)
+    await vi.waitFor(() => { expect(seen).toHaveLength(2) })
+    expect(seen).toEqual([similar, similar])
+    answered.resolve('allowed-once')
+    await expect(outcome).resolves.toBe('allowed-once')
+  })
+
   it('throws before appending anything when no turn has ever opened (idle ask)', async () => {
     const ctx = await mounted()
     const { agent, appended } = fakeAgent('idle')

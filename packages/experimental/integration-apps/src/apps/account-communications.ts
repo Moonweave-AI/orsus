@@ -6,7 +6,8 @@ import type {
   AppContext, AppCost, AppDefinition, AppEvent, AuthField, AuthMethod, EventSource, LocalText, OperationDefinition, OutgoingRequest,
 } from '@moonweaveai/orsus-experimental-integrations/types'
 import { z } from 'zod'
-import { buildInboundEvent, parseTimestampMs, readChatWebhook } from './messaging-protocol.ts'
+import { buildInboundEvent, messageTriggerFields, parseTimestampMs, readChatWebhook } from './messaging-protocol.ts'
+import { seenMessages } from './watch-position.ts'
 
 const label = (en: string, zh: string): LocalText => ({ en, zh })
 const field = (key: string, en: string, zh: string, kind: AuthField['kind'] = 'text', required = true): AuthField =>
@@ -16,14 +17,6 @@ const phone = z.string().regex(/^\+[1-9]\d{6,14}$/u)
 const chatId = z.string().regex(/^[\w-]{1,256}$/u)
 const imessageId = z.string().regex(/^iMessage;[-+];[^;\s/\\]{1,256}$/u)
 const signalId = z.string().regex(/^(?:\+[1-9]\d{6,14}|group\.[\w+/=-]{1,256})$/u)
-
-const messageTriggerFields: Readonly<Record<string, LocalText>> = {
-  chat: label('Conversation ID', '会话 ID'),
-  text: label('Message text', '消息正文'),
-  author: label('Sender', '发送人'),
-  messageId: label('Message ID', '消息 ID'),
-  messageType: label('Message type', '消息类型'),
-}
 
 function invalid(message: string): never {
   throw new IntegrationError(message, 'INTEGRATION_INVALID_INPUT')
@@ -316,15 +309,10 @@ const imessage = channel({
       path: 'api/v1/chat/{chat}/message', params: { chat },
       query: { sort: 'DESC', limit: 30, with: 'handle,attachment' },
     })
-    const prev = cursor ? z.object({ keys: z.array(z.string()) }).safeParse(JSON.parse(cursor)) : undefined
-    const isSeed = prev === undefined || !prev.success
-    const seen = new Set(prev?.success ? prev.data.keys : [])
-    const nextKeys: string[] = []
+    const seen = seenMessages(cursor)
     const emitted: AppEvent[] = []
     for (const item of [...res.data].reverse()) {
-      nextKeys.push(item.guid)
-      if (isSeed || seen.has(item.guid) || item.isFromMe) continue
-      seen.add(item.guid)
+      if (!seen.isNew(item.guid) || item.isFromMe) continue
       const att = (item.attachments ?? []).map(a => `[附件: ${a.transferName ?? a.mimeType ?? 'media'}]`).join(' ')
       const text = [item.text ?? '', att].filter(Boolean).join(' ') || '[iMessage]'
       emitted.push(...buildInboundEvent({
@@ -338,8 +326,7 @@ const imessage = channel({
         group: chat.includes(';+;'),
       }))
     }
-    const keys = [...new Set([...nextKeys, ...(prev?.success ? prev.data.keys : [])])].slice(0, 400)
-    return { events: emitted, cursor: JSON.stringify({ keys }) }
+    return { events: emitted, cursor: seen.cursor() }
   },
   async send({ http }, chatGuid, message) {
     const result = await http.json(z.object({ status: z.literal(200), data: z.object({ guid: id }) }), {
@@ -443,16 +430,11 @@ const wps = channel({
     const result = await context.http.json(z.object({ code: z.literal(0), data: z.object({ items: z.array(item) }) }), {
       path: 'chats/{chat}/messages', params: { chat }, query: { page_size: 30, order: 'desc' },
     })
-    const prev = cursor ? z.object({ keys: z.array(z.string()) }).safeParse(JSON.parse(cursor)) : undefined
-    const isSeed = prev === undefined || !prev.success
-    const seen = new Set(prev?.success ? prev.data.keys : [])
-    const nextKeys: string[] = []
+    const seen = seenMessages(cursor)
     const emitted: AppEvent[] = []
     for (const row of [...result.data.items].reverse()) {
       if (row.chat_id !== chat) continue
-      nextKeys.push(row.id)
-      if (isSeed || seen.has(row.id)) continue
-      seen.add(row.id)
+      if (!seen.isNew(row.id)) continue
       const text = row.type === 'text' && row.content?.text?.content ? row.content.text.content : `[${row.type}]`
       emitted.push(...buildInboundEvent({
         id: `wps:${row.id}`,
@@ -465,8 +447,7 @@ const wps = channel({
         group: true,
       }))
     }
-    const keys = [...new Set([...nextKeys, ...(prev?.success ? prev.data.keys : [])])].slice(0, 400)
-    return { events: emitted, cursor: JSON.stringify({ keys }) }
+    return { events: emitted, cursor: seen.cursor() }
   },
   async send({ http }, to, text) {
     const result = await http.json(z.object({ code: z.literal(0), data: z.object({ message_id: id }) }), {

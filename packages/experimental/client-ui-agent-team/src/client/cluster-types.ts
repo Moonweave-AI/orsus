@@ -5,6 +5,7 @@
 
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { CategoryHue } from '@moonweaveai/orsus-client-ui-primitives'
+import type { HarnessLocalizedText } from '@moonweaveai/orsus-subagent/harness-types'
 import type { HarnessFleetState } from './harness-fleet-store.ts'
 import type { SwarmTrace, SwarmWorkSet, SwarmWorkSearch } from './work-types.ts'
 import type { OrgInboxQuestion, OrgSnapshot, SwarmObservatoryScope, SwarmSpaceScope } from './org-swarm-store.ts'
@@ -149,12 +150,19 @@ export interface ClusterWorkSearch extends SwarmWorkSearch {
   readonly pages: number
 }
 
+/** An answer given on an inline card; the two standing answers exist only for a CLI agent's approval. */
+export type ClusterPromptDecision = 'allow' | 'deny' | 'allow-session' | 'allow-always'
+
 /** Inline question or approval item blocking an agent and answerable on Live / Map. */
 export interface ClusterInlinePrompt {
   readonly id: string
   readonly source: 'inbox-approval' | 'inbox-question' | 'session-question' | 'human-gate' | 'fleet-approval'
   readonly title: string
   readonly detail?: string
+  /** `detail` in the languages the Host supplies; the card prefers it. */
+  readonly localizedDetail?: HarnessLocalizedText
+  /** What a standing answer also allows; the card offers standing answers only with it. */
+  readonly similar?: HarnessLocalizedText
   readonly riskLevel?: string
   readonly addedLines?: number
   readonly deletedLines?: number
@@ -316,7 +324,11 @@ export interface ClusterPageActions {
   readonly adoptAgent: (agent: ClusterAgentItem) => Promise<void>
   readonly navigateSource: (sourceKind: 'session' | 'group' | 'task' | 'goal', sourceId: string) => void
   /** Resolves `false` when the answer did not go through; the page shows why. */
-  readonly decidePrompt: (prompt: ClusterInlinePrompt, decision: 'allow' | 'deny', answerText?: string, choice?: string) => Promise<boolean>
+  readonly decidePrompt: (
+    prompt: ClusterInlinePrompt, decision: ClusterPromptDecision, answerText?: string, choice?: string,
+  ) => Promise<boolean>
+  /** A Host-supplied text in the language on screen; without it the card shows the English text. */
+  readonly resolveText?: (text: HarnessLocalizedText) => string
   readonly sendAgentMessage: (agent: ClusterAgentItem, text: string) => Promise<boolean>
   readonly stopAgentWork: (agent: ClusterAgentItem) => Promise<void>
   readonly toggleAgentPaused: (agent: ClusterAgentItem) => Promise<void>

@@ -2,6 +2,7 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { resolveSlotLabel } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-layout/client'

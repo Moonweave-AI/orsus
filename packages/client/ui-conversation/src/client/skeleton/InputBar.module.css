@@ -46,6 +46,11 @@
   container: location / inline-size;
 }
 
+/* Beside the answered-approval note, the names of the folder and the branch keep their room; the note shortens. */
+.statusline:has(:global([data-approval-resolved])) > .location {
+  min-width: 30%;
+}
+
 .statusModes {
   flex: none;
 }

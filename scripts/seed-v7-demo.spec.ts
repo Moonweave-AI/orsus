@@ -79,7 +79,7 @@ describe('seed-v7-demo', () => {
     expect(existsSync(join(dir, 'profiles', 'web', 'package.json'))).toBe(true)
 
     const patch = readFileSync(join(dir, 'profiles', 'desktop', 'cordis.patch.yml'), 'utf8')
-    expect(patch).toContain('welcomeNoticeVersion: "2026-09-28.1"')
+    expect(patch).toContain('welcomeNoticeVersion: "2026-12-27.1"')
     expect(patch).toContain('credentialOnboarding: false')
 
     const db = new DatabaseSync(join(dir, 'storages', 'orsus.sqlite'), { readOnly: true })

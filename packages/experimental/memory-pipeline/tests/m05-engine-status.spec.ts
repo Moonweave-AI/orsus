@@ -87,6 +87,8 @@ describe('M05 unified EngineStatusSnapshot diagnostics', () => {
         sessionUnresolvedTransitionCount: 0,
         retainProjection: { status: 'complete' },
       }),
+      resumeSessionLimit: 0,
+      listPendingSessions: async () => [],
       listObservedNamespaces: () => [],
       namespaceToScope: () => ({ layer: 'agent', id: ResidentId('ada') }),
       reportWarning: () => undefined,

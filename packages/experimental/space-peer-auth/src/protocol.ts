@@ -39,6 +39,8 @@ export const spacePeerUnaryEndpoints = [
   'spacePublicLinks/revokePageLink',
   'autonomyAllowanceController/list',
   'autonomyAllowanceController/revoke',
+  'autonomyAllowanceController/listAnswers',
+  'autonomyAllowanceController/withdrawAnswer',
   'knowledgePage/ask',
   'knowledgePage/saveAsPage',
   'knowledgePage/makeTask',

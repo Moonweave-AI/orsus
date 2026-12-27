@@ -11,10 +11,11 @@ import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/orsus-e
 import {
   ALWAYS_ALLOWANCE_MS, AllowanceId, HOUR_ALLOWANCE_MS, ONCE_ALLOWANCE_MS,
   type AllowanceCall, type AllowanceChange, type AllowanceFilter, type AllowanceMatcher, type AllowanceRecord, type AllowanceStatus,
-  type AutonomyAllowanceService, type GrantAllowanceRequest,
+  type AutonomyAllowanceService, type GrantAllowanceRequest, type SimilarCall,
 } from './allowance-types.ts'
 import type { autonomyCapDomainSpec } from './caps-schema.ts'
 import { AllowanceClosed, AllowanceInvalid, AllowanceNotFound } from './errors.ts'
+import { similarKeysCover } from './similar.ts'
 
 /** Dependencies of {@link AutonomyAllowances}. */
 export interface AutonomyAllowancesOptions {
@@ -69,6 +70,8 @@ export function matcherCovers(matcher: AllowanceMatcher, args: unknown): boolean
       const value = typeof args === 'object' && args !== null ? (args as Record<string, unknown>)[matcher.field] : undefined
       return value === matcher.value
     }
+    // Similar calls are matched by their keys, see `useSimilar`.
+    case 'similar': return false
     default: return assertNever(matcher)
   }
 }
@@ -173,17 +176,33 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
           && (call.oneTimeOnly !== true || (record.scope === 'once' && record.matcher.kind === 'arguments'))
           && matcherCovers(record.matcher, call.arguments))
         .sort((left, right) => left.createdAt - right.createdAt)[0]
-      if (covering === undefined) return undefined
-      const used: AllowanceRecord = {
-        ...covering,
-        uses: covering.uses + 1,
-        lastUsedAt: this.now(),
-        ...covering.usesLeft === undefined ? {} : { usesLeft: covering.usesLeft - 1 },
-      }
-      await this.table.put(used.id, used)
-      this.options.notify({ kind: 'used', allowance: used })
-      return used
+      return covering === undefined ? undefined : this.countUse(covering)
     })
+  }
+
+  /** @inheritdoc */
+  useSimilar(call: SimilarCall): Promise<AllowanceRecord | undefined> {
+    return this.serial(async () => {
+      const live = this.records().flatMap(record => record.residentId === call.residentId && record.matcher.kind === 'similar'
+        && this.statusOf(record) === 'active' && (record.sessionId === undefined || record.sessionId === call.sessionId)
+        ? [{ record, keys: record.matcher.keys }]
+        : [])
+      if (!similarKeysCover(live.flatMap(({ keys }) => keys), call.keys)) return undefined
+      const covering = live.find(({ keys }) => similarKeysCover(keys, call.keys.slice(0, 1)))
+      return covering === undefined ? undefined : this.countUse(covering.record)
+    })
+  }
+
+  private async countUse(covering: AllowanceRecord): Promise<AllowanceRecord> {
+    const used: AllowanceRecord = {
+      ...covering,
+      uses: covering.uses + 1,
+      lastUsedAt: this.now(),
+      ...covering.usesLeft === undefined ? {} : { usesLeft: covering.usesLeft - 1 },
+    }
+    await this.table.put(used.id, used)
+    this.options.notify({ kind: 'used', allowance: used })
+    return used
   }
 
   /** @inheritdoc */

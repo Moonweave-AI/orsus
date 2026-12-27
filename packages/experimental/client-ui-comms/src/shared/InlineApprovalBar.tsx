@@ -34,6 +34,8 @@ export interface InlineApprovalLabels {
   readonly allowJob: string
   /** Label for the persistent allow button. */
   readonly allowAlways: string
+  /** The line that says what a standing answer covers. */
+  readonly similar: (what: string) => string
   /** Label for the reject button. */
   readonly reject: string
   /** Error alert shown when an approval or rejection action fails. */
@@ -180,6 +182,7 @@ export function InlineApprovalBar({
   const rawArgs = current.request === undefined ? current.toolCall?.arguments?.trim() : undefined
   const isBusy = busyId === current.id
   const offered = scopesOf(current)
+  const similar = offered.length > 1 ? current.toolCall?.similar : undefined
   const card = cards === undefined || toolName === undefined
     ? undefined
     : approvalCardOf(toolName, current.toolCall?.arguments, { generic: freshApproval })
@@ -312,6 +315,11 @@ export function InlineApprovalBar({
           {labels.reject}
         </Button>
       </div>
+      {similar !== undefined && (
+        <p className={css.similar} data-approval-similar="">
+          {labels.similar(cards?.resolveText?.(similar) ?? similar.en)}
+        </p>
+      )}
       {failed && <ErrorBar onDismiss={() => { setFailed(false) }}>{labels.failed}</ErrorBar>}
     </section>
   )

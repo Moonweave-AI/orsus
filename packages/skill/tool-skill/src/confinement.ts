@@ -77,7 +77,7 @@ export async function confineHostRun(
   if (agent === undefined) throw new Error('skill_script needs a calling agent')
   const sandbox = ctx.get('sandbox')
   const policies = ctx.get('sandboxPolicy')
-  const standing = policies?.resolve({ session: agent.session })
+  const standing = policies?.resolve({ session: agent.session, callId: exec.callId })
   if (sandbox === undefined) {
     if (standing?.readDeny !== undefined) throw new SandboxReadDenyUnenforceableError('the unconfined skill_script route')
     const justification = args.sandbox_permissions === undefined && args.justification?.trim() === ''

@@ -136,6 +136,11 @@ describe('scopesOf', () => {
     expect(scopesOf({ repeatable: false })).toEqual(['once', 'always'])
     expect(scopesOf({ repeatable: false, onceOnly: true })).toEqual(['once'])
     expect(scopesOf({ repeatable: true, toolCall: { freshApproval: true } })).toEqual(['once'])
+    const similar = { en: 'docker commands' }
+    expect(scopesOf({ repeatable: false, toolCall: { similar } })).toEqual(['once', 'session', 'always'])
+    expect(scopesOf({ repeatable: true, toolCall: { similar } })).toEqual(['once', 'session', 'always'])
+    expect(scopesOf({ repeatable: true, sessionless: true, toolCall: { similar } })).toEqual(['once', 'always'])
+    expect(scopesOf({ repeatable: true, toolCall: { similar, freshApproval: true } })).toEqual(['once'])
   })
 })
 

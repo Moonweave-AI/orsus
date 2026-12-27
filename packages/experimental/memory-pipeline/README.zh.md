@@ -29,7 +29,7 @@ Recall 会在限制词法和稠密检索的候选数量之前排除旧时间线�
 
 `new InMemoryStorageAdapter()` 会打开隔离的内存 SQLite 数据库，并使用内置存储的校验、错误码、FTS5 排序和有界稠密检索。调用 `close()` 释放数据库句柄。测试备份、恢复或重新打开时，请使用文件型内置数据库。
 
-引擎通过 `MemoryPipeline`（`pipeline.ts`）提供四项操作。所有模型调用都经由 `MemoryModelPort`，在 Cordis 插件中绑定到 `ctx.llm`，并使用每项任务自己的 JSON Schema。未配置模型时返回 `LLM_NOT_CONFIGURED`。Cordis 与评估网关会在返回前使用相同的 Schema 验证结果。`MemoryModelPort.generateJson` 以 `unknown` 类型返回已校验的内容，任务解码器会在使用前确认类型。模型正常结束但返回无效 JSON 或字段不符时，可追加一次修复调用。截断或中断的响应直接拒绝。修复成功后的模型运行记录会累计两次完成调用的用量。
+引擎通过 `MemoryPipeline`（`pipeline.ts`）提供四项操作。所有模型调用都经由 `MemoryModelPort`，在 Cordis 插件中绑定到 `ctx.llm`，并使用每项任务自己的 JSON Schema。未配置模型时返回 `LLM_NOT_CONFIGURED`。在 Cordis 插件中，无论对话使用哪种推理强度，每次调用都选择模型提供的最低推理强度：推理计入输出上限，长时间推理的模型会在作答前被截断。Cordis 与评估网关会在返回前使用相同的 Schema 验证结果。`MemoryModelPort.generateJson` 以 `unknown` 类型返回已校验的内容，任务解码器会在使用前确认类型。模型正常结束但返回无效 JSON 或字段不符时，可追加一次修复调用。截断或中断的响应直接拒绝。修复成功后的模型运行记录会累计两次完成调用的用量。
 
 已准备就绪的 Cordis 模型声明支持原生严格 JSON Schema 时，结构化记忆请求使用该能力。在官方 OpenAI pi-ai 配置中，请选择列在 `config.providers.openai.jsonSchemaOutputModels` 中的受支持模型。其他路由会在提示中加入同一任务的 Schema，并校验返回的 JSON。传输和凭据由所配置的路由负责。
 
@@ -70,7 +70,7 @@ Retain 根据通过校验的写入断言、支持片段和阻碍决定推导每�
 
 要求有效区间长度为正的写入若提供结束日期，结束时间必须可以解析且晚于有效起点。写入诊断 `invalid_validity_interval` 标记遭拒的区间。Retain 延期该条目及显式依赖其暂存结果的条目，保留对应原文，并可提交有独立依据且相容的条目。向核对器提供确切重复项时，Retain 核对同一作用域内的主体、谓词、限定词以及其余断言和来源字段。SQLite 与 PostgreSQL 的槽键编码可以不同，旧编码的历史记录也适用。已存储的事实标识和键保持不变。
 
-普通追加在同一事务中提交观察记录、可搜索的原文及持久派生任务。宿主仅在维护服务获授权的作用域领取任务。独立服务器为内置默认租户和默认作用域提供授权。其他租户、额外作用域或自定义身份验证需要配置 `retainWorkerPrincipals`。新写入的 HTTP 回执包含 `derivation_scheduling` 和任务 ID。`worker_unavailable` 表示原文已可搜索，该作用域仍需后台维护授权或有权限的手动批处理。原生 resident 工作使用从当前活跃 resident 记录解析的授权。`retainConversationTurn` 将原文写入调用方指定的作用域。私有 agent 作用域内的来源归该作用域对应的 resident 所有，助手回复也归于该 resident。会话关闭或空闲时的刷新从对话来源派生事实。模型无法访问、未在 `runtime.llm_deadline_ms` 内完成，或其凭据、额度、所选模型需要更正时，刷新让该会话保持待处理状态，报告 `MODEL_UNAVAILABLE`，并在 `retain.worker_retry_ms` 之后重试；每次再失败，等待时间加倍。进程结束后不再重试，该会话的下一轮对话会补上待处理的区间。
+普通追加在同一事务中提交观察记录、可搜索的原文及持久派生任务。宿主仅在维护服务获授权的作用域领取任务。独立服务器为内置默认租户和默认作用域提供授权。其他租户、额外作用域或自定义身份验证需要配置 `retainWorkerPrincipals`。新写入的 HTTP 回执包含 `derivation_scheduling` 和任务 ID。`worker_unavailable` 表示原文已可搜索，该作用域仍需后台维护授权或有权限的手动批处理。原生 resident 工作使用从当前活跃 resident 记录解析的授权。`retainConversationTurn` 将原文写入调用方指定的作用域。私有 agent 作用域内的来源归该作用域对应的 resident 所有，助手回复也归于该 resident。会话关闭或空闲时的刷新从对话来源派生事实。模型无法访问、未在 `runtime.llm_deadline_ms` 内完成，或其凭据、额度、所选模型需要更正时，刷新让该会话保持待处理状态，报告 `MODEL_UNAVAILABLE`，并在 `retain.worker_retry_ms` 之后重试；每次再失败，等待时间加倍。进程结束后不再重试。Cordis 插件启动并经过 `retain.idle_flush_ms` 后，最多继续处理 `retain.resume_session_limit` 个仍有待处理轮次的对话，从最近的开始，一次一个；已索引的工作区页面等待显式刷新。PostgreSQL 存储在启动时不列出待处理的对话，因此由该会话的下一轮对话补上区间。
 
 后台服务重启后恢复符合条件的任务，并按会话序号推进 Retain。派生事实延迟时，独立的编码任务仍可完成。分段任务完成对应事实区间和该来源的场景归属后才会结算。后台服务使用 `retain.worker_observation_page_size` 限制每个新写入窗口，并通过 `retain.worker_poll_ms`、`retain.worker_lease_ms` 和 `retain.worker_retry_ms` 控制轮询、租约和重试间隔。模型失败保留在任务状态中。会话等待派生时，原文仍可搜索。`retain.session_hint_capacity` 控制进程内已完成区间的回放缓存。
 
@@ -113,6 +113,7 @@ Cordis 适配器在主机的 `memory_client_acl` 存储域中按租户保存客�
 | `retain.recent_context_units` / `window_max_spans` / `flush_observation_page_size` | `8` / `64` / `5000` | 只读指代上下文单元数、单窗口最大当前片段数与批处理分页大小。 |
 | `retain.session_hint_capacity` / `worker_observation_page_size` | `256` / `64` | 进程内已完成窗口提示缓存容量与后台工作器观察分页大小。 |
 | `retain.worker_poll_ms` / `worker_lease_ms` / `worker_retry_ms` | `1000` / `300000` / `30000` | 后台工作器的轮询间隔、租约时长与失败重试延迟（毫秒）。 |
+| `retain.idle_flush_ms` / `flush_deadline_ms` / `resume_session_limit` | `30000` / `30000` / `20` | 一轮结束后处理该会话前的静默时间（`0` 同时关闭此处理和启动后的继续处理）、单次刷新的最长等待时间（毫秒），以及一次启动最多继续处理的对话数。 |
 | `retain.passage_target_tokens` / `passage_max_tokens` / `source_span_max_codepoints` | `768` / `1024` / `8192` | 段落 token 目标与上限，以及每段新建原文索引的最大 Unicode 码点数。 |
 | `retain.max_observation_bytes` | `524288` | 单条观察记录的最大字节数（512 KiB）。 |
 | `retain.working_goal_max_chars` / `constraint` / `unresolved` / `action` | `240` / `400` / `300` / `200` | 会话工作状态各字段的单条字符上限。 |

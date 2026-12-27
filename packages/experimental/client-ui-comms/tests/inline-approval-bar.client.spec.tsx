@@ -15,9 +15,10 @@ const labels: InlineApprovalLabels = {
   needsPermission: 'Needs permission',
   moreCount: '+2 more',
   allowOnce: 'Allow once',
-  allowSession: 'Allow for session',
-  allowJob: 'Allow for this job',
-  allowAlways: 'Always allow',
+  allowSession: 'Allow similar in this session',
+  allowJob: 'Allow similar in this job',
+  allowAlways: 'Allow similar from now on',
+  similar: what => `Similar: ${what}`,
   reject: 'Reject',
   failed: 'Action failed',
   details: 'Details',
@@ -62,27 +63,27 @@ describe('InlineApprovalBar', () => {
   it('hides the session grant for a single-use request and skips the charter sync for tool plugins', async () => {
     const act = vi.fn<InlineApprovalAct>(() => Promise.resolve({ ok: true }))
     renderBar(act, { current: entry({ repeatable: false, plugin: 'tool:bash' }) })
-    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
+    expect(screen.queryByRole('button', { name: 'Allow similar in this session' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Allow similar from now on' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'always' }) })
     expect(act).toHaveBeenCalledTimes(1)
   })
 
   it('offers only the scopes the Host accepts', () => {
     renderBar(() => Promise.resolve({ ok: true }), { current: entry({ sessionless: true }) })
-    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Always allow' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Allow similar in this session' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Allow similar from now on' })).toBeTruthy()
     cleanup()
     renderBar(() => Promise.resolve({ ok: true }), { current: entry({ repeatable: false, onceOnly: true }) })
-    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Allow similar in this session' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Allow similar from now on' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeTruthy()
   })
 
   it('grants for the session when the request is repeatable', async () => {
     const act = vi.fn<InlineApprovalAct>(() => Promise.resolve({ ok: true }))
     renderBar(act)
-    fireEvent.click(screen.getByRole('button', { name: 'Allow for session' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Allow similar in this session' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'session' }) })
   })
 
@@ -123,7 +124,7 @@ describe('InlineApprovalBar', () => {
   it('grants always via allowRequest without calling legacy setAccess', async () => {
     const act = vi.fn<InlineApprovalAct>(() => Promise.resolve({ ok: true }))
     renderBar(act, { current: entry({ plugin: '@moonweaveai/orsus-tool-bash' }) })
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Allow similar from now on' }))
     await waitFor(() => { expect(act).toHaveBeenCalledExactlyOnceWith('allowRequest', { id: 'in-1', scope: 'always' }) })
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -170,10 +171,29 @@ describe('InlineApprovalBar', () => {
     expect(scopesOf(entry({ repeatable: true }))).toEqual(['once', 'session', 'hour', 'always'])
     expect(scopesOf(entry({ repeatable: false }))).toEqual(['once', 'always'])
     renderBar(act, { current: fresh })
-    expect(screen.queryByRole('button', { name: 'Allow for session' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Allow similar in this session' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Allow similar from now on' })).toBeNull()
     expect(screen.queryByText('mcp:crm')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
     await waitFor(() => { expect(act).toHaveBeenCalledExactlyOnceWith('allowRequest', { id: 'in-1', scope: 'once' }) })
+  })
+})
+
+describe('InlineApprovalBar with what is similar', () => {
+  const toolCall = { toolName: 'bash', sessionId: 's1', similar: { en: 'docker commands', zh: 'docker 命令' } }
+
+  it('offers the standing answers of a request that is not repeatable, says what they cover, and sends their scope', async () => {
+    const act = vi.fn(() => Promise.resolve({ ok: true }))
+    renderBar(act, { current: entry({ repeatable: false, toolCall }) })
+    expect(screen.getByText('Similar: docker commands')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Allow similar from now on' }))
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'always' }) })
+    expect(screen.getByRole('button', { name: 'Allow similar in this session' })).toBeTruthy()
+  })
+
+  it('offers only one allow for a call that needs its own decision', () => {
+    renderBar(() => Promise.resolve({ ok: true }), { current: entry({ toolCall: { ...toolCall, freshApproval: true } }) })
+    expect(screen.queryByRole('button', { name: 'Allow similar from now on' })).toBeNull()
+    expect(screen.queryByText(/Similar:/u)).toBeNull()
   })
 })

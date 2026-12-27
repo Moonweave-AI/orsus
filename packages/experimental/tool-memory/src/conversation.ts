@@ -193,6 +193,7 @@ export class ConversationMemory {
         includeProcedures: true,
         signal,
         deadlineMs: this.spec.recallBudgetMs,
+        modelSteps: false,
       })
       const text = formatCompiledMemoryPrompt(bundle)
       return text === '' ? undefined : { text, trust: bundle.trustFloor === 'untrusted' ? 'untrusted' : 'internal' }

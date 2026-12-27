@@ -26,14 +26,18 @@ export const APPROVAL_KEYS = { once: 'approvalOnce', session: 'approvalSession',
  * The only approval card for a sensitive action an agent wants to take (AUTHORITY.md). Layout: header (actor avatar, title, risk badge), one consequence line, optional facts and preview, then Allow (primary, Cmd/Ctrl+Enter) and Deny (D). Esc never decides.
  * Only repeatable actions (run code, terminal input, plugin write, widen a run) get a small menu next to Allow: this time, this session, 1 hour. One-off actions (permanent delete, access change, retire, install, invite) have only Allow and Deny and never create an allowance.
  * Only members decide, and an agent never decides its own request: when `approver` equals the `actor.name` of an agent, Allow is disabled with the reason in its tooltip. Approvals live in the Inbox; pages show an ApprovalBanner instead of this card. After answering, the card folds to one line ("Allowed by Chika for 1 hour" or "Denied") with Revoke / Undo.
- * @param actor Agent asking. @param title What it wants, in plain words, with the target. @param consequence One line about what is affected. @param rows Optional facts as key/value rows. @param risk Border color and badge. @param repeatable Shows the this time / session / 1 hour menu. @param scopes Lasting choices the menu offers, in display order; default all four. @param approver Name of the member answering, default "Chika". @param preview Command, diff or draft preview. @param lock Viewer lock replacing the buttons. @param globalKeys Keys work from anywhere on the page. @param fold Fold to a one-line record after answering (default true; false: the card disappears). @param onDecide Called with the decision and scope (`once` unless a menu item was picked). @param jobScoped The session lasting choice ends with this job, and is worded so. @param onRevoke Called when the answer is taken back.
+ * @param actor Agent asking. @param title What it wants, in plain words, with the target. @param consequence One line about what is affected. @param rows Optional facts as key/value rows. @param risk Border color and badge. @param repeatable Shows the this time / session / 1 hour menu. @param scopes Lasting choices the menu offers, in display order; default all four. @param approver Name of the member answering, default "Chika". @param preview Command, diff or draft preview. @param lock Viewer lock replacing the buttons. @param globalKeys Keys work from anywhere on the page. @param fold Fold to a one-line record after answering (default true; false: the card disappears). @param onDecide Called with the decision and scope (`once` unless a menu item was picked). @param jobScoped The session lasting choice ends with this job, and is worded so. @param similar What a lasting choice also covers, in the reader's language; it offers the lasting choices like `repeatable` and is shown under the buttons. @param onRevoke Called when the answer is taken back.
  */
-export function AgentApproval({ actor, title, consequence, why, rows, risk = 'medium', repeatable = false, scopes = ['once', 'session', 'hour', 'always'], approver = 'Chika', preview, lock, globalKeys, fold = true, jobScoped = false, onDecide, onRevoke }: { actor: Actor; title: string; consequence?: string | undefined; /** Alias of `consequence`. */ why?: string | undefined; rows?: [string, ReactNode][] | undefined; risk?: 'low' | 'medium' | 'high' | undefined; repeatable?: boolean | undefined; scopes?: readonly ApprovalScope[] | undefined; approver?: string | undefined; preview?: ReactNode | undefined; lock?: { title: string; body: string } | undefined; globalKeys?: boolean | undefined; fold?: boolean | undefined; jobScoped?: boolean | undefined; onDecide?: ((d: { decision: 'allow' | 'deny'; scope: ApprovalScope }) => void) | undefined; onRevoke?: (() => void) | undefined }) {
+export function AgentApproval({ actor, title, consequence, why, rows, risk = 'medium', repeatable = false, scopes = ['once', 'session', 'hour', 'always'], approver = 'Chika', preview, lock, globalKeys, fold = true, jobScoped = false, similar, onDecide, onRevoke }: { actor: Actor; title: string; consequence?: string | undefined; /** Alias of `consequence`. */ why?: string | undefined; rows?: [string, ReactNode][] | undefined; risk?: 'low' | 'medium' | 'high' | undefined; repeatable?: boolean | undefined; scopes?: readonly ApprovalScope[] | undefined; approver?: string | undefined; preview?: ReactNode | undefined; lock?: { title: string; body: string } | undefined; globalKeys?: boolean | undefined; fold?: boolean | undefined; jobScoped?: boolean | undefined; similar?: string | undefined; onDecide?: ((d: { decision: 'allow' | 'deny'; scope: ApprovalScope }) => void) | undefined; onRevoke?: (() => void) | undefined }) {
   const t = useLabT(); const push = useLabToast(); const ref = useRef<HTMLDivElement>(null)
   const [done, setDone] = useState<null | { d: 'allow' | 'deny'; scope: ApprovalScope }>(null)
   const L = (k: ApprovalScope | 'allow' | 'deny') => t(k === 'session' && jobScoped ? 'approvalJob' : APPROVAL_KEYS[k])
   const self = actor.kind !== 'human' && approver === actor.name
   const line = consequence ?? why
+  const lasting = repeatable || similar !== undefined
+  // The permanent choice is a button of its own; the menu keeps the choices that end.
+  const always = lasting && scopes.includes('always')
+  const menu = scopes.filter(scope => scope !== 'always')
   const decide = (d: 'allow' | 'deny', scope: ApprovalScope = 'once') => { if ((d === 'allow' && self) || lock) return; setDone({ d, scope }); onDecide?.({ decision: d, scope }) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -50,7 +54,7 @@ export function AgentApproval({ actor, title, consequence, why, rows, risk = 'me
   if (done) return (
     <div className={css.apv} data-s="resolved"><div className={css.apvFold}>
       <I icon={done.d === 'allow' ? Check : ShieldAlert} size={14} />
-      <span className={cx(css.grow, css.trunc)}>{done.d === 'allow' ? (repeatable && done.scope !== 'once' ? t('allowedByFor', { who: approver, scope: L(done.scope).toLowerCase(), title }) : t('allowedBy', { who: approver, title })) : t('deniedBy', { who: approver, title })}</span>
+      <span className={cx(css.grow, css.trunc)}>{done.d === 'allow' ? (lasting && done.scope !== 'once' ? t('allowedByFor', { who: approver, scope: L(done.scope).toLowerCase(), title }) : t('allowedBy', { who: approver, title })) : t('deniedBy', { who: approver, title })}</span>
       <Button size="xs" variant="ghost" icon={<Undo2 size={14} strokeWidth={1.5} />} onClick={() => { setDone(null); onRevoke?.(); push({ v: 'info', title: done.d === 'allow' ? t('allowanceRevoked') : t('denialWithdrawn') }) }}>{done.d === 'allow' && done.scope !== 'once' ? t('revoke') : t('undo')}</Button>
     </div></div>
   )
@@ -65,13 +69,15 @@ export function AgentApproval({ actor, title, consequence, why, rows, risk = 'me
       {lock ? <div className={css.apvF}><Lock size={16} strokeWidth={1.5} /><div className={cx(css.col, css.grow)}><span className={cx(css.tUi, css.c1)}>{lock.title}</span><span className={cx(css.tUiReg, css.c2)}>{lock.body}</span></div></div> :
         <div className={css.apvF}>
           <Button size="sm" variant="ghost" onClick={() =>{  decide('deny') }}><span className={css.kbd}>{t('kbdDeny')}</span>{L('deny')}</Button>
+          {always && <Button size="sm" variant="secondary" disabled={self} title={selfTip} onClick={() =>{  decide('allow', 'always') }}>{t('allowAlways')}</Button>}
           <span className={css.apvSplit}>
-            <Button size="sm" variant="primary" disabled={self} title={selfTip} onClick={() =>{  decide('allow') }}><span className={cx(css.kbd, css.kbdPrimary)}>{keyHint('⌘↵')}</span>{L('allow')}</Button>
-            {repeatable && <Dropdown align="start" width={200} label={t('howLong')} trigger={p => <Button ref={p.ref} size="sm" variant="primary" disabled={self} aria-label={t('howLong')} aria-haspopup="menu" aria-expanded={p['aria-expanded']} onClick={p.onClick}><ChevronDown size={14} /></Button>}>
-              {close => scopes.map(sc => <button key={sc} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { close(); decide('allow', sc) }}>{t(sc === 'once' ? 'allowOnce' : sc === 'session' ? jobScoped ? 'allowJob' : 'allowSession' : sc === 'hour' ? 'allowHour' : 'allowAlways')}</button>)}
+            <Button size="sm" variant="primary" disabled={self} title={selfTip} onClick={() =>{  decide('allow') }}><span className={cx(css.kbd, css.kbdPrimary)}>{keyHint('⌘↵')}</span>{lasting ? t('allowOnce') : L('allow')}</Button>
+            {lasting && menu.length > 0 && <Dropdown align="start" width={200} label={t('howLong')} trigger={p => <Button ref={p.ref} size="sm" variant="primary" disabled={self} aria-label={t('howLong')} aria-haspopup="menu" aria-expanded={p['aria-expanded']} onClick={p.onClick}><ChevronDown size={14} /></Button>}>
+              {close => menu.map(sc => <button key={sc} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { close(); decide('allow', sc) }}>{t(sc === 'once' ? 'allowOnce' : sc === 'session' ? jobScoped ? 'allowJob' : 'allowSession' : 'allowHour')}</button>)}
             </Dropdown>}
           </span>
         </div>}
+      {!lock && similar !== undefined && <div className={css.apvSimilar}>{t('similarLine', { what: similar })}</div>}
     </div>
   )
 }

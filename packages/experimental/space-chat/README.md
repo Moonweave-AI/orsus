@@ -101,7 +101,7 @@ A channel with `projectionOf` mirrors a bus envelope when every thread participa
 
 #### What the model sees
 
-A resident's work thread receives one logged text block. The labels name the author, the channel, and the references. `content_json` is the message text.
+A resident's work thread receives one logged text block. The labels name the author, the channel, and the references. `content_json` is the message text. A turn that shares a round with teammates also carries `<floor_control>`: the resident's place in the round, who already replied, who works at the same time, who is queued, and who gets its result. The turn that brings results back to the resident that handed work over instead lists each teammate with `replied`, `ended without a reply`, or `was stopped by a person`.
 
 ##### Chat frame
 
@@ -112,8 +112,6 @@ channel: <channel id>
 references_json: []
 content_json: "<content>"
 ```
-
-A turn that shares a round with teammates also carries `<floor_control>`: the resident's place in the round, who already replied, who works at the same time, who is queued, and who gets its result. The turn that brings results back to the resident that handed work over instead lists each teammate with `replied`, `ended without a reply`, or `was stopped by a person`.
 
 #### Token effect
 

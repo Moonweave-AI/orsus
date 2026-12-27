@@ -3,6 +3,7 @@
  * @module @moonweaveai/orsus-experimental-environment-ssh/profile-target
  */
 
+import type { Config as SshConnectionConfig } from '@moonweaveai/orsus-ssh'
 import type { SshProfile } from './types.ts'
 
 /** Client settings that belong to the deployment rather than to a profile. */
@@ -13,6 +14,10 @@ export interface SshClientFiles {
   readonly sshConfigFile?: string | undefined
 }
 
+/** The fields of an OpenSSH connection that say where it goes and how it signs in. */
+export type SshTarget = Pick<SshConnectionConfig,
+  'host' | 'port' | 'username' | 'identityFile' | 'proxyJump' | 'authentication' | 'sshConfigFile' | 'knownHostsFile'>
+
 /**
  * Name the destination of a profile. A host taken from the OpenSSH config file is addressed by its alias, so
  * that the client applies the whole host entry itself. Every other profile gives its own fields; a profile
@@ -21,7 +26,7 @@ export interface SshClientFiles {
  * @param files - deployment-owned client files.
  * @returns destination fields of an OpenSSH connection.
  */
-export function sshTargetOf(profile: SshProfile, files: SshClientFiles) {
+export function sshTargetOf(profile: SshProfile, files: SshClientFiles): SshTarget {
   const configured = files.knownHostsFile !== undefined || files.sshConfigFile === undefined
     ? {}
     : { sshConfigFile: files.sshConfigFile }

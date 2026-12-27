@@ -65,7 +65,7 @@ const noPage = () => null
 const preferenceGroups = {
   appearance: ['appearance', 'font-size'],
   language: ['language', 'week-start'],
-  notifications: ['permission', 'inbox-notifications'],
+  notifications: ['permission', 'allowed-answers', 'inbox-notifications'],
   privacy: ['session-log-orsus'],
 } as const
 type PreferenceGroup = keyof typeof preferenceGroups

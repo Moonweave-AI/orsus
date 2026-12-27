@@ -14,6 +14,7 @@ import { ResidentId, type PrincipalId } from '@moonweaveai/orsus-experimental-re
 import { allowanceMatcherSchema } from './allowance-schema.ts'
 import type { AllowanceMatcher } from './allowance-types.ts'
 import { allowanceToolMatches, matcherCovers } from './allowances.ts'
+import { similarKeysCover } from './similar.ts'
 import {
   matchesPolicyPattern,
   type RiskAuditEntry,
@@ -35,7 +36,7 @@ export interface WorkAllowanceRecord {
   readonly sessionId?: SessionId | undefined
   /** Tool name or capability umbrella covered by this grant. */
   readonly toolName: string
-  /** Optional canonical Tier 2 pattern key (for example `bash:npm install`). */
+  /** Key of the calls it covers (for example `bash:npm install`, see `similarScopeOf`); absent on a tool-wide record. */
   readonly pattern?: string | undefined
   /** Argument matcher restricting which invocations are covered. */
   readonly matcher: AllowanceMatcher
@@ -254,6 +255,62 @@ export class WorkAllowanceStore {
         await this.domain.table('work_allowances').put(record.id, record)
       }
       return record
+    })
+    this.chain = run.catch(() => undefined)
+    return run
+  }
+
+  /**
+   * Store the answer of a person for all calls similar to the approved one, as one record for each key.
+   * @param input - scope key, Session, tool of the approved call, keys, lifetime, and person.
+   */
+  async grantSimilar(input: {
+    readonly scopeKey: string
+    readonly sessionId: SessionId
+    readonly toolName: string
+    readonly keys: readonly string[]
+    readonly scope: 'session' | 'always'
+    readonly grantedBy?: PrincipalId | undefined
+  }): Promise<void> {
+    const { scope, sessionId, keys, ...rest } = input
+    for (const pattern of keys) {
+      const record = { ...rest, pattern, matcher: { kind: 'any' } as const }
+      if (scope === 'session') this.grantSession({ ...record, sessionId })
+      else await this.grantDurable(record)
+    }
+  }
+
+  /**
+   * Find the answers that together cover every key of a call.
+   * @param query - scope key, Session, and keys of the pending call.
+   * @returns the record that covers the first key, or undefined when a key is not covered.
+   */
+  findSimilar(query: {
+    readonly scopeKey: string
+    readonly sessionId: SessionId
+    readonly keys: readonly string[]
+  }): WorkAllowanceRecord | undefined {
+    const records = [
+      ...this.sessionRecords.get(query.sessionId) ?? [],
+      ...this.listDurable().filter(record => record.scopeKey === query.scopeKey || record.scopeKey === `session:${query.sessionId}`),
+    ]
+    const patterns = records.flatMap(record => record.pattern === undefined ? [] : [record.pattern])
+    if (!similarKeysCover(patterns, query.keys)) return undefined
+    const first = query.keys.slice(0, 1)
+    return records.find(record => record.pattern !== undefined && similarKeysCover([record.pattern], first))
+  }
+
+  /**
+   * Take back one stored answer.
+   * @param id - record id.
+   * @returns true when a stored answer with this id existed.
+   */
+  revokeDurable(id: string): Promise<boolean> {
+    const run = this.chain.then(async () => {
+      const table = this.domain.table('work_allowances')
+      if (this.closed || table.get(id) === undefined) return false
+      await table.delete(id)
+      return true
     })
     this.chain = run.catch(() => undefined)
     return run

@@ -29,7 +29,7 @@ import { resolveReadDeny, grantedFolders, writableRoots } from '@moonweaveai/ors
 import type {
   HostSecretProtectionStatus, SandboxExecutionPolicy, SandboxMode, SandboxReadDeny, SandboxReadDenyRequest,
 } from '@moonweaveai/orsus-sandbox'
-import { endsSessionGrants, type Session } from '@moonweaveai/orsus-session'
+import { endsSessionGrants, type Session, type SessionEventMap } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-session-projection'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import { hostSecretReadDeny } from './host-secrets.ts'
@@ -94,8 +94,13 @@ export interface Config {
   workspaceRoot?: string
 }
 
+/** Identity of one tool call in its Session. */
+export type SandboxCallId = SessionEventMap['tool/call']['callId']
+
 /** Inputs that select the sandbox policy for one capability call. */
 export interface SandboxPolicyRequest {
+  /** The tool call that runs, so that {@link SandboxPolicyService.allowWorkspaceWrite} reaches it. */
+  callId?: SandboxCallId
   /** Calling session; its immutable cwd becomes the workspace boundary. */
   session?: Session
   /** Explicit approved mode override, which outranks session policy. */
@@ -167,6 +172,7 @@ export class SandboxPolicyService extends Service {
   /** The absolute `workspace-write` fallback root for calls without a session cwd. */
   readonly workspaceRoot: string
   private readRestriction: SandboxReadRestriction | undefined
+  private readonly allowedCalls = new WeakMap<Session, Set<SandboxCallId>>()
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'sandboxPolicy')
@@ -225,7 +231,7 @@ export class SandboxPolicyService extends Service {
    * deployment default. A session cwd is its workspace-write boundary; the
    * configured root is the fallback for agentless calls and sessions without a
    * cwd.
-   * @param request - optional session and approved mode override.
+   * @param request - optional session, tool call, and approved mode override.
    * @returns the fully resolved per-call mode and absolute workspace root.
    */
   resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy {
@@ -242,10 +248,31 @@ export class SandboxPolicyService extends Service {
       ...folders.length === 0 ? {} : { writableFolders: folders },
       ...readDeny === undefined ? {} : { readDeny },
       ...hostSecretProtection === undefined ? {} : { hostSecretProtection },
-      mode: request.mode ?? (session === undefined ? undefined : this.overrideOf(session)) ?? this.defaultMode,
+      mode: request.mode ?? this.standingModeOf(request),
       workspaceRoot: resolveWorkspaceRoot(session?.header.cwd ?? this.workspaceRoot),
       ...session === undefined ? {} : { sessionId: session.id },
     }
+  }
+
+  private standingModeOf({ session, callId }: SandboxPolicyRequest): SandboxMode {
+    const mode = (session === undefined ? undefined : this.overrideOf(session)) ?? this.defaultMode
+    return mode === 'read-only' && session !== undefined && callId !== undefined
+      && this.allowedCalls.get(session)?.has(callId) === true
+      ? 'workspace-write'
+      : mode
+  }
+
+  /**
+   * Let one tool call that a person allowed modify files in the workspace of a `read-only` Session. Other calls keep
+   * the Session's mode, and a wider mode is unchanged.
+   * @param session - the calling Session.
+   * @param callId - the allowed call.
+   * @returns ends the permission; the caller runs it when the call has finished.
+   */
+  allowWorkspaceWrite(session: Session, callId: SandboxCallId): () => void {
+    const calls = this.allowedCalls.get(session) ?? new Set<SandboxCallId>()
+    this.allowedCalls.set(session, calls.add(callId))
+    return () => { calls.delete(callId) }
   }
 
   private addedFoldersOf(session: Session) {

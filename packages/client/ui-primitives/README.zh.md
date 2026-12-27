@@ -50,6 +50,8 @@ kind: "package-library"
 
 在功能包里写控件之前，先查这张表。插件无法导入另一个插件的组件，因此本包是控件唯一可以共享的地方：合适的就复用，有意的视觉差异提升成 prop，而不是另起一份拷贝。`lab` 命名空间（`import { lab } from '@moonweaveai/orsus-client-ui-primitives'`）收纳设计实验室的控件：Button、IconButton、Badge、Count、Chip、Tabs、Segmented、Field、Skeleton、EmptyState、ErrorState、PageHeader 与 Spin，另有共享套件：Avatar、Bot、Input、Select、Switch、MenuItem、Dropdown、Menu、SelectMenu、Picker、TextField、NumberField、Tree、DecisionCard、AgentApproval、ResizablePane、SplitView、PageFrame、右侧面板与行内编辑器。套件文案来自带类型的 `lab.en` 与 `lab.zh` 词典，通过 `lab.LabCopyContext` 提供当前语言，并通过 `lab.LabToastContext` 与 `lab.LabThemeContext` 提供提示与智能体主题。
 
+对可重复或带有 `similar` 的操作，`lab.AgentApproval` 将“以后同类都允许”显示为单独的按钮，把有期限的选项保留在“仅允许本次”旁的菜单中，并在按钮下方显示 `similar`。
+
 | 导出 | 是什么 |
 |---|---|
 | `Button` | 可点击的胶囊按钮；`variant` 选择 `primary`（填充，每个视图一个）、`secondary`、`ghost`、`danger`（红色文字）、`danger-solid`（破坏性操作对话框的确认按钮）、`outline` 或 `toolbar`；所有变体都不画边线；`size` 选择 `xs`、`sm`、`md` 或 `lg`。快捷键提示是其无障碍名称的一部分。ref 指向原生按钮，供焦点控制与浮层锚定使用。 |
@@ -115,6 +117,7 @@ kind: "package-library"
 | `TerminalBlock`、`ReadBlock`、`DiffBlock`、`SearchBlock`、`WebBlock` | 与各类工具结果意图对应的 agent 输出卡片。 |
 | `FileDiff`、`DiffUnifiedLine`、`DiffSplitLine`、`useDiffHighlights` | 带行号的文件对比（单栏或左右对照），以及只绘制可见部分时使用的单行组件。 |
 | `icons/*`、`FishLogo`、`BrandWordmark`、`ProviderMark`、`CliMark`、`ReferenceIconRegular`/`ReferenceIconMedium`、`LinkIconRegular`/`LinkIconMedium` | 字形与品牌标识。思考图标的轨道在 16px 视口内保留内边距。`LinkIconMedium` 用于 14px 的可点击链接分类及已知站点标记；`brandColors` 可启用已安装站点图标的品牌色，中性标记仍使用主题文字色。`ProviderMark` 是账号登录按钮上的 Google、GitHub 或 Apple 标记。`CliMark` 是 Claude Code、Codex 等命令行智能体的标志；用户自行添加的命令显示终端图标。 |
+| `CharacterScene` | 问候与引导用的装饰画面：按编号选择头像名册中的角色，可加图标或标志方块与对话气泡，颜色跟随当前主题。 |
 | `PermissionIconReadOnlyRegular`/`Medium`、`PermissionIconWorkspaceWriteRegular`/`Medium`、`PermissionIconFullAccessRegular`/`Medium`、`PermissionIconAutoReviewRegular`/`Medium` | 只读、工作区写入、完全访问与自动审查选项使用的权限模式图形。 |
 | `PluginArtworkTerminal`/`Loop`/`Subagent`/`Search`/`Default` | 固定配色的 36×36 插件插画；`Terminal` 为插件卡片和侧边栏开始页入口提供浅蓝色提示符。`Default` 用于没有自有插画的插件。def id 按实例生成，同一插画可在一页中安全重复。 |
 | `GuideArtworkBrowser`/`Files` | 固定配色的 36×36 浏览器与文件夹插画，用于侧栏引导入口。 |

@@ -29,6 +29,12 @@ export class StartMarkerFilter extends Transform {
     this.marker = Buffer.from(`${name}\n`)
   }
 
+  /**
+   * Hold back output until the marker, and pass on what follows it.
+   * @param chunk - next output of the remote shell.
+   * @param _encoding - unused; chunks are buffers.
+   * @param done - receives the bytes to pass on.
+   */
   override _transform(chunk: Buffer, _encoding: BufferEncoding, done: TransformCallback): void {
     if (this.started) {
       done(null, chunk)

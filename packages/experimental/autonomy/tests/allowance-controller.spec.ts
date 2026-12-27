@@ -7,6 +7,7 @@ import * as SpacePeerAuth from '@moonweaveai/orsus-experimental-space-peer-auth'
 import { SessionId } from '@moonweaveai/orsus-session'
 import type { AllowanceRecord } from '../src/index.ts'
 import { AllowanceController, AllowanceId, AllowanceNotFound, type AutonomyAllowanceService } from '../src/index.ts'
+import type { AllowanceControllerOptions } from '../src/allowance-controller.ts'
 import { charter, ResidentId, residentView } from './harness.ts'
 
 const roots: Context[] = []
@@ -25,17 +26,17 @@ function record(id: string, residentId: string, overrides: Partial<AllowanceReco
 
 type Role = 'owner' | 'admin' | 'member'
 
-async function host(role: Role = 'owner', kind: string = 'local-user') {
+async function host(role: Role = 'owner', kind: string = 'local-user', workAnswers?: AllowanceControllerOptions['workAnswers'], extra: readonly AllowanceRecord[] = []) {
   const ctx = new Context()
   roots.push(ctx)
-  const records = [record('a1', 'ada'), record('a2', 'bob'), record('a3', 'ghost'), record('a4', 'ada', { revokedAt: 3 })]
+  const records = [record('a1', 'ada'), record('a2', 'bob'), record('a3', 'ghost'), record('a4', 'ada', { revokedAt: 3 }), ...extra]
   const revoke = vi.fn((id: AllowanceId, by: string) => {
     const found = records.find(item => item.id === id)
     if (found === undefined) return Promise.reject(new AllowanceNotFound(id))
     return Promise.resolve({ ...found, revokedAt: 9, revokedBy: by })
   })
   const allowances: AutonomyAllowanceService = {
-    grant: vi.fn(), use: vi.fn(), revokeResident: vi.fn(), sweep: vi.fn(),
+    grant: vi.fn(), use: vi.fn(), useSimilar: vi.fn(), revokeResident: vi.fn(), sweep: vi.fn(),
     revoke,
     list: filter => records.filter(item => (filter?.residentId === undefined || item.residentId === filter.residentId)
       && (filter?.includeEnded === true || item.revokedAt === undefined)),
@@ -50,7 +51,7 @@ async function host(role: Role = 'owner', kind: string = 'local-user') {
     listMembers: () => [{ principalId: 'p1', status: 'active', role }],
     getPrincipal: () => ({ kind }),
   } as never)
-  await ctx.plugin(AllowanceController)
+  await ctx.plugin(AllowanceController, { workAnswers })
   vi.spyOn(SpacePeerAuth, 'verifiedSpaceMember').mockReturnValue({
     kind: 'space-member', spaceId: 'space-1' as Branded<'SpaceId'>, principalId: 'p1' as Branded<'SpacePrincipalId'>,
   })
@@ -139,5 +140,55 @@ describe('revoke', () => {
     })
     await expect(service.revoke({ id: 'a1' }, signal)).rejects.toMatchObject({ code: 'autonomy-allowance/unauthenticated' })
     expect(revoke).not.toHaveBeenCalled()
+  })
+})
+
+describe('answers "from now on"', () => {
+  const always = [
+    record('b1', 'ada', { scope: 'always', createdAt: 5, matcher: { kind: 'similar', keys: ['bash:gh pr', 'files:/tmp'] } }),
+    record('b2', 'ada', { scope: 'always', createdAt: 3 }),
+    record('b3', 'bob', { scope: 'always', createdAt: 4 }),
+  ]
+  const folderAnswers = () => {
+    const rows = [
+      { id: 'w1', scopeKey: 'workspace:/work/tree', scope: 'always' as const, toolName: 'bash', pattern: 'local:files', matcher: { kind: 'any' as const }, createdAt: 4 },
+      { id: 'w2', scopeKey: 'workspace:/work/tree', scope: 'always' as const, toolName: 'save', matcher: { kind: 'any' as const }, createdAt: 1 },
+      { id: 'w3', scopeKey: 'session:s1', scope: 'always' as const, toolName: 'save', matcher: { kind: 'any' as const }, createdAt: 9 },
+    ]
+    return { listDurable: () => rows, revokeDurable: vi.fn(() => Promise.resolve(true)) }
+  }
+
+  it('lists those of the agents of the Space and of the folders of this computer, newest first', async () => {
+    const { service, signal } = await host('owner', 'local-user', folderAnswers(), always)
+    expect((await service.listAnswers(signal)).map(row => [row.id, row.kind, row.place, row.text['en']])).toEqual([
+      ['b1', 'agent', 'Agent ada', 'commands with “gh pr”, changes to files in /tmp'],
+      ['w1', 'folder', '/work/tree', 'changes to files in this folder'],
+      ['b2', 'agent', 'Agent ada', 'the tool “bash”'],
+      ['w2', 'folder', '/work/tree', 'the tool “save”'],
+    ])
+  })
+
+  it('takes one back as the caller', async () => {
+    const answers = folderAnswers()
+    const { service, revoke, signal } = await host('owner', 'local-user', answers, always)
+    await service.withdrawAnswer({ kind: 'agent', id: 'b1' }, signal)
+    expect(revoke).toHaveBeenCalledWith('b1', 'p1')
+    await service.withdrawAnswer({ kind: 'folder', id: 'w1' }, signal)
+    expect(answers.revokeDurable).toHaveBeenCalledWith('w1')
+    await expect(service.withdrawAnswer({ kind: 'agent', id: 'b3' }, signal)).rejects.toMatchObject({ code: 'autonomy-allowance/not-found' })
+  })
+
+  it('shows folders of this computer to its owner only', async () => {
+    const answers = folderAnswers()
+    const { service, signal } = await host('admin', 'local-user', answers, always)
+    expect((await service.listAnswers(signal)).map(row => row.id)).toEqual(['b1', 'b2'])
+    await expect(service.withdrawAnswer({ kind: 'folder', id: 'w1' }, signal)).rejects.toMatchObject({ code: 'autonomy-allowance/not-found' })
+    expect(answers.revokeDurable).not.toHaveBeenCalled()
+  })
+
+  it('works on a host that keeps no folder answers', async () => {
+    const { service, signal } = await host()
+    expect(await service.listAnswers(signal)).toEqual([])
+    await expect(service.withdrawAnswer({ kind: 'folder', id: 'w1' }, signal)).resolves.toBeUndefined()
   })
 })

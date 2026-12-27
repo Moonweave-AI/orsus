@@ -71,7 +71,7 @@ describe('Redesigned Calendar views and interactions', () => {
     const runHue = legend.getByText('Agent runs').querySelector<HTMLElement>('[style]')?.style.getPropertyValue('--hue')
     expect(runHue).toBeTruthy()
     expect(runsLine.style.getPropertyValue('--hue')).toBe(runHue)
-    expect(document.querySelectorAll('[data-k="agent"] svg').length).toBeGreaterThan(0)
+    expect(document.querySelectorAll('[data-k="agent"] img').length).toBeGreaterThan(0)
     expect(document.querySelectorAll('[data-empty="true"]').length).toBeGreaterThan(0)
     expect(screen.queryByTitle(/Paused job/)).toBeNull()
 

@@ -319,6 +319,12 @@ function buildClusterHarness(options?: {
 }
 
 describe('Agent cluster visibility-scoped store & AbortSignal lifecycle', () => {
+  it('reads a Host-supplied text in the language on screen', () => {
+    const h = buildClusterHarness()
+    h.ctx.provide('locale' as never, { resolveText: (text: { readonly zh: string }) => text.zh } as never)
+    expect(h.controller.actions.resolveText?.({ en: 'Run', zh: '运行' })).toBe('运行')
+  })
+
   it('reads roster, activity, fleet, timeline, and workspace kinds only while visible and aborts on hide or unmount', async () => {
     const h = buildClusterHarness()
     expect(h.listRoster).not.toHaveBeenCalled()

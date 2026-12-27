@@ -123,7 +123,8 @@ interface CodexFailureFacts {
   readonly output?: string | undefined
 }
 
-function failureDiagnostic(facts: CodexFailureFacts): string {
+/** A permission decision follows the failure line, so the program's error output stays last. */
+function failureDiagnostic(facts: CodexFailureFacts, decided?: string): string {
   const fields = [
     'product: Codex',
     `stage: ${facts.stage}`,
@@ -140,7 +141,8 @@ function failureDiagnostic(facts: CodexFailureFacts): string {
   for (const [label, value] of processFields) {
     if (value !== null && value !== undefined) fields.push(`${label}: ${value}`)
   }
-  return withErrorOutput(`Product subagent failure (${fields.join('; ')})`, facts.output)
+  const line = `Product subagent failure (${fields.join('; ')})`
+  return withErrorOutput(decided === undefined ? line : `${line}\n${decided}`, facts.output)
 }
 
 class CodexRunFailure extends Error {
@@ -483,11 +485,7 @@ export async function startCodexRun(
   const collectOutput = (): ContentBlock[] => wire.collectOutput()
   let diagnostic: string | undefined
   const recordFailureDiagnostic = (facts: CodexFailureFacts): string => {
-    const failure = failureDiagnostic(facts)
-    const permission = wire.collectDiagnostic()
-    diagnostic = permission === undefined
-      ? failure
-      : `${failure}\n${permission}`
+    diagnostic = failureDiagnostic(facts, wire.collectDiagnostic())
     return diagnostic
   }
   const withProcessOutcome = (facts: CodexFailureFacts): CodexFailureFacts => {

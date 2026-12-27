@@ -44,6 +44,8 @@ kind: "package-reference"
 | `disposeGraceMs` | `3000` | 失败后观察结构化进程事实的时限；在 POSIX 上也是 SIGTERM 到 SIGKILL 的宽限 |
 | `startTimeoutMs` | `120000` | 程序建立线程或会话的时限，超过后运行以 `time-limit` 失败 |
 
+预设可将 `permission` 设为 `orsus-approval`，把每个请求交给 Orsus 审批，并附带工具调用的命令及目录、要写入或读取的文件、要获取的网址，其他情况则附带原始输入。放行的调用优先使用子进程提供的 `allow_once` 选项回应。
+
 生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-subagent-acp)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
 Orsus 子进程使用产品启动器和一个显式的绝对路径 `ORSUS_HOME`。隔离的 home 可防止嵌套运行时发现启动者个人的 profile 或凭据；通用 ACP 提供方不会把这一要求强加给非 Orsus agent。

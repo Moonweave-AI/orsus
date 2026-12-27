@@ -862,6 +862,7 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
       await shown(async () => { await deps.createSwarmSession(options) }, undefined)
     },
     openOrgPage: deps.openOrgPage,
+    resolveText: text => ctx.locale.resolveText(text),
     configureAgent: deps.configureAgent,
     adoptAgent: agent => shown(() => deps.adoptAgent(agent), undefined),
     navigateSource: deps.navigateSource,

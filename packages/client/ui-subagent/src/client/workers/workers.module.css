@@ -59,6 +59,7 @@ pre.stepBody { padding: 8px 10px; border-radius: var(--dsw-radius-8); background
 .removed { color: var(--dsw-danger-fg); }
 .question { padding: 10px 12px; border-radius: var(--dsw-radius-12); background: var(--dsw-warn-bg); color: var(--dsw-warn-fg); }
 .questionText { font: var(--dsw-type-label); overflow-wrap: anywhere; }
+.questionDetail { padding-block-start: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .questionActions { display: flex; flex-wrap: wrap; gap: 8px; padding-block-start: 8px; }
 .working { color: var(--dsw-text-3); font: var(--dsw-type-label-regular); }
 .composer { margin: 0 12px; padding: 8px 10px 6px; border: var(--dsw-border-width) solid var(--dsw-border-default); border-radius: var(--dsw-radius-16); background: var(--dsw-bg-surface); }

@@ -266,7 +266,7 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     },
   )
   // Waits for the Space services; hosts without them serve no Remote.
-  ctx.plugin(AllowanceController)
+  ctx.plugin(AllowanceController, { workAnswers: workAllowances })
   ctx.effect(function* () {
     yield () => domain.close()
     yield () => smartPolicyDomain.close()

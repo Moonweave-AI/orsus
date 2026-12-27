@@ -1,0 +1,146 @@
+.scene {
+  --sky-top: #efe6ff;
+  --sky-bottom: #fdeef6;
+  --ring: #e2d3ff;
+  --line: #c9b2f5;
+  --star: #8a5fd6;
+  --speech: #ffffff;
+  --speech-text: #4b3480;
+  --spread: 1;
+  position: relative;
+  flex: none;
+  container-type: inline-size;
+  height: 196px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sky-top), var(--sky-bottom));
+}
+
+.scene[data-theme='dark'] {
+  --sky-top: #382c5c;
+  --sky-bottom: #4a3357;
+  --ring: #55438a;
+  --line: #8068bd;
+  --star: #cdb5ff;
+  --speech: #6a55a8;
+  --speech-text: #f4edff;
+}
+
+.sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ring {
+  fill: var(--ring);
+}
+
+.path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 6;
+}
+
+.star {
+  fill: var(--star);
+}
+
+.speech {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  z-index: 1;
+  max-width: calc(100% - 48px);
+  box-sizing: border-box;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--speech);
+  color: var(--speech-text);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+  font-weight: 500;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.speech::after {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: inherit;
+  transform: translateX(-100%) rotate(45deg);
+}
+
+.guest {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: block;
+  transform: translate(calc(-50% + var(--x) * var(--spread)), calc(0px - var(--y))) rotate(var(--tilt));
+}
+
+/* Characters stand free in a scene, without the disc of a portrait. */
+.guest [data-layer='backdrop'] {
+  display: none;
+}
+
+.guest svg {
+  display: block;
+  overflow: visible;
+}
+
+.tile {
+  position: absolute;
+  top: var(--y);
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--speech);
+  color: var(--speech-text);
+  transform: translateX(calc(-50% + var(--x) * var(--spread)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tile {
+    animation: float 4s ease-in-out infinite alternate;
+    animation-delay: calc(var(--turn) * -900ms);
+  }
+
+  @keyframes float {
+    from {
+      translate: 0 -3px;
+    }
+
+    to {
+      translate: 0 3px;
+    }
+  }
+
+  .guest {
+    animation: arrive 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+    animation-delay: calc(var(--turn) * 45ms);
+  }
+
+  @keyframes arrive {
+    from {
+      transform: translate(calc(-50% + var(--x) * var(--spread)), 110%) rotate(0deg);
+    }
+  }
+}
+
+/* Narrow windows bring everyone closer together, so that no tile is cut in half. */
+@container (max-width: 480px) {
+  .guest,
+  .tile {
+    --spread: 0.78;
+  }
+}

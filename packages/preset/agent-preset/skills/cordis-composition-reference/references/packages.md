@@ -62,7 +62,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 |---|---|---|
 | `@moonweaveai/orsus-client-connection` | yes | Authenticated RPC transport and generation lifecycle |
 | `@moonweaveai/orsus-client-file-upload` | no | Agent-scoped browser file upload, streaming intake, and staged receipt service |
-| `@moonweaveai/orsus-client-hmr` | yes | Web client graph synchronization and rebuilt-bundle reload transport |
+| `@moonweaveai/orsus-client-hmr` | yes | Delivery of client plugin graph changes and rebuilt bundles to open pages |
 | `@moonweaveai/orsus-client-locale` | no | Locale plugin: Host-backed preference, extensible language catalog, browser fallback, and typed built-in dictionaries |
 | `@moonweaveai/orsus-client-modules` | no | Client module system, dual-face: node half composes the __ORSUS_BOOT__ entry graph (incremental orsus.client scan, bundle route, index tap, webPlugins service); browser half is the lazy-CJS module table the vendored cordis Loader consumes as its internal seam |
 | `@moonweaveai/orsus-client-product-analytics` | yes | Desktop product event collection and authenticated Host reporting |

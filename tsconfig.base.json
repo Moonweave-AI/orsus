@@ -526,6 +526,7 @@
       "@moonweaveai/orsus-experimental-human-inbox": ["./packages/experimental/human-inbox/src"],
       "@moonweaveai/orsus-experimental-human-inbox/types": ["./packages/experimental/human-inbox/src/types.ts"],
       "@moonweaveai/orsus-experimental-autonomy": ["./packages/experimental/autonomy/src"],
+      "@moonweaveai/orsus-experimental-autonomy/allowance-types": ["./packages/experimental/autonomy/src/allowance-types.ts"],
       "@moonweaveai/orsus-experimental-autonomy/types": ["./packages/experimental/autonomy/src/types.ts"],
       "@moonweaveai/orsus-experimental-org": ["./packages/experimental/org/src"],
       "@moonweaveai/orsus-experimental-org/types": ["./packages/experimental/org/src/types.ts"],

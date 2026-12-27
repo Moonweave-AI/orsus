@@ -272,6 +272,8 @@ export function resolveInlinePrompt(
       source: 'fleet-approval',
       title: fleetApproval.toolName,
       ...(fleetApproval.reason === '' ? {} : { detail: fleetApproval.reason }),
+      ...(fleetApproval.displayReason === undefined ? {} : { localizedDetail: fleetApproval.displayReason }),
+      ...(fleetApproval.similar === undefined ? {} : { similar: fleetApproval.similar }),
     }
   }
   return undefined

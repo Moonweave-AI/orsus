@@ -51,6 +51,7 @@ interface Thread {
   opened: boolean
 }
 
+/* jscpd:ignore-start -- tsx and the worker file must resolve from the package that owns the worker. */
 function workerSpawn(): { readonly entry: URL; readonly options: WorkerOptions } {
   /* v8 ignore next -- built-artifact runs own the bundled path. */
   if (!import.meta.url.endsWith('.ts')) return { entry: new URL('./worker.cjs', import.meta.url), options: { execArgv: [] } }
@@ -63,6 +64,7 @@ function workerSpawn(): { readonly entry: URL; readonly options: WorkerOptions }
   ].join('\n')
   return { entry: new URL(`data:text/javascript,${encodeURIComponent(bootstrap)}`), options: { execArgv: [] } }
 }
+/* jscpd:ignore-end */
 
 const unavailable = (message: string): EmbeddedMemoryError => new EmbeddedMemoryError('STORAGE_UNAVAILABLE', message)
 
@@ -104,6 +106,7 @@ export interface WorkerEmbeddedStorage extends RemoteOperations {}
 
 /** An embedded memory store whose SQLite handle lives on its own thread. */
 export class WorkerEmbeddedStorage {
+  /** Whether a set of facts can be read from one consistent snapshot. */
   readonly supportsFactReadSnapshots = true as const
   readonly #options: EmbeddedMemoryStorageOptions
   readonly #spec: ResolvedEmbeddedMemorySpec
@@ -131,17 +134,26 @@ export class WorkerEmbeddedStorage {
     this.#start()
   }
 
-  /** @returns settles when the database first opened, and rejects when it could not be. */
+  /**
+   * Wait for the database.
+   * @returns settles when the database first opened, and rejects when it could not be.
+   */
   ready(): Promise<void> {
     return this.#opened.promise
   }
 
-  /** @returns configured SQLite database path. */
+  /**
+   * Name the database file.
+   * @returns configured SQLite database path.
+   */
   getDatabasePath(): string {
     return this.#spec.dbPath
   }
 
-  /** @returns resolved storage configuration. */
+  /**
+   * Read the configuration in effect.
+   * @returns resolved storage configuration.
+   */
   getResolvedSpec(): ResolvedEmbeddedMemorySpec {
     return this.#spec
   }

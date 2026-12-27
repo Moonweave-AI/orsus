@@ -31,6 +31,44 @@ function parsed(raw: string | undefined): z.infer<typeof stored> | undefined {
   }
 }
 
+/** Most message keys kept for a watch of one chat. */
+const MAX_SEEN = 400
+
+/** The messages that earlier reads of one chat returned. */
+export interface SeenMessages {
+  /**
+   * Remember one message of this read.
+   * @param key - message key.
+   * @returns true when it must be reported; never on the first read, which only remembers what is already there.
+   */
+  isNew(key: string): boolean
+  /**
+   * Write the keys down.
+   * @returns the cursor of the next read.
+   */
+  cursor(): string
+}
+
+/**
+ * Continue a watch of one chat, whose service returns only its newest messages.
+ * @param raw - cursor of the last read.
+ * @returns the messages that are known.
+ */
+export function seenMessages(raw: string | undefined): SeenMessages {
+  const previous = raw ? z.object({ keys: z.array(z.string()) }).safeParse(JSON.parse(raw)).data?.keys : undefined
+  const known = new Set(previous)
+  const read: string[] = []
+  return {
+    isNew(key) {
+      read.push(key)
+      if (previous === undefined || known.has(key)) return false
+      known.add(key)
+      return true
+    },
+    cursor: () => JSON.stringify({ keys: [...new Set([...read, ...previous ?? []])].slice(0, MAX_SEEN) }),
+  }
+}
+
 /** Position of one watch. */
 export interface WatchPosition {
   /** False on the first read, which only remembers what is already there. */

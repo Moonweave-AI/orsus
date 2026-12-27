@@ -390,13 +390,16 @@ describe('package payload constraints', () => {
     'packages/client/ui-sidebar-documentpreview',
     'packages/client/ui-sidebar-terminal',
     'packages/client/ui-space',
+    'packages/experimental/client-ui-customize',
   ])('accepts package-local Client chunks from %s', (dir) => {
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
     expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
   })
 
-  it('requires the declared space Client chunks and rejects broader runtime payloads', () => {
-    const dir = 'packages/client/ui-space'
+  it.each([
+    'packages/client/ui-space',
+    'packages/experimental/client-ui-customize',
+  ])('requires the declared Client chunks of %s and rejects broader runtime payloads', (dir) => {
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
     expect(expectedOrsusPackageFiles(manifest)).toEqual([
       'locale/*.json', 'lib/index.js', 'lib/client.js', 'lib/client.*.js', 'lib/types/**/*.d.ts',

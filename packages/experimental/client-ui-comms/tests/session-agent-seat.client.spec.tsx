@@ -367,7 +367,7 @@ describe('SessionAgentSeat', () => {
     // Historical Turn 1 is strictly static (SVG, no data-bot-live, no active status badge).
     expect(turn1.querySelector('[data-active-turn="false"]')).toBeTruthy()
     expect(turn1.querySelector('[data-bot-live="true"]')).toBeNull()
-    expect(turn1.querySelector('svg')).toBeTruthy()
+    expect(turn1.querySelector('img')).toBeTruthy()
     expect(within(turn1).queryByText('Thinking')).toBeNull()
 
     // Active Turn 2 keeps a still avatar and reflects global agent events.

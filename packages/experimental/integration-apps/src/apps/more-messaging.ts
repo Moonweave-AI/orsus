@@ -5,7 +5,7 @@ import type {
   AppContext, AppCost, AppDefinition, AppEvent, AuthField, AuthMethod, EventSource, LocalText, OperationDefinition,
 } from '@moonweaveai/orsus-experimental-integrations/types'
 import { z } from 'zod'
-import { buildInboundEvent, parseTimestampMs, readChatWebhook } from './messaging-protocol.ts'
+import { buildInboundEvent, messageTriggerFields, parseTimestampMs, readChatWebhook } from './messaging-protocol.ts'
 import { watchPosition } from './watch-position.ts'
 
 const label = (en: string, zh: string): LocalText => ({ en, zh })
@@ -15,14 +15,6 @@ const encodedId = z.string().regex(/^[\w+/=-]{1,512}$/u)
 const numeric = z.string().regex(/^[1-9]\d{0,29}$/u)
 const phone = z.string().regex(/^\+[1-9]\d{6,14}$/u)
 const field = (key: string, en: string, zh: string): AuthField => ({ key, label: label(en, zh), kind: 'text' })
-
-const messageTriggerFields: Readonly<Record<string, LocalText>> = {
-  chat: label('Conversation ID', '会话 ID'),
-  text: label('Message text', '消息正文'),
-  author: label('Sender', '发送人'),
-  messageId: label('Message ID', '消息 ID'),
-  messageType: label('Message type', '消息类型'),
-}
 
 function value(context: AppContext, key: string): string {
   const current = context.secret(key)

@@ -9,6 +9,7 @@ import {
   ApprovalRequestId,
   computeTargetFingerprint,
   hasOpenTurn,
+  type ApprovalOutcome,
   type ApprovalRequest,
   type ApprovalRiskLevel,
   type ApprovalRiskTier,
@@ -28,10 +29,14 @@ import { safetyFloorVerdict, shellCommandOf } from './safety-floor.ts'
 import { matcherOf } from './allowance-scope.ts'
 import type { AutonomyAllowanceService } from './allowance-types.ts'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
+import { contextualReviewerOf } from './reviewer.ts'
 import type {
-  ContextualRiskReviewer, LocalizedRiskReason, PermissionMode, RiskAssessmentInput, RiskPolicyDecision,
+  LocalizedRiskReason, OutsideInfluence, PermissionMode, RiskAssessmentInput, RiskPolicyDecision,
 } from './risk-policy.ts'
+import { decideHarnessAction } from './harness-action.ts'
 import type { AutonomyServiceImpl } from './service.ts'
+import type { SimilarScope } from './similar.ts'
+import { createStandingAnswers } from './standing-answers.ts'
 import { workSessionScopeKey, type WorkAllowanceStore } from './smart-policy-storage.ts'
 import type {
   ActionClass, ActionClassification, AutonomyActionClass, AutonomyActionRecord, AutonomyActivation, AutonomyApprovalDecision,
@@ -240,23 +245,6 @@ function keepsDefaultClassLevel(
 }
 
 /** Structural seam for optional `ctx.autoReview` mounted by `@moonweaveai/orsus-experimental-auto-review`. */
-interface OptionalAutoReviewFace {
-  reviewContextualAction?(request: {
-    readonly agent: Agent
-    readonly exec: ToolExecution
-    readonly riskHint?: {
-      readonly tier?: number
-      readonly impactScope?: string
-      readonly reason?: string
-    }
-    readonly signal?: AbortSignal
-  }): Promise<{
-    readonly decision: 'allow' | 'ask' | 'uncertain'
-    readonly risk: 'low' | 'medium' | 'high'
-    readonly reason?: string
-  }>
-}
-
 /** Format an approval prompt reason that preserves the canonical "approval needed" phrase alongside the risk detail. */
 function escalationReasonOf(toolName: string, decision: RiskPolicyDecision, actorName?: string): string {
   const prefix = actorName === undefined ? '' : `${actorName}: `
@@ -265,6 +253,34 @@ function escalationReasonOf(toolName: string, decision: RiskPolicyDecision, acto
 
 function requiresFreshHumanApproval(rule: string): boolean {
   return rule.startsWith('mandatory-human:') || rule.startsWith('static-ask:')
+}
+
+/** Sinks that only a person decides in "Ask for approval": the call uses a stored secret, or adds a capability to the agent. */
+const PERSON_ONLY_SINKS: ReadonlySet<string> = new Set(['capability-install', 'credential-use'])
+
+/**
+ * The outside influence on a call that the reviewer or a lasting answer may settle. Undefined when no text from outside
+ * is involved, and when only a person may decide: for a call that an MCP app made, and outside "Approve for me" for
+ * {@link PERSON_ONLY_SINKS}.
+ */
+function outsideInfluenceOf(exec: ToolExecution, ask: SinkAsk | undefined, mode: PermissionMode): OutsideInfluence | undefined {
+  if (ask?.policy !== 'approve' || ask.sink === undefined || exec.origin === 'mcp-app') return undefined
+  if (mode !== 'auto' && PERSON_ONLY_SINKS.has(ask.sink)) return undefined
+  return { sink: ask.sink }
+}
+
+/**
+ * The risk shown on an approval card. A write in a folder outside the workspace is rated high, but it can be allowed from
+ * now on, folder by folder, so its card shows a medium risk; the approval service takes high-risk answers one time only.
+ */
+function shownRisk(decision: Pick<RiskPolicyDecision, 'assessment' | 'riskLevel'>, similar: SimilarScope | undefined): {
+  readonly riskTier: ApprovalRiskTier
+  readonly riskLevel: ApprovalRiskLevel
+} {
+  const { tier } = decision.assessment
+  return similar === undefined || (tier < 3 && decision.riskLevel !== 'high')
+    ? { riskTier: tier, riskLevel: decision.riskLevel }
+    : { riskTier: 2, riskLevel: 'medium' }
 }
 
 /**
@@ -285,6 +301,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   const continuationFingerprints = new Map<string, ContinuationToolFingerprint>()
   const preApprovedCalls = new Set<string>()
   const releaseBypassByExec = new WeakMap<ToolExecution, () => void>()
+  const standingAnswers = createStandingAnswers(ctx, service, config)
 
   /** Whether tool arguments explicitly request `workspace-write` escalation (so standing mode must not exceed it). */
   function requestsWorkspaceWriteEscalation(args: unknown): boolean {
@@ -295,19 +312,21 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   /**
    * Record that this single approved `ToolExecution` (never the whole session) already passed
    * autonomy approval so the escalation-request listener does not prompt a second time for the
-   * same `callId`. Released automatically when the tool finishes or aborts.
+   * same `callId`. A call a person allowed may also write in the workspace while the Session is
+   * read-only. Released automatically when the tool finishes or aborts.
    */
-  function authorizeSandboxBypass(agent: Agent, exec: ToolExecution, _humanApproved: boolean): void {
-    if (requestsWorkspaceWriteEscalation(exec.arguments)) return
+  function authorizeSandboxBypass(agent: Agent, exec: ToolExecution, humanApproved: boolean): void {
+    const endWrite = humanApproved ? ctx.get('sandboxPolicy')?.allowWorkspaceWrite(agent.session, exec.callId) : undefined
     const waitKey = approvalWaitKey(agent.id, exec.callId)
     let released = false
     const release = (): void => {
       if (released) return
       released = true
+      endWrite?.()
       preApprovedCalls.delete(waitKey)
       exec.signal.removeEventListener('abort', release)
     }
-    preApprovedCalls.add(waitKey)
+    if (!requestsWorkspaceWriteEscalation(exec.arguments)) preApprovedCalls.add(waitKey)
     releaseBypassByExec.set(exec, release)
     if (exec.signal.aborted) {
       release()
@@ -326,41 +345,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return next()
   }, { prepend: true })
 
-  /** Resolve the active contextual reviewer: explicitly registered on `ctx.autonomy`, else mounted `ctx.autoReview`. */
-  function contextualReviewerOf(): ContextualRiskReviewer | undefined {
-    const registered = service.contextualReviewer()
-    if (registered !== undefined) return registered
-    const autoReview = (ctx as { get?: (key: string) => OptionalAutoReviewFace | undefined }).get?.('autoReview')
-    if (autoReview?.reviewContextualAction === undefined) return undefined
-    const reviewFn = autoReview.reviewContextualAction.bind(autoReview)
-    return {
-      async review(request) {
-        const result = await reviewFn({
-          agent: request.agent,
-          exec: request.exec,
-          riskHint: {
-            tier: request.assessment.tier,
-            impactScope: request.assessment.impactScope,
-            reason: request.assessment.reason,
-          },
-          signal: request.signal,
-        })
-        if (result.decision === 'allow') {
-          return {
-            decision: 'allow',
-            risk: result.risk === 'low' ? 'low' : 'medium',
-            ...(result.reason === undefined ? {} : { reason: result.reason }),
-          }
-        }
-        return {
-          decision: result.decision,
-          risk: result.risk,
-          reason: result.reason ?? 'Contextual auto-review requested human confirmation.',
-        }
-      },
-    }
-  }
-
   /**
    * The person to name on a lasting choice made on `req`: the one the answerer reported, else the Session's sole owner
    * when a person's surface answered without naming one. Undefined for a machine answer or without a sole owner.
@@ -370,12 +354,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (origin?.by !== undefined) return origin.by
     if (origin !== undefined && origin.source !== 'inline' && origin.source !== 'inbox') return undefined
     return sessionOwner(ctx)
-  }
-
-  /** Pattern of a decision a remembered Session choice answered, else undefined. */
-  function rememberedPatternOf(decision: RiskPolicyDecision): string | undefined {
-    const prefix = 'session-remembered:'
-    return decision.action === 'allow' && decision.rule.startsWith(prefix) ? decision.rule.slice(prefix.length) : undefined
   }
 
   /** The stored-allowance origin naming `by`, when one is known. */
@@ -390,14 +368,14 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   function recordAutoApproval(agent: Agent, exec: ToolExecution, decision: RiskPolicyDecision): void {
     const approval = ctx.get('approval')
     if (approval === undefined || !hasOpenTurn(agent.session)) return
-    const remembered = rememberedPatternOf(decision)
+    const { standing } = decision
     try {
       approval.record(agent, {
         toolName: exec.name,
         callId: exec.callId,
         reason: `[tier ${decision.assessment.tier} / ${decision.rule}] ${decision.reason}`,
-        origin: remembered !== undefined
-          ? storedOrigin(service.rememberedGrantor(agent.id, remembered))
+        origin: standing !== undefined
+          ? storedOrigin(standing.grantedBy ?? service.rememberedGrantor(agent.id, standing.id))
           : { source: decision.source === 'auto-review' ? 'auto-review' : 'auto-policy' },
       })
     } catch (_error: unknown) {
@@ -490,6 +468,15 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (sandboxMode === 'danger-full-access') return 'full'
     if (sandboxMode === 'read-only') return 'ask'
     return charterMode
+  }
+
+  /** The permission mode of an ordinary Session: its preset, else its sandbox mode and approval policy. */
+  function workModeOf(agent: Agent): PermissionMode {
+    const preset = presetModeOf(agent.session)
+    if (preset !== undefined) return preset
+    const sandboxMode = sandboxModeOf(agent.session)
+    if (sandboxMode === 'danger-full-access') return 'full'
+    return sandboxMode !== 'read-only' && ctx.get('approval')?.effectivePolicy(agent.session) === 'auto' ? 'auto' : 'ask'
   }
 
   /** Whether a session represents an unattended duty activation rather than an interactive Work or `chat:` session. */
@@ -597,26 +584,28 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return ctx.get('approval') !== undefined && ctx.get('approval')?.effectivePolicy(session) !== 'never'
   }
 
-  /** Store what the human's decision scope asks for, after the call itself was approved. */
-  async function applyDecisionScope(
-    decision: AutonomyApprovalDecision, exec: ToolExecution, agent: Agent, resident: ResidentId, access: Access, grant: Grant,
-    actionClass: ActionClass | undefined, pluginEscalation: PluginEscalation | undefined,
+  /** Allow calls like the approved one for an hour; a failed write only means that the next call asks again. */
+  async function grantForAnHour(
+    decision: AutonomyApprovalDecision, exec: ToolExecution, resident: ResidentId, actionClass: ActionClass | undefined,
+    similar: SimilarScope | undefined,
   ): Promise<void> {
-    const scope = decision.scope
-    if (scope === undefined || scope === 'once') return
     try {
-      if (scope !== 'always') {
-        await config.allowances?.grant({
-          scope, residentId: resident, ...scope === 'session' ? { sessionId: agent.id } : {},
-          toolName: exec.name, matcher: matcherOf(exec.arguments), actionClass, grantedBy: decision.by, approvalRef: decision.itemId,
-        })
-        return
-      }
-      // Persist an `always` allowance so L0/L1/L2 prompts and unattested MCP/plugin tools stay allowed without re-asking.
       await config.allowances?.grant({
-        scope: 'always', residentId: resident, toolName: exec.name, matcher: matcherOf(exec.arguments),
+        scope: 'hour', residentId: resident, toolName: exec.name,
+        matcher: similar === undefined ? matcherOf(exec.arguments) : { kind: 'similar', keys: similar.keys },
         actionClass, grantedBy: decision.by, approvalRef: decision.itemId,
       })
+    } catch (error) {
+      ctx.logger.warn(`autonomy: the 'hour' scope chosen for '${exec.name}' was not applied: ${String(error)}`)
+    }
+  }
+
+  /** Raise the plugin permission of the charter to `write` when the person allowed the call from now on. */
+  async function widenPluginPermission(
+    decision: AutonomyApprovalDecision, exec: ToolExecution, resident: ResidentId, access: Access, grant: Grant,
+    pluginEscalation: PluginEscalation | undefined,
+  ): Promise<void> {
+    try {
       const view = ctx.residents.get(resident)
       const capabilities = view?.charter.capabilities
       if (view === undefined || capabilities === undefined || access.lease.intrinsic || (access.permission !== 'ask' && pluginEscalation === undefined)) {
@@ -640,8 +629,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       grant.revision = amended.charterRevision
       grant.permission = 'write'
     } catch (error) {
-      // The call was approved either way; a failed grant only means the next call asks again.
-      ctx.logger.warn(`autonomy: the '${scope}' scope chosen for '${exec.name}' was not applied: ${String(error)}`)
+      // The call was approved either way; a failed change only means the next call asks again.
+      ctx.logger.warn(`autonomy: the plugin permission for '${exec.name}' was not raised: ${String(error)}`)
     }
   }
 
@@ -800,18 +789,20 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       readonly riskLevel: ApprovalRiskLevel
       readonly riskReason: string
       readonly impactScope: string
-      readonly tier: ApprovalRiskTier
+      readonly riskTier: ApprovalRiskTier
       readonly rule: string
-      readonly patternKey?: string | undefined
+      /** What a lasting answer covers; undefined when the call may only be allowed one time. */
+      readonly similar: SimilarScope | undefined
     },
     sinkAsk: SinkAsk | undefined, untrusted: boolean, levelEscalated: boolean,
     definition: Readonly<ToolDefinition> | undefined, askedBy: ApprovalSource,
   ): Promise<PreToolDecision | undefined> {
-    const mustPromptFresh = sinkAsk !== undefined || requiresFreshHumanApproval(riskMeta.rule)
+    const { similar } = riskMeta
+    const mustPromptFresh = requiresFreshHumanApproval(riskMeta.rule) || (sinkAsk !== undefined && similar === undefined)
     // A high-risk call is approved one time only; the approval service still applies the `never` policy to it.
-    const oneTime = mustPromptFresh || riskMeta.tier === 3
+    const oneTime = similar === undefined
     const covered = !mustPromptFresh && !(levelEscalated && untrusted)
-      ? await coverByAllowance(exec, agent, resident, where, oneTime)
+      ? await coverByAllowance(exec, agent, resident, where, oneTime || sinkAsk !== undefined)
       : undefined
     if (covered === 'covered') return undefined
     if (covered !== undefined) return covered
@@ -849,17 +840,20 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     })
     const waitKey = approvalWaitKey(agent.id, exec.callId)
     activeWaits.add(waitKey)
+    const requestId = ApprovalRequestId(randomUUID())
+    const endWait = standingAnswers.waiting(requestId, agent.id, similar)
+    let settledBySimilar = false
     try {
       const approvalReq: ApprovalRequest = {
         agent,
-        requestId: ApprovalRequestId(randomUUID()),
+        requestId,
         toolName: exec.name,
         callId: exec.callId,
         reason,
         displayReason: sinkAsk?.displayReason ?? riskMeta.displayReason,
         actorName,
         agentId: resident,
-        riskTier: riskMeta.tier,
+        riskTier: riskMeta.riskTier,
         riskLevel: riskMeta.riskLevel,
         riskReason: riskMeta.riskReason,
         impactScope: riskMeta.impactScope,
@@ -868,9 +862,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         // Without a capability and plugin the approval surface offers no standing grant for this call.
         ...(pluginId === undefined || mustPromptFresh ? {} : { pluginId }),
         ...(mustPromptFresh ? { freshApproval: true } : { capability: exec.name }),
+        ...(similar === undefined ? {} : { similar: similar.text }),
         signal: exec.signal,
       }
       const outcome = await approval.request(approvalReq)
+      settledBySimilar = endWait()
       const replyScope = approval.decisionScopeOf(approvalReq) ?? 'once'
       if (outcome === 'allowed-once') {
         const sandboxNowFull = sandboxModeOf(agent.session) === 'danger-full-access'
@@ -880,36 +876,21 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
           && latestCharter.revision !== grant.revision
           && permissionModeOf(agent, latestCharter) === 'full'
         // A fresh request with an inbox claim requires a human to decide that item.
-        const humanDecided = claim === undefined ? true : claim.approved()
+        // A person's lasting answer to a similar call may have settled this one while it waited.
+        const humanDecided = settledBySimilar || (claim === undefined ? true : claim.approved())
         const satisfied = humanDecided || (!oneTime && (sandboxNowFull || charterWidened))
         if (satisfied) {
           const decision = claim !== undefined && claim.approved() ? claim.decision?.() : undefined
           if (sinkAsk !== undefined) service.noteSinkApproved(exec)
-          if (decision !== undefined && !oneTime) {
-            const charterClass = service.actionClassPolicy(actionClass).charterClass
-            await applyDecisionScope(decision, exec, agent, resident, access, grant, charterClass, pluginEscalation)
-            if ((decision.scope === 'session' || decision.scope === 'always') && riskMeta.tier === 2 && riskMeta.patternKey !== undefined) {
-              service.rememberSessionPattern(agent.id, riskMeta.patternKey, decision.by)
-            }
-          } else if (!oneTime && replyScope !== 'once') {
-            const grantor = grantorOf(approval, approvalReq)
-            if (riskMeta.tier < 3 && riskMeta.patternKey !== undefined) {
-              service.rememberSessionPattern(agent.id, riskMeta.patternKey, grantor)
-            }
-            try {
-              await config.allowances?.grant({
-                scope: replyScope,
-                residentId: resident,
-                ...(replyScope === 'session' ? { sessionId: agent.id } : {}),
-                toolName: exec.name,
-                matcher: matcherOf(exec.arguments),
-                actionClass: service.actionClassPolicy(actionClass).charterClass,
-                ...grantor === undefined ? {} : { grantedBy: grantor },
-                approvalRef: approvalReq.requestId ?? exec.callId,
-              })
-            } catch (error) {
-              ctx.logger.warn(`autonomy: inline '${replyScope}' scope for '${exec.name}' was not applied: ${String(error)}`)
-            }
+          const scope = decision?.scope ?? replyScope
+          if (similar !== undefined && (scope === 'session' || scope === 'always')) {
+            await standingAnswers.remember({
+              owner: { kind: 'resident', residentId: resident }, sessionId: agent.id, toolName: exec.name, similar, scope,
+              grantedBy: decision?.by ?? grantorOf(approval, approvalReq), approvalRef: decision?.itemId ?? requestId,
+            })
+            if (scope === 'always' && decision !== undefined) await widenPluginPermission(decision, exec, resident, access, grant, pluginEscalation)
+          } else if (decision?.scope === 'hour' && !oneTime) {
+            await grantForAnHour(decision, exec, resident, service.actionClassPolicy(actionClass).charterClass, similar)
           }
           return undefined
         }
@@ -926,9 +907,19 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       }
       return { kind: 'deny', reason: refusal[outcome] }
     } finally {
+      endWait()
       activeWaits.delete(waitKey)
       claim?.release()
     }
+  }
+
+  /**
+   * Whether an allowed call that needs more than the sandbox may leave it without another question: a person allowed calls
+   * like it, the reviewer judged it with full access in mind, or it is a routine call that no text from outside caused.
+   */
+  function mayLeaveSandbox(decision: RiskPolicyDecision, mode: PermissionMode, outside: OutsideInfluence | undefined): boolean {
+    if (decision.standing !== undefined) return true
+    return mode === 'auto' && decision.confined !== true && (decision.source === 'auto-review' || outside === undefined)
   }
 
   /** Enforce the unified 3-mode 4-tier smart policy for ordinary (non-resident) Work Sessions when `permissionPresets` is mounted. */
@@ -951,14 +942,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       )
     }
     const approvalService = ctx.get('approval')
-    const mode: PermissionMode = presetModeOf(agent.session)
-      ?? (sandboxModeOf(agent.session) === 'danger-full-access'
-        ? 'full'
-        : sandboxModeOf(agent.session) === 'read-only'
-          ? 'ask'
-          : approvalService?.effectivePolicy(agent.session) === 'auto'
-            ? 'auto'
-            : 'ask')
+    const mode = workModeOf(agent)
 
     const roots = new Set<string>([ctx.workingDirectory.get(agent.session)])
     if (agent.session.header.cwd !== undefined) roots.add(agent.session.header.cwd)
@@ -988,6 +972,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       isReadOnlyUnattested: readOnlyUnattested,
       unattested: isMcp && lease === undefined,
     }
+    const taintAsk = service.sinkAskOf(exec)
+    // A sink the taint gate refuses is denied there, and no one is asked.
+    if (taintAsk?.policy === 'refuse') return next()
+    const outside = mode === 'full' ? undefined : outsideInfluenceOf(exec, taintAsk, mode)
+    // Only a person decides this call; the taint gate asks once the rest of the waterfall allows it.
+    const personDecides = taintAsk !== undefined && outside === undefined
+    const owner = { kind: 'work', scopeKey } as const
     const decision = await service.riskPolicy.evaluate({
       sessionId: agent.id,
       callId: exec.callId,
@@ -995,7 +986,12 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       input: assessmentInput,
       agent,
       exec,
-      reviewer: mode === 'auto' ? contextualReviewerOf() : undefined,
+      reviewer: mode === 'auto' && !personDecides ? contextualReviewerOf(ctx, service) : undefined,
+      outside,
+      standing: async similar => await standingAnswers.find(owner, agent.id, similar)
+        // An answer stored by an earlier version covers every call of its tool that is not high-risk.
+        ?? (outside !== undefined || approvalService?.effectivePolicy(agent.session) === 'never' ? undefined
+          : config.workAllowances?.findCovering({ scopeKey, sessionId: agent.id, toolName: exec.name, arguments: exec.arguments })),
       signal: exec.signal,
     })
 
@@ -1011,100 +1007,61 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
 
     if (decision.action === 'allow') {
-      if (rememberedPatternOf(decision) !== undefined || (decision.assessment.tier === 2 && mode === 'auto')) {
+      if (outside !== undefined) service.noteSinkApproved(exec)
+      if (decision.standing !== undefined || decision.source === 'auto-review' || (decision.assessment.tier === 2 && mode === 'auto')) {
         recordAutoApproval(agent, exec, decision)
       }
-      if (mode === 'auto' && decision.assessment.tier <= 2) {
-        authorizeSandboxBypass(agent, exec, false)
-      }
+      if (mayLeaveSandbox(decision, mode, outside)) authorizeSandboxBypass(agent, exec, decision.standing !== undefined)
       return next()
     }
 
     const freshHumanApproval = requiresFreshHumanApproval(decision.rule)
-    const canRememberScope = !freshHumanApproval && decision.assessment.tier < 3
-    if (canRememberScope && approvalService?.effectivePolicy(agent.session) !== 'never') {
-      const rememberedMatch = service.riskPolicy.matchRemembered(agent.id, assessmentInput, decision.assessment)
-      const allowanceMatch = rememberedMatch === undefined
-        ? config.workAllowances?.findCovering({
-          scopeKey,
-          sessionId: agent.id,
-          toolName: exec.name,
-          arguments: exec.arguments,
-          patternKey: decision.assessment.patternKey,
-        })
-        : undefined
-      if (rememberedMatch !== undefined || allowanceMatch !== undefined) {
-        if (approvalService !== undefined && hasOpenTurn(agent.session)) {
-          try {
-            approvalService.record(agent, {
-              toolName: exec.name,
-              callId: exec.callId,
-              reason: rememberedMatch !== undefined
-                ? `Session remembered pattern '${rememberedMatch}' covers '${exec.name}'.`
-                : `Work allowance ${allowanceMatch?.id ?? ''} (${allowanceMatch?.scope ?? 'always'}) covers '${exec.name}'.`,
-              origin: storedOrigin(rememberedMatch !== undefined
-                ? service.rememberedGrantor(agent.id, rememberedMatch)
-                : allowanceMatch?.grantedBy),
-            })
-          } catch (_error: unknown) {
-            // Audit log write is best-effort when covered by remembered work allowance.
-          }
-        }
-        authorizeSandboxBypass(agent, exec, true)
-        return next()
-      }
+    const similar = freshHumanApproval || personDecides ? undefined : decision.similar
+    // This gate asks for the call, so the taint gate only names its reason.
+    const releaseWait = outside === undefined ? undefined : service.markAwaitingSinkApproval(exec)
+    let downstream: PreToolDecision
+    try {
+      downstream = await next()
+    } finally {
+      releaseWait?.()
     }
-
-    const downstream = await next()
-    const toolAsk = freshHumanApproval && downstream.kind === 'ask' ? downstream : undefined
+    const toolAsk = (freshHumanApproval || outside !== undefined) && downstream.kind === 'ask' ? downstream : undefined
     if (downstream.kind !== 'allow' && toolAsk === undefined) return downstream
 
     const promptReason = toolAsk?.reason ?? escalationReasonOf(exec.name, decision)
     const displayReason = toolAsk?.displayReason ?? decision.displayReason
     if (approvalService !== undefined && hasOpenTurn(agent.session)) {
+      const requestId = ApprovalRequestId(randomUUID())
       const approvalReq: ApprovalRequest = {
         agent,
-        requestId: ApprovalRequestId(randomUUID()),
+        requestId,
         toolName: exec.name,
         callId: exec.callId,
         reason: promptReason,
         displayReason,
-        riskTier: decision.assessment.tier,
-        riskLevel: decision.riskLevel,
+        ...shownRisk(decision, similar),
         riskReason: decision.reason,
         impactScope: decision.impactScope,
         matchedRule: decision.rule,
-        ...(canRememberScope ? { capability: exec.name } : { freshApproval: true }),
+        ...(similar === undefined ? { freshApproval: true } : { capability: exec.name, similar: similar.text }),
         signal: exec.signal,
       }
-      const outcome = await approvalService.request(approvalReq)
+      const endWait = standingAnswers.waiting(requestId, agent.id, similar)
+      let outcome: ApprovalOutcome
+      try {
+        outcome = await approvalService.request(approvalReq)
+      } finally {
+        endWait()
+      }
       const scope = approvalService.decisionScopeOf(approvalReq) ?? 'once'
       if (outcome === 'allowed-once') {
-        if (canRememberScope && (scope === 'session' || scope === 'always')) {
-          const pattern = decision.assessment.patternKey ?? `tool:${exec.name}`
+        if (similar !== undefined && scope !== 'once') {
           const grantedBy = grantorOf(approvalService, approvalReq)
-          service.rememberSessionPattern(agent.id, pattern, grantedBy)
-          if (scope === 'session') {
-            config.workAllowances?.grantSession({
-              scopeKey,
-              sessionId: agent.id,
-              toolName: exec.name,
-              pattern: decision.assessment.patternKey,
-              matcher: matcherOf(exec.arguments),
-              grantedBy,
-            })
-          } else {
-            await config.workAllowances?.grantDurable({
-              scopeKey,
-              toolName: exec.name,
-              pattern: decision.assessment.patternKey,
-              matcher: matcherOf(exec.arguments),
-              grantedBy,
-            }).catch((error: unknown) => {
-              ctx.logger.warn(`autonomy: storing durable Work Session allowance for '${exec.name}' failed: ${String(error)}`)
-            })
-          }
+          await standingAnswers.remember({
+            owner, sessionId: agent.id, toolName: exec.name, similar, scope, grantedBy, approvalRef: requestId,
+          })
         }
+        if (outside !== undefined) service.noteSinkApproved(exec)
         authorizeSandboxBypass(agent, exec, true)
         return { kind: 'allow' }
       }
@@ -1164,6 +1121,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       : undefined
     const mandatoryAsk = sensitiveClass === undefined ? undefined : classAskOf(exec.name, sensitiveClass)
     const taintSinkAsk = (mode === 'full' && exec.origin !== 'mcp-app') ? undefined : taintAsk
+    const outside = mode === 'full' ? undefined : outsideInfluenceOf(exec, taintSinkAsk, mode)
+    // Only a person decides this call, each time.
+    const personDecides = mandatoryAsk !== undefined || (taintSinkAsk !== undefined && outside === undefined)
     let effectiveSinkAsk: SinkAsk | undefined = mandatoryAsk ?? taintSinkAsk
     // A tool that asks for itself (an environment change diff) is answered by this decision: one human decision, with the
     // tool's reason. The rest of the waterfall runs only once autonomy has no refusal of its own left.
@@ -1342,11 +1302,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       },
       agent,
       exec,
-      reviewer: mode === 'auto' && mandatoryAsk === undefined
-        && (taintSinkAsk === undefined || taintSinkAsk.sink === 'unclassified-tool')
-        && !levelEscalated
-        ? contextualReviewerOf()
-        : undefined,
+      reviewer: mode === 'auto' && !personDecides && !levelEscalated ? contextualReviewerOf(ctx, service) : undefined,
+      outside,
+      standing: similar => standingAnswers.find({ kind: 'resident', residentId: evaluation.residentId }, agent.id, similar),
       signal: exec.signal,
     })
     if (riskDecision.action === 'deny') {
@@ -1371,13 +1329,15 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       && evaluation.capLevel === undefined
       && isAutoAutonomyMatrix(charter.autonomy)
 
-    const autoApprovedTier2 = !fullBypass
+    // A person's lasting answer covers the call at every level that lets a person approve it.
+    const coveredByAnswer = riskDecision.action === 'allow' && riskDecision.standing !== undefined
+
+    const autoApprovedByReview = !fullBypass
       && mode === 'auto'
       && riskDecision.action === 'allow'
-      && riskDecision.assessment.tier === 2
       && (riskDecision.source === 'auto-review'
-        || riskDecision.rule.startsWith('session-remembered:')
-        || riskDecision.rule.startsWith('static-allow:'))
+        || (riskDecision.assessment.tier === 2 && riskDecision.rule.startsWith('static-allow:'))
+        || (riskDecision.confined === true && riskDecision.assessment.tier >= 2 && isAutoAutonomyMatrix(charter.autonomy)))
 
     const tier0LocalRead = !unattested
       && riskDecision.action === 'allow'
@@ -1395,7 +1355,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       ? true
       : fullBypass
         ? false
-        : (autoApprovedTier01 || autoApprovedTier2)
+        : (autoApprovedTier01 || autoApprovedByReview)
           ? false
           : riskDecision.action === 'ask'
             ? true
@@ -1403,27 +1363,27 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
               ? (scopeApprovalReason !== undefined || askNeedsRiskPrompt)
               : (scopeApprovalReason !== undefined || unattestedMutation || (!isFallbackRead && level === 2))
 
-    const unclassifiedFallbackOnly = taintSinkAsk?.sink === 'unclassified-tool'
-      && exec.origin !== 'mcp-app'
-      && !unattestedMutation
-      && riskDecision.action === 'allow'
-      && (riskDecision.assessment.tier <= 1 || riskDecision.source === 'auto-review')
-    effectiveSinkAsk = mandatoryAsk ?? (unclassifiedFallbackOnly ? undefined : taintSinkAsk)
+    // The reviewer, the fixed rules, or a lasting answer settled what text from outside may have caused.
+    const outsideSettled = outside !== undefined && riskDecision.action === 'allow'
+    if (outsideSettled) {
+      service.noteSinkApproved(exec)
+      effectiveSinkAsk = mandatoryAsk
+    }
+    const similar = personDecides || freshPolicyApproval ? undefined : riskDecision.similar
 
     const staticAsk = freshPolicyApproval && riskDecision.rule.startsWith('static-ask:')
-    const approve = staticAsk || (!byApprovedContinuation && (effectiveSinkAsk !== undefined || (preCovered
+    const approve = staticAsk || (!byApprovedContinuation && (effectiveSinkAsk !== undefined || (preCovered || coveredByAnswer
       ? false
       : fullBypass
         ? false
         : (levelEscalated || askByMode))))
     const report = !preCovered && level === 3 && !fullBypass && (!stage2Workspace || unattended) && (mode !== 'ask' || service.inbox() !== undefined)
-    if ((autoApprovedTier2 || (!preCovered && rememberedPatternOf(riskDecision) !== undefined)) && !approve) {
+    if ((autoApprovedByReview || (!preCovered && coveredByAnswer)) && !approve) {
       recordAutoApproval(agent, exec, riskDecision)
     }
-    if (!approve && !report && !unattested && !fullBypass && !preCovered && !autoApprovedTier01 && !autoApprovedTier2 && !tier0LocalRead) {
-      if (mode === 'auto' && riskDecision.action === 'allow' && riskDecision.assessment.tier <= 2) {
-        authorizeSandboxBypass(agent, exec, false)
-      }
+    if (!approve && !report && !unattested && !fullBypass && !preCovered && !coveredByAnswer
+      && !autoApprovedTier01 && !autoApprovedByReview && !tier0LocalRead) {
+      if (riskDecision.action === 'allow' && mayLeaveSandbox(riskDecision, mode, outside)) authorizeSandboxBypass(agent, exec, coveredByAnswer)
       return next()
     }
     if (report && service.inbox() === undefined) {
@@ -1443,12 +1403,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         pluginEscalation,
         {
           displayReason: riskDecision.displayReason,
-          riskLevel: riskDecision.riskLevel,
+          ...shownRisk(riskDecision, similar),
           riskReason: riskDecision.reason,
           impactScope: riskDecision.impactScope,
-          tier: riskDecision.assessment.tier,
           rule: riskDecision.rule,
-          patternKey: riskDecision.assessment.patternKey,
+          similar,
         },
         sinkAsk, evaluation.untrusted, levelEscalated, definition, {
           actionClass: classification.actionClass, level, mode,
@@ -1472,14 +1431,14 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       execute: definition?.execute,
       call,
       report,
-      approved: approve || preCovered || autoApprovedTier01 || autoApprovedTier2 || tier0LocalRead,
+      approved: approve || preCovered || coveredByAnswer || autoApprovedTier01 || autoApprovedByReview || tier0LocalRead,
       pluginEscalation,
-      levelEscalated: levelEscalated || preCovered,
+      levelEscalated: levelEscalated || preCovered || coveredByAnswer,
       ...(freshPolicyApproval ? { freshPolicyApproval: true } : {}),
       consumed: false,
     })
-    if (approve || (mode === 'auto' && riskDecision.action === 'allow' && riskDecision.assessment.tier <= 2)) {
-      authorizeSandboxBypass(agent, exec, approve)
+    if (approve || (riskDecision.action === 'allow' && mayLeaveSandbox(riskDecision, mode, outside))) {
+      authorizeSandboxBypass(agent, exec, approve || coveredByAnswer)
     }
     if (effectiveSinkAsk === undefined && !freshPolicyApproval) return next()
     const decided = await downstreamOf()
@@ -1626,7 +1585,22 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     },
   })
 
+  const disposeHarnessDecider = service.registerHarnessDecider(request => decideHarnessAction(request, {
+    ctx, service, standingAnswers, shownRisk,
+    modeOf(agent) {
+      const charter = charterOf(agent)
+      return charter === undefined ? workModeOf(agent) : charter === null ? 'ask' : permissionModeOf(agent, charter)
+    },
+    ownerOf(agent, writeRoots) {
+      const charter = charterOf(agent)
+      return charter === undefined || charter === null
+        ? { kind: 'work', scopeKey: workSessionScopeKey(agent.id, writeRoots) }
+        : { kind: 'resident', residentId: charter.residentId }
+    },
+  }))
+
   return () => {
+    disposeHarnessDecider()
     disposeEscalationBypass()
     preApprovedCalls.clear()
     continuationFingerprints.clear()

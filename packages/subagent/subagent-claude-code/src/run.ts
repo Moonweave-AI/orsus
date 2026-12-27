@@ -25,6 +25,7 @@ import {
   withErrorOutput,
   type StartFailureCategory,
   subprocessRunHandle,
+  type HarnessAction,
   type HarnessApprovalForwardResult,
   type HarnessRunEvent,
   type HarnessTelemetry,
@@ -40,6 +41,7 @@ import {
   type SubprocessOutcome,
   type SubprocessSpawnSpec,
 } from '@moonweaveai/orsus-subprocess'
+import { claudeCodeAction } from './action.ts'
 import {
   claudeSpawnSpec,
   ManagedClaudeCodeProcess,
@@ -91,7 +93,8 @@ interface ClaudeCodeFailureFacts {
   readonly output?: string | undefined
 }
 
-function failureDiagnostic(facts: ClaudeCodeFailureFacts): string {
+/** A permission decision follows the failure line, so the program's error output stays last. */
+function failureDiagnostic(facts: ClaudeCodeFailureFacts, decided?: string): string {
   const fields = [
     'product: Claude Code',
     `stage: ${facts.stage}`,
@@ -106,7 +109,8 @@ function failureDiagnostic(facts: ClaudeCodeFailureFacts): string {
     fields.push(`signal: ${signal}`)
   }
   if (facts.code !== undefined) fields.push(`code: ${facts.code}`)
-  return withErrorOutput(`Product subagent failure (${fields.join('; ')})`, facts.output)
+  const line = `Product subagent failure (${fields.join('; ')})`
+  return withErrorOutput(decided === undefined ? line : `${line}\n${decided}`, facts.output)
 }
 
 class ClaudeCodeFailure extends Error {
@@ -168,6 +172,8 @@ export interface ClaudeCodeApprovalPrompt {
   readonly kind: string
   /** Safe concise description of the tool request. */
   readonly reason: string
+  /** What the tool call would do, read from its input. */
+  readonly action: HarnessAction
 }
 
 /** Extended Claude Code run handle exposing interrupt, steer, and token/cost telemetry. */
@@ -503,6 +509,7 @@ export function claudeQueryOptions(
               toolName,
               kind,
               reason: `Claude Code requested tool "${toolName}"`,
+              action: claudeCodeAction(toolName, input, spec.cwd),
             })
             try {
               spec.onEvent?.({
@@ -613,10 +620,7 @@ export async function startClaudeCodeRun(
     diagnostic = value
   }
   const prependFailureDiagnostic = (facts: ClaudeCodeFailureFacts): void => {
-    const failure = failureDiagnostic(facts)
-    diagnostic = diagnostic === undefined
-      ? failure
-      : `${failure}\n${diagnostic}`
+    diagnostic = failureDiagnostic(facts, diagnostic)
   }
   const captureChild = (
     captured: SubprocessHandle,

@@ -35,7 +35,7 @@ describe('MemberAvatar', () => {
     expect(avatars.map(node => node.getAttribute('data-size'))).toEqual(['24', '24', '24'])
     expect(avatars[0]?.textContent).toBe('A')
     expect(avatars[1]?.textContent).toBe('?')
-    expect(avatars[2]?.querySelector('svg')).not.toBeNull()
+    expect(avatars[2]?.querySelector('img')?.src).toContain('data:image/svg+xml')
 
     await act(async () => {
       kit.syncAgentLooks([{ id: 'res-v04', avatar: 'crown:coral' }])

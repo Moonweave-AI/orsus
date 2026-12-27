@@ -1259,7 +1259,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-auto-review`
 
 - `inject`: `approval` · `llm` · `permissionPresets` · `sessions` · `tools` · `workingDirectory`
-- `source`: [`packages/experimental/auto-review/src/index.ts:131`](../packages/experimental/auto-review/src/index.ts)
+- `source`: [`packages/experimental/auto-review/src/index.ts:165`](../packages/experimental/auto-review/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the auto-review plugin. */
@@ -1270,7 +1270,7 @@ export interface Config {
    * to `workspace-write` ("Approve for me") without advertising a fourth preset option.
    */
   readonly registerAutoPreset: boolean
-  /** Maximum milliseconds allowed for one contextual Tier 2 review call before failing safe. */
+  /** Maximum milliseconds for one contextual review, including its one repetition after an unusable answer, before a person is asked. */
   readonly contextualTimeoutMs: number
 }
 ```
@@ -8569,7 +8569,7 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 
 - `inject`: `workingDirectory`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/subagent/subagent/src/index.ts:242`](../packages/subagent/subagent/src/index.ts)
+- `source`: [`packages/subagent/subagent/src/index.ts:243`](../packages/subagent/subagent/src/index.ts)
 
 ```ts config-catalog
 /** Host configuration for continuable subagent capacity. */
@@ -9375,7 +9375,7 @@ export interface ScriptsConfig {
 ## `@moonweaveai/orsus-tool-str-replace-editor`
 
 - `inject`: `tools` · `fs`
-- `source`: [`packages/fs/tool-str-replace-editor/src/index.ts:527`](../packages/fs/tool-str-replace-editor/src/index.ts)
+- `source`: [`packages/fs/tool-str-replace-editor/src/index.ts:525`](../packages/fs/tool-str-replace-editor/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the string-replacement editor tool. */
@@ -9619,7 +9619,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:254`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:255`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */

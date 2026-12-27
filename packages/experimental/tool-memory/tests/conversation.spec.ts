@@ -136,6 +136,7 @@ describe('conversation memory', () => {
     expect(loggedRecallTexts(fixture.agent)).toEqual(['[memory] Memory did not answer within 0.1 s. This turn goes on without recalled memory.'])
     const request = compile.mock.calls[0]![0]
     expect(request.deadlineMs).toBe(100)
+    expect(request.modelSteps).toBe(false)
     expect(request.signal?.aborted).toBe(true)
 
     compile.mockResolvedValue(bundle)

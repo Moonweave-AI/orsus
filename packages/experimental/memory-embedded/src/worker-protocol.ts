@@ -53,6 +53,7 @@ export interface StorageThreadData {
 }
 
 /**
+ * Take a failure apart, because a class instance does not survive the message between threads.
  * @param error - value thrown by a storage operation.
  * @returns the parts of it the Host needs to rebuild the failure.
  */
@@ -84,6 +85,7 @@ function isEmbeddedCode(code: string): code is EmbeddedMemoryErrorCode {
 }
 
 /**
+ * Rebuild a failure that the storage thread reported.
  * @param failure - failure reported by the storage thread.
  * @returns an error of the class callers test for.
  */
