@@ -349,7 +349,7 @@ describe('forward proxy policy enforcement', () => {
     let failing = true
     const socketDirectory = await mkdtemp(join(tmpdir(), 'orsus-fp-'))
     cleanups.push(() => rm(socketDirectory, { recursive: true, force: true }))
-    const spec = resolveEgressSpec(Config({ socketRoot: '/tmp/eg' }), { runtimeDir: undefined, tmpDir: '/tmp' })
+    const spec = resolveEgressSpec(Config({ socketRoot: '/tmp/eg' }), { runtimeDir: undefined, tmpDir: '/tmp', platform: 'linux' })
     const handle = await startForwardProxy({
       environmentId: ENV,
       spec,

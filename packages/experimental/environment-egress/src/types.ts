@@ -121,6 +121,8 @@ export interface EgressHostFacts {
   readonly tmpDir: string
   /** Effective POSIX user id of the Host process, or `undefined` on platforms without `process.geteuid`. */
   readonly uid?: number | undefined
+  /** Host platform; this process's own by default. */
+  readonly platform?: NodeJS.Platform | undefined
 }
 
 /** Validated deployment settings of `@moonweaveai/orsus-experimental-environment-egress`. */

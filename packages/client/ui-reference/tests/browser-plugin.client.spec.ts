@@ -321,7 +321,7 @@ describe('candidates', () => {
       }),
       expect.objectContaining({
         name: 'Research',
-        description: '~/project · 1h',
+        description: 'project · 1h',
         icon: 'session',
         section: 'Sessions',
       }),
@@ -436,7 +436,7 @@ describe('candidates', () => {
     await expect(source.candidates(session, request('same'))).resolves.toEqual([
       expect.objectContaining({
         name: 'same',
-        description: '(no cwd) · 3d',
+        description: 'No folder · 3d',
       }),
     ])
   })

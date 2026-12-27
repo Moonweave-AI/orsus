@@ -5,7 +5,7 @@ import { EgressError, toEgressErrorPayload } from '../src/errors.ts'
 import { evaluateEgressDomain, isNonPublicIpAddress, isPrivateOrInternalHost, isValidServiceName, normalizeRepositoryPath, matchesAnyDomain, matchesDomainPattern, normalizeDomainList, normalizeDomainPattern, normalizeHostname, resolvePolicyRequest } from '../src/policy.ts'
 import { type EgressAccess, type EgressHostFacts, type EgressSpec } from '../src/types.ts'
 
-const HOST: EgressHostFacts = { runtimeDir: '/run/user/1000', tmpDir: '/tmp' }
+const HOST: EgressHostFacts = { runtimeDir: '/run/user/1000', tmpDir: '/tmp', platform: 'linux' }
 const cleanAccess: EgressAccess = { tainted: false, webBrowsing: false }
 const taintedAccess: EgressAccess = { tainted: true, webBrowsing: false }
 
@@ -37,14 +37,24 @@ describe('Config schema and resolveEgressSpec', () => {
     expect(spec.strictAllowDomains).toContain('pypi.org')
     expect(spec.balancedAllowDomains).toContain('api.github.com')
 
-    const fallbackHost = resolveEgressSpec(Config({}), { runtimeDir: undefined, tmpDir: '/tmp' })
+    const fallbackHost = resolveEgressSpec(Config({}), { runtimeDir: undefined, tmpDir: '/tmp', platform: 'linux' })
     expect(fallbackHost.socketRoot).toBe('/tmp/orsus-egress')
-    const fallbackWithUid = resolveEgressSpec(Config({}), { runtimeDir: undefined, tmpDir: '/tmp', uid: 1000 })
+    const fallbackWithUid = resolveEgressSpec(Config({}), { runtimeDir: undefined, tmpDir: '/tmp', uid: 1000, platform: 'linux' })
     expect(fallbackWithUid.socketRoot).toBe('/tmp/orsus-egress-1000')
     expect(spec.dnsMaxMessageBytes).toBe(4096)
     expect(spec.dnsMaxPendingBytes).toBe(65_536)
     expect(spec.dnsMaxInFlightPerSocket).toBe(64)
     expect(spec.dnsMaxConnections).toBe(64)
+  })
+
+  it('keeps its folder in the Windows profile and refuses a path that is not a plain folder there', () => {
+    const host: EgressHostFacts = { runtimeDir: undefined, tmpDir: 'C:\\Users\\Sam Lee\\AppData\\Local\\Temp', platform: 'win32' }
+    const on = (socketRoot: string) => resolveEgressSpec(Config({ socketRoot }), host).socketRoot
+    expect(resolveEgressSpec(Config({}), host).socketRoot).toBe('C:\\Users\\Sam Lee\\AppData\\Local\\Temp\\orsus-egress')
+    expect(on(`D:\\${'long\\'.repeat(40)}egress`)).toContain('egress')
+    for (const bad of ['egress', 'C:egress', 'C:\\a\\..\\b', 'C:\\a\\', 'C:/a', '/run/egress']) {
+      expect(() => on(bad)).toThrow(/normalized absolute path/)
+    }
   })
 
   it('validates configured gateway and git services', () => {

@@ -6,7 +6,7 @@
 
 import { X509Certificate } from 'node:crypto'
 import { isIP } from 'node:net'
-import { join } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { credentialRef, isCredentialRefName } from '@moonweaveai/orsus-credentials'
 import type { EgressPosture } from '@moonweaveai/orsus-experimental-environment'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/orsus-util-time'
@@ -262,6 +262,15 @@ function integer(field: string, value: number, min: number, max: number): number
   return value
 }
 
+/** Validates a Host directory: a drive path on Windows, a POSIX path elsewhere. */
+function hostDirectory(field: string, value: string, platform: NodeJS.Platform): string {
+  if (platform !== 'win32') return absolutePath(field, value)
+  if (!/^[A-Za-z]:\\/u.test(value) || value.includes('\0') || win32.normalize(value) !== value || value.endsWith('\\')) {
+    fail(`\`${field}\` must be a normalized absolute path`)
+  }
+  return value
+}
+
 function absolutePath(field: string, value: string): string {
   if (
     !value.startsWith('/')
@@ -439,13 +448,14 @@ export function resolveEgressSpec(config: Config, host: EgressHostFacts): Egress
   const unknownKey = Object.keys(config).find(key => !CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) fail(`unknown config key "${unknownKey}"`)
 
+  const platform = host.platform ?? process.platform
   const defaultDirName = host.runtimeDir !== undefined || host.uid === undefined
     ? 'orsus-egress'
     : `orsus-egress-${host.uid}`
   const socketRoot = config.socketRoot !== ''
-    ? absolutePath('socketRoot', config.socketRoot)
-    : absolutePath('socketRoot', join(host.runtimeDir ?? host.tmpDir, defaultDirName))
-  const longestSocketPath = Buffer.byteLength(environmentSocketPaths(socketRoot, 'x'.repeat(256)).gateway)
+    ? hostDirectory('socketRoot', config.socketRoot, platform)
+    : hostDirectory('socketRoot', (platform === 'win32' ? win32 : posix).join(host.runtimeDir ?? host.tmpDir, defaultDirName), platform)
+  const longestSocketPath = Buffer.byteLength(environmentSocketPaths(socketRoot, 'x'.repeat(256), platform).gateway)
   if (longestSocketPath > MAX_UNIX_SOCKET_PATH_BYTES) {
     fail(`\`socketRoot\` is too long: gateway Unix socket paths would take ${longestSocketPath} bytes, above the ${MAX_UNIX_SOCKET_PATH_BYTES}-byte limit`)
   }

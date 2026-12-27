@@ -672,7 +672,7 @@ export function RulePage({
             <div className={css.ruleFigures}>
               <div className={css.ruleFigureBlock}>
                 <div className={css.meta}>{t('au.last30')}</div>
-                <Figure parts={[{ value: amount.format(runs), unit: t('au.runsUnit') }]} />
+                <Figure parts={[{ value: amount.format(runs), unit: t(runs === 1 ? 'au.runUnit' : 'au.runsUnit') }]} />
                 <Spans large rule={item} t={t} now={now} />
               </div>
               {finishedHistory.length > 0 && (

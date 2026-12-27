@@ -33,7 +33,7 @@ import type {
 import { formatFileMention } from '@moonweaveai/orsus-file-reference/grammar'
 import type { FileReferenceCandidate } from '@moonweaveai/orsus-file-reference/types'
 import type { SessionReferenceMentionCandidate } from '@moonweaveai/orsus-session-reference/types'
-import { abbreviateHomePath, fileAddressFor } from '@moonweaveai/orsus-util-workspace-path'
+import { fileAddressFor, workspaceTitleOf } from '@moonweaveai/orsus-util-workspace-path'
 import { en, NS, zh, type ReferenceKey } from './locales.ts'
 
 declare module '@moonweaveai/orsus-api-session-controller/client' {
@@ -102,7 +102,6 @@ export function apply(ctx: ClientContext): void {
       // when there is no header to carry it.
       const withLocation = crumbsFor(query, quoted === true, drilled, t) === undefined
       const now = Date.now()
-      const home = ctx.remote.$host.home
       const listed = sessions.list.getSnapshot().byId
       const sessionRows = sessionItems.map((candidate) => {
         const summary = listed[candidate.sessionId]
@@ -114,7 +113,6 @@ export function apply(ctx: ClientContext): void {
             sessionLabel(candidate, t),
             summary?.updatedAt ?? candidate.createdAt,
             now,
-            home,
             t(child ? 'section.subagents' : 'section.sessions'),
             t,
           ),
@@ -188,8 +186,7 @@ export function apply(ctx: ClientContext): void {
     }
     const sessionSnapshot = (summary: SessionSummary): EntitySnapshot => {
       const title = humanSessionTitle(summary, t)
-      const home = ctx.remote.$host.home
-      const location = summary.cwd === undefined ? undefined : abbreviateHomePath(summary.cwd, home)
+      const location = summary.cwd === undefined ? undefined : workspaceTitleOf(summary.cwd)
       const age = formatSessionAge(summary.updatedAt)
       const subtitle = location === undefined ? age : `${location} · ${age}`
       const badge = summary.running
@@ -428,7 +425,6 @@ function sessionCandidate(
   label: string,
   updatedAt: number,
   now: number,
-  home: string | undefined,
   section: string,
   t: Translate,
 ) {
@@ -438,7 +434,7 @@ function sessionCandidate(
   // the user something when it is not the workspace they are already in.
   const location = candidate.sameWorkspace
     ? undefined
-    : candidate.cwd === undefined ? t('candidate.noCwd') : abbreviateHomePath(candidate.cwd, home)
+    : candidate.cwd === undefined ? t('candidate.noCwd') : workspaceTitleOf(candidate.cwd)
   const value: ReferenceCandidateValue = {
     kind: 'session',
     label,

@@ -56,7 +56,7 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `posture` | `'balanced'` | `resolve()` 填充的基础出站姿态（`'balanced'`、`'strict'` 或 `'disabled'`）；受污染轮次始终强制使用 `'strict'`。 |
-| `socketRoot`、`containerSocketDirectory` | `$XDG_RUNTIME_DIR` 或按 UID 隔离的 tmpdir、`'/run/orsus-egress'` | 存放每个环境一个套接字目录的宿主机私有目录，以及该目录在容器内的只读挂载路径。 |
+| `socketRoot`、`containerSocketDirectory` | `$XDG_RUNTIME_DIR` 或按 UID 隔离的 tmpdir、`'/run/orsus-egress'` | 存放每个环境一个套接字目录的宿主机私有目录，以及该目录在容器内的只读挂载路径。在 Windows 上，宿主机目录是 `C:\Users\name\egress` 这样的盘符路径。 |
 | `gatewayHostname`、`containerGatewayPort` | `'gateway.orsus.internal'`、`8123` | 在环境 `/etc/hosts` 中映射到 `127.0.0.1` 的名称，以及中继提供凭据网关与 git 远端的环回 TCP 端口。 |
 | `containerProxyPort` | `3128` | 中继提供正向代理的环回 TCP 端口；写入 `HTTP_PROXY` 与 `HTTPS_PROXY`。 |
 | `dnsForwarderEnabled`、`containerDnsPort`、`dnsTtlSeconds` | `true`、`5353`、`5` | 按环境 DNS 转发器：对策略拒绝的域名返回 `REFUSED`；中继提供它的环回 UDP 端口；应答 TTL。 |

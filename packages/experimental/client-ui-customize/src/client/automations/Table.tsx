@@ -221,7 +221,7 @@ function OverviewRow({ items, t, now, onOpen }: {
       <StatCard
         icon={<conceptIcons.run size={16} />}
         label={t('au.stat.runs')}
-        parts={[{ value: amount.format(totalRuns), unit: t('au.runsUnit') }]}
+        parts={[{ value: amount.format(totalRuns), unit: t(totalRuns === 1 ? 'au.runUnit' : 'au.runsUnit') }]}
         {...busiest === undefined ? {} : { note: t('au.busiest', { name: busiest.title, n: amount.format(busiest.runs) }) }}
         picture="beside"
       >

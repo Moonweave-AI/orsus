@@ -56,7 +56,7 @@ Choose this package whenever isolated agent environments (`environment-docker` o
 | Field | Default | Meaning |
 |---|---|---|
 | `posture` | `'balanced'` | Base egress posture filled by `resolve()` (`'balanced'`, `'strict'`, or `'disabled'`); tainted turns always enforce `'strict'`. |
-| `socketRoot`, `containerSocketDirectory` | `$XDG_RUNTIME_DIR` or uid-scoped tmpdir, `'/run/orsus-egress'` | Private Host directory holding one socket directory per environment, and the read-only in-container path where that directory is mounted. |
+| `socketRoot`, `containerSocketDirectory` | `$XDG_RUNTIME_DIR` or uid-scoped tmpdir, `'/run/orsus-egress'` | Private Host directory holding one socket directory per environment, and the read-only in-container path where that directory is mounted. On Windows the Host directory is a drive path such as `C:\Users\name\egress`. |
 | `gatewayHostname`, `containerGatewayPort` | `'gateway.orsus.internal'`, `8123` | Name mapped to `127.0.0.1` in the environment's `/etc/hosts`, and the loopback TCP port where the relay serves the credential gateway and git remotes. |
 | `containerProxyPort` | `3128` | Loopback TCP port where the relay serves the forward proxy; written into `HTTP_PROXY` and `HTTPS_PROXY`. |
 | `dnsForwarderEnabled`, `containerDnsPort`, `dnsTtlSeconds` | `true`, `5353`, `5` | Per-environment DNS forwarder that returns `REFUSED` for policy-denied domains, the loopback UDP port where the relay serves it, and the answer TTL. |
