@@ -78,6 +78,37 @@ describe('bundled feed collection', () => {
     expect(await controller.readInput(jsonFeed.id, 'F2', endpoint)).toEqual({ status: 'failed' })
   })
 
+  it('negotiates XML and validates mislabelled feeds before retaining items', async () => {
+    const controller = createController()
+    const catalog = controller.catalog()
+    const feed = catalog.find(row => row.name === 'RSS / Atom 任意网站')!
+    const jsonFeed = catalog.find(row => row.name === 'JSON Feed任意网站')!
+    const url = 'https://example.org/feed'
+    const fetch = vi.spyOn(HttpFetchProvider.prototype, 'fetch')
+    const reply = (content: string, truncated = false, statusCode = 200) => {
+      fetch.mockResolvedValueOnce({ url, statusCode, truncated, body: { kind: 'html', content } })
+    }
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>'
+    const rss = '<rss version="2.0"><channel><item><title>Story</title><link>story</link></item></channel></rss>'
+    const read = () => controller.readInput(feed.id, 'F2', url)
+    reply(xml + rss)
+    expect(await read()).toMatchObject({ status: 'ok', items: [{ title: 'Story' }] })
+    expect(fetch).toHaveBeenCalledWith({ url }, expect.any(AbortSignal), 'application/rss+xml, application/atom+xml, application/xml, text/xml')
+    reply(xml + '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>News</title><link href="story"/></entry></feed>')
+    expect(await read()).toMatchObject({ status: 'ok', items: [{ title: 'News' }] })
+    for (const body of [rss, '<html>' + rss + '</html>', xml + '<html/>', xml + '<rss><channel></rss>',
+      xml + '<!DOCTYPE rss>' + rss, xml + '<rss><!ENTITY x "y"></rss>']) {
+      reply(body)
+      expect(await read()).toEqual({ status: 'failed' })
+    }
+    reply(xml + rss, true)
+    expect(await read()).toEqual({ status: 'failed' })
+    reply(xml + rss, false, 404)
+    expect(await read()).toEqual({ status: 'failed' })
+    reply(xml + rss)
+    expect(await controller.readInput(jsonFeed.id, 'F2', url)).toEqual({ status: 'failed' })
+  })
+
   it('refuses a non-public address before requesting a feed', async () => {
     const controller = createController()
     const feed = controller.catalog().find(row => row.name === 'RSS / Atom 任意网站')!

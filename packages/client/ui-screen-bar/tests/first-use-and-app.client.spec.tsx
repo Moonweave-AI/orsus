@@ -5,7 +5,7 @@
  * start, mid-run steering, ⌘D push-to-talk/toggle, cloud speech badge, and standalone mount).
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ScreenBarVoiceCapture } from '../src/client/audio-worklet.ts'
 import { mountScreenBarApp } from '../src/client/bar-entry.tsx'
@@ -314,6 +314,152 @@ describe('CU-14 First-use onboarding sheet and live permissions', () => {
   })
 })
 
+describe('Task progress in the floating bar', () => {
+  beforeEach(() => { window.localStorage.clear() })
+  const initial: ScreenBarStateSnapshot = {
+    visible: true, snapPosition: 'center', sessionId: 's1', locale: 'en', state: { kind: 'working' },
+    live: { task: 'Sort files', thought: 'Checking files', operation: { kind: 'click', target: 'Private label' } },
+  }
+
+  async function start() {
+    const mock = createMockBridge(initial, READY_MACOS_PERMS)
+    mock.pushFirstUse({ completed: true, show: false })
+    render(<ScreenBarApp bridge={mock.bridge} disableAudioCapture />)
+    await screen.findByText('Checking files')
+    return mock
+  }
+
+  it('keeps public steps through collapse, orb updates and pause, naming what each step acted on', async () => {
+    const mock = await start()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))
+    const paused: ScreenBarStateSnapshot = {
+      ...initial, state: { kind: 'paused', by: 'mouse', pinned: true, since: 1 },
+      live: { task: 'Sort files', thought: 'Checking results', operation: { kind: 'look' } },
+    }
+    act(() => {
+      mock.pushState({ ...initial, orbMode: true, live: { ...initial.live, thought: 'Sorting' } })
+      mock.pushState({ ...paused, orbMode: true })
+      mock.pushState(paused)
+    })
+    expect(screen.queryByText('Sorting')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show task progress' }))
+    expect(screen.getByText('Checking results')).toBeTruthy()
+    const earlier = screen.getByRole('list', { name: 'Earlier steps' })
+    expect(Array.from(earlier.children, item => item.querySelector('span:not([data-activity])')?.textContent))
+      .toEqual(['Sorting', 'Clicking “Private label”', 'Checking files'])
+    expect(mock.stopped).toBe(0)
+    act(() => { mock.pushState({ ...paused, locale: 'zh' }) })
+    expect(screen.getByRole('list', { name: '此前步骤' }).textContent).toContain('点击')
+  })
+
+  it('bounds the history and resets it across turns, tasks, sessions and completion', async () => {
+    const mock = await start()
+    const step = (n: number) => ({ ...initial, live: { task: 'Sort files', thought: `File ${n}` } })
+    act(() => {
+      for (let n = 1; n <= 65; n++) mock.pushState(step(n))
+    })
+    expect(screen.getByRole('list', { name: 'Earlier steps' }).children).toHaveLength(63)
+    expect(screen.queryByText('File 1')).toBeNull()
+    expect(screen.getByText('File 2')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))
+    act(() => {
+      mock.pushState({ ...initial, live: { task: 'Sort files' } })
+      mock.pushState(step(1))
+    })
+    // A folded list stays folded for the next task, until the person opens it again.
+    expect(screen.queryByText('File 1')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show task progress' }))
+    expect(screen.getByText('File 1')).toBeTruthy()
+    expect(screen.queryByText('File 65')).toBeNull()
+    act(() => { mock.pushState({ ...initial, live: { task: 'Other task', thought: 'Other step' } }) })
+    expect(screen.queryByText('File 1')).toBeNull()
+    act(() => { mock.pushState({ ...initial, sessionId: 's2', live: { task: 'Other task', thought: 'Started' } }) })
+    expect(screen.queryByText('Other step')).toBeNull()
+    act(() => {
+      mock.pushState({ ...initial, state: { kind: 'finished', outcome: 'done' }, sessionId: 's2' })
+      mock.pushState({ ...initial, sessionId: 's2', live: { task: 'Other task', thought: 'Reopened' } })
+    })
+    expect(screen.queryByText('Started')).toBeNull()
+  })
+})
+
+describe('Steps, take-over and limits in the floating bar', () => {
+  // The folded choice is remembered across bars.
+  beforeEach(() => { window.localStorage.clear() })
+  const working: ScreenBarStateSnapshot = {
+    visible: true, snapPosition: 'center', sessionId: 's1', locale: 'en', state: { kind: 'working' },
+    live: { task: 'File the report', operation: { kind: 'capture' } },
+  }
+
+  async function start(permissions: ScreenBarPermissionsReport = READY_MACOS_PERMS) {
+    const mock = createMockBridge(working, permissions)
+    mock.pushFirstUse({ completed: true, show: false })
+    const view = render(<ScreenBarApp bridge={mock.bridge} disableAudioCapture />)
+    await screen.findByRole('group', { name: /progress|step/iu })
+    return { mock, view }
+  }
+
+  it('gives a screenshot to its step, opens it large and keeps it in the finished review', async () => {
+    const { mock } = await start()
+    act(() => { mock.pushState({ ...working, live: { ...working.live, picture: { id: 'a1', url: 'data:image/png;base64,AA==' } } }) })
+    const open = screen.getByRole('button', { name: 'Show the picture large' })
+    fireEvent.click(open)
+    expect(screen.getByRole('button', { name: 'Close the large picture' }).getAttribute('aria-expanded')).toBe('true')
+    const { live: _live, ...idle } = working
+    act(() => { mock.pushState({ ...idle, state: { kind: 'finished', outcome: 'failed' } }) })
+    fireEvent.click(screen.getByRole('button', { name: /review steps/iu }))
+    expect(screen.getByRole('button', { name: 'Show the picture large' })).toBeTruthy()
+  })
+
+  it('records what the person did while in control, by mouse or keyboard', async () => {
+    const { mock } = await start()
+    act(() => {
+      mock.pushState({ ...working, state: { kind: 'paused', by: 'keyboard', pinned: true, since: Date.now() - 4000 } })
+      mock.pushState(working)
+    })
+    expect(screen.getByRole('list', { name: 'Earlier steps' }).textContent).toMatch(/You used the keyboard for \d+ s/u)
+  })
+
+  it('shows a waiting question with a way to answer even when steps are folded', async () => {
+    const { mock } = await start()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))
+    act(() => { mock.pushState({ ...working, live: { task: 'File the report', operation: { kind: 'ask', target: 'Which folder?' } } }) })
+    expect(screen.getByText('Needs your answer: Which folder?')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Answer' })).toBeTruthy()
+  })
+
+  it('says what Wayland does not allow and names Ctrl keys outside macOS', async () => {
+    await start({
+      platform: 'linux', status: 'degraded', sessionType: 'wayland', permissions: [],
+      portals: { globalShortcuts: false, screenCast: true, remoteDesktop: true },
+    })
+    expect(screen.getByText(/Wayland does not let this bar stay on top/u)).toBeTruthy()
+    expect(screen.getByText('This system offers no global shortcut. Use the buttons on the bar.')).toBeTruthy()
+    expect(screen.getByText('Linux cannot hide this bar from screenshots.')).toBeTruthy()
+  })
+
+  it('opens a resting bar when Stop or take-over fails, so the failure is not hidden in the icon', async () => {
+    const { mock } = await start()
+    const expand = vi.spyOn(mock.bridge.screen.state, 'expandDock')
+    vi.spyOn(mock.bridge.screen.command, 'pin').mockRejectedValue(new Error('offline'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take over' })) })
+    expect(expand).not.toHaveBeenCalled()
+    act(() => { mock.pushState({ ...working, orbMode: false, docked: true }) })
+    expect(expand).toHaveBeenCalled()
+  })
+
+  it('words the first-use system notice in the bar language, not in the English of the shell', async () => {
+    const { mock } = await start({
+      platform: 'linux', status: 'unavailable', sessionType: 'unknown', permissions: [],
+      portals: { globalShortcuts: false, screenCast: false, remoteDesktop: false },
+      notice: 'Unable to determine Linux display session type (XDG_SESSION_TYPE).',
+    })
+    act(() => { mock.pushState({ ...working, locale: 'zh', state: { kind: 'ready' } }) })
+    expect(screen.getByText('无法识别当前的 Linux 桌面类型，这里不能全屏操作电脑。')).toBeTruthy()
+    expect(screen.queryByText(/XDG_SESSION_TYPE/u)).toBeNull()
+  })
+})
+
 describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering, and cloud badge', () => {
   it('renders live partials, starts speculatively after 600ms stability, steers mid-run, and shows cloud speech badge', async () => {
     vi.useFakeTimers()
@@ -610,5 +756,43 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
     expect(container).toBeTruthy()
     dispose()
     container.remove()
+  })
+
+  it('replaces macOS modifier glyphs on Windows and ignores IME 229 and AltGr shortcuts', async () => {
+    const winPerms: ScreenBarPermissionsReport = {
+      platform: 'win32',
+      status: 'not-required',
+      message: 'nothing to grant',
+      permissions: [{ kind: 'screen-recording', status: 'granted', required: true }],
+    }
+    const mock = createMockBridge(
+      { visible: true, snapPosition: 'center', shortcutLabel: '⌥Space', state: { kind: 'ready', inputMode: 'voice' } },
+      winPerms,
+    )
+    mock.pushFirstUse({ completed: true, show: false })
+    render(<ScreenBarApp
+      bridge={mock.bridge}
+      locale="zh"
+      preferencesStore={createScreenBarPreferencesStore({ initialFirstUseCompleted: true })}
+      disableAudioCapture
+    />)
+    await act(async () => { await Promise.resolve() })
+    expect(document.body.textContent).not.toMatch(/[⌘⌥⌃]/u)
+
+    const setOrbMode = vi.spyOn(mock.bridge.screen.state, 'setOrbMode')
+    // AltGraph+Space and IME 229 must not toggle orb mode or voice mode
+    const altGrSpace = new KeyboardEvent('keydown', {
+      code: 'Space', key: ' ', ctrlKey: true, altKey: true, bubbles: true, cancelable: true,
+    })
+    vi.spyOn(altGrSpace, 'getModifierState').mockImplementation(mod => mod === 'AltGraph')
+    window.dispatchEvent(altGrSpace)
+    fireEvent.keyDown(window, { code: 'Space', key: ' ', ctrlKey: true, altKey: true, keyCode: 229 })
+    expect(setOrbMode).not.toHaveBeenCalled()
+    // AltGr+D (ctrlKey + altKey) must not trigger Ctrl+D push-to-talk
+    const altGrD = new KeyboardEvent('keydown', {
+      key: 'd', ctrlKey: true, altKey: true, bubbles: true, cancelable: true,
+    })
+    window.dispatchEvent(altGrD)
+    expect(altGrD.defaultPrevented).toBe(false)
   })
 })

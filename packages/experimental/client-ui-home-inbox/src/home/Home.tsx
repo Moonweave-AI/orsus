@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, EmptyState, IconWarningTriangleOutlineRegular, Toast } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, IconWarningTriangleOutlineRegular, Toast, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { InboxApprovalDialog, type InboxDecisionAction } from '../inbox/ApprovalDialog.tsx'
 import type { InboxEntity } from '../inbox/kinds.ts'
@@ -77,9 +77,10 @@ export function Home({
   useEffect(() => onVisibleMount?.(), [onVisibleMount])
 
   const now = home?.now ?? 0
+  const busyAgents = kit.useBusyAgents()
   const live = useMemo(
-    () => deriveHomeLiveSnapshot(home, slices, memberRecents, locale, t),
-    [home, slices, memberRecents, locale, t],
+    () => deriveHomeLiveSnapshot(home, slices, memberRecents, locale, t, busyAgents),
+    [home, slices, memberRecents, locale, t, busyAgents],
   )
 
   const figures = useMemo(() => homeFigures(slices, memberId, now), [slices, memberId, now])
@@ -293,7 +294,7 @@ export function Home({
             t={t}
             home={home}
             locked={locked}
-            openInbox={openInbox}
+            openSession={openSession}
             openProjects={openProjects}
             onAct={(action, input, okText) => act(action, input, okText)}
           />
@@ -368,12 +369,12 @@ export function Home({
 
         {renderedSections}
 
-        {!loading && home?.proactive !== undefined && !order.includes('away') && (
+        {!loading && home?.worksAlone !== undefined && !order.includes('away') && (
           <AwayAndNotesSection
             t={t}
             home={{ ...home, away: [] }}
             locked={locked}
-            openInbox={openInbox}
+            openSession={openSession}
             openProjects={openProjects}
             onAct={(action, input, okText) => act(action, input, okText)}
           />

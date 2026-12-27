@@ -26,7 +26,9 @@ export function fakeStore(docs: readonly DocEntity[], comments: readonly Comment
     getSnapshot: () => ({ link: state.link }),
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     view: (kind: 'doc' | 'comment') => state[kind] ?? others.get(kind),
-    find: (kind: 'doc' | 'comment', id: string) => state[kind].byId.get(id),
+    find: (kind: string, id: string) => kind === 'doc' || kind === 'comment'
+      ? state[kind].byId.get(id)
+      : others.get(kind)?.items.find(item => (item as { readonly id?: string }).id === id),
     load: vi.fn(async () => undefined),
     refetch: vi.fn(async () => undefined),
     act: vi.fn(async (_action?: string, _args?: unknown): Promise<Result> => ({ ok: true, value: null, id: 'a1', patches: [] })),

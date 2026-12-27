@@ -3,11 +3,10 @@
 import { requestWords } from '../inbox/request.ts'
 import type { InboxActivity, InboxRequest } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { activityTitle } from '../inbox/model.ts'
-import { FALLBACK_SNAPSHOT } from '../proactive/popover.ts'
 import { registerCaptureShortcut } from './capture-shortcut.ts'
 import { createRecentPages } from './recents.ts'
 import { RecentCleared, type ClearedRecents } from './RecentCleared.tsx'
-import { createElement, useSyncExternalStore } from 'react'
+import { createElement } from 'react'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type { ModelCatalog } from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-client-locale/client'
@@ -38,22 +37,12 @@ import { HomeTopbar } from './HomeTopbar.tsx'
 import { OnboardingPill } from './OnboardingPill.tsx'
 import type { CaptureInput } from './entity.ts'
 import { en, NS, zh, type HomeKey } from './locales.ts'
-import { outcomeOf, viewOf, type HomeView, type HomeOutcome } from './outcome.ts'
+import { outcomeOf, viewOf, type HomeView } from './outcome.ts'
 import type { TourSpaceStatus, TourState } from './tour.ts'
 import type { HomeCaptureResult } from './types.ts'
 import { type HomeClientSession, type HomeWorkspaceSlices } from './workspace-data.ts'
 import { decideInboxAction, type InboxDecisionAction } from '../inbox/ApprovalDialog.tsx'
-import { AmbientStatusDot } from '../proactive/AmbientStatusDot.tsx'
-import {
-  AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL, AgentPresencePanel,
-  type AgentComputerSurface, type AgentPresenceBridgeParams, type AgentPresenceBridgeRenderer,
-} from '../proactive/AgentPresencePanel.tsx'
-import type { ActivityJumpTarget } from '../proactive/ProactiveActivityPanel.tsx'
-import { proactiveViewOf, type ProactiveView } from '../proactive/outcome.ts'
-import { startPresenceReporter } from '../proactive/presence-reporter.ts'
-import {
-  PROACTIVE_KIND, type ProactiveAgentPresence, type ProactiveDeliverableEntry,
-} from '../proactive/types.ts'
+import { startPresenceReporter } from './presence-reporter.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -206,7 +195,6 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   const view: Source<HomeView> = kit.deriveSource(store.select(state => state.kinds.home), viewOf)
   const captureShortcut = registerCaptureShortcut(ctx, PANEL_ID, () => t('capture.label'))
   const recentPages = createRecentPages()
-  const proactiveView: Source<ProactiveView> = kit.deriveSource(store.select(state => state.kinds.proactive), proactiveViewOf)
   const locale = formatLocaleSource(ctx.locale)
   const run = async (action: string, input: JsonValue) => outcomeOf(await store.act(action, input))
   const kinds = (state: { readonly kinds: Readonly<Record<string, unknown>> }, key: string): unknown => state.kinds[key]
@@ -263,23 +251,19 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   const allKindsSource = store.select(state => state.kinds)
   let cachedKindsRaw: unknown
   let cachedSessionsRef: unknown
-  let cachedProactiveRef: unknown
   let cachedSlices: HomeWorkspaceSlices | undefined
   const readWorkspaceSlices = (): HomeWorkspaceSlices => {
     const kindsSnap = allKindsSource.getSnapshot()
     const sessSnap = sessionService()?.list?.getSnapshot()
-    const proSnap = proactiveView.getSnapshot()
     if (
       cachedSlices !== undefined
       && kindsSnap === cachedKindsRaw
       && sessSnap === cachedSessionsRef
-      && proSnap === cachedProactiveRef
     ) {
       return cachedSlices
     }
     cachedKindsRaw = kindsSnap
     cachedSessionsRef = sessSnap
-    cachedProactiveRef = proSnap
     const allKinds = kindsSnap as Readonly<Record<string, unknown>>
     const nextSlices: HomeWorkspaceSlices = {
       projects: kindItems(allKinds['project']),
@@ -294,7 +278,6 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       inbox: kindsSnap.inbox?.items ?? [],
       groups: kindItems(allKinds['group']),
       workSessions: kindItems(allKinds['session']),
-      proactive: proSnap.status === 'ready' ? proSnap.snapshot : undefined,
       sessions: readClientSessions(),
     }
     cachedSlices = nextSlices
@@ -305,9 +288,8 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     getSnapshot: readWorkspaceSlices,
     subscribe: (listener) => {
       const stopStore = allKindsSource.subscribe(listener)
-      const stopPro = proactiveView.subscribe(listener)
       const stopSess = sessionService()?.list?.subscribe?.(listener)
-      return () => { stopStore(); stopPro(); stopSess?.() }
+      return () => { stopStore(); stopSess?.() }
     },
   }
 
@@ -394,30 +376,16 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     return result
   }
 
-  const runProactiveAction = async (action: string, input: JsonValue) => {
-    const result = await run(action, input)
-    if (result.ok) {
-      void rawStore.refetch(PROACTIVE_KIND)
-      if (action === 'promoteDigest' || action === 'dismissDigest'
-        || action === 'promoteThought' || action === 'dismissThought') {
-        void store.refetch('home')
-      }
-    }
-    return result
-  }
-
   ctx.effect(() => {
     disposed = false
     void store.load('home')
     // Person records register each agent's stored portrait with the avatar primitive.
     void rawStore.load('person')
     void rawStore.load('doc')
-    void rawStore.load(PROACTIVE_KIND)
     refreshModels()
-    let flushedPresence = false
     const presence = startPresenceReporter({
       isEnabled: () => {
-        if (disposed || proactiveView.getSnapshot().status !== 'ready') return false
+        if (disposed || view.getSnapshot().status !== 'ready') return false
         const member = ctx.uiSpaceMemberAccess.getSnapshot().signal
         return member !== undefined && !member.aborted
       },
@@ -434,8 +402,10 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
         })
       },
     })
-    const syncProactivePresence = (): void => {
-      if (flushedPresence || proactiveView.getSnapshot().status !== 'ready') return
+    // The first report waits until the Host serves this member.
+    let flushedPresence = false
+    const flushPresence = (): void => {
+      if (flushedPresence || view.getSnapshot().status !== 'ready') return
       flushedPresence = true
       void presence.flush()
     }
@@ -446,11 +416,11 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     const stopDocs = docSource.subscribe(syncTourStatus)
     const stopProjects = projectSource.subscribe(syncTourStatus)
     const stopView = view.subscribe(syncTourStatus)
-    const stopProactive = proactiveView.subscribe(syncProactivePresence)
+    const stopPresence = view.subscribe(flushPresence)
     const stopAccess = ctx.uiSpaceMemberAccess.subscribe(() => { refreshModels(); syncTourStatus() })
     changes?.addEventListener('change', refresh)
     syncTourStatus()
-    syncProactivePresence()
+    flushPresence()
     return () => {
       disposed = true
       stopHomeVisibilityTimer()
@@ -461,7 +431,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       stopDocs()
       stopProjects()
       stopView()
-      stopProactive()
+      stopPresence()
       stopAccess()
       changes?.removeEventListener('change', refresh)
     }
@@ -482,18 +452,6 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   const layout = () => ctx.get('layout')
   const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
   const openSignIn = kit.signInOpener(name => optionalService(ctx, name))
-  const hrefTargetOf = (href: string | undefined, prefix: string): string | undefined => {
-    if (href === undefined || !href.startsWith(prefix)) return undefined
-    const raw = href.slice(prefix.length).split('#', 1)[0]?.trim()
-    if (raw === undefined || raw === '') return undefined
-    try {
-      return decodeURIComponent(raw)
-    } catch (_error: unknown) {
-      // Keep raw target segment when URI percent-encoding is malformed.
-      return raw
-    }
-  }
-
   const openSessionDirect = (sessionId: string): void => {
     layout()?.selectPanel(null)
     const sessions = optionalService(ctx, 'sessions') as {
@@ -526,6 +484,12 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     else for (const listener of inboxFocusListeners) listener(id)
   }
   const openApprovalSource = (item: InboxEntity): void => {
+    if (item.workSession !== undefined) {
+      // Looking at the work counts as having read the card; answering it closes it.
+      void store.act('markInboxRead', { id: item.id })
+      openSessionDirect(item.workSession)
+      return
+    }
     const openChannel = optionalService(ctx, 'uiCommsOpenChannel') as ((targetChannelId: string) => void) | undefined
     if (item.channelId !== undefined && item.channelId.trim() !== '') {
       if (openChannel !== undefined) {
@@ -616,6 +580,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     }, RecentCleared))
   })
 
+  const workByMember = new WeakMap<AbortSignal, Map<string, string>>()
   const injected = () => {
     const calendarPanel = (['work-calendar', 'calendar', 'work-projects', 'projects', 'teams'] as const).find(hasPanel) as MainPanelId | undefined
     const agentsPanel = (['org-chart', 'swarm'] as const).find(hasPanel) as MainPanelId | undefined
@@ -669,25 +634,47 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
         }
       },
       onAsk: async ({ prompt, agentId, projectId }: HomeAskInput) => {
+        const member = ctx.uiSpaceMemberAccess.getSnapshot().signal
+        if (member === undefined || member.aborted) return false
+        const sessions = workByMember.get(member) ?? new Map<string, string>()
+        workByMember.set(member, sessions)
+        const destination = JSON.stringify([projectId, agentId])
+        const previous = sessions.get(destination)
         const title = prompt.slice(0, 60)
-        const project = projectId === undefined ? undefined : workspaceSlicesSource.getSnapshot().projects.find(row => row['id'] === projectId)
+        const home = view.getSnapshot()
+        if (home.status !== 'ready') return false
+        const slices = workspaceSlicesSource.getSnapshot()
+        const binding = previous === undefined ? undefined : slices.workSessions.find(row =>
+          row['sessionId'] === previous || row['id'] === previous)
+        const reusable = previous !== undefined && sessionService()?.list?.getSnapshot().byId[previous] !== undefined
+          && binding?.['status'] !== 'closed' && binding?.['agent'] === agentId
+        const project = projectId === undefined ? undefined : home.home.choices.projects.find(row => row.id === projectId)
+        if (projectId !== undefined && project === undefined) return false
         const opened = await kit.openSessionWithPrompt({
+          sessionId: reusable ? previous : undefined,
+          continueExisting: true,
+          signal: member,
           get: name => optionalService(ctx, name),
           title,
-          prompt: typeof project?.['name'] === 'string' ? `${prompt}\n\n${t('capture.askProject', { name: project['name'], id: projectId ?? '' })}` : prompt,
+          prompt: project !== undefined ? `${prompt}\n\n${t('capture.askProject', { name: project.title })}` : prompt,
           ...(agentId === undefined ? {} : {
             bindAgent: async (sessionId: string): Promise<void> => {
+              member.throwIfAborted()
               const bound = await store.act('bindSessionAgent', { sessionId, agent: agentId, title })
+              member.throwIfAborted()
               if (!bound.ok) throw new Error(t('capture.askAgentFailed'))
             },
             createViaStore: async (cwd: string | undefined): Promise<unknown> => {
+              member.throwIfAborted()
               const created = await store.act('createSession', { agent: agentId, title, ...(cwd === undefined ? {} : { cwd }) })
               return created.ok ? created.value : undefined
             },
           }),
           closePanel: () => { layout()?.selectPanel(null) },
         })
-        return opened !== undefined
+        if (opened === undefined || ctx.uiSpaceMemberAccess.getSnapshot().signal !== member) return false
+        sessions.set(destination, opened.id)
+        return true
       },
       openSession: openSessionDirect,
       startNewSession: shell === undefined ? undefined : () => { shell.selectPanel(null) },
@@ -703,6 +690,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       },
       openChannel: openChannelService,
       openInbox: shell === undefined || !hasPanel(INBOX_PANEL) ? undefined : () => { shell.selectPanel(INBOX_PANEL) },
+      openAutomations: shell === undefined || !hasPanel('automations') ? undefined : () => { shell.selectPanel('automations' as MainPanelId) },
       openCalendar: shell === undefined || calendarPanel === undefined ? undefined : () => { shell.selectPanel(calendarPanel) },
       openProjects: shell === undefined || !hasPanel(PROJECTS_PANEL) ? undefined : (id?: string) => {
         if (id === undefined) shell.selectPanel(PROJECTS_PANEL)
@@ -827,179 +815,6 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       }
     },
   }, OnboardingPill))
-  const openEnvironmentTarget = (target: { readonly sessionId?: string; readonly surface?: 'browser' | 'desktop' | undefined }): void => {
-    const envOpener = optionalService(ctx, 'environmentViewTab') as {
-      readonly open?: (options?: { readonly sessionId?: string; readonly surface?: 'browser' | 'desktop' }) => Promise<void>
-    } | undefined
-    if (envOpener?.open !== undefined) {
-      void envOpener.open({
-        ...(target.sessionId === undefined ? {} : { sessionId: target.sessionId }),
-        ...(target.surface === undefined ? {} : { surface: target.surface }),
-      })
-      return
-    }
-    if (target.sessionId !== undefined) openSessionDirect(target.sessionId)
-  }
-
-  const openDeliverableTarget = (deliverable: ProactiveDeliverableEntry): void => {
-    const docId = hrefTargetOf(deliverable.target, 'orsus://doc/')
-    if (docId !== undefined) {
-      const openDocsPage = optionalService(ctx, 'uiSpaceDocsOpener') as ((pageId: string) => boolean) | undefined
-      if (openDocsPage !== undefined) {
-        openDocsPage(docId)
-        return
-      }
-      const shell = layout()
-      if (shell !== undefined && hasPanel('docs')) {
-        shell.selectPanel('docs' as MainPanelId)
-        return
-      }
-    }
-    const openLocal = optionalService(ctx, 'uiOpenLocalFile') as ((path: string) => void) | undefined
-    if (openLocal !== undefined) {
-      openLocal(deliverable.target)
-      return
-    }
-    const shell = layout()
-    if (shell !== undefined && hasPanel('docs')) shell.selectPanel('docs' as MainPanelId)
-  }
-
-  const openActivityTarget = (target: ActivityJumpTarget): void => {
-    if (target.kind === 'session') {
-      if (target.surface !== undefined) {
-        openEnvironmentTarget({ sessionId: target.sessionId, surface: target.surface })
-      } else {
-        openSessionDirect(target.sessionId)
-      }
-      return
-    }
-    if (target.kind === 'inbox') {
-      focusInboxPanel(target.itemId)
-      return
-    }
-    openDeliverableTarget({
-      id: target.target,
-      title: target.target,
-      kind: 'file',
-      target: target.target,
-      updatedAt: Date.now(),
-    })
-  }
-
-  const openAgentDm = (agent: ProactiveAgentPresence): void => {
-    const openChannel = optionalService(ctx, 'uiCommsOpenChannel') as ((channelId: string) => void) | undefined
-    if (agent.dmChannelId !== undefined && openChannel !== undefined) {
-      openChannel(agent.dmChannelId)
-      return
-    }
-    void store.act('createDM', { with: agent.id }).then((outcome) => {
-      if (outcome.ok && typeof outcome.value === 'string' && openChannel !== undefined) {
-        openChannel(outcome.value)
-        return
-      }
-      const shell = layout()
-      if (shell !== undefined && hasPanel('comms-messages')) shell.selectPanel('comms-messages' as MainPanelId)
-    })
-  }
-
-  const startAgentCollab = (agent: ProactiveAgentPresence): void => {
-    const shell = layout()
-    if (agent.activeSessionId !== undefined) {
-      openSessionDirect(agent.activeSessionId)
-      return
-    }
-    if (shell !== undefined && hasPanel('comms-messages')) {
-      shell.selectPanel('comms-messages' as MainPanelId)
-      return
-    }
-    openAgentDm(agent)
-  }
-
-  const resolveResidentSession = async (agent: ProactiveAgentPresence): Promise<
-    { readonly ok: true; readonly sessionId: string } | Extract<HomeOutcome, { ok: false }>
-  > => {
-    const existing = agent.residentSessionId ?? agent.browserSessionId ?? agent.activeSessionId
-    if (existing !== undefined && agent.containerState === 'running') return { ok: true, sessionId: existing }
-    const outcome = await runProactiveAction('ensureAgentSession', { agentId: agent.id, startContainer: true })
-    if (!outcome.ok) return outcome
-    if (outcome.value !== null && typeof outcome.value === 'object' && !Array.isArray(outcome.value)) {
-      const sessionId = (outcome.value as { readonly sessionId?: unknown }).sessionId
-      if (typeof sessionId === 'string' && sessionId.trim() !== '') return { ok: true, sessionId }
-    }
-    return { ok: false, key: 'reason.proactive.unavailable' }
-  }
-
-  const openAgentSurface = async (agent: ProactiveAgentPresence, surface: AgentComputerSurface): Promise<HomeOutcome> => {
-    const result = await resolveResidentSession(agent)
-    if (!result.ok) return result
-    const { sessionId } = result
-    if (surface === 'browser' || surface === 'desktop') {
-      const envOpener = optionalService(ctx, 'environmentViewTab') as {
-        readonly open?: (options: { readonly sessionId: string; readonly surface: 'browser' | 'desktop' }) => Promise<void>
-      } | undefined
-      if (envOpener?.open === undefined) return { ok: false, key: 'reason.proactive.unavailable' }
-      await envOpener.open({ sessionId, surface })
-    } else {
-      const sidebarRight = optionalService(ctx, 'sidebarRight') as {
-        readonly openSessionTab?: (targetSessionId: string, kind: string) => void
-      } | undefined
-      if (sidebarRight?.openSessionTab === undefined) return { ok: false, key: 'reason.proactive.unavailable' }
-      sidebarRight.openSessionTab(sessionId, surface)
-    }
-    return { ok: true, value: null }
-  }
-
-
-  function EmbeddedAgentPresence(params: AgentPresenceBridgeParams) {
-    const current = useSyncExternalStore(
-      listener => proactiveView.subscribe(listener),
-      () => proactiveView.getSnapshot(),
-      () => proactiveView.getSnapshot(),
-    )
-    const snap = current.status === 'ready' ? current.snapshot : FALLBACK_SNAPSHOT
-    return createElement(AgentPresencePanel, {
-      t,
-      snapshot: snap,
-      agentId: params.agentId,
-      agentName: params.agentName,
-      ...(params.dmChannelId === undefined ? {} : { dmChannelId: params.dmChannelId }),
-      run: runProactiveAction,
-      embedded: true,
-      onOpenDm: openAgentDm,
-      onStartCollab: startAgentCollab,
-      onOpenSurface: openAgentSurface,
-      onOpenDeliverable: openDeliverableTarget,
-    })
-  }
-
-  ctx.effect(() => {
-    const bridgeHost = globalThis as Record<symbol, AgentPresenceBridgeRenderer | undefined>
-    const renderer: AgentPresenceBridgeRenderer = params => createElement(EmbeddedAgentPresence, params)
-    bridgeHost[AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL] = renderer
-    return () => {
-      if (bridgeHost[AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL] === renderer) {
-        Reflect.deleteProperty(bridgeHost, AGENT_PRESENCE_PANEL_BRIDGE_SYMBOL)
-      }
-    }
-  }, 'client-ui-home-inbox: agent presence bridge')
-
-  // Single unified top-right chrome status/activity & agent-presence button so the chrome never crowds.
-  ctx.slots.inject('sidebar.right.chrome.leading', () => ctx.slots.register({
-    name: 'sidebar.right.chrome.leading',
-    id: 'home.proactive-activity',
-    order: 20,
-    locale: NS,
-    inject: () => ({
-      hooks: { proactive: proactiveView },
-      run: runProactiveAction,
-      onTakeControl: openEnvironmentTarget,
-      onOpenTarget: openActivityTarget,
-      onOpenDm: openAgentDm,
-      onStartCollab: startAgentCollab,
-      onOpenSurface: openAgentSurface,
-      onOpenDeliverable: openDeliverableTarget,
-    }),
-  }, AmbientStatusDot))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay',
     id: 'home.guided-tour',

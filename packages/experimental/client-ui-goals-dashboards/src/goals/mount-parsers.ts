@@ -131,6 +131,40 @@ function parseApprovals(state: WorkspaceState, peopleMap: ReadonlyMap<string, Go
   return out
 }
 
+function parseGoalSessions(state: WorkspaceState, people: readonly GoalPersonOption[]): Readonly<Record<string, string>> {
+  const agentIds = new Set(people.filter(p => p.kind === 'agent').map(p => p.id))
+  const goalPreferredAgent = new Map<string, string>()
+  for (const g of readKindItems(state, 'goal')) {
+    const gid = typeof g['id'] === 'string' ? g['id'] : ''
+    if (gid === '') continue
+    const owner = typeof g['owner'] === 'string' && agentIds.has(g['owner']) ? g['owner'] : undefined
+    const participant = Array.isArray(g['people'])
+      ? (g['people'] as unknown[]).find((id): id is string => typeof id === 'string' && agentIds.has(id))
+      : undefined
+    const chosen = owner ?? participant
+    if (chosen !== undefined) goalPreferredAgent.set(gid, chosen)
+  }
+  const out: Record<string, string> = {}
+  const matchedPreferred = new Set<string>()
+  for (const row of readKindItems(state, 'session')) {
+    if (row['status'] === 'closed') continue
+    const goalId = row['goal']
+    const sessionId = row['sessionId']
+    if (typeof goalId === 'string' && goalId !== '' && typeof sessionId === 'string' && sessionId !== '') {
+      const preferred = goalPreferredAgent.get(goalId)
+      if (preferred !== undefined && row['agent'] === preferred) {
+        if (!matchedPreferred.has(goalId)) {
+          out[goalId] = sessionId
+          matchedPreferred.add(goalId)
+        }
+      } else if (out[goalId] === undefined) {
+        out[goalId] = sessionId
+      }
+    }
+  }
+  return out
+}
+
 function viewerIdOf(state: WorkspaceState): string | undefined {
   for (const row of readKindItems(state, 'person')) {
     if (row['self'] === true && typeof row['id'] === 'string' && row['id'] !== '') return row['id']
@@ -166,11 +200,13 @@ export function auxOf(state: WorkspaceState): GoalsAux {
   kit.syncAgentLooks(people)
   const peopleMap = new Map(people.map(person => [person.id, person]))
   const viewerId = viewerIdOf(state)
+  const goalSessions = parseGoalSessions(state, people)
   return {
     people,
     projects: parseProjects(state),
     tasks: parseTasks(state),
     approvals: parseApprovals(state, peopleMap),
+    ...(Object.keys(goalSessions).length === 0 ? {} : { goalSessions }),
     viewerOnly: readKindItems(state, 'person').some(row => row['self'] === true && row['spaceRole'] === 'guest'),
     offline: state.link === 'reconnecting' || state.link === 'closed',
     ...(viewerId === undefined ? {} : { viewerId }),

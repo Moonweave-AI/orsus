@@ -40,6 +40,8 @@ The runtime validates presets before mutation, resolves or creates the canonical
 
 Successful `Agent.followup()` is the webhook operation's commit point. The message uses `source.kind: "webhook"` and records the provider, source, delivery, and rule identifiers. The runtime does not wait for idle, flush specially, inspect the reply, or publish completion state; ordinary Agent and Session behavior owns everything afterward.
 
+With a mounted `sessionController`, a later delivery with the same rule, directory, title and presets is queued on the work Session of the first one: the Session is unarchived if needed, resumed, set to the rule's permission preset and prompted. Without that service each delivery creates a new Session.
+
 <a id="composition"></a>
 ## Composition
 

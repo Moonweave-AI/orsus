@@ -24,7 +24,7 @@
 .ibtn[data-size='xs'] { width: var(--dsw-control-h-xs); height: var(--dsw-control-h-xs); }
 .ibtn[data-size='md'] { width: var(--dsw-control-h-md); height: var(--dsw-control-h-md); }
 .ibtn:hover, .ibtn[data-s='hover'] { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
-.ibtn:active, .ibtn[data-s='active'], .ibtn[aria-pressed='true'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
+.ibtn:active, .ibtn[data-s='active'], .ibtn[aria-pressed='true'], .ibtn[aria-expanded='true'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
 .ibtn:active { transform: scale(var(--dsw-press-scale)); }
 .ibtn:disabled, .ibtn[data-s='disabled'] { color: var(--dsw-text-disabled); pointer-events: none; }
 
@@ -262,6 +262,7 @@
 .pop { font-family: var(--dsw-font-family); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-1); background: var(--dsw-bg-elevated); border-radius: var(--dsw-radius-12); box-shadow: var(--dsw-shadow-popover); padding: 4px; min-width: 200px; animation: enter-pop var(--dsw-dur-menu-enter) var(--dsw-ease-out) both; transform-origin: top left; }
 .menuLabel { padding: 8px 8px 4px; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: 500; color: var(--dsw-text-3); }
 .menuItem { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 8px; border-radius: var(--dsw-radius-6); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-1); text-align: left; box-sizing: border-box; }
+.menuLead { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; color: var(--dsw-text-3); }
 .menuItem svg { color: var(--dsw-text-3); flex-shrink: 0; }
 .menuItem > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menuItem:hover, .menuItem[data-s='hover'], .menuItem[data-active='true'] { background: var(--dsw-state-hover); }
@@ -357,9 +358,12 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .selectTrigger { width: 100%; cursor: default; outline: none; }
 .selectTrigger:disabled { opacity: 0.45; }
 .selectTrigger:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dsw-focus-ring-color); }
-.popoverPortal { box-sizing: border-box; display: flex; flex-direction: column; max-height: min(360px, 60vh); overflow-y: auto; }
+.popoverPortal { box-sizing: border-box; display: flex; flex-direction: column; max-height: min(440px, calc(100vh - 20px)); overflow-x: hidden; overflow-y: auto; }
 .popoverPortal:has(> .selList) { overflow: hidden; }
-.menuItem:focus-visible { box-shadow: none; background: var(--dsw-state-selected); }
+/* The lead column exists to line rows up: a menu where no row has an icon or a check does not keep it. */
+:is(.popoverPortal, [role='menu']):not(:has(.menuLead:not(:empty))) .menuLead { display: none; }
+.menuItem:focus, .menuItem:focus-visible { outline: none; box-shadow: none; }
+.menuItem:focus-visible { background: var(--dsw-state-hover); }
 
 /* tree */
 .treeRow { display: flex; align-items: center; gap: 6px; height: 28px; padding-right: 8px; border-radius: var(--dsw-radius-6); font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); cursor: default; }
@@ -486,7 +490,9 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .menuSep { height: 1px; margin: 4px 0; background: var(--dsw-border-subtle); }
 .menuItem[data-menu-back] { position: sticky; top: -4px; z-index: 1; border-radius: 0; margin-bottom: 4px; background: var(--dsw-bg-elevated); color: var(--dsw-text-2); font-weight: 500; box-shadow: 0 1px var(--dsw-border-subtle); }
 .menuItem[data-menu-back]:is(:hover, :focus-visible) { color: var(--dsw-accent-text); }
-.menuItem[data-current] { color: var(--dsw-accent-text); }
+.menuItem[data-current],
+.menuItem[aria-checked='true'],
+.menuItem[aria-selected='true'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
 .popoverPortal:has([data-menu-back]) .menuItem { scroll-margin-block-start: 36px; }
 .selFoot { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; margin-top: 4px; border-top: 1px solid var(--dsw-border-subtle); }
 .selClear { flex: none; }
@@ -525,6 +531,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .beRow:hover .beGutter, .beRow[data-focus] .beGutter, .beGutter:focus-within { opacity: 1; }
 .beG { display: grid; place-items: center; width: 22px; height: 22px; border: 0; background: transparent; padding: 0; border-radius: var(--dsw-radius-4); color: var(--dsw-text-disabled); cursor: pointer; } .beG:hover { background: var(--dsw-state-hover); color: var(--dsw-text-2); } .beGrip { cursor: grab; }
 .beRow[data-drop='before']::before, .beRow[data-drop='after']::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: var(--dsw-accent); border-radius: 1px; } .beRow[data-drop='before']::before { top: -1px; } .beRow[data-drop='after']::after { bottom: -1px; }
+.beRow[data-drop='left']::before, .beRow[data-drop='right']::before { content: ''; position: absolute; top: 0; bottom: 0; width: 3px; background: var(--dsw-accent); border-radius: 2px; } .beRow[data-drop='left']::before { inset-inline-start: -4px; } .beRow[data-drop='right']::before { inset-inline-end: -4px; }
 /* An editor column too narrow for an outside gutter keeps the block menu handle at the row's end. */
 @container text-editor (max-width: 760px) {
   .beRow:has(.beGutter) { padding-inline-end: 30px; }
@@ -758,8 +765,10 @@ button.schip:hover { background: var(--dsw-state-hover); }
 :is([role='dialog'], [data-section]) .setSecTitle { font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); }
 :is([role='dialog'], [data-section]) :is(.setSecDesc, .setItemDesc, .setItemHint) { line-height: var(--dsw-leading-13); }
 /* Inside a dialog the card is a plain list: the dialog already draws the surface. */
-[data-dialog-part='body'] .setCard { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+[data-dialog-part='body'] .setCard { border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
 [data-dialog-part='body'] .setCard > :is(.setItem, .srow) { padding: var(--dsw-space-3) 0; }
+/* The highlight of a selectable row reaches past the text, which stays aligned with the rows around the card. */
+[data-dialog-part='body'] .setCard > .srow[data-click] { margin-inline: calc(-1 * var(--dsw-space-3)); padding-inline: var(--dsw-space-3); border-radius: var(--dsw-radius-8); }
 
 /* Agent avatar & color picker */
 .avPicker {
@@ -910,11 +919,6 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .avModeTab:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
 .avModeTab[aria-selected='true'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
 .avModeTab:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
-.avSeriesRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.avSeriesChip { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-control); background: var(--dsw-control-fill); color: var(--dsw-text-2); font: var(--dsw-type-label); cursor: pointer; white-space: nowrap; transition: background var(--dsw-dur-color), color var(--dsw-dur-color), box-shadow var(--dsw-dur-color); }
-.avSeriesChip:hover { background: var(--dsw-control-fill-hover); color: var(--dsw-text-1); }
-.avSeriesChip[aria-pressed='true'] { border-color: transparent; background: var(--dsw-state-selected); color: var(--dsw-text-1); }
-.avSeriesChip:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
 .avAnimeGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 82px), 1fr));
@@ -1034,3 +1038,4 @@ button.schip:hover { background: var(--dsw-state-hover); }
 @keyframes an-shake { 0%, 25%, 100% { transform: translateX(0); } 5%, 15% { transform: translateX(-1.8px); } 10%, 20% { transform: translateX(1.8px); } }
 @keyframes an-pass { 0%, 100% { transform: translateX(-1px); } 40%, 58% { transform: translateX(3px) rotate(4deg); } }
 @keyframes an-hop { 0%, 100% { transform: none; } 18% { transform: translateY(2px) scale(1.03, .97); } 47% { transform: translateY(-4px) rotate(-3deg); } 72% { transform: translateY(1px); } 87% { transform: translateY(-1px); } }
+.beRow[data-picked] { background: var(--dsw-state-selected); border-radius: var(--dsw-radius-6); }

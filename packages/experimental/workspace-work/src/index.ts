@@ -73,6 +73,8 @@ export const inject = ['storageDomain', 'workspaceDomain']
 
 /** Settings of the work area. */
 export interface Config {
+  /** Total token budget for a new agent action built from an owner and instruction. */
+  automationTokenBudget: number
   /** Seconds between two looks for calendar runs whose time has come. */
   plannedRunCheckSeconds: number
   /** Minutes after its planned time during which a calendar run still starts, for example after the computer woke up. */
@@ -84,6 +86,7 @@ export type ConfigInput = Partial<Config>
 
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
+  automationTokenBudget: z.natural().min(1).default(65_536),
   plannedRunCheckSeconds: z.natural().min(1).max(3600).default(20),
   plannedRunLateMinutes: z.natural().min(1).max(1440).default(30),
 })
@@ -112,6 +115,14 @@ interface AgentsServicePort {
 interface SessionControllerPort {
   create?(request: { readonly workspaceId?: string; readonly cwd?: string }): Promise<{ readonly sessionId?: string } | undefined>
   rename?(request: { readonly sessionId: string; readonly title: string }): Promise<unknown>
+  forWork?(request: {
+    readonly kind: 'task' | 'project'
+    readonly ref: string
+    readonly title?: string
+    readonly workspaceId?: string
+    readonly cwd?: string
+    readonly keep?: string
+  }): Promise<{ readonly sessionId: string; readonly created: boolean }>
   resolveAgent?(sessionId: string): Promise<{ readonly agent?: LiveAgentPort | undefined } | { readonly error?: unknown }>
 }
 
@@ -157,6 +168,7 @@ interface WorkspaceCommsPort {
 }
 
 interface WorkspaceRecordPort {
+  readonly sessionIds?: readonly string[]
   readonly id?: string
   readonly workspaceId?: string
   readonly path?: string
@@ -165,6 +177,7 @@ interface WorkspaceRecordPort {
 }
 
 interface WorkspaceRegistryPort {
+  readonly archivedSessionIds?: readonly string[]
   get?(id: string): WorkspaceRecordPort | undefined
   list?(): readonly WorkspaceRecordPort[]
 }
@@ -172,7 +185,17 @@ interface WorkspaceRegistryPort {
 interface SpaceRegistryPort {
   getSpace?(spaceId: string): { readonly mountWorkspaceId?: string | null } | undefined
   getPrincipal?(id: string): { readonly id?: string; readonly displayName?: string } | undefined
-  listMembers?(spaceId: string): readonly { readonly principalId?: string; readonly displayName?: string }[]
+  listMembers?(spaceId: string): readonly {
+    readonly principalId?: string
+    readonly displayName?: string
+    readonly role?: string
+  }[]
+  hasLeftSpace?(spaceId: string, principalId: string): boolean
+  isLocalOwnerPrincipal?(principalId: string): boolean
+  getAccountScope?():
+    | { readonly mode: 'unrestricted' }
+    | { readonly mode: 'account'; readonly principalId: string }
+    | { readonly mode: 'signed-out' }
 }
 
 interface ResolvedSpaceWorkspace {
@@ -222,6 +245,9 @@ function mountedWorkspaceOf(registry: WorkspaceRegistryPort | undefined, spaces:
 }
 
 interface SpaceRootPort {
+  spaceOfSession?(sessionId: string): string | undefined
+  starterOfSession?(sessionId: string): string | undefined
+  noteSessionStarter?(spaceId: string, sessionId: string, principalId: string): Promise<void>
   canAutoMount?(): boolean
   peek?(spaceId: string): { readonly rootDir: string; readonly workspaceId?: string } | undefined
   resolveDirSync?(spaceId: string, options?: { readonly createIfMissing?: boolean }): string | undefined
@@ -364,6 +390,46 @@ function createRunTitleResolver(ctx: Context): ResolveRunTitlePort {
   }
 }
 
+function mayMemberUseSession(
+  ctx: Context,
+  spaceId: string,
+  sessionId: string,
+  memberId: string | undefined,
+): boolean {
+  const sessionRoot = readOptionalObject<SpaceRootPort>(ctx, 'spaceRoot')
+  const space = sessionRoot?.spaceOfSession?.(sessionId)
+  if (space !== undefined && space !== spaceId) return false
+  if (memberId === undefined) return true
+  const spaces = readOptionalObject<SpaceRegistryPort>(ctx, 'spaceRegistry')
+  if (spaces?.hasLeftSpace?.(spaceId, memberId) === true) return false
+  const starter = sessionRoot?.starterOfSession?.(sessionId)
+  if (starter !== undefined) {
+    if (starter === memberId) return true
+    const starterLocal = starter === 'owner' || spaces?.isLocalOwnerPrincipal?.(starter) === true
+    const memberLocal = memberId === 'owner' || spaces?.isLocalOwnerPrincipal?.(memberId) === true
+    return starterLocal && memberLocal
+  }
+  if (spaces === undefined) return true
+  const account = spaces.getAccountScope?.()
+  if (account?.mode === 'signed-out') return false
+  if (account?.mode === 'account') {
+    if (memberId === account.principalId) return true
+    if (memberId === 'owner') {
+      return (spaces.listMembers?.(spaceId) ?? [])
+        .some(member => member.principalId === account.principalId && member.role === 'owner')
+    }
+    return false
+  }
+  if (memberId === 'owner' || spaces.isLocalOwnerPrincipal?.(memberId) === true) return true
+  const members = spaces.listMembers?.(spaceId) ?? []
+  if (members.length === 0) return true
+  if (members.some(member => member.principalId !== undefined && spaces.isLocalOwnerPrincipal?.(member.principalId) === true)) {
+    return false
+  }
+  const owners = members.filter(member => member.role === 'owner')
+  return owners.length === 1 && owners[0]?.principalId === memberId
+}
+
 function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined {
   const sessionController = readOptionalObject<SessionControllerPort>(ctx, 'sessionController')
   const agents = readOptionalObject<AgentsServicePort>(ctx, 'agents')
@@ -373,11 +439,83 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
   return async (request: TaskSessionLaunchRequest) => {
     const bindings = readOptionalObject<ResidentBindingsPort>(ctx, 'residentBindings')
     const comms = readOptionalObject<WorkspaceCommsPort>(ctx, 'workspaceComms')
-    const sessionTitleText = request.task !== undefined ? `${request.task.id}: ${request.task.title}` : request.title
+    const sessionTitleText = request.task !== undefined
+      ? request.task.title
+      : request.project !== undefined
+        ? request.project.name
+        : request.title
+    const sessionRoot = readOptionalObject<SpaceRootPort>(ctx, 'spaceRoot')
+    // The member this run is for: an agent's run belongs to the member that agent works for.
+    const runMember = request.actor?.kind === 'human' ? request.actor.id : request.actor?.forMember
     let sessionId = request.sessionId
     let liveAgent: LiveAgentPort | undefined
+    /** Whether this member and agent may continue the Session: seen by them, in this Space, not another's. */
+    const usable = async (id: string): Promise<boolean> => {
+      const account = readOptionalObject<{
+        sessionVisibleIds?(ids: readonly string[]): Promise<ReadonlySet<string>>
+      }>(ctx, 'orsusAccount')
+      const visible = await account?.sessionVisibleIds?.([id])
+      const resident = comms?.boundResidentId?.(id)
+      const bound = bindings?.boundResidentId?.(id)
+      return !(visible?.has(id) === false
+        || (resident !== undefined && resident !== request.agentId)
+        || (bound !== undefined && bound !== request.agentId)
+        || !mayMemberUseSession(ctx, request.spaceId, id, runMember))
+    }
+    const prepareRoot = async (): Promise<void> => {
+      if (typeof sessionRoot?.ensure === 'function'
+        && sessionRoot.canAutoMount?.() === true
+        && sessionRoot.peek?.(request.spaceId)?.workspaceId === undefined) {
+        try {
+          await sessionRoot.ensure(request.spaceId)
+        } catch (error: unknown) {
+          ctx.logger.warn(`workspace-work: spaceRoot.ensure failed for space ${request.spaceId}: ${String(error)}`)
+          throw new WorkspaceActionInvalid({ key: 'run.agent-unavailable' })
+        }
+      }
+    }
 
-    if (sessionId !== undefined) {
+    // A task and a project each have one work Session; naming it here or from a page reaches the same one.
+    const item = request.task !== undefined ? { kind: 'task' as const, ref: request.task.id }
+      : request.project !== undefined ? { kind: 'project' as const, ref: request.project.id }
+        : undefined
+    const forWork = sessionController?.forWork?.bind(sessionController)
+    let newWork = false
+    if (item !== undefined && forWork !== undefined && (sessionId === undefined || request.continuing === true)) {
+      await prepareRoot()
+      const target = resolveSpaceWorkspace(ctx, request.spaceId)
+      // Task and project ids repeat between Spaces, so the Space is part of the item's identity.
+      const itemRef = JSON.stringify([request.spaceId, item.ref])
+      const open = (ref: string, keep?: string) => forWork({
+        kind: item.kind,
+        ref,
+        ...(sessionTitleText.trim() === '' ? {} : { title: sessionTitleText }),
+        ...(target.workspaceId !== undefined ? { workspaceId: target.workspaceId } : { cwd: target.cwd }),
+        ...(keep === undefined ? {} : { keep }),
+      })
+      try {
+        let found = await open(itemRef, request.sessionId)
+        // Another agent's or member's Session is never reused; theirs is kept apart under the same item.
+        if (!found.created && (request.otherAgents?.includes(found.sessionId) === true || !await usable(found.sessionId))) {
+          found = await open(JSON.stringify([
+            itemRef, request.agentId, runMember ?? request.agentId, target.workspaceId ?? target.cwd,
+          ]))
+        }
+        sessionId = found.sessionId
+        newWork = found.created
+      } catch (error: unknown) {
+        ctx.logger.warn(`workspace-work: no work session for ${item.kind} ${item.ref}: ${String(error)}`)
+        throw new WorkspaceActionInvalid({ key: 'run.agent-unavailable' })
+      }
+    }
+
+    if (sessionId !== undefined && !newWork) {
+      if (!await usable(sessionId)) {
+        throw new WorkspaceActionInvalid({
+          key: 'run.agent-unavailable',
+          params: { detail: 'This conversation belongs to another member.' },
+        })
+      }
       liveAgent = agents?.get?.(sessionId)
       if (liveAgent === undefined && typeof sessionController?.resolveAgent === 'function') {
         try {
@@ -393,17 +531,10 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
           ctx.logger.warn(`workspace-work: failed to resume task session ${sessionId}: ${String(error)}`)
         }
       }
+    } else if (sessionId !== undefined) {
+      liveAgent = agents?.get?.(sessionId)
     } else {
-      const spaceRoot = readOptionalObject<SpaceRootPort>(ctx, 'spaceRoot')
-      if (typeof spaceRoot?.ensure === 'function'
-        && spaceRoot.canAutoMount?.() === true
-        && spaceRoot.peek?.(request.spaceId) === undefined) {
-        try {
-          await spaceRoot.ensure(request.spaceId)
-        } catch (error: unknown) {
-          ctx.logger.warn(`workspace-work: spaceRoot.ensure failed for space ${request.spaceId}: ${String(error)}`)
-        }
-      }
+      await prepareRoot()
       const target = resolveSpaceWorkspace(ctx, request.spaceId)
       if (typeof sessionController?.create === 'function') {
         try {
@@ -417,7 +548,9 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
           }
         } catch (error: unknown) {
           ctx.logger.warn(`workspace-work: sessionController.create failed: ${String(error)}`)
+          throw new WorkspaceActionInvalid({ key: 'run.agent-unavailable' })
         }
+        if (sessionId === undefined) throw new WorkspaceActionInvalid({ key: 'run.agent-unavailable' })
       }
       if (sessionId === undefined && typeof agents?.create === 'function') {
         const createdId = `ses-${randomUUID()}`
@@ -440,24 +573,33 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
     }
 
     if (sessionId === undefined) return undefined
+    const fresh = newWork || request.sessionId === undefined && (item === undefined || forWork === undefined)
+    if (request.continuing === true && !fresh && liveAgent?.followup === undefined) {
+      throw new WorkspaceActionInvalid({ key: 'run.agent-unavailable' })
+    }
 
+    if (fresh && runMember !== undefined) {
+      await sessionRoot?.noteSessionStarter?.(request.spaceId, sessionId, runMember)
+    }
     const bindActor = request.actor ?? { kind: 'agent' as const, id: request.agentId, spaceId: request.spaceId }
     if (comms?.boundResidentId?.(sessionId) === undefined && ctx.workspaceDomain.listActions().includes('bindSessionAgent')) {
       try {
-        await ctx.workspaceDomain.act(
+        const outcome = await ctx.workspaceDomain.act(
           'bindSessionAgent',
           { sessionId, agent: request.agentId, title: sessionTitleText },
           bindActor,
         )
+        if (!outcome.ok) throw new WorkspaceActionInvalid({ key: 'run.agent-unavailable' })
       } catch (error: unknown) {
         ctx.logger.warn(`workspace-work: bindSessionAgent failed for session ${sessionId}: ${String(error)}`)
+        throw error
       }
     }
     if (bindings?.boundResidentId?.(sessionId) === undefined) {
       bindings?.registerSessionBinding?.(sessionId, request.agentId)
     }
 
-    if (request.sessionId === undefined && sessionTitleText.trim() !== '') {
+    if (fresh && sessionTitleText.trim() !== '') {
       if (typeof sessionController?.rename === 'function') {
         try {
           await sessionController.rename({ sessionId, title: sessionTitleText })
@@ -482,7 +624,7 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
     // A running Session already has its task prompt; only a member's note is queued behind its turn.
     const shouldDispatch = dispatchAgent !== undefined
       && typeof dispatchAgent.followup === 'function'
-      && !(request.sessionId !== undefined && dispatchAgent.status === 'running' && request.note === undefined)
+      && !(!fresh && dispatchAgent.status === 'running' && request.note === undefined)
     const dispatch = shouldDispatch
       ? () => {
         const message = Object.freeze({
@@ -505,7 +647,7 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
       : undefined
 
     const launchedTitle = resolveSessionTitle(ctx, request.spaceId, sessionId)
-      ?? (request.sessionId === undefined ? cleanHumanTitle(sessionTitleText) : undefined)
+      ?? (fresh ? cleanHumanTitle(sessionTitleText) : undefined)
 
     return {
       sessionId,
@@ -906,7 +1048,28 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   const bus = ctx as Context & WorkSessionEventBus
   const taskOptions: RegisterTasksOptions = { resolveCallerOrigin, resolvePersonId }
-  const runOptions: RegisterRunsOptions = { resolveCallerOrigin, resolvePersonId }
+  const runOptions: RegisterRunsOptions = {
+    resolveCallerOrigin, resolvePersonId,
+    sessionLocation(spaceId) {
+      const location = resolveSpaceWorkspace(ctx, spaceId)
+      return JSON.stringify([location.workspaceId, location.cwd])
+    },
+    canContinue(session, agent, spaceId, actor) {
+      const registry = readOptionalObject<WorkspaceRegistryPort>(ctx, 'workspaceRegistry')
+      const comms = readOptionalObject<WorkspaceCommsPort>(ctx, 'workspaceComms')
+      const bindings = readOptionalObject<ResidentBindingsPort>(ctx, 'residentBindings')
+      const memberId = actor === undefined ? undefined : (actor.kind === 'human' ? actor.id : actor.forMember)
+      return registry?.archivedSessionIds?.includes(session) !== true
+        && resolveSpaceWorkspace(ctx, spaceId).workspace?.sessionIds?.includes(session) !== false
+        && (comms?.boundResidentId === undefined || comms.boundResidentId(session) === agent)
+        && (bindings?.boundResidentId?.(session) ?? agent) === agent
+        && mayMemberUseSession(ctx, spaceId, session, memberId)
+    },
+    canUseSession(session, actor) {
+      const memberId = actor.kind === 'human' ? actor.id : actor.forMember
+      return mayMemberUseSession(ctx, actor.spaceId, session, memberId)
+    },
+  }
   const onSessionEvent = (session: { readonly id: string }, event: ResultSessionEvent): void => {
     const sessionId = session.id
     drafts.observe(sessionId, event)
@@ -985,7 +1148,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerViews(ctx.workspaceDomain, domain)
     yield registerBlocks(ctx.workspaceDomain, domain, resolveRunTitle, getAutomations)
     yield registerRuns(ctx.workspaceDomain, domain, now, () => readLaunchTaskSession(ctx), resolveRunTitle, notifyWorkNode, runOptions)
-    yield registerAutomations(ctx.workspaceDomain, domain, now, getAutomations, resolveRunTitle)
+    yield registerAutomations(ctx.workspaceDomain, domain, now, getAutomations, resolveRunTitle, config.automationTokenBudget)
     yield startPlannedRuns(ctx.workspaceDomain, domain, systemClock, {
       checkSeconds: config.plannedRunCheckSeconds,
       lateStartMinutes: config.plannedRunLateMinutes,

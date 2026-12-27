@@ -3,7 +3,7 @@
  * @module
  */
 
-import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
+import { asReviewError, CodeReviewError } from './errors.ts'
 import type { Ability, ChecksSummary, ReviewCheck, Reviewer, ReviewLink, Verdict } from './views.ts'
 
 /** An available action. */
@@ -117,7 +117,8 @@ export async function optional<T>(work: Promise<T>, empty: T): Promise<T> {
   try {
     return await work
   } catch (error: unknown) {
-    if (error instanceof IntegrationError && (error.problem === 'not-found' || error.problem === 'forbidden')) return empty
+    const failure = asReviewError(error)
+    if (failure instanceof CodeReviewError && (failure.problem === 'not-found' || failure.problem === 'forbidden')) return empty
     throw error
   }
 }

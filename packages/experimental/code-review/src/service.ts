@@ -3,6 +3,7 @@
  * @module
  */
 
+import { z } from 'zod'
 import { CodeReviewError } from './errors.ts'
 import type { CodeReviewService, ReviewActor, ReviewProvider, ReviewSource, SourcePage } from './types.ts'
 import type {
@@ -66,6 +67,12 @@ export function createCodeReview(limits: CodeReviewLimits, now: () => number): C
     return body?.trim() ?? ''
   }
 
+  const inline = z.array(z.strictObject({
+    path: z.string().min(1).max(limits.maxBodyChars).regex(/^[^\0]+$/u),
+    line: z.number().int().positive(),
+    body: z.string().min(1).max(limits.maxBodyChars).refine(value => value.trim() !== ''),
+  })).min(1).max(limits.maxBodyChars)
+
   const comment = (input: CommentRequest): void => {
     if (text(input.body) === '') throw invalid('Write a comment first.', '请先填写评论。')
     if (input.path === undefined) return
@@ -102,28 +109,33 @@ export function createCodeReview(limits: CodeReviewLimits, now: () => number): C
     async list(actor, request: ReviewListRequest, signal): Promise<ReviewList> {
       const all = sourcesOf(actor)
       const state = request.state ?? 'open'
-      if (request.refresh === true) invalidate()
+      if (request.refresh === true) generation++
       const notices: ReviewNotice[] = []
       const asked = all.filter(item => request.provider === undefined || item.id === request.provider)
       const pages = await Promise.all(asked.map(async (item): Promise<SourcePage | undefined> => {
         const key = JSON.stringify([actor.kind, actor.id, actor.spaceId, actor.directory ?? '', item.parts ?? null, item.id, state])
+        if (request.refresh === true) cache.delete(key)
         const held = cache.get(key)
         if (held !== undefined && now() - held.at < limits.cacheMs) return held.page
         const started = generation
         try {
           const page = await item.list({ state, limit: limits.listLimit }, signal)
           // A change during the read makes the answer too old to keep.
-          if (started === generation) cache.set(key, { at: now(), page })
+          if (page.notice !== undefined) notices.push(page.notice)
+          else if (started === generation) cache.set(key, { at: now(), page })
           return page
         } catch (error: unknown) {
           signal.throwIfAborted()
+          // Name what failed: an error code or class, never a message that could hold a secret.
+          const cause = error instanceof Error && 'code' in error && typeof error.code === 'string'
+            ? error.code : error instanceof Error ? error.name : 'unknown'
           notices.push({
             provider: item.id,
             source: item.source,
             problem: error instanceof CodeReviewError ? error.problem ?? 'failed' : 'failed',
             message: error instanceof CodeReviewError ? error.text : {
-              en: `${item.source} could not be read. Try again; if it repeats, check the connection under Plugins.`,
-              zh: `无法读取 ${item.source}。请重试；若仍失败，请在“插件”中检查该连接。`,
+              en: `${item.source} could not be read (${cause}). Try again; if it repeats, check the connection under Plugins.`,
+              zh: `无法读取 ${item.source}（${cause}）。请重试；若仍失败，请在“插件”中检查该连接。`,
             },
           })
           return undefined
@@ -154,11 +166,12 @@ export function createCodeReview(limits: CodeReviewLimits, now: () => number): C
 
     source,
 
-    resolveLink(actor, address): ReviewKey | undefined {
+    resolveLink(actor, address, provider): ReviewKey | undefined {
       const link = address.trim()
       if (!URL.canParse(link)) return undefined
       const url = new URL(link)
       for (const item of sourcesOf(actor)) {
+        if (provider !== undefined && item.id !== provider) continue
         const ref = item.parseLink(url)
         if (ref !== undefined) return { provider: item.id, ...ref }
       }
@@ -183,7 +196,19 @@ export function createCodeReview(limits: CodeReviewLimits, now: () => number): C
       const body = text(input.body)
       if (input.verdict !== 'approve' && body === '') throw invalid('Say why: this verdict needs a text.', '请说明原因：此结论需要填写文字。')
       if (!input.head) throw invalid('A verdict needs the commit it was read at.', '评审结论需要指定阅读时的提交。')
-      await write(() => source(actor, input.key.provider).submit(input, signal))
+      const target = source(actor, input.key.provider)
+      if (input.comments !== undefined) {
+        if (target.kind !== 'github' || input.verdict !== 'comment') {
+          throw invalid('Inline review comments require a GitHub comment verdict.', '行内评审建议仅支持 GitHub 评论。')
+        }
+        const parsed = inline.safeParse(input.comments)
+        if (!parsed.success) throw invalid('Check the file paths, lines and comment text.', '请检查文件路径、行号和评论正文。')
+        const size = parsed.data.reduce((sum, item) => sum + item.body.length, input.body?.length ?? 0)
+        if (size > limits.maxBodyChars) throw invalid('Shorten the combined review text.', '请缩短评审正文与行内建议的总长度。')
+        await write(() => target.submit({ ...input, comments: parsed.data }, signal))
+        return
+      }
+      await write(() => target.submit(input, signal))
     },
     async merge(actor, input, signal) {
       text(input.message)

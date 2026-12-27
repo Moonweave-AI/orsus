@@ -11,10 +11,11 @@ it('clears a failed load when the main page retries without a toolbar command', 
     loadURL: vi.fn(async () => {}), getURL: () => url, getTitle: () => 'Recovered',
     canGoBack: () => false, canGoForward: () => false, clearHistory: vi.fn(),
     goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), isLoading: () => loading,
+    stop: vi.fn(), setZoomFactor: vi.fn(), findInPage: vi.fn(), stopFindInPage: vi.fn(),
   })
   const bridge: DesktopBrowserBridge = {
     acquire: vi.fn(async () => ({ lease: 'lease' as DesktopBrowserLeaseId, partition: 'partition' })),
-    release: vi.fn(async () => {}), onOpenRequested: () => () => {},
+    release: vi.fn(async () => {}), onOpenRequested: () => () => {}, control: vi.fn(async () => {}), subscribe: () => () => {},
   }
   const presentation = new ElectronWebviewPresentation({ mounted: () =>{  frame.attach() }, unmounted: () =>{  frame.detach() } })
   const frame = new ElectronWebViewImpl({ initial: undefined, persist: vi.fn(), openRequested: vi.fn() },
@@ -43,6 +44,10 @@ it('clears a failed load when the main page retries without a toolbar command', 
     loading = false
     element.dispatchEvent(new Event('did-stop-loading'))
     expect(frame.getSnapshot()).toMatchObject({ error: undefined, loading: false, target: { url, title: 'Recovered' } })
+    // The application document would request its own server for a page that names it as the icon.
+    element.dispatchEvent(Object.assign(new Event('page-favicon-updated'),
+      { favicons: [`${window.location.origin}/api/x`, 'https://example.test/icon.png'] }))
+    expect(frame.getSnapshot().target?.icon).toBe('https://example.test/icon.png')
   } finally {
     await frame.dispose()
     createElement.mockRestore()

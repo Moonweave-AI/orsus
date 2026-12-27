@@ -85,6 +85,7 @@ export function ApprovalCard({ item, agent, approver, t, globalKeys = true, onAl
       consequence={item.consequence}
       risk={approvalRisk(item)}
       repeatable={item.repeatable}
+      jobScoped={call?.jobScoped === true}
       scopes={scopesOf(item)}
       rows={rows}
       preview={preview}

@@ -1,6 +1,6 @@
 /** Plugin configuration section: a form generated from the entry's `Config` schema, with the layer each value comes from. */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button, Input, kit, Select, Skeleton, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Input, kit, Select, Skeleton, Tag } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PluginConfigView } from '@moonweaveai/orsus-api-remotes/client'
@@ -128,7 +128,7 @@ function ConfigForm({ view, state, face, t }: {
         </Button>
         {state.saved && !changed ? <Tag tone="success">{t('configSaved')}</Tag> : null}
       </div>
-      {state.saveError === undefined ? null : <p className={css.error} role="alert">{fill(t('configSaveFailed'), { error: state.saveError })}</p>}
+      {state.saveError === undefined ? null : <ErrorBar>{fill(t('configSaveFailed'), { error: state.saveError })}</ErrorBar>}
     </div>
   )
 }
@@ -153,7 +153,7 @@ export function PluginConfigSection(props: PluginConfigSectionProps): ReactNode 
       </div>
     )
   } else if (state.view === undefined) {
-    body = <p className={css.error} role="alert">{fill(t('configFailed'), { error: state.error ?? '' })}</p>
+    body = <ErrorBar>{fill(t('configFailed'), { error: state.error ?? '' })}</ErrorBar>
   } else body = <ConfigForm key={state.view.id} view={state.view} state={state} face={props} t={t} />
   return (
     <section className={css.section} data-plugin-config={id}>

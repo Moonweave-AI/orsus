@@ -58,6 +58,26 @@ function scopedSkills(ctx: Context): SkillRegistry {
 }
 
 describe('SkillRegistry registry', () => {
+  it('tracks the module of winning definitions and providers only while their plugin is live', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    const owner = await ctx.plugin({
+      name: 'skill-pack',
+      inject: ['skills'],
+      apply(child: Context) {
+        Object.assign(child.fiber, { entry: { options: { name: '@test/pack' } } })
+        child.skills.register({ name: 'one', description: 'One', source: 'bundled', content: 'First' })
+        registerProvider(child, new MemoryProvider([memorySkill('two', 'Two', 1)]))
+      },
+    })
+    const listed = await ctx.skills.list()
+    expect(listed.map(summary => ctx.skills.contributingModule(summary))).toEqual(['@test/pack', '@test/pack'])
+    expect(ctx.skills.contributingModule({ ...listed[0]! })).toBeUndefined()
+    await owner.dispose()
+    expect(await ctx.skills.list()).toEqual([])
+    expect(ctx.skills.contributingModule(listed[0]!)).toBeUndefined()
+  })
+
   it('registers providers, resolves duplicates first-wins, and disposes providers', async () => {
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)

@@ -1,5 +1,6 @@
 /** Browser entry for the knowledge question mode and layered Memory Explorer. */
 
+import { createMemoryRailHost, MemoryRailView, type MemoryRailHost } from './MemoryRail.tsx'
 import type { Context } from '@moonweaveai/cordis'
 import { useCallback, createElement, useSyncExternalStore } from 'react'
 import type { ComponentType, ReactElement } from 'react'
@@ -21,6 +22,7 @@ import {
 import { MemorySettingsSection } from './memory/components/MemorySettingsSection.tsx'
 import { parseMemoryRoute, type MemoryRoute } from './memory/page/data.ts'
 import { createEngineReads, EngineReadsContext } from './memory/state/engine-reads.ts'
+import { createMemoryPageKeep, type MemoryPageKeep } from './memory/state/page-keep.ts'
 import type { KnowledgePort } from './port.ts'
 import { QuestionMode, type KnowledgeTranslate } from './QuestionMode.tsx'
 import { en, NS, zh } from './locales.ts'
@@ -162,6 +164,7 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-knowledge: dictionaries')
   const t = ctx.locale.bind(NS)
   const reads = createEngineReads()
+  const kept = createMemoryPageKeep()
   const withReads = (child: ReactElement): ReactElement => createElement(EngineReadsContext.Provider, { value: reads }, child)
   ctx.effect(() => () => { reads.reset() }, 'client-ui-knowledge: engine status')
   ctx.inject(['remote.knowledgePage'], (scope) => {
@@ -253,6 +256,7 @@ export async function apply(ctx: Context): Promise<void> {
         prefix: '#',
         render: view => withReads(createElement(AuthorizedMemoryExplorer, {
           access,
+          kept,
           port: knowledgePage,
           t,
           initialSearch: view.text,
@@ -376,15 +380,19 @@ export async function apply(ctx: Context): Promise<void> {
       }, 'client-ui-knowledge: memory page path')
     })
 
+    const rail = createMemoryRailHost()
+    const RailView = (): ReactElement => createElement(MemoryRailView, { title: t('entity.memory'), host: rail })
     const PanelView = (): ReactElement => {
       // `#/memory/<view>` names the tab; `#/memory` is Summary.
       const hash = useSyncExternalStore(subscribeHash, () => window.location.hash)
       return withReads(createElement(AuthorizedMemoryExplorer, {
         access,
+        kept,
         port: knowledgePage,
         t,
         panel: {
           focusStore,
+          rail,
           route: parseMemoryRoute(hash),
         },
         onOpenSession: openEpisodeSession,
@@ -417,6 +425,11 @@ export async function apply(ctx: Context): Promise<void> {
       locale: NS,
       label: () => t('entity.memory'),
     }, ({ size }) => createElement(conceptIcons.memory, { size: size ?? 16 })))
+    slots.inject('sidebar.panel.view', () => registerSlot({
+      name: 'sidebar.panel.view',
+      id: MEMORY_EXPLORER_PANEL_ID,
+      locale: NS,
+    }, RailView))
     slots.inject('settings.section', () => registerSlot({
       name: 'settings.section',
       id: MEMORY_SETTINGS_SECTION_ID,
@@ -441,11 +454,13 @@ interface FocusPayloadStore {
 /** What only the main panel supplies: its page route, its deep-link focus, and its navigation. */
 interface MemoryPanelNavigation {
   readonly focusStore: FocusPayloadStore
+  readonly rail: MemoryRailHost
   readonly route: MemoryRoute | null
 }
 
-function AuthorizedMemoryExplorer({ access, port, t, initialSearch, panel, onOpenSession, onOpenOrsusModelSettings, onClose }: {
+function AuthorizedMemoryExplorer({ access, kept, port, t, initialSearch, panel, onOpenSession, onOpenOrsusModelSettings, onClose }: {
   readonly access: Context['uiSpaceMemberAccess']
+  readonly kept: MemoryPageKeep
   readonly port: KnowledgePort
   readonly t: KnowledgeTranslate
   readonly initialSearch?: string | undefined
@@ -469,12 +484,13 @@ function AuthorizedMemoryExplorer({ access, port, t, initialSearch, panel, onOpe
     port,
     lease: signal,
     t,
+    kept,
     ...(initialSearch === undefined ? {} : { initialSearch }),
     ...(deepLinkFocus?.factId === undefined ? {} : { focusFactId: deepLinkFocus.factId }),
     ...(deepLinkFocus?.recalledFactIds === undefined ? {} : { recalledFactIds: deepLinkFocus.recalledFactIds }),
     onOpenSession,
     onOpenOrsusModelSettings,
-    ...(panel === undefined ? {} : { route: panel.route }),
+    ...(panel === undefined ? {} : { route: panel.route, rail: panel.rail }),
     ...(onClose === undefined ? {} : { onClose }),
   })
 }

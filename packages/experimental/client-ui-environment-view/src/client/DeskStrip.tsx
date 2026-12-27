@@ -1,25 +1,24 @@
 /**
  * Accessible ARIA `role="tablist"` Desktop Strip (`DK-2`) with `152×95` thumbnails polled every 2 s
  * ONLY while visible and uncollapsed (`0%` hidden/collapsed CPU), desk `⋯` lifecycle menu,
- * and `"+"` Give-a-computer dialog (`DK-3` with `DK-4` runtime check and Q3 multi-source selector).
+ * and `"+"` Give-a-computer dialog (`DK-3` with `DK-4` runtime check and managed first launch).
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view/client/DeskStrip
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Globe, Laptop, Monitor, Plus, RefreshCw } from 'lucide-react'
-import { Button, Dialog, Input, Select } from '@moonweaveai/orsus-client-ui-primitives'
+import { ActivityGlyph, ErrorBar, Button, Dialog, Input, Select } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ComputerDockSize,
   DeskItem,
   DeskLifecycleRequest,
   DeskListSnapshot,
-  DeskProviderSource,
   DeskSizePreset,
   DeskThumbnailFrame,
 } from '../types.ts'
-import { newComputerSource } from '../computer-charter.ts'
 import { DeskLifecycleMenu } from './DeskLifecycleMenu.tsx'
-import { deskSizeOptions, deskSourceOptions } from './DeskOptions.tsx'
+import { deskTitle } from './desk-title.ts'
+import { canCreateComputer, ComputerSetup, deskSizeOptions, RuntimeOptions } from './DeskOptions.tsx'
 import type { EnvironmentViewKey } from './locales.ts'
 import type { EnvironmentTranslate } from './SshProfileModal.tsx'
 import css from './environment-view.module.css'
@@ -44,11 +43,13 @@ export interface DeskStripProps {
   readonly busy: boolean
   /** Optional lifecycle error message to display inline. */
   readonly error?: string | undefined
+  /** Clears `error` when the member dismisses the inline error bar. */
+  readonly onDismissError?: (() => void) | undefined
   /** Selects a desk tab. */
   readonly onSelectDesk: (deskId: string) => void
   /** Polls thumbnails for the visible desk ids. */
   readonly onPollThumbnails: (deskIds: readonly string[]) => Promise<void>
-  /** Dispatches a DK-3 lifecycle action (`give`, `wake`, `sleep`, `restart`, `reset`, `remove`). */
+  /** Dispatches a DK-3 lifecycle action (`start-runtime`, `give`, `wake`, `sleep`, `restart`, `reset`, `remove`). */
   readonly onLifecycleAction: (request: DeskLifecycleRequest) => Promise<boolean>
   /** Forces a live `DK-4` container runtime re-probe. */
   readonly onReprobeRuntime: () => Promise<void>
@@ -56,7 +57,12 @@ export interface DeskStripProps {
   readonly t: EnvironmentTranslate
 }
 
-function deskStateKey(runState: DeskItem['runState']): EnvironmentViewKey {
+/**
+ * Words for one computer's run state.
+ * @param runState - state reported for the desk.
+ * @returns locale key naming the state.
+ */
+export function deskStateKey(runState: DeskItem['runState']): EnvironmentViewKey {
   switch (runState) {
     case 'working': return 'strip.state.working'
     case 'asking': return 'strip.state.asking'
@@ -66,15 +72,6 @@ function deskStateKey(runState: DeskItem['runState']): EnvironmentViewKey {
     case 'unavailable': return 'strip.state.unavailable'
     default: return 'strip.state.idle'
   }
-}
-
-function deskTitle(desk: DeskItem, t: EnvironmentTranslate): string {
-  if (desk.place === 'mine') return t('strip.thisComputer')
-  if (desk.place === 'tab') return desk.title?.trim() || t('strip.browserTab')
-  if (desk.agentName !== undefined && desk.agentName !== '') {
-    return t('strip.agentComputer', { agent: desk.agentName })
-  }
-  return desk.label
 }
 
 function DeskPlaceIcon({ place }: { readonly place: DeskItem['place'] }): ReactNode {
@@ -100,6 +97,7 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
     thumbnails,
     busy,
     error,
+    onDismissError,
     onSelectDesk,
     onPollThumbnails,
     onLifecycleAction,
@@ -110,8 +108,6 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
   const [giveOpen, setGiveOpen] = useState(false)
   const [selectedResidentId, setSelectedResidentId] = useState('')
   const [sizePreset, setSizePreset] = useState<DeskSizePreset>(snapshot.newComputer.sizePreset)
-  const [source, setSource] = useState<DeskProviderSource>(() => newComputerSource(snapshot))
-  const [sshProfileId, setSshProfileId] = useState('')
   const [registryMirror, setRegistryMirror] = useState(snapshot.newComputer.registryMirror)
   const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   const pollRef = useRef(onPollThumbnails)
@@ -204,12 +200,11 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
   }
 
   const runtime = snapshot.containerRuntime
-  const localDockerBlocked = source === 'local-docker' && !runtime.canProvisionLocalContainer
+  const localDockerBlocked = !canCreateComputer(runtime)
   const canSubmitGive = !busy
     && snapshot.agentsWithoutComputer.length > 0
     && selectedResidentId !== ''
     && !localDockerBlocked
-    && (source !== 'remote-ssh' || sshProfileId.trim() !== '')
 
   const handleGiveSubmit = async (): Promise<void> => {
     if (!canSubmitGive) return
@@ -217,8 +212,7 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
       action: 'give',
       residentId: selectedResidentId,
       sizePreset,
-      source,
-      ...(source === 'remote-ssh' && sshProfileId.trim() !== '' ? { sshProfileId: sshProfileId.trim() } : {}),
+      source: 'local-docker',
       ...(registryMirror.trim() !== snapshot.newComputer.registryMirror ? { registryMirror: registryMirror.trim() } : {}),
     })
     if (ok) setGiveOpen(false)
@@ -292,7 +286,12 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
                 </span>
                 <span className={css.deskCaption}>
                   <span className={css.deskLabel}>{caption}</span>
-                  <span className={css.deskMeta}>{t(deskStateKey(desk.runState))}</span>
+                  <span className={css.deskMeta}>
+                    {desk.runState === 'working' && <ActivityGlyph kind="thinking" size={11} />}
+                    {(desk.runState === 'asking' || desk.runState === 'signin') && <ActivityGlyph kind="needsYou" size={11} />}
+                    {desk.runState === 'paused' && <ActivityGlyph kind="paused" size={11} still />}
+                    {t(deskStateKey(desk.runState))}
+                  </span>
                 </span>
               </button>
               {desk.place === 'own' && (
@@ -318,10 +317,10 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
           <span className={css.deskAddLabel}>{t('strip.addComputer')}</span>
         </button>
       </div>
-      {error !== undefined && (
-        <p className={css.deskErrorNotice} role="alert" data-desk-error="">
+      {error !== undefined && !giveOpen && (
+        <ErrorBar data-desk-error="" onDismiss={onDismissError}>
           {error}
-        </p>
+        </ErrorBar>
       )}
       {giveOpen && (
         <Dialog
@@ -382,22 +381,9 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
               </span>
             </div>
 
-            <div className={css.giveField}>
-              <span className={css.giveFieldLabel}>{t('lifecycle.sourceLabel')}</span>
-              <span className={css.giveSelect} data-give-source-select="">
-                <Select
-                  ariaLabel={t('lifecycle.sourceLabel')}
-                  placeholder={t('lifecycle.sourceLabel')}
-                  value={source}
-                  options={deskSourceOptions(t)}
-                  onChange={(value) => {
-                    setSource(value as DeskProviderSource)
-                  }}
-                />
-              </span>
-            </div>
-
-            {source === 'local-docker' && !runtime.canProvisionLocalContainer && (
+            <ComputerSetup runtime={runtime} busy={busy} onLifecycle={(request) => { void onLifecycleAction(request) }} t={t} />
+            {error !== undefined && <ErrorBar onDismiss={onDismissError}>{error}</ErrorBar>}
+            {localDockerBlocked && (
               <div className={css.runtimeOnboarding} role="status" data-runtime-onboarding="">
                 <div className={css.runtimeOnboardingHead}>
                   <span className={css.runtimeOnboardingTitle}>{t('lifecycle.runtimeMissingTitle')}</span>
@@ -413,46 +399,24 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
                   </Button>
                 </div>
                 <p className={css.runtimeOnboardingBody}>{t('lifecycle.runtimeMissingBody')}</p>
-                <ul className={css.runtimeOptionList}>
-                  {runtime.installOptions.map(option => (
-                    <li key={option.id} className={css.runtimeOptionRow}>
-                      <span className={css.runtimeOptionName}>{option.label}</span>
-                      {option.command !== undefined && (
-                        <code className={css.runtimeOptionCmd}>{option.command}</code>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <RuntimeOptions runtime={runtime} busy={busy} onStart={(request) => { void onLifecycleAction(request) }} t={t} />
               </div>
             )}
 
-            {source === 'local-docker' && runtime.canProvisionLocalContainer && (
+            {runtime.canProvisionLocalContainer && (
               <p className={css.runtimeReadyNote} data-runtime-ready="">
                 {t('lifecycle.runtimeReady', { runtime: runtime.runtime ?? 'Docker' })}
               </p>
             )}
 
-            {source === 'remote-ssh' && (
-              <label className={css.giveField}>
-                <span className={css.giveFieldLabel}>{t('lifecycle.sshProfileLabel')}</span>
-                <Input
-                  value={sshProfileId}
-                  placeholder={t('lifecycle.sshProfilePlaceholder')}
-                  onChange={(event) => { setSshProfileId(event.target.value) }}
-                />
-              </label>
-            )}
-
-            {source === 'local-docker' && (
-              <label className={css.giveField}>
-                <span className={css.giveFieldLabel}>{t('lifecycle.registryMirrorLabel')}</span>
-                <Input
-                  value={registryMirror}
-                  placeholder={t('lifecycle.registryMirrorPlaceholder')}
-                  onChange={(event) => { setRegistryMirror(event.target.value) }}
-                />
-              </label>
-            )}
+            <label className={css.giveField}>
+              <span className={css.giveFieldLabel}>{t('lifecycle.registryMirrorLabel')}</span>
+              <Input
+                value={registryMirror}
+                placeholder={t('lifecycle.registryMirrorPlaceholder')}
+                onChange={(event) => { setRegistryMirror(event.target.value) }}
+              />
+            </label>
           </div>
         </Dialog>
       )}

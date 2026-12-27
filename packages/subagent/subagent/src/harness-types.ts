@@ -5,32 +5,22 @@
  * @module @moonweaveai/orsus-subagent/harness-types
  */
 
-/** Canonical harness family identifier across all supported CLI and native engines. */
+/** Canonical harness family identifier: one per catalogued command-line agent, plus user-added ones. */
 export type HarnessFamily =
-  | 'orsus'
-  | 'claude-code'
-  | 'codex'
-  | 'opencode'
-  | 'antigravity'
-  | 'gemini-cli'
-  | 'acp-custom'
+  | 'orsus' | 'claude-code' | 'codex' | 'gemini-cli' | 'antigravity' | 'opencode' | 'cursor' | 'grok' | 'copilot'
+  | 'qwen' | 'kimi' | 'goose' | 'amp' | 'cline' | 'auggie' | 'crush' | 'droid' | 'pi' | 'aider' | 'acp-custom'
 
-/** All seven canonical harness family identifiers in display order. */
+/** All canonical harness family identifiers in display order. */
 export const HARNESS_FAMILIES: readonly HarnessFamily[] = [
-  'orsus',
-  'claude-code',
-  'codex',
-  'opencode',
-  'antigravity',
-  'gemini-cli',
-  'acp-custom',
+  'orsus', 'claude-code', 'codex', 'gemini-cli', 'antigravity', 'opencode', 'cursor', 'grok', 'copilot',
+  'qwen', 'kimi', 'goose', 'amp', 'cline', 'auggie', 'crush', 'droid', 'pi', 'aider', 'acp-custom',
 ] as const
 
 /** Health state reported by live harness probing. */
 export type HarnessHealthState = 'ready' | 'unauthenticated' | 'missing' | 'degraded'
 
 /** Underlying transport protocol used to execute a harness. */
-export type HarnessProtocol = 'native' | 'claude-sdk' | 'codex-app-server' | 'acp' | 'cli'
+export type HarnessProtocol = 'native' | 'claude-sdk' | 'codex-app-server' | 'acp' | 'stream-json' | 'cli'
 
 /** Individual capability flags advertised by a harness descriptor. */
 export type HarnessCapabilityKey =
@@ -77,8 +67,16 @@ export interface HarnessAuthStatus {
   readonly detail?: string | undefined
 }
 
+/** One model a CLI offers. */
+export interface HarnessModelOption {
+  readonly id: string
+  readonly name: string
+}
+
 /** Authoritative snapshot of one built-in or user-registered harness. */
 export interface HarnessDescriptor {
+  /** True when the Host has a launcher for this protocol, independent of CLI installation. */
+  readonly launcherAvailable?: boolean | undefined
   /** Unique harness identifier (e.g. `orsus`, `claude-code`, `codex`, `opencode`, `antigravity`, `gemini-cli`, or custom). */
   readonly id: string
   /** Canonical family classification. */
@@ -119,6 +117,36 @@ export interface HarnessDescriptor {
   readonly activeSlots: number
   /** Maximum concurrent run slots configured for this harness. */
   readonly maxSlots: number
+  /** False when the member switched this CLI off; a switched-off CLI is never started. */
+  readonly enabled: boolean
+  /** Model passed to the CLI, when the member chose one. */
+  readonly model?: string | undefined
+  /** Whether this CLI can be told which model to use. */
+  /**
+   * A program that runs once under its own rules (protocol `cli` or `stream-json`) has a documented mode that only
+   * reads; it runs in that mode unless the member's permission setting is `full`.
+   */
+  readonly canOnlyRead?: boolean | undefined
+  readonly takesModel?: boolean | undefined
+  /** The models the CLI offered in its last session, when it lists them. */
+  readonly models?: readonly HarnessModelOption[] | undefined
+  /** The member's default: new workers of this CLI may read the conversation they belong to. */
+  readonly readConversation?: boolean | undefined
+  /** Permission mode of this CLI's workers, when the member chose one. */
+  readonly permissionMode?: HarnessPermissionMode | undefined
+  /** Command the person runs in a terminal to sign in. */
+  readonly signInCommand?: string | undefined
+  /** Vendor documentation page. */
+  readonly docsUrl?: string | undefined
+}
+
+/** Member-owned settings of one CLI agent; an omitted field keeps its value, `null` clears it. */
+export interface HarnessSettings {
+  readonly enabled?: boolean | undefined
+  readonly model?: string | null | undefined
+  readonly permissionMode?: HarnessPermissionMode | null | undefined
+  /** New workers of this CLI may read the conversation they belong to. */
+  readonly readConversation?: boolean | undefined
 }
 
 /** User-registered generic ACP or CLI harness specification. */
@@ -159,7 +187,7 @@ export type HarnessCollaborationMode = 'auto' | 'compare' | 'advisor'
 export type HarnessPermissionMode = 'ask' | 'auto' | 'full'
 
 /** Operator decision resolving one pending interactive Fleet approval prompt. */
-export type HarnessApprovalDecision = 'allow' | 'deny'
+export type HarnessApprovalDecision = 'allow' | 'allow-worker' | 'deny'
 
 /** Lifecycle state of a scheduled harness run. */
 export type HarnessRunStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
@@ -271,6 +299,27 @@ export type HarnessRunEvent =
     readonly callId?: string | undefined
     readonly status: 'started' | 'completed' | 'denied' | 'failed'
     readonly summary?: string | undefined
+    readonly input?: string | undefined
+    readonly output?: string | undefined
+  }
+  | {
+    readonly kind: 'thinking'
+    readonly runId: string
+    readonly harnessId: string
+    readonly timestamp: number
+    readonly text: string
+  }
+  | {
+    readonly kind: 'session'
+    readonly runId: string
+    readonly harnessId: string
+    readonly timestamp: number
+    /** The CLI's own conversation id, used to continue it later. */
+    readonly cliSessionId?: string | undefined
+    /** Model the CLI reports. */
+    readonly model?: string | undefined
+    /** Models the CLI offers, when it lists them. */
+    readonly models?: readonly HarnessModelOption[] | undefined
   }
   | {
     readonly kind: 'approval'
@@ -302,6 +351,8 @@ export type HarnessRunEvent =
     readonly timestamp: number
     readonly status: HarnessRunStatus
     readonly reason?: string | undefined
+    /** The member changed a choice of this worker; nothing settled. */
+    readonly settingsOnly?: boolean | undefined
   }
   | {
     readonly kind: 'steer'
@@ -313,6 +364,10 @@ export type HarnessRunEvent =
 
 /** Serializable snapshot of one scheduled harness run. */
 export interface HarnessRunRecord {
+  /** Originating conversation for presentation only. Never grants Session or channel access. */
+  readonly conversation?: string | undefined
+  /** Messages channel whose message started the worker, for the channel row's marks. */
+  readonly channelId?: string | undefined
   /** Unique run identifier. */
   readonly runId: string
   /** Parent fan-out comparison group identifier, when part of a fan-out. */
@@ -375,7 +430,44 @@ export interface HarnessRunRecord {
   readonly mode?: HarnessCollaborationMode | undefined
   /** Human-readable workspace/project name for card badges. */
   readonly workspaceLabel?: string | undefined
+  /** Model the CLI reported for this run. */
+  readonly model?: string | undefined
+  /** Model the member chose for this worker; absent for the CLI's own default. */
+  readonly requestedModel?: string | undefined
+  /** The CLI refused {@link requestedModel}. */
+  readonly modelRefused?: boolean | undefined
+  /** The member allowed this worker to read the conversation it belongs to. */
+  readonly readConversation?: boolean | undefined
+  /** The CLI's own conversation id. */
+  readonly cliSessionId?: string | undefined
+  /** Git branch of the folder the worker runs in. */
+  readonly branch?: string | undefined
+  /** Who started the worker: the member or an agent. */
+  readonly startedBy?: 'member' | 'agent' | undefined
+  /** Who ended a cancelled turn that its conversation did not stop itself. */
+  readonly stoppedBy?: 'person' | 'restart' | undefined
+  /** The settled turn still has to appear in its conversation's Session log. */
+  readonly resultOwed?: boolean | undefined
 }
+
+/** One entry of a worker's transcript. */
+export type HarnessTranscriptItem =
+  | { readonly kind: 'user'; readonly text: string; readonly at: number }
+  | { readonly kind: 'thinking'; readonly text: string; readonly at: number }
+  | { readonly kind: 'text'; readonly text: string; readonly at: number }
+  | {
+    readonly kind: 'tool'
+    readonly callId?: string | undefined
+    readonly name: string
+    readonly status: 'started' | 'completed' | 'denied' | 'failed'
+    readonly input?: string | undefined
+    readonly output?: string | undefined
+    readonly at: number
+  }
+  | { readonly kind: 'files'; readonly files: readonly HarnessDiffFile[]; readonly at: number }
+  | { readonly kind: 'error'; readonly text: string; readonly at: number }
+  /** The worker was given the conversation it belongs to. */
+  | { readonly kind: 'read'; readonly messages: number; readonly chars: number; readonly at: number }
 
 /** Side-by-side multi-harness fan-out comparison group. */
 export interface HarnessFanOutGroup {
@@ -401,6 +493,10 @@ export interface HarnessFanOutGroup {
 
 /** Request payload to dispatch a single scheduled harness run. */
 export interface HarnessDispatchRequest {
+  /** Originating conversation for presentation only. Never grants Session or channel access. */
+  readonly conversation?: string | undefined
+  /** Messages channel whose message started the worker. */
+  readonly channelId?: string | undefined
   /** Task prompt text to execute. */
   readonly prompt: string
   /** Optional short label for display in UI and logs. */
@@ -415,7 +511,7 @@ export interface HarnessDispatchRequest {
   readonly isolateWorktree?: boolean | undefined
   /** Optional explicit working directory override. */
   readonly cwd?: string | undefined
-  /** Automatically fail over to the next healthy harness on startup/quota error (default `true`). */
+  /** Allow another healthy harness when unavailable, at startup, or after a quota error (default `true`). */
   readonly allowFailover?: boolean | undefined
   /** Optional USD budget cap for this run. */
   readonly budgetUsd?: number | undefined
@@ -425,6 +521,8 @@ export interface HarnessDispatchRequest {
   readonly mode?: HarnessCollaborationMode | undefined
   /** Run in read-only advisory review mode without editing files or creating worktrees. */
   readonly readOnly?: boolean | undefined
+  /** Who started the worker. */
+  readonly startedBy?: 'member' | 'agent' | undefined
 }
 
 /** Request payload to fan out one prompt across multiple harnesses in parallel. */

@@ -577,7 +577,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       expect(await automaticRecovery.innerText()).toBe('Connected')
       await recoveryPage.clock.fastForward(2_000)
       await automaticRecovery.waitFor({ state: 'detached' })
-      expect(await recoveryPage.getByText('Reconnecting to Host…', { exact: true }).count()).toBe(0)
+      expect(await recoveryPage.getByText('Reconnecting…', { exact: true }).count()).toBe(0)
 
       holdConnections = true
       await sockets.at(-1)!.close({ code: 4001, reason: 'manual recovery test' })

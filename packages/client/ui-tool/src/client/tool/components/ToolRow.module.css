@@ -320,13 +320,6 @@
   white-space: nowrap;
 }
 
-/* Stays visible while collapsed: the command ran without Harness secret read protection. */
-.notice {
-  margin: var(--dsw-space-1) 0 var(--dsw-space-1) var(--dsw-space-5);
-  font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-12);
-  color: var(--dsw-warn-fg);
-}
 
 /* Card row: compact 36px desktop header (touch height on coarse pointers); status sits on the right. */
 .root {

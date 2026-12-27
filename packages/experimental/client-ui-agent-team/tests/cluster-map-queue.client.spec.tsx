@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 /**
- * Agent cluster `Map` DAG tab, `Queue` drag/assign/priority/wait-reason tab,
+ * Agent cluster `Queue` drag/assign/priority/wait-reason tab,
  * and single grouped `Details` dialog covering all folded inspection views.
  */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -19,9 +21,10 @@ import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.
 import { en } from '../src/client/locales.ts'
 import { refusedActionText } from '../src/client/cluster-actions.ts'
 import { createClusterPageController } from '../src/client/cluster-store.ts'
-import { computeMapFitTransform } from '../src/client/ClusterMapView.tsx'
 import { createOrgSnapshotStore, EMPTY_SWARM_SPACE_SCOPE, type SwarmSpaceScope } from '../src/client/org-swarm-store.ts'
 import { createSwarmTimelineController } from '../src/client/swarm-timeline-store.ts'
+import { ClusterDetailPanel, ClusterInlineQuestionBox } from '../src/client/ClusterDetailPanel.tsx'
+import { ClusterGraphView } from '../src/client/ClusterGraphView.tsx'
 import { SwarmPage, type SwarmPageProps } from '../src/client/SwarmPage.tsx'
 
 afterEach(() => {
@@ -38,7 +41,9 @@ const ATLAS_ID = 'sess-atlas-2' as SessionId
 function buildMapQueueHarness({ freeText = false, steps = 0 }: { readonly freeText?: boolean; readonly steps?: number } = {}) {
   const ctx = new Context()
   const now = Date.now()
-  const wsAct = vi.fn().mockResolvedValue({ ok: true, value: 'run-started-1' })
+  const wsAct = vi.fn(async (action: string, _input?: unknown) => action === 'querySwarmWork'
+    ? { ok: true, value: { spaceId: 's', items: [], truncated: false, pending: false, refreshMs: 4_000 } }
+    : { ok: true, value: 'run-started-1' })
   const wsLoad = vi.fn().mockResolvedValue(undefined)
   const sendTurn = vi.fn().mockResolvedValue(undefined)
   const answerQuestion = vi.fn().mockResolvedValue({ ok: true, value: undefined })
@@ -114,7 +119,7 @@ function buildMapQueueHarness({ freeText = false, steps = 0 }: { readonly freeTe
           worktreeBranch: 'feat/billing',
           changedFiles: ['src/billing.ts'],
           pendingApprovals: [],
-          telemetry: { costUsd: 0.4, inputTokens: 2000, outputTokens: 800 },
+          telemetry: { costUsd: 0.4, inputTokens: 2000, outputTokens: 800, totalTokens: 2800 },
         }],
         fanOuts: [],
         budget: { totalCostUsd: 0, totalInputTokens: 0, totalOutputTokens: 0, activeRuns: 1 },
@@ -254,141 +259,39 @@ function buildMapQueueHarness({ freeText = false, steps = 0 }: { readonly freeTe
   return { props, controller, timeline, wsAct, sendTurn, answerQuestion, loadRunDiff, openSession }
 }
 
-describe('Agent cluster Map tab (left-to-right DAG, inline question, Change the plan, pan/zoom/fit/keyboard)', () => {
-  it('computes left-to-right DAG layout, answers node questions inline, sends plan wishes, and supports pan/zoom/fit/keyboard', async () => {
-    const h = buildMapQueueHarness()
-    const { container } = render(<SwarmPage {...h.props} />)
-    await act(async () => { await Promise.resolve() })
-
-    fireEvent.click(screen.getByRole('tab', { name: en['cluster.tabMap'] }))
-    const canvas = screen.getByRole('region', { name: en['cluster.mapAria'] })
-    const nodes = Array.from(canvas.querySelectorAll<HTMLElement>('[data-map-node]'))
-    expect(nodes.length).toBeGreaterThanOrEqual(3)
-
-    // Left-to-right monotonic column coordinates (Design schema -> Confirm rollout region -> Deploy edge worker).
-    const xs = nodes.map(n => Number.parseInt(n.style.left, 10))
-    expect(xs.slice(0, 3)).toEqual([...new Set(xs.slice(0, 3))].toSorted((a, b) => a - b))
-
-    // Inline question option on the waiting Map node calls remote.userQuestions.answer directly.
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'EU-West' }))
-      await Promise.resolve()
-    })
-    expect(h.answerQuestion).toHaveBeenCalledWith(
-      ATLAS_ID,
-      'call-region-1',
-      { answers: [{ id: 'q-region', selected: ['EU-West'] }] },
-    )
-
-    // Keyboard navigation (`ArrowRight`, `+`, `-`, `0`, `Enter`) and pointer pan / Ctrl+wheel zoom.
-    fireEvent.keyDown(canvas, { key: 'ArrowRight' })
-    fireEvent.keyDown(canvas, { key: '+' })
-    fireEvent.keyDown(canvas, { key: '-' })
-    fireEvent.keyDown(canvas, { key: '0' })
-    fireEvent.wheel(canvas, { deltaY: -100, ctrlKey: true })
-    fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100 })
-    fireEvent.pointerMove(canvas, { clientX: 140, clientY: 125 })
-    fireEvent.pointerUp(canvas)
-    expect(computeMapFitTransform([], 800, 500)).toEqual({ zoom: 1, pan: { x: 0, y: 0 } })
-
-    // 'Change the plan' floating composer sends the wish to the coordinating session.
-    const planInput = screen.getByLabelText(en['cluster.changePlanPlaceholder'])
-    fireEvent.change(planInput, { target: { value: 'Add canary verification before deploy' } })
-    await act(async () => {
-      fireEvent.submit(planInput.closest('form')!)
-      await Promise.resolve()
-    })
-    expect(h.sendTurn).toHaveBeenCalledWith([{ type: 'text', text: 'Add canary verification before deploy' }], 'steer')
-    expect(container.querySelector('[data-map-composer]')).not.toBeNull()
-  })
-
-  it('pins the mission being typed for, keeps one draft per mission, and refuses a recipient outside it', async () => {
-    const h = buildMapQueueHarness()
-    render(<SwarmPage {...h.props} />)
-    await act(async () => { await Promise.resolve() })
-    fireEvent.click(screen.getByRole('tab', { name: en['cluster.tabMap'] }))
-    const field = () => screen.getByLabelText<HTMLInputElement>(en['cluster.changePlanPlaceholder'])
-    expect(h.controller.store.getSnapshot().selectedMissionId).toBeNull()
-    fireEvent.focus(field())
-    const pinned = h.controller.store.getSnapshot().selectedMissionId
-    expect(pinned).not.toBeNull()
-    fireEvent.change(field(), { target: { value: 'Add a canary' } })
-
-    act(() => { h.controller.actions.selectMission('wave:gone') })
-    expect(field().value).toBe('')
-    act(() => { h.controller.actions.selectMission(pinned) })
-    expect(field().value).toBe('Add a canary')
-
-    let sent: boolean | undefined
-    await act(async () => {
-      sent = await h.controller.actions.sendPlanWish(
-        { id: 'm', title: 'M', iconKind: 'folder', agents: [], dependencies: [], doneSteps: 0, totalSteps: 0 } as never,
-        'Add a canary', 'nova',
-      )
-    })
-    expect(sent).toBe(false)
-    expect(h.sendTurn).not.toHaveBeenCalled()
-    expect(screen.getByText(en['cluster.targetNotInMission'])).toBeTruthy()
-  })
-
-  it('takes a written answer on the card of a question without choices, and a click in the field does nothing else', async () => {
-    const h = buildMapQueueHarness({ freeText: true })
-    render(<SwarmPage {...h.props} />)
-    await act(async () => { await Promise.resolve() })
-    fireEvent.click(screen.getByRole('tab', { name: en['cluster.tabMap'] }))
-    const card = screen.getByRole('region', { name: en['cluster.mapAria'] }).querySelector<HTMLElement>('[data-map-node] form')!
-    const field = card.querySelector('input')!
-    fireEvent.click(field)
-    fireEvent.doubleClick(field)
-    expect(h.openSession).not.toHaveBeenCalled()
-    expect(h.controller.store.getSnapshot().selectedAgentId).toBeNull()
-    fireEvent.change(field, { target: { value: 'EU first' } })
-    await act(async () => { fireEvent.submit(card); await Promise.resolve() })
-    expect(h.answerQuestion).toHaveBeenCalledWith(ATLAS_ID, 'call-region-1', { answers: [expect.objectContaining({ id: 'q-region' })] })
-    expect(JSON.stringify(h.answerQuestion.mock.lastCall)).toContain('EU first')
-  })
-
-  it('sends the text to a named agent when no mission is shown', async () => {
-    const h = buildMapQueueHarness()
-    render(<SwarmPage {...h.props} />)
-    await act(async () => { await Promise.resolve() })
-    fireEvent.click(screen.getByRole('tab', { name: en['cluster.tabMap'] }))
-    act(() => { h.controller.actions.selectMission('wave:gone') })
-    const field = () => screen.getByLabelText<HTMLInputElement>(en['cluster.changePlanPlaceholder'])
-    fireEvent.click(screen.getByRole('button', { name: en['cluster.allAgents'] }))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Nova' }))
-    fireEvent.change(field(), { target: { value: 'Look at the logs' } })
-    await act(async () => { fireEvent.submit(field().closest('form')!); await Promise.resolve() })
-    expect(h.sendTurn).toHaveBeenCalledTimes(1)
-    expect(h.sendTurn.mock.calls[0]?.[0]).toEqual([{ type: 'text', text: 'Look at the logs' }])
-    expect(screen.queryByText(en['cluster.targetNotInMission'])).toBeNull()
-  })
-
-  it('does not send a text twice when its field is left and shown again while it is on the way', async () => {
-    const h = buildMapQueueHarness()
-    render(<SwarmPage {...h.props} />)
-    await act(async () => { await Promise.resolve() })
-    let arrive = (): void => undefined
-    h.sendTurn.mockImplementationOnce(() => new Promise<void>((resolve) => { arrive = resolve }))
-    const map = (): void => { fireEvent.click(screen.getByRole('tab', { name: en['cluster.tabMap'] })) }
-    const field = () => screen.getByLabelText<HTMLInputElement>(en['cluster.changePlanPlaceholder'])
-    map()
-    fireEvent.focus(field())
-    fireEvent.change(field(), { target: { value: 'Add a canary' } })
-    await act(async () => { fireEvent.submit(field().closest('form')!); await Promise.resolve() })
-    fireEvent.click(screen.getByRole('tab', { name: en['cluster.tabQueue'] }))
-    map()
-    expect(field().value).toBe('Add a canary')
-    expect(field().disabled).toBe(true)
-    await act(async () => { fireEvent.submit(field().closest('form')!); await Promise.resolve() })
-    expect(h.sendTurn).toHaveBeenCalledTimes(1)
-    await act(async () => { arrive(); await Promise.resolve() })
-    await vi.waitFor(() => { expect(field().value).toBe('') })
-    expect(field().disabled).toBe(false)
-  })
-})
-
 describe('Agent cluster Queue tab & grouped Details dialog', () => {
+  it('keeps an opened node in place, brings its children into view, and starts lines behind the names', () => {
+    const widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(700)
+    try {
+      const item = {
+        id: 'session:1', kind: 'chat' as const, title: 'Review dependencies', agentId: 'nova', agentName: 'Nova', sessionId: 's1',
+        state: 'done' as const, updatedAt: 1, toolCalls: 0, runs: [{ id: 'r1', startMs: 1, endMs: 2, status: 'done' as const }],
+      }
+      const trace = { nodes: [1, 2, 3].map(at => ({ id: `t${String(at)}`, kind: 'turn', label: `Turn ${String(at)}`, at })) }
+      const view = (traces: object) => (
+        <ClusterGraphView spaceName="Space" items={[item]} traces={traces as never} onUnfold={vi.fn()} onOpenSession={vi.fn()} t={tEn} />
+      )
+      const { container, rerender } = render(view({}))
+      const place = () => {
+        const [x = 0, y = 0] = /translate\(([-\d.]+) ([-\d.]+)\)/u.exec(container.querySelector('svg > g')?.getAttribute('transform') ?? '')
+          ?.slice(1).map(Number) ?? []
+        const own = /translate\(([-\d.]+) ([-\d.]+)\)/u.exec(container.querySelector('[data-kind="chat"]')?.getAttribute('transform') ?? '')
+        return { x: x + Number(own?.[1]), y: y + Number(own?.[2]), pan: x }
+      }
+      const before = place()
+      expect(container.querySelector('path')?.getAttribute('d')).not.toMatch(/^M 6 /u)
+      fireEvent.click(screen.getByRole('treeitem', { name: /Review dependencies/u }))
+      rerender(view({ 'session:1': trace }))
+      const after = place()
+      expect(after.y).toBeCloseTo(before.y)
+      // The third column ends inside the canvas.
+      expect(after.pan).toBeLessThan(before.pan)
+      expect(after.pan + 4 * 260).toBeLessThanOrEqual(700 + 260)
+    } finally {
+      widthSpy.mockRestore()
+    }
+  })
+
   it('stays live when the shown stretch of time changes, and after a history window of Details is left', () => {
     const { controller, timeline } = buildMapQueueHarness()
     for (const window of ['15m', '4h', '24h'] as const) controller.actions.setZoomWindow(window)
@@ -430,7 +333,7 @@ describe('Agent cluster Queue tab & grouped Details dialog', () => {
     // Explicit wait reasons across waiting rows: question/approval, blocked dependency, paused agent, unassigned.
     const queueText = container.querySelector('[data-cluster-tab="queue"]')?.textContent ?? ''
     expect(queueText).toContain(en['cluster.agentWaits'].replace('{name}', 'Atlas'))
-    expect(queueText).toContain(en['cluster.blockedBy'].replace('{ids}', 'Q-active'))
+    expect(queueText).toContain(en['cluster.blockedBy'].replace('{ids}', 'Implement billing graph'))
     expect(queueText).toContain(en['cluster.pausedState'])
     expect(queueText).toContain(en['unowned'])
 
@@ -467,8 +370,13 @@ describe('Agent cluster Queue tab & grouped Details dialog', () => {
     fireEvent.click(startBtn)
     expect(h.wsAct).toHaveBeenCalledWith('startRun', { task: 'Q-paused', agent: 'paused-bot' })
 
-    // Completed section expands on click.
-    fireEvent.click(screen.getByRole('button', { name: en['cluster.showAll'] }))
+    // Every group starts open and a fold is remembered.
+    expect(screen.getByText('Bootstrap workspace')).toBeTruthy()
+    const completedFold = (): HTMLElement => screen.getByRole('button', { name: en['cluster.completed'] })
+    fireEvent.click(completedFold())
+    expect(screen.queryByText('Bootstrap workspace')).toBeNull()
+    expect(window.localStorage.getItem('orsus.swarm.queue.folded')).toBe('["completed"]')
+    fireEvent.click(completedFold())
     expect(screen.getByText('Bootstrap workspace')).toBeTruthy()
 
     // Grouped Details menu -> all 4 sections reachable (`trace`, `context`, `governance`, `engines`).
@@ -493,5 +401,107 @@ describe('Agent cluster Queue tab & grouped Details dialog', () => {
     })
     expect(h.loadRunDiff).toHaveBeenCalledWith('fl-run-1')
     expect(screen.getByText(/\+14/u)).toBeTruthy()
+  })
+
+  it('filters Windows foreign workspace paths, fits the graph on initial mount, and guards IME Enter & decision rejections', async () => {
+    const h = buildMapQueueHarness({ freeText: true })
+    const cur = h.controller.store.getSnapshot()
+    h.controller.store.set({
+      ...cur,
+      loading: false,
+      sessionListSettled: true,
+      spaceScope: {
+        ...EMPTY_SWARM_SPACE_SCOPE,
+        foreignWorkspacePaths: ['C:\\Users\\owner\\ForeignSpace\\'],
+      },
+      fleet: {
+        ...cur.fleet,
+        runs: [{
+          runId: 'fl-win-foreign',
+          harnessId: 'claude',
+          label: 'Foreign Windows Run',
+          prompt: 'Leak test',
+          cwd: 'c:\\users\\owner\\foreignspace\\repo',
+          status: 'running',
+          startedAt: Date.now() - 10_000,
+          pendingApprovals: [],
+        }] as never,
+      },
+    })
+    render(<SwarmPage {...h.props} />)
+    act(() => { h.controller.actions.setDetailsSection('engines') })
+    expect(document.body.textContent).not.toContain('Foreign Windows Run')
+    cleanup()
+
+    const widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(240)
+    const heightSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(180)
+    try {
+      const items = [{
+        id: 'session:1', kind: 'task' as const, title: 'Ship', agentId: 'nova', agentName: 'Nova',
+        state: 'running' as const, updatedAt: 1, toolCalls: 0, runs: [{ id: 'r1', startMs: 1, status: 'running' as const }],
+      }]
+      const { container } = render(
+        <ClusterGraphView spaceName="Space" items={items} traces={{}} onUnfold={vi.fn()} onOpenSession={vi.fn()} t={tEn} />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: en['cluster.fitMap'] }))
+      const transform = container.querySelector('svg > g')?.getAttribute('transform') ?? ''
+      expect(transform).not.toContain('scale(1)')
+    } finally {
+      widthSpy.mockRestore()
+      heightSpy.mockRestore()
+    }
+    cleanup()
+
+    const onDecide = vi.fn().mockRejectedValueOnce(new Error('network lost')).mockResolvedValue(true)
+    render(
+      <ClusterInlineQuestionBox
+        prompt={{
+          id: 'q1', source: 'session-question', title: 'Region?',
+          questions: [{ id: 'q', header: 'Region', question: 'Where?', options: [] }],
+        }}
+        readOnly={false}
+        onDecide={onDecide}
+        t={tEn}
+      />,
+    )
+    const answerInput = screen.getByLabelText<HTMLInputElement>(en['cluster.answerPlaceholder'])
+    fireEvent.change(answerInput, { target: { value: '亚太' } })
+    // oxlint-disable-next-line typescript/no-deprecated -- Some IMEs report composition only through keyCode 229.
+    const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true })
+    answerInput.dispatchEvent(composingEnter)
+    expect(composingEnter.defaultPrevented).toBe(true)
+    await act(async () => {
+      fireEvent.submit(answerInput.closest('form')!)
+      await Promise.resolve()
+    })
+    expect(onDecide).toHaveBeenCalledTimes(1)
+    expect(answerInput.disabled).toBe(false)
+    cleanup()
+
+    const sendAgentMessage = vi.fn().mockResolvedValue(true)
+    render(
+      <ClusterDetailPanel
+        agent={{
+          id: 'nova', avatarSeed: 'nova', name: 'Nova', subtitle: 'Working', state: 'working',
+          paused: false, canPause: false, canStop: false, outputLines: [], steps: [],
+        } as never}
+        readOnly={false}
+        actions={{ ...h.controller.actions, sendAgentMessage }}
+        t={tEn}
+      />,
+    )
+    const msgInput = screen.getByLabelText(en['cluster.tellAgent'].replace('{name}', 'Nova'))
+    // oxlint-disable-next-line typescript/no-deprecated -- Some IMEs report composition only through keyCode 229.
+    const msgComposing = new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true })
+    msgInput.dispatchEvent(msgComposing)
+    expect(msgComposing.defaultPrevented).toBe(true)
+  })
+
+  it('keeps SVG focus-visible ring and composer track fallbacks in CSS', () => {
+    const graphCss = readFileSync(resolve(import.meta.dirname, '../src/client/ClusterGraphView.module.css'), 'utf8')
+    const trackCss = readFileSync(resolve(import.meta.dirname, '../src/client/SwarmComposerTrack.module.css'), 'utf8')
+    expect(graphCss).toContain('.node:focus-visible .hit')
+    expect(trackCss).toContain('var(--dsw-composer-side-clearance, 0px)')
+    expect(trackCss).toContain('var(--dsw-composer-card-max-width, 100%)')
   })
 })

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import type { ITheme } from '@xterm/xterm'
+import type { ILink, ILinkProvider, ITheme } from '@xterm/xterm'
 import type { ThemeSnapshot } from '@moonweaveai/orsus-client-ui-theme/client'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { TerminalViewState } from '@moonweaveai/orsus-api-terminal-controller/client'
@@ -18,6 +18,9 @@ const fake = vi.hoisted(() => ({
   dimensions: { cols: 120, rows: 40 } as { cols: number; rows: number } | undefined,
 }))
 class FakeTerminal {
+  links: ILinkProvider | undefined
+  readonly buffer = { active: { getLine: () => ({ translateToString: () => '见 https://example.com/a。然后' }) } }
+  registerLinkProvider(provider: ILinkProvider) { this.links = provider; return { dispose() {} } }
   options: { disableStdin?: boolean; theme?: ITheme; fontFamily?: string; fontSize?: number }
   textarea: HTMLTextAreaElement | undefined = document.createElement('textarea')
   input: ((data: string) => void) | undefined
@@ -515,4 +518,11 @@ it('switches between the terminals of the Session from the row under the screen'
   expect(buttons[0]!.getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(buttons[1]!)
   expect(focusTerminal).toHaveBeenCalledWith('b')
+})
+
+it('ends a web address at the Chinese punctuation that follows it', () => {
+  mount({ ...idle, info, phase: 'connected', writable: true })
+  let links: ILink[] | undefined
+  fake.terminals[0]!.links!.provideLinks(1, (found) => { links = found })
+  expect(links?.map(link => link.text)).toEqual(['https://example.com/a'])
 })

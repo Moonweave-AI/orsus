@@ -25,15 +25,21 @@ The Projects page lists tasks by status and shows project cards. The Calendar pa
 <a id="use-this-package"></a>
 ## Use this package
 
+A task with only a start or due date occupies that day on the timeline. The calendar and its mini calendar share one date. Layer colors identify entries in each grid. Selecting an entry opens a preview with actions for that entry. Narrow project headers reserve room for the shell controls. Empty calendars keep the grid available. Select a date to see its agenda, or choose a time slot or **New** to start scheduling.
+
+When the Host returns a Session id for a run, the task panel opens that exact conversation without reassigning its agent or sending the task again.
+
 Mount the package in the Web profile after the workspace store. The organization profile mounts it. It has no configuration fields.
 
 ```yaml
 - name: '@moonweaveai/orsus-experimental-client-ui-work'
 ```
 
+Empty Tasks and Projects tabs show a short heading. Use the toolbar to create an item. When a search or filter hides all results, use Clear filters to restore the list.
+
 Projects & tasks has four tabs with shareable URLs. Tasks uses `#/projects`, Projects uses `#/projects/overview`, Goals uses `#/projects/goals`, and Calendar uses `#/projects/calendar`. Saved `#/goals` and `#/calendar` links open the corresponding tab in the same workspace. Reload and browser history restore the tab from the URL. A task opens in the side peek from `#/projects/<task id>` or `#/projects/task/<task id>`. A task's "Detail options" menu offers labels, link copy, duplicate, cancel and delete. The task panel lists the recorded changes of its task under Activity, after the comments. The task panel keeps showing an approval that is still waiting on the task's agent session, also after a Host restart stops the run that asked for it. People without edit access cannot use the list's New task row.
 
-The Calendar's people filter offers Unassigned and the active members and agents. The Calendar's to-schedule tray opens pinned beside the grid, and a task opened from the Calendar uses the workspace side column. A window the Host binds to no Space member shows a no-access notice with a sign-in action on both pages. A CSV or JSON export writes member and project ids and label names; an import resolves ids before names, so exported owner, labels, and due date survive the round trip. The importer refuses rows whose status is done or canceled.
+The Calendar's people filter offers Unassigned and the active members and agents. The Calendar's to-schedule tray opens pinned beside the grid, and choosing Open task from a preview opens the workspace side column. A window the Host binds to no Space member shows a no-access notice with a sign-in action on both pages. A CSV or JSON export writes member and project ids and label names; an import resolves ids before names, so exported owner, labels, and due date survive the round trip. The importer refuses rows whose status is done or canceled.
 
 A new change withdraws the earlier Undo notice. Text in blur-saving fields is stored if the field closes without losing focus first; Escape discards it. CSV export prefixes `'` to formula-like text and import removes it.
 
@@ -75,7 +81,6 @@ Independent; the package contributes nothing to a model request.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Partial port.** Board, timeline, import and export, saved views, task detail, and label editing are not ported. Dialogs are inline forms.
 - **Parallel panels.** The Planner calendar and the Space project pages are not replaced yet.
 - **Assignees.** Assignee avatars wait for the people kind.
 

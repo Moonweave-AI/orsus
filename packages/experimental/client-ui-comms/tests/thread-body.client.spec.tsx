@@ -57,17 +57,21 @@ const header = (patch: Record<string, unknown>) => (
 )
 
 describe('conversation header', () => {
-  it('states only reported peer states and omits unverified online presence', () => {
+  it('keeps names and availability without repeating typing and approval prompts in the header', () => {
     const dm = { kind: 'dm', members: ['me', 'h2'] }
     const { rerender } = render(header(dm))
     expect(screen.getByText('Designer')).toBeTruthy()
-    rerender(header({ ...dm, needs: true, attn: 'h2' }))
-    expect(screen.getByText(`Designer · ${en.waitingForYou}`)).toBeTruthy()
-    rerender(header({ ...dm, typingAgents: ['h2'] }))
-    expect(screen.getByText(`Designer · ${en.thinking}`)).toBeTruthy()
-    rerender(header({ kind: 'dm', members: ['me', 'a1'] }))
+    rerender(header({ ...dm, needs: true, attn: 'h2', typingAgents: ['h2'] }))
+    expect(screen.getByText('Designer')).toBeTruthy()
+    for (const status of [{ needs: true, attn: 'a1' }, { typingAgents: ['a1'] }]) {
+      rerender(header({ ...dm, members: ['me', 'a1'], ...status }))
+      const banner = screen.getByRole('banner')
+      expect(banner.textContent).toContain('Atlas')
+      expect(banner.textContent).not.toContain(en.thinking)
+      expect(banner.textContent).not.toContain(en.waitingForYou)
+    }
     expect(screen.getByRole('banner').textContent).not.toContain(en.online)
-    rerender(header({ kind: 'dm', members: ['me', 'a4'] }))
+    rerender(header({ kind: 'dm', members: ['me', 'a4'], typingAgents: ['a4'] }))
     expect(screen.getByText(en.paused)).toBeTruthy()
     rerender(header({ kind: 'dm', members: ['me', 'a5'], readOnly: true }))
     expect(screen.getByText(en.retired)).toBeTruthy()
@@ -113,8 +117,9 @@ describe('message right-click menu', () => {
     const onQuote = vi.fn()
     const onTask = vi.fn()
     const onStartSession = vi.fn()
+    const onDelete = vi.fn()
     const messages = [msg('m1'), msg('gone', { deleted: true })]
-    const view = render(<ThreadBody {...body({ messages, onQuote, onTask, onStartSession, editing: undefined })} />)
+    const view = render(<ThreadBody {...body({ messages, onQuote, onTask, onStartSession, onDelete, editing: undefined })} />)
     const open = () => { fireEvent.contextMenu(screen.getByText('Text m1')) }
     const choose = (name: string) => { open(); fireEvent.click(screen.getByRole('menuitem', { name })) }
     choose(en.quoteInComposer)
@@ -125,6 +130,8 @@ describe('message right-click menu', () => {
     expect(onTask).toHaveBeenCalledWith(messages[0])
     choose(en.startSessionFromHere)
     expect(onStartSession).toHaveBeenCalledWith(messages[0])
+    choose(en.delete)
+    expect(onDelete).toHaveBeenCalledWith('m1')
 
     // A removed message and a text field keep the browser's own menu.
     fireEvent.contextMenu(screen.getByText(en.messageDeletedAgentsThatAlready))
@@ -247,6 +254,89 @@ describe('handoffs, waits and typing', () => {
 })
 
 describe('message content', () => {
+  it('opens a shared excerpt from its full title and preserves the native copy menu', () => {
+    const title = 'Long project name '.repeat(30).trim()
+    const excerpt = title + '\n\nuser\n' + 'unbroken'.repeat(80)
+    const refs = [{ kind: 'session', id: 'one', excerpt }, { kind: 'session', id: 'unavailable' }]
+    const view = render(<ThreadBody {...body({ messages: [msg('m1', { from: 'me', refs })] })} />)
+    const details = view.container.querySelector('details')!
+    const summary = details.querySelector('summary')!
+    expect(summary.textContent).toBe(title)
+    expect(summary.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2)
+    expect(screen.getByTitle(title).closest('summary')).toBe(summary)
+    expect(screen.getByText(en['entity.sessionFallback']).closest('summary')).toBeNull()
+    expect(details.open).toBe(false)
+    summary.focus()
+    expect(document.activeElement).toBe(summary)
+    fireEvent.click(summary)
+    expect(details.open).toBe(true)
+    expect(details.lastElementChild?.textContent).toBe(excerpt.slice(title.length + 2))
+    fireEvent.contextMenu(details.lastElementChild!)
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(summary)
+    expect(details.open).toBe(false)
+  })
+
+  it('keeps one toolbar beside the sender text as a legacy quote expands', () => {
+    const onPin = vi.fn()
+    const legacy = 'user\nQuestion\n\nassistant\nQuoted wording'
+    const refs = [{ kind: 'session', id: 'one', excerpt: 'Title\n\n' + legacy }]
+    const messages = [msg('m1', { from: 'me', text: 'See this', refs })]
+    const view = render(<ThreadBody {...body({ messages, onPin })} />)
+    const details = view.container.querySelector('details')!
+    const lead = details.previousElementSibling!
+    const more = screen.getByRole('button', { name: en.more })
+    expect(lead.contains(screen.getByText('See this'))).toBe(true)
+    expect(lead.contains(more)).toBe(true)
+    fireEvent.click(details.querySelector('summary')!)
+    expect(screen.getByText(en.excerptUser)).toBeTruthy()
+    expect(screen.getByText(en.excerptAssistant)).toBeTruthy()
+    expect(screen.getByText('Quoted wording')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.excerptOriginal }))
+    expect(details.lastElementChild?.firstElementChild?.textContent).toBe('Title\n\n' + legacy)
+    fireEvent.click(screen.getByRole('button', { name: en.excerptFormatted }))
+    expect(screen.getByText(en.excerptAssistant)).toBeTruthy()
+    more.focus()
+    expect(document.activeElement).toBe(more)
+    fireEvent.click(more)
+    fireEvent.click(screen.getByRole('menuitem', { name: en.pinMessage }))
+    expect(onPin).toHaveBeenCalledWith(messages[0])
+    expect(details.open).toBe(true)
+  })
+
+  it('does not reinterpret incomplete, multiline or invalidly indexed excerpts as old single exchanges', () => {
+    const pair = 'user\nAsk\n\nassistant\nRespond'
+    const refs = [
+      { kind: 'session', id: 'a', excerpt: pair },
+      { kind: 'session', id: 'b', excerpt: 'Title\n\n' + pair + '\nmore' },
+      { kind: 'session', id: 'c', excerpt: 'Title\n\n' + pair, excerptRoleOffsets: [2] },
+      { kind: 'session', id: 'd', excerpt: 'Title\n\nuser\nAsk\n\nassistant\n  ' },
+    ]
+    const view = render(<ThreadBody {...body({ messages: [msg('m1', { refs })] })} />)
+    const excerpts = [...view.container.querySelectorAll('details')].map(el => el.lastElementChild?.textContent)
+    expect(excerpts).toEqual([pair, pair + '\nmore', pair, 'user\nAsk\n\nassistant\n  '])
+    expect(screen.queryByText(en.excerptOriginal)).toBeNull()
+  })
+
+  it('localizes only indexed turns and leaves pasted role lines inside the original body', () => {
+    const title = 'Project 🌙'
+    const pasted = 'First paragraph\n\nassistant\nThis line was pasted by the user'
+    const excerpt = title + '\n\nuser\n' + pasted + '\n\nassistant\nActual answer'
+    const excerptRoleOffsets = [title.length + 2, excerpt.lastIndexOf('assistant')]
+    const refs = [
+      { kind: 'session', id: 'one', excerpt, excerptRoleOffsets },
+      { kind: 'session', id: 'two', excerpt: 'assistant\nUntitled', excerptRoleOffsets: [0] },
+      { kind: 'session', id: 'bad', excerpt, excerptRoleOffsets: [title.length + 2, 1] },
+    ]
+    const view = render(<ThreadBody {...body({ messages: [msg('m1', { refs })] })} />)
+    const [shared, untitled, invalid] = view.container.querySelectorAll('details')
+    expect(shared?.querySelector('summary')?.textContent).toBe(title)
+    expect(shared?.lastElementChild?.textContent).toBe(en.excerptUser + pasted + en.excerptAssistant + 'Actual answer')
+    expect(untitled?.querySelector('summary')?.textContent).toBe(en['entity.sessionFallback'])
+    expect(untitled?.lastElementChild?.textContent).toBe(en.excerptAssistant + 'Untitled')
+    expect(invalid?.lastElementChild?.textContent).toBe(excerpt.slice(title.length + 2))
+  })
+
   it('shows linked work sessions, documents, references, files and the act of a handoff', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     render(<ThreadBody {...body({

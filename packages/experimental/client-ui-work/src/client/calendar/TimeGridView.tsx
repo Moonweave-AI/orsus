@@ -4,16 +4,16 @@
  * without waste, pointer/keyboard block resizing, and a week-wide now line.
  */
 
-import { useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { CircleDashed, Repeat } from 'lucide-react'
 import { hueStyle, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { projectIcon, Who } from '../projects/parts.tsx'
 import {
   displayBlockTitle, useFmtDate, useL, useName, usePersonOf, useT, useWork,
-  type Block, type Id, type Milestone, type Task,
+  type Block, type Id, type Task,
 } from '../projects/model.tsx'
 import { AgentLaneColumn } from './AgentLaneColumn.tsx'
-import { blockCategoryHue, projectBandsForRange, type PlannedScheduleRun } from './schedules.ts'
+import { LAYER_HUE, projectBandsForRange, type PlannedScheduleRun } from './schedules.ts'
 import {
   AGENT_STRIP_WIDTH, blockOccursOn, findOwnerConflicts, fmtHour, groupProposals,
   isEditableBlock, layoutTimeLanes, layoutWeekDay, weekdayAt, type SlotProposal,
@@ -25,14 +25,37 @@ const DEFAULT_START_HOUR = 8
 const DEFAULT_END_HOUR = 19
 const HOUR_MIN_PX = 48
 
+/** Where a dragged block is shown until the drop is saved. */
+interface MoveDraft {
+  readonly id: Id
+  readonly origDay: number
+  readonly day: number
+  readonly from: number
+  readonly to: number
+}
+
 /** Item selected on the grid to open the anchored EventPopover. */
 export type PopoverSelection =
-  | { readonly kind: 'block'; readonly block: Block; readonly dayOff: number; readonly anchor: HTMLElement }
-  | { readonly kind: 'schedule'; readonly schedule: PlannedScheduleRun; readonly anchor: HTMLElement }
+  | { readonly kind: 'milestone'; readonly projectId: Id; readonly title: string; readonly at?: number | undefined; readonly anchor: HTMLElement }
+  | { readonly kind: 'task'; readonly task: Task; readonly anchor: HTMLElement }
+  | {
+    readonly kind: 'block'
+    readonly block: Block
+    readonly dayOff: number
+    readonly anchor: HTMLElement
+    readonly extraRunsCount?: number | undefined
+  }
+  | {
+    readonly kind: 'schedule'
+    readonly schedule: PlannedScheduleRun
+    readonly anchor: HTMLElement
+    readonly extraRunsCount?: number | undefined
+  }
 
 /** Props of {@link TimeGridView}. */
 export interface TimeGridViewProps {
   readonly mode: 'week' | 'day'
+  readonly cursor?: number | undefined
   readonly dayOffsets: readonly number[]
   readonly blocks: readonly Block[]
   readonly allBlocks: readonly Block[]
@@ -46,15 +69,13 @@ export interface TimeGridViewProps {
   readonly nowHour: number
   readonly timeZoneShort: string
   readonly selectedKey: string | null
-  readonly onSelectDayHeader: (offset: number) => void
+  readonly onSelectDayHeader: (offset: number, openDay?: boolean) => void
   readonly onCreateAtSlot: (dayOff: number, fromHour: number) => void
   readonly onMoveBlock: (blockId: Id, dayOff: number, from: number, to: number, resized?: boolean) => void
   readonly onDropTaskOnSlot: (taskId: Id, dayOff: number, fromHour: number) => void
   readonly onAcceptProposal: (proposal: SlotProposal) => void
   readonly onSelectItem: (selection: PopoverSelection) => void
   readonly onEditBlock: (block: Block, day: number) => void
-  readonly onOpenTask: (taskId: Id) => void
-  readonly onOpenMilestone: (projectId: Id, milestone?: Milestone) => void
 }
 
 /**
@@ -63,15 +84,19 @@ export interface TimeGridViewProps {
  * @returns the time-grid element.
  */
 export function TimeGridView({
-  mode, dayOffsets, blocks, allBlocks, tasks, schedules, proposals, showMilestones, showDue, showRuns,
+  mode, cursor, dayOffsets, blocks, allBlocks, tasks, schedules, proposals, showMilestones, showDue, showRuns,
   projectFilter, nowHour, timeZoneShort, selectedKey, onSelectDayHeader, onCreateAtSlot, onMoveBlock,
-  onDropTaskOnSlot, onAcceptProposal, onSelectItem, onEditBlock, onOpenTask, onOpenMilestone,
+  onDropTaskOnSlot, onAcceptProposal, onSelectItem, onEditBlock,
 }: TimeGridViewProps) {
   const t = useT(); const l = useL(); const work = useWork(); const fmtDate = useFmtDate()
   const nm = useName(); const personOf = usePersonOf()
   const gridRef = useRef<HTMLDivElement>(null)
+  const suppressClickRef = useRef(false)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => { dragCleanupRef.current?.() }, [])
   const [dropSlot, setDropSlot] = useState<string | null>(null)
   const [resizeDraft, setResizeDraft] = useState<{ readonly id: Id; readonly day: number; readonly to: number } | null>(null)
+  const [moveDraft, setMoveDraft] = useState<MoveDraft | null>(null)
 
   const startOff = dayOffsets[0] ?? 0
   const endOff = dayOffsets[dayOffsets.length - 1] ?? startOff
@@ -115,8 +140,24 @@ export function TimeGridView({
   const bandRows = bands.reduce((max, b) => Math.max(max, b.row + 1), 0)
   const showNowLine = nowHour >= minHour && nowHour <= maxHour && dayOffsets.some(off => off === 0)
 
+  /** Follow one drag until it ends; a second drag or leaving the page ends the first. */
+  const followPointer = (onMove: (ev: PointerEvent) => void, onUp: (ev: PointerEvent) => void): void => {
+    dragCleanupRef.current?.()
+    const detach = (): void => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      if (dragCleanupRef.current === detach) dragCleanupRef.current = null
+    }
+    dragCleanupRef.current = detach
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
   const beginResize = (e: React.PointerEvent<HTMLButtonElement>, block: Block, dayOff: number): void => {
     e.stopPropagation(); e.preventDefault()
+    if (e.button !== 0) return
     const rect = gridRef.current?.getBoundingClientRect()
     if (rect === undefined || rect.height <= 0) return
     const startY = e.clientY
@@ -125,17 +166,71 @@ export function TimeGridView({
     setResizeDraft({ id: block.id, day: dayOff, to: origTo })
     const onMove = (ev: PointerEvent): void => {
       const delta = ((ev.clientY - startY) / rect.height) * spanHours
-      latestTo = Math.max(block.from + 0.5, Math.min(24, Math.round((origTo + delta) * 2) / 2))
+      // Snap the distance, not the end: an end off the half hour stays put until the pointer really moves.
+      latestTo = Math.max(block.from + 0.5, Math.min(24, origTo + Math.round(delta * 2) / 2))
       setResizeDraft({ id: block.id, day: dayOff, to: latestTo })
     }
-    const onUp = (): void => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
+    const onUp = (ev: PointerEvent): void => {
+      dragCleanupRef.current?.()
       setResizeDraft(null)
-      if (latestTo !== origTo) onMoveBlock(block.id, dayOff, block.from, latestTo, true)
+      // A cancelled pointer (touch scroll, pen loss) saves nothing.
+      if (ev.type !== 'pointercancel' && latestTo !== origTo) onMoveBlock(block.id, dayOff, block.from, latestTo, true)
     }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
+    followPointer(onMove, onUp)
+  }
+
+  const beginMove = (e: React.PointerEvent<HTMLButtonElement>, block: Block, dayOff: number): void => {
+    if (e.button !== 0 || work.readOnly || !isEditableBlock(block) || block.repeat !== undefined) return
+    const grid = gridRef.current
+    const rect = grid?.getBoundingClientRect()
+    if (grid === null || rect === undefined || rect.height <= 0) return
+    const startX = e.clientX
+    const startY = e.clientY
+    const dur = block.to - block.from
+    let active = false
+    let latestDay = dayOff
+    let latestFrom = block.from
+    let latestTo = block.to
+
+    const resolveTargetDay = (clientX: number): number => {
+      const cols = grid.querySelectorAll<HTMLElement>('[data-cal-day]')
+      for (const col of cols) {
+        const cr = col.getBoundingClientRect()
+        if (clientX >= cr.left && clientX <= cr.right) {
+          const parsed = Number(col.dataset['calDay'])
+          if (Number.isFinite(parsed)) return parsed
+        }
+      }
+      return latestDay
+    }
+
+    const onMove = (ev: PointerEvent): void => {
+      if (!active) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return
+        active = true
+        suppressClickRef.current = true
+      }
+      const liveRect = grid.getBoundingClientRect()
+      const deltaHours = liveRect.height > 0 ? ((ev.clientY - startY) / liveRect.height) * spanHours : 0
+      const snappedFrom = Math.max(0, Math.min(24 - dur, block.from + Math.round(deltaHours * 2) / 2))
+      latestDay = resolveTargetDay(ev.clientX)
+      latestFrom = snappedFrom
+      latestTo = Math.min(24, snappedFrom + dur)
+      setMoveDraft({ id: block.id, origDay: dayOff, day: latestDay, from: latestFrom, to: latestTo })
+    }
+
+    const onUp = (ev: PointerEvent): void => {
+      dragCleanupRef.current?.()
+      setMoveDraft(null)
+      if (active) {
+        window.setTimeout(() => { suppressClickRef.current = false }, 0)
+        if (ev.type !== 'pointercancel' && (latestDay !== dayOff || latestFrom !== block.from || latestTo !== block.to)) {
+          onMoveBlock(block.id, latestDay, latestFrom, latestTo, false)
+        }
+      }
+    }
+
+    followPointer(onMove, onUp)
   }
 
   return (
@@ -153,7 +248,10 @@ export function TimeGridView({
               type="button"
               className={css['dayHeadCell']}
               data-today={off === 0 || undefined}
-              onClick={() => { onSelectDayHeader(off) }}
+              data-selected={(cursor !== undefined && off === cursor) || undefined}
+              aria-pressed={cursor !== undefined ? off === cursor : undefined}
+              onClick={() => { onSelectDayHeader(off, false) }}
+              onDoubleClick={() => { onSelectDayHeader(off, true) }}
             >
               <span>{fmtDate(off, { weekday: 'short' })}</span>
               <span className={css['dayHeadNum']}>{new Date((work.today + off) * DAY_MS).getUTCDate()}</span>
@@ -174,7 +272,7 @@ export function TimeGridView({
                   gridColumn: `${String(band.startCol + 2)} / span ${String(band.spanCols)}`,
                   gridRow: band.row + 1,
                 }}
-                onClick={() => { onOpenMilestone(band.projectId, band.milestone) }}
+                onClick={(e) => { onSelectItem({ kind: 'milestone', projectId: band.projectId, title: band.title, at: band.milestone?.at, anchor: e.currentTarget }) }}
               >
                 <kit.I icon={projectIcon(band.projectId)} size={14} />
                 <span className={css['trunc']}>{band.title}</span>
@@ -192,16 +290,16 @@ export function TimeGridView({
                     <button
                       key={task.id}
                       type="button"
-                      className={css['dueChip']}
+                      className={css['dueChip']} style={hueStyle(LAYER_HUE.due)}
                       data-done={task.status === 'done' || undefined}
-                      onClick={() => { onOpenTask(task.id) }}
+                      onClick={(e) => { onSelectItem({ kind: 'task', task, anchor: e.currentTarget }) }}
                     >
                       <CircleDashed size={12} />
                       <span className={css['trunc']}>{l(task.title)}</span>
                     </button>
                   ))}
                   {extra > 0 && (
-                    <button type="button" className={css['dueChip']} onClick={() => { onSelectDayHeader(off) }}>
+                    <button type="button" className={css['dueChip']} data-more="true" onClick={() => { onSelectDayHeader(off, true) }}>
                       {t('cal.dueCount', { p1: due.length })}
                     </button>
                   )}
@@ -220,7 +318,12 @@ export function TimeGridView({
 
             {dayOffsets.map((off) => {
               const wd = weekdayAt(work.today, off)
-              const dayBlocks = blocks.filter(b => blockOccursOn(b, off, work.today))
+              const dayBlocks = blocks.flatMap((b) => {
+                if (moveDraft?.id === b.id) {
+                  return moveDraft.day === off ? [{ ...b, day: off, from: moveDraft.from, to: moveDraft.to }] : []
+                }
+                return blockOccursOn(b, off, work.today) ? [b] : []
+              })
               const ownBlocks = dayBlocks.filter(b => b.kind !== 'run')
               const runBlocks = showRuns ? dayBlocks.filter(b => b.kind === 'run') : []
               const daySchedules = showRuns ? schedules.filter(s => s.day === off) : []
@@ -246,7 +349,14 @@ export function TimeGridView({
               }
 
               return (
-                <div key={off} className={css['dayCol']} data-today={off === 0 || undefined} data-weekend={(wd === 0 || wd === 6) || undefined}>
+                <div
+                  key={off}
+                  className={css['dayCol']}
+                  data-cal-day={off}
+                  data-today={off === 0 || undefined}
+                  data-selected={(cursor !== undefined && off === cursor) || undefined}
+                  data-weekend={(wd === 0 || wd === 6) || undefined}
+                >
                   {hours.map((h) => {
                     const slotKey = `${String(off)}-${String(h)}`
                     return (
@@ -262,14 +372,22 @@ export function TimeGridView({
                         onDragLeave={() => { setDropSlot(prev => (prev === slotKey ? null : prev)) }}
                         onDrop={(e) => {
                           e.preventDefault(); setDropSlot(null)
+                          const slotRect = e.currentTarget.getBoundingClientRect()
+                          const halfOffset = slotRect.height > 0 && (e.clientY - slotRect.top) >= slotRect.height / 2 ? 0.5 : 0
+                          const dropHour = Math.min(23.5, h + halfOffset)
                           const blockId = e.dataTransfer.getData('text/block')
                           if (blockId !== '') {
                             const moved = allBlocks.find(item => item.id === blockId)
-                            if (moved !== undefined) onMoveBlock(blockId, off, h, Math.min(24, h + (moved.to - moved.from)))
+                            if (moved !== undefined) {
+                              // Dropped near midnight it starts earlier rather than losing length.
+                              const length = moved.to - moved.from
+                              const from = Math.min(dropHour, 24 - length)
+                              onMoveBlock(blockId, off, from, from + length)
+                            }
                             return
                           }
                           const taskId = e.dataTransfer.getData('text/plain')
-                          if (taskId !== '') onDropTaskOnSlot(taskId, off, h)
+                          if (taskId !== '') onDropTaskOnSlot(taskId, off, dropHour)
                         }}
                       />
                     )
@@ -278,17 +396,23 @@ export function TimeGridView({
                   {ownBlocks.map((b) => {
                     const effTo = resizeDraft?.id === b.id && resizeDraft.day === off ? resizeDraft.to : b.to
                     const dur = Math.max(0.25, effTo - b.from)
-                    const hue = blockCategoryHue(b, work.projects, tasks)
+                    const hue = LAYER_HUE[b.kind === 'run' ? 'run' : 'own']
                     const label = displayBlockTitle(b)
                     const editable = !work.readOnly && isEditableBlock(b)
                     const conflicts = findOwnerConflicts({ ...b, to: effTo }, allBlocks, off, work.today)
-                    const added = b.by !== undefined && b.by !== work.actor ? ` · ${t('cal.addedBy')}${nm(personOf(b.by))}` : ''
+                    const authorFor = b.forMember
+                    const added = b.byAgent === true
+                      ? ` · ${t('cal.addedBy')}${t('agent')}${authorFor !== undefined ? ` (${t('forMember', { name: nm(personOf(authorFor)) })})` : ''}`
+                      : b.by !== undefined && b.by !== work.actor
+                        ? ` · ${t('cal.addedBy')}${nm(personOf(b.by))}${authorFor !== undefined ? ` (${t('forMember', { name: nm(personOf(authorFor)) })})` : ''}`
+                        : ''
                     const itemKey = `block:${b.id}:${String(off)}`
 
                     return (
                       <div
                         key={itemKey}
                         className={css['eventWrap']}
+                        data-dragging={moveDraft?.id === b.id || undefined}
                         style={{
                           top: yPct(b.from),
                           height: `calc(${hPct(dur)} - 2px)`,
@@ -303,11 +427,14 @@ export function TimeGridView({
                           data-tall={dur >= 1.5 || undefined}
                           data-selected={selectedKey === itemKey || undefined}
                           data-conflict={conflicts.length > 0 || undefined}
-                          draggable={editable && b.repeat === undefined}
-                          onDragStart={(e) => { e.dataTransfer.setData('text/block', b.id) }}
+                          data-editable={(editable && b.repeat === undefined) || undefined}
+                          onPointerDown={(e) => { beginMove(e, b, moveDraft?.id === b.id ? moveDraft.origDay : off) }}
                           aria-label={`${label} · ${fmtHour(b.from)}–${fmtHour(effTo)}`}
                           title={`${label} · ${fmtHour(b.from)}–${fmtHour(effTo)}${added}`}
-                          onClick={(e) => { onSelectItem({ kind: 'block', block: b, dayOff: off, anchor: e.currentTarget }) }}
+                          onClick={(e) => {
+                            if (suppressClickRef.current) return
+                            onSelectItem({ kind: 'block', block: b, dayOff: off, anchor: e.currentTarget })
+                          }}
                           onDoubleClick={() => { if (!work.readOnly) onEditBlock(b, off) }}
                         >
                           <span className={css['eventTitleRow']}>
@@ -348,9 +475,14 @@ export function TimeGridView({
                     spanHours={spanHours}
                     selectedKey={selectedKey}
                     resizeDraft={resizeDraft}
+                    movingBlockId={moveDraft?.id ?? null}
+                    suppressClickRef={suppressClickRef}
                     laneStyle={laneStyle}
                     isStrip={isStrip}
                     onSelectItem={onSelectItem}
+                    onBeginMove={(e, b) => { beginMove(e, b, moveDraft?.id === b.id ? moveDraft.origDay : off) }}
+                    onBeginResize={(e, b) => { beginResize(e, b, off) }}
+                    onKeyboardResize={(b, nextTo) => { onMoveBlock(b.id, off, b.from, nextTo, true) }}
                   />
 
                   {ghosts.map((ghost) => {

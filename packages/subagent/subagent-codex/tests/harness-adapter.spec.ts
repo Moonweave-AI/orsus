@@ -190,3 +190,52 @@ describe('subagent-codex harness registry, unified approval forwarding, steer, a
     expect(wire.collectTelemetry()).toMatchObject({ totalTokens: 100, costUsd: 0.002 })
   })
 })
+
+describe('subagent-codex worker model and permission', () => {
+  it('asks the app-server for the worker’s model and to ask, and says readably that the model is refused', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await mountWorkingDirectoryFixture(ctx)
+    const stdin = new PassThrough()
+    const stdout = new PassThrough()
+    const reply = (frame: unknown): void => { stdout.write(`${JSON.stringify(frame)}\n`) }
+    const exit = Promise.withResolvers<{ exitCode: number; signal: null; timedOut: boolean; stderrTail: string }>()
+    const stop = (): void => { stdout.end(); exit.resolve({ exitCode: 0, signal: null, timedOut: false, stderrTail: '' }) }
+    stdin.on('end', stop)
+    let thread: unknown
+    stdin.on('data', (chunk: Buffer) => {
+      for (const line of chunk.toString('utf8').split('\n').filter(Boolean)) {
+        const frame = JSON.parse(line) as { id?: number; method?: string; params?: unknown }
+        if (frame.method === 'initialize') reply({ id: frame.id, result: { capabilities: {} } })
+        if (frame.method === 'thread/start') {
+          thread = frame.params
+          reply({ id: frame.id, result: { thread: { id: 'th', ephemeral: true } } })
+        }
+        if (frame.method === 'turn/start') {
+          reply({ id: frame.id, result: { turn: { id: 'tu' } } })
+          reply({ method: 'turn/completed', params: { threadId: 'th', turn: {
+            id: 'tu', status: 'failed', error: { message: 'The model `nope` does not exist' },
+          } } })
+        }
+      }
+    })
+    ctx.provide('subprocess' as never, {
+      spawn: () => ({
+        stdin, stdout, stderr: new PassThrough(), control: undefined, collected: {},
+        done: exit.promise, terminate: stop, waitForExit: async () => true,
+      }),
+    } as never)
+    await ctx.plugin(HarnessRegistry, { probeDeps: { resolveBinary: () => Promise.resolve(undefined) } })
+    await ctx.plugin(SubagentRuntime)
+    await ctx.plugin(codex, { permissionMode: 'never', disposeGraceMs: 20 })
+    const handle = await ctx.harnessRegistry.getAdapter('codex')!.start({
+      runId: 'cx-model',
+      descriptor: { ...ctx.harnessRegistry.getHarness('codex')!, model: 'nope' },
+      prompt: 'go', label: 'go', cwd: process.cwd(), permissionMode: 'ask',
+      signal: new AbortController().signal, onEvent: () => {},
+    })
+    await expect(handle.result).resolves.toMatchObject({ stopReason: 'error', diagnostic: 'The model `nope` does not exist' })
+    expect(thread).toMatchObject({ model: 'nope', approvalPolicy: 'untrusted', sandbox: 'workspace-write' })
+    await handle.dispose()
+  })
+})

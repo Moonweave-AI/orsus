@@ -33,6 +33,7 @@ export type EmbedProviderId =
   | 'vimeo'
   | 'bilibili'
   | 'loom'
+  | 'twitter'
   | 'generic'
 
 /** Normalized render descriptor returned by {@link normalizeEmbedUrl}. */
@@ -81,9 +82,23 @@ function parseHttpUrl(raw: string): URL | null {
   }
 }
 
+const LOCAL_NAME_RE = /(?:^|\.)(?:localhost|local|internal)$/u
+const PRIVATE_IPV4_RE = /^(?:0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(?:1[6-9]|2\d|3[01])\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./u
+const PRIVATE_IPV6_RE = /^\[(?:::|f[cd]|fe[89ab])/u
+
+/** Whether a page may not be framed: this computer, its own network, or the address Orsus itself is served from. */
+function refusedAddress(url: URL): boolean {
+  const host = url.hostname.toLowerCase().replace(/\.$/u, '')
+  return url.origin === globalThis.location.origin && url.origin !== 'null'
+    || LOCAL_NAME_RE.test(host)
+    || /^[\d.]+$/u.test(host) && PRIVATE_IPV4_RE.test(host)
+    || PRIVATE_IPV6_RE.test(host)
+}
+
 /**
  * Normalize a user-supplied URL into a safe, provider-aware embed descriptor with iframe embed URL and aspect ratio.
- * Rejects unsafe schemes (`javascript:`, `data:text/html`, `file:`, `vbscript:`).
+ * Rejects unsafe schemes (`javascript:`, `data:text/html`, `file:`, `vbscript:`), local and private network addresses, and
+ * the address Orsus itself is served from, since a framed page of that origin would run with its rights.
  * @param rawUrl - user-entered URL or `orsus://doc_asset/<id>` / `data:application/pdf` URI.
  * @returns normalized embed descriptor, or `null` when the URL is empty or unsafe.
  */
@@ -92,12 +107,12 @@ export function normalizeEmbedUrl(rawUrl: string): NormalizedEmbed | null {
   if (trimmed === '') return null
 
   // Direct PDF data URL or doc asset URI
-  if (/^data:application\/pdf/i.test(trimmed)) {
+  if (/^data:application\/pdf/i.test(trimmed) || /^(?:orsus|cantilune|dsh):\/\/(?:workspace\/)?doc_asset\/[^\s?#]+/iu.test(trimmed)) {
     return { provider: 'pdf', embedUrl: trimmed, originalUrl: trimmed, aspectRatio: '4 / 5', renderMode: 'pdf' }
   }
 
   const parsed = parseHttpUrl(trimmed)
-  if (parsed === null) return null
+  if (parsed === null || refusedAddress(parsed)) return null
   const originalUrl = parsed.toString()
   const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
   const path = parsed.pathname
@@ -141,9 +156,33 @@ export function normalizeEmbedUrl(rawUrl: string): NormalizedEmbed | null {
     if (bvid?.[1]) {
       return {
         provider: 'bilibili',
-        embedUrl: `https://player.bilibili.com/player.html?bvid=${bvid[1]}&high_quality=1`,
+        embedUrl: `https://player.bilibili.com/player.html?bvid=${bvid[1]}&high_quality=1&autoplay=0`,
         originalUrl,
         aspectRatio: '16 / 9',
+        renderMode: 'iframe',
+      }
+    }
+    const aid = /(?:\/video\/av|[?&]aid=)(\d+)/i.exec(originalUrl)
+    if (aid?.[1]) {
+      return {
+        provider: 'bilibili',
+        embedUrl: `https://player.bilibili.com/player.html?aid=${aid[1]}&high_quality=1&autoplay=0`,
+        originalUrl,
+        aspectRatio: '16 / 9',
+        renderMode: 'iframe',
+      }
+    }
+  }
+
+  // X (Twitter) tweet embed
+  if (host === 'x.com' || host === 'twitter.com' || host === 'mobile.twitter.com') {
+    const tweetMatch = /\/(?:[^/]+|i\/web)\/status\/(\d+)/.exec(path)
+    if (tweetMatch?.[1]) {
+      return {
+        provider: 'twitter',
+        embedUrl: `https://platform.twitter.com/embed/Tweet.html?id=${tweetMatch[1]}&dnt=true`,
+        originalUrl,
+        aspectRatio: '16 / 10',
         renderMode: 'iframe',
       }
     }

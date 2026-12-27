@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 /* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** New role, New team, and Invite dialogs, and the waiting state of agents on the chart. */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { InviteDialog, QuickDialog } from '../src/client/Dialogs.tsx'
 import { Org } from '../src/client/Org.tsx'
 import type { OrgModel } from '../src/client/controller.ts'
 import { applied, controller, model, people, roles, t, teams, detailText, useModelOf, useSignedInNameOf } from './support.client.tsx'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  kit.clearAgentActivity('scout')
+  kit.clearAgentActivity('relay')
+})
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
   vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 0))
@@ -192,6 +197,10 @@ describe('Org waiting state and New menu', () => {
 
   it('labels agents that wait on a human and lists each waiting item without assigning unassigned agents to unrelated coordinators', () => {
     page()
+    act(() => {
+      kit.setAgentActivity('scout', 'approval')
+      kit.setAgentActivity('relay', 'approval')
+    })
     expect(screen.getAllByText('Waiting on you').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('2 waiting')).toBeTruthy()
     expect(screen.queryByText('3 waiting')).toBeNull()

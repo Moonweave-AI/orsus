@@ -11,6 +11,7 @@ import {
   ConfirmDialog, MenuSurface, useAnchoredPosition, useDismissOnOutsidePointer, isComposingKey, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DeskItem, DeskLifecycleRequest } from '../types.ts'
+import { deskTitle } from './desk-title.ts'
 import type { EnvironmentTranslate } from './SshProfileModal.tsx'
 import css from './environment-view.module.css'
 
@@ -78,7 +79,7 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
         ref={triggerRef}
         size="xs"
         className={css.deskMenuTrigger}
-        aria-label={t('strip.deskActions', { label: desk.label })}
+        aria-label={t('strip.deskActions', { label: deskTitle(desk, t) })}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={busy}
@@ -165,7 +166,7 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
       )}
       {confirmAction === 'reset' && (
         <ConfirmDialog
-          title={t('lifecycle.resetConfirmTitle', { label: desk.label })}
+          title={t('lifecycle.resetConfirmTitle', { label: deskTitle(desk, t) })}
           confirmLabel={t('lifecycle.resetConfirmAction')}
           cancelLabel={t('lifecycle.cancel')}
           closeLabel={t('lifecycle.close')}
@@ -181,7 +182,7 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
       )}
       {confirmAction === 'remove' && (
         <ConfirmDialog
-          title={t('lifecycle.removeConfirmTitle', { label: desk.label })}
+          title={t('lifecycle.removeConfirmTitle', { label: deskTitle(desk, t) })}
           confirmLabel={t('lifecycle.removeConfirmAction')}
           cancelLabel={t('lifecycle.cancel')}
           closeLabel={t('lifecycle.close')}

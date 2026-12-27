@@ -50,7 +50,7 @@ async function mountPlugin() {
     launchShells: vi.fn(async () => ({ shells: [], selectedShell: undefined })), selectShell: vi.fn(),
     recover: vi.fn(async (_sessionId: SessionId): Promise<WebTerminalInfo[]> => []),
   }
-  let params: { terminalId: WebTerminalId } | { shellPath: string } | undefined
+  let params: { terminalId: WebTerminalId } | { shellPath: string } | { input: string } | undefined
   const occurrence = vi.fn(() => ({ navigation: { getSnapshot: () => ({ params, address: 'sidebar://terminal/content' }) } }))
   const openTabIn = vi.fn()
   const tabsIn = vi.fn(() => [] as { id: string; kind: string }[])
@@ -185,4 +185,36 @@ it('retains terminal metadata from dormant layouts and releases its inventory su
   h.openTabs.set([terminal])
   await Promise.resolve()
   expect(h.terminals.retainTabs).toHaveBeenCalledTimes(calls)
+})
+
+it('unsubscribes terminal prefill state listeners as soon as input is written', async () => {
+  const h = await mountPlugin()
+  try {
+    const state = createSnapshotStore({ writable: false, phase: 'connecting' })
+    const listeners = new Set<() => void>()
+    const write = vi.fn()
+    const customModel = {
+      state: {
+        getSnapshot: () => state.getSnapshot(),
+        subscribe: (fn: () => void) => {
+          listeners.add(fn)
+          const off = state.subscribe(fn)
+          return () => { listeners.delete(fn); off() }
+        },
+      },
+      write,
+    }
+    h.terminals.view.mockReturnValueOnce(customModel)
+    h.setParams({ input: 'pnpm test' })
+    const face = h.entries[1]!.inject('session' as SessionId) as TerminalBodyInjected
+    face.view('tab')
+    expect(listeners.size).toBe(1)
+    expect(write).not.toHaveBeenCalled()
+    state.set({ writable: true, phase: 'connected' })
+    await Promise.resolve()
+    expect(write).toHaveBeenCalledExactlyOnceWith('pnpm test')
+    expect(listeners.size).toBe(0)
+  } finally {
+    await h.dispose()
+  }
 })

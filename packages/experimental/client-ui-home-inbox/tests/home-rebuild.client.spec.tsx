@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { brandString } from '@moonweaveai/orsus-brand'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { Home } from '../src/home/Home.tsx'
 import { HomeTopbar } from '../src/home/HomeTopbar.tsx'
@@ -17,7 +18,7 @@ import { en as inboxEn } from '../src/inbox/locales.ts'
 import type { InboxEntity } from '../src/inbox/kinds.ts'
 import { NOW, okOutcome, ready, runner, t, useLocale, useViewOf } from './home.support.client.ts'
 
-afterEach(() => { cleanup() })
+afterEach(() => { cleanup(); kit.clearAgentActivity('scout') })
 
 const tZh = makeTranslate(zh)
 const tInbox = makeTranslate(inboxEn)
@@ -31,6 +32,8 @@ const DAY = Math.floor(NOW / 86_400_000)
 
 describe('Rebuilt Home: written summary, composer Ask, and Give work', () => {
   it('renders 3 sentences from real workspace data with clickable links to agent, project, goal, and session', async () => {
+    // The shared agent state says who works; the run and Session records below say on what.
+    kit.setAgentActivity('scout', 'reading')
     const openAgents = vi.fn()
     const openProjects = vi.fn()
     const openGoals = vi.fn()

@@ -1,4 +1,5 @@
 /** Org & agents page: summary figures, team cards, relationship tree, role table, roster, and activity log. */
+import type { WorksAloneApi } from './WorksAlone.tsx'
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Bot, Clock, Inbox, MessageSquare, Network, Pencil, Plus, Users } from 'lucide-react'
 import {
@@ -14,7 +15,7 @@ import { BulkRetireDialog, InviteDialog, NewAgentDialog, PurgeDialog, QuickDialo
 import { agentRunSparksByAgent, orgFinishedRunsFigure, type AgentRunSpark } from './figures.ts'
 import { GraphView } from './Graph.tsx'
 import type { GraphNode } from './graph-layout.ts'
-import { PeopleOutcomeToast, PersonPeek, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX, type OpenRelatedEntity } from './Peek.tsx'
+import { PeopleOutcomeToast, PersonPeek, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX, type OpenAgentComputer, type OpenRelatedEntity } from './Peek.tsx'
 import { AgentProfile, type AgentProfileTab } from './Profile.tsx'
 import type { PeopleT } from './locales.ts'
 import { parseOrgRoute } from './route.ts'
@@ -66,6 +67,10 @@ export interface OrgInjected {
   readonly openEntity?: OpenRelatedEntity | undefined
   /** Subscribes to external requests to open the Invite dialog. */
   readonly inviteTrigger?: InviteTrigger | undefined
+  /** Opens a surface of an agent's own computer; absent when the Environment tab is not installed. */
+  readonly openComputer?: OpenAgentComputer | undefined
+  /** Host services of the profile's "Works on its own" section. */
+  readonly worksAlone?: WorksAloneApi | undefined
   /** Subscribes to external requests to open an agent's Profile dialog on a specific tab. */
   readonly profileTrigger?: ProfileOpenTrigger | undefined
   /** Subscribes to external requests (such as `sidePeek.expand`) to open a person's full page. */
@@ -115,29 +120,11 @@ const presenceFromLiveActivity = (activity: kit.Activity): Presence => {
 const presence = (person: PersonEntity, liveActivity?: kit.Activity): Presence => {
   if (person.status === 'invited' || isInactivePerson(person)) return 'none'
   if (person.kind === 'human') return person.state ?? 'none'
-  if ((person.waiting?.length ?? 0) > 0) return 'waiting'
-  if (person.state !== undefined) return person.state
-  if (liveActivity !== undefined) return presenceFromLiveActivity(liveActivity)
-  return 'idle'
+  return presenceFromLiveActivity(liveActivity ?? 'idle')
 }
 
-const forcedAgentActivityOf = (person: PersonEntity): kit.Activity | undefined => {
-  if (person.paused === true) return 'paused'
-  if ((person.waiting?.length ?? 0) > 0 || person.state === 'waiting') return 'approval'
-  switch (person.state) {
-    case 'working': return 'tool'
-    case 'thinking': return 'thinking'
-    case 'blocked': return 'blocked'
-    case 'idle': return 'idle'
-    case 'online':
-    case 'none':
-    case undefined:
-      return undefined
-  }
-}
-
-const stateLabel = (t: PeopleT, state: Presence, person: PersonEntity, liveActivity?: kit.Activity): string =>
-  (person.paused === true || liveActivity === 'paused' ? t('state.paused') : state === 'none' ? '' : t(`state.${state}`))
+const stateLabel = (t: PeopleT, state: Presence, liveActivity?: kit.Activity): string =>
+  (liveActivity === 'paused' ? t('state.paused') : state === 'none' ? '' : t(`state.${state}`))
 
 /** One open Inbox item an agent waits on, with the team and coordinator who answers it. */
 interface Escalation {
@@ -361,7 +348,6 @@ function PresenceAvatar({
   readonly size: 20 | 28
   readonly live?: boolean
 }): ReactNode {
-  const forcedActivity = person.kind === 'agent' ? forcedAgentActivityOf(person) : undefined
   const activeAgent = person.kind === 'agent' && (live === true || (state !== 'idle' && state !== 'none'))
   return (
     <PersonAvatar
@@ -371,7 +357,6 @@ function PresenceAvatar({
       avatar={person.avatar}
       online={person.kind === 'human' && state === 'online'}
       presence={person.kind === 'agent' && !isInactivePerson(person)}
-      {...(forcedActivity === undefined ? {} : { activity: forcedActivity })}
       {...(activeAgent ? { live: true } : live === false ? { live: false } : {})}
       size={size}
     />
@@ -420,7 +405,7 @@ function FreeCard({
   const live = kit.useAgentActivity(item.kind === 'agent' ? item.id : '')
   const liveActivity = item.kind === 'agent' ? live.activity : undefined
   const state = presence(item, liveActivity)
-  const word = item.kind === 'agent' ? stateLabel(t, state, item, liveActivity) : ''
+  const word = item.kind === 'agent' ? stateLabel(t, state, liveActivity) : ''
   const subtitle = item.status === 'invited' ? t('invited.pending') : item.kind === 'agent' ? t('agent') : t('member')
   return (
     <div className={css.ocard} data-un>
@@ -480,7 +465,7 @@ function HeldRoleCard({
   const live = kit.useAgentActivity(holder.kind === 'agent' ? holder.id : '')
   const liveActivity = holder.kind === 'agent' ? live.activity : undefined
   const holderState = presence(holder, liveActivity)
-  const word = holder.kind === 'agent' ? stateLabel(t, holderState, holder, liveActivity) : ''
+  const word = holder.kind === 'agent' ? stateLabel(t, holderState, liveActivity) : ''
   const roleSubtitle = isLead === true ? `${t('team.lead')} · ${role.name}` : role.name
   return (
     <div className={css.ocard}>
@@ -1063,7 +1048,7 @@ function RoleRow({
         : 'neutral'
   const holderBadgeText = holder === undefined
     ? t('vacant')
-    : stateLabel(t, holderState, holder, liveActivity)
+    : stateLabel(t, holderState, liveActivity)
       || t(
         holder.status === 'removed'
           ? 'state.removed'
@@ -1241,7 +1226,7 @@ function RosterRow({
         </span>
         {item.kind === 'agent' && <AgentSparkBadge t={t} locale={locale} name={item.name} spark={spark} now={now} />}
         {item.kind === 'agent' && item.model !== undefined && <Badge>{modelName(modelOptions, item.model)}</Badge>}
-        <span className={`${css.caption} ${css.stCol}`}>{stateLabel(t, itemState, item, liveActivity)}</span>
+        <span className={`${css.caption} ${css.stCol}`}>{stateLabel(t, itemState, liveActivity)}</span>
       </button>
       {item.kind === 'agent' && onMessage !== undefined && (
         <IconButton icon={MessageIcon} size="xs" label={t('peek.message')} onClick={() => { onMessage(item.id) }} />
@@ -1396,8 +1381,8 @@ function Roster({
  * @returns the page.
  */
 export function Org({
-  t, useModel, commands, locale, openModelSettings, openMessages, openInbox, openEntity,
-  inviteTrigger, profileTrigger, memberPageTrigger, launchSwarm, openMemberSignIn, useSignedInName,
+  t, useModel, commands, locale, worksAlone, openModelSettings, openMessages, openInbox, openEntity,
+  inviteTrigger, profileTrigger, memberPageTrigger, launchSwarm, openMemberSignIn, useSignedInName, openComputer,
 }: OrgProps): ReactNode {
   const model = useModel(state => state)
   const signedInName = useSignedInName(name => name)
@@ -1617,6 +1602,7 @@ export function Org({
         id={memberPageId}
         t={t}
         useModel={useModel}
+        worksAlone={worksAlone}
         commands={commands}
         openPeek={(nextId) => {
           if (nextId.startsWith(ROLE_PEEK_PREFIX) || nextId.startsWith(TEAM_PEEK_PREFIX)) {
@@ -1633,6 +1619,7 @@ export function Org({
         openInbox={openInbox}
         openEntity={openEntity}
         launchSwarm={launchSwarm}
+        openComputer={openComputer}
       />
     )
   } else if (empty) {
@@ -1775,7 +1762,6 @@ export function Org({
       <div className={css.split}>
         <div className={css.pageHost}>
           <div className={css.page}>
-            {!model.online && <div className={css.banner} role="status">{t('offline')}</div>}
             {memberPageId === undefined && (
               <div className={css.bar} role="toolbar" aria-label={t('toolbar')}>
                 <Tabs
@@ -1975,6 +1961,7 @@ export function Org({
               defaultAutonomy={model.defaultAutonomy}
               plugins={model.plugins ?? []}
               locale={locale}
+              worksAlone={worksAlone}
               openInbox={openInbox}
               initialTab={profileTarget.tab}
               onRetire={() => { setProfileTarget(null); setRetireTarget(targetAgent) }}
@@ -2054,6 +2041,7 @@ export function Org({
                 id={peekId}
                 t={t}
                 useModel={useModel}
+                worksAlone={worksAlone}
                 commands={commands}
                 openPeek={setPeekId}
                 onExpandPage={(targetId) => {
@@ -2065,6 +2053,7 @@ export function Org({
                 openInbox={openInbox}
                 openEntity={openEntity}
                 launchSwarm={launchSwarm}
+                openComputer={openComputer}
               />
             )}
           </PeekFrame>

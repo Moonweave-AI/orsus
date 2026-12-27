@@ -460,7 +460,7 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
     const toggles = screen.getAllByRole('button', { name: en['trace.toggleAria'] })
     expect(toggles).toHaveLength(1)
     fireEvent.click(toggles[0]!)
-    expect(screen.getByText('read_file')).toBeTruthy()
+    expect(screen.getByText('Read file')).toBeTruthy()
     expect(screen.getByText('Read roadmap doc')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['trace.openWorkSession'] }))
     expect(onOpenWorkSession).toHaveBeenCalledWith('ses-work-99', { turnSeq: 7 })
@@ -542,6 +542,7 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
           needsPermission: 'Atlas needs permission',
           allowOnce: 'Allow once',
           allowSession: 'Allow session',
+          allowJob: 'Allow job',
           allowAlways: 'Allow always',
           reject: 'Deny',
           failed: 'Failed',

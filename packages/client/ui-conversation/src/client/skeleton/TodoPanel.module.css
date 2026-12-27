@@ -11,7 +11,7 @@
   );
   max-width: calc(var(--dsw-composer-card-max-width) - 4 * var(--dsw-composer-dock-inset));
   border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-12);
+  border-radius: var(--dsw-radius-16);
   background: var(--dsw-bg-raised);
   /* The menu surface and the scrolling `.list` use the l2 scrollbar colors.
      Declared here because the custom properties inherit into `.list` (see

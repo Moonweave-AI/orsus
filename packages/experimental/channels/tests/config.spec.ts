@@ -176,8 +176,8 @@ describe('chat platform adapters', () => {
     expect(resolved.qq).toEqual({
       ...common,
       path: '/channels/qq',
-      apiBaseUrl: 'https://api.sgroup.qq.com',
-      tokenUrl: 'https://bots.qq.com/app/getAppAccessToken',
+      apiBaseUrl: 'https://api.bot.qq.com',
+      tokenUrl: 'https://api.bot.qq.com/app/getAppAccessToken',
       appIdCredential: 'QQ_APP_ID',
       appSecretCredential: 'QQ_APP_SECRET',
     })

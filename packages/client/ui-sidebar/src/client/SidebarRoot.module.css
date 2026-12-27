@@ -244,8 +244,8 @@
 
 /* The mounted slot has a display: contents wrapper. Its control and the
    unwrapped fallback both occupy the available space beside the leading toggle. */
-.root:not(.collapsed) .logoRow > :not(.toggle),
-.root:not(.collapsed) .logoRow > :not(.toggle) > :first-child {
+.root:not(.collapsed) .logoRow > :not(.toggle, .backButton),
+.root:not(.collapsed) .logoRow > :not(.toggle, .backButton) > :first-child {
   flex: 1;
   min-width: 0;
 }
@@ -429,17 +429,6 @@
   white-space: nowrap;
 }
 
-.newSessionTarget {
-  min-width: 0;
-  margin-inline-start: auto;
-  overflow: hidden;
-  color: var(--dsw-text-3);
-  font-size: var(--dsw-font-size-12);
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .collapsed .newSession {
   flex: none;
   width: 100%;
@@ -462,7 +451,7 @@
 .backButton {
   flex: none;
   min-width: 0;
-  margin-bottom: 4px;
+  margin-inline-start: 4px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -507,6 +496,16 @@
   overflow: hidden;
 }
 
+.railSections {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-border-subtle);
+}
+
+:global([data-windows-titlebar]) .collapsed .railSections {
+  display: none;
+}
+
 .sectionsBar {
   flex: none;
   display: flex;
@@ -523,7 +522,9 @@
 }
 
 .sectionsBar button {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
   height: 26px;
   justify-content: center;
   padding: 0 4px;

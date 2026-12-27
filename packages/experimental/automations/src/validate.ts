@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { AutomationInvalid } from './errors.ts'
 import { actionSchema, conditionSchema, triggerSchema } from './schema.ts'
-import { EXTERNAL_ACTION_KINDS } from './types.ts'
+import { automationMessage } from './locales.ts'
+import { EXTERNAL_ACTION_KINDS, REPLY_DRAFT_CHANNEL } from './types.ts'
 import type { AutomationAction, AutomationCondition, AutomationTrigger, ExternalAction } from './types.ts'
 
 /** Limits a rule must satisfy. They come from the plugin Config. */
@@ -135,6 +136,11 @@ export function validateBody(body: RuleBody, limits: RuleLimits): RuleBody {
     if (!parsed.success) throw new AutomationInvalid(`action ${String(index + 1)}: ${issues(parsed.error)}`)
     checkAction(parsed.data, index, limits)
     actions.push(parsed.data)
+  }
+  if (trigger.data.kind === 'chat.message' && trigger.data.channel?.startsWith(REPLY_DRAFT_CHANNEL) === true) {
+    const action = actions[0]
+    if (trigger.data.channel.slice(REPLY_DRAFT_CHANNEL.length).trim() === '' || actions.length !== 1
+      || action?.kind !== 'ask-resident' || action.autonomyCap > 1) throw new AutomationInvalid(automationMessage('reply.invalid'))
   }
   checkConditions(conditions.data, limits, 0, { n: 0 })
   return { name: body.name.slice(0, 200), trigger: trigger.data, conditions: conditions.data, actions }

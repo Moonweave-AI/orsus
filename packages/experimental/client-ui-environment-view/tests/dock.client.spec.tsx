@@ -455,20 +455,17 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
       )
     })
 
-    // DK-3 "+" Give a computer dialog shows DK-4 runtime onboarding and allows switching to Remote SSH or re-probing.
+    // DK-3 "+" Give a computer dialog shows DK-4 runtime onboarding and keeps SSH separate from local computer creation.
     fireEvent.click(view.getByRole('button', { name: en['strip.addComputer'] }))
-    const sourceSelect = view.baseElement.querySelector<HTMLSelectElement>('[data-give-source-select] select')!
-    fireEvent.change(sourceSelect, { target: { value: 'local-docker' } })
+    expect(view.baseElement.querySelector('[data-give-source-select]')).toBeNull()
     expect(view.baseElement.querySelector('[data-runtime-onboarding]')).not.toBeNull()
     const submitBtn = view.baseElement.querySelector<HTMLButtonElement>('[data-give-computer-submit]')!
     expect(submitBtn.disabled).toBe(true)
     fireEvent.change(view.getByPlaceholderText(en['lifecycle.registryMirrorPlaceholder']), { target: { value: ' mirror.example.com ' } })
 
-    // A remote computer needs the SSH host it runs on.
-    fireEvent.change(sourceSelect, { target: { value: 'remote-ssh' } })
-    expect(submitBtn.disabled).toBe(true)
-    fireEvent.change(view.getByLabelText(en['lifecycle.sshProfileLabel']), { target: { value: ' studio-01 ' } })
-    expect(submitBtn.disabled).toBe(false)
+    snapshot = { ...snapshot, containerRuntime: { ...snapshot.containerRuntime, canProvisionLocalContainer: true } }
+    fireEvent.click(view.baseElement.querySelector('[data-runtime-reprobe]')!)
+    await vi.waitFor(() => { expect(submitBtn.disabled).toBe(false) })
     fireEvent.click(submitBtn)
     await vi.waitFor(() => {
       expect(deskLifecycle).toHaveBeenCalledWith(
@@ -477,8 +474,7 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
           action: 'give',
           residentId: 'res-analyst',
           sizePreset: 'medium',
-          source: 'remote-ssh',
-          sshProfileId: 'studio-01',
+          source: 'local-docker',
           registryMirror: 'mirror.example.com',
         }),
         expect.any(AbortSignal),
@@ -486,14 +482,11 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     })
 
     // A mirror left as it was is not sent.
-    await vi.waitFor(() => { expect(view.baseElement.querySelector('[data-give-source-select]')).toBeNull() })
+    await vi.waitFor(() => { expect(view.baseElement.querySelector('[data-give-computer-dialog]')).toBeNull() })
     fireEvent.click(view.getByRole('button', { name: en['strip.addComputer'] }))
-    const reopened = () => view.baseElement.querySelector<HTMLSelectElement>('[data-give-source-select] select')!
-    fireEvent.change(reopened(), { target: { value: 'local-docker' } })
     fireEvent.change(view.getByPlaceholderText(en['lifecycle.registryMirrorPlaceholder']), { target: { value: '' } })
-    fireEvent.change(reopened(), { target: { value: 'remote-ssh' } })
     fireEvent.click(view.baseElement.querySelector('[data-give-computer-submit]')!)
-    await vi.waitFor(() => { expect(deskLifecycle.mock.calls.at(-1)?.[1]).toMatchObject({ action: 'give', source: 'remote-ssh' }) })
+    await vi.waitFor(() => { expect(deskLifecycle.mock.calls.at(-1)?.[1]).toEqual({ action: 'give', residentId: 'res-analyst', sizePreset: 'medium', source: 'local-docker' }) })
     expect(deskLifecycle.mock.calls.at(-1)?.[1]).not.toHaveProperty('registryMirror')
   })
 })

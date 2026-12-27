@@ -31,11 +31,14 @@ kind: "package-reference"
 
 远端需运行 Linux 或 macOS；本地客户端支持 Linux、macOS（使用 Unix 套接字 ControlMaster 复用）以及 Windows（使用 `ssh.exe` 与 `stream-bridge` 通道）。启动前配置主机别名、凭据与已知主机记录：本服务强制启用 `PermitLocalCommand=no`，默认 `StrictHostKeyChecking=yes` 与 `ForwardAgent=no`，清除未请求转发（`ClearAllForwardings=yes`），并在未提供延迟 `resolveSecret`（`SSH_ASKPASS`）时启用 `BatchMode=yes`。
 
+在 Linux 和 macOS 客户端上，进程输出和交互终端需要服务器允许该账户使用 Unix 套接字本地转发。登录和文件操作成功并不能验证转发权限。若数据流在认证前关闭并报告 `TRANSPORT_STREAM_FAILED`，请检查远端助手是否仍在运行，并请管理员核对 `AllowStreamLocalForwarding`、`DisableForwarding` 以及账户和密钥的转发限制。客户端不会改用其他通道重试。
+
 安装 [SSH helper 可执行文件发行包](../ssh-helper-runtime/README.zh.md)，或已构建的 helper 脚本及其匹配的 Node 依赖。运行时必须位于工作区和可写临时目录之外，也必须位于后端会替换的临时目录树之外，例如 bwrap 的私有 `/tmp`；工作区仍可位于 `/tmp` 下。摘要校验在辅助程序启动后发现非预期的已安装产物；它不能保证可写部署文件的执行安全，也不能认证恶意 SSH 主机。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `host` | 必填 | 已有的 OpenSSH 主机别名 |
+| `knownHostsFile` | 省略 | 部署方提供的已验证主机密钥文件的绝对路径。指定后须用实际主机名或 IP 直连，忽略 OpenSSH 配置与其他主机密钥文件，禁止 `accept-new` 和 `proxyJump`，不会写入密钥文件。 |
 | `launch` | 必填 | `{ kind: "executable" }`，或 `{ kind: "node-script", node: "/absolute/node" }` |
 | `helper`、`workspace` | 必填 | 远端 helper 入口和默认工作区的绝对路径 |
 | `helperHash` | 必填 | 已安装辅助程序入口的小写 SHA-256 |

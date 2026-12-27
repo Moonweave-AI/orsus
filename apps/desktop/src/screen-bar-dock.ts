@@ -78,6 +78,14 @@ function contains(bounds: ScreenOverlayBounds, point: { readonly x: number; read
     && point.y >= bounds.y && point.y < bounds.y + bounds.height
 }
 
+/** Side of the icon window's top right corner, which holds the icon's Stop button. */
+const STOP_CORNER = 24
+
+/** Whether the pointer is on the icon's Stop button; opening the bar there would take the button away. */
+function onStopCorner(bounds: ScreenOverlayBounds, point: { readonly x: number; readonly y: number }): boolean {
+  return point.x >= bounds.x + bounds.width - STOP_CORNER && point.y < bounds.y + STOP_CORNER
+}
+
 /**
  * Decides whether the bar rests as its icon. The owner calls {@link update} whenever eligibility or the explicit
  * collapsed flag changes and re-lays out the window when {@link docked} changes. Pointer reads run only while the
@@ -210,7 +218,7 @@ export class ScreenBarDock {
         this.insideSince = undefined
         return
       }
-      if (!this.armed || now - this.lastAgentPointerAt < this.config.agentQuietMs) {
+      if (!this.armed || onStopCorner(this.bounds(), point) || now - this.lastAgentPointerAt < this.config.agentQuietMs) {
         this.insideSince = undefined
         return
       }

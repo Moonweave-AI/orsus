@@ -1194,6 +1194,13 @@ describe('remaining branches', () => {
     expect(await manager.create()).toMatchObject({ ok: false })
   })
 
+  it('passes the selected mount alongside the Workspace when creating a project Session', async ({ mock, remote }) => {
+    remote.session.create.mockResolvedValue(ok({ sessionId: S2 }))
+    const request = { workspaceId: 'w1' as never, mountedProject: { spaceId: 's1', mountId: 'm1' } }
+    await makeManager(mock, remote).create(request)
+    expect(remote.session.create).toHaveBeenCalledExactlyOnceWith(request)
+  })
+
   it('create forwards the requested Agent preset and catalogs the identity the Host returns', async ({ mock, remote }) => {
     remote.session.create.mockResolvedValue(ok({ sessionId: S2, agentPreset: 'minimal' }))
     const manager = makeManager(mock, remote)

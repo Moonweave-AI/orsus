@@ -1,16 +1,16 @@
 /* oxlint-disable @stylistic/max-len -- dense picker props stay compact */
 /**
- * Doc icon popover: the shared icon picker with the Docs icon set, palette and stored value formats,
+ * Doc icon popover: the shared icon picker with Docs emoji and image upload,
  * used by SpaceDocHeader and database rows.
  * @module @moonweaveai/orsus-experimental-client-ui-docs/DocIconPicker
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { GlyphPicker, MenuSurface, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
-import { EMOJI_GROUPS, ICON_COLORS, VECTOR_ICON_KEYS, VECTOR_ICON_MAP } from './icon-catalog.ts'
-import type { DocsKey, DocsT } from './locales.ts'
-import { DOC_ICONS, parseDocIcon } from './tree.ts'
+import { IconPicker, MenuSurface, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { EMOJI_GROUPS } from './icon-catalog.ts'
+import type { DocsT } from './locales.ts'
+import { parseDocIcon } from './tree.ts'
 import css from './Docs.module.css'
 
 /** Props of {@link DocIconPicker}. */
@@ -25,7 +25,14 @@ export interface DocIconPickerProps {
   readonly onSelect: (icon: string | null) => void
 }
 
-function resizeDataUrl(file: File, onReady: (dataUrl: string) => void): void {
+/**
+ * Read a picture as a data URL no larger than `maxDim` on its longer side; the original stays when it cannot be redrawn.
+ * @param file - picked picture.
+ * @param onReady - receives the data URL.
+ * @param maxDim - longest side in pixels.
+ * @param type - encoding of the redrawn picture.
+ */
+export function resizeDataUrl(file: File, onReady: (dataUrl: string) => void, maxDim = 128, type = 'image/png'): void {
   const reader = new FileReader()
   reader.onload = () => {
     const raw = typeof reader.result === 'string' ? reader.result : ''
@@ -38,14 +45,13 @@ function resizeDataUrl(file: File, onReady: (dataUrl: string) => void): void {
     img.onload = () => {
       try {
         const canvas = document.createElement('canvas')
-        const maxDim = 128
         const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1))
         canvas.width = Math.max(1, Math.round((img.width || maxDim) * scale))
         canvas.height = Math.max(1, Math.round((img.height || maxDim) * scale))
         const ctx = canvas.getContext('2d')
         if (!ctx) { onReady(raw); return }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-        const out = canvas.toDataURL('image/png')
+        const out = canvas.toDataURL(type, 0.85)
         onReady(out.startsWith('data:image/') ? out : raw)
       } catch (err) {
         void err
@@ -106,29 +112,15 @@ export function DocIconPicker(props: DocIconPickerProps): ReactNode {
   }, [open])
 
   const emojiGroups = useMemo(() => EMOJI_GROUPS.map(group => ({ id: group.id, label: t(`icon.cat.${group.id}`), items: group.items })), [t])
-  const icons = useMemo(() => Object.entries(VECTOR_ICON_MAP).map(([key, IconComp]) => {
-    const label = key in DOC_ICONS ? t(`icon.${key}` as DocsKey) : key.replaceAll('-', ' ')
-    return { id: key, label, keywords: `${key} ${key.replaceAll('-', ' ')} ${label}`, glyph: <IconComp size={16} /> }
-  }), [t])
-
   const choose = (icon: string | null): void => {
     onSelect(icon)
     setOpen(false)
   }
 
-  const chooseRandom = (tab: 'icons' | 'emoji'): void => {
-    if (tab === 'icons') {
-      const pick = VECTOR_ICON_KEYS[Math.floor(Math.random() * VECTOR_ICON_KEYS.length)] ?? 'rocket'
-      const palette = ICON_COLORS[Math.floor(Math.random() * ICON_COLORS.length)]?.id ?? 'blue'
-      choose(`icon:lucide:${pick}:${palette}`)
-    } else {
-      const all = EMOJI_GROUPS.flatMap(g => g.items)
-      choose(all[Math.floor(Math.random() * all.length)]?.emoji ?? '✨')
-    }
-  }
-
-  const lucide = parsed?.kind === 'lucide' ? parsed : undefined
   const image = parsed?.kind === 'image' ? parsed : undefined
+  // A name saved without the prefix is a catalog icon in the default colour.
+  const current = parsed?.kind === 'lucide' ? `icon:lucide:${parsed.name}:${parsed.color}`
+    : image !== undefined ? `icon:img:${image.src}` : value ?? null
   const portalRoot = typeof document === 'undefined' ? null : document.body
 
   return (
@@ -147,27 +139,10 @@ export function DocIconPicker(props: DocIconPickerProps): ReactNode {
           aria-label={t('icon.change')}
           style={{ left: pos.left, top: pos.top }}
         >
-          <GlyphPicker
-            labels={{
-              tabs: t('icon.change'), icons: t('icon.tab.icons'), emoji: t('icon.tab.emoji'),
-              searchIcons: t('icon.search'), searchEmoji: t('icon.search'), clear: t('icon.clear'),
-              noIcons: t('picker.empty'), noEmoji: t('picker.empty'), frequent: t('icon.frequent'), remove: t('icon.remove'),
-            }}
-            icons={icons}
+          <IconPicker
+            value={current}
+            onChange={choose}
             emojiGroups={emojiGroups}
-            colors={{
-              label: t('icon.colorPalette'),
-              initial: lucide?.color ?? 'default',
-              options: ICON_COLORS.map(swatch => ({ id: swatch.id, label: t(`icon.color.${swatch.id}`), paint: swatch.paint })),
-            }}
-            selectedIcon={lucide?.name}
-            selectedColor={lucide?.color}
-            selectedEmoji={value}
-            defaultTab={image !== undefined ? 'upload' : lucide !== undefined ? 'icons' : 'emoji'}
-            onSelectEmoji={choose}
-            onSelectIcon={(key, color) => { choose(color === 'default' && key in DOC_ICONS ? key : `icon:lucide:${key}:${color}`) }}
-            onRemove={value === undefined ? undefined : () => { choose(null) }}
-            shuffle={{ label: t('icon.random'), onShuffle: chooseRandom }}
             upload={{
               tab: t('icon.tab.upload'),
               hint: t('icon.uploadHint'),

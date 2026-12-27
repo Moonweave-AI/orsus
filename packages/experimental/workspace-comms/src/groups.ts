@@ -13,7 +13,7 @@ import {
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import {
-  entityHref, entityOf, guard, humanTitle, idOf, isActivePerson, isRetired, nameOf, pageOf, personRef, plain, putPatch,
+  bumpPatch, entityHref, entityOf, guard, humanTitle, idOf, isActivePerson, isRetired, nameOf, pageOf, personRef, plain, putPatch,
   refOf, refuse, resolveFromEntities, whereText, type CommsContext,
 } from './core.ts'
 import { itemSpaceId } from './inbox.ts'
@@ -109,6 +109,8 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
     trashed,
     readOnly: peer !== undefined && isRetired(c, idOf(peer)),
     sec: section,
+    clearedThrough: pref?.clearedThrough,
+    removed: pref?.removed === undefined ? undefined : [...pref.removed],
     unread: view.unread.get(channel.id) ?? 0,
     muted: pref?.muted === true,
     needs: attn !== undefined,
@@ -343,7 +345,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
               ...(input.hidden === undefined ? {} : { hidden: input.hidden }),
               ...(input.muted === undefined ? {} : { muted: input.muted }),
             }, ref))
-            return { value: null, patches: [putPatch(c, GROUP_KIND, found.channel.id, actor.spaceId)] }
+            return { value: null, patches: [bumpPatch(c, GROUP_KIND, found.channel.id, 'put', actor.spaceId)] }
           },
           inverse: () => ({
             action: 'setGroupPreference',
@@ -354,6 +356,63 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
               muted: prev?.muted ?? false,
             },
           }),
+        }
+      },
+    }),
+    workspace.registerAction('clearGroupHistory', {
+      authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Hide the conversation through a selected message for the acting member only.',
+      input: sk.object({ id: groupIdField, through: sk.entityRef('message') }),
+      plan(input, actor) {
+        const ref = refOf(actor)
+        if (ref.kind !== 'human') refuse('group.human-creator')
+        const { channel } = groupOf(c, input.id, actor)
+        const before = c.chat.preferences(ref).get(channel.id)?.clearedThrough
+        return {
+          target: target(channel.id, channel.group?.name ?? channel.topic ?? channel.id),
+          text: { key: 'group.preference-set', params: { id: channel.id } },
+          silent: true,
+          inverse: () => ({
+            action: 'restoreGroupHistory',
+            input: { id: channel.id, ...(before === undefined ? {} : { at: before.at, through: before.id }) },
+          }),
+          async apply() {
+            const message = c.chat.message(ChatMessageId(input.through), ref)
+            if (message === undefined || message.channelId !== channel.id) refuse('message.not-found')
+            await guard(() => c.chat.markRead(channel.id, message.id, ref))
+            await guard(() => c.chat.setPreference(channel.id, {
+              clearedThrough: { at: message.createdAt, id: message.id },
+            }, ref))
+            return { value: null, patches: [bumpPatch(c, GROUP_KIND, channel.id, 'put', actor.spaceId)] }
+          },
+        }
+      },
+    }),
+    workspace.registerAction('restoreGroupHistory', {
+      authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Undo clearing a conversation for the acting member.',
+      input: sk.object({ id: groupIdField, at: sk.optional(sk.number()), through: sk.optional(sk.string({ min: 1 })) }),
+      plan(input, actor) {
+        const ref = refOf(actor)
+        if (ref.kind !== 'human') refuse('group.human-creator')
+        const { channel } = groupOf(c, input.id, actor)
+        return {
+          target: target(channel.id, channel.group?.name ?? channel.topic ?? channel.id),
+          text: { key: 'group.preference-set', params: { id: channel.id } },
+          silent: true,
+          async apply() {
+            // A later cut-off wins over an earlier one, so the current one is dropped before the previous is set.
+            await guard(() => c.chat.setPreference(channel.id, { clearedThrough: undefined }, ref))
+            if (input.at !== undefined && input.through !== undefined) {
+              const clearedThrough = { at: input.at, id: input.through }
+              await guard(() => c.chat.setPreference(channel.id, { clearedThrough }, ref))
+            }
+            return { value: null, patches: [bumpPatch(c, GROUP_KIND, channel.id, 'put', actor.spaceId)] }
+          },
         }
       },
     }),
@@ -377,10 +436,10 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
               ? ChatMessageId(input.through)
               : c.chat.messages(found.channel.id, ref).at(-1)?.id
             if (through === undefined) {
-              return { value: 0, patches: [putPatch(c, GROUP_KIND, found.channel.id, actor.spaceId)] }
+              return { value: 0, patches: [bumpPatch(c, GROUP_KIND, found.channel.id, 'put', actor.spaceId)] }
             }
             const remaining = await guard(() => c.chat.markRead(found.channel.id, through, ref))
-            return { value: remaining, patches: [putPatch(c, GROUP_KIND, found.channel.id, actor.spaceId)] }
+            return { value: remaining, patches: [bumpPatch(c, GROUP_KIND, found.channel.id, 'put', actor.spaceId)] }
           },
         }
       },

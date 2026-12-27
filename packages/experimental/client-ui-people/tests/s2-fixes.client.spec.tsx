@@ -80,7 +80,7 @@ describe('S2 client-ui-people fixes', () => {
     expect(screen.getByText('1 hour · Used 1×')).toBeTruthy()
 
     // Select Local host environment and save atomically
-    fireEvent.click(screen.getByText('Local host'))
+    fireEvent.click(screen.getByText('This computer'))
     fireEvent.click(screen.getByRole('button', { name: hinted('Save changes') }))
     await waitFor(() => {
       expect(saveAgentProfile).toHaveBeenCalledWith({
@@ -97,13 +97,13 @@ describe('S2 client-ui-people fixes', () => {
       people: model.people.map(p => p.id === 'yuki' ? { ...p, self: true } : p),
     }
     // Self human: no Message button, no More menu
-    render(<PersonPeek t={t} id="yuki" commands={commands} useModel={useModelOf(selfModel)} openMessages={vi.fn()} />)
+    render(<PersonPeek t={t} id="yuki" commands={commands} worksAlone={undefined} useModel={useModelOf(selfModel)} openMessages={vi.fn()} />)
     expect(screen.queryByRole('button', { name: 'Message' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
     cleanup()
 
     // Invited human: no Message button
-    render(<PersonPeek t={t} id="jo" commands={commands} useModel={useModelOf(selfModel)} openMessages={vi.fn()} />)
+    render(<PersonPeek t={t} id="jo" commands={commands} worksAlone={undefined} useModel={useModelOf(selfModel)} openMessages={vi.fn()} />)
     expect(screen.queryByRole('button', { name: 'Message' })).toBeNull()
     cleanup()
 
@@ -130,6 +130,7 @@ describe('S2 client-ui-people fixes', () => {
     // AgentProfile standalone renders SSH environment selection cleanly
     render(
       <AgentProfile
+        worksAlone={undefined}
         t={t}
         agent={model.people.find(p => p.id === 'scout')!}
         people={model.people}
@@ -140,7 +141,7 @@ describe('S2 client-ui-people fixes', () => {
         onDone={vi.fn()}
       />,
     )
-    expect(screen.getByText('Virtual desktop container')).toBeTruthy()
+    expect(screen.getByText('Agent computer')).toBeTruthy()
     expect(screen.getByText('SSH')).toBeTruthy()
   })
 })

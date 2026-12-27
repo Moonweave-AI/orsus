@@ -147,6 +147,17 @@ it('answers a continued question through the bridge and refuses other answers', 
   await expect(ctx.humanInbox.answerQuestion(unbridged.id, answerOf, alice, bridge)).rejects.toBeInstanceOf(InboxDecisionInvalid)
 })
 
+it('closes a question unanswered for its recipient only', async () => {
+  const { ctx, post } = await boot()
+  const item = await post({ kind: 'question', question: { questions: [question] } })
+  await expect(ctx.humanInbox.closeQuestion(item.id, { kind: 'human', principal: 'mallory' })).rejects.toBeInstanceOf(InboxDecisionForbidden)
+  expect(await ctx.humanInbox.closeQuestion(item.id, alice)).toMatchObject({ state: 'done', readBy: ['alice'], decision: { verdict: 'done' } })
+  await expect(ctx.humanInbox.closeQuestion(item.id, alice)).rejects.toBeInstanceOf(InboxItemNotOpen)
+  const call = { sessionId: SessionId('asker'), callId: ToolCallId('call-1'), toolName: 'ask_user_question' }
+  const waiting = await post({ kind: 'question', question: { questions: [question] }, toolCall: call })
+  await expect(ctx.humanInbox.closeQuestion(waiting.id, alice)).rejects.toBeInstanceOf(InboxDecisionInvalid)
+})
+
 it('performs and audits alert actions, recording a failed attempt', async () => {
   const { ctx } = await boot()
   const actions: InboxAction[] = [
@@ -164,6 +175,10 @@ it('performs and audits alert actions, recording a failed attempt', async () => 
   await expect(ctx.humanInbox.performAction(item.id, 5, alice, perform)).rejects.toBeInstanceOf(InboxItemInvalid)
   await expect(ctx.humanInbox.performAction(item.id, 0, bob, perform, () => false)).rejects.toBeInstanceOf(InboxDecisionForbidden)
   await ctx.humanInbox.decide(item.id, 'done', alice)
+  await ctx.humanInbox.setRead(item.id, false, alice)
+  expect(ctx.humanInbox.list('alice', undefined, { limit: 10, unread: true }).total).toBe(0)
+  expect(ctx.humanInbox.list('alice', undefined, { limit: 10, unread: false }).items.map(row => row.id)).toEqual([item.id])
+  expect(await ctx.humanInbox.markAllRead('alice')).toBe(0)
   await expect(ctx.humanInbox.performAction(item.id, 0, alice, perform)).rejects.toBeInstanceOf(InboxItemNotOpen)
   const plain = await ctx.humanInbox.post({ kind: 'mention', to: ['alice'], from: { kind: 'human', principal: 'bob' }, title: 't', body: 'b' })
   await expect(ctx.humanInbox.performAction(plain.id, 0, alice, perform)).rejects.toBeInstanceOf(InboxDecisionInvalid)
@@ -267,6 +282,15 @@ it('stores an allowance from a decision made while the item is posted, or after 
   await ctx.humanInbox.decide(fresh.id, 'approved', alice, undefined, undefined, 'once')
   claim.release()
   expect(await covered('send_mail', 'l4')).toBe('asked')
+  // A mirrored approval from an earlier job, or a once credit left unspent before a new job, cannot cover the new job.
+  const earlierJob = await posts('edit_file', 'l5')
+  const unspentOnce = await posts('read_secret', 'l6')
+  await ctx.humanInbox.decide(unspentOnce.id, 'approved', alice, undefined, undefined, 'once')
+  await new Promise(resolve => setTimeout(resolve, 5))
+  agent.session.append('session/grants-ended', {}, { ignorable: true })
+  await ctx.humanInbox.decide(earlierJob.id, 'approved', alice, undefined, undefined, 'session')
+  expect(await covered('edit_file', 'l7')).toBe('asked')
+  expect(await covered('read_secret', 'l8')).toBe('asked')
 })
 
 it('stores no allowance from a decision made after the description of a fresh call was released, because the item records that it needed its own decision', async () => {

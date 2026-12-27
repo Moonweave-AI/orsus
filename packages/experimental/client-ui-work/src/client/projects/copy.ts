@@ -81,6 +81,9 @@ export const projectCopyZh = {
   'proj.openGoal': '打开关联目标',
   'proj.deleteTitle': '删除“{name}”？',
   'proj.changeNotice': '{who} 刚刚更新了这个项目。',
+  'proj.advanceWith': '让 {name} 推进',
+  'proj.continueWith': '让 {name} 继续推进',
+  'proj.workingSession': '{name} 正在推进',
 } as const
 
 /** English dictionary checked complete against {@link projectCopyZh}. */
@@ -164,4 +167,7 @@ export const projectCopyEn: Record<keyof typeof projectCopyZh, string> = {
   'proj.openGoal': 'Open linked goal',
   'proj.deleteTitle': 'Delete “{name}”?',
   'proj.changeNotice': '{who} just updated this project.',
+  'proj.advanceWith': 'Let {name} work on it',
+  'proj.continueWith': 'Continue with {name}',
+  'proj.workingSession': '{name} is working',
 }

@@ -1,6 +1,6 @@
 /** Week-start preference synchronized between the Host profile and member region preferences. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SettingsMirrorSnapshot } from '@moonweaveai/orsus-client-ui-settings/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -121,7 +121,7 @@ export function WeekStartRow({ t, useWeekStartSettings, useMemberWeekStart, ensu
   return <div className={css.preferenceRow}>
     <div>
       <span>{t('general.weekStart')}</span>
-      {failed && <p role="alert" className={css.saveError}>{t('general.weekSaveFailed')}</p>}
+      {failed && <ErrorBar>{t('general.weekSaveFailed')}</ErrorBar>}
     </div>
     <SegmentedControl id={id} value={day} label={t('general.weekStart')}
       options={[{ value: 'monday', label: t('general.weekMonday') }, { value: 'sunday', label: t('general.weekSunday') }]}

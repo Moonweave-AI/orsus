@@ -154,9 +154,9 @@ describe('TodoRow', () => {
     expect(screen.getByText(argsRaw)).toBeTruthy()
   })
 
-  it('window-truncated result falls back to the callId summary', () => {
+  it('window-truncated result shows no call id', () => {
     render(<TodoRow {...rowProps(resultNode('', { call: null }))} />)
-    expect(screen.getByText('c1')).toBeTruthy()
+    expect(screen.queryByText('c1')).toBeNull()
   })
 
   it('injects the keyed toolview declaration directly', () => {

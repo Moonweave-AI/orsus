@@ -107,6 +107,7 @@ export function makeDataTransfer(initial: Record<string, string> = {}, files: Fi
     getData: (key: string) => data.get(key) ?? '',
     types: types ?? [...data.keys(), ...(files.length ? ['Files'] : [])],
     files,
+    items: files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file })),
     effectAllowed: '',
   }
 }

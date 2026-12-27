@@ -84,10 +84,10 @@ it('confirms before detaching a folder and reports a failed detach', async () =>
   const again = within(await screen.findByRole('dialog', { name: t('space.detachConfirm', { name: 'Docs' }) }))
   fireEvent.click(again.getByRole('button', { name: t('mount.detach') }))
   await waitFor(() => { expect(dialog.getByRole('alert').textContent).toContain(t('space.actionError')) })
-  fireEvent.click(await dialog.findByRole('button', { name: `${t('mount.detach')} d1` }))
+  fireEvent.click(await dialog.findByRole('button', { name: `${t('mount.detach')} Alpha` }))
   const alpha = within(await screen.findByRole('dialog', { name: t('space.detachConfirm', { name: 'Alpha' }) }))
   fireEvent.click(alpha.getAllByRole('button', { name: t('confirm.cancel') })[0]!)
-  fireEvent.click(dialog.getByRole('button', { name: `${t('mount.detach')} d1` }))
+  fireEvent.click(dialog.getByRole('button', { name: `${t('mount.detach')} Alpha` }))
   fireEvent.click(within(await screen.findByRole('dialog', { name: t('space.detachConfirm', { name: 'Alpha' }) })).getByRole('button', { name: t('mount.detach') }))
   await waitFor(() => { expect(unmount).toHaveBeenCalledTimes(2) })
   await waitFor(() => { expect(screen.queryByRole('dialog', { name: t('space.detachConfirm', { name: 'Alpha' }) })).toBeNull() })
@@ -120,4 +120,94 @@ it('keeps the detach confirmation open while a detach is running', async () => {
   expect(screen.getByRole('dialog', { name: t('space.detachConfirm', { name: 'Docs' }) })).toBeTruthy()
   await act(async () => { finish() })
   await waitFor(() => { expect(screen.queryByRole('dialog', { name: t('space.detachConfirm', { name: 'Docs' }) })).toBeNull() })
+})
+
+it('shows the managed folder name and dismisses a duplicate association error without refreshing', async () => {
+  const path = '/home/.orsus/workspaces/ba83dec7-1000-4482-97bc-b0ed3bac6d23'
+  const { dialog } = await open({
+    loadDirectories: async () => [{ id: 'd1', title: 'Field notes', path }],
+    pickDirectory: async () => { throw new Error("workspace 'd1' is already mounted") },
+  })
+  expect(await dialog.findByText(t('mount.managed'))).toBeTruthy()
+  expect(dialog.queryByText(path)).toBeNull()
+  fireEvent.click(dialog.getByRole('button', { name: t('mount.browse') }))
+  const alert = await dialog.findByRole('alert')
+  expect(alert.textContent).toContain(t('mount.taken'))
+  fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss error' }))
+  expect(dialog.queryByRole('alert')).toBeNull()
+  expect(dialog.getByText('Field notes')).toBeTruthy()
+})
+
+it('keeps the same Space open when a failed attachment is dismissed and reports later failures', async () => {
+  const f = await fixture()
+  const id = 'e5baeaef-19c0-4545-b6be-7c62a7bc4d93'
+  vi.spyOn(f.host.api, 'attachMount').mockRejectedValue(new Error(`workspace '${id}' is already mounted`))
+  f.mount()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await act(async () => { await f.actions.mountDirectory(id, 'Garden') })
+    const banner = screen.getByRole('alert')
+    expect(banner.textContent).toBe(t('mount.taken'))
+    fireEvent.click(within(banner).getByRole('button', { name: 'Dismiss error' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(f.store.getSnapshot().spaceId).toBe(f.spaceId)
+  }
+})
+
+it('loads settings opened during a switch and does not restore prior settings after a refused switch', async () => {
+  const f = await fixture()
+  const next = await f.host.space.createSpace('Second Space')
+  const pending = Promise.withResolvers<undefined>()
+  const load = f.host.api.snapshot
+  const snapshot = vi.spyOn(f.host.api, 'snapshot').mockImplementationOnce(async (request) => {
+    await pending.promise
+    return load(request)
+  })
+  f.mount()
+  let switching: Promise<void>
+  await act(async () => {
+    switching = f.store.selectSpace(next.id)
+    f.store.navigate('settings')
+  })
+  expect(screen.getByText(t('space.loading'))).toBeTruthy()
+  expect(screen.queryByText(t('space.unavailableTitle'))).toBeNull()
+  expect(screen.queryByLabelText(t('space.name'))).toBeNull()
+  await act(async () => { pending.resolve(undefined); await switching })
+  expect(screen.getByDisplayValue('Second Space')).toBeTruthy()
+  snapshot.mockRejectedValueOnce(new Error('Permission denied'))
+  await act(async () => { await f.store.selectSpace(f.spaceId) })
+  expect(screen.getByText(t('space.unavailableTitle'))).toBeTruthy()
+  expect(screen.queryByLabelText(t('space.name'))).toBeNull()
+})
+
+it('recognizes an already linked directory by its resolved workspace and keeps the path editable', async () => {
+  const { f, dialog } = await open({
+    loadDirectories: async () => directories,
+    pickDirectory: async () => ({ id: 'd1', title: 'Alpha', path: '/alpha' }),
+  })
+  const mount = vi.spyOn(f.actions, 'mountDirectory')
+  const path = dialog.getByRole<HTMLInputElement>('textbox', { name: t('space.folderPath') })
+  fireEvent.change(path, { target: { value: '/alias/alpha' } })
+  fireEvent.submit(path.closest('form')!)
+  const alert = await dialog.findByRole('alert')
+  expect(alert.textContent).toContain(t('mount.alreadyLinked', { name: 'Alpha' }))
+  expect(mount).not.toHaveBeenCalled()
+  fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss error' }))
+  expect(dialog.queryByRole('alert')).toBeNull()
+  expect(path.value).toBe('/alias/alpha')
+})
+
+it('keeps the Host diagnostic collapsed and lets a manual folder path be corrected', async () => {
+  const { dialog } = await open({
+    loadDirectories: async () => directories,
+    pickDirectory: async () => { throw new Error(t('mount.invalidPath'), { cause: new Error('ENOENT') }) },
+  })
+  const path = dialog.getByRole<HTMLInputElement>('textbox', { name: t('space.folderPath') })
+  fireEvent.change(path, { target: { value: '/missing' } })
+  fireEvent.submit(path.closest('form')!)
+  const alert = within(await dialog.findByRole('alert'))
+  expect(alert.getByText(t('mount.invalidPath'))).toBeTruthy()
+  expect(alert.getByText(t('mount.details')).closest('details')?.open).toBe(false)
+  expect(alert.queryByRole('button', { name: t('editor.retry') })).toBeNull()
+  expect(path.disabled).toBe(false)
+  expect(path.value).toBe('/missing')
 })

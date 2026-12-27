@@ -220,6 +220,11 @@ describe('space ledger', () => {
     await expect(space.createPage({
       spaceId: created.id, title: 'bad', kind: 'content', bodyKind: 'mount-file', mediaType: 'text/plain', mountRelativePath: 'a/../../b',
     })).rejects.toThrow(/relative path/)
+    for (const illegalWinPath of ['C:escape.md', 'CON.md', 'dir/aux', 'notes:stream.txt', 'bad?name.md', 'trailing./a.md', 'trailingSpace ']) {
+      await expect(space.createPage({
+        spaceId: created.id, title: 'win-bad', kind: 'content', bodyKind: 'mount-file', mediaType: 'text/plain', mountRelativePath: illegalWinPath,
+      })).rejects.toThrow(/relative path/)
+    }
     expect(note.page.bodyKind).toBe('prose')
     const other = await space.createSpace('空的')
     await space.setMount(created.id, 'workspace-1')

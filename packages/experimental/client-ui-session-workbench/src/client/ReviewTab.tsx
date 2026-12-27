@@ -15,7 +15,7 @@ import {
   RotateCcw,
   Send,
 } from 'lucide-react'
-import {
+import { ErrorBar,
   Button, ConfirmDialog, EmptyState, ErrorState, IconButton, Input, SegmentedControl, SkeletonRows,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
@@ -461,16 +461,16 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
         </div>
       </div>
 
-      {error !== null && status !== null && <div className={css.errorBanner} role="alert">{error}</div>}
+      {error !== null && status !== null && <ErrorBar key={error}>{error}</ErrorBar>}
 
       {loading && status === null
         ? <SkeletonRows className={css.loadingRows ?? ''} label={t('review.loading')} />
         : status === null && error !== null
-          ? <ErrorState compact title={t('review.error.title')} desc={error} retryLabel={t('review.retry')} onRetry={refresh} />
+          ? <ErrorState compact centered title={t('review.error.title')} desc={error} retryLabel={t('review.retry')} onRetry={refresh} />
           : status !== null && !status.isRepo
-            ? <EmptyState compact illustration="code" title={t('review.notRepo')} body={t('review.notRepoBody')} />
+            ? <EmptyState compact centered illustration="code" title={t('review.notRepo')} body={t('review.notRepoBody')} />
             : status !== null && totalCount === 0
-              ? <EmptyState compact illustration="inbox-zero" title={t('review.clean')} body={t('review.cleanBody')} />
+              ? <EmptyState compact centered illustration="inbox-zero" title={t('review.clean')} body={t('review.cleanBody')} />
               : (
                 <div className={css.reviewBody}>
                   <div className={css.fileSidebar}>
@@ -481,7 +481,7 @@ export function ReviewTab(props: ReviewTabProps): ReactNode {
 
                   <div className={css.diffPane}>
                     {selected === null
-                      ? <EmptyState compact illustration="code" title={t('review.selectFile')} body={t('review.selectFileBody')} />
+                      ? <EmptyState compact centered illustration="code" title={t('review.selectFile')} body={t('review.selectFileBody')} />
                       : (
                         <>
                           <div className={css.diffHeader}>

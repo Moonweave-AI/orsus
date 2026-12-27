@@ -28,6 +28,8 @@ export const sshProfileHealthSchema: z.ZodType<SshProfileHealth> = z.object({
   remoteOs: z.string().min(1).optional(),
   hasNode: z.boolean().optional(),
   hasHelper: z.boolean().optional(),
+  problem: z.enum(['unknown-host-key', 'changed-host-key', 'auth', 'key-file', 'unknown-host', 'refused', 'timeout', 'no-route',
+    'no-client', 'other']).optional(),
   error: z.string().optional(),
 }).strict()
 
@@ -91,7 +93,7 @@ export interface SshProfileStoreOptions {
 export class SshProfileStore {
   private readonly records = new Map<string, SshProfile>()
   private readonly jsonPath: string
-  private storageDomain: DomainFacility | undefined
+  private readonly storageDomain: DomainFacility | undefined
   private domain: SshProfilesDomain | undefined
   private writeQueue: Promise<unknown> = Promise.resolve()
   private opened = false
@@ -116,56 +118,57 @@ export class SshProfileStore {
    * @returns current merged list of stored SSH profiles.
    */
   async attachStorageDomain(storageDomain: DomainFacility): Promise<readonly SshProfile[]> {
-    if (this.closed) return this.list()
-    if (this.domain !== undefined && this.storageDomain === storageDomain) return this.list()
-    this.storageDomain = storageDomain
-    const openedDomain = await storageDomain.open(sshProfilesDomainSpec)
-    if (this.isClosed()) {
-      await openedDomain.close()
+    return this.enqueue(async () => {
+      if (this.closed || this.domain !== undefined) return this.list()
+      await this.load(storageDomain)
       return this.list()
-    }
-    this.domain = openedDomain
-    const table = openedDomain.table('profiles')
-    for (const [, profile] of table.entries()) {
-      if (!this.records.has(profile.id)) {
-        this.records.set(profile.id, profile)
-      }
-    }
-    for (const profile of this.records.values()) {
-      if (table.get(profile.id) === undefined) {
-        await table.put(profile.id, profile)
-      }
-    }
-    this.opened = true
-    return this.list()
+    })
   }
 
-  /**
-   * Open the backing store and hydrate all saved SSH profiles into memory.
-   * Safe to call multiple times; subsequent calls are no-ops.
-   */
+  /** Open the backing store once, serialized with profile mutations and late storage attachment. */
   async open(): Promise<void> {
-    if (this.opened) return
-    if (this.storageDomain !== undefined) {
-      this.domain = await this.storageDomain.open(sshProfilesDomainSpec)
-      for (const [, profile] of this.domain.table('profiles').entries()) {
-        this.records.set(profile.id, profile)
-      }
-      this.opened = true
-      return
-    }
+    return this.enqueue(async () => {
+      if (!this.opened && !this.closed) await this.load(this.storageDomain)
+    })
+  }
+
+  private async load(storageDomain?: DomainFacility): Promise<void> {
+    let fallback: readonly SshProfile[] | undefined
     try {
       const raw = await readFile(this.jsonPath, 'utf8')
-      const parsed = jsonStoreSchema.parse(JSON.parse(raw))
-      for (const profile of parsed.profiles) {
-        this.records.set(profile.id, profile)
-      }
+      fallback = jsonStoreSchema.parse(JSON.parse(raw.replace(/^\uFEFF/u, ''))).profiles
     } catch (error) {
       if (!(typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT')) {
         throw error
       }
     }
-    this.opened = true
+    const merged = new Map<string, SshProfile>()
+    const domain = await storageDomain?.open(sshProfilesDomainSpec)
+    try {
+      if (this.isClosed()) return
+      const table = domain?.table('profiles')
+      for (const [id, profile] of table?.entries() ?? []) merged.set(id, profile)
+      const aliases = new Set([...merged.values()].map(profile => profile.alias))
+      for (const profile of fallback ?? []) {
+        if (merged.has(profile.id)) continue
+        if (aliases.has(profile.alias)) throw new Error(`Duplicate SSH profile alias "${profile.alias}" during migration`)
+        aliases.add(profile.alias)
+        merged.set(profile.id, profile)
+      }
+      if (table !== undefined && fallback !== undefined) {
+        // Each insert is idempotent. Keep the source intact until every row is durable.
+        for (const [id, profile] of merged) {
+          if (table.get(id) === undefined) await table.put(id, profile)
+        }
+        await rename(this.jsonPath, `${this.jsonPath}.migrated-${randomUUID()}`)
+      }
+      this.records.clear()
+      for (const [id, profile] of merged) this.records.set(id, profile)
+      this.domain = domain
+      this.opened = true
+    } finally {
+      if (domain !== this.domain) await domain?.close()
+    }
   }
 
   /**
@@ -214,16 +217,19 @@ export class SshProfileStore {
   async put(profile: SshProfile): Promise<SshProfile> {
     this.assertOpen()
     const validated = sshProfileSchema.parse(profile)
-    return this.enqueue(async () => {
-      if (this.domain !== undefined) {
-        await this.domain.table('profiles').put(validated.id, validated)
-        this.records.set(validated.id, validated)
-        return validated
-      }
-      this.records.set(validated.id, validated)
-      await this.flushJson()
-      return validated
-    })
+    return this.enqueue(() => this.persist(validated))
+  }
+
+  private async persist(profile: SshProfile): Promise<SshProfile> {
+    const other = this.getByAlias(profile.alias)
+    if (other !== undefined && other.id !== profile.id) throw new Error(`Duplicate SSH profile alias "${profile.alias}"`)
+    if (this.domain !== undefined) {
+      await this.domain.table('profiles').put(profile.id, profile)
+    } else {
+      await this.flushJson([...this.list().filter(item => item.id !== profile.id), profile])
+    }
+    this.records.set(profile.id, profile)
+    return profile
   }
 
   /**
@@ -237,11 +243,10 @@ export class SshProfileStore {
       if (!this.records.has(id)) return false
       if (this.domain !== undefined) {
         await this.domain.table('profiles').delete(id)
-        this.records.delete(id)
-        return true
+      } else {
+        await this.flushJson(this.list().filter(item => item.id !== id))
       }
       this.records.delete(id)
-      await this.flushJson()
       return true
     })
   }
@@ -250,13 +255,17 @@ export class SshProfileStore {
    * Update the cached {@link SshProfileHealth} on an existing profile.
    * @param id - profile identifier.
    * @param health - freshly measured probe result.
-   * @returns the updated profile, or `undefined` if `id` no longer exists.
+   * @param expected - snapshot the probe measured.
+   * @returns the updated profile, or `undefined` after a concurrent edit or deletion.
    */
-  async updateHealth(id: string, health: SshProfileHealth): Promise<SshProfile | undefined> {
-    const existing = this.records.get(id)
-    if (existing === undefined) return undefined
+  async updateHealth(id: string, health: SshProfileHealth, expected?: SshProfile): Promise<SshProfile | undefined> {
+    this.assertOpen()
     const validatedHealth = sshProfileHealthSchema.parse(health)
-    return this.put({ ...existing, lastHealth: validatedHealth, updatedAt: Date.now() })
+    return this.enqueue(async () => {
+      const existing = this.records.get(id)
+      if (existing === undefined || (expected !== undefined && expected !== existing)) return undefined
+      return this.persist({ ...existing, lastHealth: validatedHealth, updatedAt: Date.now() })
+    })
   }
 
   /** Drain pending writes and close the underlying storage domain if open. */
@@ -279,10 +288,10 @@ export class SshProfileStore {
     return next
   }
 
-  private async flushJson(): Promise<void> {
+  private async flushJson(profiles: readonly SshProfile[]): Promise<void> {
     const dir = dirname(this.jsonPath)
     await mkdir(dir, { recursive: true })
-    const payload = `${JSON.stringify({ version: 1, profiles: this.list() }, null, 2)}\n`
+    const payload = `${JSON.stringify({ version: 1, profiles }, null, 2)}\n`
     const tempPath = `${this.jsonPath}.${process.pid}.${randomUUID()}.tmp`
     try {
       await writeFile(tempPath, payload, { encoding: 'utf8', mode: 0o600 })

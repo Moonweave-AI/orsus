@@ -16,7 +16,6 @@ import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (settings/credentials invalidations ride the allowlist) into this program.
 import type {} from '@moonweaveai/orsus-api-remotes/client'
-import { credentialsAddress } from './credentials-address.ts'
 import { ModelsSection } from './ModelsSection.tsx'
 import type { ModelsSectionInjected } from './ModelsSection.tsx'
 import { OrsusOnboardingDialog } from './OrsusOnboardingDialog.tsx'
@@ -93,7 +92,7 @@ export function apply(ctx: ClientContext): void {
   const operations = createModelsOperations(ctx, () => t('overridden'))
   const injected = (): ModelsSectionInjected => ({
     controller,
-    hooks: { snapshot: controller.store, credentialsOnly: credentialsAddress(ctx.slots) },
+    hooks: { snapshot: controller.store },
     operations,
     schema,
     t,

@@ -7,6 +7,8 @@ import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import { ToolCallTree } from './tool/ToolCallTree.tsx'
+import { ranUnprotected, SecretReadNotice, type SecretReadNoticeInjected } from './tool/components/SecretReadNotice.tsx'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { CONVERSATION_NS as NS } from './locale.ts'
 import { askQuestionToolview } from './tool/toolviews/ask-question-row.tsx'
 import { bashToolviewSample } from './tool/toolviews/bash-sample.tsx'
@@ -42,6 +44,23 @@ export function apply(ctx: ClientContext): void {
     },
     inject: toolInject,
   }, ToolCallTree))
+
+  ctx.inject(['sessions'], (scope) => {
+    scope.slots.inject('conversation.session.notice', () => scope.slots.register({
+      name: 'conversation.session.notice',
+      id: 'secret-read-protection',
+      order: 20,
+      locale: NS,
+      inject: (sessionId: SessionId): SecretReadNoticeInjected => ({
+        hooks: {
+          unprotected: {
+            subscribe: listener => scope.sessions.binding(sessionId)?.eventSource.subscribe(listener) ?? (() => undefined),
+            getSnapshot: () => ranUnprotected(scope.sessions.binding(sessionId)?.eventSource.getSnapshot().entries ?? []),
+          },
+        },
+      }),
+    }, SecretReadNotice))
+  })
 
   ctx.plugin(bashToolviewSample)
   ctx.plugin(readToolview)

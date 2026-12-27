@@ -135,6 +135,7 @@ export const actionSchema: z.ZodType<AutomationAction> = z.discriminatedUnion('k
     kind: z.literal('ask-resident'),
     resident: name.transform(value => ResidentId(value)),
     instruction: text.min(1),
+    page: name.optional(),
     autonomyCap: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
     budgetCap: z.number().min(0),
   }).strict(),
@@ -254,6 +255,8 @@ export const ruleDomainMigration = {
 
 /** Stored counters of one rule's runs, keyed by rule id. `days` maps a local calendar day number to the runs started on it. */
 export interface RuleStatsRow {
+  /** Absent on rows written before run transitions were counted. */
+  readonly runRevision?: number | undefined
   readonly lastRun?: AutomationRuleStats['lastRun']
   readonly days: Readonly<Record<string, number>>
 }
@@ -261,6 +264,7 @@ export interface RuleStatsRow {
 const runOutcome = z.enum(['running', 'succeeded', 'partial', 'failed', 'skipped', 'denied', 'pending-approval', 'cancelled'])
 
 const ruleStatsSchema: z.ZodType<RuleStatsRow> = z.object({
+  runRevision: z.number().int().nonnegative().optional(),
   lastRun: z.object({
     id: z.string().min(1).transform(value => AutomationRunId(value)), at: epochMs, outcome: runOutcome,
   }).strict().optional(),

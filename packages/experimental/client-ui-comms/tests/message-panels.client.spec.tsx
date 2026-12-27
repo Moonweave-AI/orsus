@@ -36,6 +36,27 @@ const msg = (id: string, text: string): MessageEntity => ({
 }) as MessageEntity
 
 describe('details panel', () => {
+  it('keeps the agent model available in direct message details', () => {
+    render(
+      <Details t={t} dir={dir} self="me" group={group({ kind: 'dm' })} pins={[]} onClose={vi.fn()}
+        onEditOutcome={vi.fn()} onInvite={vi.fn()} onMakeLead={vi.fn()} onRemove={vi.fn()} onUnpin={vi.fn()} onLeave={vi.fn()}
+        onSearch={vi.fn()} onMute={vi.fn()} onHide={vi.fn()} sessions={[]} />,
+    )
+    expect(screen.getByText(en.agentModel).nextElementSibling?.textContent).toBe('fable')
+  })
+
+  it('opens the computer of the agent in a direct message', async () => {
+    const openComputer = vi.fn(async (): Promise<string | undefined> => undefined)
+    render(
+      <Details t={t} dir={dir} self="me" group={group({ kind: 'dm' })} pins={[]} onClose={vi.fn()}
+        onEditOutcome={vi.fn()} onInvite={vi.fn()} onMakeLead={vi.fn()} onRemove={vi.fn()} onUnpin={vi.fn()} onLeave={vi.fn()}
+        onSearch={vi.fn()} onMute={vi.fn()} onHide={vi.fn()} sessions={[]} openComputer={openComputer} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open computer · none yet' }))
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Desktop' })) })
+    expect(openComputer).toHaveBeenCalledWith('a1', 'desktop')
+  })
+
   it('opens a linked work session, and words the mute and hide actions by their state', () => {
     const onOpenSession = vi.fn()
     const sessions = [
@@ -216,7 +237,7 @@ describe('a new group without an agent', () => {
 describe('conversation rail', () => {
   const rail = (patch: Partial<Parameters<typeof Rail>[0]>) => (
     <Rail t={t} dir={dir} self="me" groups={[]} lastByConv={new Map()} selected="" onSelect={vi.fn()} query="" onQuery={vi.fn()}
-      collapsed={false} onToggle={vi.fn()} {...patch} />
+      {...patch} />
   )
 
   it('offers to start a conversation or clear the search when nothing is listed', () => {

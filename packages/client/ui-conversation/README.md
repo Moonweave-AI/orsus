@@ -30,7 +30,7 @@ A shared composer block disables editing and submission while retaining drafts a
 <a id="conversation-assembly"></a>
 ## Conversation assembly
 
-The main panel and composer register while the Conversation service is available. An in-progress render retains the controller that owns its drafts during plugin reload.
+The main panel and composer register while the Conversation service is available. The composer leaves space below its status row and respects the device’s bottom safe area. An in-progress render retains the controller that owns its drafts during plugin reload.
 
 `UiConversation.events` is the single registry for event Definitions, and `UiConversation.views` is the single registry for target snapshot builders. Both registries reject duplicate keys, preserve registration order, return idempotent disposers, and rebuild existing bindings when their contribution roster changes. `UiConversation.binding(bindingOrSessionId)` returns one identity-stable Conversation binding for the current Session Controller binding. It does not open another event source. A View Definition may declare `toolCallFocus` to translate a tool-call id into its focus identity. Conversation supplies an Inspect callback only while such a target has a visible View entry; Chat consumes this callback without selecting a target.
 
@@ -68,7 +68,7 @@ The effect-owned `conversation/send-route` bail event offers the committed compo
 
 Businesses extend `UserTextDataMap` and `UserTextFacts` on this package's `/client` entry, register a matcher through `ctx.uiConversation.userText`, and contribute their renderer to `conversation.user.text.node`. The session-scoped `conversation.user.text` Factory owns this inline keyed Slot. Whitespace rules also return ordinary Text candidates through the same scheduler; trim wins same-start edge collisions with collapse. Node registrations supply their own actions; `interactive` and CSS `ellipsis` remain React Props. Missing renderers display the original fragment; matching failures retain the complete original text and report the rule error.
 
-Queue previews enable whitespace collapsing and document-edge trimming, retain emoji, and use CSS ellipsis without truncating the input. Editing and copying retain the original text; native attachments use their separate presentation.
+Queue previews enable whitespace collapsing and document-edge trimming, retain emoji, and use CSS ellipsis without truncating the input. Editing and copying retain the original text; native attachments use their separate presentation. A row that Orsus queued by itself names its origin (agent, subtask, job, plugin, automation or event) and has no edit button; rounds of a goal are counted in the goal bar and not listed.
 
 <a id="shell-and-standard-props"></a>
 ## Shell and standard props
@@ -119,7 +119,7 @@ The main Conversation targets a 688px reading column and adjusts saved widths wh
 
 The width-handle indicator follows the pointer only during a captured drag; ordinary hover leaves its position unchanged.
 
-A contextual blank Session can show task-specific bilingual copy and editable draft suggestions from its launching domain. The task hero uses the selected Workspace and stays with that Client Session binding.
+A blank Session shows its workspace in the picker. A contextual blank Session can show task-specific bilingual copy and editable draft suggestions from its launching domain. The task hero uses the selected Workspace and stays with that Client Session binding.
 
 The resident composer survives no-Session and Session transitions. The full-height Trajectory hides the mounted composer. Pending requests can be opened in Chat from the session header. Whitespace hides its placeholder; a whitespace-only draft without attachments cannot be sent. The no-Session state keeps the same composer surface mounted but inert while the Workspace picker connects a blank Session. The surface is a shell-owned Lexical editor: reference chips are atomic decorator nodes carrying the owner's serialization identity (submission expands them through the owner codec), the claimed slash command is an atomic leading chip that carries its claim, folder text references carry the folder glyph as an icon prefix, and the draft's text and semantic references are persisted by the per-Session Conversation store. QueueDock reads `next-turn` from the Session `inbox` projection, including cold recovered messages, and excludes only requestIds still owned by local transcript submissions; on an archived Session it also leaves out rows that no person sent. Other queued rows retain their normal display and actions. Queue operations address exact queue occurrences through the scoped `ctx.conversation` service; queue previews use the [UserText Factory](#sent-user-text) (wire session forms fold to their label) and show local or durable images and files in original attachment order. Images use thumbnails; files use compact name-and-size cards. An edit exposes the literal sent text in the ui-primitives `InlineEditor`, so line breaks survive re-editing. Durable thumbnails resolve through the session image URL cache. Busy Enter behavior is stored in the Host-backed `ui-conversation` settings namespace. The composer keymap arbitrates the trigger menu's keys through the slash pipeline — Tab settles the highlighted completion (or drills a drillable one), Escape and Shift+Tab leave the menu without settling — and leaves every other key to the editor. An overlay that takes the keyboard hands it back through `SessionInput.focus()`, which rides Lexical's own focus so the caret returns where the draft left it rather than at the start.
 
@@ -145,6 +145,8 @@ Two independent Escape presses in the focused Chat or Composer stop its current 
 
 <a id="temporary-composer-entries"></a>
 ## Temporary composer entries
+
+The root-scoped `messages.composer.worker` slot receives the active channel ID from Messages. Work Sessions use the Session-scoped `conversation.composer.dock`.
 
 `conversation.composer` is a generic chain. Its complete owner currency is:
 

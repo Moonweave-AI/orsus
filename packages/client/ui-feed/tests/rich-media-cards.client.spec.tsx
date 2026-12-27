@@ -152,6 +152,33 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Open a workspace first to ask AI.')
   })
 
+  it('previews official feed URLs and stores each selected publication only after a successful read', async () => {
+    const upsertSubscription = vi.fn(async () => {})
+    const readInput = vi.fn(async (_source: FeedSourceId, _flow: string, resource: string) => ({
+      status: 'ok' as const, items: [{ id: '1', title: resource }], fetchedAt: '2026-12-01T00:00:00Z',
+    }))
+    render(<FeedPage {...auth} t={makeTranslate(en)} readInput={readInput} upsertSubscription={upsertSubscription}
+      read={async () => ({ status: 'failed' })} catalog={async () => [
+        { id: 'rss' as FeedSourceId, name: 'RSS / Atom 任意网站', category: 'Media', flows: ['F2'], available: ['F2'] },
+        { id: 'gh' as FeedSourceId, name: 'GitHub', category: 'Code', flows: ['F2'], available: ['F2'], inputFlows: ['F2'] },
+      ]} />)
+    fireEvent.click(await screen.findByRole('button', { name: en.quickRssToggle }))
+    expect(screen.queryByRole('button', { name: '+ GitHub' })).toBeNull()
+    for (const [label, resource] of [
+      [en.publisherChinanewsFinance, 'https://www.chinanews.com.cn/rss/finance.xml'],
+      [en.publisherBbcBusiness, 'https://feeds.bbci.co.uk/news/business/rss.xml'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      expect(screen.getByRole<HTMLInputElement>('textbox', { name: en.quickRssHeading }).value).toBe(resource)
+      expect(readInput).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: en.quickRssSubmit }))
+      await waitFor(() => { expect(upsertSubscription).toHaveBeenCalledWith({ source: 'rss', flow: 'F2', resource, enabled: true }) })
+      expect(readInput).toHaveBeenCalledWith('rss', 'F2', resource)
+      readInput.mockClear()
+    }
+    expect(document.querySelectorAll('[data-media-type] li, li[data-media-type]')).toHaveLength(2)
+  })
+
   it('refuses quick RSS and preset subscriptions when reading fails or subscription storage is absent', async () => {
     const upsertSubscription = vi.fn(async () => {})
     const readInput = vi.fn(async () => ({ status: 'failed' as const }))
@@ -516,5 +543,38 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     expect(await search.findByText(en.desktopSearchSignInEmptyHint)).toBeTruthy()
     fireEvent.click(search.getByRole('button', { name: en.desktopLogin }))
     expect(openDesktop).toHaveBeenCalledWith('xhs')
+  })
+
+  it('preserves user-edited query across media filter changes inside data-feed-query and re-shows dismissed quick RSS errors', async () => {
+    render(
+      <div data-feed-query="initial-topic">
+        <FeedPage
+          {...auth}
+          t={makeTranslate(en)}
+          catalog={async () => [
+            { id: 'rss' as FeedSourceId, name: 'RSS / Atom 任意网站', category: 'Media', flows: ['F2'], available: ['F2'] },
+          ]}
+          read={async () => ({ status: 'unavailable' })}
+          readInput={async () => ({ status: 'failed' })}
+        />
+      </div>,
+    )
+    const box = await screen.findByRole<HTMLInputElement>('searchbox')
+    expect(box.value).toBe('initial-topic')
+    fireEvent.change(box, { target: { value: 'windows-11' } })
+    const mediaGroup = screen.getByRole('group', { name: en.mediaFilterGroup })
+    fireEvent.click(within(mediaGroup).getByRole('button', { name: en.mediaFilterVideo }))
+    expect(box.value).toBe('windows-11')
+
+    fireEvent.click(screen.getByRole('button', { name: en.quickRssToggle }))
+    const urlInput = screen.getByRole<HTMLInputElement>('textbox', { name: en.quickRssHeading })
+    fireEvent.change(urlInput, { target: { value: 'http://insecure.example/feed.xml' } })
+    fireEvent.click(screen.getByRole('button', { name: en.quickRssSubmit }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(en.quickRssInvalidUrl)
+    fireEvent.click(within(alert).getByRole('button'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.quickRssSubmit }))
+    expect((await screen.findByRole('alert')).textContent).toBe(en.quickRssInvalidUrl)
   })
 })

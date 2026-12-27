@@ -328,7 +328,6 @@ async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
   const injected: ModelsSectionProps = {
     controller,
     useSnapshot: bindSnapshotSelector(controller.store),
-    useCredentialsOnly: select => select(false),
     operations: operationsWith(face),
     schema: settingsSchema,
     t,
@@ -398,7 +397,6 @@ describe('ModelsSection', () => {
       render(<ModelsSection
         controller={controller}
         useSnapshot={bindSnapshotSelector(controller.store)}
-        useCredentialsOnly={select => select(false)}
         operations={operationsWith(face)}
         schema={settingsSchema}
         t={t}
@@ -773,7 +771,6 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -798,7 +795,6 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -821,7 +817,6 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -843,7 +838,6 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -1653,7 +1647,6 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -1780,7 +1773,6 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face.face)}
       schema={settingsSchema}
       t={t}
@@ -1804,7 +1796,6 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -2115,7 +2106,6 @@ describe('ModelsSection', () => {
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -2505,7 +2495,6 @@ it('marks each provider row with its kind in the main pane and offers one add ac
   render(<ModelsSection
     controller={controller}
     useSnapshot={bindSnapshotSelector(controller.store)}
-    useCredentialsOnly={select => select(false)}
     operations={operationsWith(face)}
     schema={settingsSchema}
     t={t}
@@ -2535,7 +2524,6 @@ it('waits for a ready catalog before opening the editor from the add-key action'
   render(<ModelsSection
     controller={controller}
     useSnapshot={bindSnapshotSelector(controller.store)}
-    useCredentialsOnly={select => select(false)}
     operations={operationsWith(face)}
     schema={settingsSchema}
     t={t}
@@ -2615,7 +2603,6 @@ describe('connection checks and removal impact', () => {
     const { controller } = await mountFace(scripted)
     cleanup()
     render(<ModelsSection controller={controller} useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(scripted.face)} schema={settingsSchema} t={t} fullPage renderSlot={() => null} />)
     fireEvent.click(screen.getByRole('button', { name: orsusCopy(en.editProvider) }))
     fireEvent.change(await screen.findByLabelText(en.keyInput), { target: { value: 'sk-typed-key-123' } })
@@ -2641,7 +2628,6 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(scripted.face)}
       schema={settingsSchema}
       t={t}
@@ -2685,7 +2671,6 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     render(<ModelsSection
       controller={emptyController}
       useSnapshot={bindSnapshotSelector(emptyController.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(emptyScripted.face)}
       schema={settingsSchema}
       t={t}
@@ -2721,7 +2706,6 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     const mount = () => render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(face)}
       schema={settingsSchema}
       t={t}
@@ -2768,7 +2752,6 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(faceWithSession)}
       schema={settingsSchema}
       t={t}
@@ -2850,7 +2833,6 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     render(<ModelsSection
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
-      useCredentialsOnly={select => select(false)}
       operations={operationsWith(faceWithFailingCatalog)}
       schema={settingsSchema}
       t={t}

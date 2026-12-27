@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { ImagePlus, SmilePlus, Table2 } from 'lucide-react'
 import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController, Outcome } from './controller.ts'
-import { DocIconPicker } from './DocIconPicker.tsx'
+import { DocIconPicker, resizeDataUrl } from './DocIconPicker.tsx'
 import type { DocsT } from './locales.ts'
 import { docIcon } from './tree.ts'
 import type { DocEntity } from './types.ts'
@@ -72,6 +72,8 @@ export interface SpaceDocHeaderProps {
   readonly layout?: 'page' | 'db'
   /** The reader may not write: the icon, cover and title cannot be changed. */
   readonly readOnly?: boolean
+  /** The page is empty: an unnamed one opens with the caret in its title. */
+  readonly nameFirst?: boolean
   /** Reports a refused title. */
   readonly report?: (outcome: Outcome) => void
   /** More buttons of the strip above the title, after icon and cover. */
@@ -87,10 +89,13 @@ export interface SpaceDocHeaderProps {
  * @returns the wrapped document article.
  */
 export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
-  const { t, commands, doc, width = 'read', aside, layout = 'page', readOnly = false, report, actions, children } = props
+  const { t, commands, doc, width = 'read', aside, layout = 'page', readOnly = false, nameFirst = false, report, actions, children } = props
   // A page nobody named yet shows the placeholder, so its first name is typed into an empty field.
   const ownTitle = doc.title === t('title.untitled') ? '' : doc.title
   const [title, setTitle] = useState(ownTitle)
+  // Decided once: emptying the page later must not pull the caret out of its text. A touch screen would open its keyboard.
+  const [startsInTitle] = useState(() => nameFirst && !readOnly && ownTitle === ''
+    && (window as { matchMedia?: Window['matchMedia'] }).matchMedia?.('(pointer: coarse)').matches !== true)
   const coverInputRef = useRef<HTMLInputElement | null>(null)
   useEffect(() => { setTitle(ownTitle) }, [ownTitle, doc.id])
 
@@ -105,7 +110,7 @@ export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
   }
 
   const setIcon = (icon: string | null): void => {
-    void commands.run('setDocIcon', { id: doc.id, icon })
+    void commands.run('setDocIcon', { id: doc.id, icon }).then((outcome) => { if (!outcome.ok) report?.(outcome) })
   }
 
   const coverPresentation = resolveDocCoverPresentation(doc.cover)
@@ -144,13 +149,10 @@ export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
         const file = event.target.files?.[0]
         event.target.value = ''
         if (file === undefined) return
-        const reader = new FileReader()
-        reader.onload = () => {
-          if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
-            void commands.run('setDocMeta', { id: doc.id, cover: reader.result })
-          }
-        }
-        reader.readAsDataURL(file)
+        // The cover travels with every read of the page, so it is stored at banner size.
+        resizeDataUrl(file, (dataUrl) => {
+          void commands.run('setDocMeta', { id: doc.id, cover: dataUrl }).then((outcome) => { if (!outcome.ok) report?.(outcome) })
+        }, 1600, 'image/jpeg')
       }}
     />
   )
@@ -187,6 +189,7 @@ export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
       readOnly={readOnly}
       placeholder={t('title.placeholder')}
       ariaLabel={t('title.label')}
+      autoFocus={startsInTitle}
     />
   )
   const addActions = showHoverStrip && (

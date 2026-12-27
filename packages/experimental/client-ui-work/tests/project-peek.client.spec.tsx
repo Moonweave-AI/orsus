@@ -411,7 +411,9 @@ describe('Projects overview (Timeline, Table, Board) and full Project page', () 
         <ProjectsContainer {...emptyProps} initialTab="projects" />
       </kit.LabToastContext.Provider>,
     )
-    expect(screen.getByText('No projects yet')).toBeTruthy()
+    const emptyTitle = screen.getByRole('heading', { name: 'No projects yet' })
+    expect(emptyTitle.parentElement?.textContent).toBe('No projects yet')
+    expect(screen.getAllByRole('button', { name: 'New project' })).toHaveLength(1)
 
     // 4. Guest viewer (no edit permission) on Project page and Chinese locale rendering
     const zhProps = {
@@ -435,7 +437,7 @@ describe('Projects overview (Timeline, Table, Board) and full Project page', () 
       </kit.LabToastContext.Provider>,
     )
     expect(screen.getByRole('button', { name: '时间线' })).toBeTruthy()
-    expect(screen.getByText('进行中')).toBeTruthy()
+    expect(screen.getAllByText('进行中').length).toBeGreaterThan(0)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '新建项目' }).disabled).toBe(true)
 
     fireEvent.click(screen.getByRole('button', { name: '2.0 发布' }))

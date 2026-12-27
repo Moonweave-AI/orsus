@@ -452,6 +452,28 @@ describe('ConnectorsSection', () => {
     render(<ConnectorsSection {...sectionProps({ ...face, ensure }, READY)} />)
     expect(ensure).toHaveBeenCalled()
   })
+
+  it('wires server error dismissal and recovers the add dialog when test or add rejects', async () => {
+    const dismissNotice = vi.fn()
+    const test = vi.fn(() => Promise.reject(new Error('transport closed')))
+    const add = vi.fn(() => Promise.reject(new Error('write rejected')))
+    const { face } = connectors()
+    render(<ConnectorsSection {...sectionProps({ ...face, dismissNotice, test, add }, READY)} />)
+    const rowAlert = screen.getByRole('alert')
+    fireEvent.click(rowAlert.querySelector('button')!)
+    expect(dismissNotice).toHaveBeenCalledWith('beta')
+
+    fireEvent.click(screen.getByRole('button', { name: en.add }))
+    fireEvent.change(screen.getByLabelText(en.fieldName), { target: { value: 'local' } })
+    fireEvent.change(screen.getByLabelText(en.fieldCommand), { target: { value: 'node' } })
+    fireEvent.click(screen.getByRole('button', { name: en.testConnection }))
+    await waitFor(() => { expect(screen.getByText(en.testRefused.replace('{error}', 'transport closed'))).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: en.addConfirm }))
+    await waitFor(() => { expect(screen.getByText(en.addFailed.replace('{error}', 'write rejected'))).toBeTruthy() })
+    // Busy cleared after rejections, so the dialog remains closable.
+    fireEvent.click(screen.getByRole('button', { name: en.cancel }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
 })
 
 describe('config form', () => {

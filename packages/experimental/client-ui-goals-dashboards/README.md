@@ -25,6 +25,12 @@ This plugin serves a Web Goals panel, a Host work metrics service, an Automation
 <a id="use-this-package"></a>
 ## Use this package
 
+Use the toolbar to create a goal, including when a stage is empty. Clear filters restores goals hidden by a search, period or filter.
+
+The featured goal summarizes its description in two lines. Open the goal to read check-ins and inspect chart points with the pointer or arrow keys. The feed identifies resident authors by name and labels agent writes under a human principal as Agent.
+
+Opening a goal with an agent looks up the member’s open work Session for that goal and agent. Reopening it after reloading the page leaves the conversation and its original prompt intact.
+
 Mount the Host plugin beside Space, space-peer-auth, objectives, residents, human-inbox, workspace-domain, the agent service, and automations. A missing service fails at load. Settings, autonomy, organization, and Space chat are read when mounted and are not required. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, sidebar, and the Plugins page to add the Goals sidebar entry, the automation editor, and the app center card. The Goals page reads the workspace store, and the other browser pages wait for their Remote namespace and stay idle until the Host controller is mounted.
 
 Page reads recheck Space access, and the app center rechecks the local Host owner.

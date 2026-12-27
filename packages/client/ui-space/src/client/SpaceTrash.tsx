@@ -1,6 +1,6 @@
 /** Recoverable and permanent page removal in the current Space. */
 import { useState } from 'react'
-import { Button, EmptyState, HoldToConfirm, IconDeliverDocRegular, IconTrashOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, EmptyState, HoldToConfirm, IconDeliverDocRegular, IconTrashOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import { SpaceLandingHeading } from './SpaceLanding.tsx'
@@ -41,7 +41,7 @@ export function SpaceTrash({ pages, actions, t, canPurge, onBack }: {
         icon={<IconTrashOutlineRegular size={16} />} onClick={() => { setSweep(true) }}>{t('space.trashSweep')}</Button>} />
     {trashed.length === 0 && <EmptyState illustration="trash" title={t('space.trashEmpty')} body={t('space.trashEmptyBody')}
       action={<Button size="md" variant="secondary" onClick={onBack}>{t('space.returnHome')}</Button>} />}
-    {failed && !sweep && <p className={css.error} role="alert">{t('space.actionError')}</p>}
+    {failed && !sweep && <ErrorBar>{t('space.actionError')}</ErrorBar>}
     {trashed.map(page => <div key={page.id} className={css.trashRow}>
       <span><IconDeliverDocRegular size={16} />{page.title}</span>
       <div className={css.spaceRowActions}>
@@ -60,7 +60,7 @@ export function SpaceTrash({ pages, actions, t, canPurge, onBack }: {
             return cleared
           })
         }} /></>}>
-      {failed && <p className={css.error} role="alert">{t('space.actionError')}</p>}
+      {failed && <ErrorBar>{t('space.actionError')}</ErrorBar>}
     </Modal>}
   </section>
 }

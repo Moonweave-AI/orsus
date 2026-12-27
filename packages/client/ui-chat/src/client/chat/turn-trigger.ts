@@ -33,6 +33,47 @@ export function reminderText(node: ContextMessageNode): string | null {
 }
 
 /**
+ * Read the member's instruction out of an automation's trigger, which also carries fields for the model.
+ * @param node - durable context of the waking message.
+ * @returns the instruction, or null for another source or an unreadable record.
+ */
+export function automationText(node: ContextMessageNode): string | null {
+  const source = record(node.source)
+  if (field(source, 'kind') !== 'duty-trigger' || field(source, 'source') !== 'automations' || !Array.isArray(node.content)) return null
+  const recorded = /^payload_json: (.+)$/m.exec(node.content.map(block => field(record(block), 'text')).join('\n'))?.[1]
+  if (recorded === undefined) return null
+  try {
+    const blocks: unknown = JSON.parse(recorded)
+    const text = Array.isArray(blocks) ? blocks.map(block => field(record(block), 'text')).join('\n') : ''
+    return /^Instruction from the rule's authorizer: (.+)$/m.exec(text)?.[1] ?? null
+  } catch (_malformed: unknown) {
+    // A record this client cannot read is shown whole instead.
+    return null
+  }
+}
+
+/** First words of an agent's own look, as heartbeat writes them; the bracketed line is how older records began. */
+const LOOK_REASONS = [
+  ['Scheduled look', 'message.look.schedule'],
+  ['Look asked for by a person', 'message.look.request'],
+  ['Look because a task changed', 'message.look.task'],
+  ['Look because someone commented', 'message.look.comment'],
+  ['[HEARTBEAT TICK', 'message.look.schedule'],
+] as const satisfies readonly (readonly [string, ChatKey])[]
+
+/**
+ * Read why an agent that works on its own looked, so the chat says that instead of the record written for the model.
+ * @param node - durable context of the waking message.
+ * @returns the reason's dictionary key, or null for every other message.
+ */
+export function lookReason(node: ContextMessageNode): (typeof LOOK_REASONS)[number][1] | null {
+  const source = record(node.source)
+  if (field(source, 'kind') !== 'duty-trigger' || field(source, 'source') !== 'heartbeat' || !Array.isArray(node.content)) return null
+  const text = node.content.map(block => field(record(block), 'text')).join('\n')
+  return LOOK_REASONS.find(([words]) => text.includes(`"text":"${words}`))?.[1] ?? 'message.look.schedule'
+}
+
+/**
  * Describe a waking message using its recorded source.
  * @param node - durable context, including the original notification body.
  * @returns localized title key and source-family icon.
@@ -70,6 +111,16 @@ export function turnTriggerDetails(node: ContextMessageNode): {
       icon = github ? 'github' : 'webhook'
       break
     }
+    case 'duty-trigger':
+      if (field(source, 'source') === 'automations') {
+        title = 'message.trigger.automation'
+        icon = 'schedule'
+      }
+      if (field(source, 'source') === 'heartbeat') {
+        title = 'message.trigger.look'
+        icon = 'schedule'
+      }
+      break
     case 'schedule':
       title = 'message.trigger.schedule'
       icon = 'schedule'

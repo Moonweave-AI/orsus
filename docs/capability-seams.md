@@ -134,6 +134,7 @@ flowchart LR
   svc_mcpController["ctx.mcpController<br/>Host MCP server Remote controller"]
   pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
   svc_agentLifecycle["ctx.agentLifecycle<br/>Agent lifecycle service"]
+  svc_agentStates["ctx.agentStates<br/>Shared agent state"]
   svc_agentManagement["ctx.agentManagement<br/>Member agent management service"]
   pkg_experimental_autonomy["experimental-autonomy"]
   svc_autonomyAllowances["ctx.autonomyAllowances<br/>Autonomy allowance service"]
@@ -630,6 +631,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residents
   pkg_experimental_resident_profile_controller --> svc_agentLifecycle
   pkg_experimental_resident_profile_controller --> svc_agentManagement
+  pkg_experimental_resident_profile_controller --> svc_agentStates
   pkg_experimental_screen_session --> svc_screenSession
   pkg_experimental_space_chat --> svc_spaceChat
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
@@ -1054,6 +1056,7 @@ flowchart LR
 | `ctx.skillFoldersController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Lists trusted project folders and the Workspace folders awaiting trust, and grants or withdraws trust for the owner only. |
 | `ctx.mcpController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | Lists configured MCP servers, reports their connection state, and starts sign-in and reconnect over the generated Remote namespace. |
 | `ctx.agentLifecycle` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | Creates, configures, retires, and restores resident agents inside the caller's grants; every agent is a resident and the Space agent record projects from it. |
+| `ctx.agentStates` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | Tells every page what each agent does now, from live Agent and Session events, open approvals, and pause records. |
 | `ctx.agentManagement` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | Runs agent creation, update, archive, and restore for a named managing member with the same standing checks as the resident profile Remotes. |
 | `ctx.autonomyAllowances` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Stores time-limited allowances granted for one use, one session, or one hour; each use is logged and a member can revoke it. |
 | `ctx.autonomyAllowanceController` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | Serves allowance creation, listing, and revocation to human members over the generated Remote namespace. |

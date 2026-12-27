@@ -5,7 +5,7 @@
 
 import { createElement, type ReactNode } from 'react'
 import type { EntityAdapter, EntityRegistryService, EntityRenderProps, EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import { EntityPillShell, kit, matchesEntityQuery, type EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityPillShell, kit, matchesEntityQuery, type EntityStatusTone, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { PeopleT } from './locales.ts'
 import { formatCount } from './count-label.ts'
@@ -33,28 +33,10 @@ function personStatusMeta(person: PersonEntity, t: PeopleT): { readonly badge: s
   if (person.status === 'invited') {
     return { badge: t('invited.pending'), tone: 'warning' }
   }
-  if (person.paused === true) {
-    return { badge: t('state.paused'), tone: 'warning' }
-  }
-  if ((person.waiting?.length ?? 0) > 0 || person.state === 'waiting') {
-    return { badge: t('state.waiting'), tone: 'warning' }
-  }
-  switch (person.state) {
-    case 'blocked':
-      return { badge: t('state.blocked'), tone: 'danger' }
-    case 'working':
-      return { badge: t('state.working'), tone: 'info' }
-    case 'thinking':
-      return { badge: t('state.thinking'), tone: 'info' }
-    case 'online':
-      return { badge: t('state.online'), tone: 'success' }
-    case 'idle':
-      return { badge: t('state.idle'), tone: 'neutral' }
-    default:
-      return {
-        badge: person.kind === 'agent' ? t('agent') : t('member'),
-        tone: person.kind === 'human' ? 'success' : 'neutral',
-      }
+  // What an agent is doing right now is drawn by its avatar from the shared agent state, not by this badge.
+  return {
+    badge: person.kind === 'agent' ? t('agent') : t('member'),
+    tone: person.kind === 'human' ? 'success' : 'neutral',
   }
 }
 
@@ -93,7 +75,7 @@ function snapshotOfPerson(
     status: 'ready',
     kind,
     id: person.id,
-    title: person.name.trim() || person.email || person.id,
+    title: person.name.trim() || person.email || formatUiPrimitiveText('gone.person'),
     ...(subtitle === undefined ? {} : { subtitle }),
     badge,
     icon,
@@ -112,7 +94,7 @@ function snapshotOfTeam(store: WorkspaceStore, team: TeamEntity, t: PeopleT): En
     status: 'ready',
     kind: 'team',
     id: team.id,
-    title: teamDisplayName(team, t).trim() || team.id,
+    title: teamDisplayName(team, t).trim() || formatUiPrimitiveText('unnamed.item'),
     subtitle,
     badge: formatCount(t, 'count.roles', roleCount),
     icon: 'team',
@@ -129,7 +111,7 @@ function roleSummary(role: RoleEntity, teamName: string | undefined, holder: Per
   return {
     kind: 'role',
     id: role.id,
-    title: role.name.trim() || role.id,
+    title: role.name.trim() || formatUiPrimitiveText('unnamed.item'),
     ...(subtitleParts.length > 0 ? { subtitle: subtitleParts.join(' · ') } : {}),
     badge: holder !== undefined ? holder.name : t('vacant'),
     icon: 'role' as const,
@@ -173,7 +155,7 @@ function searchPeople(
     out.push({
       kind: entityKind,
       id: person.id,
-      title: person.name.trim() || person.email || person.id,
+      title: person.name.trim() || person.email || formatUiPrimitiveText('gone.person'),
       ...(subtitle === undefined ? {} : { subtitle }),
       badge,
       icon: entityKind,
@@ -272,7 +254,7 @@ export function registerPeopleEntityAdapters(
         out.push({
           kind: 'team',
           id: team.id,
-          title: displayName.trim() || team.id,
+          title: displayName.trim() || formatUiPrimitiveText('unnamed.item'),
           subtitle: owner !== undefined ? `${t('coordinator')}: ${owner.name}` : t('team'),
           badge: formatCount(t, 'count.roles', roleCount),
           icon: 'team',

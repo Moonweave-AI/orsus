@@ -25,9 +25,13 @@ Use `orsus-subagent` to delegate work through named providers and collect manage
 <a id="use-this-package"></a>
 ## Use this package
 
+Fleet records retain the originating conversation for display independently of the worker Session ID. The origin grants no access. A preferred harness with `allowFailover: false` rejects unavailable routing before queueing and never switches providers after launch. The descriptor reports launcher availability separately from installation and sign-in.
+
 Each start accepts an optional `cwd`; relative paths resolve against the parent's current working directory, and omission captures that current directory. The child keeps its parent's origin metadata and permission roots. A child-owned directory value follows any inherited history, survives continuation and restart, and is independent of later parent changes.
 
 This package is the contract every delegation setup shares. You enable it by mounting the service together with one or more provider backends and the model-facing delegation tool; from then on, an agent can delegate work and the service routes each request to the named provider.
+
+Fleet workers that run a CLI once under its own rules are off until a member switches them on. `harnessFleet` also offers `setRunModel` and `setConversationAccess`; only a member lets a worker read its conversation, and `sharedConversationMaxChars` (default 24000) bounds the text it receives. The member's CLI choices are stored in `cli-agents.json`.
 
 ### Enabling delegation
 

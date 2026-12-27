@@ -28,6 +28,8 @@ import type {
   DesktopToHostAgentTabMessage,
   HostToDesktopAgentTabMessage,
 } from './host-protocol.ts'
+import { isLoopbackHost } from '@moonweaveai/orsus-http-proxy'
+import { AGENT_IDLE_MS } from './browser-guests.ts'
 
 /** Partition prefix reserved exclusively for agent-owned browser tabs. */
 export const AGENT_TAB_PARTITION_PREFIX = 'persist:agent-'
@@ -40,7 +42,6 @@ export const DEFAULT_AGENT_TAB_HEIGHT = 800
 
 const CDP_PROTOCOL_VERSION = '1.3'
 const CDP_REFUSED_ERROR_CODE = -32000
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 const FORBIDDEN_FILENAME_CHARS = /[<>:"|?*\u0000-\u001f]/gu
 
 const LOCKED_DOCK_CDP_PREFIXES = ['Input.'] as const
@@ -142,7 +143,7 @@ export function isOrsusHostLoopbackUrl(url: URL, hostUrl: string | undefined): b
   if (effectivePort(url) !== effectivePort(host)) return false
   const hostname = url.hostname.toLowerCase()
   const hostHostname = host.hostname.toLowerCase()
-  return hostname === hostHostname || LOOPBACK_HOSTS.has(hostname)
+  return hostname === hostHostname || isLoopbackHost(hostname)
 }
 
 /**
@@ -442,6 +443,8 @@ export interface DesktopAgentTabViewsOptions {
   readonly defaultHeight?: number
   /** Optional injectable Electron factory for unit tests; defaults to Electron's live classes. */
   readonly electron?: AgentTabElectronFactory
+  /** The person's shared browser tab, which new agent tabs use instead of a private view. */
+  readonly shared?: SharedBrowserTabs
   /** Optional directory-creation hook for downloads; defaults to `mkdirSync(dir, { recursive: true })`. */
   readonly ensureDirectory?: (dirPath: string) => void
 }
@@ -460,7 +463,60 @@ interface ManagedAgentTab {
   offscreenBounds: AgentTabBounds
   inputLocked: boolean
   closed: boolean
+  /** CDP commands not yet answered. */
+  inFlight: number
+  lastCommand: number
+  /** Set when a tab was shared while this one was at work; it closes when its Session goes idle. */
+  superseded: boolean
 }
+
+/** The parts of the person's own browser guest an agent drives once it is shared. */
+export interface SharedTabContents {
+  readonly id: number
+  readonly debugger: {
+    attach(protocolVersion?: string): void
+    detach(): void
+    isAttached(): boolean
+    sendCommand(method: string, commandParams?: Record<string, unknown>, sessionId?: string): Promise<unknown>
+    on(event: 'message', listener: (event: unknown, method: string, params: unknown, sessionId: string) => void): unknown
+    removeListener(event: 'message', listener: (event: unknown, method: string, params: unknown, sessionId: string) => void): unknown
+  }
+  isDestroyed(): boolean
+  getURL(): string
+  getTitle(): string
+}
+
+/** One tab the person shares with agents. */
+export interface SharedTab {
+  readonly contents: SharedTabContents
+  readonly takenOver: boolean
+}
+
+/** The browser tabs the person shares with agents. */
+export interface SharedBrowserTabs {
+  /** @returns the shared guests, newest first. */
+  sharedTabs(): readonly SharedTab[]
+  /** @param sessionId - agent acting on a shared guest. @param contentsId - that guest. */
+  agentActivity(sessionId: string, contentsId: number): void
+}
+
+// Agent tab ids are `agent-tab-<session>-<random>`.
+function sessionOfTab(tabId: string): string {
+  return /^agent-tab-(.+)-[0-9a-f]{12}$/u.exec(tabId)?.[1] ?? tabId
+}
+
+interface AdoptedTab {
+  readonly tabId: string
+  readonly contents: SharedTabContents
+  readonly policy: AgentTabNavigationPolicy
+  readonly relay: (event: unknown, method: string, params: unknown, sessionId: string) => void
+}
+
+// The person's sign-in data and their tab itself stay out of an agent's reach.
+const SHARED_REFUSED =
+  /^(?:(?:Network|Storage)\.(?:get\w*Cookies|setCookies?|deleteCookies|clear\w*)|Page\.close|Network\.clearBrowser\w+)$/u
+const SHARED_ACTING = /^(?:Input\.|Runtime\.|DOM\.|Accessibility\.|Page\.(?:navigate|reload|captureScreenshot|getFrameTree))/u
+const SHARED_HELD = /^(?:Input\.|Runtime\.(?:evaluate|callFunctionOn)|DOM\.(?:set|focus|remove)|Page\.(?:navigate|reload))/u
 
 /** Read-only diagnostic snapshot of one active agent tab managed by {@link DesktopAgentTabViews}. */
 export interface AgentTabViewSnapshot {
@@ -479,6 +535,8 @@ export interface AgentTabViewSnapshot {
  * one-time per-partition security policies, workspace-confined downloads, and `webContents.debugger` CDP relay.
  */
 export class DesktopAgentTabViews {
+  private readonly shared: SharedBrowserTabs | undefined
+  private readonly adopted = new Map<string, AdoptedTab>()
   private readonly hostUrl: () => string | undefined
   private readonly getDockWindow: (() => AgentTabBrowserWindowLike | undefined) | undefined
   private readonly sendToHost: (message: DesktopToHostAgentTabMessage) => void
@@ -498,6 +556,7 @@ export class DesktopAgentTabViews {
   /** @param options - Host URL resolver, dock window provider, IPC sender, and optional Electron factory. */
   constructor(options: DesktopAgentTabViewsOptions) {
     this.hostUrl = options.hostUrl
+    this.shared = options.shared
     this.getDockWindow = options.getDockWindow
     this.sendToHost = options.sendToHost
     this.defaultWidth = options.defaultWidth ?? DEFAULT_AGENT_TAB_WIDTH
@@ -543,8 +602,16 @@ export class DesktopAgentTabViews {
       }
       return
     }
+    if ('tabId' in message && this.adopted.has(message.tabId)) {
+      await this.handleShared(message)
+      return
+    }
     switch (message.type) {
       case 'agentTab.open':
+        if ((this.shared?.sharedTabs().length ?? 0) > 0 && !this.tabs.has(message.tabId)) {
+          await this.openShared(message)
+          return
+        }
         await this.openTab(message)
         return
       case 'agentTab.close':
@@ -561,6 +628,156 @@ export class DesktopAgentTabViews {
         return
       default:
         assertNever(message)
+    }
+  }
+
+  /**
+   * Apply a sharing change. Agents leave tabs that are no longer shared. A newly shared tab replaces private tabs
+   * that are not at work, so those agents' next call opens on it; a working one closes when its Session goes idle.
+   * @param change - whether a tab was added, and the Sessions running a turn.
+   */
+  sharingChanged(change: { readonly added: boolean; readonly busy: readonly string[] }): void {
+    const current = new Set(this.shared?.sharedTabs().map(tab => tab.contents))
+    for (const tab of [...this.adopted.values()]) {
+      if (!current.has(tab.contents)) this.dropShared(tab, undefined, 'sharing-changed')
+    }
+    if (!change.added) return
+    for (const tab of [...this.tabs.values()]) {
+      if (tab.parentMode === 'dock' || tab.inFlight > 0 || Date.now() - tab.lastCommand < AGENT_IDLE_MS
+        || change.busy.includes(sessionOfTab(tab.tabId))) tab.superseded = true
+      else this.teardownTab(tab, undefined, 'sharing-changed')
+    }
+  }
+
+  /**
+   * Close the private tabs that were kept for a working agent after a tab was shared.
+   * @param sessionId - Session that finished its turn.
+   */
+  agentIdle(sessionId: string): void {
+    if (this.shared?.sharedTabs().length === 0) return
+    for (const tab of [...this.tabs.values()]) {
+      // A tab in the dock holds the person's unfinished sign-in.
+      if (tab.superseded && tab.parentMode !== 'dock' && sessionOfTab(tab.tabId) === sessionId) {
+        this.teardownTab(tab, undefined, 'sharing-changed')
+      }
+    }
+  }
+
+  private async openShared(message: AgentTabOpenMessage): Promise<void> {
+    const shared = this.shared?.sharedTabs() ?? []
+    // A shared tab no other agent drives comes first.
+    const contents = (shared.find(tab => ![...this.adopted.values()].some(other => other.contents === tab.contents))
+      ?? shared[0])?.contents
+    const refuse = (code: string, text: string): void => {
+      this.sendToHost({ type: 'agentTab.error', requestId: message.requestId, tabId: message.tabId, code, message: text })
+    }
+    if (contents === undefined) { refuse('TAB_NOT_FOUND', 'The shared browser tab closed. Retry.'); return }
+    const policy: AgentTabNavigationPolicy = {
+      ...(message.allowedSites === undefined ? {} : { allowedSites: message.allowedSites }),
+      ...(message.blockedSites === undefined ? {} : { blockedSites: message.blockedSites }),
+    }
+    const relay: AdoptedTab['relay'] = (_event, method, params, sessionId) => {
+      // These events carry the Cookie headers of the person's signed-in pages.
+      if (method.endsWith('ExtraInfo')) return
+      this.sendToHost({
+        type: 'agentTab.cdpEvent', tabId: message.tabId, method,
+        ...(isRecord(params) ? { params } : {}),
+        ...(sessionId.length > 0 ? { sessionId } : {}),
+      })
+    }
+    let targetId = `agent-tab-${message.tabId}`
+    const generation = this.hostGeneration
+    try {
+      if (!contents.debugger.isAttached()) contents.debugger.attach(CDP_PROTOCOL_VERSION)
+      const reply: unknown = await contents.debugger.sendCommand('Target.getTargetInfo')
+      if (isRecord(reply) && isRecord(reply.targetInfo) && typeof reply.targetInfo.targetId === 'string') {
+        targetId = reply.targetInfo.targetId
+      }
+    } catch (error) {
+      if (![...this.adopted.values()].some(other => other.contents === contents)
+        && !contents.isDestroyed() && contents.debugger.isAttached()) contents.debugger.detach()
+      refuse('DEBUGGER_ATTACH_FAILED', error instanceof Error ? error.message : String(error))
+      return
+    }
+    // The person may stop sharing, or the Host restart, while the debugger answers.
+    if (generation !== this.hostGeneration || this.disposed
+      || this.shared?.sharedTabs().some(tab => tab.contents === contents) !== true) {
+      if (![...this.adopted.values()].some(other => other.contents === contents)
+        && !contents.isDestroyed() && contents.debugger.isAttached()) contents.debugger.detach()
+      refuse('TAB_NOT_FOUND', 'The shared browser tab closed. Retry.')
+      return
+    }
+    contents.debugger.on('message', relay)
+    this.adopted.set(message.tabId, { tabId: message.tabId, contents, policy, relay })
+    this.sendToHost({
+      type: 'agentTab.opened', requestId: message.requestId, tabId: message.tabId, targetId,
+      partition: agentTabPartitionName(message.partitionKey), url: contents.getURL(), title: contents.getTitle(),
+    })
+  }
+
+  private async handleShared(message: Exclude<HostToDesktopAgentTabMessage, { type: 'agentTab.clearPartition' }>): Promise<void> {
+    const tab = this.adopted.get(message.tabId)
+    if (tab === undefined) return
+    switch (message.type) {
+      case 'agentTab.open':
+        this.sendToHost({ type: 'agentTab.error', requestId: message.requestId, tabId: message.tabId,
+          code: 'TAB_ALREADY_EXISTS', message: `Agent tab "${message.tabId}" is already open.` })
+        return
+      case 'agentTab.close':
+        this.dropShared(tab, message.requestId, 'closed')
+        return
+      // The page is already on the person's screen.
+      case 'agentTab.setVisibility': return
+      case 'agentTab.reparent':
+        this.sendToHost({ type: 'agentTab.reparented', requestId: message.requestId, tabId: message.tabId, mode: message.mode })
+        return
+      case 'agentTab.cdpCommand':
+        await this.runShared(tab, message)
+        return
+      default: assertNever(message)
+    }
+  }
+
+  private async runShared(tab: AdoptedTab, message: AgentTabCdpCommandMessage): Promise<void> {
+    const reply = (outcome: { result: Record<string, unknown> } | { error: { code: number; message: string } }): void => {
+      this.sendToHost({ type: 'agentTab.cdpResponse', requestId: message.requestId, tabId: message.tabId, ...outcome })
+    }
+    const refuse = (text: string): void => { reply({ error: { code: CDP_REFUSED_ERROR_CODE, message: text } }) }
+    const shared = this.shared?.sharedTabs().find(row => row.contents === tab.contents)
+    if (shared === undefined) { refuse('The person stopped sharing this tab.'); return }
+    if (shared.takenOver && SHARED_HELD.test(message.method)) {
+      refuse('AGENT_TAB_TAKEOVER_ACTIVE: the person took over this tab. Wait until they give it back.')
+      return
+    }
+    if (SHARED_REFUSED.test(message.method)) { refuse(`${message.method} is not available on a shared tab.`); return }
+    const destination = message.method === 'Page.navigate' && typeof message.params?.url === 'string'
+      ? message.params.url : tab.contents.getURL()
+    if (SHARED_ACTING.test(message.method) && !isAgentTabNavigationAllowed(destination, tab.policy, this.hostUrl())) {
+      refuse(`Navigation blocked by agent tab policy: ${destination}`)
+      return
+    }
+    if (SHARED_ACTING.test(message.method)) {
+      this.shared?.agentActivity(sessionOfTab(tab.tabId), tab.contents.id)
+    }
+    try {
+      const raw: unknown = await tab.contents.debugger.sendCommand(message.method, message.params, message.sessionId)
+      if (this.adopted.get(tab.tabId) === tab) reply({ result: isRecord(raw) ? raw : {} })
+    } catch (error) {
+      if (this.adopted.get(tab.tabId) === tab) refuse(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  private dropShared(tab: AdoptedTab, requestId: number | undefined, reason: string, notifyHost = true): void {
+    this.adopted.delete(tab.tabId)
+    if (!tab.contents.isDestroyed()) {
+      tab.contents.debugger.removeListener('message', tab.relay)
+      // The person's page stays open; only the last agent detaches the debugger.
+      if (![...this.adopted.values()].some(other => other.contents === tab.contents) && tab.contents.debugger.isAttached()) {
+        tab.contents.debugger.detach()
+      }
+    }
+    if (notifyHost && !this.disposed) {
+      this.sendToHost({ type: 'agentTab.closed', ...(requestId === undefined ? {} : { requestId }), tabId: tab.tabId, reason })
     }
   }
 
@@ -652,6 +869,7 @@ export class DesktopAgentTabViews {
    */
   closeAll(reason = 'reset'): void {
     this.hostGeneration++
+    for (const tab of [...this.adopted.values()]) this.dropShared(tab, undefined, reason)
     for (const tab of [...this.tabs.values()]) {
       this.teardownTab(tab, undefined, reason)
     }
@@ -661,6 +879,7 @@ export class DesktopAgentTabViews {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    for (const tab of [...this.adopted.values()]) this.dropShared(tab, undefined, 'disposed', false)
     for (const tab of [...this.tabs.values()]) {
       this.teardownTab(tab, undefined, 'disposed', false)
     }
@@ -889,6 +1108,9 @@ export class DesktopAgentTabViews {
       offscreenBounds: { ...initialBounds },
       inputLocked: false,
       closed: false,
+      inFlight: 0,
+      lastCommand: Date.now(),
+      superseded: false,
     }
     this.tabs.set(message.tabId, tab)
     this.tabsByWebContents.set(wc, tab)
@@ -1001,6 +1223,8 @@ export class DesktopAgentTabViews {
       })
       return
     }
+    tab.inFlight++
+    tab.lastCommand = Date.now()
     try {
       const raw: unknown = await tab.view.webContents.debugger.sendCommand(
         message.method,
@@ -1025,6 +1249,9 @@ export class DesktopAgentTabViews {
           message: error instanceof Error ? error.message : String(error),
         },
       })
+    } finally {
+      tab.inFlight--
+      tab.lastCommand = Date.now()
     }
   }
 

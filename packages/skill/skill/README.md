@@ -70,6 +70,8 @@ A skill that any provider reports appears in the merged catalog, and loading it 
 
 Skill summaries retain the winning provider’s optional instruction-file `path` for discovery consumers that offer file previews. Listing still reads no skill body, and model-facing catalogs continue to select only their owned routing fields.
 
+`ctx.skills.contributingModule(summary)` returns the nearest live loader module for an original `list()` or `snapshot()` summary. Copied summaries, disposed plugins and registrations without a loader entry have no module. Module identity stays in memory and does not affect skill selection.
+
 -----
 
 <a id="understand-the-implementation"></a>

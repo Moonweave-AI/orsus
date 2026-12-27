@@ -54,7 +54,7 @@ const browser: BrowserEndpoint = await ctx.browserEnvironment.open(agent)
 const { contextId } = await browser.ready()
 ```
 
-缺少绑定时，`open()` 会报告 `BROWSER_ENV_NOT_BOUND`。宿主机绑定需要显式开启 `allowHostWorld`。桌面端同时启用 `useAgentTabForHost` 后，内置模式通过 `agentBrowserTabs` 连接智能体自己的隔离标签页。服务不可用时请求失败。切换浏览器模式会取消正在执行的宿主机命令，容器和远端仍使用各自环境里的 Chromium。
+缺少绑定时，`open()` 会报告 `BROWSER_ENV_NOT_BOUND`。宿主机绑定需要显式开启 `allowHostWorld`。桌面端同时启用 `useAgentTabForHost` 后，内置模式通过 `agentBrowserTabs` 连接智能体自己的隔离标签页。服务不可用时请求失败。切换浏览器模式会取消正在执行的宿主机命令，容器和远端仍使用各自环境里的 Chromium。`hostTabReady(sessionId)` 回答该会话运行中的智能体是否会操作桌面标签页；[侧边栏浏览器](../../client/ui-sidebar-browser/README.zh.md)仅在此时提供标签页共享。
 
 `run(agent, signal, operation)` 按智能体串行执行操作。启用 `requireBearerAuth` 后，客户端通过 Authorization 请求头发送 Bearer 凭据。端点和凭据均不得写入日志或工具输出。
 

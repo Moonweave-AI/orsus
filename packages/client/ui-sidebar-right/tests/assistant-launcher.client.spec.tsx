@@ -35,7 +35,10 @@ it('opens the assistant and reports a failed open', async () => {
   await waitFor(() => { expect(openAssistant).toHaveBeenCalledOnce() })
   await waitFor(() => { expect((button as HTMLButtonElement).disabled).toBe(false) })
   fireEvent.click(button)
-  expect((await screen.findByRole('alert')).textContent).toBe(en['assistant.failed'])
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(en['assistant.failed'])
+  fireEvent.click(alert.querySelector('button')!)
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 it('exposes the shortcut and open state, marking the button active only while open', () => {

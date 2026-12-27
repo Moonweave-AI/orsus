@@ -1400,3 +1400,73 @@ it('treats a literal null parentNodeId as the Space root when creating content',
   expect(created.isError).toBeFalsy()
   expect(ctx.spaceRegistry.snapshot(space.id).pages.find(page => page.title === 'Root note')?.parentId).toBeNull()
 })
+
+describe('the member behind a Session in a shared Space', () => {
+  async function shared() {
+    const value = await fixture()
+    const { ctx, prompt } = value
+    const registry = ctx.spaceRegistry
+    const space = await registry.createSpace('Shared Space')
+    const owner = (await registry.inviteMember(space.id, null, 'Ada', 'owner', 'password-ada')).principalId
+    const member = (await registry.inviteMember(space.id, owner, 'Bo', 'member', 'password-bo')).principalId
+    const guest = (await registry.inviteMember(space.id, owner, 'Gus', 'guest', 'password-gus')).principalId
+    const session: { behind?: string; actor?: { kind: 'human' | 'agent'; id: string; spaceId: string } } = {}
+    ctx.provide('executionEnvelope' as never, {
+      memberBehind: () => session.behind,
+      resolve: () => ({ actor: session.actor ?? { kind: 'human', id: session.behind ?? owner, spaceId: space.id } }),
+    } as never)
+    prompt()
+    const createProject = (title: string) => value.run('canti_project_apply', {
+      action: 'create', spaceId: space.id, project: { title, description: title }, requestId: `create-${title}` })
+    return { ...value, registry, space, owner, member, guest, behindSession: session, createProject }
+  }
+
+  it('gives the Session of the owner and of an unrecorded person the owner authorization', async () => {
+    const { agent, registry, owner, behindSession, createProject } = await shared()
+    expect((await createProject('Unrecorded')).isError).toBeFalsy()
+    behindSession.behind = owner
+    expect((await createProject('Owned')).isError).toBeFalsy()
+    expect(registry.getSessionWorkSet(String(agent.id))).toMatchObject({ authorizedBy: 'owner' })
+  })
+
+  it('authorizes a member Session as the member, a guest read only, and nothing for a member who left', async () => {
+    const { agent, registry, space, owner, member, guest, behindSession, createProject, run } = await shared()
+    behindSession.behind = member
+    expect((await createProject('By a member')).isError).toBeFalsy()
+    expect(registry.getSessionWorkSet(String(agent.id))).toMatchObject({ authorizedBy: member })
+
+    behindSession.behind = guest
+    expect((await createProject('By a guest')).isError).toBe(true)
+
+    await registry.removeMember(space.id, owner, member)
+    behindSession.behind = member
+    expect((await createProject('After leaving')).isError).toBe(true)
+    expect((await run('canti_project_query', { spaceId: space.id, view: 'list' })).isError).toBe(true)
+    expect(registry.listProjects(space.id, 'owner').map(project => project.title)).toEqual(['By a member'])
+  })
+
+  it('acts in the workspace domain as the agent itself and reports a waiting approval', async () => {
+    const { ctx, registry, space, member, owner, behindSession, run } = await shared()
+    const note = await registry.createPage({ spaceId: space.id, title: 'Not a native task', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain' })
+    const taskId = note.page.id
+    const actors: unknown[] = []
+    ctx.provide('workspaceDomain' as never, {
+      query: () => ({ items: [{ id: taskId, rev: 1, title: 'Bridged task', status: 'todo' }], nextCursor: null }),
+      act: (_action: string, _input: unknown, actor: unknown) => {
+        actors.push(actor)
+        return Promise.resolve({ ok: false, status: 'pending', itemId: 'item-7' })
+      },
+    } as never)
+    const move = () => run('canti_task_transition', { taskId, transition: 'start', expectedRevision: 1, requestId: 'move' })
+    behindSession.behind = member
+    behindSession.actor = { kind: 'agent', id: 'res-1', spaceId: space.id }
+    const waiting = await move()
+    expect(waiting.isError).toBe(true)
+    expect(JSON.stringify(waiting.content)).toContain('item-7')
+    expect(actors).toEqual([{ kind: 'agent', id: 'res-1', spaceId: space.id }])
+
+    await registry.removeMember(space.id, owner, member)
+    expect((await move()).isError).toBe(true)
+    expect(actors).toHaveLength(1)
+  })
+})

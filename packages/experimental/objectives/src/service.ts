@@ -247,6 +247,8 @@ export class ObjectivesEngine implements ObjectivesService {
       ...(projects.length === 0 ? {} : { projects }),
       ...(input.confidence === undefined ? {} : { confidence: input.confidence }),
       ...(input.createdBy === undefined ? {} : { createdBy: input.createdBy }),
+      ...(input.agentAuthored === true ? { agentAuthored: true as const } : {}),
+      ...(input.forMember === undefined || input.forMember.trim() === '' ? {} : { forMember: input.forMember.trim() }),
     }
     const requested = input.keyResults ?? []
     if (requested.length > this.options.maxKeyResultsPerObjective) {
@@ -406,6 +408,8 @@ export class ObjectivesEngine implements ObjectivesService {
     const now = this.now()
     const next: ObjectiveCheckIn = {
       id, objectiveId: input.objectiveId, author, text: message, confidence: input.confidence, at: now,
+      ...(input.agentAuthored === true ? { agentAuthored: true } : {}),
+      ...(input.forMember === undefined || input.forMember.trim() === '' ? {} : { forMember: input.forMember.trim() }),
       ...(input.draft === true ? { draft: true as const } : {}),
     }
     await this.domain.transaction((tx) => {
@@ -548,6 +552,8 @@ export class ObjectivesEngine implements ObjectivesService {
         ...current,
         current: value,
         history: appendHistory(current.history, { at: now, value, state: 'ok', by: actor,
+          ...(options?.agentAuthored === true ? { agentAuthored: true } : {}),
+          ...(options?.forMember === undefined || options.forMember.trim() === '' ? {} : { forMember: options.forMember.trim() }),
           ...(message === undefined ? {} : { note: message }) }, this.options.maxHistory),
         updatedAt: now,
       }
@@ -745,7 +751,14 @@ export class ObjectivesEngine implements ObjectivesService {
     const id = KeyResultId(this.mint())
     const now = this.now()
     const history = !bound && input.current !== undefined && current !== initial
-      ? [{ at: now, value: current, state: 'ok' as const, by: actor }]
+      ? [{
+        at: now,
+        value: current,
+        state: 'ok' as const,
+        by: actor,
+        ...(input.agentAuthored === true ? { agentAuthored: true as const } : {}),
+        ...(input.forMember === undefined || input.forMember.trim() === '' ? {} : { forMember: input.forMember.trim() }),
+      }]
       : []
     return {
       id, objectiveId: input.objectiveId, title, target, weight, binding, current, state: bound ? 'no-data' : 'ok',

@@ -466,14 +466,48 @@ export function configuredResidentPresetId(ctx: PeopleContext): string {
 }
 
 /**
+ * Run work with the tools and skills of the preset residents use.
+ * @param ctx - Host Context.
+ * @param work - receives the preset's scope key.
+ * @returns the work's value, or `undefined` when no preset registry is mounted, the preset is broken, or its scope is
+ * not ready during startup.
+ */
+export async function inResidentPresetScope<T>(
+  ctx: PeopleContext, work: (scopeKey: unknown) => T | Promise<T>,
+): Promise<{ readonly value: T } | undefined> {
+  const presets: unknown = ctx.get('agentPresets' as string)
+  if (
+    typeof presets !== 'object' || presets === null
+    || !('compositionInventory' in presets) || typeof presets.compositionInventory !== 'function'
+    || !('acquireScope' in presets) || typeof presets.acquireScope !== 'function'
+  ) return undefined
+  try {
+    const presetId = configuredResidentPresetId(ctx)
+    type PresetEntry = { readonly id?: unknown; readonly broken?: unknown }
+    const inventory = await (Reflect.apply(presets.compositionInventory, presets, []) as Promise<readonly PresetEntry[]>)
+    const preset = inventory.find(entry => entry.id === presetId)
+    if (preset === undefined || preset.broken !== undefined) return undefined
+    type AcquiredScope = { readonly key: unknown } & AsyncDisposable
+    await using scope = await (Reflect.apply(presets.acquireScope, presets, [presetId]) as Promise<AcquiredScope>)
+    return { value: await work(scope.key) }
+  } catch (_presetNotReady) {
+    // The preset scope may not exist yet during startup; callers continue with the global registrations.
+    return undefined
+  }
+}
+
+/**
  * The person whose approval an actor's charter change is recorded under.
  * @param env - Host services.
  * @param actor - acting member or agent.
- * @returns the acting member; for an agent the Space owner, else an admin, else undefined.
+ * @returns the acting member; for an agent the member its Session works for, else the Space owner, else an admin, else undefined.
  */
 export function approverPrincipalFor(env: PeopleEnv, actor: WorkspaceActor): string | undefined {
   if (actor.kind === 'human') return actor.id
   const members = env.ctx.spaceRegistry.listMembers(actor.spaceId).filter(member => member.status === 'active')
+  // A member's Session changes a charter only as that member could: the owner does not stand in for them.
+  const behind = actor.forMember === undefined ? undefined : members.find(member => member.principalId === actor.forMember)
+  if (behind !== undefined) return behind.principalId
   const owner = members.find(member => member.role === 'owner')
   if (owner !== undefined) return owner.principalId
   return members.find(member => member.role === 'admin')?.principalId

@@ -57,19 +57,8 @@ export const invitationSchema = z.object({
 /** Stored value of {@link invitationSchema}. */
 export type InvitationRecord = z.infer<typeof invitationSchema>
 
-/** One standing duty of a person: what it is, how often it runs, and whether it is switched on. */
-export const dutySchema = z.object({
-  id: z.string().min(1).max(64),
-  text: z.string().trim().min(1).max(400),
-  cadence: z.string().trim().min(1).max(80),
-  on: z.boolean(),
-})
-
-/** Stored value of {@link dutySchema}. */
-export type DutyRecord = z.infer<typeof dutySchema>
-
 /**
- * Profile fields no other service stores: what a person says about themselves and the duties the lab shows. A field
+ * Profile fields no other service stores: what a person says about themselves. A field
  * that equals the empty value is not stored.
  */
 export const profileSchema = z.object({
@@ -78,7 +67,8 @@ export const profileSchema = z.object({
   avatar: z.string().min(1).max(256).optional(),
   title: z.string().min(1).max(80).optional(),
   email: z.email().optional(),
-  duties: z.array(dutySchema).max(50).optional(),
+  /** Written by earlier releases; read so those profiles still open, never shown or written. */
+  duties: z.array(z.json()).optional(),
   /** The agent's own autonomy choice; absent means it follows the workspace default. */
   autonomy: autonomyModeSchema.optional(),
   /** The agent's first-class permission level for the `agents` capability. */

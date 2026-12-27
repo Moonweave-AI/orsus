@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Install `@moonweaveai/orsus-subagent-codex` into a Profile when delegated work should run in a genuine, unattended Codex session in the parent Session's workspace. Each delegation uses a fresh isolated Codex thread for one self-contained text task and returns only the selected answer or a safe failure diagnostic. Native Codex configuration and authentication remain authoritative, while `permissionMode` selects the non-interactive approval and sandbox behavior. The Bundle supplies a compatible native Codex payload and adds its delegation tool as a global tool.
+Install `@moonweaveai/orsus-subagent-codex` into a Profile when delegated work should run in a genuine, unattended Codex session in the parent Session's workspace. Each delegation uses a fresh isolated Codex thread for one self-contained text task and returns only the selected answer or a safe failure diagnostic. Native Codex configuration and authentication remain authoritative, while `permissionMode` selects the non-interactive approval and sandbox behavior. It runs the `codex` program installed on the computer, and the copy from `@openai/codex` only where none is installed; desktop installers do not carry that copy.
 
 ## Table of Contents
 
@@ -25,11 +25,13 @@ Install `@moonweaveai/orsus-subagent-codex` into a Profile when delegated work s
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable **Codex subagent** in the Web or Desktop Plugins page when a task needs a fresh native Codex session in the parent workspace.
+Use this provider when a task needs a fresh native Codex session in the parent workspace.
 
 ### Installing the Bundle
 
-The Official entry is visible offline. Enabling it installs the [target for the running Orsus installation](../../boot/plugin-manager/README.md#use-this-package) through the ordinary bundle installer and selects its profile layer. The layer registers the provider and adds `subagent_codex` to every Agent as a global tool; it starts no native process until delegation. Restart when the installer reports that one is required.
+Web and Desktop already run this provider: the workspace layer mounts it, **Settings → CLI agents** shows whether the program is found, and the Plugins page does not offer the bundle. A profile that selected the bundle earlier drops it at its next start.
+
+In a profile without the workspace layer the Official entry is visible offline. Enabling it installs the [target for the running Orsus installation](../../boot/plugin-manager/README.md#use-this-package) through the ordinary bundle installer and selects its profile layer. The layer registers the provider and adds `subagent_codex` to every Agent as a global tool; it starts no native process until delegation. Restart when the installer reports that one is required.
 
 Switching Off deselects the layer and leaves the package installed. Remove is a separate package operation. Enabling or switching Off registers or removes the global tool in the running Host, so live Agents see the change on their next request.
 
@@ -52,6 +54,8 @@ The layer inserts Host rows only, so any profile can select it, including the sh
 | `dangerously-bypass-approvals-and-sandbox` | `approvalPolicy: never`, `sandbox: danger-full-access` | Skip approval and sandbox enforcement; this value must be selected explicitly |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-subagent-codex) is the exhaustive source for every accepted field and its JSDoc. A configured `model` passes unchanged on each ephemeral `thread/start`; omission leaves native model selection in force. The provider does not discover models, rewrite aliases, select `modelProvider` or `serviceTier`, or set a fallback. Credential-shaped ambient variables are removed before the explicit `env` overlay, so an API key intended for the child must be supplied there.
+
+`forwardApprovals` (default `false`) sends the program's approval requests to Orsus approvals. A Fleet worker whose deployment mode is `never` still asks through Orsus.
 
 <a id="exposing-the-tool"></a>
 ### Exposing the tool
@@ -167,7 +171,7 @@ These limits define when this provider is a poor fit or needs special operationa
 - **One fresh process, thread, and turn per run** — there is no continuation, resume, pooling, progress stream, or product-session persistence.
 - **Static instance selection** — Profile rows fix provider names, optional models, and tool bindings; calls cannot choose or change either a provider or model dynamically, and every exposed tool needs a unique `toolName`.
 - **Authentication and account state remain native** — the Bundle supplies the CLI but does not create an account, log in, trust a project, or rewrite Codex settings; configuration and authentication failures surface with their lifecycle stage and the safe `unknown` fallback rather than a separate public taxonomy.
-- **The native platform payload is required at delegation time** — installs that omit optional dependencies, unsupported platforms, and missing or damaged payloads fail at the first run; there is no host-CLI fallback.
+- **The Codex program is required at delegation time** — without an installed `codex`, and without a copy for this platform from `@openai/codex`, the first run fails.
 - **Compatibility is pinned by development evidence** — upgrading from the verified 0.153.4 protocol baseline requires regenerating upstream schema evidence and rerunning handshake, answer-selection, approval, cancellation, keyless real-product, and credentialed DeepSeek nonce tests.
 - **No human approval path** — known unattended approval requests are denied and unknown server requests fail closed; the three Profile modes never create an Orsus interaction channel or per-call allow policy.
 - **Assistant payload is the selected answer text only** — failed runs can also expose a separate safe diagnostic; reasoning, intermediate messages, tool traffic, usage, stderr, and workspace diffs remain outside the parent Session. Task identity and terminal results are retained in the parent log.
@@ -182,7 +186,7 @@ These limits define when this provider is a poor fit or needs special operationa
 
 This Dev Note is working context for maintainers: open questions and undecided directions. It is explicitly non-authoritative — shipped behavior and limits live in the sections above and in the package code.
 
-- **Payload size disclosure** — the current darwin-arm64 platform payload packs to about 114 MB and unpacks to about 282 MB; these are disclosure numbers, not installation thresholds.
+- **Payload size disclosure** — an npm install of this package carries a copy of the program; the current darwin-arm64 payload packs to about 114 MB and unpacks to about 282 MB; these are disclosure numbers, not installation thresholds.
 - **Version-pinned protocol** — the runtime dependency is pinned to `@openai/codex@0.153.4`; upgrading requires regenerating the upstream schema evidence and rerunning the credentialed nonce tests.
 
 </details>

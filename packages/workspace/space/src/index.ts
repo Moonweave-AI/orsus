@@ -180,7 +180,8 @@ export { workspaceRecordId, workspaceRecordPath, type WorkspaceRecordFields } fr
 export type {
   ResolvedSpaceRoot, ResolveSpaceDirSyncOptions, SpaceFsTouchedEvent, SpaceRootPathMatch, SpaceRootSpacePort,
 } from './space-root.ts'
-import { SpaceRootService } from './space-root.ts'
+export { isManagedSpaceDirectory, sameHostPath, stripWin32NamespacePrefix } from './space-root.ts'
+import { isManagedSpaceDirectory, SpaceRootService } from './space-root.ts'
 
 /** Largest avatar payload accepted into the blob table, in base64 characters. */
 const MAX_BLOB_CHARS = 1_500_000
@@ -241,6 +242,8 @@ export interface CreatePageInput {
    */
   readonly privateDraft?: true
 
+  /** Who wrote the first version when `actorId` only gives the authority, as for an agent acting for a person; defaults to `actorId`. */
+  readonly authorPrincipalId?: string
   /** Initial logical project metadata, published atomically with its page. */
   readonly initialProject?: Omit<ProjectRecord, 'pageId' | 'createdAt' | 'updatedAt'>
   /** Stable identity for a creation attempt; reuse only with identical input after a failed response. */
@@ -893,6 +896,20 @@ export default class SpaceRegistry extends Service {
       await this.comments.put(commentId, { ...comment, replyState: answered ? 'answered' : 'failed',
         replyError: answered ? null : 'The reply was interrupted by a host restart. Mention the AI member again to retry.' })
     }
+    await this.ctx.inject(['workspaceRegistry'], async (scope) => {
+      let active = true
+      scope.effect(() => () => { active = false }, 'space.localMountWriters')
+      await this.exclusive('mounts', async () => {
+        for (const [id, mount] of this.requireMounts().entries()) {
+          if (mount.writerHost !== '' || mount.status !== 'active') continue
+          const space = this.requireSpaces().get(mount.spaceId)
+          if (space?.lifecycle !== 'active' || space.mountWorkspaceId !== mount.directoryWorkspaceId) continue
+          if (!await isManagedSpaceDirectory(scope, mount.spaceId, mount.directoryWorkspaceId)) continue
+          if (!active) return
+          await this.requireMounts().put(id, { ...mount, writerHost: hostname() })
+        }
+      })
+    })
     await this.backfillStandardTaskProperties()
     const spaceRoot = new SpaceRootService(this.ctx, this)
     this.ctx.effect(function* () {
@@ -1056,7 +1073,8 @@ export default class SpaceRegistry extends Service {
           }
         }
       } else {
-        await this.putMount(spaceId, mountWorkspaceId, null, null, '')
+        const writer = await isManagedSpaceDirectory(this.ctx, spaceId, mountWorkspaceId) ? hostname() : ''
+        await this.putMount(spaceId, mountWorkspaceId, null, null, writer)
       }
       const next = await this.requireSpaces().update(spaceId, current => ({ ...current, mountWorkspaceId,
         revision: current.revision + 1, updatedAt: new Date().toISOString() }))
@@ -1119,7 +1137,7 @@ export default class SpaceRegistry extends Service {
           if (requestId.trim() === '' || input.actorId === undefined) {
             throw new SpaceStateError('page/forbidden', 'page creation retry requires an actor and request id')
           }
-          const { requestId: _, taskAgreement, databaseDefinition, ...content } = input
+          const { requestId: _, authorPrincipalId: _author, taskAgreement, databaseDefinition, ...content } = input
           const digest = (fields: typeof content): string => createHash('sha256').update(JSON.stringify({
             content: Object.fromEntries(Object.entries(fields).sort(([left], [right]) => left.localeCompare(right))),
             agreement: taskAgreement === undefined ? null : { objective: taskAgreement.objective,
@@ -1263,7 +1281,7 @@ export default class SpaceRegistry extends Service {
         const revision = preparedRevision ?? await this.putRevision(
           pageId, null, 0, input.mediaType, input.text ?? null, input.digest ?? null, {
             origin: input.origin ?? (input.bodyKind === 'mount-file' ? 'import' : 'edit'),
-            authorPrincipalId: input.actorId ?? null,
+            authorPrincipalId: input.authorPrincipalId ?? input.actorId ?? null,
             ...(input.blocks === undefined ? {} : { blocks: input.blocks }),
             fileName: input.fileName ?? null,
             byteSize: input.byteSize ?? null,
@@ -2729,6 +2747,7 @@ export default class SpaceRegistry extends Service {
         undoable: row.inverse !== undefined && row.result !== 'undone',
         ...row.kind === undefined ? {} : { kind: row.kind },
         ...row.allowedBy === undefined ? {} : { allowedBy: row.allowedBy },
+        ...row.forMember === undefined ? {} : { forMember: row.forMember },
         ...row.source === undefined ? {} : { source: row.source },
         ...quoted,
         ...row.itemId === undefined ? {} : { itemId: row.itemId },
@@ -2908,6 +2927,7 @@ export default class SpaceRegistry extends Service {
       ...entry.result === undefined ? {} : { result: entry.result },
       ...entry.kind === undefined ? {} : { kind: entry.kind },
       ...entry.allowedBy === undefined ? {} : { allowedBy: entry.allowedBy },
+      ...entry.forMember === undefined ? {} : { forMember: entry.forMember },
       ...entry.source === undefined ? {} : { source: entry.source },
       ...entry.inverse === undefined ? {} : { inverse: entry.inverse },
       ...entry.entity === undefined ? {} : { entity: entry.entity },
@@ -3498,6 +3518,26 @@ export default class SpaceRegistry extends Service {
   listMembers(spaceId: string): MemberRecord[] {
     return [...this.requireMembers().entries()].flatMap(([, member]) => member.spaceId === spaceId
       && member.status === 'active' ? [member] : [])
+  }
+
+  /**
+   * Whether a person was removed from one space and has not joined it again.
+   * @param spaceId - space id.
+   * @param principalId - person or agent.
+   * @returns true only for a retained removed membership.
+   */
+  hasLeftSpace(spaceId: string, principalId: string): boolean {
+    return this.requireMembers().get(`${spaceId}\0${principalId}`)?.status === 'removed'
+  }
+
+  /**
+   * Whether a principal is the member this Host creates for the person at its computer. Each Space has its own, so one
+   * of another Space is not somebody else.
+   * @param principalId - person or agent.
+   * @returns true for a provisioned local owner.
+   */
+  isLocalOwnerPrincipal(principalId: string): boolean {
+    return principalId.startsWith('local-owner-') && this.getPrincipal(principalId)?.kind === 'local-user'
   }
 
   /**
@@ -7612,9 +7652,16 @@ export default class SpaceRegistry extends Service {
   }
 
   private claimPath(spaceId: string, relativePath: string | null, mountId: string | null): void {
+    const winReserved = /^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(?:\..*)?$/iu
+    const invalidSegment = (segment: string): boolean => segment.length === 0
+      || /[\u0000-\u001f:*?"<>|]/u.test(segment)
+      || /[. ]$/u.test(segment)
+      || winReserved.test(segment)
     if (relativePath === null || relativePath.length === 0 || posix.isAbsolute(relativePath) || win32.isAbsolute(relativePath)
+      || /^[A-Za-z]:/u.test(relativePath)
       || relativePath.includes('\0') || relativePath.includes('\\') || posix.normalize(relativePath) !== relativePath
-        || relativePath === '..' || relativePath.startsWith('../')) {
+      || relativePath === '..' || relativePath.startsWith('../')
+      || relativePath.split('/').some(invalidSegment)) {
       throw new SpaceStateError('page/mount-escape', 'mount-file pages require a normalized relative path inside the project')
     }
     if (mountId !== null) {
@@ -8456,22 +8503,79 @@ export default class SpaceRegistry extends Service {
 
   /**
    * Require an active mount owned by the calling host before touching directory bytes.
-   * @param mountId - mount whose bytes will change.
+   * @param mountId - mount whose bytes will be read or changed.
    * @param hostId - stable identity of the host performing the filesystem operation.
+   * @param options - pass `{ allowReadOnly: true }` only when reading directory bytes without modifying them.
    */
-  assertMountWriter(mountId: string, hostId: string): void {
+  assertMountWriter(mountId: string, hostId: string, options?: { readonly allowReadOnly?: boolean }): void {
     const mount = this.requireMounts().get(mountId)
     if (mount === undefined || mount.status !== 'active' || hostId === '' || mount.writerHost !== hostId) {
       throw new SpaceStateError('page/forbidden', 'this host does not own the active mount writer')
     }
+    if (!options?.allowReadOnly && mount.access === 'read') {
+      throw new SpaceStateError('page/forbidden', 'this linked folder is read-only')
+    }
+  }
+
+  /**
+   * Update the read/write access mode stored on an active linked directory mount.
+   * @param spaceId - containing space.
+   * @param mountId - active mount id.
+   * @param actorId - current Space owner or administrator.
+   * @param access - `'read'` for read-only or `'write'` for read-write.
+   * @returns the updated stored mount.
+   */
+  async setMountAccess(spaceId: string, mountId: string, actorId: string, access: 'read' | 'write'): Promise<Stored<MountRecord>> {
+    return this.exclusive('mounts', async () => {
+      const authorized = this.authorizeProject(spaceId, mountId, actorId)
+      if (access === 'read' && await isManagedSpaceDirectory(this.ctx, spaceId, authorized.directoryWorkspaceId)) {
+        throw new SpaceStateError('page/forbidden', 'the managed Space directory cannot be made read-only')
+      }
+      const current = this.requireMounts().get(mountId)
+      if (current === undefined || current.status !== 'active') {
+        throw new SpaceStateError('page/forbidden', 'the linked project is unavailable')
+      }
+      const next: MountRecord = { ...current, access }
+      await this.requireMounts().put(mountId, next)
+      this.changed(spaceId, 'mount-changed')
+      return { id: mountId, ...next }
+    })
+  }
+
+  /**
+   * Assign the main (primary) directory role of `spaceId` to a chosen active linked mount.
+   * @param spaceId - containing space.
+   * @param mountId - active mount chosen by the Space owner or administrator.
+   * @param actorId - current Space owner or administrator.
+   * @returns the chosen primary mount.
+   */
+  async setPrimaryMount(spaceId: string, mountId: string, actorId: string): Promise<Stored<MountRecord>> {
+    return this.exclusive('mounts', async () => {
+      const authorized = this.authorizeProject(spaceId, mountId, actorId)
+      if (await isManagedSpaceDirectory(this.ctx, spaceId, authorized.directoryWorkspaceId)) {
+        this.scratchPrimarySpaces.add(spaceId)
+      } else {
+        this.scratchPrimarySpaces.delete(spaceId)
+      }
+      await this.requireSpaces().update(spaceId, current => ({
+        ...current,
+        mountWorkspaceId: authorized.directoryWorkspaceId,
+        revision: current.revision + 1,
+        updatedAt: new Date().toISOString(),
+      }))
+      this.changed(spaceId, 'mount-changed')
+      return authorized
+    })
   }
 
   /**
    * Detach a mount. The directory workspace and running tasks stay.
    * @param mountId - mount id.
+   * @param options - when `nextPrimaryMountId` is passed, assign the primary role to that chosen mount
+   * (or `null` for none) rather than the first remaining mount.
    * @returns the stored mount.
    */
-  async detachMount(mountId: string): Promise<Stored<MountRecord>> {
+  async detachMount(mountId: string, options?: { readonly nextPrimaryMountId?: string | null }): Promise<Stored<MountRecord>> {
     return this.exclusive('mounts', async () => {
       const mount = this.requireMounts().get(mountId)
       if (mount === undefined) throw new Error(`mount '${mountId}' does not exist`)
@@ -8480,10 +8584,24 @@ export default class SpaceRegistry extends Service {
       const space = this.requireSpace(mount.spaceId)
       if (space.mountWorkspaceId === mount.directoryWorkspaceId) {
         this.scratchPrimarySpaces.delete(mount.spaceId)
-        const replacement = [...this.requireMounts().entries()].find(([, item]) => item.spaceId === mount.spaceId
-          && item.status === 'active')
+        let nextWorkspaceId: string | null = null
+        if (options !== undefined && 'nextPrimaryMountId' in options) {
+          if (options.nextPrimaryMountId != null && options.nextPrimaryMountId !== '') {
+            const chosen = this.requireMounts().get(options.nextPrimaryMountId)
+            if (chosen !== undefined && chosen.spaceId === mount.spaceId && chosen.status === 'active') {
+              nextWorkspaceId = chosen.directoryWorkspaceId
+              if (await isManagedSpaceDirectory(this.ctx, mount.spaceId, nextWorkspaceId)) {
+                this.scratchPrimarySpaces.add(mount.spaceId)
+              }
+            }
+          }
+        } else {
+          const replacement = [...this.requireMounts().entries()].find(([, item]) => item.spaceId === mount.spaceId
+            && item.status === 'active')
+          nextWorkspaceId = replacement?.[1].directoryWorkspaceId ?? null
+        }
         await this.requireSpaces().update(mount.spaceId, current => ({ ...current,
-          mountWorkspaceId: replacement?.[1].directoryWorkspaceId ?? null,
+          mountWorkspaceId: nextWorkspaceId,
           revision: current.revision + 1, updatedAt: new Date().toISOString() }))
       }
       this.changed(mount.spaceId, 'mount-detached')

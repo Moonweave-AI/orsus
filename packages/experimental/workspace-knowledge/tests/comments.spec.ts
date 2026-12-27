@@ -42,6 +42,17 @@ describe('comments', () => {
     expect(domain.get('comment', EntityId(made.value.id), human(owner))).toBeUndefined()
   })
 
+  it('anchors a comment in the typed text of a page, and takes a reply after the page changed', async () => {
+    const { domain, owner, human, doc } = await fixture()
+    ok(await domain.act('writeDoc', { id: doc, text: 'Some text here' }, human(owner)))
+    const anchor = { block: 'b0', from: 5, to: 9, quote: 'text' }
+    const root = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'Check this', anchor }, human(owner))).value.id
+    expect(domain.get('comment', EntityId(root), human(owner))).toMatchObject({ anchor })
+    ok(await domain.act('writeDoc', { id: doc, text: 'Other words' }, human(owner)))
+    const reply = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'Reply', parent: root }, human(owner))).value.id
+    expect(domain.get('comment', EntityId(reply), human(owner))).toMatchObject({ parent: root })
+  })
+
   it('creates a plain comment, a reply, and a task comment', async () => {
     const { domain, owner, human, doc, registry, space } = await fixture()
     const root = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'Root' }, human(owner))).value.id
@@ -221,5 +232,22 @@ describe('comments', () => {
     expect(domain.get('comment', EntityId(mine), human(owner))).toMatchObject({ by: 'full', text: 'Changed by the agent' })
     ok(await domain.act('deleteComment', { id: mine }, actor))
     expect(domain.get('comment', EntityId(mine), human(owner))).toBeUndefined()
+  })
+})
+
+describe('mention notices', () => {
+  it('tells a mentioned member once per page and comment, not for their own words, and again for nobody on a later save', async () => {
+    const { domain, owner, member, human, doc, inbox } = await fixture()
+    const link = (id: string) => `[x](orsus://person/${id})`
+    const told = () => inbox.items.filter(item => item['kind'] === 'mention').map(item => item['to'])
+    ok(await domain.act('writeDoc', { id: doc, text: `Ask ${link(member)} and ${link(owner)}` }, human(owner)))
+    await vi.waitFor(() => { expect(told()).toEqual([[member]]) })
+    ok(await domain.act('writeDoc', { id: doc, text: `Ask ${link(member)} and ${link(owner)} today` }, human(owner)))
+    expect(told()).toEqual([[member]])
+    const made = ok<{ id: string }>(await domain.act('createComment', { on: { kind: 'doc', id: doc }, text: 'Look' }, human(owner))).value.id
+    ok(await domain.act('editComment', { id: made, text: `Look ${link(member)}` }, human(owner)))
+    expect(told()).toEqual([[member], [member]])
+    ok(await domain.act('editComment', { id: made, text: `Look again ${link(member)}` }, human(owner)))
+    expect(told()).toEqual([[member], [member]])
   })
 })

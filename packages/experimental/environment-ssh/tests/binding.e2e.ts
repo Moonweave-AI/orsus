@@ -13,6 +13,9 @@ import { RemoteHelperService, RemoteOperationError } from '@moonweaveai/orsus-re
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { Config, createEnvironmentSshPlugin, sshConnectionLinks, sshImageRef } from '../src/index.ts'
+import { isolateSshHome } from './support.ts'
+
+isolateSshHome()
 
 const configPath = process.env.ORSUS_SSH_TEST_CONFIG
 const enabled = configPath !== undefined && process.platform !== 'win32'
@@ -34,14 +37,15 @@ async function remoteErrorCode(operation: Promise<unknown>): Promise<string | un
 
 describe.skipIf(!enabled)('POSIX SSH runtime through the environment binding', () => {
   it('answers helper requests exactly as a direct SSH connection does and cleans up on destroy', async () => {
-    const { host, ...aliasConfig } = JSON.parse(readFileSync(configPath as string, 'utf8')) as SshConfig
+    const { host, knownHostsFile, ...aliasConfig } = JSON.parse(readFileSync(configPath as string, 'utf8')) as SshConfig
     const clock = createFakeClock(new Date())
     const ctx = new Context()
     await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
     await ctx.plugin(createEnvironmentPlugin({ clock }), EnvironmentConfig({ providers: ['ssh'] }))
-    await ctx.plugin(createEnvironmentSshPlugin({ links: sshConnectionLinks }), Config({ aliases: { [host]: aliasConfig } }))
+    const config = Config({ aliases: { [host]: aliasConfig }, knownHostsFile })
+    await ctx.plugin(createEnvironmentSshPlugin({ links: sshConnectionLinks }), config)
     const direct = new Context()
-    const baseline = direct.plugin(SshConnection, { host, ...aliasConfig })
+    const baseline = direct.plugin(SshConnection, { host, ...aliasConfig, ...(knownHostsFile === undefined ? {} : { knownHostsFile }) })
     let lease: EnvironmentLease | undefined
     try {
       await baseline

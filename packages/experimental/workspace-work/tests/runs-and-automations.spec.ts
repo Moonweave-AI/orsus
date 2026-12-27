@@ -15,7 +15,46 @@ import { automationsOf, ok, setup } from './harness.ts'
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
 
+const idOf = (result: { readonly ok: boolean; readonly value?: unknown }): string =>
+  result.ok && typeof result.value === 'string' ? result.value : ''
+
 describe('runs, schedules, and automations', () => {
+  it('saves tool-created schedules and rules off and forwards agent authorship for subsequent commands', async () => {
+    const h = await setup()
+    try {
+      const actor = { ...h.human(h.owner), agentAuthored: true as const }
+      const engine = automationsOf(h.ctx)
+      const create = vi.spyOn(engine, 'create')
+      const editor = { principal: actor.id, byAgent: true }
+      const schedule = await h.domain.act('createSchedule', { title: 'Digest', every: 'Daily', paused: false }, actor)
+      expect(schedule).toMatchObject({ ok: true, value: { paused: true } })
+      expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }), editor)
+      const actions = [{ kind: 'http', method: 'POST', url: 'https://example.invalid' }]
+      const made = await h.domain.act('createAutomation', {
+        title: 'Review', trigger: 'record.created', actions, on: true, approveExternal: true,
+      }, actor)
+      expect(made).toMatchObject({ ok: true, value: { on: false } })
+      expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }), editor)
+      const id = made.ok ? (made.value as { id: string }).id : ''
+      const update = vi.spyOn(engine, 'update')
+      const remove = vi.spyOn(engine, 'remove')
+      const run = vi.spyOn(engine, 'runNow')
+      update.mockRejectedValueOnce(new Error('Member activation required'))
+      expect((await h.domain.act('setAutomationOn', { id, on: true, approveExternal: true }, actor)).ok).toBe(false)
+      expect(update).toHaveBeenLastCalledWith(id, { enabled: true }, editor, 1)
+      await h.domain.act('updateAutomation', { id, patch: { title: 'Edited' } }, actor)
+      expect(update).toHaveBeenLastCalledWith(id, expect.objectContaining({ name: 'Edited' }), editor, 1)
+      run.mockRejectedValueOnce(new Error('Rule disabled'))
+      await h.domain.act('runNow', { kind: 'automation', id }, actor)
+      expect(run).toHaveBeenCalledWith(id, editor, 2)
+      await h.domain.act('deleteAutomation', { id }, actor)
+      expect(remove).toHaveBeenCalledWith(id, editor, 2)
+      expect((await h.domain.act('createWebhookSecret', {}, actor)).ok).toBe(false)
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
   it('writes a run on the calendar at its real local time and day, and ends it when the run stops', async () => {
     vi.stubEnv('TZ', 'America/Los_Angeles')
     // 16:15 on 24 December in Los Angeles, when it is already the 25th in UTC.
@@ -158,6 +197,43 @@ describe('runs, schedules, and automations', () => {
     }
   })
 
+  it('publishes newer revisions through a full history page, an edit and a deletion', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const engine = automationsOf(h.ctx)
+      let runRevision = 0
+      engine.stats = () => ({ runRevision, runs30d: Math.floor(runRevision / 2) })
+      ok(await h.domain.act('createSchedule', { title: 'Timer', every: 'Daily 09:00' }, actor))
+      const listed = () => h.domain.query('schedule', {}, actor).items[0]!
+      const id = listed().id
+      const latest = () => h.changes.flatMap(change => change.patches).filter(patch => patch.id === id).at(-1)!
+      let previous = listed().rev
+      expect(previous).toBeGreaterThan(1020)
+      for (let i = 1; i <= 22; i++) {
+        runRevision += 2
+        await engine.runNow(id, { principal: h.owner }, engine.previewRunNow(id).revision)
+        const entity = h.domain.get('schedule', id, actor)!
+        expect(entity.rev).toBe(previous + 2)
+        expect(entity['history']).toHaveLength(Math.min(20, i))
+        expect(listed().rev).toBe(entity.rev)
+        expect(latest()).toMatchObject({ rev: entity.rev, op: 'put' })
+        previous = entity.rev
+      }
+      const edited = ok(await h.domain.act('updateSchedule', { id, patch: { title: 'Changed' } }, actor))
+      const current = listed().rev
+      expect(current).toBeGreaterThan(previous)
+      expect(edited.value).toMatchObject({ rev: current })
+      expect(latest().rev).toBe(current)
+      ok(await h.domain.act('deleteSchedule', { id }, actor))
+      expect(latest().op).toBe('drop')
+      expect(latest().rev).toBeGreaterThan(current)
+      expect(h.domain.get('schedule', id, actor)).toBeUndefined()
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
   it('fails closed on every schedule and automation action when ctx.automations is unmounted', async () => {
     const h = await setup({ automations: false })
     try {
@@ -221,7 +297,12 @@ describe('runs, schedules, and automations', () => {
       }> = []
       const runListeners = new Set<(change: { runId: string; ruleId: string }) => void>()
       const createEditors: Array<{ principal: string; approveExternal?: boolean }> = []
+      const drafts = new Set<Parameters<NonNullable<AutomationsServicePort['onDraftChange']>>[0]>()
       const fakeAutomations = {
+        onDraftChange(listener: Parameters<NonNullable<AutomationsServicePort['onDraftChange']>>[0]) {
+          drafts.add(listener)
+          return () => { drafts.delete(listener) }
+        },
         async create(
           input: {
             scopePage: string
@@ -319,6 +400,10 @@ describe('runs, schedules, and automations', () => {
       const listed = h.domain.query('automation', {}, actor).items
       expect(listed).toHaveLength(1)
       const ruleId = listed[0]!.id
+      for (const listener of drafts) listener({ spaceId: actor.spaceId, id: ruleId, revision: 1, schedule: false, removed: false })
+      expect(h.changes.at(-1)).toMatchObject({ spaceId: actor.spaceId, patches: [{ kind: 'automation', id: ruleId, op: 'put' }] })
+      for (const listener of drafts) listener({ spaceId: actor.spaceId, id: 'draft', revision: 2, schedule: true, removed: true })
+      expect(h.changes.at(-1)).toMatchObject({ spaceId: actor.spaceId, patches: [{ kind: 'schedule', id: 'draft', op: 'drop' }] })
       // An outside action is approved only when a member says so; an agent never approves its own rule.
       const outside = { trigger: 'webhook:x', actions: [{ kind: 'http', method: 'POST', url: 'https://bot.example/send' }] }
       await h.domain.act('createAutomation', { title: 'Member yes', ...outside, approveExternal: true }, actor)
@@ -335,6 +420,8 @@ describe('runs, schedules, and automations', () => {
           receipts: [expect.objectContaining({ kind: 'http', status: 'done', detail: 'HTTP 200 ok' })],
         }),
       ])
+      for (const listener of runListeners) listener({ runId: 'run-1', ruleId })
+      expect(h.domain.get('automation', ruleId, actor)!.rev).toBeGreaterThan(fetched!.rev)
       const tested = await h.domain.act('testAutomation', { id: ruleId, eventKind: 'chat.message', data: { channel: 'qq', text: 'hello' } }, actor)
       expect(tested).toMatchObject({ ok: true, value: { matched: true, conditionsPassed: true } })
 
@@ -573,19 +660,26 @@ describe('runs, schedules, and automations', () => {
       await h.registry.setMount(h.space.id, 'ws-prod')
       const wsProd = { id: 'ws-prod', path: '/repo/product' }
       h.ctx.provide('workspaceRegistry' as never, {
-        get: (id: string) => (id === 'ws-prod' ? wsProd : undefined),
+        get: (id: string) => id === 'ws-prod' ? wsProd : id === 'ws-next' ? { id, path: '/repo/next' } : undefined,
         list: () => [wsProd],
       } as never)
+      const resolveAgent = vi.fn(async (session: string) => ({ agent: liveAgents.get(session) }))
+      const items = new Map<string, string>()
       h.ctx.provide('sessionController' as never, {
-        create: async (req: { workspaceId?: string; cwd?: string }) => {
-          sessionCreates.push(req)
-          const sid = 'ses-visible-1'
+        resolveAgent,
+        forWork: async (req: { kind: string; ref: string; workspaceId?: string; cwd?: string; keep?: string }) => {
+          const key = `${req.kind}:${req.ref}`
+          const known = req.keep ?? items.get(key)
+          if (known !== undefined) return { sessionId: known, created: false }
+          sessionCreates.push(req.workspaceId === undefined ? {} : { workspaceId: req.workspaceId })
+          const sid = `ses-visible-${sessionCreates.length}`
+          items.set(key, sid)
           liveAgents.set(sid, {
             id: sid,
             status: 'idle',
             followup: (msg) => { dispatched.push({ sessionId: sid, text: msg.content[0]?.text ?? '' }) },
           })
-          return { sessionId: sid }
+          return { sessionId: sid, created: true }
         },
         rename: async (req: { sessionId: string; title: string }) => {
           sessionRenames.push(req)
@@ -620,14 +714,106 @@ describe('runs, schedules, and automations', () => {
       expect(started.ok).toBe(true)
       expect(openThread).not.toHaveBeenCalled()
       expect(sessionCreates).toEqual([{ workspaceId: 'ws-prod' }])
-      expect(boundActions).toEqual([{ sessionId: 'ses-visible-1', agent: 'full', title: `${taskId}: 测试` }])
-      expect(sessionRenames).toEqual([{ sessionId: 'ses-visible-1', title: `${taskId}: 测试` }])
+      expect(boundActions).toEqual([{ sessionId: 'ses-visible-1', agent: 'full', title: '测试' }])
+      expect(sessionRenames).toEqual([{ sessionId: 'ses-visible-1', title: '测试' }])
       expect(h.domain.get('run', EntityId('run-prod-1'), actor)?.['session']).toBe('ses-visible-1')
+
+      // P7: Agent writes carrying forMember record the agent as author and preserve forMember across Resident and unbound sessions.
+      const agentForMember = { kind: 'agent' as const, id: 'full', spaceId: actor.spaceId, forMember: h.owner }
+      const agentTask = await h.domain.act('createTask', { title: 'Agent authored', project: projectId }, agentForMember)
+      expect(agentTask.ok).toBe(true)
+      const storedAgentTask = h.domain.get('task', EntityId(idOf(agentTask)), actor)
+      expect(storedAgentTask).toMatchObject({ by: 'full', forMember: h.owner })
+      const unboundAgent = { kind: 'human' as const, id: h.owner, spaceId: actor.spaceId, agentAuthored: true as const, forMember: h.owner }
+      const agentBlock = await h.domain.act('createBlock', { title: 'Agent focus', day: 0, from: 10, to: 11 }, unboundAgent)
+      expect(agentBlock.ok).toBe(true)
+      const storedAgentBlock = h.domain.get('block', EntityId(idOf(agentBlock)), actor)
+      expect(storedAgentBlock).toMatchObject({ by: h.owner, byAgent: true, forMember: h.owner })
 
       await Promise.resolve()
       expect(dispatched).toHaveLength(1)
       expect(dispatched[0]!.sessionId).toBe('ses-visible-1')
       expect(dispatched[0]!.text).toContain(`Task ${taskId}: 测试`)
+      const run = async (id: string, fields: Record<string, string>) => {
+        expect((await h.domain.act('startRun', { id, agent: 'full', ...fields }, actor)).ok).toBe(true)
+        return h.domain.get('run', EntityId(id), actor)?.['session']
+      }
+      expect(await run('repeat', { task: taskId })).toBe('ses-visible-1')
+      expect(dispatched).toHaveLength(2)
+      expect(await run('project', { project: projectId })).toBe('ses-visible-2')
+      expect(await run('project-repeat', { project: projectId })).toBe('ses-visible-2')
+      expect(await run('reassigned', { task: taskId, agent: 'other' })).toBe('ses-visible-3')
+      expect(await run('explicit', { task: taskId, session: 'ses-visible-2' })).toBe('ses-visible-2')
+      expect(await run('original', { task: taskId })).toBe('ses-visible-1')
+      const previous = liveAgents.get('ses-visible-1')
+      liveAgents.delete('ses-visible-1')
+      resolveAgent.mockResolvedValueOnce({ agent: previous })
+      expect(await run('cold', { task: taskId })).toBe('ses-visible-1')
+      expect(resolveAgent).toHaveBeenCalledWith('ses-visible-1')
+      expect(await h.domain.act('startRun', { id: 'offline', task: taskId, agent: 'full' }, actor))
+        .toMatchObject({ ok: false, reason: { key: 'run.agent-unavailable' } })
+      expect(h.domain.get('run', EntityId('offline'), actor)).toBeUndefined()
+      expect(sessionCreates).toHaveLength(3)
+      const second = (await h.registry.inviteMember(h.space.id, h.owner, 'Bob', 'admin', 'password-bob')).principalId
+      const other = h.human(second)
+      ok(await h.domain.act('startRun', { id: 'member', task: taskId, agent: 'full' }, other))
+      expect(h.domain.get('run', EntityId('member'), other)?.['session']).toBe('ses-visible-4')
+      // An agent working for Bob keeps to Bob's Session and never continues the owner's.
+      const forBob = { kind: 'agent' as const, id: 'full', spaceId: h.space.id, forMember: second }
+      ok(await h.domain.act('startRun', { id: 'for-bob', task: taskId, agent: 'full' }, forBob))
+      expect(h.domain.get('run', EntityId('for-bob'), other)?.['session']).toBe('ses-visible-4')
+      const foreign = h.human(h.stranger, h.other.id)
+      expect(h.ctx.spaceRoot.spaceOfSession('ses-visible-4')).toBe(h.space.id)
+      expect(h.ctx.spaceRoot.starterOfSession('ses-visible-4')).toBe(second)
+      expect(await h.domain.act('startRun', { id: 'foreign', agent: 'full', session: 'ses-visible-4' }, foreign))
+        .toMatchObject({ ok: false, reason: { key: 'run.agent-unavailable' } })
+      // An unrecorded Host Session belongs to the Host owner: another member cannot prompt it via startRun or updateRun,
+      // while a task startRun without an explicit session opens that member's own Session instead.
+      const unrecordedHostSession = 'ses-unrecorded-host'
+      liveAgents.set(unrecordedHostSession, {
+        id: unrecordedHostSession,
+        status: 'idle',
+        followup: (msg: { content: readonly { text?: string }[] }) => {
+          dispatched.push({ sessionId: unrecordedHostSession, text: msg.content[0]?.text ?? '' })
+        },
+      })
+      expect(h.ctx.spaceRoot.starterOfSession(unrecordedHostSession)).toBeUndefined()
+      expect(await h.domain.act('startRun', { id: 'member-hijack', agent: 'full', session: unrecordedHostSession }, other))
+        .toMatchObject({
+          ok: false,
+          reason: { key: 'run.agent-unavailable', params: { detail: 'This conversation belongs to another member.' } },
+        })
+      expect(await h.domain.act('startRun', { id: 'agent-hijack', agent: 'full', session: unrecordedHostSession }, forBob))
+        .toMatchObject({
+          ok: false,
+          reason: { key: 'run.agent-unavailable', params: { detail: 'This conversation belongs to another member.' } },
+        })
+      expect(await h.domain.act('updateRun', { id: 'member', patch: { session: unrecordedHostSession } }, other))
+        .toMatchObject({
+          ok: false,
+          reason: { key: 'run.agent-unavailable', params: { detail: 'This conversation belongs to another member.' } },
+        })
+      expect(await h.domain.act('startRun', { id: 'guest-hijack', agent: 'full', session: unrecordedHostSession }, h.human(h.guest)))
+        .toMatchObject({ ok: false })
+      const former = (await h.registry.inviteMember(h.space.id, h.owner, 'Cara', 'member', 'password-cara')).principalId
+      await h.registry.removeMember(h.space.id, h.owner, former)
+      expect(await h.domain.act('startRun', { id: 'left-hijack', agent: 'full', session: unrecordedHostSession }, h.human(former)))
+        .toMatchObject({ ok: false })
+      expect((await h.domain.act('startRun', { id: 'owner-unrecorded', agent: 'full', session: unrecordedHostSession }, actor)).ok)
+        .toBe(true)
+      const unrecordedTask = await h.domain.act('createTask', { title: 'Unrecorded work item', project: projectId }, actor)
+      const unrecordedTaskId = idOf(unrecordedTask)
+      items.set(`task:${JSON.stringify([h.space.id, unrecordedTaskId])}`, unrecordedHostSession)
+      ok(await h.domain.act('startRun', { id: 'member-own-work', task: unrecordedTaskId, agent: 'full' }, other))
+      const memberOwnSession = h.domain.get('run', EntityId('member-own-work'), other)?.['session']
+      expect(memberOwnSession).toBeDefined()
+      expect(memberOwnSession).not.toBe(unrecordedHostSession)
+      expect(h.ctx.spaceRoot.starterOfSession(memberOwnSession as string)).toBe(second)
+      // Ids repeat between Spaces, so the item names its Space; a moved Space folder gets a Session in the new one.
+      expect([...items.keys()][0]).toBe(`task:${JSON.stringify([h.space.id, taskId])}`)
+      await h.registry.setMount(h.space.id, 'ws-next')
+      expect(await run('moved', { task: taskId })).toBe('ses-visible-6')
+      expect(sessionCreates.at(-1)).toEqual({ workspaceId: 'ws-next' })
     } finally {
       await h.ctx.fiber.dispose()
     }

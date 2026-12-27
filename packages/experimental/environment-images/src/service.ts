@@ -4,6 +4,7 @@
  */
 
 import { ImageRef, isDigestPinnedImageRef, type EnvironmentLazyServiceSource } from '@moonweaveai/orsus-experimental-environment'
+import { managedGui } from './managed-gui.ts'
 import { sbomManifest } from './catalog.ts'
 import { invalid, notPinned } from './errors.ts'
 import { assertNonPlaceholderDigest } from './recipe.ts'
@@ -75,6 +76,10 @@ export class ImageCatalogService implements EnvironmentImageService, Environment
     if (build === undefined || !this.#settings.platforms.includes(platform)) {
       throw invalid(`platform ${platform} is not available for ${name}; configured: ${this.#settings.platforms.join(', ')}`)
     }
+    if (platform === managedGui.platform && this.#settings.registry === '' && entry.ref === managedGui.catalogRef) {
+      const ref = ImageRef(managedGui.ref)
+      return { name, platform, ref, platformRef: ImageRef(managedGui.platformRef), entry }
+    }
     const repository = entry.ref.slice(0, entry.ref.indexOf('@'))
     const prefix = this.#settings.registry === '' ? '' : `${this.#settings.registry}/`
     return {
@@ -102,6 +107,18 @@ export class ImageCatalogService implements EnvironmentImageService, Environment
 
   lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[] {
     for (const entry of this.#catalog.images) {
+      if (entry.ref === managedGui.catalogRef) {
+        if (image === managedGui.ref || image === managedGui.platformRef) {
+          const desktop = entry.lazyServices.find(service => service.name === 'desktop')
+          if (desktop === undefined || desktop.argv.at(-1) !== 'xfce4-session') throw invalid('managed GUI requires the Xfce desktop')
+          return [...entry.lazyServices, {
+            name: 'desktop-web',
+            argv: [...desktop.argv.slice(0, -1), '/usr/local/bin/orsus-web', '--first-run'],
+            settleMs: desktop.settleMs,
+          }]
+        }
+        if (managedGui.previousRefs.some(ref => ref === image)) return entry.lazyServices
+      }
       const overridden = this.#overrides.get(entry.name)
       if (overridden === image) return entry.lazyServices
       const refs = [entry.ref, ...Object.values(entry.platforms).map(build => `${entry.ref.slice(0, entry.ref.indexOf('@'))}@${build.digest}`)]

@@ -122,6 +122,8 @@ it('recreates the guest after physical remount or crash without resolving Worksp
   expect(second.loadURL).toHaveBeenCalledWith(target.url)
   second.emit('render-process-gone')
   expect(h.frame.getSnapshot().error).toBeDefined()
+  // A crash is saved, so that a restart does not load the page unasked.
+  expect(h.persist).toHaveBeenLastCalledWith(expect.objectContaining({ failure: { kind: 'crash' } }))
   h.frame.reload()
   const third = await h.guest()
   third.emit('dom-ready')

@@ -120,6 +120,14 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
+/** The part of an unopenable log that can still be read. */
+export interface SessionSalvage {
+  /** Messages people and agents wrote, in log order, newest ones kept when the log is very long. */
+  readonly messages: readonly { readonly role: 'user' | 'assistant'; readonly text: string }[]
+  /** Records that could not be decoded; 0 when every line reads but the log as a whole was refused. */
+  readonly unreadableRecords: number
+}
+
 /**
  * Durable append-only session storage addressed through per-session handles.
  *
@@ -141,6 +149,16 @@ declare module '@moonweaveai/cordis' {
  * on this backend instance observe at least that prefix.
  */
 export abstract class SessionPersistence extends Service {
+  /**
+   * Read what people said from a stored log that cannot be opened, without writing anything.
+   * A backend that keeps no readable artifact returns nothing.
+   * @param _id - Session whose log failed to open.
+   * @returns the readable messages, or undefined when none can be recovered.
+   */
+  salvage(_id: SessionId): Promise<SessionSalvage | undefined> {
+    return Promise.resolve(undefined)
+  }
+
   /** Process-local instance identity, stable through Context proxies and distinct after service replacement. */
   readonly identity: symbol = Symbol('sessionPersistence')
 

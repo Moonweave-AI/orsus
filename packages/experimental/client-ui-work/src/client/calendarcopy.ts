@@ -6,7 +6,6 @@ export const NS = 'work'
 /** Simplified Chinese dictionary and key source. */
 export const zh = {
   'cal.dayItems': '{p1} 项',
-  'cal.newTimeBlock': '新时间块',
   'cal.run': '{who} 运行：{p2}',
   'cal.focus': '专注：{p1}',
   'cal.runScheduledFor': '已为 {who} 安排运行',
@@ -154,8 +153,7 @@ export const zh = {
   'cal.milestone': '里程碑…',
   'cal.loading': '正在加载',
   'cal.retry': '重试',
-  'cal.nothingOnTheCalendar': '日历是空的',
-  'cal.tasksWithDueDatesAnd': '任务有截止日期，或者你留出一段时间，它们就会出现在这里。你也可以让智能体安排一次运行。',
+  'cal.noItemsOnDay': '当天没有日程',
   'cal.calendarExported': '已导出日历',
   'cal.exportFailed': '无法下载日历文件。',
   'cal.copyFailed': '无法复制到剪贴板。',
@@ -176,6 +174,12 @@ export const zh = {
   'cal.unknownTimeZone': '#{p1} {p2}：无法识别时区“{p3}”，已按本地时间读取。',
   'cal.repeatNotKept': '#{p1} {p2}：日历没有这种重复方式，只导入第一次的日期。',
   'cal.repeatDateChanged': '#{p1} {p2}：这个重复日程有一次改过日期，因此只导入一次，不再重复。',
+  'cal.viewDayRuns': '查看当天（{p1}）',
+  'cal.reserveTime': '排入今天',
+  'cal.openProject': '打开项目',
+  'cal.openSchedule': '打开定时规则',
+  'cal.markDone': '标为完成',
+  'cal.reopenTask': '重新打开',
 } satisfies Record<string, string>
 
 /** Keys of the `work` namespace contributed by Calendar. */
@@ -184,7 +188,6 @@ export type WorkKey = keyof typeof zh
 /** English dictionary, checked complete against the Chinese key set. */
 export const en = {
   'cal.dayItems': '{p1} items',
-  'cal.newTimeBlock': 'New time block',
   'cal.run': '{who} run: {p2}',
   'cal.focus': 'Focus: {p1}',
   'cal.runScheduledFor': 'Run scheduled for {who}',
@@ -332,8 +335,7 @@ export const en = {
   'cal.milestone': 'Milestone…',
   'cal.loading': 'Loading',
   'cal.retry': 'Retry',
-  'cal.nothingOnTheCalendar': 'Nothing on the calendar',
-  'cal.tasksWithDueDatesAnd': 'Tasks with due dates and time you set aside show up here. You can also schedule an agent run.',
+  'cal.noItemsOnDay': 'No events on this day',
   'cal.calendarExported': 'Calendar exported',
   'cal.exportFailed': 'Could not download the calendar file.',
   'cal.copyFailed': 'Could not copy to the clipboard.',
@@ -354,4 +356,10 @@ export const en = {
   'cal.unknownTimeZone': '#{p1} {p2}: time zone “{p3}” is not known, so its times are read as local time.',
   'cal.repeatNotKept': '#{p1} {p2}: the calendar has no such repeat, so only the first date is imported.',
   'cal.repeatDateChanged': '#{p1} {p2}: one date of this repeating event was moved, so it is imported once and does not repeat.',
+  'cal.viewDayRuns': 'View day ({p1})',
+  'cal.reserveTime': 'Schedule today',
+  'cal.openProject': 'Open project',
+  'cal.openSchedule': 'Open schedule',
+  'cal.markDone': 'Mark done',
+  'cal.reopenTask': 'Reopen',
 } satisfies Record<WorkKey, string>

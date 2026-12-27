@@ -11,6 +11,7 @@ import SubagentRuntime, {
 import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
 import ApprovalService, { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 import * as acp from '../src/index.ts'
+import { acpChildArgv } from '../src/run.ts'
 
 const MOCK_SERVER = fileURLToPath(new URL('./mock-acp-server.ts', import.meta.url))
 
@@ -39,7 +40,7 @@ describe('subagent-acp built-in presets and unified ctx.approval forwarding', ()
 
     expect(opencode).toMatchObject({ command: 'opencode', args: ['acp'], permission: 'orsus-approval' })
     expect(agy).toMatchObject({ command: 'agy', args: ['acp'], permission: 'orsus-approval' })
-    expect(gemini).toMatchObject({ command: 'gemini', args: ['--experimental-acp'], permission: 'orsus-approval' })
+    expect(gemini).toMatchObject({ command: 'gemini', args: ['--acp'], permission: 'orsus-approval' })
     expect(custom).toMatchObject({
       harnessId: 'acme-acp',
       command: 'acme-cli',
@@ -134,5 +135,20 @@ describe('subagent-acp built-in presets and unified ctx.approval forwarding', ()
     expect(answerer).not.toHaveBeenCalled()
     expect(deniedEvents.some(event => event.kind === 'approval' && event.decision === 'denied' && event.mode === 'never')).toBe(true)
     disposeAnswerer()
+  })
+
+  it('unwraps Windows .cmd shims found through custom ACP environment overrides', () => {
+    const shim = 'D:\\custom-tools\\acme-cli.cmd'
+    const env = { Path: 'D:\\custom-tools', PATHEXT: '.EXE;.CMD' }
+    const argv = acpChildArgv('acme-cli', ['serve', '--acp'], env, {
+      platform: 'win32',
+      home: 'C:\\Users\\li',
+      env,
+      isExecutable: candidate => candidate === shim,
+      readText: candidate => candidate === shim
+        ? '@ECHO off\r\n"%_prog%" "%dp0%\\node_modules\\acme-cli\\bin\\acme" %*\r\n'
+        : undefined,
+    })
+    expect(argv).toEqual([process.execPath, 'D:\\custom-tools\\node_modules\\acme-cli\\bin\\acme', 'serve', '--acp'])
   })
 })

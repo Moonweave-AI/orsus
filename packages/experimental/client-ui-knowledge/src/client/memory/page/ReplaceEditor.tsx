@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactElement, RefObject } from 'react'
-import { Button, Checkbox, Input, QuietArea, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Checkbox, Input, QuietArea, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerCreateRequest,
   MemoryExplorerFact,
@@ -44,7 +44,7 @@ export function ReplaceEditor(props: ReplaceEditorProps): ReactElement {
   return (
     <div className={css.editBox}>
       <QuietArea value={value} onChange={onChange} label={label} rows={rows} />
-      {error !== undefined && <p role="alert" className={css.editError}>{error}</p>}
+      {error !== undefined && <ErrorBar>{error}</ErrorBar>}
       <div className={css.end}>
         <Button size="xs" variant="ghost" onClick={onCancel}>{t('memory.page.cancel')}</Button>
         <Button
@@ -155,7 +155,7 @@ function findMatchingFact(draft: string, facts: readonly MemoryExplorerFact[]): 
  * Render the 'Tell Orsus what to change' inline composer on Summary that creates a new memory
  * (with private/personal and pause options) or replaces an existing memory through existing actions.
  * @param props - translator, current facts, and create/correct handlers.
- * @returns inline composer form element.
+ * @returns The inline composer, hidden when there are no facts and no edit in progress.
  */
 export function TellChangeComposer({
   t,
@@ -165,7 +165,7 @@ export function TellChangeComposer({
   onSelectTarget,
   onCreate,
   onCorrect,
-}: TellChangeComposerProps): ReactElement {
+}: TellChangeComposerProps): ReactElement | null {
   const [text, setText] = useState('')
   const [manualTarget, setManualTarget] = useState<string>('new')
   const [kind, setKind] = useState<MemoryExplorerKind>('fact')
@@ -227,6 +227,7 @@ export function TellChangeComposer({
     })),
   ], [facts, effectiveTarget, t])
 
+  if (facts.length === 0 && !expanded && !saving) return null
   const pickerValue = effectiveTarget?.id ?? 'new'
 
   return (
@@ -235,7 +236,7 @@ export function TellChangeComposer({
         <span className={css.changeIcon}><MemoryIcon name="pencil-line" size={15} /></span>
         <Input
           ref={inputRef}
-          className={css.changeInput as string}
+          className={css.changeInput}
           value={text}
           aria-label={t('memory.summary.tellChange')}
           placeholder={t('memory.summary.changePlaceholder')}

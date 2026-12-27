@@ -9,7 +9,7 @@ import z from '@moonweaveai/schemastery'
 import { errorChain, ReasoningEffortId, type MessageSource } from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-client-file-upload'
 import { canOpenNativePath, nativeFileManager, nativeFileApplications, openNativeFileApplication, openNativeAssociatedPath, revealNativePath } from '@moonweaveai/orsus-native-command'
-import type { SessionEvent, SessionHeader, SessionId } from '@moonweaveai/orsus-session'
+import type { Session, SessionEvent, SessionHeader, SessionId } from '@moonweaveai/orsus-session'
 import type { SessionInspection } from '@moonweaveai/orsus-session-persistence'
 import type {} from '@moonweaveai/orsus-session-projection-cache'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
@@ -21,7 +21,9 @@ import {
   ApiSessionAgentController,
   inspectApiSession,
   type ApiSessionAgentResult,
+  AGENT_MISSING,
 } from './agent.ts'
+import { sessionOpenIssue } from './open-issue.ts'
 import { SessionCheckpointController } from './checkpoints.ts'
 import { SessionCommandController, hasPromptContent } from './commands.ts'
 import { SessionControlController } from './control.ts'
@@ -36,6 +38,17 @@ import { ArchivedSessionGate } from './archived-session-gate.ts'
 import { installSessionActivityProjection } from './activity-projection.ts'
 import { SessionExcerpts } from './excerpt.ts'
 import { SessionSideChats } from './side-chat.ts'
+import { SessionWorkSessions } from './work-session.ts'
+import {
+  assertCallerMayCreateInSpace,
+  earliestActiveSpaceId,
+  isMarkedWorkSession,
+  isSharedGroupConversation,
+  mayCallerContinueWorkSession,
+  readSpaceRegistry,
+  readSpaceRoot,
+  resolveSpaceCaller,
+} from './space-rights.ts'
 import { collectUsage } from './usage-report.ts'
 import {
   formatReadableSessionTitle,
@@ -59,6 +72,9 @@ import type {
   SessionCreateRequest,
   SessionCreateValue,
   SessionExcerptRequest,
+  SessionForWorkRequest,
+  SessionForWorkValue,
+  SessionWork,
   SessionExcerptValue,
   SessionFollowFrame,
   SessionFollowRequest,
@@ -85,6 +101,10 @@ import type {
   SessionSearchValue,
   SessionAllowFolderRequest,
   SessionAllowFolderValue,
+  SessionOpenIssueRequest,
+  SessionOpenIssueValue,
+  SessionRepairRequest,
+  SessionRepairValue,
   SessionContextBudgetRequest,
   SessionContextBudgetValue,
   SessionSelectModelRequest,
@@ -174,6 +194,7 @@ export class SessionController extends TypertRemoteService {
 
   private readonly agents: ApiSessionAgentController
   private readonly commands: SessionCommandController
+  private readonly workSessions: SessionWorkSessions
   private readonly checkpoints: SessionCheckpointController
   private readonly controlState: SessionControlController
   private readonly history: SessionHistoryController
@@ -204,6 +225,10 @@ export class SessionController extends TypertRemoteService {
     this.sideChats = new SessionSideChats(ctx, this.agents, resolved.maxSideChats)
     this.commands = new SessionCommandController(ctx, this.agents, process.cwd())
     this.checkpoints = new SessionCheckpointController(ctx)
+    this.workSessions = new SessionWorkSessions(ctx, this.commands, async (sessionId) => {
+      const resolved = await this.agents.resolveAgent(sessionId)
+      return 'agent' in resolved ? resolved.agent.session : undefined
+    }, async sessionId => (await visibleSessionIds(ctx, [sessionId])).has(sessionId))
     ctx.effect(() => ctx.fileUploads.registerAgentResolver(async (sessionId) => {
       const result = await this.agents.resolveAgent(sessionId)
       if ('error' in result) throw result.error
@@ -289,7 +314,11 @@ export class SessionController extends TypertRemoteService {
     const task = (async () => {
       using ownedObservation = observation
       const result = await this.agents.resolveObservedAgent(ownedObservation)
-      if ('error' in result) this.ctx.emit('api-session/error', sessionId, result.error.message)
+      // The open conversation already says that its agent is gone and offers another.
+      if ('error' in result && !(result.error.code === 'session/agent-busy' && 'reason' in result.error.details
+        && result.error.details.reason === AGENT_MISSING)) {
+        this.ctx.emit('api-session/error', sessionId, result.error.message)
+      }
     })().catch((error: unknown) => {
       this.ctx.logger.error(`session-controller: background activation for "${sessionId}" failed: ${errorChain(error)}`)
     })
@@ -404,17 +433,46 @@ export class SessionController extends TypertRemoteService {
    */
   @Remote('create')
   create(request: SessionCreateRequest): Promise<SessionCreateValue> {
-    return this.commands.create(request)
+    return this.commands.create(request, this.ctx.invocation?.peer)
+  }
+
+  /**
+   * The one work session of a task, goal, automation, computer job, side chat or CLI worker.
+   * @param request - kind, item identity, and what a newly created session starts with.
+   * @returns the session identity and whether it was created now.
+   */
+  @Remote('forWork')
+  forWork(request: SessionForWorkRequest): Promise<SessionForWorkValue> {
+    return this.workSessions.forWork(request, this.ctx.invocation)
+  }
+
+  /**
+   * The identity `forWork` would give an item without a kept link, for Host starters that record it first.
+   * @param work - kind and item identity.
+   * @returns the derived Session identity.
+   */
+  workSessionIdFor(work: SessionWork): SessionId {
+    return this.workSessions.idFor(work)
+  }
+
+  /**
+   * Record what a live Session works on, for Host starters that build the Agent themselves.
+   * @param session - the live Session.
+   * @param work - kind and item identity.
+   */
+  markWork(session: Session, work: SessionWork): void {
+    this.workSessions.mark(session, work)
   }
 
   /**
    * Create a fresh Session with the ordinary defaults for a Host caller that manages its Agent's lifetime.
    * @param owner - Host Context that owns the Agent.
    * @param signal - cancellation during creation.
+   * @param sessionId - identity of an item's work Session, from `workSessionIdFor`; a fresh one when omitted.
    * @returns the caller-owned Agent and disposer.
    */
-  createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle> {
-    return this.commands.createOwnedSession(owner, signal)
+  createOwnedSession(owner: Context, signal: AbortSignal, sessionId?: SessionId): Promise<AgentHandle> {
+    return this.commands.createOwnedSession(owner, signal, sessionId)
   }
 
   /**
@@ -455,6 +513,31 @@ export class SessionController extends TypertRemoteService {
   @Remote('allowFolder')
   allowFolder(request: SessionAllowFolderRequest): Promise<SessionAllowFolderValue> {
     return this.commands.allowFolder(request)
+  }
+
+  /**
+   * Say what a stored Session lacks to continue, without resuming it.
+   * @param request - Session identity.
+   * @returns the missing folder, agent, or model, or null.
+   */
+  @Remote('openIssue')
+  async openIssue(request: SessionOpenIssueRequest): Promise<SessionOpenIssueValue> {
+    await this.assertSessionVisible(request.sessionId)
+    return { issue: await sessionOpenIssue(this.ctx, request.sessionId) }
+  }
+
+  /**
+   * Replace the missing agent or folder of one Session with the one a person chose.
+   * @param request - Session identity and the replacement.
+   * @param signal - cancellation before the folder is recorded.
+   * @returns what the Session still lacks.
+   */
+  @Remote('repair')
+  async repair(request: SessionRepairRequest, signal: AbortSignal): Promise<SessionRepairValue> {
+    await this.assertSessionVisible(request.sessionId)
+    if (request.agentPreset !== undefined) await this.agents.replaceMissingPreset(request.sessionId, request.agentPreset)
+    if (request.folder !== undefined) await this.commands.changeFolder(request.sessionId, request.folder, signal)
+    return { issue: await sessionOpenIssue(this.ctx, request.sessionId) }
   }
 
   /**
@@ -604,7 +687,7 @@ export class SessionController extends TypertRemoteService {
    */
   @Remote('fork')
   fork(request: SessionForkRequest): Promise<SessionForkValue> {
-    return this.commands.fork(request)
+    return this.commands.fork(request, this.ctx.invocation)
   }
 
   /**
@@ -684,6 +767,7 @@ export class SessionController extends TypertRemoteService {
   async prompt(request: SessionPromptRequest, signal: AbortSignal): Promise<SessionPromptValue> {
     signal.throwIfAborted()
     await this.assertSessionVisible(request.sessionId)
+    await this.assertMaySendToWorkSession(request.sessionId, 'session/prompt', signal)
     if (!hasPromptContent(request.content)) {
       throw new RemoteError('gateway/bad-request', 'prompt content must include non-whitespace text or an attachment', {})
     }
@@ -727,8 +811,49 @@ export class SessionController extends TypertRemoteService {
    * @returns acknowledgement that the queue mutation was applied.
    */
   @Remote('updateQueue')
-  updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
+  async updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
+    await this.assertMaySendToWorkSession(request.sessionId, 'session/updateQueue', AbortSignal.timeout(5_000))
     return this.commands.updateQueue(request, this.calledByOwner('updateQueue'))
+  }
+
+  private async assertMaySendToWorkSession(
+    sessionId: SessionId,
+    action: 'session/prompt' | 'session/updateQueue',
+    signal: AbortSignal,
+  ): Promise<void> {
+    const invocation = this.ctx.invocation
+    // A member calls through this service's own Remote methods; Host code and other services check their caller first.
+    if (invocation?.service !== 'sessionController') return
+    const caller = resolveSpaceCaller(this.ctx, invocation)
+    if (caller.kind === 'unmounted') return
+    const live = this.ctx.sessions.get(sessionId)
+    let hasWorkProjection = live !== undefined && this.ctx.sessionProjections.stateOf(live, 'sessionWork') !== null
+    if (!hasWorkProjection && live === undefined) {
+      const projected = await this.projections({ sessionId }, signal).catch(() => null)
+      hasWorkProjection = projected?.values.sessionWork != null
+    }
+    if (!isMarkedWorkSession(this.ctx, sessionId, hasWorkProjection)) return
+    const root = readSpaceRoot(this.ctx)
+    const registry = readSpaceRegistry(this.ctx)
+    const spaceId = root?.spaceOfSession?.(sessionId)
+      ?? registry?.getSessionWorkSet?.(sessionId)?.spaceId
+      ?? registry?.getSessionRun?.(sessionId)?.spaceId
+      ?? (caller.kind === 'person' ? caller.spaceId : undefined)
+      ?? earliestActiveSpaceId(registry)
+    if (caller.kind === 'person') {
+      if (isSharedGroupConversation(this.ctx, sessionId, caller.principalId)) return
+      if (spaceId !== undefined && registry?.hasAccessGrant?.(spaceId, 'session', sessionId, caller.principalId) === true
+        && registry.hasLeftSpace?.(spaceId, caller.principalId) !== true) {
+        return
+      }
+    }
+    assertCallerMayCreateInSpace(this.ctx, caller, spaceId, action)
+    if (!mayCallerContinueWorkSession(this.ctx, sessionId, spaceId, caller)) {
+      throw new RemoteError('remote-access/denied', 'This conversation belongs to another member.', {
+        action,
+        reason: 'This conversation belongs to another member.',
+      })
+    }
   }
 
   /**
@@ -1136,4 +1261,5 @@ function resolveUsageSessionTitle(
 
 export { buildModelCatalog, formatReadableSessionTitle, formatReadableWorkspaceName, isOpaqueIdentifier }
 export type { ReadableWorkspaceNameOptions }
+export { recordSessionWork, workSessionId } from './work-session.ts'
 export default SessionController

@@ -254,14 +254,12 @@ export const MemoryProcessCard = memo(function MemoryProcessCard({ model, tm }: 
           <div className={css.pillRow}>
             <span className={css.layerPill}>{tm(memoryForgetStatusKeys[model.status])}</span>
             {model.restorable && <span className={css.metricPill}>{tm('badge.restorable')}</span>}
-            <span className={css.pill}>{model.factId}</span>
           </div>
           {model.reason !== '' && <p className={css.summaryText}>{model.reason}</p>}
         </div>
         {receipt !== undefined && (
           <div className={css.section}>
             <span className={css.sectionLabel}>{tm('section.receipt')}</span>
-            <span className={css.statement}>{receipt.id}</span>
             <div className={css.pillRow}>
               <span className={css.metricPill}>{tm(receipt.facts === 1 ? 'metric.fact' : 'metric.facts', { count: receipt.facts })}</span>
               <span className={css.metricPill}>{tm(receipt.observations === 1 ? 'metric.observation' : 'metric.observations', { count: receipt.observations })}</span>

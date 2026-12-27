@@ -47,6 +47,8 @@ The effective policy is the one set for the session, falling back to the configu
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-user-approval) is the exhaustive source for every accepted field and its JSDoc. `setPolicy(agent, policy)` switches a live agent and queues a "changed by the user" message for its next model step; `setApprovalPolicy(session, policy)` is the direct durable write path used by session initialization.
 
+A session allowance ends when another job starts in the Session (`endsSessionGrants` of [core/session](../../core/session/README.md)). The request then carries `jobScoped`, and clients offer to allow it for this job.
+
 ### Requesting a decision
 
 `request(req)` names the agent, tool, optional call id and reason, and an abort signal. Optional `displayReason` supplies localized presentation text without changing the logged reason. Optional `freshApproval: true` — or an active `requireFreshApproval(sessionId, callId)` registration — marks the request as requiring a fresh human decision, excluding it from policy-widening unblocks (`danger-full-access` or `setPolicy('never')`) and signaling UIs and answerers not to offer or persist standing grants. It requires an open turn: an idle or between-turn caller throws before auditing anything. Aborting withdraws the question — the request settles `cancelled` and a late answer is discarded. A failure that prevents either audit append from committing rejects instead of returning an unlogged decision. `originOf(req)` returns who or what the answerer reported for that request, so a caller that stores a lasting choice can name the person who made it.

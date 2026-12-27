@@ -27,6 +27,8 @@ This package lets users browse grouped or flat Session lists, choose a Workspace
 <a id="use-this-package"></a>
 ## Use this package
 
+The `sidebar.session.row.badge` slot displays worker identities alongside the Session title, independently of the activity indicator.
+
 Use the sidebar to browse Workspaces and their Sessions, reorder them, and start new ones; use the picker in the Session Intent hero to choose a Workspace for a new session. A Session is listed from its first message; a Session without one never appears. Workspace groups start expanded. A Workspace without listed Sessions shows a New Session row. A focused row opens with Enter or Space. An open Workspace shows its first Sessions in list order up to a per-Workspace watermark, initially five. The watermark rises to cover the last Session within the first 50 that is running, has a running child, awaits the user, has an unread completion, or is open in the main view; a Session opened from search raises it to that Session at any position. The watermark is a row count that never falls on its own, so the rows stay visible after a run or notification ends; a reorder that moves a Session past the watermark hides it. Each **Show more** click raises it by five, without the 50-row limit, and reveals the rest when five or fewer remain; after the final batch, **Show less** resets it. Folding a Workspace resets its watermark and those of its nested Workspaces; a reset watermark still covers the qualifying Sessions. Watermarks are not persisted; any unmount of the grouped tree resets them.
 
 The Work sessions section contributes natural-height rows to the sidebar’s [shared navigation scrollport](../ui-sidebar/README.md#scrollbars).
@@ -53,7 +55,7 @@ Hierarchy uses registered canonical paths only. It does not scan for projects or
 
 Internal resident Sessions stay hidden from conversation lists and assistant selection. Tool workstations may explicitly admit a resident Session only when its Session binding or workspace identifies the active Space; unowned legacy admission does not apply.
 
-Session hierarchy providers can identify authorized internal execution Sessions separately from inaccessible Sessions. Root conversation rows omit internal executions, while authorized title/content search and task/project entry points retain access. Access exclusions still apply to every search result.
+Authorized execution Sessions appear in the work list, search and manager even when launched by another Session. Other subagents remain under their parent. Recorded task, project, mention, conversation, goal and computer use labels distinguish work without changing titles. The primary Space also lists untitled legacy history with messages. Space and access filters apply before display. A Session that an agent starts by itself or an automation opens is listed too, under the agent’s name.
 
 Collapsed search is one header action beside the filter and add actions: activating it expands the field across the header. A non-blank query replaces either browsing mode with one flat result list — case-insensitive title and Workspace substring matches appear immediately, while a 250 ms debounced Host request adds ranked current-conversation content matches and snippets. Each new query aborts the preceding request; a failed content search keeps title and Workspace matches visible and offers Retry. When the deployment keeps no content index (`session/search-disabled`), the list shows the title and Workspace matches alone, without an error. The list is capped at 20. Choosing an unarchived result clears and collapses search, opens the Session, and scrolls its row into view in the configured browsing mode; grouped browsing also expands its Workspace and the full Session list when required. Archived results offer Unarchive and open read-only like any other result.
 
@@ -61,6 +63,8 @@ Collapsed search is one header action beside the filter and add actions: activat
 ### Managing sessions
 
 Select **Manage work sessions** in the arrangement menu or activate the Work sessions heading to open the work session manager. Search the catalog by title, workspace, or known model name. The table separates active, pinned, and archived Sessions, and the activity summary can filter to Sessions awaiting your input. Your filters are kept while you work in a Session opened from the table. The table uses cached catalog facts.
+
+The unfiltered sidebar and manager pass the active Space ID to `sidebar.workspaces.related` and `workspace.manager.related`. Contributions such as CLI tasks from Messages appear outside the Session count.
 
 The Conversation shows the breadcrumb **Work sessions > title**; the first level opens the manager, and a blank or unselected Session is named **New work session**. A Session opened with a source also shows a header button that returns to it; when that return fails, the Conversation stays and a notice reports it.
 

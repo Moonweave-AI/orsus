@@ -79,6 +79,10 @@ export interface Config {
    * When `true`, expose the supervised `desktop` (CUA) surface even when the Session runs in Host mode.
    */
   allowHostDesktop: boolean
+  /** Time allowed to launch a container runtime and verify its Engine. */
+  runtimeStartTimeoutMs: number
+  /** Time between live Engine checks during explicit startup. */
+  runtimePollMs: number
   /** Milliseconds between Host desktop preview refreshes while a Host desktop view stream is open. */
   hostDesktopCaptureIntervalMs: number
   /** Milliseconds to yield to a fresh `cua/preview-frame` event before sampling `ctx.hostScreen`. */
@@ -120,6 +124,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxVncChunkBytes: positiveInt().default(64 * 1024),
   allowHostBrowser: z.boolean().default(false),
   allowHostDesktop: z.boolean().default(false),
+  runtimeStartTimeoutMs: positiveInt().max(2_147_483_647).default(90_000),
+  runtimePollMs: positiveInt().max(2_147_483_647).default(1500),
   hostDesktopCaptureIntervalMs: positiveInt().default(2000),
   hostDesktopCuaGraceMs: positiveInt().default(4000),
   deskThumbnailWidth: positiveInt().max(1024).default(152),

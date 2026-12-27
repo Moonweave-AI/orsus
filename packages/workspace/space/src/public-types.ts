@@ -513,6 +513,8 @@ export interface TeamActivity {
   readonly kind?: 'routine' | 'sensitive' | 'never'
   /** Member, approval reference, or allowance that permitted a sensitive operation. */
   readonly allowedBy?: string
+  /** Member an agent performed the operation for. */
+  readonly forMember?: string
   readonly source?: 'ui' | 'agent' | 'system'
   /** True when the row stores a command that reverses it and it has not been undone. */
   readonly undoable: boolean

@@ -20,7 +20,12 @@ import { SpaceStateError } from '@moonweaveai/orsus-space'
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/orsus-experimental-space-peer-auth'
 import { brandString } from '@moonweaveai/orsus-brand'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
-import { activityReader } from './agent-activity.ts'
+import type { HeartbeatTickRecord } from '@moonweaveai/orsus-experimental-heartbeat'
+import {
+  instructionLines, readWorksAlone, WORKS_ALONE_LINE_CHARS, WORKS_ALONE_MAX_LINES, WORKS_ALONE_REASONS, writeWorksAlone,
+} from './works-alone.ts'
+import { activityOf } from './agent-activity.ts'
+import { AgentStates } from './agent-state.ts'
 import { registerAgentDirectory } from './agent-directory.ts'
 import {
   agentApprovalTrigger, charterAmendmentDigest, DIRECT_HUMAN_GRANT_PREFIX, DirectHumanGrantStore, registerCharterAccess,
@@ -41,6 +46,7 @@ import {
 import type {
   AgentActivity,
   AgentAssignment,
+  AgentStateView,
   AgentPluginPermission,
   AgentRoster,
   ArchiveAgentRequest,
@@ -66,11 +72,18 @@ import type {
   ResidentProfileView,
   SetResidentPausedRequest,
   SetResidentPausedResult,
+  SetWorksAloneRequest,
+  TryWorksAloneResult,
+  WorksAloneLook,
+  WorksAloneSettings,
+  WorksAloneView,
 } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
 export * from './config.ts'
+export * from './works-alone.ts'
+export { AgentStates, BUILTIN_AGENT_STATE_ID, type AgentStateLimits } from './agent-state.ts'
 export type { AgentLifecycleService, AgentManagementService, AgentManager, OwnerCreateAgentRequest } from './agent-lifecycle-service.ts'
 export { PERMISSION_PRESET_IDS, permissionPresets } from './permission-presets.ts'
 export { CAPABILITY_PLUGIN_MAP, KNOWN_AGENT_CAPABILITY_PLUGINS, capabilityOfPlugin, expandCapabilityPermissions } from './plugin-catalog.ts'
@@ -82,10 +95,15 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Agent lifecycle for agent callers: create, configure, retire, and restore inside the caller's own grants. */
     agentLifecycle: AgentLifecycleService
+    /** What each agent is doing now; the one source every surface reads. */
+    agentStates: AgentStates
     /** Agent lifecycle for a human member who may manage agents. */
     agentManagement: AgentManagementService
   }
 }
+
+/** How often a followed state list is re-read when no event announced a change. */
+const AGENT_STATE_RECHECK_MS = 2000
 
 /** The services required by {@link ResidentProfileController}. */
 export const inject = ['spaceRegistry', 'residents', 'residentBindings', 'memory', 'storageDomain']
@@ -101,6 +119,8 @@ export class ResidentProfileController extends TypertRemoteService {
   private readonly config: Config
   private readonly directGrants = new DirectHumanGrantStore()
   private lifecycle: AgentLifecycle | undefined
+  private states!: AgentStates
+  private readonly lookedOnChange = new Map<ResidentId, number>()
 
   /**
    * Initialize the resident profile controller.
@@ -127,8 +147,14 @@ export class ResidentProfileController extends TypertRemoteService {
       yield () => lifecycle.close()
     }, 'resident profile agent lifecycle')
     this.lifecycle = lifecycle
+    const states = new AgentStates(this.ctx, this.config.agentStates, resident => lifecycle.status(resident),
+      (viewer, resident) => this.canReadPersona(brandString<VerifiedSpaceMember['principalId']>(viewer), resident))
+    states.start()
+    this.states = states
+    this.ctx.effect(() => this.ctx.provide('agentStates', states), 'shared agent state')
     this.ctx.effect(() => this.ctx.provide('agentLifecycle', this.agentService()), 'agent lifecycle for agents')
     this.ctx.effect(() => this.ctx.provide('agentManagement', this.managementService()), 'agent lifecycle for managing members')
+    this.ctx.on('space/changed', ({ spaceId, reason }) => { this.lookOnChange(spaceId, reason) })
     registerAgentDirectory(this.ctx, resident => lifecycle.status(resident),
       (spaceId, request) => this.agentService().createForOwner(spaceId, request))
     // A persona page holds an agent's access grants; it is not a document people browse in the Space.
@@ -204,7 +230,7 @@ export class ResidentProfileController extends TypertRemoteService {
     today.setHours(0, 0, 0, 0)
     const duties = this.ctx.get('duties')
     const agents = this.ctx.residents.list().flatMap((resident): RosterAgent[] => {
-      if (resident.charter.personaPage.spaceId !== member.spaceId || !this.canReadPersona(member, resident)) return []
+      if (resident.charter.personaPage.spaceId !== member.spaceId || !this.canReadPersona(member.principalId, resident)) return []
       const model = resident.charter.capabilities?.model
       return [{
         residentId: resident.id,
@@ -301,10 +327,58 @@ export class ResidentProfileController extends TypertRemoteService {
     const member = this.authenticate()
     this.assertHuman(member)
     const lifecycle = this.agents()
-    const reader = activityReader(this.ctx, member.spaceId, member.principalId)
-    return this.ctx.residents.list()
-      .filter(resident => resident.charter.personaPage.spaceId === member.spaceId && this.canReadPersona(member, resident))
-      .map(resident => reader.read(resident, lifecycle.status(resident)))
+    const views = new Map(this.agentStateList(member).map(view => [view.agentId, view]))
+    return this.ctx.residents.list().flatMap((resident) => {
+      const view = views.get(resident.id)
+      const frozen = this.ctx.get('residentControls')?.isResidentFrozen(resident.id) === true
+      return view === undefined ? [] : [activityOf(view, lifecycle.status(resident), frozen)]
+    })
+  }
+
+  /**
+   * Follow what every agent the viewer can see is doing now. The first value is the current state; every later value
+   * replaces it.
+   * @param signal - ends the stream.
+   * @returns complete lists, one per change.
+   */
+  @Remote({ mode: 'stream' })
+  async *followAgentStates(signal: AbortSignal): AsyncIterable<readonly AgentStateView[]> {
+    const member = this.authenticate()
+    this.assertHuman(member)
+    let wake = (): void => {}
+    let dirty = false
+    const stop = this.states.onChange(() => { dirty = true; wake() })
+    const stopped = (): void => { wake() }
+    signal.addEventListener('abort', stopped)
+    try {
+      let last = ''
+      while (!signal.aborted) {
+        dirty = false
+        // A member removed while the stream is open receives nothing more.
+        this.assertHuman(member)
+        const views = this.agentStateList(member)
+        const next = JSON.stringify(views)
+        if (next !== last) {
+          last = next
+          yield views
+        }
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- Both change while the reader handles the yielded list.
+        if (dirty || signal.aborted) continue
+        // Time limits, pauses, and grants change the answer without an event of their own.
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, AGENT_STATE_RECHECK_MS)
+          wake = () => { clearTimeout(timer); resolve() }
+        })
+      }
+    }
+    finally {
+      stop()
+      signal.removeEventListener('abort', stopped)
+    }
+  }
+
+  private agentStateList(member: VerifiedSpaceMember): AgentStateView[] {
+    return this.states.list(member.spaceId, member.principalId)
   }
 
   /**
@@ -553,11 +627,11 @@ export class ResidentProfileController extends TypertRemoteService {
     return resident
   }
 
-  private canReadPersona(member: VerifiedSpaceMember, resident: ResidentView): boolean {
+  private canReadPersona(principalId: VerifiedSpaceMember['principalId'], resident: ResidentView): boolean {
     // An agent whose persona page is gone stays listed, as in `resolve`; one missing page must not hide every agent.
     if (this.ctx.spaceRegistry.getPage(resident.charter.personaPage.pageId) === undefined) return true
     try {
-      this.ctx.spaceRegistry.assertPageAction(resident.charter.personaPage.pageId, member.principalId, 'read')
+      this.ctx.spaceRegistry.assertPageAction(resident.charter.personaPage.pageId, principalId, 'read')
       return true
     } catch (error: unknown) {
       if (error instanceof SpaceStateError) return false
@@ -693,6 +767,98 @@ export class ResidentProfileController extends TypertRemoteService {
     else await duties.resume(resident.id, actor)
     this.ctx.spaceRegistry.refreshAgentDirectory(resident.charter.personaPage.spaceId)
     return { paused: duties.isPaused(resident.id) }
+  }
+
+  /**
+   * Read whether and how an agent works on its own, and its newest look.
+   * @param request - agent to read.
+   * @param signal - optional cancellation signal.
+   * @returns the setting and the newest look.
+   */
+  @Remote
+  // oxlint-disable-next-line typescript/require-await -- async turns synchronous authorization failures into rejections
+  async getWorksAlone(request: GetProfileRequest, signal?: AbortSignal): Promise<WorksAloneView> {
+    signal?.throwIfAborted()
+    const member = this.authenticate()
+    assertKeys(request, ['residentId'])
+    return this.worksAloneView(member, this.resolve(member, request.residentId, 'read'))
+  }
+
+  /**
+   * Store how an agent works on its own, as a managing member.
+   * @param request - agent and settings.
+   * @param signal - optional cancellation signal.
+   * @returns the stored setting.
+   */
+  @Remote
+  async setWorksAlone(request: SetWorksAloneRequest, signal?: AbortSignal): Promise<WorksAloneView> {
+    signal?.throwIfAborted()
+    const member = this.authenticate()
+    assertKeys(request, ['residentId', 'settings'])
+    const resident = this.resolve(member, request.residentId, 'write')
+    if (!this.canManage(member)) throw forbidden('only a Space owner or admin decides what an agent does on its own')
+    assertWorksAlone(request.settings)
+    const amended = await this.managementService().amendCharter?.(
+      { spaceId: member.spaceId, principalId: member.principalId },
+      resident.id, resident.charterRevision, writeWorksAlone(resident.charter, request.settings),
+    )
+    if (amended === undefined) throw forbidden('agent settings cannot be changed on this Host')
+    return this.worksAloneView(member, amended)
+  }
+
+  /**
+   * Let an agent look once now.
+   * @param request - agent that looks.
+   * @param signal - optional cancellation signal.
+   * @returns the session that looks, or why nothing started.
+   */
+  @Remote
+  async tryWorksAlone(request: GetProfileRequest, signal?: AbortSignal): Promise<TryWorksAloneResult> {
+    signal?.throwIfAborted()
+    const member = this.authenticate()
+    assertKeys(request, ['residentId'])
+    const resident = this.resolve(member, request.residentId, 'write')
+    const heartbeat = this.ctx.get('heartbeat')
+    if (heartbeat === undefined) return { started: false, reason: 'unavailable' }
+    return await heartbeat.runNow(resident.id)
+  }
+
+  private worksAloneView(member: VerifiedSpaceMember, resident: ResidentView): WorksAloneView {
+    const heartbeat = this.ctx.get('heartbeat')
+    const tick = heartbeat?.ticks(resident.id).find(entry => entry.sessionId !== undefined)
+    let resolved
+    try {
+      resolved = heartbeat?.spec(resident.id)
+    } catch (error: unknown) {
+      // A section heartbeat cannot run is shown as stored, so the person can correct and save it.
+      this.ctx.logger.warn(`resident profile: agent '${resident.name}' has a heartbeat section that cannot run.`, error)
+    }
+    return {
+      ...readWorksAlone(resident.charter, resolved),
+      available: heartbeat !== undefined,
+      canManage: this.canManage(member),
+      ...tick === undefined ? {} : { last: lookOf(tick) },
+    }
+  }
+
+  /** Agents that listen to this kind of change look, inside their working hours and at most once per gap. */
+  private lookOnChange(spaceId: string, reason: string): void {
+    const heartbeat = this.ctx.get('heartbeat')
+    if (heartbeat === undefined) return
+    const now = Date.now()
+    for (const resident of this.ctx.residents.list()) {
+      if (resident.state === 'archived' || resident.charter.personaPage.spaceId !== spaceId) continue
+      const settings = readWorksAlone(resident.charter)
+      if (!settings.enabled || !settings.events.some(event => WORKS_ALONE_REASONS[event].includes(reason))) continue
+      // What the agent changes during its own turn is its own work, so it does not look at it again.
+      if (this.ctx.residents.threads(resident.id).some(thread => this.ctx.get('agents')?.get(thread.sessionId)?.status === 'running')) continue
+      if (now - (this.lookedOnChange.get(resident.id) ?? -Infinity) < this.config.worksAlone.eventGapMinutes * 60_000) continue
+      this.lookedOnChange.set(resident.id, now)
+      const why = WORKS_ALONE_REASONS.comment.includes(reason) ? 'comment' : 'task'
+      void heartbeat.runNow(resident.id, { respectWindows: true, why }).catch((error: unknown) => {
+        this.ctx.logger.warn(`resident profile: agent '${resident.name}' could not look after a change.`, error)
+      })
+    }
   }
 
   /**
@@ -869,6 +1035,73 @@ export const MAX_FACT_PAGE_SIZE = 100
 
 /** Longest accepted `reason` for fact corrections, in UTF-16 code units. */
 export const MAX_REASON_LENGTH = 500
+
+function lookOf(tick: HeartbeatTickRecord): WorksAloneLook {
+  const state = tick.state === 'dispatched' ? 'running'
+    : tick.state === 'reported' ? tick.needsPerson === true ? 'needs-you' : 'reported'
+      : tick.state === 'nothing-to-report' ? 'quiet' : 'failed'
+  return {
+    at: tick.at, state,
+    ...tick.summary === undefined ? {} : { summary: tick.summary },
+    ...tick.sessionId === undefined ? {} : { sessionId: tick.sessionId },
+  }
+}
+
+/** Longest interval between two looks: one week. */
+const MAX_EVERY_MINUTES = 10_080
+const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/u
+const WORKS_ALONE_ALLOWS = new Set<string>(['tell', 'ask', 'act'])
+const WORKS_ALONE_EVENTS = new Set<string>(Object.keys(WORKS_ALONE_REASONS))
+
+/**
+ * Validate a `WorksAloneSettings` wire payload before amending a resident charter.
+ * @param settings - candidate settings received over RPC.
+ */
+export function assertWorksAlone(settings: WorksAloneSettings): void {
+  assertKeys(settings, ['enabled', 'instructions', 'everyMinutes', 'events', 'hours', 'timeZone', 'allow', 'dailyLimit'])
+  if (typeof settings.enabled !== 'boolean') throw badRequest('enabled must be a boolean')
+  assertString(settings.instructions, 'instructions')
+  const lines = instructionLines(settings.instructions)
+  if (lines.length > WORKS_ALONE_MAX_LINES || lines.some(line => line.length > WORKS_ALONE_LINE_CHARS)) {
+    throw badRequest(`instructions may have ${WORKS_ALONE_MAX_LINES} lines of ${WORKS_ALONE_LINE_CHARS} characters`)
+  }
+  if (settings.enabled && lines.length === 0) throw badRequest('say what the agent looks after')
+  if (!Number.isSafeInteger(settings.everyMinutes) || settings.everyMinutes < 15 || settings.everyMinutes > MAX_EVERY_MINUTES) {
+    throw badRequest(`everyMinutes must be from 15 to ${MAX_EVERY_MINUTES}`)
+  }
+  if (!Array.isArray(settings.events) || settings.events.some(event => typeof event !== 'string' || !WORKS_ALONE_EVENTS.has(event))) {
+    throw badRequest(`events must list only ${[...WORKS_ALONE_EVENTS].join(', ')}`)
+  }
+  if (typeof settings.allow !== 'string' || !WORKS_ALONE_ALLOWS.has(settings.allow)) {
+    throw badRequest('allow must be tell, ask, or act')
+  }
+  if (!Number.isSafeInteger(settings.dailyLimit) || settings.dailyLimit < 1 || settings.dailyLimit > 100) {
+    throw badRequest('dailyLimit must be from 1 to 100')
+  }
+  assertString(settings.timeZone, 'timeZone')
+  if (settings.timeZone.trim() === '' || settings.timeZone !== settings.timeZone.trim()) {
+    throw badRequest('timeZone must be a valid IANA time zone')
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: settings.timeZone })
+  } catch (_tzError: unknown) {
+    // Reject non-IANA time zone identifiers (such as Windows display names) before persisting charter state.
+    throw badRequest('timeZone must be a valid IANA time zone')
+  }
+  const { hours } = settings
+  if (hours !== null) {
+    assertKeys(hours, ['start', 'end'])
+    if (
+      typeof hours.start !== 'string'
+      || typeof hours.end !== 'string'
+      || !CLOCK.test(hours.start)
+      || !CLOCK.test(hours.end)
+      || hours.start === hours.end
+    ) {
+      throw badRequest('hours must be two different HH:MM times')
+    }
+  }
+}
 
 function badRequest(message: string): RemoteError<'gateway/bad-request'> {
   return new RemoteError('gateway/bad-request', message, {})

@@ -425,7 +425,7 @@ button.sessionState {
 .composerStack {
   /* Horizontal geometry (card width, clearance, dock inset) rides the shared
      .root variables above so takeover siblings match the stack. */
-  --dsw-composer-stack-gap: 6px;
+  --dsw-composer-stack-gap: 8px;
 
   display: flex;
   flex-direction: column;
@@ -480,7 +480,7 @@ button.sessionState {
   );
   --dsw-composer-card-max-width: var(--dsw-chat-content-width);
   --dsw-composer-side-clearance: 24px;
-  --dsw-composer-dock-inset: 8px;
+  --dsw-composer-dock-inset: 0px;
 }
 
 .embeddedBody {
@@ -488,7 +488,7 @@ button.sessionState {
   --dsw-chat-content-width: min(calc(100% - 32px), 920px);
   --dsw-composer-card-max-width: min(calc(100% - 16px), 952px);
   --dsw-composer-side-clearance: 8px;
-  --dsw-composer-dock-inset: 8px;
+  --dsw-composer-dock-inset: 0px;
 }
 
 .scrollBody {
@@ -561,7 +561,7 @@ button.sessionState {
   .root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not(:has([data-conversation-full-height-view])),
   .root:is([data-phase='active'], [data-phase='hero']) .composerSeat {
     --dsw-composer-side-clearance: calc(12px - var(--dsw-scrollbar-width));
-    --dsw-composer-bottom-clearance: 10px;
+    --dsw-composer-bottom-clearance: var(--dsw-space-4);
     --dsw-composer-card-max-width: 100%;
   }
 }
@@ -752,7 +752,7 @@ button.sessionState {
 
 /* Compact message display density (Settings > Appearance > Message display). */
 :global(body[data-message-display='compact']) .composerStack {
-  --dsw-composer-stack-gap: 4px;
+  --dsw-composer-stack-gap: 8px;
 }
 
 /* Live Full-Width appearance preference (Settings > Appearance > Full width). */
@@ -770,4 +770,16 @@ button.sessionState {
 /* The Session header names the title without the rename pencil. */
 .header :global([data-title-pencil]) {
   display: none;
+}
+
+/* One line naming what an opened conversation is missing, with its repair. */
+.openIssue {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-type-label-regular);
 }

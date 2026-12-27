@@ -37,6 +37,7 @@ describe('NewAgentDialog', () => {
         onDone={vi.fn()}
       />,
     )
+    expect(screen.queryByText(/Execution engine/i)).toBeNull()
     const createBtn = screen.getByRole('button', { name: hinted('Create') }) as HTMLButtonElement
     expect(createBtn.disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Configure Model Provider…' }))
@@ -72,6 +73,7 @@ describe('NewAgentDialog', () => {
     render(<NewAgentDialog t={t} roles={roles} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={onClose} onDone={onDone} />)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: '  Echo ' } })
     fireEvent.change(screen.getByLabelText('About', { exact: false }), { target: { value: 'Listens' } })
+    fireEvent.click(screen.getByRole('button', { name: 'More settings' }))
     fireEvent.click(screen.getByRole('button', { name: 'Role' }))
     fireEvent.click(await screen.findByRole('option', { name: /Release captain/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Permission mode' }))
@@ -83,7 +85,7 @@ describe('NewAgentDialog', () => {
     await waitFor(() => { expect(onClose).toHaveBeenCalled() })
     const autoLook = kit.botLook('Echo', 'dark')
     expect(commands.createAgent).toHaveBeenCalledWith({
-      name: 'Echo', model: 'p/sonnet', about: 'Listens', duties: [], avatar: kit.encodeBotAvatar(autoLook.shapeId, autoLook.colorId), roleId: 'r-release', autonomy: 'full',
+      name: 'Echo', model: 'p/sonnet', about: 'Listens', avatar: kit.encodeBotAvatar(autoLook.shapeId, autoLook.colorId), roleId: 'r-release', autonomy: 'full',
     })
     expect(onDone).toHaveBeenCalledWith(applied, 'Echo')
   })
@@ -124,6 +126,7 @@ describe('NewAgentDialog', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Classic (10)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
     fireEvent.click(screen.getByRole('button', { name: 'Coral' }))
+    fireEvent.click(screen.getByRole('button', { name: 'More settings' }))
     fireEvent.change(screen.getByLabelText('Persona', { exact: false }), { target: { value: 'Respond concisely.' } })
     fireEvent.click(screen.getByRole('button', { name: hinted('Create') }))
     await waitFor(() => { expect(onClose).toHaveBeenCalled() })
@@ -197,7 +200,7 @@ describe('RestoreDialog and PurgeDialog', () => {
     const onClose = vi.fn()
     render(<RestoreDialog t={t} agent={{ ...scout, status: 'retired' }} commands={commands} onClose={onClose} onDone={vi.fn()} />)
     expect(screen.getByText(/Full access; plugins: 1 writable, 1 read-only/)).toBeTruthy()
-    expect(screen.getByText(/Persona, model and duties: 1/)).toBeTruthy()
+    expect(screen.getByText(/Persona, model and what it does on its own/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     await waitFor(() => { expect(commands.restore).toHaveBeenCalledWith('scout') })
     cleanup()

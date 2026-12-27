@@ -1,6 +1,6 @@
 /** Normal Conversation content hosted by the existing right sidebar. */
 import { useState } from 'react'
-import { IconAgentPresetOutlineRegular, IconSparkleRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, IconAgentPresetOutlineRegular, IconSparkleRegular, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { ConversationContentInputProps } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
@@ -50,7 +50,7 @@ PropsRuntime<'sidebar.right.chrome.leading'> & PropsLocale<'sidebarRight'> & Inj
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return <div className={css.launcher}>
-    {error === null ? null : <p className={css.error} role="alert">{error}</p>}
+    {error === null ? null : <ErrorBar onDismiss={() => { setError(null) }}>{error}</ErrorBar>}
     <Tooltip label={t('assistant.ask')} shortcutKeys={shortcut?.keys} side="bottom"><button type="button" className={css.button}
       data-active={open || undefined} aria-expanded={open} aria-label={t('assistant.ask')} aria-keyshortcuts={shortcut?.aria} disabled={pending} onClick={() => {
         setPending(true); setError(null)
@@ -88,7 +88,7 @@ PropsRuntime<'sidebar.right.pane.tab'> & PropsRenderFactories & PropsLocale<'sid
   const settling = (blank && session.openState === 'loading' && summaryBlank !== true)
     || (session.subagent?.address.mode === 'continuable' && session.subagent.parentAvailable === undefined)
   const hero = blank && (session.openState === 'open' || summaryBlank === true)
-  return <div className={css.conversation}>{error === null ? null : <p className={css.error} role="alert">{error}</p>}
+  return <div className={css.conversation}>{error === null ? null : <ErrorBar onDismiss={() => { setError(null) }}>{error}</ErrorBar>}
     <AssistantSessionPicker sessionId={sessionId} choices={choices} pending={hierarchy.pending || catalog.phase === 'pending'}
       failed={hierarchy.error !== null} t={t} onSelect={async (selectedId) => {
         setError(null)

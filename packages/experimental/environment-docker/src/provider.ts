@@ -57,11 +57,13 @@ import { EngineClient } from './engine.ts'
 import { volumeOwnershipContainerBody } from './volume-ownership.ts'
 import { EngineError, TunnelError } from './errors.ts'
 import { createSubnettedNetwork, type Ipv4Block } from './network-subnets.ts'
-import { engineLabel } from './runtime.ts'
-import { probeContainerRuntimeDetailed, type DetailedContainerRuntimeProbe } from './runtime-detection.ts'
+import type { ComputerImages } from './computer-image.ts'
+import { engineLabel, normalizeContainerArch } from './runtime.ts'
+import { probeContainerRuntimeDetailed, socketsProblem, type DetailedContainerRuntimeProbe } from './runtime-detection.ts'
 import { prepareSocketDirectory, removeSocketDirectory, socketDirectoryOf } from './socket-directory.ts'
 import { EgressTunnelLease } from './tunnel.ts'
 import type {
+  DockerPlatform,
   ContainerRuntimeDetectionResult,
   DockerSnapshotMetadata,
   DockerSpec,
@@ -178,6 +180,10 @@ interface DockerInstance {
 
 /** Options for constructing a {@link DockerEnvironmentProvider}. */
 export interface DockerEnvironmentProviderOptions {
+  /** The engine Orsus starts itself. Passive status checks never launch it. */
+  readonly managed?: { readonly preferPresent?: boolean; ensure(signal?: AbortSignal): Promise<string>; stop(): Promise<void> }
+  /** The release's computer image. */
+  readonly images?: Pick<ComputerImages, 'serves' | 'ids' | 'entry' | 'install'> | undefined
   /** Validated settings. */
   readonly spec: DockerSpec
   /** Engine client; defaults to one over `spec.socketPath`. */
@@ -216,8 +222,16 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   private readonly instances = new Map<string, DockerInstance>()
   private readonly reservedSubnets = new Set<Ipv4Block>()
-  private readonly docker: DockerSpec
+  private docker: DockerSpec
+  private readonly configured: DockerSpec
   private readonly engine: EngineClient
+  private readonly managed: DockerEnvironmentProviderOptions['managed']
+  private readonly images: DockerEnvironmentProviderOptions['images']
+  private engineArch: string | undefined
+  private readonly lifetime = new AbortController()
+  private readonly imports = new Map<string, Promise<string>>()
+  private preparing: Promise<ProbeResult> | undefined
+  private managedSocket: string | undefined
   private readonly injectedEngine: EngineClient | undefined
   private discovery: Promise<ContainerRuntimeDetectionResult> | undefined
   private readonly helpers: HelperClientFactory
@@ -239,6 +253,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    */
   constructor(options: DockerEnvironmentProviderOptions) {
     this.docker = options.spec
+    this.configured = options.spec
+    this.managed = options.spec.socketPath === '' ? options.managed : undefined
+    this.images = options.images
     this.injectedEngine = options.engine
     this.engine = options.engine ?? new EngineClient(options.spec)
     this.helpers = options.helpers ?? remoteHelperClients
@@ -297,6 +314,24 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     )
   }
 
+  /** Start the packaged runtime on demand and check it with the same policy as an external engine. */
+  async prepareRuntime(signal?: AbortSignal): Promise<ProbeResult> {
+    if (this.disposed) throw this.closed()
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const managed = this.managed
+    if (managed === undefined) return this.probe(signal)
+    this.preparing ??= (async () => {
+      if (managed.preferPresent === true && this.managedSocket === undefined) {
+        const present = await this.probe(this.lifetime.signal)
+        if (present.available) return present
+      }
+      this.managedSocket = await managed.ensure(this.lifetime.signal)
+      if (this.disposed) throw this.closed()
+      return this.probe(this.lifetime.signal)
+    })().finally(() => { this.preparing = undefined })
+    return waitUnlessAborted(this.preparing, signal)
+  }
+
   private async probeDetailed(signal?: AbortSignal): Promise<DetailedContainerRuntimeProbe> {
     const host: HostFacts = this.host ?? {
       dockerHost: process.env.DOCKER_HOST,
@@ -320,8 +355,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
             })
         )
     )
+    const socket = this.managedSocket
     const detailed = await probeContainerRuntimeDetailed({
-      spec: this.docker,
+      spec: socket === undefined ? this.configured : { ...this.configured, socketPath: socket },
       host,
       runtimeCandidates: this.runtimeCandidates,
       socketCandidates: this.socketCandidates,
@@ -329,9 +365,16 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       engineFactory,
       now: this.now,
     }, signal)
+    if (socket !== this.managedSocket) return this.probeDetailed(signal)
     if (detailed.detection.status === 'available') {
       this.storageQuotaSupported = detailed.storageQuotaSupported
       this.engine.setSocketPath(detailed.detection.runtime.socketPath)
+      const description = detailed.description
+      this.engineArch = description?.arch
+      if (this.configured.dataStreamsAuto) {
+        const admin = description !== undefined && socketsProblem(description) !== undefined
+        this.docker = admin ? { ...this.configured, dataStreams: 'admin-only' } : this.configured
+      }
     } else {
       this.storageQuotaSupported = false
       if (this.docker.socketPath === '') {
@@ -342,11 +385,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
-   * Check whether `imageRef` (or its local `:local` build tag, for example `orsus/env-gui:local`) is present
-   * on the Docker Engine so dynamic runtime probes can degrade cleanly before attempting a failing container start.
+   * Inspect the pinned image without importing or pulling it.
    * @param imageRef - digest-pinned OCI image reference.
    * @param signal - cancels the inspection.
-   * @returns `true` when either the exact digest ref or its `:local` tag exists on the Engine.
+   * @returns `true` when either the exact digest ref or the matching image ID exists on the Engine.
    */
   async hasImage(imageRef: string, signal?: AbortSignal): Promise<boolean> {
     if (signal?.aborted) throw abortErrorOf(signal)
@@ -356,8 +398,14 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     }
     try {
       if (await this.engine.hasImage(imageRef, signal)) return true
-      const localTag = localBuildImageTag(imageRef)
-      if (localTag !== undefined && await this.engine.hasImage(localTag, signal)) return true
+      const digest = imageDigest(imageRef)
+      if (digest !== undefined && await this.engine.hasImage(digest, signal)) return true
+      // The release's computer image is imported under its own ids, not under the requested reference.
+      if (this.images?.serves(imageRef) === true) {
+        for (const id of await this.images.ids(this.computerPlatform())) {
+          if (await this.engine.hasImage(id, signal)) return true
+        }
+      }
       return false
     } catch (_error: unknown) {
       if (signal?.aborted) throw abortErrorOf(signal)
@@ -423,6 +471,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   async start(id: string, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) throw abortErrorOf(signal)
     const instance = this.require(id)
+    if (this.engine.socketPath === '') await this.requireRuntime(instance.id, signal)
     await this.guard(instance.id, 'start', () => this.ensureContainerRunning(instance, signal), signal)
     instance.running = true
   }
@@ -736,7 +785,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     if (instance.running) throw this.invalidState(instance, 'running')
     const { seam: egress, fallbackNetwork } = this.egressFor(spec, instance.id)
     await this.guard(instance.id, 'be reconfigured', async () => {
-      await this.ensureImage(spec.image)
+      const imageOverride = await this.ensureImage(spec.image)
       const networkName = namesOf(this.docker.namePrefix, instance.id).network
       let createdNetwork = false
       try {
@@ -756,6 +805,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         const backupName = `${instance.name}-b-${swapToken}`
         const existing = await this.engine.inspectContainer(instance.name)
         const staged = await this.attachAndCreateContainer(stagedName, instance.id, spec, egress, undefined, {
+          imageOverride,
           networkModeOverride: fallbackNetwork,
         })
         let movedOriginal = false
@@ -865,6 +915,8 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    */
   async dispose(): Promise<void> {
     this.disposed = true
+    this.lifetime.abort(this.closed())
+    await Promise.allSettled([this.preparing, ...this.imports.values()])
     const outcomes = await Promise.allSettled([...this.instances.values()].map(async (instance) => {
       try {
         await this.halt(instance)
@@ -875,6 +927,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       }
     }))
     this.instances.clear()
+    await this.managed?.stop()
     const failed = outcomes.find(outcome => outcome.status === 'rejected')
     if (failed !== undefined) throw this.translate(failed.reason, undefined, 'be released')
   }
@@ -913,11 +966,12 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /** Restored records can reach the Engine before any create or runtime probe. */
-  private async requireRuntime(id: EnvironmentId | undefined, signal?: AbortSignal): Promise<void> {
+  private async requireRuntime(id: EnvironmentId | undefined, signal?: AbortSignal, allowStart = true): Promise<void> {
     this.discovery ??= this.detectRuntime().finally(() => { this.discovery = undefined })
     const result = await waitUnlessAborted(this.discovery, signal)
     if (this.disposed) throw this.closed()
     if (result.status === 'unavailable') {
+      if (allowStart && this.managed !== undefined && (await this.prepareRuntime(signal)).available) return
       throw new EnvironmentError(
         `No local Docker-compatible runtime answered (${String(result.checked.length)} candidates), refusing to fall back to the Host. Start the container runtime and retry.`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
@@ -929,7 +983,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   /** Run `work`, converting an Engine failure to the provider's structured error; other errors pass through. */
   private async guard<T>(id: EnvironmentId | undefined, action: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     try {
-      if (this.engine.socketPath === '') await this.requireRuntime(id, signal)
+      if (this.engine.socketPath === '') await this.requireRuntime(id, signal, false)
       return await work()
     } catch (error: unknown) {
       throw this.translate(error, id, action)
@@ -970,9 +1024,22 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   private async ensureImage(ref: string, signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted) throw abortErrorOf(signal)
+    const key = JSON.stringify([this.engine.socketPath, this.registryMirror, ref])
+    const active = this.imports.get(key)
+    if (active !== undefined) return waitUnlessAborted(active, signal)
+    const task = this.prepareImage(ref, this.lifetime.signal).finally(() => { this.imports.delete(key) })
+    this.imports.set(key, task)
+    return waitUnlessAborted(task, signal)
+  }
+
+  private async prepareImage(ref: string, signal: AbortSignal): Promise<string> {
     if (await this.engine.hasImage(ref, signal)) return ref
-    const localTag = localBuildImageTag(ref)
-    if (localTag !== undefined && await this.engine.hasImage(localTag, signal)) return localTag
+    const digest = imageDigest(ref)
+    if (digest !== undefined) {
+      if (await this.engine.hasImage(digest, signal)) return digest
+    }
+    if (this.images?.serves(ref) === true) return this.computerImage(this.images, signal)
     const source = this.registryMirror === '' ? ref : mirroredImageRef(ref, this.registryMirror)
     if (source !== ref && await this.engine.hasImage(source, signal)) return source
     if (this.docker.pull === 'never') {
@@ -984,6 +1051,42 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     }
     await this.engine.pullImage(source, this.docker.platform, this.docker.pullTimeoutMs, signal)
     return source
+  }
+
+  /**
+   * Bring the release's computer image onto the engine, so the first computer does not wait for it.
+   * @param signal - cancels download and import.
+   */
+  async prepareComputerImage(signal?: AbortSignal): Promise<void> {
+    const images = this.images
+    if (images === undefined) return
+    await waitUnlessAborted(this.computerImage(images, this.lifetime.signal), signal)
+  }
+
+  /** The engine's CPU decides the image; before the first probe, the Host's. */
+  private computerPlatform(): DockerPlatform {
+    const arch = this.engineArch ?? normalizeContainerArch(this.host?.arch ?? process.arch)
+    return arch === 'arm64' ? 'linux/arm64' : 'linux/amd64'
+  }
+
+  private async computerImage(images: NonNullable<DockerEnvironmentProviderOptions['images']>, signal: AbortSignal): Promise<string> {
+    const platform = this.computerPlatform()
+    const entry = await images.entry(platform)
+    const present = async (): Promise<string | undefined> => {
+      for (const id of entry.ids) if (await this.engine.hasImage(id, signal)) return id
+      return undefined
+    }
+    const found = await present()
+    if (found !== undefined) return found
+    await images.install(platform, async (archive) => {
+      await this.engine.loadImage(archive, this.docker.pullTimeoutMs, signal)
+    }, signal)
+    const loaded = await present()
+    if (loaded === undefined) {
+      throw new EnvironmentError('The imported computer image does not match this version. Choose the button again.',
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE', { provider: this.kind })
+    }
+    return loaded
   }
 
   private currentEgress(): EgressSeam | undefined {
@@ -1127,7 +1230,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private async reattachEgress(instance: DockerInstance, signal: AbortSignal): Promise<void> {
     if (instance.running && this.engine.socketPath === '') {
       try {
-        await this.requireRuntime(instance.id, signal)
+        await this.requireRuntime(instance.id, signal, false)
       } catch (_error: unknown) {
         // Discovery did not reach the engine. Leave the stored state intact for the next explicit lease.
         if (!signal.aborted && !this.disposed) this.warn('Container runtime unavailable during egress restoration. The next connection will retry discovery.')
@@ -1426,18 +1529,16 @@ function unavailable(reason: string): ProbeResult {
   return { available: false, isolation: 'container', reason }
 }
 
+/** A Docker save archive may have no repository tag. Look up its immutable content id. */
+function imageDigest(ref: string): string | undefined {
+  return /@(sha256:[0-9a-f]{64})$/u.exec(ref)?.[1]
+}
+
 /** The same image below a mirror's address: the registry host is replaced, and Docker Hub's short names gain their namespace. */
 function mirroredImageRef(ref: string, mirror: string): string {
   const [first = '', ...rest] = ref.split('/')
   if (rest.length === 0) return `${mirror}/library/${ref}`
   return first === 'localhost' || /[.:]/u.test(first) ? `${mirror}/${rest.join('/')}` : `${mirror}/${ref}`
-}
-
-function localBuildImageTag(ref: string): string | undefined {
-  const atIndex = ref.indexOf('@')
-  if (atIndex <= 0) return undefined
-  const repo = ref.slice(0, atIndex)
-  return `${repo}:local`
 }
 
 function sanitizeArchiveSegment(name: string): string {

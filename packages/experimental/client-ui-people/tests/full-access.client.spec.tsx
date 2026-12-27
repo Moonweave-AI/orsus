@@ -29,7 +29,7 @@ function acknowledge(title: string, button: 'Choose Full access' | 'Cancel'): vo
 
 function profile(agent: PersonEntity, defaultAutonomy: 'ask' | 'auto' | 'full' = 'auto') {
   const commands = controller()
-  render(<AgentProfile t={t} agent={agent} people={people} allowances={[]} commands={commands} defaultAutonomy={defaultAutonomy} initialTab="permissions" onClose={vi.fn()} onDone={vi.fn()} />)
+  render(<AgentProfile t={t} worksAlone={undefined} agent={agent} people={people} allowances={[]} commands={commands} defaultAutonomy={defaultAutonomy} initialTab="permissions" onClose={vi.fn()} onDone={vi.fn()} />)
   return commands
 }
 
@@ -49,6 +49,7 @@ describe('NewAgentDialog Full access', () => {
   it('keeps the previous mode on cancel and lowers without asking', async () => {
     const commands = controller()
     render(<NewAgentDialog t={t} roles={roles} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={vi.fn()} onDone={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'More settings' }))
     const mode = screen.getByRole('button', { name: 'Permission mode' })
     expect(mode.textContent).toContain('Approve for me')
     fireEvent.click(mode)

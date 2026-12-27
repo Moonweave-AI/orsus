@@ -4,6 +4,7 @@
  * @module @moonweaveai/orsus-experimental-environment-docker/engine
  */
 
+import { createReadStream } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import type { Socket } from 'node:net'
 import { PassThrough } from 'node:stream'
@@ -130,6 +131,7 @@ export class FrameParser {
 interface RequestOptions {
   readonly query?: Readonly<Record<string, string>> | undefined
   readonly body?: unknown
+  readonly archive?: string
   readonly signal?: AbortSignal | undefined
   readonly timeoutMs?: number | undefined
   /** Send the request without an API version prefix; only `/version`, which every Engine answers, may. */
@@ -242,10 +244,25 @@ export class EngineClient {
     const query: Record<string, string> = { fromImage: ref }
     if (platform !== '') query.platform = platform
     const response = await this.call('pull image', 'POST', '/images/create', { query, signal, timeoutMs })
+    this.checkImageProgress('pull image', response)
+  }
+
+  /**
+   * Stream a verified Docker save archive into the selected local engine.
+   * @param archive - Archive path supplied by the packaged image resolver.
+   * @param timeoutMs - Overall deadline for the import.
+   * @param signal - Cancels the request and closes the file.
+   */
+  async loadImage(archive: string, timeoutMs: number, signal?: AbortSignal): Promise<void> {
+    const response = await this.call('load image', 'POST', '/images/load', { archive, query: { quiet: '1' }, signal, timeoutMs })
+    this.checkImageProgress('load image', response)
+  }
+
+  private checkImageProgress(operation: string, response: RawResponse): void {
     for (const line of response.body.toString('utf8').split('\n')) {
       const parsed = pullLineSchema.safeParse(parseJson(line))
       if (parsed.success && parsed.data.error !== undefined) {
-        throw new EngineError('pull image', 'api', { status: 500, detail: parsed.data.error })
+        throw new EngineError(operation, 'api', { status: 500, detail: parsed.data.error })
       }
     }
   }
@@ -678,7 +695,8 @@ export class EngineClient {
           method,
           signal,
           agent: false,
-          headers: payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': payload.length },
+          headers: options.archive !== undefined ? { 'Content-Type': 'application/x-tar' }
+            : payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': payload.length },
         }, (incoming) => {
           const chunks: Buffer[] = []
           incoming.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -686,7 +704,13 @@ export class EngineClient {
           incoming.once('error', reject)
         })
         request.once('error', reject)
-        request.end(payload)
+        if (options.archive === undefined) request.end(payload)
+        else {
+          const file = createReadStream(options.archive, { signal })
+          file.once('error', (error) => { request.destroy(error) })
+          request.once('close', () => { file.destroy() })
+          file.pipe(request)
+        }
       })
     } catch (error: unknown) {
       if (options.signal?.aborted === true) throw abortErrorOf(options.signal)

@@ -281,7 +281,7 @@ describe('Peek & PeekParts', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Start run/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
     await waitFor(() => {
-      const runInput: unknown = expect.objectContaining({ task: 'CAN-1', title: 'CAN-1: Task One' })
+      const runInput: unknown = expect.objectContaining({ task: 'CAN-1', title: 'Task One' })
       expect(run).toHaveBeenCalledWith(expect.objectContaining({
         action: 'startRun',
         input: runInput,
@@ -418,17 +418,54 @@ describe('TimelineView', () => {
     view.rerender(<WorkProvider model={model}><TimelineView tasks={[]} ops={ops} peekId={null} zoom="month" /></WorkProvider>)
   })
 
-  it('names why the timeline is empty: undated tasks, dated tasks outside active projects, or no tasks', () => {
+  it('places due-only tasks as 1-day point marks, counts strictly undated tasks, and drags undated pills onto timeline days', () => {
     const { model } = makeModel()
     const ops = { patch: vi.fn(), patchMany: vi.fn(), remove: vi.fn(), add: vi.fn(), open: vi.fn(), askDelete: vi.fn() }
-    const draw = (tasks: typeof model.tasks) => <WorkProvider model={model}><TimelineView tasks={tasks} ops={ops} peekId={null} zoom="month" /></WorkProvider>
+    const draw = (tasks: typeof model.tasks) => <WorkProvider model={model}><TimelineView tasks={tasks} ops={ops} peekId={null} zoom="week" /></WorkProvider>
     const undated = model.tasks[2]!
-    const view = render(draw([undated]))
-    expect(screen.getByRole('heading', { name: '1 task has no dates and is not on the timeline' })).toBeTruthy()
-    view.rerender(draw([undated, { ...undated, id: id('CAN-8') }]))
-    expect(screen.getByRole('heading', { name: /^2 tasks have no dates/ })).toBeTruthy()
-    view.rerender(draw([{ ...model.tasks[0]!, project: id('nowhere') }]))
-    expect(screen.getByRole('heading', { name: 'No dated tasks in an active project' })).toBeTruthy()
+    const dueOnly = { ...model.tasks[0]!, id: id('CAN-DUE'), title: ['Due Only Task', 'Due Only Task'] as [string, string], start: null, due: 3 }
+    const startOnly = { ...model.tasks[0]!, id: id('CAN-START'), title: ['Start Only Task', 'Start Only Task'] as [string, string], start: 5, due: null }
+
+    const view = render(draw([undated, dueOnly, startOnly]))
+    // Both due-only and start-only tasks sit on the timeline; due-only carries the 1-day point mark.
+    const dueBtn = screen.getByRole('button', { name: /^Due Only Task,/ })
+    expect(dueBtn.getAttribute('data-point')).toBe('true')
+    expect(screen.getByRole('button', { name: /^Start Only Task,/ })).toBeTruthy()
+    // Strictly the 1 undated task is counted in "without a date" and rendered as a draggable pill.
+    const tray = screen.getByTestId('pj-tl-undated')
+    expect(tray.textContent).toContain('1 task has no dates')
+    const pill = screen.getByTestId(`tl-undated-${undated.id}`)
+    expect(pill.getAttribute('draggable')).toBe('true')
+
+    const cols = document.querySelectorAll('[class*="pj-tl-col"]')
+    expect(cols.length).toBeGreaterThan(0)
+    const dt = {
+      getData: (k: string) => (k === 'text/task-id' || k === 'text/plain' ? undated.id : ''),
+      setData: vi.fn(),
+      effectAllowed: 'move',
+    }
+    fireEvent.dragStart(pill, { dataTransfer: dt })
+    fireEvent.dragOver(cols[2] as HTMLElement, { dataTransfer: dt })
+    fireEvent.drop(cols[2] as HTMLElement, { dataTransfer: dt })
+    fireEvent.dragEnd(pill)
+    expect(ops.patch).toHaveBeenCalledWith(undated.id, {
+      due: expect.any(Number) as number,
+    })
+    const patchedDue = (ops.patch.mock.calls[0]?.[1] as { due: number }).due
+    expect(Number.isFinite(patchedDue)).toBe(true)
+
+    // A bar taken hold of two days in moves by the distance dragged, not to the pointer's day.
+    const long = { ...dueOnly, id: id('CAN-LONG'), title: ['Long Task', 'Long Task'] as [string, string], start: 0, due: 4 }
+    view.rerender(draw([long]))
+    ops.patch.mockClear()
+    const bar = screen.getByRole('button', { name: /^Long Task,/ })
+    const held = { getData: () => long.id, setData: vi.fn(), effectAllowed: 'move' }
+    const grab = new MouseEvent('dragstart', { bubbles: true, cancelable: true, clientX: 50 })
+    Object.defineProperty(grab, 'dataTransfer', { value: held })
+    fireEvent(bar, grab)
+    fireEvent.drop(document.querySelector('[data-day-offset="5"]') as HTMLElement, { dataTransfer: held })
+    expect(ops.patch).toHaveBeenCalledWith(long.id, { start: 3, due: 7 })
+
     view.rerender(draw([]))
     expect(screen.getByRole('heading', { name: 'No tasks yet' })).toBeTruthy()
   })
@@ -979,6 +1016,70 @@ describe('TaskAttachments binary storage and reload download', () => {
       await waitFor(() => {
         expect(screen.getByRole('alert').textContent).toContain('spec.pdf')
       })
+    } finally {
+      createObjectURL.mockRestore()
+      clickSpy.mockRestore()
+    }
+  })
+
+  it('sanitizes Windows-refused characters and reserved device names on download and rejects dropped folders', () => {
+    const run = vi.fn(async () => okRes('att-1'))
+    const { model } = makeModel({}, run)
+    const task = model.tasks[2]!
+    const downloadedNames: string[] = []
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:win-safe')
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloadedNames.push(this.download)
+    })
+    try {
+      const withUnsafeNames = {
+        ...model,
+        attachments: [
+          {
+            id: 'att-colon',
+            on: { kind: 'task' as const, id: task.id },
+            name: 'Q4:2026/report?.txt. ',
+            size: 5,
+            content: 'hello',
+            mediaType: 'text/plain',
+            by: 'alice',
+            at: 100,
+          },
+          {
+            id: 'att-con',
+            on: { kind: 'task' as const, id: task.id },
+            name: 'CON.txt',
+            size: 5,
+            content: 'hello',
+            mediaType: 'text/plain',
+            by: 'alice',
+            at: 101,
+          },
+        ],
+      }
+      const { container } = render(
+        <kit.LabToastContext.Provider value={() => undefined}>
+          <WorkProvider model={withUnsafeNames}>
+            <TaskAttachments task={task} />
+          </WorkProvider>
+        </kit.LabToastContext.Provider>,
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download attachment Q4:2026/report?.txt.' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Download attachment CON.txt' }))
+      expect(downloadedNames).toEqual(['Q4_2026_report_.txt', '_CON.txt'])
+
+      // Dropping a folder from Windows Explorer (webkitGetAsEntry().isDirectory === true, size 0) is rejected with an error.
+      const dropZone = container.querySelector('[class*="pj-att"]') as HTMLElement
+      const folderFile = new File([], 'WinFolder', { type: '' })
+      fireEvent.drop(dropZone, {
+        dataTransfer: {
+          files: [folderFile],
+          items: [{ webkitGetAsEntry: () => ({ isDirectory: true, isFile: false, name: 'WinFolder' }) }],
+        },
+      })
+      expect(screen.getByRole('alert').textContent).toContain('WinFolder: Could not read this file.')
+      expect(run).not.toHaveBeenCalled()
     } finally {
       createObjectURL.mockRestore()
       clickSpy.mockRestore()

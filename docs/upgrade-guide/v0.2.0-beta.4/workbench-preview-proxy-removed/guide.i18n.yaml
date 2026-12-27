@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.4/workbench-preview-proxy-removed/guide.md
+/:
+  en: 8af35b351c1964e3
+  zh: 8ed83758475e18cb
+/the-api-workbench-proxy-route-is-removed:
+  en: 3d4ba2bf9db6d203
+  zh: c328f56339b5e584
+/the-api-workbench-proxy-route-is-removed/change:
+  en: 694248f8b2988a23
+  zh: d09c8347869e794e
+/the-api-workbench-proxy-route-is-removed/migration:
+  en: b23865923771c704
+  zh: 0fd2527261f69d22

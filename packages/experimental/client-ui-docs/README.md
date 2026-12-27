@@ -28,7 +28,7 @@ Mount the `/client` entry in a Web composition that has slots, locale, layout, b
 
 ### Pages and saving
 
-The body is stored as Markdown and edited as blocks. Typing is written once after a 350 ms pause with the revision it was typed on. If the Host refuses the revision, the page shows a conflict bar that names who saved, taken from the page's activity; Reload gives up the typed text and reads the Host's. Refused or failed text stays with its own page across page changes: opening that page shows it with the conflict bar or Retry, and closing the window while any text is unconfirmed asks first. When a page the member has left could not be saved, a notice on the page shown now names it and offers to open it. Deleting a page for good drops its unconfirmed text. Duplicating a page copies its unconfirmed text when it has some, otherwise its stored text; a duplicated database keeps its description the same way. The page tree shows no create, row-action or trash controls to a guest or before a Space member signs in. While the change stream is down the page shows an offline bar. A lost connection keeps the loaded page on screen for the local owner. The top bar shows `Saved` at rest, then the comments button, Share, and the page menu, ahead of the Ask launcher. The page menu adds or removes the page from favorites and lists the favorite pages. The breadcrumb path starts with `Space`, followed by the page's ancestors.
+The body is stored as Markdown and edited as blocks. Typing is written once after a 350 ms pause with the revision it was typed on. If the Host refuses the revision, the page shows a conflict bar that names who saved, taken from the page's activity; Reload gives up the typed text and reads the Host's. Refused or failed text stays with its own page across page changes: opening that page shows it with the conflict bar or Retry, and closing the window while any text is unconfirmed asks first. When a page the member has left could not be saved, a notice on the page shown now names it and offers to open it. Deleting a page for good drops its unconfirmed text. Duplicating a page copies its unconfirmed text when it has some, otherwise its stored text; a duplicated database keeps its description the same way. The page tree shows no create, row-action or trash controls to a guest or before a Space member signs in. While the change stream is down the page shows an offline bar that can be closed; edits are kept and saved after the reconnect. A lost connection keeps the loaded page on screen for the local owner. The top bar shows `Saved` at rest, then the comments button, Share, and the page menu, ahead of the Ask launcher. The page menu adds or removes the page from favorites and lists the favorite pages. The breadcrumb path starts with `Space`, followed by the page's ancestors.
 
 A paragraph with `[text](dsh-file:<id>)`, `[name](mention:<principal id>)`, `[title](page:<id>)`, or `[text](https://…)` links is shown read-only with file chips, mention chips, doc links, and external links. `> [!note] text` is a callout and consecutive `|` lines are a read-only table; both are written back unchanged.
 
@@ -48,9 +48,15 @@ Each save is a version. The history lists who changed how many blocks, shows the
 
 Import reads one Markdown, TXT or CSV file of up to 2 MB: text becomes a page, and a CSV with a `title` or `name` column and at least one row becomes a database.
 
+Pasted bookmarks request titles, icons and summaries through the Host. Generic web embeds keep the source link visible when the site restricts framing or the preview is unavailable.
+
+Embed blocks do not frame `localhost`, `.local` or `.internal` names, private IP addresses, or the address Orsus is served from.
+
+Export writes HTML with the page's pictures and files embedded, or Markdown, which becomes a ZIP when the page has attachments.
+
 ### Databases
 
-The database page shows its icon, title, and a description stored as the doc's Markdown body. "Open in" chooses a side panel, a centered window, or the full page for rows, and the browser remembers the choice per database. `N` adds a row. CSV import needs a `title` or `name` column and reads quoted values that hold commas, quotes or line breaks. With view or comment access the database is read-only; a reader's filters, sorts and column widths are not saved. A database is also read-only until the member's access is known, and an embedded database follows its own access, not the containing page's. The filter menu checks several statuses or owners; the advanced builder adds `in`, `not_in` and the other operators. A database embedded in a page whose view is a table or board shows a compact card: the table lists the last five unfinished rows (all saved filters apply instead when there are any), the board shows its open columns, and "Open as page" opens the database. Other view kinds keep the full database in the page.
+The database page shows its icon, title, and a description stored as the doc's Markdown body. "Open in" chooses a side panel, a centered window, or the full page for rows, and the browser remembers the choice per database. `N` adds a row. CSV import needs a `title` or `name` column and reads quoted values that hold commas, quotes or line breaks. With view or comment access the database is read-only; a reader's filters, sorts and column widths are not saved. A database is also read-only until the member's access is known, and an embedded database follows its own access, not the containing page's. The filter menu checks several statuses or owners; the advanced builder adds `in`, `not_in` and the other operators. Embedded databases share the full editor, including table properties, row actions and all matching rows. View settings belong to the block. Schema and row edits update the source database.
 
 On a page the member may only view or comment on, blocks keep their reading actions (links, files, media, copy, local toggles and view switches, table of contents, breadcrumbs) and offer no editing controls or pickers; an empty block shows nothing, and a button block that writes is disabled.
 
@@ -60,7 +66,7 @@ On a page the member may only view or comment on, blocks keep their reading acti
 
 A reader without write access sees a view-only bar that files the Space access request for write access; the page's managers decide it in the Inbox or the Spaces panel, and a waiting request stays shown as waiting. After an agent writes a page, a bar offers block-by-block review and undo. An empty page offers a draft by an agent through a hidden session bound to that agent.
 
-`#/docs/<page id>` opens that page and `#/docs/<database id>/row/<row id>` opens that row, and `#/docs/trash` opens the Trash over the page, on load and on Back or Forward; opening or closing the Trash updates the address; an id the reader cannot open shows the not-found state. Copying a row link creates no page.
+`#/docs/<page id>` opens that page and `#/docs/<database id>/row/<row id>` opens that row, and `#/docs/trash` opens the Trash over the page, on load and on Back or Forward; opening or closing the Trash updates the address; the id of an agent's persona record opens that agent's profile; any other id the reader cannot open shows the not-found state. Copying a row link creates no page.
 
 A member who may only view or comment sees **Access** in place of **Share**, with a read-only access list. Text typed in a page name, comment, table cell, or view name is stored if its field closes without losing focus first. An action a person starts takes the earlier Undo notice away, while background saves leave it. CSV export prefixes `'` to formula-like text and import removes it.
 
@@ -84,7 +90,6 @@ A member who may only view or comment sees **Access** in place of **Share**, wit
 | [`src/client/CommentCounts.tsx`](src/client/CommentCounts.tsx) | Comment counts beside the text |
 | [`src/client/HistoryDialog.tsx`](src/client/HistoryDialog.tsx) | Version history |
 | [`src/client/database-csv.ts`](src/client/database-csv.ts) | Built-in columns and CSV reader |
-| [`src/client/DatabaseEmbed.tsx`](src/client/DatabaseEmbed.tsx) | Compact card of an embedded database |
 | [`src/client/Dialogs.tsx`](src/client/Dialogs.tsx) | Share, new, move, delete, and trash dialogs |
 | [`src/client/markdown.ts`](src/client/markdown.ts) | Markdown and editor blocks |
 | [`src/client/templates.ts`](src/client/templates.ts) | Saved templates |

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { Button, ErrorState, SettingCard, SettingItem, Skeleton, Switch, Toast, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, ErrorState, SettingCard, SettingItem, Skeleton, Switch, Toast, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { IntegrationSettings } from '@moonweaveai/orsus-experimental-integrations'
 import type { CustomizeT } from '../locales.ts'
@@ -56,16 +56,16 @@ export function AppsSettings({ t, useIntegrations, apps, getConfigForm }: AppsSe
 
   return (
     <div>
-      {failure !== null && <div className={css.notice} data-tone="danger" role="alert">{failureText(t, failure)}</div>}
+      {failure !== null && <ErrorBar onDismiss={() => { setFailure(null) }}>{failureText(t, failure)}</ErrorBar>}
       {model.status === 'error' && model.failure !== undefined && settings === undefined && (
         <ErrorState compact illustration="offline" title={t('settings.failed')} desc={failureText(t, model.failure)}
           retryLabel={t('retry')} onRetry={() => { void apps.reload() }} />
       )}
       {model.status === 'error' && model.failure !== undefined && settings !== undefined && (
-        <div className={css.notice} data-tone="danger" role="alert">
+        <ErrorBar>
           {failureText(t, model.failure)}
           <Button size="sm" variant="secondary" onClick={() => { void apps.reload() }}>{t('retry')}</Button>
-        </div>
+        </ErrorBar>
       )}
       {model.status === 'loading' && <Skeleton height={132} radius={12} />}
       {settings !== undefined && (

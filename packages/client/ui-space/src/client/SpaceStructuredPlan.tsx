@@ -1,6 +1,6 @@
 /** Formal plan editing and current milestone acceptance. */
 import { useRef, useState } from 'react'
-import { Select, Button, Input, Modal, ProgressTrack, StateDot, Tooltip, IconCloseOutlineRegular, IconPlusOutlineRegular,
+import { ErrorBar, Select, Button, Input, Modal, ProgressTrack, StateDot, Tooltip, IconCloseOutlineRegular, IconPlusOutlineRegular,
   IconChevronDownOutlineRegular, IconTrashOutlineRegular, IconDeliverDocRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { PlanApplyRequest, ProjectOverview, StructuredPlan, StructuredPlanState } from '@moonweaveai/orsus-space/types'
@@ -150,7 +150,7 @@ export function SpaceStructuredPlan(props: PlanProps) {
     {agentDraft !== undefined
       ? <SpaceTaskDraftReview key={agentDraft.version} draft={agentDraft} editable={editable} t={t} commit={commitDraft} />
       : !taskPlan || draft === undefined ? null : <TaskPlanContents plan={draft.plan} t={t} />}
-    {error === null ? null : <p className={css.notice} role="alert">{error}</p>}
+    {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     <Modal open={editing} headless title={t('workbench.planEdit')} onClose={() => { if (!editorBusy) setEditing(false) }}
       className={editorCss.dialog ?? ''}>
       {editing ? <PlanEditor {...props} plan={draft?.plan ?? active?.plan ?? {
@@ -319,7 +319,7 @@ PlanProps & { plan: StructuredPlan; onSaved: () => void; onCancel: () => void; o
         {selected !== 'acceptance' ? null : <label className={editorCss.fields}>{t('workbench.planAcceptance')}
           <PlanRules values={plan.acceptanceRules} onChange={(acceptanceRules) => { setPlan({ ...plan, acceptanceRules }) }} /></label>}
       </section>
-      {error === null ? null : <p className={editorCss.error} role="alert">{error}</p>}
+      {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     </fieldset></div>
     <footer className={editorCss.footer}><p>{t('workbench.planDraftHint')}</p><div>
       <Button size="sm" variant="ghost" disabled={pending} onClick={onCancel}>{t('confirm.cancel')}</Button>

@@ -80,6 +80,8 @@ A high-risk call (tier 3) is asked every time. A saved `session`, `hour`, or `al
 
 Every call a lasting choice answers is logged on the Session with `source: 'allowance'` and, when known, `by`: the person who granted it. That is the person the answerer reported, else the Session's sole owner when a card answered without naming anyone. An open inbox approval that a new allowance covers is recorded as approved by that allowance and its grantor. When no member can be named, the allowance stores no `by`, the log entry carries none, and the allowance closes no open inbox item.
 
+Remembered patterns and work allowances of a Session end when another job starts in it (`endsSessionGrants` of [core/session](../../core/session/README.md)).
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

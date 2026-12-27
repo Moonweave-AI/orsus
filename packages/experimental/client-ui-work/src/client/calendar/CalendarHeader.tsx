@@ -24,7 +24,6 @@ const UNASSIGNED = 'none'
 /** Props of {@link CalendarChrome}. */
 export interface CalendarChromeProps {
   readonly useShared: boolean
-  readonly emptyWorkspace: boolean
   readonly periodTitle: string
   readonly mode: CalMode
   readonly tzShort: string
@@ -55,7 +54,7 @@ export interface CalendarChromeProps {
  * @returns fragment containing toolbar and Calendar header bar.
  */
 export function CalendarChrome({
-  useShared, emptyWorkspace, periodTitle, mode, tzShort, railOpen, activeProjects, proj, who, layers,
+  useShared, periodTitle, mode, tzShort, railOpen, activeProjects, proj, who, layers,
   onSetMode, onStepPeriod, onToday, onToggleRail, onToggleProj, onToggleWho, onFlipLayer, onClearFilters,
   onNewTimeBlock, onNewAgentRun, onNewTask, onOpenMilestones, onOpenIcs, onOpenActivity,
 }: CalendarChromeProps) {
@@ -85,7 +84,7 @@ export function CalendarChrome({
         align="end"
         width={240}
         trigger={({ ref, onClick }) => (
-          <Button ref={ref} variant={emptyWorkspace ? 'secondary' : 'primary'} size="sm" disabled={work.readOnly} onClick={onClick}>
+          <Button ref={ref} variant="primary" size="sm" disabled={work.readOnly} onClick={onClick}>
             <Plus size={14} />{t('cal.new')}<ChevronDown size={12} />
           </Button>
         )}

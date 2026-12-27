@@ -228,3 +228,101 @@ it('stops an attempt that never opened a Session', async () => {
   const stopped = await controller.stopTaskAttempt({ taskId: task.page.id, actorId: owner })
   expect(stopped.page.id).toBe(task.page.id)
 })
+
+it('keeps an unrecorded Host Session for the Host owner while refusing other members, guests, and members who left', async () => {
+  const { ctx, root, controller, space, workspace, owner, member, guest } = await members()
+  const departed = await space.inviteMember(workspace.id, owner, 'Former', 'member', 'password-former')
+  await space.removeMember(workspace.id, owner, departed.principalId)
+  const otherSpace = await space.createSpace('Second personal space')
+  const localOwnerOther = (await space.provisionLocalOwner(otherSpace.id, 'Local Owner'))!.principalId
+  await space.setMember(workspace.id, localOwnerOther, 'owner')
+
+  const adapter = new class extends MockAdapter {
+    override listModels() { return Promise.resolve([{ provider: 'fixture', id: 'fixture', name: 'Fixture model' }]) }
+  }([textResponse('Member done'), textResponse('Owner done')])
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } } })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const { sessionId: hostSession } = await sessions.create({})
+  const { sessionId: memberSession } = await sessions.create({})
+  await ctx.spaceRoot.noteSessionStarter(workspace.id, memberSession, member)
+
+  const analyst = await space.upsertAgent({ spaceId: workspace.id, name: 'Analyst', duty: 'Measure', instructions: 'Use the fixed source.',
+    modelId: 'fixture/fixture', toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const makeTask = async (title: string, by = owner) => {
+    const created = await controller.createPage({ spaceId: workspace.id, actorId: by, title, kind: 'task', bodyKind: 'prose',
+      mediaType: 'text/plain', text: 'Go.' })
+    await controller.saveTask({ pageId: created.page.id, expectedRevision: 1, objective: 'Verify the reading',
+      acceptanceCriteria: 'Include it' })
+    await controller.transitionTask({ pageId: created.page.id, status: 'queued', actorId: by })
+    return created.page.id
+  }
+
+  const taskA = await makeTask('Member task', member)
+  await expect(controller.startRun({ taskPageId: taskA, ownerPrincipalId: analyst.id, actorId: member,
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId: hostSession }))
+    .rejects.toThrow('This conversation belongs to another member.')
+  await expect(controller.startRun({ taskPageId: taskA, ownerPrincipalId: analyst.id, actorId: guest,
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId: hostSession }))
+    .rejects.toMatchObject({ code: 'forbidden' })
+  await expect(controller.startRun({ taskPageId: taskA, ownerPrincipalId: analyst.id, actorId: departed.principalId,
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId: hostSession }))
+    .rejects.toMatchObject({ code: 'forbidden' })
+
+  const memberRun = await controller.startRun({ taskPageId: taskA, ownerPrincipalId: analyst.id, actorId: member,
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId: memberSession })
+  expect(memberRun.run.sessionId).toBe(memberSession)
+  await ctx.agents.get(memberSession)?.whenIdle()
+
+  const taskB = await makeTask('Local owner task')
+  await expect(controller.startRun({ taskPageId: taskB, ownerPrincipalId: analyst.id, actorId: localOwnerOther,
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId: memberSession }))
+    .rejects.toThrow('belongs to another')
+  const ownerRun = await controller.startRun({ taskPageId: taskB, ownerPrincipalId: analyst.id, actorId: localOwnerOther,
+    readablePageIds: [], toolPreset: 'workspace-write', sessionId: hostSession })
+  expect(ownerRun.run.sessionId).toBe(hostSession)
+  await ctx.agents.get(hostSession)?.whenIdle()
+})
+
+it('slices CRLF line-pinned task inputs cleanly without trailing carriage returns', async () => {
+  const { ctx, root, controller, space, workspace, owner } = await members()
+  const adapter = new class extends MockAdapter {
+    override listModels() { return Promise.resolve([{ provider: 'fixture', id: 'fixture', name: 'Fixture model' }]) }
+  }([textResponse('Done')])
+  ctx.effect(() => ctx.llm.registerAdapter(['fixture'], adapter))
+  await ctx.plugin(SandboxPolicy, { mode: 'workspace-write', workspaceRoot: root })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' })
+  ctx.provide('approval', { config: { policy: 'ask' } })
+  await ctx.plugin(PermissionPresets, { presets: { 'workspace-write': { sandbox: 'workspace-write', approval: 'ask' } } })
+  await ctx.plugin(AgentLoop, { agents: [] })
+  const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
+  const { sessionId } = await sessions.create({})
+
+  const source = await controller.createPage({ spaceId: workspace.id, title: 'Windows notes', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'first\r\nsecond\r\nthird\r\n' })
+  const analyst = await space.upsertAgent({ spaceId: workspace.id, name: 'Analyst', duty: 'Measure', instructions: 'Read input.',
+    modelId: 'fixture/fixture', toolPreset: 'workspace-write', mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  const task = await controller.createPage({ spaceId: workspace.id, title: 'Slice CRLF', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Go.' })
+  await controller.saveTask({ pageId: task.page.id, expectedRevision: 1, objective: 'Check line 2', acceptanceCriteria: 'Exact line' })
+  await controller.transitionTask({ pageId: task.page.id, status: 'queued', actorId: owner })
+
+  await controller.startRun({
+    taskPageId: task.page.id,
+    ownerPrincipalId: analyst.id,
+    actorId: owner,
+    readablePageIds: [source.page.id],
+    pinRanges: [{ pageId: source.page.id, start: 1, end: 3, unit: 'line' }],
+    toolPreset: 'workspace-write',
+    sessionId,
+  })
+  await expect.poll(() => adapter.requests.length).toBe(1)
+  await ctx.agents.get(sessionId)?.whenIdle()
+  const userTexts = ctx.agents.get(sessionId)!.session.deriveMessages()
+    .flatMap(msg => msg.role === 'user' ? msg.content.flatMap(p => p.type === 'text' ? [p.text] : []) : [])
+  expect(userTexts).toContain('second\nthird')
+})

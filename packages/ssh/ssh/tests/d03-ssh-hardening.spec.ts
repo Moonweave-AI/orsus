@@ -42,6 +42,25 @@ describe('D03 OpenSSH security invariants', () => {
     }
   })
 
+  it('isolates an explicitly pinned host file from OpenSSH configuration and writes', () => {
+    const args = buildSshArgs({ host: 'example.test', knownHostsFile: '/test/key dir/known_hosts', platform: 'linux' })
+    expect(args).toEqual(expect.arrayContaining([
+      '-F', 'none', 'UserKnownHostsFile="/test/key dir/known_hosts"', 'GlobalKnownHostsFile=none',
+      'UpdateHostKeys=no', 'StrictHostKeyChecking=yes',
+    ]))
+    expect(buildSshArgs({ host: 'example.test', knownHostsFile: 'C:\\Test Keys\\hosts', platform: 'win32' }))
+      .toContain('UserKnownHostsFile="C:/Test Keys/hosts"')
+  })
+
+  it('rejects nonliteral or ambiguous host files, jump configuration and accepting unpinned keys', () => {
+    const config = { host: 'example.test', knownHostsFile: '/test/hosts', platform: 'linux' } as const
+    for (const knownHostsFile of ['relative', '/x" other', '/x\npath', '/x%h', '/${HOME}', '/x\\']) {
+      expect(() => buildSshArgs({ ...config, knownHostsFile })).toThrow('knownHostsFile')
+    }
+    expect(() => buildSshArgs({ ...config, proxyJump: 'jump' })).toThrow('direct connection')
+    expect(() => buildSshArgs({ ...config, strictHostKeyChecking: 'accept-new' })).toThrow('strict host verification')
+  })
+
   it('rejects option-injection hosts, usernames, CRLF paths, and unsafe ProxyJump strings before spawn', () => {
     expect(() => { validateSshConnectionOptions({ host: '-oPermitLocalCommand=yes' }) }).toThrow('Invalid SSH host')
     expect(() => { validateSshConnectionOptions({ host: 'host\nProxyCommand evil' }) }).toThrow('Invalid SSH host')

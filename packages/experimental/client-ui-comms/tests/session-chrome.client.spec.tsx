@@ -482,20 +482,12 @@ describe('SessionPermissionSeat grants', () => {
 })
 
 describe('session facts behind the seats', () => {
-  it('reads the live status of the Session', () => {
-    const { props } = setup()
-    cleanup()
-    const statuses = vi.fn((select: (map: ReadonlyMap<string, unknown>) => unknown) => select(new Map([['product-1', { running: true }]])))
-    render(<SessionChrome {...props} useSessionStatus={statuses as never} />)
-    expect(statuses).toHaveReturnedWith({ running: true })
-  })
-
   it('reports a checkpoint call that is lost', async () => {
     const { toasts, act } = setup({ items: [session()] })
     act.mockRejectedValue(new Error('offline'))
     fireEvent.click(screen.getByRole('button', { name: 'Branches' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create checkpoint' }))
-    await waitFor(() => { expect(toasts).toEqual([en.actionFailed]) })
+    await waitFor(() => { expect(toasts).toEqual([en.checkpointFailed]) })
   })
 
   it('says when the branch name cannot be copied', async () => {

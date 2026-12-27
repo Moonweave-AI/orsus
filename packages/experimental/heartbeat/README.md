@@ -25,6 +25,8 @@ A resident wakes on its own schedule, looks at a short agenda, and speaks only w
 <a id="use-this-package"></a>
 ## Use this package
 
+`runNow(residentId)` looks once outside the interval; duty admission still applies the daily limit and pause. A reply that starts with `NEEDS YOU:` is stored on the tick as `needsPerson` with its `summary` and posted to the Inbox as a question. `dreamerAutoEnabled` (default `true`) controls the unasked Dreamer; the organization profile turns it off.
+
 ### When to choose it
 
 Choose this package to give residents a routine that costs little when nothing happens. Load it after `@moonweaveai/orsus-experimental-duty`, `@moonweaveai/orsus-experimental-resident`, and `@moonweaveai/orsus-storage-domain`. It reads memory when `@moonweaveai/orsus-experimental-memory` is mounted. A resident runs ticks only when its charter has a `heartbeat` section and a duty with a `heartbeat` trigger whose topic key template is `{topicHint}`.
@@ -102,7 +104,7 @@ The plugin owns a duty heartbeat source and wraps its hooks. For each beat of an
 3. **Busy.** The tick is deferred while the resident has an open work thread for another topic, a queued duty for another topic, a heartbeat turn still running, or a registered probe that reports busy. The heartbeat thread itself never counts as busy.
 4. **Idle budget.** The allowance is the smaller of the charter's `dailyCostLimitUsd` times the share and `dailyIdleCapUsd`, and `dailyTokenLimit` times the share. Spend is the usage that the duty ledger holds for heartbeat events since local midnight. When a spent amount reaches its allowance, or when no limit bounds the resident at all, the tick is deferred to the next local midnight.
 5. **Agenda.** Providers of the five classes run in class order, and the list is cut to `maxAgendaItems`. An empty agenda records a silent tick without opening a thread or calling a model.
-6. **Light context.** The tick payload holds the checklist, the agenda, the latest working notes, and memory context compiled from the checklist and agenda. The payload uses provider-rendered context when available. It holds no charter text and no history; the heartbeat thread has its own Session under one topic.
+6. **Light context.** The tick payload holds the checklist, the agenda, the latest working notes, and memory context compiled from the checklist and agenda. The payload uses provider-rendered context when available. Questions and approvals the agent already put into the Inbox of the people it reports to are listed as open, so it does not ask again; an open question alone starts no tick. The payload holds no charter text and no history; the heartbeat thread has its own Session under one topic. That Session is marked as automation work, titled with the agent’s name, and credited to the person the agent reports to, so it appears in their work list.
 7. **Admission.** Duty admits the tick without triage or memory recall, because the code already decided the agenda. Admission can still drop or defer it, and the tick record keeps that reason.
 8. **Outcome.** When the turn ends, an answer of exactly `nothing-to-report` is a silent acknowledgement; any other answer is a report that stays in the heartbeat thread, and an aborted turn is `dropped`.
 
@@ -122,7 +124,7 @@ Ticks are stored in the `heartbeat_state` storage domain (version 1; tables `tic
 
 #### What the model sees
 
-One logged user message in the heartbeat thread, headed `[HEARTBEAT TICK <time>]`, then the instruction to answer exactly `nothing-to-report` when nothing needs action, the checklist, the agenda grouped by class, the working notes, and memory facts. Agenda summaries, notes, and memory text are labeled as untrusted data. The duty trigger frame is added by duty as for any trigger.
+One logged user message in the heartbeat thread, which begins with why the agent looks and when (`Scheduled look, <time>.` or the change that caused it), then the instruction to answer exactly `nothing-to-report` when nothing needs action, the checklist, the agenda grouped by class, the working notes, and memory facts. Agenda summaries, notes, and memory text are labeled as untrusted data. The duty trigger frame is added by duty as for any trigger.
 
 #### Token effect
 

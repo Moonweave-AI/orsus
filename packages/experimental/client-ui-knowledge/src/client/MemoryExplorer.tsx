@@ -1,8 +1,9 @@
 /** Memory Studio reads the authorized Explorer and opens details in the current Space. */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactElement } from 'react'
-import { Button, Dialog, Toast, isComposingKey, ErrorState, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
+import { createPortal } from 'react-dom'
+import { ErrorBar, EmptyState, Button, Dialog, Toast, isComposingKey, ErrorState, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerBatchAction,
   MemoryExplorerCreateRequest,
@@ -19,6 +20,7 @@ import type {
 } from '../types.ts'
 import { failureKey } from './failure.ts'
 import type { KnowledgeKey } from './locales.ts'
+import type { MemoryPageKeep } from './memory/state/page-keep.ts'
 import type { KnowledgePort } from './port.ts'
 import type { KnowledgeTranslate } from './QuestionMode.tsx'
 import { MemoryIcon } from './memory/design/icons.tsx'
@@ -33,6 +35,7 @@ import {
 } from './memory/state/model.ts'
 import { pendingClaimIds, versionChains } from './memory/page/data.ts'
 import { formatDateTime } from './memory/state/local-time.ts'
+import type { MemoryRailHost } from './MemoryRail.tsx'
 import { MemorySidebar } from './memory/components/MemorySidebar.tsx'
 import { MemoryToolbar } from './memory/components/MemoryToolbar.tsx'
 import { MemoryList } from './memory/components/MemoryList.tsx'
@@ -134,6 +137,10 @@ function parseFocusEventDetail(detail: unknown): MemoryFocusPayload | null {
 }
 
 /** Props for {@link MemoryExplorer}. */
+const noSubscribe = (): (() => void) => () => {}
+const noRail = (): null => null
+
+/** Props of the Memory page. */
 export interface MemoryExplorerProps {
   /** Authenticated Remote port to `knowledgePage`. */
   readonly port: KnowledgePort
@@ -151,6 +158,10 @@ export interface MemoryExplorerProps {
   readonly onOpenSession?: ((sessionId: string, seq: number, signal: AbortSignal) => Promise<void>) | undefined
   /** Optional handler opening the Remembered, Needs review, and History page. */
   readonly route?: MemoryRoute | null | undefined
+  /** The app sidebar's Memory level; without it the list stands beside the page. */
+  readonly rail?: MemoryRailHost | undefined
+  /** Pages kept between openings; without it every opening starts empty. */
+  readonly kept?: MemoryPageKeep | undefined
   /** Tab shown without an address; the workspace list when absent. */
   readonly initialTab?: UnifiedMemoryTab | undefined
   /** Optional handler navigating directly to Orsus's global Settings -> Models section. */
@@ -172,6 +183,14 @@ const LIST_PAGE_SIZE = 150
 
 /** How often an open list checks for memories that conversations added or changed. */
 const LIST_CHECK_MS = 20_000
+
+/** How long the first read may stay unanswered before the page says so and offers a new try. */
+const SLOW_READ_MS = 8_000
+
+/** The filters of the sidebar counts: everything remembered. */
+const UNFILTERED: MemoryWorkspaceFilters = {
+  section: 'all', search: '', kinds: [], layers: [], trust: 'all', status: 'all', includeArchived: false, sortBy: 'updated', groupBy: 'date',
+}
 
 /** Identify the listed memory versions, so that an unchanged list is not drawn again. */
 function listedVersions(facts: readonly MemoryExplorerFact[]): string {
@@ -200,13 +219,16 @@ export function MemoryExplorer({
   onOpenSession,
   onOpenOrsusModelSettings,
   route,
+  rail,
   initialTab,
+  kept,
   onClose,
 }: MemoryExplorerProps): ReactElement {
   // Server data & pagination state
-  const [snapshot, setSnapshot] = useState<MemoryExplorerSnapshot | null>(null)
+  const [seed] = useState(() => (initialSearch === undefined || initialSearch === '' ? kept?.get(port, lease) : undefined))
+  const [snapshot, setSnapshot] = useState<MemoryExplorerSnapshot | null>(seed?.details ?? seed?.snapshot ?? null)
   const [searchSelection, setSearchSelection] = useState<{ readonly port: KnowledgePort; readonly fact: MemoryExplorerFact } | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(seed === undefined)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
@@ -215,7 +237,9 @@ export function MemoryExplorer({
   const routeTab = route === undefined ? undefined : route === null ? 'summary' : route.unifiedTab
   const [page, setPage] = useState<UnifiedMemoryTab>(focusFactId === undefined ? routeTab ?? initialTab ?? 'all' : 'all')
   const [historyOpen, setHistoryOpen] = useState(route?.tab === 'history')
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1080px)').matches,
+  )
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [inspectorWidth, setInspectorWidth] = useState(320)
   const [selection, setSelection] = useState<MemorySelection>({ kind: 'none' })
@@ -240,7 +264,7 @@ export function MemoryExplorer({
   const [paletteInitialTab, setPaletteInitialTab] = useState<'jump' | 'ask'>('jump')
   const [createOpen, setCreateOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [mentalModels, setMentalModels] = useState<readonly MemoryExplorerMentalModel[]>([])
+  const [mentalModels, setMentalModels] = useState<readonly MemoryExplorerMentalModel[]>(seed?.models ?? [])
   const [refreshingModels, setRefreshingModels] = useState(false)
   const [reflectError, setReflectError] = useState<string | null>(null)
   const [flushingSession, setFlushingSession] = useState(false)
@@ -267,6 +291,18 @@ export function MemoryExplorer({
   const [modelsSettled, setModelsSettled] = useState(false)
   const [historyRevision, setHistoryRevision] = useState(0)
   const loadedQuery = useRef<MemoryExplorerListRequest | null>(null)
+  const seeded = useRef(seed !== undefined)
+  const forcedModels = useRef(false)
+  const [refreshError, setRefreshError] = useState<string | null>(null)
+  const loadedOnce = useRef(seed !== undefined)
+  const overview = useRef<{ readonly snapshot: MemoryExplorerSnapshot; readonly details: MemoryExplorerSnapshot | null } | undefined>(
+    seed === undefined ? undefined : { snapshot: seed.snapshot, details: seed.details })
+  const [slow, setSlow] = useState(false)
+  const adoptModels = useCallback((read: MemoryExplorerSnapshot): void => {
+    if (read.mentalModels === undefined) return
+    setMentalModels(read.mentalModels)
+    setModelsError(null)
+  }, [])
   const askController = useRef<AbortController | null>(null)
 
   const showToast = useCallback((text: string, tone?: 'success'): void => {
@@ -289,14 +325,15 @@ export function MemoryExplorer({
   // Workspace keyboard shortcuts: ⌘K (Palette), ] (Inspector)
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (isComposingKey(e)) return
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         e.stopPropagation()
         setPaletteInitialTab('jump')
         setPaletteOpen(open => !open)
         return
       }
-      if (isComposingKey(e) || document.activeElement?.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])') === true) return
+      if (document.activeElement?.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])') === true) return
       // Cmd/Ctrl with a bracket is the browser's; some layouts type "]" with Alt or AltGr.
       if (e.key === ']' && !e.metaKey && (!e.ctrlKey || e.altKey)) {
         e.preventDefault()
@@ -344,18 +381,25 @@ export function MemoryExplorer({
     || filters.section === 'procedures' || filters.section === 'entities' || filters.section === 'sources'
     || filters.section.startsWith('comm:') || inspectorOpen
   const lite = !needsDetails && expandedFor !== serverQuery
+  const [detailRequest, setDetailRequest] = useState<{ readonly query: MemoryExplorerListRequest }>()
   const fetchSnapshot = useCallback(async (opts?: { readonly silent?: boolean }): Promise<void> => {
+    setDetailRequest(undefined)
     fetchAbortRef.current?.abort()
     loadMoreAbortRef.current?.abort()
     const controller = new AbortController()
     fetchAbortRef.current = controller
     const seq = ++requestSeqRef.current
     if (opts?.silent !== true) setLoading(true)
-    setLoadError(null)
+    if (opts?.silent !== true) setLoadError(null)
+    // A background read keeps what is shown; its failure is reported beside it.
+    const report = (message: string): void => {
+      if (opts?.silent === true && loadedOnce.current) setRefreshError(message)
+      else setLoadError(message)
+    }
     setLoadMoreError(null)
     setLoadingMore(false)
+    if (opts?.silent !== true && loadedQuery.current !== serverQuery) setDetails(null)
     if (opts?.silent !== true) {
-      setDetails(null)
       setDetailsFailed(false)
       setDetailsError(null)
     }
@@ -364,12 +408,16 @@ export function MemoryExplorer({
       const result = await port.listMemories({ ...serverQuery, lite }, signal)
       if (seq !== requestSeqRef.current || signal.aborted) return
       if (!result.ok) {
-        setLoadError(t(result.error.code === 'knowledge/unavailable' ? 'memory.loadError' : failureKey(result.error)))
+        report(t(result.error.code === 'knowledge/unavailable' ? 'memory.loadError' : failureKey(result.error)))
         return
       }
+      setLoadError(null)
+      setRefreshError(null)
+      adoptModels(result.value)
       const expanding = !lite && loadedQuery.current === serverQuery && !opts?.silent
       loadedQuery.current = serverQuery
       if (!lite) setExpandedFor(serverQuery)
+      else setDetailRequest({ query: serverQuery })
       setSnapshot((previous) => {
         if (!expanding || previous === null || previous.facts.length <= result.value.facts.length
           || !result.value.facts.every((fact, index) => fact.id === previous.facts[index]?.id)) return result.value
@@ -377,16 +425,17 @@ export function MemoryExplorer({
       })
     } catch (_err: unknown) {
       if (seq !== requestSeqRef.current || signal.aborted) return
-      setLoadError(t('memory.loadError'))
+      report(t('memory.loadError'))
     } finally {
       if (seq === requestSeqRef.current) setLoading(false)
     }
-  }, [port, lease, serverQuery, lite, t])
+  }, [port, lease, serverQuery, lite, t, adoptModels])
 
   const refreshCurrent = useRef(fetchSnapshot)
   useEffect(() => {
     refreshCurrent.current = fetchSnapshot
-    void fetchSnapshot()
+    void fetchSnapshot(seeded.current ? { silent: true } : undefined)
+    seeded.current = false
     return () => {
       fetchAbortRef.current?.abort()
       loadMoreAbortRef.current?.abort()
@@ -515,9 +564,12 @@ export function MemoryExplorer({
     setPendingFocusFactId(null)
   }, [pendingFocusFactId])
 
+  // The engine status is read after the first list answer, so that it never delays the memories.
+  const [listed, setListed] = useState(seed !== undefined)
+  useEffect(() => { if (!loading) setListed(true) }, [loading])
   const engine = useMemoryEngineSettings({
     port, lease, t, showToast,
-    active: true,
+    active: listed || settingsOpen,
     onStorageChanged: () => {
       loadedQuery.current = null
       setSnapshot(null)
@@ -526,7 +578,11 @@ export function MemoryExplorer({
       setSearchSelection(null)
       setInspectorOpen(false)
       setMentalModels([])
+      setModelsSettled(false)
       setModelsRevision(n => n + 1)
+      kept?.delete(lease)
+      overview.current = undefined
+      loadedOnce.current = false
       askController.current?.abort()
       setAsking(false)
       setAskResult(null)
@@ -537,25 +593,41 @@ export function MemoryExplorer({
   })
   const { status: engineStatus, refresh: fetchEngineStatus } = engine
 
+  // The list answer carries the summaries; they are read on their own only after a refresh, or from a host that omits them.
+  const listRead = snapshot !== null
+  const carried = snapshot?.mentalModels !== undefined
   useEffect(() => {
     if (filters.section !== 'models' && page !== 'summary') return
+    if (!listRead || (carried && !forcedModels.current)) return
     const controller = new AbortController()
     const signal = AbortSignal.any([lease, controller.signal])
     setReadingModels(true)
     setModelsError(null)
+    const late = setTimeout(() => {
+      setModelsError(t('memory.slow.title'))
+      setReadingModels(false)
+      setModelsSettled(true)
+    }, SLOW_READ_MS)
     void port.listMentalModels({}, signal).then((result) => {
       if (signal.aborted) return
-      if (result.ok) setMentalModels(result.value.models)
-      else setModelsError(t(failureKey(result.error)))
+      if (result.ok) {
+        setMentalModels(result.value.models)
+        setModelsError(null)
+      } else setModelsError(t(failureKey(result.error)))
     }).catch(() => {
       if (!signal.aborted) setModelsError(t('memory.loadError'))
     }).finally(() => {
       if (signal.aborted) return
+      clearTimeout(late)
       setReadingModels(false)
       setModelsSettled(true)
     })
-    return () => { controller.abort() }
-  }, [filters.section, page, port, lease, modelsRevision, t])
+    return () => {
+      clearTimeout(late)
+      controller.abort()
+      setReadingModels(false)
+    }
+  }, [filters.section, page, port, lease, modelsRevision, listRead, carried, t])
 
   const handleTriggerReflect = useCallback(async (): Promise<void> => {
     const signal = lease
@@ -581,6 +653,7 @@ export function MemoryExplorer({
         fetchEngineStatus()
         return
       }
+      forcedModels.current = true
       setModelsRevision(n => n + 1)
       if (res.value.updatedModels.length > 0) {
         showToast(t('memory.models.refreshedToast', { count: res.value.updatedModels.length }), 'success')
@@ -598,7 +671,7 @@ export function MemoryExplorer({
 
   // Project live model & derived filtered views
   // A list loads without its details; the sidebar counts and pending claims come from one later read.
-  const [details, setDetails] = useState<MemoryExplorerSnapshot | null>(null)
+  const [details, setDetails] = useState<MemoryExplorerSnapshot | null>(seed?.details ?? null)
   const [detailsFailed, setDetailsFailed] = useState(false)
   const [detailsError, setDetailsError] = useState<string | null>(null)
   const [detailsRetrySeq, setDetailsRetrySeq] = useState(0)
@@ -608,7 +681,7 @@ export function MemoryExplorer({
     setDetailsRetrySeq(n => n + 1)
   }, [])
   useEffect(() => {
-    if (snapshot === null || !lite) return
+    if (!lite || detailRequest?.query !== serverQuery) return
     setDetailsFailed(false)
     setDetailsError(null)
     const controller = new AbortController()
@@ -630,7 +703,7 @@ export function MemoryExplorer({
       }
     })
     return () => { controller.abort() }
-  }, [snapshot, lite, port, lease, serverQuery, detailsRetrySeq, t])
+  }, [detailRequest, lite, port, lease, serverQuery, detailsRetrySeq, t])
   // Conversations change memories while the list is open. A list with further pages keeps the reader's place instead.
   const editing = inspectorOpen && selection.kind === 'fact' && selection.id === editingFactId
   const listIdle = !editing && !loading && !loadingMore && loadError === null
@@ -648,10 +721,12 @@ export function MemoryExplorer({
       const full = await port.listMemories({ ...serverQuery, lite: false }, signal)
       signal.throwIfAborted()
       if (!full.ok) return
+      setDetailRequest(undefined)
       setDetails(full.value)
       setDetailsFailed(false)
       setDetailsError(null)
       setSnapshot(full.value)
+      adoptModels(full.value)
       setHistoryRevision(n => n + 1)
     }
     const timer = setInterval(() => {
@@ -663,8 +738,10 @@ export function MemoryExplorer({
       clearInterval(timer)
       controller.abort()
     }
-  }, [watchedFacts, lease, port, serverQuery])
-  const detailed = lite ? details : (loadError === null ? snapshot : null)
+  }, [watchedFacts, lease, port, serverQuery, adoptModels])
+  // Outside a lite view the list is still the quick read until the full one for this query has answered.
+  const fullList = !lite && expandedFor === serverQuery
+  const detailed = fullList ? (loadError === null ? snapshot : null) : details
   const selectedSearchFact = (factHistory?.factId === inspectedFactId
     ? factHistory.versions.find(fact => fact.id === inspectedFactId)
     : undefined) ?? (searchSelection?.port === port && inspectedFactId === searchSelection.fact.id ? searchSelection.fact : undefined)
@@ -685,13 +762,35 @@ export function MemoryExplorer({
     [snapshot, detailed, selectedSearchFact],
   )
   const counted = useMemo(
-    () => detailed !== null ? projectMemoryModel(detailed, null, false) : null,
-    [detailed],
+    () => detailed === null ? null : detailed === snapshot ? model : projectMemoryModel(detailed, null, false),
+    [detailed, snapshot, model],
   )
 
-  // The summary waits for all its parts, so that no section pushes another one down after it is shown.
-  const summaryReady = snapshot !== null && modelsSettled && (!lite || details !== null || detailsFailed)
+  const unfiltered = serverQuery.layer === 'all' && Object.keys(serverQuery).length === 3 && !serverQuery.includeArchived
+  // The sidebar counts everything remembered, whatever the list is filtered to.
+  if (unfiltered && snapshot !== null && loadedQuery.current === serverQuery) {
+    overview.current = { snapshot, details: detailed ?? overview.current?.details ?? null }
+  }
+  const whole = overview.current
+  const sidebar = useMemo(() => {
+    if (whole === undefined) return undefined
+    const claims = pendingClaimIds(whole.details?.governanceQueue)
+    const facts = whole.snapshot.facts.filter(fact => !(fact.epistemicStatus === 'disputed' && (whole.details === null || claims.has(fact.id))))
+    const all = projectMemoryModel({ ...whole.details ?? whole.snapshot, facts }, null, false)
+    return {
+      counted: whole.details === null ? null : all,
+      view: deriveWorkspaceView(all, UNFILTERED),
+      more: whole.snapshot.next !== undefined,
+    }
+  }, [whole?.snapshot, whole?.details])
+  useEffect(() => {
+    if (unfiltered && snapshot !== null && loadedQuery.current === serverQuery) {
+      kept?.set(port, lease, { snapshot, details: detailed, models: mentalModels })
+    }
+  }, [kept, port, lease, serverQuery, unfiltered, snapshot, detailed, mentalModels])
+  if (snapshot !== null) loadedOnce.current = true
 
+  const waiting = loading && snapshot === null
   const derived = useMemo(
     () => deriveWorkspaceView(
       model,
@@ -723,6 +822,8 @@ export function MemoryExplorer({
         setAsking(false)
         setHistoryRevision(n => n + 1)
         setModelsRevision(n => n + 1)
+        forcedModels.current = false
+        kept?.delete(lease)
         await refreshCurrent.current({ silent: true })
       }
       return true
@@ -730,7 +831,7 @@ export function MemoryExplorer({
       fail(t('error.generic'))
       return false
     }
-  }, [lease, showToast, t])
+  }, [kept, lease, showToast, t])
 
   const handleCreate = useCallback((req: MemoryExplorerCreateRequest): Promise<boolean> =>
     runMutation(
@@ -1117,6 +1218,8 @@ export function MemoryExplorer({
     () => counted?.governanceQueue.filter(item => item.status === 'pending').length,
     [counted],
   )
+  const overallCounted = sidebar?.counted ?? counted
+  const overall = sidebar?.view ?? derived
 
   const doctorStatus = engineStatus?.doctor.status
   const degraded = doctorStatus !== undefined && doctorStatus !== 'ready'
@@ -1194,10 +1297,10 @@ export function MemoryExplorer({
       setPendingFocusFactId(route.factId)
     }
   }, [route?.unifiedTab, route?.tab, route?.factId, route?.health, route === null])
-  // Summary and Map show everything remembered, so they read the remaining pages.
+  // The Map shows everything remembered, so it reads the remaining pages.
   const more = snapshot?.next !== undefined
   useEffect(() => {
-    if (page !== 'all' && more && !loading && !loadingMore && loadMoreError === null) void handleLoadMore()
+    if (page === 'map' && more && !loading && !loadingMore && loadMoreError === null) void handleLoadMore()
   }, [page, more, loading, loadingMore, loadMoreError, handleLoadMore])
 
   const selectPage = (next: UnifiedMemoryTab): void => {
@@ -1205,6 +1308,7 @@ export function MemoryExplorer({
     setHistoryOpen(false)
     if (next !== 'all') {
       resetFilters()
+      setFilters(prev => ({ ...prev, section: 'all' }))
       setInspectorOpen(false)
       setSelection({ kind: 'none' })
     }
@@ -1232,10 +1336,26 @@ export function MemoryExplorer({
     setHistoryOpen(true)
   }
   const openSource = onOpenSession === undefined ? undefined : handleOpenSession
-  const current = model.facts.filter(fact => fact.invalidAt === undefined && fact.archivedAt === undefined)
-  const everything = lite && detailed !== null ? detailed : snapshot
+  const current = useMemo(
+    () => model.facts.filter(fact => fact.invalidAt === undefined && fact.archivedAt === undefined),
+    [model.facts],
+  )
+  // The stored summaries the search and filters leave: those made from a listed memory, or saying the words.
+  const searched = filters.search.trim().toLowerCase()
+  const shownModels = !hasActiveWorkspaceFilters(filters) ? mentalModels : mentalModels.filter(summary =>
+    (summary.sourceFactIds ?? []).some(id => current.some(fact => fact.id === id))
+    || (searched !== '' && `${summary.title}\n${summary.content}`.toLowerCase().includes(searched)))
+  const everything = fullList ? snapshot : details ?? snapshot
   // The first answer holds the memories only; without their names and relations the map would say that there are none.
-  const mapWaits = lite && detailed === null && !detailsFailed
+  const mapWaits = !fullList && details === null && !detailsFailed
+  const unanswered = waiting || (page === 'map' && snapshot !== null && loadError === null && mapWaits)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    setSlow(false)
+    if (!unanswered) return
+    const timer = setTimeout(() => { setSlow(true) }, SLOW_READ_MS)
+    return () => { clearTimeout(timer) }
+  }, [unanswered, serverQuery, attempt])
   const mapGraph = useMemo(() => {
     if (page !== 'map' || everything === null || mapWaits) return undefined
     const kept = model.facts.filter(fact => fact.invalidAt === undefined && fact.archivedAt === undefined)
@@ -1282,12 +1402,71 @@ export function MemoryExplorer({
     </div>
   )
 
-  const detailsErrorBanner = lite && detailsFailed ? (
-    <div className={pageCss.inlineAlert} role="alert" data-details-error="">
-      <span>{detailsError ?? t('memory.loadError')}</span>
-      <Button size="xs" variant="secondary" onClick={retryDetails}>{t('retry')}</Button>
+  const refreshErrorBanner = refreshError === null || loadError !== null ? null : (
+    <ErrorBar
+      data-refresh-error=""
+      onDismiss={() => { setRefreshError(null) }}
+      action={{ label: t('retry'), onClick: () => { void fetchSnapshot({ silent: true }) } }}
+    >
+      {refreshError}
+    </ErrorBar>
+  )
+  const reading = slow ? (
+    <div className={css.emptyCenter} data-memory-slow="">
+      <EmptyState
+        illustration="memory"
+        title={t('memory.slow.title')}
+        body={t('memory.slow.body')}
+        action={<Button size="md" variant="secondary" onClick={() => { setAttempt(n => n + 1); void fetchSnapshot() }}>{t('retry')}</Button>}
+      />
     </div>
+  ) : (
+    <div className={css.loadingRows}><SkeletonRows rows={6} label={t('memory.loading')} /></div>
+  )
+
+  const detailsErrorBanner = lite && detailsFailed ? (
+    <ErrorBar
+      data-details-error=""
+      onDismiss={() => { setDetailsFailed(false); setDetailsError(null) }}
+      action={{ label: t('retry'), onClick: retryDetails }}
+    >
+      {detailsError ?? t('memory.loadError')}
+    </ErrorBar>
   ) : null
+
+  const railElement = useSyncExternalStore(rail?.subscribe ?? noSubscribe, rail?.getSnapshot ?? noRail)
+  const memorySidebar = (embedded: boolean): ReactElement => (
+    <MemorySidebar
+      t={t}
+      embedded={embedded}
+      collapsed={!embedded && sidebarCollapsed}
+      section={page === 'all' ? filters.section : undefined}
+      allCount={overall.allCount}
+      more={sidebar?.more}
+      modelCount={mentalModels.length}
+      recentCount={overall.recentCount}
+      pinnedCount={overall.pinnedCount}
+      reviewCount={overallCounted?.governanceQueue.filter(item => item.status === 'pending').length}
+      procedureCount={overallCounted?.proceduralSkills.length}
+      entityCount={overallCounted?.nodes.length}
+      sourceCount={overallCounted?.episodes.length}
+      layerCounts={overall.layerCounts}
+      communities={overall.communities}
+      onToggleCollapsed={() => { setSidebarCollapsed(c => !c) }}
+      onSelectSection={(nextSection: MemoryNavSection) => {
+        setHistoryOpen(false)
+        if (page !== 'all') selectPage('all')
+        else if (filters.section === nextSection) return
+        setSearchSelection(null)
+        setFilters(prev => ({ ...prev, section: nextSection, ...(nextSection.startsWith('layer:') ? { layers: [] } : {}) }))
+        setInspectorOpen(false)
+        setSelection({ kind: 'none' })
+        setEditingFactId(null)
+      }}
+      onOpenPalette={() => { setPaletteInitialTab('jump'); setPaletteOpen(true) }}
+      onOpenSettings={() => { setSettingsOpen(true) }}
+    />
+  )
 
   return (
     <div className={css.frame}>
@@ -1305,7 +1484,7 @@ export function MemoryExplorer({
             tab={page}
             onSelectTab={selectPage}
             actions={{
-              onAdd: () => { setCreateOpen(true) },
+              onAdd: handleOpenCreate,
               onSettings: () => { setSettingsOpen(true) },
               onSearch: () => { setPaletteInitialTab('ask'); setPaletteOpen(true) },
               onHistory: openHistory,
@@ -1324,31 +1503,32 @@ export function MemoryExplorer({
               onRetry={() => { void fetchSnapshot() }}
             />
           )}
-          {page !== 'all' && loadError === null && ((loading && snapshot === null) || (snapshot !== null && (page === 'summary' ? !summaryReady : mapWaits))) && (
-            page === 'map' ? <MapLoading label={t('memory.loading')} />
-              : <div className={css.loadingRows}><SkeletonRows rows={6} label={t('memory.loading')} /></div>
+          {page !== 'all' && loadError === null && (waiting || (page === 'map' && snapshot !== null && mapWaits)) && (
+            page === 'map' && !slow ? <MapLoading label={t('memory.loading')} /> : reading
           )}
           <div className={summaryCss.body}>
-            {page === 'summary' && summaryReady && loadError === null && (
+            {page === 'summary' && snapshot !== null && loadError === null && (
               <SummaryTab
                 port={port}
                 lease={lease}
                 t={t}
                 facts={current}
-                history={[...model.facts.filter(fact => fact.invalidAt !== undefined), ...(snapshot.archivedHistory ?? [])]}
+                history={[...model.facts.filter(fact => fact.invalidAt !== undefined), ...(everything?.archivedHistory ?? [])]}
                 episodes={counted?.episodes ?? model.episodes}
-                receipts={snapshot.deletionReceipts}
+                receipts={everything?.deletionReceipts}
                 items={(counted?.governanceQueue ?? []).filter(item => item.status === 'pending' && item.kind !== 'skill-contract')}
                 procedures={counted?.proceduralSkills ?? []}
-                detailsReady={!detailsFailed}
+                detailsReady={detailed !== null && !detailsFailed}
+                more={snapshot.next !== undefined}
+                onAdd={handleOpenCreate}
                 models={mentalModels}
+                modelsPending={!carried && !modelsSettled}
                 modelsView={{
                   refreshing: refreshingModels,
                   refreshError: modelsError ?? reflectError,
                   llmConfigured: engineStatus?.llm.configured ?? true,
                   onRefresh: () => { void handleTriggerReflect() },
                   onOpenOrsusModelSettings,
-                  onOpenAdd: () => { setCreateOpen(true) },
                   onOpenFactSource: (fact) => { openInList(fact.id) },
                 }}
                 scopeNames={snapshot.scopeNames}
@@ -1366,7 +1546,7 @@ export function MemoryExplorer({
                 onOpenReceipt={setLastDeletionReceipt}
                 onOpenSource={openSource}
                 limited={degraded}
-                banner={<>{degraded && healthLine}{detailsErrorBanner}{receiptBanner}</>}
+                banner={<>{degraded && healthLine}{refreshErrorBanner}{detailsErrorBanner}{receiptBanner}</>}
               />
             )}
             {mapGraph !== undefined && loadError === null && (
@@ -1385,43 +1565,19 @@ export function MemoryExplorer({
                 onOpenFact={openInList}
                 onOpenName={openNameInList}
                 onOpenSource={openSource}
-                onAdd={() => { setCreateOpen(true) }}
               />
             )}
+            {railElement !== null && createPortal(memorySidebar(true), railElement)}
             {page === 'all' && (<>
-              <MemorySidebar
-                t={t}
-                collapsed={sidebarCollapsed}
-                section={filters.section}
-                allCount={derived.allCount}
-                modelCount={mentalModels.length}
-                recentCount={derived.recentCount}
-                pinnedCount={derived.pinnedCount}
-                reviewCount={pendingReviewCount}
-                procedureCount={counted?.proceduralSkills.length}
-                entityCount={counted?.nodes.length}
-                sourceCount={counted?.episodes.length}
-                layerCounts={derived.layerCounts}
-                communities={derived.communities}
-                onToggleCollapsed={() => { setSidebarCollapsed(c => !c) }}
-                onSelectSection={(nextSection: MemoryNavSection) => {
-                  setHistoryOpen(false)
-                  if (filters.section === nextSection) return
-                  setSearchSelection(null)
-                  setFilters(prev => ({ ...prev, section: nextSection, ...(nextSection.startsWith('layer:') ? { layers: [] } : {}) }))
-                  setInspectorOpen(false)
-                  setSelection({ kind: 'none' })
-                  setEditingFactId(null)
-                }}
-                onOpenPalette={() => { setPaletteInitialTab('jump'); setPaletteOpen(true) }}
-                onOpenSettings={() => { setSettingsOpen(true) }}
-              />
+              {railElement === null && memorySidebar(false)}
 
               <div className={css.main}>
                 <MemoryToolbar
                   t={t}
                   title={toolbarTitle}
-                  itemCount={toolbarCount}
+                  itemCount={filters.section === 'models' && toolbarCount !== undefined ? shownModels.length : toolbarCount}
+                  more={snapshot?.next !== undefined
+                    && (['all', 'recent', 'pinned'].includes(filters.section) || sectionLayer !== undefined)}
                   filters={filters}
                   inspectorOpen={inspectorOpen}
                   kindCounts={derived.kindCounts}
@@ -1432,6 +1588,7 @@ export function MemoryExplorer({
                 />
 
                 {degraded && <div className={css.healthTop}>{healthLine}</div>}
+                {refreshErrorBanner !== null && <div className={css.healthTop}>{refreshErrorBanner}</div>}
                 {detailsErrorBanner !== null && <div className={css.healthTop}>{detailsErrorBanner}</div>}
                 <div className={css.stage}>
                   {highlightedRecalledIds.size > 0 && (
@@ -1478,10 +1635,10 @@ export function MemoryExplorer({
                         title={t('memory.models.loadErrorTitle')}
                         desc={modelsError}
                         retryLabel={t('retry')}
-                        onRetry={() => { setModelsRevision(n => n + 1) }}
+                        onRetry={() => { forcedModels.current = true; setModelsRevision(n => n + 1) }}
                       />
                     </div>
-                  ) : (loading && snapshot === null) || (filters.section === 'models' && readingModels && mentalModels.length === 0) ? (
+                  ) : waiting ? reading : filters.section === 'models' && readingModels && mentalModels.length === 0 ? (
                     <div className={css.loadingRows}>
                       <SkeletonRows rows={6} label={t('memory.loading')} />
                     </div>
@@ -1497,7 +1654,9 @@ export function MemoryExplorer({
                   ) : filters.section === 'models' ? (
                     <MemoryMentalModelsView
                       t={t}
-                      models={mentalModels}
+                      models={shownModels}
+                      filtering={hasActiveWorkspaceFilters(filters)}
+                      onClearFilter={resetFilters}
                       refreshing={refreshingModels}
                       refreshError={reflectError}
                       llmConfigured={engineStatus?.llm.configured ?? true}
@@ -1539,7 +1698,6 @@ export function MemoryExplorer({
                       onReviewProcedure={handleReviewProcedure}
                       onLoadMore={handleTriggerLoadMore}
                       onClearFilters={resetFilters}
-                      onOpenCreate={handleOpenCreate}
                       onSyncWorkspace={() => { handleSyncWorkspace(false) }}
                       onForgetSource={askForgetSource}
                       onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}

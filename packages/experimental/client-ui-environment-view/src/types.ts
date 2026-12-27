@@ -37,6 +37,8 @@ export interface TakeoverView {
 
 /** Environment facts the empty state and the surface picker need. */
 export interface ViewEnvironment {
+  /** Only isolated Docker desktops with an active network policy may request a temporary grant. */
+  readonly supportsTakeoverBrowsing?: true
   /** Provider kind that runs the environment. */
   readonly provider: string
   /** Operating system family of the environment. */
@@ -156,13 +158,13 @@ export type ExecutionTargetKind = 'host' | 'container' | 'ssh'
 /** Live health indicator for an execution target. */
 export type ExecutionTargetHealth = 'healthy' | 'degraded' | 'offline'
 
-/** Summary of one selectable execution target (`Host`, `Agent Container`, or `SSH Remote`). */
+/** Summary of one selectable execution target: this computer, an agent computer, or an SSH host. */
 export interface ExecutionTargetSummary {
   /** Target identifier (`'host'`, environment id, or SSH target id). */
   readonly id: string
   /** Target family shown in the switcher. */
   readonly kind: ExecutionTargetKind
-  /** Short readable target label. */
+  /** Readable name; empty for an agent computer without one, which the Client names itself. */
   readonly label: string
   /** Backing environment provider kind (`host`, `docker`, `apple-container`, `ssh`). */
   readonly provider: string
@@ -318,7 +320,7 @@ export interface DeskItem {
   readonly id: string
   /** Desk category. */
   readonly place: DeskPlace
-  /** Display title for the desk tile. */
+  /** SSH host behind the desk; empty for an agent computer, which the Client names itself. */
   readonly label: string
   /** Owning agent display name when `place` is `'tab'` or `'own'`. */
   readonly agentName?: string | undefined
@@ -362,6 +364,8 @@ export interface AgentWithoutComputer {
 
 /** One recommended local container runtime install option shown in DK-3/DK-7 onboarding. */
 export interface ContainerRuntimeInstallOption {
+  /** The Desktop Host found an installed runtime it can start on explicit request. */
+  readonly canStart?: boolean
   /** Stable runtime id (`docker-desktop`, `orbstack`, `colima`, `podman`, `docker-engine`). */
   readonly id: string
   /** Display name of the container runtime. */
@@ -374,8 +378,30 @@ export interface ContainerRuntimeInstallOption {
   readonly recommended?: boolean | undefined
 }
 
+/** How agent computers reach the internet, as `ctx.egress.networkStatus()` reports it. */
+export interface ComputerNetwork {
+  /** `direct` follows this PC's routes; `vpn` does so through a tunnel; `none` has no route. */
+  readonly route: 'direct' | 'proxy' | 'vpn' | 'none'
+  /** Present exactly when `route` is `none`. */
+  readonly cause?: 'vpn-consent' | 'proxy-dns-consent' | 'proxy-unreachable' | 'proxy-refused' | 'proxy-unsupported' | 'pac-unsupported'
+    | 'settings-unreadable' | 'offline' | undefined
+  /** Whether the person allowed computers to use a VPN's stand-in addresses. */
+  readonly vpnConsent: boolean
+}
+
 /** Container runtime readiness snapshot surfaced from `DK-4` `ctx.containerRuntime`. */
 export interface ContainerRuntimeReadiness {
+  /** The desktop can start its managed engine on explicit creation. */
+  readonly canBootstrapLocalContainer?: boolean
+  /** How isolated computers reach the internet; absent without an egress service. */
+  readonly network?: ComputerNetwork | undefined
+  /** Step of setting up the engine Orsus manages itself (Windows), while it runs or after it failed. */
+  readonly setup?: {
+    readonly stage: 'check' | 'install-wsl' | 'restart-required' | 'enable-virtualization' | 'create-distribution'
+      | 'install-engine' | 'install-linux-engine' | 'start-engine' | 'download-image' | 'import-image' | 'no-image'
+    readonly failed?: boolean
+    readonly percent?: number
+  }
   /** Whether a local container runtime is reachable and ready. */
   readonly available: boolean
   /** Detected runtime name when available (`Docker Desktop`, `Colima`, `OrbStack`, `Podman`, etc.). */
@@ -426,6 +452,15 @@ export interface DeskThumbnailBatch {
 
 /** Closed union of DK-3 agent computer lifecycle operations. */
 export type DeskLifecycleRequest =
+  | {
+    /** The person allows or withdraws computers' use of a VPN's stand-in addresses on this PC. */
+    readonly action: 'vpn-access'
+    readonly allowed: boolean
+  }
+  | {
+    readonly action: 'start-runtime'
+    readonly runtimeId: string
+  }
   | {
     readonly action: 'give'
     readonly residentId: string
@@ -812,4 +847,20 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     /** A requested container/computer provider is unavailable on this machine. */
     'environmentView/provider-unavailable': Record<string, never>
   }
+}
+
+/** What one entry of the step list of a computer did. */
+export type ComputerStepOperation = 'click' | 'type' | 'key' | 'scroll' | 'move' | 'drag' | 'open' | 'focus' | 'capture'
+  | 'wait' | 'page' | 'look' | 'select' | 'takeover' | 'other'
+
+/** One entry of the step list of a computer. */
+export interface ComputerStep {
+  readonly id: string
+  /** Epoch milliseconds. */
+  readonly at: number
+  readonly operation: ComputerStepOperation
+  /** Address of the page, when the operation opened one. */
+  readonly target?: string | undefined
+  /** How long the person held control, for a takeover step. */
+  readonly seconds?: number | undefined
 }

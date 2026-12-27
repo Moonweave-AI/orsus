@@ -5,7 +5,7 @@ import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ChatNode } from '../src/client/contract/chat-nodes.ts'
 import { TurnTriggerNodeView } from '../src/client/chat/TurnTriggerNodeView.tsx'
-import { turnTriggerDetails } from '../src/client/chat/turn-trigger.ts'
+import { automationText, turnTriggerDetails } from '../src/client/chat/turn-trigger.ts'
 import { contextForm, contextProducer } from '../src/client/conversation-nodes/event-projection.ts'
 import { en, zh } from '../src/client/locale.ts'
 
@@ -40,7 +40,7 @@ describe('Turn trigger notices', () => {
     const details = turnTriggerDetails(node.data)
     expect(details).toEqual({ title: `message.trigger.${icon}`, icon })
     const t = makeTranslate(en)
-    const view = render(<TurnTriggerNodeView node={node} t={t} />)
+    const view = render(<TurnTriggerNodeView renderFactorySlot={() => null} node={node} t={t} />)
     expect(view.getByRole('button').textContent).toContain(title)
     expect(view.getByRole('button').querySelector('svg')).not.toBeNull()
     expect(view.container.querySelector('time')?.dateTime).toBe('2023-11-14T22:13:20.000Z')
@@ -53,7 +53,7 @@ describe('Turn trigger notices', () => {
     const node = trigger({ kind: 'agent-message', form: 'relay', senderSessionId: 'sender' })
     node.data.content = [{ type: 'text', text: 'Team message from reviewer-2:' }, { type: 'text', text: 'Ready.' }]
     expect(turnTriggerDetails(node.data)).toEqual({ title: 'message.trigger.agent', icon: 'agent' })
-    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(locale)} />)
+    const view = render(<TurnTriggerNodeView renderFactorySlot={() => null} node={node} t={makeTranslate(locale)} />)
     expect(view.getByRole('button').textContent).toContain(title)
     fireEvent.click(view.getByRole('button'))
     expect(view.container.querySelector('[data-context-text]')?.textContent).toContain('Team message from reviewer-2:')
@@ -65,7 +65,7 @@ describe('Turn trigger notices', () => {
       type: 'text' as const, text: `[SCHEDULE REMINDER]\nThis is a scheduled message from the user\nschedule_id_json: "s-1"\n${line}`,
     }]
     node.data.content = recorded('reminder_prompt_json: "Look at \\"main\\".\\nThen report."')
-    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(en)} />)
+    const view = render(<TurnTriggerNodeView renderFactorySlot={() => null} node={node} t={makeTranslate(en)} />)
     expect(view.getByRole('button').textContent).toContain('Look at "main".')
     fireEvent.click(view.getByRole('button'))
     expect(view.container.querySelector('section > div')?.textContent).toContain('Then report.')
@@ -74,7 +74,7 @@ describe('Turn trigger notices', () => {
 
     for (const line of ['reminder_prompt_json: "broken', 'reminder_prompt_json: ""', 'occurrence_at: now']) {
       node.data.content = recorded(line)
-      const whole = render(<TurnTriggerNodeView node={node} t={makeTranslate(en)} />)
+      const whole = render(<TurnTriggerNodeView renderFactorySlot={() => null} node={node} t={makeTranslate(en)} />)
       fireEvent.click(whole.getByRole('button'))
       expect(whole.container.textContent).toContain('schedule_id_json')
       whole.unmount()
@@ -86,7 +86,7 @@ describe('Turn trigger notices', () => {
     { locale: zh, title: '自动化任务' },
   ])('uses the automation task label $title and shared clock', ({ locale, title }) => {
     const node = trigger({ kind: 'schedule' })
-    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(locale)} />)
+    const view = render(<TurnTriggerNodeView renderFactorySlot={() => null} node={node} t={makeTranslate(locale)} />)
     expect(view.getByRole('button').textContent).toContain(title)
     const reference = render(<IconClockOutlineRegular size={14} />)
     expect(view.getByRole('button').querySelector('svg')?.outerHTML)
@@ -95,7 +95,7 @@ describe('Turn trigger notices', () => {
   })
 
   it('opens the recorded notice body and closes it independently of the Turn', () => {
-    const view = render(<TurnTriggerNodeView node={trigger({ kind: 'schedule' })} t={makeTranslate(en)} />)
+    const view = render(<TurnTriggerNodeView renderFactorySlot={() => null} node={trigger({ kind: 'schedule' })} t={makeTranslate(en)} />)
     const button = view.getByRole('button')
     expect(button.getAttribute('aria-expanded')).toBe('false')
     expect(view.container.querySelector('[data-context-text]')).toBeNull()
@@ -118,4 +118,21 @@ describe('Turn trigger notices', () => {
         : { title: 'message.trigger.request', icon: 'request' })
     },
   )
+})
+
+describe('Automation run notices', () => {
+  const source = { kind: 'duty-trigger', source: 'automations' }
+  const payload = JSON.stringify([{ type: 'text', text: 'Automation "News" fired.\nInstruction from the rule\'s authorizer: Collect news\nhidden frame' }])
+
+  it('shows only the instruction of the member', () => {
+    const node = trigger(source)
+    const data = { ...node.data, content: [{ type: 'text' as const, text: `[DUTY TRIGGER]\npayload_json: ${payload}` }] }
+    expect(turnTriggerDetails(data).title).toBe('message.trigger.automation')
+    expect(automationText(data)).toBe('Collect news')
+  })
+
+  it('leaves other sources and unreadable records whole', () => {
+    expect(automationText(trigger({ kind: 'duty-trigger', source: 'space-chat' }).data)).toBeNull()
+    expect(automationText(trigger(source).data)).toBeNull()
+  })
 })

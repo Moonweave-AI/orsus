@@ -55,6 +55,12 @@ kind: "package-reference"
 
 智能体计算机交付支持多种可配置来源：使用 `registry: ''` 或 `imageOverrides` 的本地容器运行时镜像、可配置的远程 OCI 镜像仓库（例如 `ghcr.io/moonweave-ai` 或团队私有仓库，始终按摘要固定），并与远程 SSH 提供方（`@moonweaveai/orsus-experimental-environment-ssh`）、云端计算机以及未来云服务器并存。未知键、相对的 `catalogPath`、格式错误的 `registry`（含 URL 协议头、空白或首尾斜杠）、空或重复的平台、未知或未固定的 `imageOverrides`、格式错误的缓存位置、未固定或占位摘要（重复字符、短十六进制循环或递增递减序列）、缺失、被改动或合成占位的（`Tool: orsus-image-catalog`）SBOM，以及缺少已配置平台的镜像，都会在加载时失败，且不注册任何内容。
 
+**离线桌面镜像。** `imageOverrides` 优先，其次为显式配置的 `registry`。两者均未指定 GUI 来源时，随附目录中的 ARM64 GUI 使用[发行包固定的镜像](src/managed-gui.ts)，其中包含 `/opt/orsus/helper` 和 Chromium 策略。目录条目及其 SBOM 仍描述原始目录摘要。请以 `resolve().ref` 为准选择运行镜像。
+
+受管 ARM64 桌面用 Xfce 的会话环境启动 Orsus Web。它通过 WebKitGTK 浏览网页，与终端共用网络代理。独立的 Chromium 服务继续提供 CDP。若代理无法核对目标域名，部分 Chromium 请求仍会失败。代理保留 TLS 与域名检查。浏览器临时保存网站数据。进程由容器隔离，此镜像内的 WebKitGTK 没有额外的 bubblewrap 沙箱。早期离线镜像保留原有服务，重新打开已保存的电脑不会启动缺失的浏览器。
+
+每个版本为 `linux/amd64` 与 `linux/arm64` 构建 `env-gui`，发布两个归档，并在 `computer-image.json` 中固定它们（[computer-image.mjs](../../../apps/desktop/scripts/computer-image.mjs)）。引擎上没有 `orsus/env-gui` 镜像时，Docker 提供方下载与引擎平台相符的归档，核对大小和 SHA-256 后导入，并保留给下一台电脑使用。运行时无需镜像仓库。没有固定信息的开发环境把实际摘要写入 `imageOverrides`。
+
 ### 解析镜像
 
 ```ts
@@ -110,7 +116,7 @@ const spec = await ctx.environments.resolve({
 | `env-gpu` | `linux/amd64` | 未测量：未在本机构建，没有 amd64 仿真，本机也没有 GPU | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 不适用 |
 | `env-docparse-docling`、`env-docparse-mineru`、`env-docparse-olmocr`，以及 `linux/amd64` 的 `env-docparse-grobid` | `linux/arm64`、`linux/amd64` | 未测量：未构建，见已知限制 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 | 未测量：未构建 |
 
-固定的摘要为 `env-core` `sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b` 与 `env-gui` `sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc`，均为 `linux/arm64`。对使用占位辅助程序文件的 `env-core` 两次冷启动 `--no-cache` 构建得到相同的镜像摘要；上述摘要包含由源码构建的真实辅助程序，各只构建了一次，其可复现性未经检查。两次运行的 SBOM 字节不同，因为 Syft 记录了创建时间，所以已提交的报告保存其中一次的哈希。`env-gpu` 有配方与基础镜像固定项，但没有报告，因此不在目录中。上文的体积、启动、空闲内存与辅助程序就绪数据，测自中继获得隧道模式之前固定的镜像；该模式只改动一个脚本（`egress-relay.mjs`，约 17 KiB），不增加镜像层。固定的摘要还包含 `env-core` 中的终端冒烟与 scholar 包文件以及 `env-gui` 中固化的 Chromium 策略；对它们未重新测量上述数据（本次重建耗时：`env-core` 445 秒，其软件包层来自构建缓存；`env-gui` 222 秒，其软件包层重新构建）。
+上述测量使用的目录摘要为 `env-core` `sha256:13cc8607cfd7607c3c8686229ce78902c24d6352468cbc3d3bb218077632879b` 与 `env-gui` `sha256:403146e8e67f02f15bbba4af80d436a75f2d2aa73c699c2a780ec749e392e3bc`，均为 `linux/arm64`。对使用占位辅助程序文件的 `env-core` 两次冷启动 `--no-cache` 构建得到相同的镜像摘要；上述摘要包含由源码构建的真实辅助程序，各只构建了一次，其可复现性未经检查。两次运行的 SBOM 字节不同，因为 Syft 记录了创建时间，所以已提交的报告保存其中一次的哈希。`env-gpu` 有配方与基础镜像固定项，但没有报告，因此不在目录中。上文的体积、启动、空闲内存与辅助程序就绪数据，测自中继获得隧道模式之前固定的镜像；该模式只改动一个脚本（`egress-relay.mjs`，约 17 KiB），不增加镜像层。固定的摘要还包含 `env-core` 中的终端冒烟与 scholar 包文件以及 `env-gui` 中固化的 Chromium 策略；对它们未重新测量上述数据（本次重建耗时：`env-core` 445 秒，其软件包层来自构建缓存；`env-gui` 222 秒，其软件包层重新构建）。
 
 `env-docparse-grobid` 的数据来自同一台机器，日期为 2026-12-05。其固定摘要为 `sha256:d06f519ac8946bb90aa43faf90c88cc99cd72e7b52dbcc5cb954179865bb3aa3`（`linux/arm64`，基于当前 `docparse-mcp-server.mjs` 与 `grobid-adapter.mjs` 重建）。该镜像压缩后共 1,409,533,029 字节、26 层，其中 `env-gui` 的 20 层为 947,521,515 字节，因此本层新增 462,011,514 字节（440.6 MiB）；它复制内容的上游 `grobid/grobid:0.9.1-crf` 镜像压缩后约 506 MB，只在构建时读取。未压缩时 `/opt/grobid` 为 823 MiB，`/opt/java` 为 158 MiB。`tests/smoke.e2e.ts` 与 `tests/docparse.e2e.ts` 均已在此固定镜像上通过（共享机器负载下原生数字与扫描夹具端到端共 175.9 秒，每次调用启动一次 JVM，容器使用 `--network none`、只读根文件系统和 4 GiB 限制）；GROBID 在默认堆下常驻约 3 GiB，所以本层把堆设为 2048 MiB。冒烟测试测的是空闲容器，不是一次解析。Docling、MinerU 与 olmOCR 层没有构建，因此没有它们的体积实测值。
 

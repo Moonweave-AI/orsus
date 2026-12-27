@@ -205,10 +205,12 @@ export class EnvironmentTakeover extends Service {
    * @param clock - clock owning the maximum-duration and summary timers.
    * @param releaseDesktopInput - sends any outstanding button release after admitted input settles. A failed write
    *   keeps the takeover paused. Omit when no desktop relay can submit input.
+   * @param revokeAccess - ends temporary permissions synchronously before pending input or logging can delay return.
    */
   constructor(
     ctx: Context, private readonly config: Config, private readonly clock: Clock,
     private readonly releaseDesktopInput?: (takeover: TakeoverRecord) => Promise<void>,
+    private readonly revokeAccess?: (takeover: TakeoverRecord) => void,
   ) {
     super(ctx, 'environmentTakeover')
     registerTakeoverSummaryContext(ctx)
@@ -428,7 +430,10 @@ export class EnvironmentTakeover extends Service {
     this.clock.clearTimeout(entry.timer)
     const returning = Promise.withResolvers<TakeoverRecord>()
     entry.returning = returning.promise
-    if (newlyRevoked) this.notifyInput(sessionId, 'environment/takeover-input-revoked')
+    if (newlyRevoked) {
+      this.revokeAccess?.(entry.record)
+      this.notifyInput(sessionId, 'environment/takeover-input-revoked')
+    }
     void this.finish(entry, returnReason).then(
       (record) => { entry.returning = undefined; returning.resolve(record) },
       (error: unknown) => { entry.returning = undefined; returning.reject(error) },

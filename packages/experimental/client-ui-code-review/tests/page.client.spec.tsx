@@ -9,6 +9,7 @@ import { Summary } from '../src/client/Summary.tsx'
 import { CodeReviewController, type CodeReviewApi, type CodeReviewModel } from '../src/client/controller.ts'
 import { NO_DRAFTS } from '../src/client/drafts.ts'
 import { en } from '../src/client/locales.ts'
+import { mcpCodeAccounts } from '../src/client/mcp-accounts.ts'
 import type { ReviewDetail, ReviewFiles } from '@moonweaveai/orsus-experimental-code-review/types'
 import { detail, fakeApi, files, list, t } from './fixtures.client.ts'
 
@@ -54,12 +55,158 @@ describe('list', () => {
     expect(connect).toHaveBeenCalled()
   })
 
+  it('names a server connected through MCP only and opens its app page to add a token', async () => {
+    const accounts = mcpCodeAccounts([
+      { id: 'mcp:hub', kind: 'connector', installed: true, on: true, name: 'hub', url: 'https://api.githubcopilot.com/mcp/' },
+      { id: 'mcp:off', kind: 'connector', installed: true, on: false, name: 'GitLab' },
+      // Only mentions a product in its description, so it is no code server.
+      { id: 'mcp:notes', kind: 'connector', installed: true, on: true, name: 'notes', desc: 'Links notes to GitHub issues' },
+    ] as never)
+    expect(accounts).toEqual([{ id: 'mcp:hub', name: 'hub', product: 'github' }])
+    const api = fakeApi()
+    api.list.mockResolvedValue({ ok: true, value: { ...list, items: [], providers: [], hasServer: false } })
+    const { commands, connect } = mount(api)
+    act(() => { commands.setLinked(accounts) })
+    fireEvent.click(await screen.findByRole('button', { name: en['mcp.add'] }))
+    expect(connect).toHaveBeenCalledWith('github')
+  })
+
   it('shows what answered and names the source that did not', async () => {
     const api = fakeApi()
     api.list.mockResolvedValue({ ok: true, value: { ...list, notices: [{ provider: 'lab', source: 'lab.test', problem: 'failed', message: { en: 'Sign in again.', zh: '请重新登录。' } }] } })
     mount(api)
-    expect(await screen.findByText('lab.test: Sign in again.')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Source issues · 1' }))
+    expect(screen.getByText('lab.test')).toBeTruthy()
+    expect(screen.getByText('Sign in again.')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Cache the search index/ })).toBeTruthy()
+  })
+
+  it('offers connection management without claiming an unread account is empty', async () => {
+    const api = fakeApi()
+    api.list.mockResolvedValue({ ok: true, value: { ...list, items: [], notices: [
+      { provider: 'acme', source: 'git.acme.test', problem: 'signed-out', message: { en: 'Sign in again.', zh: '请重新登录。' } },
+    ] } })
+    const { connect } = mount(api)
+    // With nothing to list, the reason and its repair are shown without opening anything.
+    expect(await screen.findByText('git.acme.test · chika')).toBeTruthy()
+    expect(screen.getByText('Sign in again.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Source issues/ })).toBeNull()
+    expect(screen.queryByText(en['empty.none.open'])).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['notice.manage'] }))
+    expect(connect).toHaveBeenCalled()
+  })
+
+  it('keeps partial results and the open review through a source retry and returns focus on dismissal', async () => {
+    const api = fakeApi()
+    const message = { en: 'Access denied.', zh: '无权访问。' }
+    const sources = ['lab', 'hub', 'tea'].map(id => ({ id, account: 'owner', source: id, kind: 'github' }))
+    const notices = sources.map(({ id }) => ({ provider: id, source: id, problem: 'denied', message }))
+    const partial = {
+      ...list, providers: [...list.providers, ...sources], notices: [
+        { ...notices[0], details: [
+          { step: 'authored', problem: 'denied', message: { ...message, en: 'Could not read authored reviews.' } },
+          { step: 'requested', problem: 'denied', message: { ...message, en: 'Could not read requests.' } },
+        ] },
+        ...notices.slice(1),
+      ],
+    }
+    api.list.mockResolvedValue({ ok: true, value: partial })
+    const { commands, connect } = mount(api)
+    const status = await screen.findByRole('button', { name: 'Source issues · 3' })
+    expect(status.getAttribute('aria-label')).toBe('Source issues · 3')
+    expect(status.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('Access denied.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Fix login timeout/ }))
+    await waitFor(() => { expect(commands.source.getSnapshot().detail.data).toBe(detail) })
+    fireEvent.click(status)
+    expect(screen.getByText('Could not read requests.')).toBeTruthy()
+    expect(screen.getByText('Could not read authored reviews.')).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Retry all' }), { key: 'Escape' })
+    expect(document.activeElement).toBe(status)
+    expect(commands.source.getSnapshot().selected).toEqual(key)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss source issues' }))
+    const reopen = screen.getByRole('button', { name: 'Source issues · 3' })
+    expect(document.activeElement).toBe(reopen)
+    await act(async () => { await commands.loadList(true) })
+    expect(screen.queryByRole('button', { name: 'Dismiss source issues' })).toBeNull()
+    fireEvent.click(reopen)
+    fireEvent.click(screen.getByRole('button', { name: 'Manage connections' }))
+    expect(connect).toHaveBeenCalledOnce()
+    const other = { ...list.items[0]!, key: { ...key, provider: 'lab' }, title: 'Recovered review' }
+    api.list.mockResolvedValueOnce({ ok: true, value: { ...partial, items: [other], notices: [], totals: { 'needs-you': 1, yours: 0, team: 0 } } })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry lab · owner' }))
+    expect(await screen.findByRole('button', { name: /Recovered review/ })).toBeTruthy()
+    expect(api.list).toHaveBeenLastCalledWith({ state: 'open', provider: 'lab', refresh: true }, expect.anything())
+    expect(screen.getByRole('button', { name: /Fix login timeout/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Source issues · 2' }).getAttribute('aria-label')).toBe('Source issues · 2')
+    expect(commands.source.getSnapshot().detail.data).toBe(detail)
+    api.list.mockResolvedValueOnce({ ok: true, value: list })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry all' }))
+    await waitFor(() => { expect(screen.queryByRole('button', { name: /Source issues/ })).toBeNull() })
+    expect(api.list).toHaveBeenLastCalledWith({ state: 'open', refresh: true }, expect.anything())
+  })
+
+  it('rearms notices after recovery or account replacement without retaining another account’s reviews', async () => {
+    const api = fakeApi()
+    const { commands } = mount(api)
+    await screen.findByRole('button', { name: /Fix login timeout/ })
+    const notices = [{ provider: 'acme', source: 'git.acme.test', problem: 'failed', message: { en: 'Retry later.', zh: '稍后重试。' } }]
+    const failed = { ...list, items: [], notices }
+    api.list.mockResolvedValue({ ok: true, value: failed })
+    const read = () => act(async () => { await commands.loadList(true) })
+    await read()
+    expect(screen.getByRole('button', { name: /Fix login timeout/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss source issues' }))
+    api.list.mockResolvedValueOnce({ ok: true, value: list })
+    await read()
+    await read()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss source issues' }))
+    api.list.mockResolvedValueOnce({ ok: true, value: { ...failed, providers: [{ ...list.providers[0], account: 'other' }] } })
+    await read()
+    expect(screen.getByRole('button', { name: en['notice.manage'] })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Fix login timeout/ })).toBeNull()
+  })
+
+  it('resumes combined pages after a targeted retry without using a provider cursor or duplicating rows', async () => {
+    const api = fakeApi()
+    const account = { id: 'lab', source: 'lab.test', account: '', kind: 'gitlab' }
+    const providers = [...list.providers, account]
+    const message = { en: 'Failed.', zh: '失败。' }
+    const page = { ...list, items: [list.items[0]], providers, cursor: 'combined-before' }
+    const recovered = { ...list.items[0], key: { ...key, provider: 'lab' }, title: 'Recovered' }
+    api.list.mockResolvedValueOnce({ ok: true, value: {
+      ...page, notices: [{ provider: account.id, source: account.source, problem: 'failed', message }],
+    } }).mockResolvedValueOnce({ ok: true, value: { ...page, items: [recovered], cursor: 'source-only' } })
+      .mockResolvedValueOnce({ ok: true, value: { ...page, items: [recovered, list.items[0]], cursor: 'combined-after' } })
+      .mockResolvedValueOnce({ ok: true, value: { ...list, providers, items: [list.items[1]] } })
+    mount(api)
+    fireEvent.click(await screen.findByRole('button', { name: 'Source issues · 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry lab.test' }))
+    await screen.findByRole('button', { name: /Recovered/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+    await screen.findByRole('button', { name: /Fix login timeout/ })
+    expect(screen.getAllByRole('button', { name: /Cache the search index/ })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: /Recovered/ })).toHaveLength(1)
+    expect(api.list).toHaveBeenLastCalledWith({ state: 'open', cursor: 'combined-after' }, expect.anything())
+  })
+
+  it('ignores a late retry after a different filter supersedes it', async () => {
+    const { api, commands } = mount()
+    await screen.findByRole('button', { name: /Fix login timeout/ })
+    const pending = Promise.withResolvers<{ ok: true; value: typeof list }>()
+    api.list.mockReturnValueOnce(pending.promise)
+    let retry: Promise<void> | undefined
+    await act(async () => {
+      retry = commands.loadList(true, undefined, 'acme')
+      api.list.mockResolvedValueOnce({ ok: true, value: { ...list, items: [] } })
+      commands.setFilter({ state: 'closed' })
+    })
+    await act(async () => {
+      pending.resolve({ ok: true, value: list })
+      await retry
+    })
+    expect(commands.source.getSnapshot().list.data?.items).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: /Fix login timeout/ })).toBeNull()
   })
 
   it('reports a failed read and reads again on request', async () => {
@@ -80,6 +227,15 @@ describe('list', () => {
     fireEvent.click(await screen.findByRole('button', { name: en['empty.none.clear'] }))
     expect((search as HTMLInputElement).value).toBe('')
     expect(await screen.findByRole('heading', { name: en['empty.none.open'] })).toBeTruthy()
+  })
+
+  it('uses the selected account for pasted links on a shared host', async () => {
+    const { commands, api } = mount()
+    await screen.findByRole('button', { name: /Cache the search index/ })
+    await act(async () => { commands.setFilter({ provider: 'acme' }) })
+    const url = 'https://git.acme.test/team/web/pulls/41'
+    await act(async () => { await commands.openLink(url) })
+    expect(api.resolveLink).toHaveBeenCalledWith({ url, provider: 'acme' }, expect.anything())
   })
 
   it('opens a pasted address and says when no source has it', async () => {
@@ -180,7 +336,7 @@ describe('summary', () => {
     await waitFor(() => { expect(api.setReviewers).toHaveBeenCalledWith({ key, reviewers: ['Io', 'Mio'] }, expect.anything()) })
     await waitFor(() => { expect(screen.getByRole('button', { name: en['action.ask'] }).getAttribute('aria-disabled')).toBeNull() })
     fireEvent.click(screen.getByRole('button', { name: en['action.ask'] }))
-    fireEvent.click(screen.getByRole('menuitem', { name: en['ask.review'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: en['ask.fix'] }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en['ask.start'] }))
     await waitFor(() => { expect(openSession).toHaveBeenCalledWith('s9') })
   })
@@ -350,7 +506,7 @@ describe('changes', () => {
     }
     const model: CodeReviewModel = {
       online: true, query: '', state: 'open', list: { loading: false }, unmatched: false, needs: 0,
-      tab: 'changes', detail: { loading: false }, files: { loading: false, data: filesData }, busy: false, viewed: {}, drafts: new Map(),
+      tab: 'changes', detail: { loading: false }, files: { loading: false, data: filesData }, busy: false, viewed: {}, drafts: new Map(), agentReviews: new Map(),
     }
     const view = render(
       <Changes
@@ -402,7 +558,7 @@ describe('changes', () => {
     }
     const model: CodeReviewModel = {
       online: true, query: '', state: 'open', list: { loading: false }, unmatched: false, needs: 0,
-      tab: 'changes', detail: { loading: false }, files: { loading: false, data: ctorFiles }, busy: false, viewed: {}, drafts: new Map(),
+      tab: 'changes', detail: { loading: false }, files: { loading: false, data: ctorFiles }, busy: false, viewed: {}, drafts: new Map(), agentReviews: new Map(),
     }
     const view = render(
       <Changes

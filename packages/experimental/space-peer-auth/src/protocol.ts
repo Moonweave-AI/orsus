@@ -18,6 +18,9 @@ export const residentProfileEndpoints = [
   'residentProfile/setPaused',
   'residentProfile/listFacts',
   'residentProfile/correctFact',
+  'residentProfile/getWorksAlone',
+  'residentProfile/setWorksAlone',
+  'residentProfile/tryWorksAlone',
 ] as const
 
 /** Unary search over pages available to the current verified Space member. */

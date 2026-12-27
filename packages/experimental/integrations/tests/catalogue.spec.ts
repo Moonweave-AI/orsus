@@ -4,13 +4,6 @@ import { APP_FAMILIES, type CatalogueEntry } from '../src/types.ts'
 
 const entries = JSON.parse(readFileSync(new URL('../catalogue.json', import.meta.url), 'utf8')) as CatalogueEntry[]
 
-const APP_IDS = [
-  'forgejo', 'gitea', 'gitlab', 'github', 'mattermost', 'zulip', 'matrix', 'ntfy', 'vikunja', 'plane', 'openproject',
-  'bookstack', 'joplin', 'nextcloud', 'webdav', 's3', 'mail', 'calendar', 'paperless', 'freshrss', 'miniflux', 'zotero',
-  'grobid', 'kroki', 'penpot', 'grafana', 'prometheus', 'uptime-kuma', 'metabase', 'searxng', 'postgresql', 'ollama',
-  'openai-compatible', 'mlflow',
-]
-
 // Product names of the excluded and pending sheet of the reviewed list.
 const EXCLUDED = [
   'Composio', 'Nango', 'Truto', 'Unified.to', 'Pipedream Connect', 'Merge', 'Arcade.dev', 'StackOne',
@@ -21,10 +14,10 @@ const EXCLUDED = [
 ]
 
 describe('product catalogue', () => {
-  it('lists every reviewed product once, by admission', () => {
-    expect(entries).toHaveLength(208)
-    expect(entries.filter(entry => entry.admission === 'open')).toHaveLength(135)
-    expect(entries.filter(entry => entry.admission === 'account')).toHaveLength(73)
+  it('lists only connectable products with unique identifiers, names, and marks', () => {
+    expect(entries.length).toBeGreaterThanOrEqual(240)
+    expect(entries.every(entry => typeof entry.app === 'string' && entry.app.trim() !== '')).toBe(true)
+    expect(entries.every(entry => typeof entry.mark === 'string' && entry.mark.trim() !== '')).toBe(true)
     expect(new Set(entries.map(entry => entry.id)).size).toBe(entries.length)
     expect(new Set(entries.map(entry => entry.name)).size).toBe(entries.length)
   })
@@ -47,12 +40,11 @@ describe('product catalogue', () => {
     }
   })
 
-  it('leaves out excluded products and names only known app definitions', () => {
+  it('leaves out excluded products and distinguishes each account in a product family', () => {
     const names = entries.map(entry => entry.name)
     for (const name of EXCLUDED) expect(names).not.toContain(name)
-    for (const entry of entries) {
-      if (entry.app !== undefined) expect(APP_IDS, entry.id).toContain(entry.app)
+    for (const app of ['wechat', 'qq', 'contacts', 'google-docs', 'google-slides', 'google-sheets', 'onedrive', 'sharepoint', 'crossref', 'pinterest', 'vscode', 'arxiv']) {
+      expect(entries.filter(entry => entry.app === app)).toHaveLength(1)
     }
-    expect(APP_IDS.filter(app => !entries.some(entry => entry.app === app))).toEqual([])
   })
 })

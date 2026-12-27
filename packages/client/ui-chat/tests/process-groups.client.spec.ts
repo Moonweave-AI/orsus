@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import { SessionSeq } from '@moonweaveai/orsus-session/types'
 import type { MessageId } from '@moonweaveai/orsus-llm/brand'
 import type { ConversationTimelineSnapshot, TurnLocation } from '@moonweaveai/orsus-client-ui-conversation/client'
@@ -85,7 +86,8 @@ describe('Definition-owned Chat process groups', () => {
     const node = tool('call', 2)
     const argsRaw = JSON.stringify({ command })
     const root = { ...node.data.root, argsRaw, args: PartialArguments.fromText(argsRaw) }
-    expect(processActivity([{ ...node, data: { root } }]).runningDetail).toBe(expected)
+    // Without any argument text the tool's title stands in.
+    expect(processActivity([{ ...node, data: { root } }]).runningDetail).toBe(expected === 'bash' ? 'Bash' : expected)
   })
 
   it('keeps 160 graphemes when the bounded prefix splits a surrogate pair', () => {
@@ -220,7 +222,7 @@ describe('Definition-owned Chat process groups', () => {
     args.append('{}')
     h.builder.apply({ upserts: [{ ...preparing, data: { root: { ...preparing.data.root } } }], timeline })
     h.commit()
-    expect(source.getSnapshot()?.data.summary.runningDetail).toBe(name)
+    expect(source.getSnapshot()?.data.summary.runningDetail).toBe(toolDisplayName(name))
     h.builder.apply({ upserts: [started], timeline })
     h.commit()
     expect(source.getSnapshot()?.data.summary).toEqual({ counts: [{ kind, count: 1 }], running: kind, runningDetail: 'pwd', tools })

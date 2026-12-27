@@ -35,6 +35,7 @@
     { "path": "../../core/session" },
     { "path": "../../subagent/subagent" },
     { "path": "../../todo/tool-todo" },
+    { "path": "../../util/crypto" },
     { "path": "../../util/workspace-path" }
   ]
 }

@@ -13,6 +13,7 @@ import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { failureMessage } from './failure-message.ts'
 import { MessageIconActions } from './MessageIconActions.tsx'
 import { EditTurn } from './EditTurn.tsx'
+import { chatWorker } from './worker-notice.ts'
 import css from './MessageItem.module.css'
 
 const EMPTY_TEXT_FACTS: Readonly<Partial<UserTextFacts>> = {}
@@ -300,8 +301,12 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
 })
 
 /** Injected-context keyed Chat renderer. */
-export const ContextMessageNodeView = memo(function ContextMessageNodeView({ node, t }: ChatNodeViewProps<'context'>) {
+export const ContextMessageNodeView = memo(function ContextMessageNodeView({
+  node, t, renderFactorySlot,
+}: ChatNodeViewProps<'context'>) {
   const data = node.data
+  const worker = chatWorker(data.source)
+  if (worker !== undefined) return renderFactorySlot('conversation.chat.worker', worker)
   // A counted memory recall is shown once, as the Turn's recall chip.
   if (data.recalledMemories !== undefined) return null
   return (

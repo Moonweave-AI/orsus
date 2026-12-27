@@ -103,19 +103,22 @@
   .row > .card[data-picture='beside'] { flex-grow: 2; }
 }
 
-.card[data-picture='beside'] {
-  display: grid;
-  grid-template-rows: auto auto auto 1fr;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--dsw-space-6);
-}
+/* Below this width a half-row card has no room beside its number, so the picture stands below. */
+@container (min-width: 560px) {
+  .card[data-picture='beside'] {
+    display: grid;
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--dsw-space-6);
+  }
 
-.card[data-picture='beside'] .picture {
-  grid-row: 1 / -1;
-  grid-column: 2;
-  align-self: center;
-  margin: 0;
-  padding: 0;
+  .card[data-picture='beside'] .picture {
+    grid-row: 1 / -1;
+    grid-column: 2;
+    align-self: center;
+    margin: 0;
+    padding: 0;
+  }
 }
 
 .tray {

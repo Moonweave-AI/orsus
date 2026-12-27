@@ -9,7 +9,9 @@ import type {} from '@moonweaveai/orsus-experimental-space-peer-auth'
 import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { hostDirectory } from './access.ts'
 import { IntegrationError, type IntegrationErrorCode } from './errors.ts'
+import { eligibleAgentsForConnection } from './messages-bridge.ts'
 import { inputSchema } from './scope.ts'
 import type { IntegrationsServiceImpl } from './service.ts'
 import type { AppDefinition, ConnectInput, ConnectionChange, ConnectionId, ConnectionView, ReceiptView, SelectionTarget } from './types.ts'
@@ -113,6 +115,7 @@ export function appView(app: AppDefinition): AppView {
       id: operation.id,
       title: operation.title,
       effect: operation.effect,
+      ...operation.requireApproval === true ? { requireApproval: true } : {},
       input: inputSchema(operation),
     })),
     triggers: (app.events?.triggers ?? []).map(trigger => ({
@@ -151,10 +154,14 @@ export class IntegrationsController extends TypertRemoteService {
    */
   @Remote('directory')
   async directory(signal: AbortSignal): Promise<DirectoryView> {
+    const dir = hostDirectory(this.ctx)
     return this.answer(signal, actor => ({
       apps: this.service.apps().map(appView),
       catalogue: this.service.catalogue(),
-      connections: this.service.connections(actor),
+      connections: this.service.connections(actor).map(conn => ({
+        ...conn,
+        agents: eligibleAgentsForConnection(this.ctx, dir, this.service, conn.id),
+      })),
       settings: this.service.settings(),
     }))
   }
@@ -166,7 +173,11 @@ export class IntegrationsController extends TypertRemoteService {
    */
   @Remote('connections')
   async connections(signal: AbortSignal): Promise<readonly ConnectionView[]> {
-    return this.answer(signal, actor => this.service.connections(actor))
+    const dir = hostDirectory(this.ctx)
+    return this.answer(signal, actor => this.service.connections(actor).map(conn => ({
+      ...conn,
+      agents: eligibleAgentsForConnection(this.ctx, dir, this.service, conn.id),
+    })))
   }
 
   /**

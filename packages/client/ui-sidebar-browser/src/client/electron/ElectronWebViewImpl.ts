@@ -28,6 +28,22 @@ export class ElectronWebViewImpl implements BrowserFrame {
   private firstDocument = true
   private checkpoint: BrowserTarget | undefined
   private disposal: Promise<void> | undefined
+  private found = ''
+  private zoom = 1
+  private icon: string | undefined
+  readonly finder = {
+    find: (text: string, forward: boolean): void => {
+      if (!this.ready || this.element === undefined) return
+      // Electron starts a new search when `findNext` is true and steps through matches when it is false.
+      this.element.findInPage(text, { forward, findNext: text !== this.found })
+      this.found = text
+    },
+    stop: (): void => {
+      this.found = ''
+      if (this.ready) this.element?.stopFindInPage('clearSelection')
+      this.store.set({ ...this.store.getSnapshot(), matches: undefined })
+    },
+  }
   private attachment: AbortController | undefined
   private readonly releases = new Set<Promise<void>>()
 
@@ -40,7 +56,8 @@ export class ElectronWebViewImpl implements BrowserFrame {
   constructor(private readonly options: BrowserPageOptions, private readonly bridge: DesktopBrowserBridge,
     private readonly workspace: (signal: AbortSignal) => Promise<string>,
     private readonly presentation: ElectronWebviewPresentation) {
-    this.checkpoint = currentBrowserTarget(options.initial)
+    // A crashed record is rewritten by the next page, even at the same address.
+    this.checkpoint = options.initial?.failure?.kind === 'crash' ? undefined : currentBrowserTarget(options.initial)
     this.store = createSnapshotStore(emptyBrowserFrame())
   }
 
@@ -108,6 +125,23 @@ export class ElectronWebViewImpl implements BrowserFrame {
     } else this.navigate('reload')
   }
 
+  /** Stop the current load, keeping what has arrived. */
+  stop(): void {
+    if (this.lifetime.signal.aborted) return
+    this.revision++
+    this.pending = undefined
+    if (this.ready) this.element?.stop()
+    this.store.set({ ...this.store.getSnapshot(), loading: false })
+  }
+
+  /** @param factor - page magnification, kept across navigations and replaced guests. */
+  setZoom(factor: number): void {
+    if (this.lifetime.signal.aborted) return
+    this.zoom = factor
+    if (this.ready) this.element?.setZoomFactor(factor)
+    this.store.set({ ...this.store.getSnapshot(), zoom: factor })
+  }
+
   /** @returns after pending initialization and the owned guest have been released. */
   dispose(): Promise<void> {
     if (this.disposal !== undefined) return this.disposal
@@ -152,12 +186,14 @@ export class ElectronWebViewImpl implements BrowserFrame {
     const signal = AbortSignal.any([attachmentSignal, this.guestLifetime.signal])
     const element = this.presentation.createElement(reservation)
     this.element = element
+    this.store.set({ ...this.store.getSnapshot(), guest: reservation.lease })
     const unsubscribeOpen = this.bridge.onOpenRequested(reservation.lease, (url) => {
       if (this.element === element && !signal.aborted) this.options.openRequested(url)
     })
     signal.addEventListener('abort', unsubscribeOpen, { once: true })
     element.addEventListener('dom-ready', () => {
       this.ready = true
+      if (this.zoom !== 1) element.setZoomFactor(this.zoom)
       this.observe(this.store.getSnapshot().address !== 'requested')
       this.loadPending()
     }, { signal })
@@ -167,6 +203,7 @@ export class ElectronWebViewImpl implements BrowserFrame {
     }, { signal })
     element.addEventListener('did-start-navigation', (event) => {
       if ((event as NavigationEvent).isMainFrame) {
+        if (!(event as NavigationEvent & { readonly isInPlace?: boolean }).isInPlace) this.icon = undefined
         this.store.set({ ...this.store.getSnapshot(), loading: true, error: undefined })
       }
     }, { signal })
@@ -175,15 +212,32 @@ export class ElectronWebViewImpl implements BrowserFrame {
         this.observe(name === 'page-title-updated' && this.store.getSnapshot().address === 'observed')
       }, { signal })
     }
+    element.addEventListener('page-favicon-updated', (event) => {
+      this.icon = (event as Event & { readonly favicons?: readonly string[] }).favicons
+        // The application document loads this address, so one that points back at Orsus is dropped.
+        ?.find(url => url.length <= 4096
+          && (/^data:image\//iu.test(url) || parseBrowserAddress(url, globalThis.location.origin).ok))
+      this.observe(this.store.getSnapshot().address === 'observed')
+    }, { signal })
+    element.addEventListener('found-in-page', (event) => {
+      const result = (event as Event & { readonly result?: { activeMatchOrdinal: number; matches: number } }).result
+      if (result === undefined || this.found === '') return
+      this.store.set({ ...this.store.getSnapshot(), matches: { active: result.activeMatchOrdinal, total: result.matches } })
+    }, { signal })
     element.addEventListener('did-fail-load', (event) => {
       const failure = event as LoadFailureEvent
       if (failure.isMainFrame && failure.errorCode !== -3) {
         this.failed({ code: failure.errorCode, description: failure.errorDescription })
       }
     }, { signal })
-    for (const name of ['render-process-gone', 'destroyed']) {
-      element.addEventListener(name, () => { void this.dropGuest(); this.failed() }, { signal })
-    }
+    element.addEventListener('render-process-gone', (event) => {
+      const reason = (event as Event & { readonly details?: { readonly reason?: string } }).details?.reason
+      // `killed` also ends guests while the application quits, so it is not held against the page.
+      if (reason !== 'clean-exit' && reason !== 'killed') this.crashed()
+      void this.dropGuest()
+      this.failed()
+    }, { signal })
+    element.addEventListener('destroyed', () => { void this.dropGuest(); this.failed() }, { signal })
     this.presentation.present(element)
   }
 
@@ -217,14 +271,16 @@ export class ElectronWebViewImpl implements BrowserFrame {
     let target = current.target
     let address = current.address
     if (parsed?.ok) {
-      target = { ...parsed.target, title: element.getTitle() || parsed.target.title }
+      target = { ...parsed.target, title: element.getTitle() || parsed.target.title,
+        ...this.icon === undefined ? {} : { icon: this.icon } }
       address = 'observed'
       this.presentation.show(target.title)
     }
     const loading = current.error === undefined && element.isLoading()
     const canGoBack = element.canGoBack()
     const canGoForward = element.canGoForward()
-    if (target?.url !== current.target?.url || target?.title !== current.target?.title || address !== current.address
+    if (target?.url !== current.target?.url || target?.title !== current.target?.title
+        || target?.icon !== current.target?.icon || address !== current.address
       || loading !== current.loading || canGoBack !== current.canGoBack || canGoForward !== current.canGoForward) {
       this.store.set({ ...current, target, address, loading, canGoBack, canGoForward })
     }
@@ -232,9 +288,17 @@ export class ElectronWebViewImpl implements BrowserFrame {
   }
 
   private persist(target: BrowserTarget): void {
-    if (target.url === this.checkpoint?.url && target.title === this.checkpoint.title) return
+    if (target.url === this.checkpoint?.url && target.title === this.checkpoint.title && target.icon === this.checkpoint.icon) return
     this.checkpoint = target
     this.options.persist(browserAddressCheckpoint(target, this.revision))
+  }
+
+  // Recorded so that a restart does not load a page that takes its process down.
+  private crashed(): void {
+    const target = this.store.getSnapshot().target
+    if (target === undefined) return
+    this.checkpoint = undefined
+    this.options.persist({ ...browserAddressCheckpoint(target, this.revision), failure: { kind: 'crash' } })
   }
 
   private failed(error: BrowserLoadError = { code: undefined, description: undefined }): void {
@@ -258,6 +322,7 @@ export class ElectronWebViewImpl implements BrowserFrame {
     this.firstDocument = true
     const lease = this.lease
     this.lease = undefined
+    if (lease !== undefined) this.store.set({ ...this.store.getSnapshot(), guest: undefined })
     return lease === undefined ? Promise.resolve() : this.release(lease)
   }
 

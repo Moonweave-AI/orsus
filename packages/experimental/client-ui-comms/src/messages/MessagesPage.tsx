@@ -1,9 +1,12 @@
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
+import type { CliMentionRow } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  IconChevronDownOutlineRegular, IconPlusOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit,
+import { ErrorBar,
+  IconChevronDownOutlineRegular, IconPlusOutlineRegular, Toast, isComposingKey, kit, popupSelector,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
 import type { ActFn, ActInput, ActOutcome, MessagesT, UndoHandle, UseKindView } from './types.ts'
+import type { CommsMessagesKey } from './locales.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
 import type { AllowanceEntity, InboxEntity, SessionEntity } from '../kinds.ts'
 import type { SessionPluginItem } from '../session/container.ts'
@@ -13,28 +16,29 @@ import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { isSpaceViewer } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { ChannelApprovalBar } from './ChannelApprovalBar.tsx'
 import { ChannelPermissionsMenu } from './ChannelPermissionsMenu.tsx'
-import { SECTIONS, defaultConversation, dmPeer, hasLeft, repliesOf, topLevel, isOpenHandoff, inSection } from './model.ts'
+import { SECTIONS, visibleMessages, defaultConversation, dmPeer, hasLeft, repliesOf, topLevel, isOpenHandoff, inSection } from './model.ts'
 import { useMessagesContext } from './use-messages-context.ts'
-import { Rail } from './Rail.tsx'
 import { messageText } from './notice.ts'
 import { parseMessagesRoute, writeConversationHash } from './route.ts'
-import { ErrorBar, ThreadBody, ThreadComposer, ThreadHeader, failureText } from './Thread.tsx'
+import { ConversationsButton, ThreadBody, ThreadComposer, ThreadHeader, UnreachableBar, failureText } from './Thread.tsx'
+import { useOutbox } from './outbox.tsx'
 import { ConvFace } from './Faces.tsx'
-import { Details } from './Details.tsx'
+import { Details, type DetailsProps } from './Details.tsx'
 import { NewSheet } from './NewSheet.tsx'
 import type { MessagesRailSnapshot, MessagesRailState } from './rail-state.ts'
 import {
   AddMember, GroupSettings, LeadDialog, LeaveDialog, RemoveDialog, SearchBar, type GroupChanges,
 } from './Flows.tsx'
-import { DeleteDialog, ThreadPanel } from './Msgx.tsx'
+import { ThreadPanel } from './Msgx.tsx'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { AttachmentReader, type ReadAttachment } from './Attachments.tsx'
 import { ForwardDialog, TaskDialog } from './MessageDialogs.tsx'
 import type { FileRow, NamedEntity } from './container.ts'
+import type { ConversationSessionRequest } from '../client/conversation-session.ts'
 import css from './Messages.module.css'
 
 /** Props of {@link MessagesPage}. */
-export interface MessagesPageProps {
+export interface MessagesPageProps extends Partial<PropsRenderSlots<'messages.composer.worker'>> {
   /** Renderer-bound hook over the `project` kind view, for the task dialog. */
   readonly useProjects?: UseKindView<NamedEntity> | undefined
   /** Renderer-bound hook over the `file` kind view, for the reference picker. */
@@ -68,6 +72,10 @@ export interface MessagesPageProps {
   readonly onOpenAgentPermissions?: ((agentId?: string) => void) | undefined
   /** Optional navigation callback to jump to a user-visible Work Session at an optional turn sequence. */
   readonly onOpenWorkSession?: ((sessionId: string, options?: { readonly turnSeq?: number }) => void) | undefined
+  /** Opens the conversation's work session with an agent; false when none could be opened. */
+  readonly startWorkSession?: ((request: ConversationSessionRequest) => Promise<boolean>) | undefined
+  /** Opens a surface of a direct message peer's own computer; absent when the Environment tab is not installed. */
+  readonly openComputer?: DetailsProps['openComputer']
   /** Optional handler opening a local file path referenced inside Comms Markdown. */
   readonly onOpenLocalFile?: ((path: string) => void) | undefined
   /** Subscribe to an external request to open a specific channel id (and optional message anchor). */
@@ -82,8 +90,12 @@ export interface MessagesPageProps {
   readonly onConfigureSources?: (() => void) | undefined
   /** Renderer-bound hook over the URL fragment, for `#/messages/open/<id>` and the other sub-routes. */
   readonly useHash?: (<T>(select: (hash: string) => T) => T) | undefined
+  /** Renderer-bound hook over the CLI agents the composer's `@` list offers. */
+  readonly useCliMentions?: (<T>(select: (rows: readonly CliMentionRow[]) => T) => T) | undefined
   /** Exact-change cards of sensitive calls in the channel approval bar. */
   readonly cards?: ApprovalCards | undefined
+  /** Opens the conversation list in the global sidebar. */
+  readonly onOpenConversations?: (() => void) | undefined
   /** Optional shared rail state hook when mounted alongside `MessagesSidebarView`. */
   readonly useRailState?: (<T>(select: (state: MessagesRailSnapshot) => T) => T) | undefined
   /** Optional shared rail state controller coordinating single `NewSheet` and active selection. */
@@ -91,7 +103,6 @@ export interface MessagesPageProps {
 }
 
 type Dialog =
-  | { readonly kind: 'delete'; readonly id: string }
   | { readonly kind: 'forward'; readonly id: string }
   | { readonly kind: 'task'; readonly id: string }
   | { readonly kind: 'lead'; readonly initial: string }
@@ -103,28 +114,10 @@ type Dialog =
 
 const DETAILS_MIN = 260
 const DETAILS_MAX = 520
-/** Page width below which the conversation rail stays collapsed to avatars. */
-const NARROW_PAGE = 900
 
-function LoadingShell({ t, hideRail = false }: { readonly t: MessagesT; readonly hideRail?: boolean }) {
+function LoadingShell({ t }: { readonly t: MessagesT }) {
   return (
     <div className={css.ms} aria-busy="true" role="status" aria-label={t('loadingMessages')}>
-      {!hideRail && (
-        <aside className={css.rail}>
-          <div className={css.railHead}><h1><Skeleton width={56} height={18} delayMs={0} /></h1></div>
-          <div className={css.list}>
-            {Array.from({ length: 7 }, (_, index) => (
-              <div className={css.sk} key={index}>
-                <Skeleton width={32} height={32} radius={10} delayMs={0} />
-                <span className={`${css.grow} ${css.col} ${css.gap1}`}>
-                  <Skeleton width={`${50 + (index % 3) * 14}%`} height={12} delayMs={0} />
-                  <Skeleton width={`${70 - (index % 4) * 8}%`} height={10} delayMs={0} />
-                </span>
-              </div>
-            ))}
-          </div>
-        </aside>
-      )}
       <div className={css.thread}>
         <div className={css.th}>
           <Skeleton width={36} height={36} radius={11} delayMs={0} />
@@ -161,15 +154,17 @@ export function needTitlesOf(items: readonly InboxEntity[], words?: ApprovalCard
 }
 
 /**
- * The Messages page: conversation rail, open thread with composer, details panel, and the dialogs of the group flows.
+ * The Messages page hosts the open thread, composer, details panel and group dialogs.
  * It renders the Loading, Error, Empty, and Data states of the `group` kind.
  * @param props - translate, viewer, kind hooks and action callbacks.
  * @returns the page.
  */
 export function MessagesPage({
+  renderSlot,
   t, self, useGroups, useMessages, usePeople, useOffline, useInbox, useAllowances, usePlugins, useWorkSessions, useSpaceDefaultAutonomy,
-  sessionT, onOpenAgentPermissions, onOpenWorkSession, onOpenLocalFile, onFocusChannel, act, reload, onConfigureSources, cards,
-  useRailState, railState, useHash, loadActivity, useProjects, useFiles,
+  sessionT, onOpenAgentPermissions, onOpenWorkSession, startWorkSession, openComputer, onOpenLocalFile,
+  onFocusChannel, act, reload, onConfigureSources, cards,
+  onOpenConversations, useRailState, railState, useHash, loadActivity, useProjects, useFiles, useCliMentions,
 }: MessagesPageProps) {
   const groupsView = useGroups(view => view)
   const offline = useOffline?.(value => value) === true
@@ -181,11 +176,11 @@ export function MessagesPage({
   const workSessions = useWorkSessions === undefined ? [] : useWorkSessions(view => view.items)
   const spaceDefaultAutonomy = useSpaceDefaultAutonomy === undefined ? undefined : useSpaceDefaultAutonomy(mode => mode)
   const hash = useHash === undefined ? '' : useHash(value => value)
+  const cliAgents = useCliMentions?.(rows => rows)
   const projects = useProjects === undefined ? [] : useProjects(view => view.items)
   const workspaceFiles = useFiles === undefined ? [] : useFiles(view => view.items)
   const [createdTask, setCreatedTask] = useState<string>()
   const route = useMemo(() => parseMessagesRoute(hash), [hash])
-  const railEmbeddedInSidebar = useRailState === undefined ? false : useRailState(state => state.mountedSidebarViewCount > 0)
   const agentNames = useMemo(
     () => new Map(peopleView.items.map(person => [person.id, person.name] as const)),
     [peopleView.items],
@@ -209,7 +204,6 @@ export function MessagesPage({
   useEffect(() => onFocusChannel?.((channelId, options) => {
     railState?.setSelectedChannelId(channelId)
     if (!hasSharedSelection) setLocalSel(channelId)
-    setDrawerOpen(false)
     setDialog(undefined)
     const messageId = options?.messageId?.trim()
     if (messageId !== undefined && messageId !== '') {
@@ -224,12 +218,11 @@ export function MessagesPage({
   }), [onFocusChannel, railState, hasSharedSelection])
   useEffect(() => () => {
     if (highlightTimerRef.current !== undefined) clearTimeout(highlightTimerRef.current)
+    dragCleanupRef.current?.()
   }, [])
+  const dragCleanupRef = useRef<(() => void) | undefined>(undefined)
   const [details, setDetails] = useState(false)
-  const [railOff, setRailOff] = useState(false)
-  const [drawerOpen, setDrawerOpen] = useState(false)
   const [sheet, setSheet] = useState(false)
-  const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<string | undefined>(undefined)
   const [threadOf, setThreadOf] = useState<string | undefined>(undefined)
   const threadOpenerRef = useRef<HTMLElement | null>(null)
@@ -254,14 +247,6 @@ export function MessagesPage({
   // Bypasses `run`: a failed read is reported on its card, and reading a file ends no offered undo.
   const readAttachment = useCallback<ReadAttachment>((id, attachment) => act('readAttachment', { id, attachment }), [act])
   const consumeDraftPrompt = useCallback((): void => { setDraftPrompt(null) }, [])
-  // The product Session id of a new work session arrives with the refreshed session entity.
-  const [openingSession, setOpeningSession] = useState<string>()
-  useEffect(() => {
-    const sessionId = workSessions.find(session => session.id === openingSession)?.sessionId
-    if (sessionId === undefined) return
-    setOpeningSession(undefined)
-    onOpenWorkSession?.(sessionId)
-  }, [openingSession, workSessions])
   const quote = useCallback((text: string): void => {
     draftPromptNonceRef.current += 1
     const quoted = text.split('\n').map(line => `> ${line}`).join('\n')
@@ -274,11 +259,12 @@ export function MessagesPage({
     setDraftPrompt({ conv: liveConvRef.current, text: trimmed, nonce: draftPromptNonceRef.current })
   }, [])
   const [width, setWidth] = useState(296)
-  const [narrow, setNarrow] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const restoreAddFocus = useRef(false)
   /** Undo of the last member removal, offered in a toast. */
-  const [removed, setRemoved] = useState<UndoHandle>()
+  const [removed, setRemoved] = useState<{ readonly text: CommsMessagesKey; readonly undo: UndoHandle }>()
+  // Messages picked for deletion, and the conversation they belong to; absent outside selection.
+  const [picked, setPicked] = useState<{ readonly conv: string; readonly ids: ReadonlySet<string> }>()
   /** Counts the actions started here, so a removal answered after a later action offers no Undo. */
   const started = useRef(0)
   useEffect(() => {
@@ -286,14 +272,13 @@ export function MessagesPage({
     restoreAddFocus.current = false
     root.current?.querySelector<HTMLButtonElement>('[data-add-member] button')?.focus({ preventScroll: true })
   }, [dialog])
-  const searchRef = useRef<HTMLInputElement>(null)
 
   const { dir, effectiveSelf, groups } = useMessagesContext(peopleView.items, groupsView.items, self)
   // A forwarded copy shows the original's text behind a marker, or says the original is gone.
-  const all = useMemo(() => messagesView.items.map(message => message.forwardedFrom === undefined
+  const all = useMemo(() => visibleMessages(messagesView.items, groups).map(message => message.forwardedFrom === undefined
     ? message.notice === undefined ? message : { ...message, text: messageText(t, message) }
     : { ...message, text: message.originalDeleted === true ? t('originalDeleted') : t('forwardedText', { text: message.text }) }),
-  [messagesView.items, t])
+  [messagesView.items, groups, t])
   const lastByConv = useMemo(() => {
     const out = new Map<string, MessageEntity>()
     for (const message of all) {
@@ -330,27 +315,31 @@ export function MessagesPage({
     if (!hasSharedSelection) setLocalSel(id)
   }, [requested, live?.id, messagesPending])
   const messages = useMemo(() => (live === undefined ? [] : topLevel(all, live.id)), [all, live])
+  const outbox = useOutbox(all, effectiveSelf)
   const latestConvMessage = useMemo(() => {
     if (live === undefined) return undefined
     let latest: MessageEntity | undefined
     for (const message of all) {
       if (message.conv !== live.id) continue
-      if (latest === undefined || message.at > latest.at || (message.at === latest.at && message.id > latest.id)) {
+      if (latest === undefined || message.at > latest.at || (message.at === latest.at && message.id.localeCompare(latest.id) > 0)) {
         latest = message
       }
     }
     return latest
   }, [all, live])
-  const mounted = live?.id
   const markedReadRef = useRef<Map<string, string>>(new Map())
   useEffect(() => {
-    if (live === undefined || left || live.unread <= 0) return
-    const marker = latestConvMessage?.id ?? `__unread:${live.unread}`
+    if (live === undefined || left || messagesPending || latestConvMessage === undefined) return
+    if (live.unread <= 0) {
+      markedReadRef.current.delete(live.id)
+      return
+    }
+    const marker = latestConvMessage.id
     if (markedReadRef.current.get(live.id) === marker) return
     markedReadRef.current.set(live.id, marker)
     void Promise.resolve(act('markGroupRead', {
       id: live.id,
-      ...(latestConvMessage === undefined ? {} : { through: latestConvMessage.id }),
+      through: marker,
     })).then((outcome) => {
       if (!outcome.ok && markedReadRef.current.get(live.id) === marker) {
         markedReadRef.current.delete(live.id)
@@ -358,14 +347,7 @@ export function MessagesPage({
     }, () => {
       if (markedReadRef.current.get(live.id) === marker) markedReadRef.current.delete(live.id)
     })
-  }, [act, live?.id, live?.unread, latestConvMessage?.id])
-  useEffect(() => {
-    const el = root.current
-    if (el === null || typeof ResizeObserver === 'undefined') return undefined
-    const watch = new ResizeObserver(([entry]) => { if (entry !== undefined) setNarrow(entry.contentRect.width < NARROW_PAGE) })
-    watch.observe(el)
-    return () => { watch.disconnect() }
-  }, [mounted])
+  }, [act, live?.id, live?.unread, latestConvMessage?.id, left, messagesPending])
   const liveStreamStamp = useMemo(
     () => (live?.liveActivities ?? []).map(item => `${item.agentId}:${item.updatedAt}`).join(','),
     [live?.liveActivities],
@@ -421,7 +403,7 @@ export function MessagesPage({
     watch?.observe(el)
     if (el.firstElementChild !== null) watch?.observe(el.firstElementChild)
     return () => { el.removeEventListener('scroll', onScroll); watch?.disconnect() }
-  }, [mounted, live?.id])
+  }, [live?.id])
   useEffect(() => {
     const el = root.current?.querySelector<HTMLElement>('[data-thread-scroll]')
     if (el === null || el === undefined) return
@@ -447,23 +429,28 @@ export function MessagesPage({
       setPendingAnchor(null)
     }
   }, [pendingAnchor, live?.id, messages, jumpToMessage])
-  const keydownStateRef = useRef({ act, live, t })
-  keydownStateRef.current = { act, live, t }
+  const keydownStateRef = useRef({ act, live, t, viewer })
+  keydownStateRef.current = { act, live, t, viewer }
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (!(event.metaKey || event.ctrlKey)) return
+      if (event.defaultPrevented || isComposingKey(event) || event.repeat) return
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return
+      if (typeof event.getModifierState === 'function' && event.getModifierState('AltGraph')) return
       const key = event.key.toLowerCase()
       const current = keydownStateRef.current
-      if (key === 'n') { event.preventDefault(); openNewSheet() }
+      if (key === 'n') {
+        if (current.viewer || document.querySelector(`[role="dialog"], ${popupSelector}`) !== null) return
+        event.preventDefault()
+        openNewSheet()
+      }
       else if (key === 'f') {
         event.preventDefault()
         if (current.live !== undefined) {
           setDialog(prev => prev?.kind === 'search' ? undefined : { kind: 'search' })
         } else {
-          searchRef.current?.focus()
+          onOpenConversations?.()
         }
       }
-      else if (event.shiftKey && event.key === '\\') { event.preventDefault(); setRailOff(v => !v) }
       else if (event.key === '.' && current.live !== undefined) {
         const active = (current.live.handoffs ?? []).filter(isOpenHandoff)
         if (active.length > 0) {
@@ -480,7 +467,7 @@ export function MessagesPage({
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey) }
-  }, [openNewSheet])
+  }, [openNewSheet, onOpenConversations])
 
   // Sub-routes open the same surfaces as their buttons, once per visit.
   const openedRoute = useRef('')
@@ -497,7 +484,7 @@ export function MessagesPage({
     else if (route.sub === 'settings' && live.kind === 'group') setDialog({ kind: 'settings' })
   }, [hash, route.sub, live?.id, openNewSheet])
   const loading = (groupsView.status === 'idle' || groupsView.status === 'loading') && groupsView.items.length === 0
-  if (loading) return <LoadingShell t={t} hideRail={railEmbeddedInSidebar} />
+  if (loading) return <LoadingShell t={t} />
   if (groupsView.status === 'error' && groupsView.items.length === 0) {
     return (
       <div className={css.ms}>
@@ -549,16 +536,16 @@ export function MessagesPage({
   const open = (id: string): void => {
     railState?.setSelectedChannelId(id)
     if (!hasSharedSelection) setLocalSel(id)
-    setDrawerOpen(false)
     setThreadOf(undefined)
     setEditing(undefined)
     setDialog(undefined)
     writeConversationHash(id)
   }
-  const startSession = (agent: string, title: string): void => {
-    void run('createSession', { agent, title }).then((outcome) => {
-      if (outcome.ok && typeof outcome.value === 'string') setOpeningSession(outcome.value)
-    })
+  const startSession = (conversation: string, agent: string, title: string, fresh?: boolean): void => {
+    setNotice('')
+    const failed = (): void => { setNotice(t('workSessionFailed')) }
+    void startWorkSession?.({ conversation, agent, self: effectiveSelf, title, fresh })
+      .then((opened) => { if (!opened) failed() }, failed)
   }
   /** The agent a work session about this conversation goes to: its lead, else its first agent member. */
   const agentOf = (group: GroupEntity): string | undefined =>
@@ -585,22 +572,13 @@ export function MessagesPage({
       }} />
   )
 
-  const rail = !railEmbeddedInSidebar && (
-    <Rail t={t} dir={dir} self={effectiveSelf} groups={listed} lastByConv={lastByConv} needTitles={needTitles}
-      selected={live?.id ?? ''} onSelect={open} onNew={viewer ? undefined : () => { setDrawerOpen(false); openNewSheet() }}
-      onTogglePin={viewer ? undefined : (group) => { void run('setGroupPreference', { id: group.id, pinned: group.sec !== 'pinned' }) }}
-      searchRef={searchRef} drawerOpen={drawerOpen} query={query} onQuery={setQuery} collapsed={railOff || narrow}
-      hideToggle={narrow} onToggle={() => { setRailOff(!railOff) }} />
-  )
-
   if (missing) {
     return (
       <div className={css.ms} ref={root}>
-        {rail}
         <div className={css.msFill} role="status">
           <EmptyState illustration="missing" title={t('conversationNotFound')}
             body={t('conversationNotFoundBody')}
-            action={<Button variant="primary" size="md" onClick={() => { window.location.hash = '#/messages' }}>{t('backToMessages')}</Button>} />
+            action={<Button variant="primary" size="md" onClick={() => { window.location.hash = '#/messages'; onOpenConversations?.() }}>{t('backToMessages')}</Button>} />
         </div>
         {sheetNode}
       </div>
@@ -611,7 +589,12 @@ export function MessagesPage({
     return (
       <div className={css.ms}>
         <div className={css.thread}>
-          <header className={css.th} data-page-bar data-window-drag><span className={css.ttl}>{t('messages')}</span></header>
+          <header className={css.th} data-page-bar data-window-drag>
+            <div className={css.thLead}>
+              <ConversationsButton t={t} onOpenConversations={onOpenConversations} />
+              <span className={css.ttl}>{t('messages')}</span>
+            </div>
+          </header>
           <div className={css.msFill}>
             <EmptyState illustration="messages" title={t('noConversationsYet')}
               body={t('messageOneAgentOrGroup')}
@@ -650,12 +633,27 @@ export function MessagesPage({
     const own = started.current
     void removal.then((outcome) => {
       doneThen(outcome)
-      if (outcome.ok && outcome.undo !== undefined && own === started.current) setRemoved(outcome.undo)
+      if (outcome.ok && outcome.undo !== undefined && own === started.current) setRemoved({ text: 'removedFromGroup', undo: outcome.undo })
     })
   }
   const adding = dialog?.kind === 'invite'
   const backToGroup = (): void => { restoreAddFocus.current = true; close() }
   const doneThen = (outcome: ActOutcome): void => { if (outcome.ok) close() }
+  /** Run a removal and offer to take it back for a few seconds. */
+  const undoable = (name: string, input: ActInput, text: CommsMessagesKey): void => {
+    void run(name, input).then((outcome) => { if (outcome.ok && outcome.undo !== undefined) setRemoved({ text, undo: outcome.undo }) })
+  }
+  // A session reference names a chat (`product:` id) or a work session entry.
+  const openReference = onOpenWorkSession === undefined ? undefined : (id: string): void => {
+    const sessionId = id.startsWith('product:') ? id.slice('product:'.length) : workSessions.find(item => item.id === id)?.sessionId
+    if (sessionId !== undefined) onOpenWorkSession(sessionId)
+  }
+  const selection = picked?.conv === live.id ? picked.ids : undefined
+  const pick = (id: string): void => {
+    const ids = new Set(selection)
+    if (!ids.delete(id)) ids.add(id)
+    setPicked({ conv: live.id, ids })
+  }
   const changes = (value: GroupChanges): void => {
     void (async () => {
       let ok = true
@@ -673,14 +671,21 @@ export function MessagesPage({
   }
   const dragStart = (event: React.PointerEvent): void => {
     event.preventDefault()
+    dragCleanupRef.current?.()
     const x0 = event.clientX
     const w0 = width
     const move = (next: PointerEvent): void => { setWidth(Math.max(DETAILS_MIN, Math.min(DETAILS_MAX, w0 + (x0 - next.clientX)))) }
-    const up = (): void => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      dragCleanupRef.current = undefined
+    }
+    dragCleanupRef.current = up
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   }
-  const target = dialog?.kind === 'delete' ? byId(dialog.id) : undefined
   // Details and a thread share one panel width and one grip.
   const grip = (label: string) => (
     <div className={css.rz} role="separator" aria-orientation="vertical" aria-label={label} tabIndex={0}
@@ -691,7 +696,7 @@ export function MessagesPage({
       }} />
   )
 
-  const sessionAgent = readOnlyHere || onOpenWorkSession === undefined || live.readOnly ? undefined : agentOf(live)
+  const sessionAgent = readOnlyHere || startWorkSession === undefined || live.readOnly ? undefined : agentOf(live)
   const openHandoffs = (live.handoffs ?? []).filter(isOpenHandoff)
   const peer = dmPeer(live, effectiveSelf)
   const liveName = peer === undefined ? live.name : dir.name(peer)
@@ -736,28 +741,22 @@ export function MessagesPage({
       waiting: todoSteps.map(step => step.assigneeId),
     }
   })()
-  const floorSpeakingName = effectiveFloorQueue?.speaking === undefined ? undefined : dir.name(effectiveFloorQueue.speaking)
   const floorWaitingNames = effectiveFloorQueue === undefined ? [] : effectiveFloorQueue.waiting.map(id => dir.name(id))
   return (
     <AttachmentReader.Provider value={readAttachment}>
       <div className={css.ms} ref={root}>
-        {!railEmbeddedInSidebar && drawerOpen && <div className={css.railScrim} onClick={() => { setDrawerOpen(false) }} aria-hidden="true" />}
-        {rail}
         <div className={css.main}>
           <ThreadHeader t={t} dir={dir} self={effectiveSelf} group={live} detailsOpen={details}
             onDetails={() => { if (adding) close(); setDetails(!details) }}
             pinned={pins.length} onPins={() => { setDetails(true) }}
-            onEscalate={sessionAgent === undefined ? undefined : () => { startSession(sessionAgent, live.name) }}
+            onEscalate={sessionAgent === undefined ? undefined : () => { startSession(live.id, sessionAgent, live.name) }}
             onSettings={!readOnlyHere && live.kind === 'group' && !live.readOnly ? () => { setDialog({ kind: 'settings' }) } : undefined}
-            {...(railEmbeddedInSidebar ? {} : { onOpenRail: () => { setDrawerOpen(true) } })} />
+            onOpenConversations={onOpenConversations} />
           <div className={css.paneRow}>
             <section className={css.thread} aria-label={liveName}>
               {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={(id) => { jumpToMessage(id) }} onClose={close} />}
               {notice !== '' && (
-                <div className={`${css.notice} ${css.bar}`} data-v="danger" role="alert">
-                  <IconWarningTriangleOutlineRegular size={16} />
-                  <span className={css.grow}>{notice}</span>
-                </div>
+                <ErrorBar onDismiss={() => { setNotice('') }}>{notice}</ErrorBar>
               )}
               {createdTask !== undefined && (
                 <div className={`${css.notice} ${css.bar}`} role="status">
@@ -779,13 +778,14 @@ export function MessagesPage({
                 onQuote={quote} onEdit={setEditing}
                 onForward={readOnlyHere ? undefined : (message) => { setDialog({ kind: 'forward', id: message.id }) }}
                 onTask={readOnlyHere || live.readOnly ? undefined : (message) => { setDialog({ kind: 'task', id: message.id }) }}
-                onStartSession={sessionAgent === undefined ? undefined : (message) => {
+                onStartSession={sessionAgent === undefined ? undefined : (message, fresh) => {
                   // An agent's message goes to its author.
                   const agent = dir.person(message.from)?.kind === 'agent' ? message.from : sessionAgent
-                  startSession(agent, message.text.replace(/\n[\s\S]*/, '').slice(0, 80))
+                  startSession(live.id, agent, message.text.replace(/\n[\s\S]*/, '').slice(0, 80), fresh)
                 }} onCancelEdit={() => { setEditing(undefined) }}
                 onSaveEdit={(id, text) => { void run('editMessage', { id, text }).then((outcome) => { if (outcome.ok) setEditing(undefined) }) }}
-                onDelete={(id) => { setDialog({ kind: 'delete', id }) }} onRestore={(id) => { void run('restoreMessage', { id }) }}
+                onDelete={(id) => { undoable('removeMessages', { ids: [id] }, 'messagesDeleted') }}
+                selection={selection} onSelectMessage={pick} onRestore={(id) => { void run('restoreMessage', { id }) }}
                 onThread={openThread}
                 {...(readOnlyHere ? {} : {
                   onStopHandoff: (threadId: string) => { void run('stopHandoff', { id: live.id, threadId }) },
@@ -794,6 +794,8 @@ export function MessagesPage({
                 onOpenWorkSession={onOpenWorkSession}
                 onActionPrompt={handleActionPrompt}
                 onOpenLocalFile={onOpenLocalFile}
+                outbox={outbox}
+                onOpenReference={openReference}
                 onRespondCollabStep={readOnlyHere ? undefined : ({ waveId, stepId, verdict, note }) =>
                   run('respondCollabStep', {
                     waveId,
@@ -802,7 +804,7 @@ export function MessagesPage({
                     ...(note === undefined ? {} : { note }),
                   })} />
               {(offline || groupsView.status === 'error' || messagesView.status === 'error') && (
-                <ErrorBar t={t} name={liveName} onRetry={reload} />
+                <UnreachableBar t={t} name={liveName} onRetry={reload} />
               )}
               {left ? (
                 <div className={`${css.notice} ${css.bar}`} role="status">
@@ -815,12 +817,25 @@ export function MessagesPage({
                     window.location.hash = '#/messages'
                   }}>{t('close')}</Button>
                 </div>
+              ) : selection !== undefined ? (
+                <div className={`${css.notice} ${css.bar}`} role="toolbar" aria-label={t('selectMessages')}>
+                  <span className={css.grow}>{t('selectedCount', { count: selection.size })}</span>
+                  <Button size="sm" variant="danger" disabled={selection.size === 0} onClick={() => {
+                    undoable('removeMessages', { ids: [...selection] }, 'messagesDeleted')
+                    setPicked(undefined)
+                  }}>{t('delete')}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => { setPicked(undefined) }}>{t('cancel')}</Button>
+                </div>
               ) : (
-                <ThreadComposer key={live.id} t={t} dir={dir} self={effectiveSelf} group={live} offline={offline}
+                <ThreadComposer key={live.id} t={t} dir={dir} self={effectiveSelf} group={live}
+                  offline={offline} outbox={outbox} onOpenReference={openReference}
                   viewer={readOnlyHere}
+                  cliAgents={cliAgents}
                   draftPrompt={draftPrompt?.conv === live.id ? draftPrompt : null} onDraftInserted={consumeDraftPrompt}
-                  sessions={workSessions.filter(session => session.status !== 'closed')}
+                  loadSessions={() => act('listSessionReferences', { conv: live.id })}
                   workspaceFiles={workspaceFiles.filter(file => file.kind !== 'folder' && file.trashed !== true)}
+                  workerControl={!offline && !readOnlyHere && !live.readOnly
+                    ? renderSlot?.('messages.composer.worker', { channelId: live.id }) : undefined}
                   floatingControl={showScrollToLatest ? (
                     <div className={css.toBottomSlot} data-comms-to-bottom="">
                       <Button size="sm" variant="secondary" className={css.toBottom} aria-label={t('scrollToLatest')}
@@ -838,15 +853,10 @@ export function MessagesPage({
                       cards={cards}
                     />
                   )}
-                  floorBar={effectiveFloorQueue !== undefined ? (
+                  floorBar={effectiveFloorQueue !== undefined && floorWaitingNames.length > 0 ? (
                     <div className={css.floorBar} role="status" data-floor-bar>
                       <div className={css.floorBarText}>
-                        {floorSpeakingName !== undefined && (
-                          <span>{t('floor.speaking', { agent: floorSpeakingName, pos: String(effectiveFloorQueue.position), total: String(effectiveFloorQueue.total) })}</span>
-                        )}
-                        {floorWaitingNames.length > 0 && (
-                          <span>{t('floor.queued', { names: floorWaitingNames.join(' → ') })}</span>
-                        )}
+                        <span>{t('floor.queued', { names: floorWaitingNames.join(' → ') })}</span>
                       </div>
                       {!viewer && (
                         <Button size="xs" variant="ghost"
@@ -857,8 +867,12 @@ export function MessagesPage({
                       )}
                     </div>
                   ) : undefined}
-                  onSend={(conv, text, route, files) => run('sendMessage', {
+                  onPreviewSession={id => act('previewSessionReference', { conv: live.id, id })}
+                  onSend={(conv, text, route, files, refs) => run('sendMessage', {
                     conv, text,
+                    ...(refs === undefined ? {} : {
+                      refs: refs.map(({ kind, id, preview }) => ({ kind, id, ...(preview === undefined ? {} : { preview }) })),
+                    }),
                     ...(route === undefined ? {} : { route: [...route] }),
                     ...(files === undefined ? {} : { files: files.map(file => ({ ...file })) }),
                   })}
@@ -882,10 +896,14 @@ export function MessagesPage({
                     onMakeLead={(id) => { setDialog({ kind: 'lead', initial: id }) }} onRemove={(who) => { setDialog({ kind: 'remove', who }) }}
                     onUnpin={togglePin} onLeave={() => { setDialog({ kind: 'leave' }) }}
                     onSearch={() => { setDialog({ kind: 'search' }) }}
+                    onClear={latestConvMessage === undefined ? undefined : () => {
+                      undoable('clearGroupHistory', { id: live.id, through: latestConvMessage.id }, 'historyCleared')
+                    }}
                     onMute={(muted) => { void run('setGroupPreference', { id: live.id, muted }) }}
                     onHide={(hidden) => { void run('setGroupPreference', { id: live.id, hidden }) }}
                     sessions={workSessions.filter(session => session.status !== 'closed' && live.members.includes(session.agent))}
                     onOpenSession={onOpenWorkSession} permissionControl={permissionControl}
+                    openComputer={openComputer}
                     onConfigureSources={onConfigureSources} />
                   {adding && (
                     <AddMember t={t} dir={dir} group={live} note={notice} onClose={backToGroup}
@@ -909,11 +927,6 @@ export function MessagesPage({
             )}
           </div>
         </div>
-        {dialog?.kind === 'delete' && (
-          <DeleteDialog t={t} who={target === undefined ? t('this') : dir.name(target.from)} replyCount={repliesOf(all, dialog.id).length}
-            pinned={target?.pinnedBy !== undefined} onClose={close}
-            onConfirm={() => { void run('deleteMessage', { id: dialog.id }).then(doneThen) }} />
-        )}
         {dialog?.kind === 'lead' && (
           <LeadDialog t={t} dir={dir} group={live} initial={dialog.initial} onClose={close}
             onApply={(lead) => { void run('setGroupLead', { id: live.id, lead }).then(doneThen) }} />
@@ -950,12 +963,12 @@ export function MessagesPage({
           <LeaveDialog t={t} group={live} onClose={close} onConfirm={leave} />
         )}
         {removed !== undefined && (
-          <Toast text={t('removedFromGroup')} tone="success" onDone={() => { setRemoved(undefined) }}
+          <Toast text={t(removed.text)} tone="success" onDone={() => { setRemoved(undefined) }}
             actions={[{
               label: t('undo'),
               onClick: () => {
                 setRemoved(undefined)
-                void removed.undo().then((outcome) => { if (!outcome.ok) setNotice(failureText(t, outcome)) })
+                void removed.undo.undo().then((outcome) => { if (!outcome.ok) setNotice(failureText(t, outcome)) })
               },
             }]} />
         )}

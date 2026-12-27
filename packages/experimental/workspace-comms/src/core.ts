@@ -32,6 +32,8 @@ import type { GroupActiveWave, GroupFloorQueue, GroupLiveActivity } from './type
 export interface CommsLimits {
   /** Most recent messages of each conversation that `query` lists. */
   readonly historyWindow: number
+  /** Maximum combined user and assistant text characters shared in one session excerpt. */
+  readonly sessionExcerptChars: number
   /** Most Inbox items `query` lists for a member. */
   readonly inboxWindow: number
 }
@@ -43,6 +45,7 @@ export interface CommsContext {
   readonly allowances: AutonomyAllowanceService
   readonly residents: Pick<ResidentService, 'get' | 'list'> & Partial<Pick<ResidentService, 'onChange' | 'threads'>>
   readonly registry: Pick<SpaceRegistry, 'listMembers' | 'listSpaces' | 'getPrincipal'>
+    & Partial<Pick<SpaceRegistry, 'hasLeftSpace' | 'isLocalOwnerPrincipal' | 'getAccountScope'>>
   readonly domain: Domain<typeof workspaceCommsSpec>
   readonly revs: RevisionBook
   readonly workspace: WorkspaceDomainService
@@ -167,6 +170,58 @@ export function spacesOf(c: CommsContext, members: readonly MemberRef[]): string
     }
   }
   return [...spaces]
+}
+
+/**
+ * Whether a human member is an active participant of a shared group conversation backed by `sessionId`.
+ * @param c - communication context.
+ * @param sessionId - product Session id.
+ * @param memberId - human principal id.
+ * @returns true when an active group channel containing `memberId` links or runs `sessionId`.
+ */
+export function isSharedGroupSession(c: CommsContext, sessionId: string, memberId: string): boolean {
+  return c.chat.groupHoldsSession(sessionId, { kind: 'human', principal: memberId })
+}
+
+/**
+ * Whether a human member owns a product Session as its recorded starter or, when unrecorded, as the person at the Host.
+ * @param c - communication context.
+ * @param spaceId - Space in which the caller acts.
+ * @param sessionId - product Session id.
+ * @param memberId - human principal id.
+ * @returns true when `memberId` owns `sessionId` in `spaceId`.
+ */
+export function mayMemberOwnProductSession(
+  c: CommsContext,
+  spaceId: string,
+  sessionId: string,
+  memberId: string,
+): boolean {
+  if (c.registry.hasLeftSpace?.(spaceId, memberId) === true) return false
+  const members = c.registry.listMembers(spaceId).filter(member => member.status === 'active')
+  const role = members.find(member => member.principalId === memberId)?.role
+  const memberIsLocalOwner = memberId === 'owner' || c.registry.isLocalOwnerPrincipal?.(memberId) === true
+  if (!memberIsLocalOwner && role !== 'owner' && role !== 'admin' && role !== 'member') return false
+  const starter = c.ctx?.get('spaceRoot')?.starterOfSession(sessionId)
+  if (starter !== undefined) {
+    if (starter === memberId) return true
+    const starterIsLocalOwner = starter === 'owner' || c.registry.isLocalOwnerPrincipal?.(starter) === true
+    return starterIsLocalOwner && memberIsLocalOwner
+  }
+  const account = c.registry.getAccountScope?.()
+  if (account?.mode === 'signed-out') return false
+  if (account?.mode === 'account') {
+    if (memberId === account.principalId) return true
+    if (memberId === 'owner') {
+      return members.some(member => member.principalId === account.principalId && member.role === 'owner')
+    }
+    return false
+  }
+  if (memberIsLocalOwner) return true
+  if (members.length === 0) return true
+  if (members.some(member => c.registry.isLocalOwnerPrincipal?.(member.principalId) === true)) return false
+  const owners = members.filter(member => member.role === 'owner')
+  return owners.length === 1 && owners[0]?.principalId === memberId
 }
 
 /**

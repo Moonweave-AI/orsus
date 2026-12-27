@@ -25,7 +25,7 @@
   height: 36px;
   padding: 4px 5px 4px 12px;
   border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  border-radius: var(--dsw-radius-12);
+  border-radius: var(--dsw-radius-16);
   background: var(--dsw-bg-raised);
 }
 

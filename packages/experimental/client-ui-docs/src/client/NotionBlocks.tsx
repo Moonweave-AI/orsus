@@ -12,17 +12,18 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/NotionBlocks
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AlertOctagon, TriangleAlert, AlignCenter, AlignLeft, AlignRight, ArrowRight, Bookmark, Check, ChevronDown,
+  AlertOctagon, TriangleAlert, AlignCenter, AlignLeft, AlignRight, ArrowRight, Bookmark, Check, ChevronDown, Rows2,
   ChevronRight, Code2, Columns2, Copy, Database, Download, ExternalLink, Eye, File as FileIcon, FilePlus2,
   FileText, Film, GitBranch, GitPullRequest, Globe, Heading1, Heading2, Heading3, Image as ImageIcon, Info,
   Lightbulb, Link2, List, ListChecks, ListOrdered, Loader2, Minus, Music, Pencil, Play, Plus, Quote, RefreshCw,
   RotateCcw, Search, SlidersHorizontal, Sigma, Sparkles, Square, Trash2, Type, Upload, WrapText, X, ZoomIn,
   type LucideIcon,
+  ListCollapse,
 } from 'lucide-react'
-import {
+import { ErrorBar,
   CodeBlock, FileTypeIcon, IntelligentArtifactBlock, MarkdownText, defaultIntelligentMarkdownLabels,
   intelligentUiEn, intelligentUiZh, kit, renderTexToReact, resolveIntelligentUiLabels, writeClipboard, Button, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -35,9 +36,10 @@ import { EmbeddedDocumentViewer } from './EmbeddedDocumentViewer.tsx'
 import { normalizeEmbedUrl, type EmbedProviderId } from './embed-providers.ts'
 import type { DocsKey, DocsT } from './locales.ts'
 import { newBlockId, parseBlockPayload, parseBlocks, serializeBlocks, type Block } from './markdown.ts'
-import { renderInline } from './Rich.tsx'
+import { useFoundIn } from './find.tsx'
+import { LocalizedTableBlock, renderInline } from './Rich.tsx'
 import { buildTree, docIcon, flatten } from './tree.ts'
-import type { DbViewKind, DocAssetPayload, DocEntity, Person, SyncedBlockEntity } from './types.ts'
+import type { DbViewKind, DocAssetPayload, DocEntity, Person, SyncedBlockEntity, UnfurlMetadata } from './types.ts'
 import css from './Docs.module.css'
 
 const { Badge, BlockEditor, IconButton, SelectMenu, searchEmojiCatalog } = kit
@@ -180,7 +182,8 @@ const AI_PRESETS: readonly AiBlockPreset[] = ['meeting_notes', 'summary', 'actio
 const BUILTIN_TEMPLATE_IDS: readonly BuiltinTemplateId[] = ['meeting', 'brief', 'runbook', 'decision', 'checklist']
 
 const MIN_COLUMNS = 2
-const MAX_COLUMNS = 6
+/** Most columns one column set holds. */
+export const MAX_COLUMNS = 6
 const MIN_COLUMN_PCT = 10
 
 /* ---------- URL, media, and file helpers ---------- */
@@ -230,7 +233,12 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function readFileAsBase64(file: File): Promise<string> {
+/**
+ * The base64 bytes of a file, without the data URL prefix.
+ * @param file - file to read.
+ * @returns the encoded content.
+ */
+export function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {
@@ -284,7 +292,7 @@ function UploadDropzone({ commands, docId, t, accept, mediaType, onUploaded }: {
         <span>{t('block.media.dropHint')}</span>
         <input type="file" accept={accept} style={{ display: 'none' }} onChange={(e) => { void upload(e.target.files?.[0]) }} />
       </label>
-      {state === 'failed' && <p className={css.nbUploadFailed} role="alert">{t('block.media.uploadFailed')}</p>}
+      {state === 'failed' && <ErrorBar>{t('block.media.uploadFailed')}</ErrorBar>}
     </>
   )
 }
@@ -401,6 +409,7 @@ function providerLabelKey(provider: EmbedProviderId): DocsKey {
     case 'vimeo': return 'block.embed.provider.vimeo'
     case 'bilibili': return 'block.embed.provider.bilibili'
     case 'loom': return 'block.embed.provider.loom'
+    case 'twitter': return 'block.embed.provider.twitter'
     case 'generic': return 'block.embed.provider.generic'
   }
 }
@@ -447,6 +456,9 @@ function toMarkdownBlock(b: kit.Block & Partial<Unshown>): Block {
   }
 }
 
+/** What the page gives its special blocks, for the ones drawn inside another block. */
+const NestedHostContext = createContext<NotionSpecialBlockProps | null>(null)
+
 /**
  * Recursive nested block editor container powered by `lab.BlockEditor` with `/` slash commands,
  * `@` mentions, `[[` wikilinks, and full backward compatibility with string Markdown payloads.
@@ -464,7 +476,10 @@ function NestedBlockEditor({
   onOpen,
   onOpenFile,
   onOpenTask,
+  onDraggedOut,
 }: {
+  /** Receives what stays after blocks were dragged out into the page. */
+  readonly onDraggedOut?: (rest: readonly kit.Block[]) => void
   readonly readOnly: boolean
   readonly value: string
   readonly childrenBlocks?: readonly Block[]
@@ -478,7 +493,10 @@ function NestedBlockEditor({
   readonly onOpenFile?: (id: string) => void
   readonly onOpenTask?: (id: string) => void
 }): ReactNode {
+  const host = useContext(NestedHostContext)
   const [blocks, setBlocks] = useState<kit.Block[]>(() => toNestedBlocks(value, childrenBlocks))
+  const held = useRef(blocks)
+  held.current = blocks
   const [syncEpoch, setSyncEpoch] = useState(0)
   const lastSerializedRef = useRef<string>(value)
 
@@ -491,17 +509,19 @@ function NestedBlockEditor({
   }, [value, childrenBlocks])
 
   const slashItems = useMemo<kit.SlashItem[]>(() => [
-    { type: 'p', icon: Type, label: t('slash.desc.p') },
-    { type: 'h1', icon: Heading1, label: t('slash.desc.h1') },
-    { type: 'h2', icon: Heading2, label: t('slash.desc.h2') },
-    { type: 'h3', icon: Heading3, label: t('slash.desc.h3') },
-    { type: 'bullet', icon: List, label: t('slash.desc.bullet') },
-    { type: 'num', icon: ListOrdered, label: t('slash.desc.num') },
-    { type: 'todo', icon: ListChecks, label: t('slash.desc.todo') },
-    { type: 'quote', icon: Quote, label: t('slash.desc.quote') },
-    { type: 'callout', icon: Info, label: t('slash.desc.callout') },
-    { type: 'code', icon: Code2, label: t('slash.desc.code') },
-    { type: 'divider', icon: Minus, label: t('slash.desc.divider') },
+    { type: 'p', icon: Type, labelKey: 'kText', description: t('slash.desc.p'), keywords: ['text', 'paragraph', '文本', '段落'] },
+    { type: 'h1', icon: Heading1, labelKey: 'kHeading1', md: '#', keywords: ['h1', 'heading', '标题'] },
+    { type: 'h2', icon: Heading2, labelKey: 'kHeading2', md: '##', keywords: ['h2', 'heading', '标题'] },
+    { type: 'h3', icon: Heading3, labelKey: 'kHeading3', md: '###', keywords: ['h3', 'heading', '标题'] },
+    { type: 'bullet', icon: List, labelKey: 'kBulletedList', md: '-', keywords: ['bullet list', '列表'] },
+    { type: 'num', icon: ListOrdered, labelKey: 'kNumberedList', md: '1.', keywords: ['numbered list', '编号'] },
+    { type: 'todo', icon: ListChecks, labelKey: 'kToDo', md: '[]', keywords: ['todo', 'checkbox', '待办'] },
+    { type: 'quote', icon: Quote, labelKey: 'kQuote', md: '>', keywords: ['quote', '引用'] },
+    { type: 'callout', icon: Info, labelKey: 'kCallout', keywords: ['callout', 'note', '标注'] },
+    { type: 'code', icon: Code2, labelKey: 'kCodeBlock', md: '```', keywords: ['code', '代码'] },
+    { type: 'divider', icon: Minus, labelKey: 'kDivider', md: '---', keywords: ['divider', '分隔线'] },
+    { type: 'rich_toggle', icon: ListCollapse, labelKey: 'kToggle', keywords: ['toggle', '折叠列表'],
+      onSelect: ({ id, stripped }) => { changeRef.current(held.current.map(block => (block.id === id ? { id, type: 'toggle', text: stripped, body: '', open: true } : block))) } },
   ], [t])
 
   const mentionItems = useMemo<readonly kit.MentionCandidate[]>(() => people.map(person => ({
@@ -514,6 +534,65 @@ function NestedBlockEditor({
     .filter(d => d.trashed !== true)
     .map(d => ({ id: d.id, title: d.title, kind: d.kind })), [docs])
 
+  /** Take the editor's blocks as the new content, in the stored block kinds. */
+  const change = (next: readonly (kit.Block & Partial<Unshown>)[]): void => {
+    if (readOnly) return
+    // A toggle turned into another kind of block leaves its content below it.
+    const spread = next.flatMap((view): kit.Block[] => {
+      const block: kit.Block & Partial<Unshown> = view.type === 'rich_toggle' ? { ...view, type: 'toggle' } : view
+      const { body, open: _open, ...rest } = block
+      return block.type === 'toggle' || body === undefined || body === '' ? [block]
+        : [rest, ...parseBlocks(body).map(child => ({ ...child, id: newBlockId() }))]
+    })
+    const normalized = spread.length > 0 ? spread : [{ id: newBlockId(), type: 'p', text: '' }]
+    held.current = normalized
+    setBlocks(normalized)
+    const asBlocks = normalized.map(toMarkdownBlock)
+    const serialized = serializeBlocks(asBlocks)
+    lastSerializedRef.current = serialized
+    onChange(serialized, asBlocks)
+  }
+  const changeRef = useRef(change)
+  changeRef.current = change
+
+  /** Cards inside this editor, the same ones the page shows, writing into this editor's blocks. */
+  const special = (block: kit.Block): ReactNode => {
+    if (host === null) return null
+    const patch = (id: string, fields: Partial<Block>): void => { change(held.current.map(item => (item.id === id ? { ...item, ...fields } : item))) }
+    const splice = (id: string, inserted: readonly Block[], drop: number): void => {
+      const at = held.current.findIndex(item => item.id === id)
+      if (at >= 0) change([...held.current.slice(0, at + 1 - drop), ...inserted, ...held.current.slice(at + 1)])
+    }
+    if (block.type === 'table') {
+      return (
+        <LocalizedTableBlock
+          text={block.text}
+          t={t}
+          readOnly={readOnly}
+          people={people}
+          docs={docs}
+          onOpen={onOpen}
+          onOpenFile={onOpenFile}
+          onOpenTask={onOpenTask}
+          onChangeText={(text) => { patch(block.id, { text }) }}
+        />
+      )
+    }
+    return (
+      <NotionSpecialBlock
+        {...host}
+        readOnly={readOnly}
+        block={toMarkdownBlock(block.type === 'rich_toggle' ? { ...block, type: 'toggle' } : block)}
+        blocks={held.current.map(toMarkdownBlock)}
+        onUpdateBlock={(id, text) => { patch(id, { text }) }}
+        onUpdateBlockFields={patch}
+        onConvertBlock={(id, next) => { change(held.current.map(item => (item.id === id ? next : item))) }}
+        onInsertAfter={(id, inserted) => { splice(id, inserted, 0) }}
+        onReplaceBlock={(id, inserted) => { splice(id, inserted, 1) }}
+      />
+    )
+  }
+
   return (
     <div
       className={css.nbNestedEditor}
@@ -524,16 +603,10 @@ function NestedBlockEditor({
       <BlockEditor
         key={syncEpoch}
         readOnly={readOnly}
-        value={blocks}
-        onChange={(next) => {
-          if (readOnly) return
-          const normalized = next.length > 0 ? next : [{ id: newBlockId(), type: 'p', text: '' }]
-          setBlocks(normalized)
-          const asBlocks = normalized.map(toMarkdownBlock)
-          const serialized = serializeBlocks(asBlocks)
-          lastSerializedRef.current = serialized
-          onChange(serialized, asBlocks)
-        }}
+        value={blocks.map(block => (block.type === 'toggle' ? { ...block, type: 'rich_toggle' } : block))}
+        onChange={change}
+        special={special}
+        onDraggedOut={(rest) => { if (onDraggedOut === undefined) change(rest); else onDraggedOut(rest) }}
         slashItems={slashItems}
         mentionItems={mentionItems}
         wikilinkItems={wikilinkItems}
@@ -622,8 +695,9 @@ function ToggleBlockCard({
   readonly onPatch: (patch: Partial<Block>) => void
 }): ReactNode {
   const [openHere, setOpenHere] = useState<boolean | null>(null)
-  const isOpen = openHere ?? block.open !== false
   const body = block.body ?? ''
+  const found = useFoundIn(body)
+  const isOpen = found || (openHere ?? block.open !== false)
   const [editingTitle, setEditingTitle] = useState(block.text === '')
 
   return (
@@ -920,7 +994,10 @@ function CalloutBlockCard({
           onOpen={onOpen}
           {...(onOpenFile === undefined ? {} : { onOpenFile })}
           {...(onOpenTask === undefined ? {} : { onOpenTask })}
-          onChange={(nextMd) => { onPatch({ text: nextMd }) }}
+          onChange={(nextMd) => {
+            const clean = nextMd === '\u200B\n' || nextMd === '\u200B' ? '' : nextMd.replace(/\n$/u, '')
+            onPatch({ text: clean })
+          }}
         />
       </div>
     </div>
@@ -1014,7 +1091,6 @@ function SyncedBlockCard({
       <div className={css.nbSyncedHead}>
         <RefreshCw size={12} />
         <span>{t('block.synced.label')}</span>
-        <Badge>{payload.syncId}</Badge>
         <span className={css.caption}>{t('block.synced.pages', { count: refCount })}</span>
         <span className={css.grow} />
         <Button variant="ghost" size="xs"
@@ -1549,7 +1625,9 @@ function FileBlockCard({
   const save = (next: typeof payload): void => { onUpdate(JSON.stringify(next)) }
   const saveLink = (): void => {
     const url = urlDraft.trim()
-    if (url !== '') save({ name: url.split('/').pop() || t('block.file.linked'), url, size: '', mime: 'LINK', displayMode: 'card' })
+    if (url === '') return
+    const tail = url.replace(/[?#].*$/u, '').split(/[/\\]/u).filter(Boolean).pop()
+    save({ name: tail || t('block.file.linked'), url, size: '', mime: 'LINK', displayMode: 'card' })
   }
 
   const downloadHref = linkHref(resolved.src || payload.url) ?? ''
@@ -1715,6 +1793,45 @@ function FileBlockCard({
   )
 }
 
+const attemptedBookmarkRepairs = new Set<string>()
+
+function isBookmarkIncomplete(payload: {
+  readonly url: string
+  readonly title: string
+  readonly description: string
+  readonly image?: string
+  readonly favicon?: string
+}): boolean {
+  const host = domainOf(payload.url)
+  const bareHost = host.replace(/^www\./iu, '')
+  const cleanTitle = payload.title.trim()
+  if (cleanTitle === '' || cleanTitle === payload.url.trim()) return true
+  if (cleanTitle.toLowerCase() === host.toLowerCase() || cleanTitle.toLowerCase() === bareHost.toLowerCase()) return true
+  if (!payload.favicon && !payload.description && !payload.image) return true
+  return false
+}
+
+// A pasted address has no stored metadata. Rendering a preview must not dirty a read-only document.
+function useLinkPreview(commands: DocsController, address: string | null): UnfurlMetadata | null {
+  const [result, setResult] = useState<{ address: string; meta: UnfurlMetadata }>()
+  useEffect(() => {
+    if (address === null || typeof commands.unfurlUrl !== 'function') return
+    let active = true
+    void commands.unfurlUrl(address, { automatic: true }).then((meta) => {
+      if (active && meta !== null) setResult({ address, meta })
+    })
+    return () => { active = false }
+  }, [commands, address])
+  return result?.address === address ? result.meta : null
+}
+
+function SiteIcon({ src }: { readonly src: string | undefined }): ReactNode {
+  const [failed, setFailed] = useState<string>()
+  return src && src !== failed && /^https?:\/\//iu.test(src)
+    ? <img src={src} alt="" className={css.nbFavicon} referrerPolicy="no-referrer" onError={() => { setFailed(src) }} />
+    : <Globe size={12} />
+}
+
 function BookmarkBlockCard({
   readOnly, block, commands, t, onUpdate,
 }: {
@@ -1739,7 +1856,11 @@ function BookmarkBlockCard({
   const [unfurling, setUnfurling] = useState(false)
   const href = safeHref(payload.url)
   const displayMode = linkDisplayMode(payload.displayMode, 'bookmark')
+  const incomplete = isBookmarkIncomplete(payload)
 
+  // Addresses the person just asked for are fetched by `runUnfurl`; only older bookmarks repair themselves.
+  const asked = useRef(new Set<string>())
+  const preview = useLinkPreview(commands, !readOnly && !editing && incomplete && displayMode !== 'url' && href !== null && !asked.current.has(href) ? href : null)
   const latestRef = useRef(payload)
   latestRef.current = payload
   const unfurlRun = useRef(0)
@@ -1747,6 +1868,7 @@ function BookmarkBlockCard({
   const runUnfurl = async (rawUrl: string, mode: LinkDisplayMode): Promise<void> => {
     const targetHref = safeHref(rawUrl)
     if (targetHref === null || typeof commands.unfurlUrl !== 'function') return
+    asked.current.add(targetHref)
     const run = ++unfurlRun.current
     const startUrl = latestRef.current.url
     setUnfurling(true)
@@ -1770,13 +1892,41 @@ function BookmarkBlockCard({
     }
   }
 
+  // Repair existing incomplete or domain-only bookmarks automatically when seen on an editable page.
+  useEffect(() => {
+    if (readOnly || editing || !incomplete || href === null || preview === null || !preview.ok) return
+    const repairKey = `${block.id}:${href}`
+    if (attemptedBookmarkRepairs.has(repairKey)) return
+    attemptedBookmarkRepairs.add(repairKey)
+    const latest = latestRef.current
+    if (safeHref(latest.url) !== href) return
+    const nextPayload = {
+      url: href,
+      title: preview.title || latest.title || domainOf(href),
+      description: preview.description || latest.description,
+      ...(preview.image ? { image: preview.image } : latest.image ? { image: latest.image } : {}),
+      ...(preview.favicon ? { favicon: preview.favicon } : latest.favicon ? { favicon: latest.favicon } : {}),
+      ...(preview.siteName ? { siteName: preview.siteName } : latest.siteName ? { siteName: latest.siteName } : {}),
+      displayMode: latest.displayMode ?? displayMode,
+    }
+    if (
+      nextPayload.title !== latest.title
+      || nextPayload.description !== latest.description
+      || nextPayload.image !== latest.image
+      || nextPayload.favicon !== latest.favicon
+      || nextPayload.siteName !== latest.siteName
+    ) {
+      onUpdate(JSON.stringify(nextPayload))
+    }
+  }, [block.id, displayMode, editing, href, incomplete, onUpdate, preview, readOnly])
+
   const applyUrl = (): void => {
     const raw = urlDraft.trim()
     if (raw === '') return
     const normalized = safeHref(raw) ?? raw
     const unchanged = normalized === payload.url && payload.title.trim() !== ''
     onUpdate(JSON.stringify({
-      ...payload,
+      ...(unchanged ? payload : {}),
       url: normalized,
       title: unchanged ? payload.title : domainOf(normalized),
       description: unchanged ? payload.description : '',
@@ -1810,11 +1960,11 @@ function BookmarkBlockCard({
     )
   }
 
-  const domain = payload.siteName || domainOf(payload.url)
-  const titleText = payload.title || domainOf(payload.url)
-  const faviconEl = payload.favicon
-    ? <img src={payload.favicon} alt="" className={css.nbFavicon} />
-    : <Globe size={12} />
+  const domain = (!incomplete && payload.siteName) || preview?.siteName || payload.siteName || domainOf(payload.url)
+  const titleText = (!incomplete ? payload.title : (preview?.title || payload.title)) || payload.url
+  const description = payload.description || preview?.description
+  const image = payload.image || preview?.image
+  const faviconEl = <SiteIcon src={payload.favicon || preview?.favicon} />
 
   return (
     <div className={css.nbHoverHost} data-link-mode={displayMode}>
@@ -1863,7 +2013,7 @@ function BookmarkBlockCard({
           <a href={href ?? linkHref(payload.url)} target="_blank" rel="noreferrer noopener" className={css.nbMentionPill}>
             {faviconEl}
             <span>{titleText}</span>
-            <span className={css.caption}>{domain}</span>
+            {domain !== titleText && <span className={css.caption}>{domain}</span>}
           </a>
         </div>
       )}
@@ -1873,9 +2023,9 @@ function BookmarkBlockCard({
           <span className={css.nbPreviewMinimalIcon}>{faviconEl}</span>
           <div className={css.nbBookmarkBody}>
             <div className={`${css.name} ${css.trunc}`}>{titleText}</div>
-            {payload.description && <div className={`${css.caption} ${css.trunc}`}>{payload.description}</div>}
+            {description && <div className={`${css.caption} ${css.trunc}`}>{description}</div>}
           </div>
-          <span className={css.caption}>{domain}</span>
+          {domain !== titleText && <span className={css.caption}>{domain}</span>}
           <ExternalLink size={14} className={css.dim} />
         </a>
       )}
@@ -1885,12 +2035,12 @@ function BookmarkBlockCard({
           <a href={href ?? linkHref(payload.url)} target="_blank" rel="noreferrer noopener" className={css.nbBookmarkLinkFlush}>
             <div className={css.nbBookmarkBodyFlush}>
               <div className={css.name}>{titleText}</div>
-              {payload.description && <div className={`${css.caption} ${css.nbBookmarkDesc}`}>{payload.description}</div>}
+              {description && <div className={`${css.caption} ${css.nbBookmarkDesc}`}>{description}</div>}
               <div className={css.nbBookmarkDomain}>{faviconEl}<span className={css.trunc}>{domain}</span></div>
             </div>
-            {payload.image ? (
+            {image ? (
               <span className={css.nbBookmarkThumbFlush}>
-                <img src={payload.image} alt="" />
+                <img src={image} alt="" referrerPolicy="no-referrer" />
               </span>
             ) : (
               <span className={css.nbBookmarkThumb}><Bookmark size={16} /></span>
@@ -1920,6 +2070,7 @@ function EmbedBlockCard({
   const [urlDraft, setUrlDraft] = useState(payload.url)
   const [editing, setEditing] = useState(payload.url === '')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [iframeFailed, setIframeFailed] = useState(false)
   const [liveHeight, setLiveHeight] = useState<number | undefined>(payload.height)
   const normalized = useMemo(() => normalizeEmbedUrl(payload.url), [payload.url])
   const resolvedPdfAsset = useResolvedDocAsset(
@@ -1928,7 +2079,13 @@ function EmbedBlockCard({
     commands,
   )
   const displayMode = linkDisplayMode(payload.displayMode, 'preview')
+  useEffect(() => { setIframeFailed(false) }, [payload.url])
 
+  const generic = normalized?.provider === 'generic'
+  // A page framed at its own address can refuse; a provider's embed address is made to be framed.
+  const framesPage = normalized?.renderMode === 'iframe' && (generic || normalized.embedUrl === normalized.originalUrl)
+  const needsPreview = normalized !== null && (framesPage || displayMode === 'bookmark' || displayMode === 'mention' || iframeFailed)
+  const preview = useLinkPreview(commands, needsPreview && displayMode !== 'url' ? normalized.originalUrl : null)
   useEffect(() => { setLiveHeight(payload.height) }, [payload.height])
 
   const applyUrl = (): void => {
@@ -1987,12 +2144,12 @@ function EmbedBlockCard({
           )}
         </div>
         <div className={css.nbEmbedHint}>{t('block.embed.supportedHint')}</div>
-        {errorMsg !== null && <p className={css.nbError} role="alert">{errorMsg}</p>}
+        {errorMsg !== null && <ErrorBar>{errorMsg}</ErrorBar>}
       </div>
     )
   }
 
-  const iframeSrc = normalized.provider === 'pdf' && normalized.embedUrl.startsWith('orsus://doc_asset/')
+  const iframeSrc = normalized.provider === 'pdf' && /^(?:orsus|cantilune|dsh):\/\/(?:workspace\/)?doc_asset\//iu.test(normalized.embedUrl)
     ? resolvedPdfAsset.src
     : normalized.embedUrl
   const providerLabel = t(providerLabelKey(normalized.provider))
@@ -2006,8 +2163,8 @@ function EmbedBlockCard({
         {displayMode === 'mention' ? (
           <div className={css.nbMentionMode}>
             <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.nbMentionPill}>
-              <Globe size={14} />
-              <span>{providerLabel}</span>
+              <SiteIcon src={preview?.favicon} />
+              <span>{preview?.title || providerLabel}</span>
               <span className={css.caption}>{domainOf(normalized.originalUrl)}</span>
             </a>
           </div>
@@ -2031,59 +2188,105 @@ function EmbedBlockCard({
         {!readOnly && <IconButton icon={X} size="xs" label={t('block.clear')} onClick={() => { setUrlDraft(''); onUpdate(JSON.stringify({ url: '', caption: '' })) }} />}
       </div>
 
-      {normalized.renderMode === 'github-card' ? (
-        <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.nbGithubCard}>
-          {normalized.githubMeta?.kind === 'pr' ? <GitPullRequest size={16} /> : <GitBranch size={16} />}
-          <div className={css.grow}>
-            <div className={css.row}>
-              <Badge>{providerLabel}</Badge>
-              {normalized.githubMeta?.kind === 'pr' && normalized.githubMeta.number !== undefined && (
-                <Badge v="accent">{t('block.embed.githubPr', { number: normalized.githubMeta.number })}</Badge>
-              )}
-              {normalized.githubMeta?.kind === 'issue' && normalized.githubMeta.number !== undefined && (
-                <Badge v="warning">{`#${normalized.githubMeta.number}`}</Badge>
-              )}
+      {(() => {
+        const showBookmarkCard = displayMode === 'bookmark'
+          || iframeFailed
+          || (generic && (preview === null || !preview.ok || preview.frameBlocked))
+          || (framesPage && preview?.frameBlocked === true)
+        if (showBookmarkCard) {
+          const cardTitle = preview?.title || payload.caption || providerLabel || domainOf(normalized.originalUrl)
+          const cardDesc = preview?.description || (preview?.frameBlocked ? t('block.embed.restricted') : '')
+          const cardDomain = preview?.siteName || domainOf(normalized.originalUrl)
+          return (
+            <div className={css.nbBookmark} data-embed-fallback={preview?.frameBlocked || iframeFailed ? 'bookmark' : undefined}>
+              <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.nbBookmarkLinkFlush}>
+                <div className={css.nbBookmarkBodyFlush}>
+                  <div className={css.name}>{cardTitle}</div>
+                  {cardDesc && <div className={`${css.caption} ${css.nbBookmarkDesc}`}>{cardDesc}</div>}
+                  <div className={css.nbBookmarkDomain}>
+                    <SiteIcon src={preview?.favicon} />
+                    <span className={css.trunc}>{cardDomain}</span>
+                  </div>
+                </div>
+                {preview?.image ? (
+                  <span className={css.nbBookmarkThumbFlush}>
+                    <img src={preview.image} alt="" referrerPolicy="no-referrer" />
+                  </span>
+                ) : (
+                  <span className={css.nbBookmarkThumb}><Bookmark size={16} /></span>
+                )}
+              </a>
             </div>
-            <div className={css.name}>
-              {normalized.githubMeta?.repo
-                ? `${normalized.githubMeta.owner}/${normalized.githubMeta.repo}`
-                : normalized.githubMeta?.gistId
-                  ? `${normalized.githubMeta.owner} · ${normalized.githubMeta.gistId}`
-                  : normalized.originalUrl}
-            </div>
-            {normalized.githubMeta?.detail && <div className={css.caption}>{normalized.githubMeta.detail}</div>}
-          </div>
-          <ExternalLink size={14} className={css.dim} />
-        </a>
-      ) : (
-        <>
-          <div
-            className={css.nbEmbedFrameWrap}
-            style={liveHeight !== undefined ? { height: liveHeight } : { aspectRatio: normalized.aspectRatio }}
-          >
-            {iframeSrc === '' ? (
-              <div className={css.nbMediaLoading}><Loader2 size={16} className={css.spin} /><span>{t('loading')}</span></div>
-            ) : (
-              <iframe
-                src={iframeSrc}
-                title={payload.caption || providerLabel}
-                className={css.nbEmbedIframe}
-                sandbox={normalized.renderMode === 'pdf' ? undefined : 'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation'}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                allowFullScreen
-                loading="lazy"
-              />
+          )
+        }
+        if (normalized.renderMode === 'github-card') {
+          return (
+            <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.nbGithubCard}>
+              {normalized.githubMeta?.kind === 'pr' ? <GitPullRequest size={16} /> : <GitBranch size={16} />}
+              <div className={css.grow}>
+                <div className={css.row}>
+                  <Badge>{providerLabel}</Badge>
+                  {normalized.githubMeta?.kind === 'pr' && normalized.githubMeta.number !== undefined && (
+                    <Badge v="accent">{t('block.embed.githubPr', { number: normalized.githubMeta.number })}</Badge>
+                  )}
+                  {normalized.githubMeta?.kind === 'issue' && normalized.githubMeta.number !== undefined && (
+                    <Badge v="warning">{`#${normalized.githubMeta.number}`}</Badge>
+                  )}
+                </div>
+                <div className={css.name}>
+                  {normalized.githubMeta?.repo
+                    ? `${normalized.githubMeta.owner}/${normalized.githubMeta.repo}`
+                    : normalized.githubMeta?.gistId
+                      ? `${normalized.githubMeta.owner} · ${normalized.githubMeta.gistId}`
+                      : normalized.originalUrl}
+                </div>
+                {normalized.githubMeta?.detail && <div className={css.caption}>{normalized.githubMeta.detail}</div>}
+              </div>
+              <ExternalLink size={14} className={css.dim} />
+            </a>
+          )
+        }
+        return (
+          <>
+            {generic && (
+              <a href={normalized.originalUrl} target="_blank" rel="noreferrer noopener" className={css.nbPreviewMinimalCard}>
+                <SiteIcon src={preview?.favicon} />
+                <div className={css.nbBookmarkBody}>
+                  <div className={css.trunc}>{preview?.title || normalized.originalUrl}</div>
+                  {preview?.description && <div className={css.nbBookmarkDesc}>{preview.description}</div>}
+                </div>
+                <ExternalLink size={14} />
+              </a>
             )}
-          </div>
-          {!readOnly && <div
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label={t('block.viewer.resizeHeight')}
-            className={css.nbResizeHandleH}
-            onPointerDown={startResizeHeight}
-          />}
-        </>
-      )}
+            <div
+              className={css.nbEmbedFrameWrap}
+              style={liveHeight !== undefined ? { height: liveHeight } : { aspectRatio: normalized.aspectRatio }}
+            >
+              {iframeSrc === '' ? (
+                <div className={css.nbMediaLoading}><Loader2 size={16} className={css.spin} /><span>{t('loading')}</span></div>
+              ) : (
+                <iframe
+                  src={iframeSrc}
+                  title={payload.caption || providerLabel}
+                  className={css.nbEmbedIframe}
+                  sandbox={normalized.renderMode === 'pdf' ? undefined : 'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation'}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                  allowFullScreen
+                  loading="lazy"
+                  onError={() => { setIframeFailed(true) }}
+                />
+              )}
+            </div>
+            {!readOnly && <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label={t('block.viewer.resizeHeight')}
+              className={css.nbResizeHandleH}
+              onPointerDown={startResizeHeight}
+            />}
+          </>
+        )
+      })()}
     </div>
   )
 }
@@ -2286,10 +2489,12 @@ function TabsBlockCard({
 }
 
 function ColumnsBlockCard({
-  readOnly, block, people, docs, t, onOpen, onOpenFile, onOpenTask, onUpdate,
+  readOnly, block, people, docs, t, onOpen, onOpenFile, onOpenTask, onUpdate, onDissolve,
 }: BlockContext & {
   readonly block: Block
   readonly onUpdate: (nextText: string) => void
+  /** Replace the column set with plain blocks. */
+  readonly onDissolve?: ((inserted: readonly Block[]) => void) | undefined
 }): ReactNode {
   const payload = parseBlockPayload<{ cols: string[]; widths?: number[] }>(block.text, { cols: ['', ''] })
   const cols = payload.cols.length >= MIN_COLUMNS ? payload.cols.slice(0, MAX_COLUMNS) : ['', '']
@@ -2307,6 +2512,17 @@ function ColumnsBlockCard({
     const kept = cols.slice(0, -1)
     // The text of the removed column continues in the one before it.
     save([...kept.slice(0, -1), [kept.at(-1), cols.at(-1)].filter(text => text !== undefined && text.trim() !== '').join('\n')])
+  }
+
+  const stack = (texts: readonly string[]): void => {
+    onDissolve?.(texts.filter(text => text.trim() !== '').flatMap(text => parseBlocks(text).map(child => ({ ...child, id: newBlockId() }))))
+  }
+  /** A column emptied by dragging its blocks into the page goes away, and the last one left stops being a column. */
+  const draggedOut = (index: number, rest: readonly kit.Block[]): void => {
+    const text = serializeBlocks(rest.map(toMarkdownBlock))
+    const next = cols.map((column, i) => (i === index ? text : column)).filter((column, i) => i !== index || column.trim() !== '')
+    if (next.length < MIN_COLUMNS && onDissolve !== undefined) stack(next)
+    else save(next.length < MIN_COLUMNS ? [...next, ''] : next)
   }
 
   const startResize = (dividerIndex: number, startX: number): void => {
@@ -2363,6 +2579,9 @@ function ColumnsBlockCard({
         {!readOnly && cols.length > MIN_COLUMNS && (
           <Button variant="ghost" size="xs" icon={<Trash2 size={14} />} onClick={removeLastColumn}>{t('block.columns.remove')}</Button>
         )}
+        {!readOnly && onDissolve !== undefined && (
+          <Button variant="ghost" size="xs" icon={<Rows2 size={14} />} onClick={() => { stack(cols) }}>{t('block.columns.stack')}</Button>
+        )}
       </div>
       <div ref={containerRef} className={css.nbColsFlex}>
         {cols.map((colText, idx) => (
@@ -2381,6 +2600,7 @@ function ColumnsBlockCard({
                   {...(onOpenFile === undefined ? {} : { onOpenFile })}
                   {...(onOpenTask === undefined ? {} : { onOpenTask })}
                   onChange={(nextMd) => { save(cols.map((c, i) => i === idx ? nextMd : c), payload.widths) }}
+                  onDraggedOut={(rest) => { draggedOut(idx, rest) }}
                 />
               </div>
             </div>
@@ -2424,7 +2644,8 @@ function ToggleHeadingCard({
   }
 
   const [openHere, setOpenHere] = useState<boolean | null>(null)
-  const open = openHere ?? payload.open
+  const found = useFoundIn(payload.body)
+  const open = found || (openHere ?? payload.open)
 
   return (
     <div className={css.nbToggleH} data-level={level}>
@@ -2858,9 +3079,9 @@ function AiAssistCard({
       )}
 
       {errorMsg !== null && (
-        <div className={css.nbAiError} role="alert">
+        <ErrorBar>
           <span>{errorMsg}</span>
-        </div>
+        </ErrorBar>
       )}
 
       {displayedOutput !== '' && (
@@ -2909,6 +3130,10 @@ function AiAssistCard({
  * @returns rendered interactive block component, or null if not handled.
  */
 export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
+  return <NestedHostContext.Provider value={props}><SpecialBlockBody {...props} /></NestedHostContext.Provider>
+}
+
+function SpecialBlockBody(props: NotionSpecialBlockProps): ReactNode {
   const {
     readOnly = false, block, blocks, doc, docs, people, syncedBlocks = [], t, lang, now, commands,
     onOpen, onOpenFile, onOpenTask, onUpdateBlock, onUpdateBlockFields, onConvertBlock, onInsertAfter, onReplaceBlock,
@@ -2996,7 +3221,7 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
             <span className={`${css.name} ${css.grow}`}>{child?.title ?? payload.title}</span>
             <ArrowRight size={14} className={css.dim} />
           </button>
-          {blockError !== null && <p className={css.nbError} role="alert">{t(blockError)}</p>}
+          {blockError !== null && <ErrorBar>{t(blockError)}</ErrorBar>}
         </div>
       )
     }
@@ -3111,7 +3336,7 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
                 {t('block.db.createInline')}
               </Button>
             </div>
-            {blockError !== null && <p className={css.nbError} role="alert">{t(blockError)}</p>}
+            {blockError !== null && <ErrorBar>{t(blockError)}</ErrorBar>}
           </div>
         )
       }
@@ -3226,7 +3451,8 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
               className={css.nbTocItem}
               style={{ paddingLeft: (h.level - 1) * 14 + 6 }}
               onClick={() => {
-                document.querySelector(`[data-be-row][data-id="${h.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                // Editors nested in blocks reuse ids; a heading of the page carries its type.
+                document.querySelector(`[data-be-row][data-id="${h.id}"]:is([data-type^="h"], [data-type^="toggle_h"])`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
               }}
             >
               {h.title}
@@ -3312,6 +3538,7 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
         <ColumnsBlockCard {...context}
           block={block}
           onUpdate={update}
+          {...(replaceSelf === undefined ? {} : { onDissolve: replaceSelf })}
         />
       )
 

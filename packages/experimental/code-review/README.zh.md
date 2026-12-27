@@ -47,6 +47,10 @@ kind: "package-reference"
 
 ### 来源
 
+GitHub 分别搜索请求你评审和你发起的合并请求。已关闭和已合并列表还会搜索你参与的请求。团队的开放列表只读访问[仓库元数据](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user)和[合并请求](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests)。限定仓库的智能体直接读取选定仓库。若 GitHub 拒绝列出某个仓库的合并请求，会用同一连接在[该仓库内搜索](https://docs.github.com/en/rest/search/search#search-issues-and-pull-requests)可见记录。细粒度令牌无需额外搜索权限。仅当搜索明确完整、未截断且覆盖已知记录时，才清除此仓库的提示。`ReviewNotice.details` 分别说明各项查询失败的原因。部分失败的页面不会缓存，重试成功后提示消失。
+
+“审查”会在工作会话中读取选定的合并请求。只有发起者能通过 `reviewDraft` 查看该会话的 `ReviewDraftResult`。结果包含会话标识、提交版本和状态。只有首轮成功读取该请求并正常结束，才返回最终文本。活动会话释放或主机重启后无法再提取草稿。GitHub 支持把用户确认的正文和选中行评一次提交到核对过的版本。评审需要合并请求写权限，合并需要内容写权限，仓库规则仍然适用。
+
 | 来源 | 做不到的事 |
 |---|---|
 | 本地分支 | 对行范围评论、变基。合并需要 Git 2.38 或更新版本。 |
@@ -69,7 +73,9 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-**提供方。** `ctx.codeReview.registerProvider` 添加提供方，其来源按每个操作者解析。某个来源失败时列表中增加一条提示，其他行保留。
+**提供方。** `ctx.codeReview.registerProvider` 添加提供方，其来源按每个操作者解析。某个来源失败时列表中增加一条提示，其他行保留。无法连接服务器时，提示会写出服务器、原因（DNS、超时、证书或网络错误码）和正在使用的代理；请求遵循系统代理。
+
+搜索或仓库读取失败时，列表保留该账户的其他结果并显示提示。下次读取会重试该账户。登录失效的账户不返回任何行。
 
 **可见范围。** 成员看到空间中已挂载、且空间允许其授权的项目的本地分支。工具调用只能访问包含当前会话目录的已挂载项目。服务器来源是该操作者可用的连接。
 

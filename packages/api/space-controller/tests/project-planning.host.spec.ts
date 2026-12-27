@@ -41,6 +41,8 @@ async function boot(script: ConstructorParameters<typeof MockAdapter>[0], root?:
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
+  // Work Sessions read which identities a person deleted or archived.
+  ctx.provide('workspaceRegistry' as never, { deletedSessionIds: [], archivedSessionIds: [], get: () => undefined } as never)
   const adapter = new class extends MockAdapter {
     override listModels(provider: string) { return Promise.resolve([{ provider, id: 'fixture', name: 'Fixture model' }]) }
   }(script)

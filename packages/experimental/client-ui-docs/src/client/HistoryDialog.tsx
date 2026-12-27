@@ -66,8 +66,8 @@ type Filter = 'all' | 'named' | 'agents'
  * @returns the dialog.
  */
 export function HistoryDialog({
-  t, lang, now, commands, doc, people, report, onClose,
-}: DialogProps & { readonly doc: DocEntity }): ReactNode {
+  t, lang, now, commands, doc, people, report, onClose, viewOnly = false,
+}: DialogProps & { readonly doc: DocEntity; readonly viewOnly?: boolean }): ReactNode {
   const [revisions, setRevisions] = useState<readonly DocRevision[] | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
@@ -75,6 +75,8 @@ export function HistoryDialog({
   const [naming, setNaming] = useState<string | null>(null)
 
   const load = useCallback(async (): Promise<readonly DocRevision[]> => {
+    // Text still waiting for its pause belongs to the history and must not land on top of a restored version.
+    await commands.flush()
     const outcome = await commands.run('listDocRevisions', { id: doc.id })
     return outcome.ok ? (outcome.value as { readonly revisions?: readonly DocRevision[] } | null)?.revisions ?? [] : []
   }, [commands, doc.id])
@@ -149,9 +151,9 @@ export function HistoryDialog({
         {naming === null ? (
           <div className={css.row}>
             <span className={`${css.caption} ${css.grow}`}>{revision.name === undefined ? t('history.unnamed') : t('history.named', { name: revision.name })}</span>
-            <Button variant="ghost" size="xs" icon={<Pencil size={14} />} onClick={() => { setNaming(revision.name ?? '') }}>
+            {viewOnly ? null : <Button variant="ghost" size="xs" icon={<Pencil size={14} />} onClick={() => { setNaming(revision.name ?? '') }}>
               {t(revision.name === undefined ? 'history.nameIt' : 'history.rename')}
-            </Button>
+            </Button>}
           </div>
         ) : (
           <form className={css.row} onSubmit={(event) => { event.preventDefault(); void rename(revision, naming) }}
@@ -169,11 +171,11 @@ export function HistoryDialog({
               </div>
             )))}
         </div>
-        <div className={css.row}>
+        {viewOnly ? null : <div className={css.row}>
           <Button variant="primary" size="sm" icon={<RotateCcw size={16} />} disabled={revision.current} onClick={() => { setAsking('restore') }}>{t('history.restore')}</Button>
           {who.kind !== 'agent' ? null
             : <Button variant="secondary" size="sm" icon={<Undo2 size={16} />} onClick={() => { setAsking('undo') }}>{t('history.undo', { name: who.name })}</Button>}
-        </div>
+        </div>}
         {asking === null ? null : (
           <ConfirmDialog
             danger={false}

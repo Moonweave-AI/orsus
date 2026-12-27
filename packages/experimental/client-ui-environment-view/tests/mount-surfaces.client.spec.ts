@@ -163,7 +163,10 @@ describe('what the Session header and conversation read', () => {
     const b = await mounted()
     Object.assign(b.remote, {
       deskLifecycle: vi.fn(),
-      listDesks: vi.fn(async () => ok({ containerRuntime: { canProvisionLocalContainer: true, runtime: 'docker', otherProviders: [] } })),
+      listDesks: vi.fn(async () => ok({
+        desks: [], agentsWithoutComputer: [{ residentId: 'r-1' }],
+        containerRuntime: { canProvisionLocalContainer: true, runtime: 'docker', otherProviders: [] },
+      })),
     })
     const settings = b.injected('settings.section') as ComputerUseSettingsInjected
     const request = { action: 'give', residentId: 'r-1', source: 'local-docker', sizePreset: 'small' } as never

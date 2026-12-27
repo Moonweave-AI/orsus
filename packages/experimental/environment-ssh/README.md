@@ -27,7 +27,9 @@ Registers the `ssh` provider (`isolation: 'remote'`) with `ctx.environments`. Ea
 
 ### When to choose it
 
-Choose this package when an agent or work Session needs a reachable POSIX host, such as a GPU server or a build machine, as its persistent computer through the same `ctx.environments` leases that container providers use. The host needs the version-matched helper artifact that `@moonweaveai/orsus-ssh` already deploys, and the SSH alias needs working non-interactive authentication and known-host entries in the local OpenSSH configuration.
+Choose this package when an agent or work Session needs a reachable POSIX host, such as a GPU server or a build machine, as its persistent computer through the same `ctx.environments` leases that container providers use. A static alias needs a preinstalled helper. With `aliases: []`, import a concrete OpenSSH alias or save a profile. Check the host key with the server administrator and install it in OpenSSH’s known_hosts before testing. Supply a usable agent, a local private-key path with any required passphrase, or a password. Changing host, port, user, or authentication method clears the inherited credential. Test the connection, browse to an absolute remote workspace, then bind the Session. The first lease installs the helper on a Node host. Running commands also requires SSH stream forwarding. A successful probe alone does not verify command execution.
+
+The Host imports missing profiles from `$ORSUS_HOME/ssh-profiles.json` when storage mounts, keeps existing database rows by ID, and archives the JSON after the writes succeed. Set `profilesJsonPath` to use a separate JSON store exclusively. A stale probe cannot restore a deleted profile or mark an edited profile healthy.
 
 ### Minimal configuration
 
@@ -45,7 +47,9 @@ Choose this package when an agent or work Session needs a reachable POSIX host, 
 
 | Field | Default | Meaning |
 |---|---|---|
-| `aliases` | required | Map from OpenSSH host alias to its helper coordinates. At least one alias; names start with a letter or digit and use only letters, digits, `_`, `.`, and `-`. |
+| `aliases` | optional | Static OpenSSH aliases or an empty list for dynamic profiles. The device picker imports only the chosen alias with `importSshConfig({ alias })` when no saved profile exists. Alias names start with a letter or digit and use only letters, digits, `_`, `.`, and `-`. |
+| `knownHostsFile` | OpenSSH defaults | Absolute deployment-owned known_hosts file. Uses strict checking for direct connections, ignores local SSH configuration and disallows ProxyJump. `knownHostFingerprint` is display metadata only. |
+| `sshConfigPath` | `~/.ssh/config` | File read by alias import. |
 | `aliases.<alias>.launch` | required | `{ kind: executable }` or `{ kind: node-script, node, bootstrapPath?, bootstrapHash? }`, with absolute remote paths and a paired bootstrap path and hash. |
 | `aliases.<alias>.helper` | required | Absolute remote path of the installed helper entry. |
 | `aliases.<alias>.helperHash` | required | Lowercase SHA-256 of that helper; a different digest refuses the connection. |
@@ -53,7 +57,7 @@ Choose this package when an agent or work Session needs a reachable POSIX host, 
 | `aliases.<alias>.requestTimeoutMs`, `maxFrameBytes`, `maxPending`, `leaseMs` | `@moonweaveai/orsus-ssh` defaults | Passed through to the SSH connection unchanged. |
 | `aliases.<alias>.gpus` | `0` | GPUs the host offers to environments bound to the alias, an integer from 0 to 1024. An environment may request at most this many in `resources.gpus`; `create()` and `reconfigure()` refuse more with `ENVIRONMENT_INPUT_INVALID`. The host's GPUs are shared by every environment bound to the alias. |
 
-The plugin requires the `environments` service, so mount `@moonweaveai/orsus-experimental-environment` first. Unknown keys (also inside an alias or its `launch`), an empty alias map, invalid alias names, relative paths, malformed hashes, out-of-range timeouts and frame limits, and unpaired bootstrap fields fail at load. Add `ssh` to the `providers` list of the environment plugin to let `resolve()` select it.
+The plugin requires the `environments` service, so mount `@moonweaveai/orsus-experimental-environment` first. Unknown keys (also inside an alias or its `launch`), duplicate or invalid alias names, relative paths, malformed hashes, out-of-range timeouts and frame limits, and unpaired bootstrap fields fail at load. Include `ssh` in `sessionProviders` for Session binding or in `providers` for general provisioning.
 
 ### Binding an alias
 
@@ -76,6 +80,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 `connection.connection.request(method, params, zodResult, signal?)` sends one helper RPC and returns the response parsed by the caller's `zod` schema; helper failures reach the caller as the `RemoteOperationError` that `@moonweaveai/orsus-remote-helper` raises. `provision()` rejects an image that names no configured alias with `ENVIRONMENT_INPUT_INVALID`.
 
 **GPU hosts and clusters.** An alias that names a GPU server declares its `gpus` offer, and an environment on it asks for a count within it; the count is a ceiling for the work, not a reservation or a device filter, so the commands the agent runs choose their devices (`CUDA_VISIBLE_DEVICES`). An alias that names the head node of a cluster scheduler (Ray, Nomad, Slurm) keeps `gpus` at 0 or at what the node itself holds and submits cluster work with the scheduler's own command, such as `ray job submit --no-wait`; the scheduler places the GPU work. A command started in the environment as a background job keeps running while the Agent's environment lease is held, which the Agent's binding does for its whole life, so a later turn collects its output with `job_output`. Releasing the last lease suspends the environment after `idleSuspendMinutes` and ends the jobs it still runs on the host.
+
+`listConfigHosts()` of the profiles service returns the host names of the person's SSH configuration.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -117,9 +123,9 @@ This package appends or modifies no model-visible messages, so an existing promp
 <a id="known-limitations-and-deferred-work"></a>
 
 - **The alias is carried by the image reference.** `EnvironmentSpec` has no provider-specific field, so the `ssh/<alias>@sha256:0…0` reference is the binding. A dedicated spec field needs an `environment` package change.
-- **Reconnect never replays irreversible operations.** Dynamic profiles default to `autoReconnect: true` for the control link, but in-flight requests whose transport drops fail rather than replaying automatically. Re-handshaking always re-verifies `helperHash`.
+- **Reconnect never replays irreversible operations.** Dynamic profiles default to `autoReconnect: true` for the control link, but in-flight requests whose transport drops fail rather than replaying automatically. Re-handshaking always re-verifies `helperHash`. After retries run out, the next `connect()` opens a new link.
 - **No snapshots, volumes, or isolation.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`, `keepVolumes` has no meaning, and the egress `network` posture is recorded but not enforced on a remote host.
-- **Dynamic profiles require explicit opt-in for non-strict host-key checking.** `upsertProfile`, `importSshConfig`, `testConnection`, and `listRemoteDirectories` default to `strictHostKeyChecking: 'yes'`; deleting or renaming a profile immediately releases active helper links for the old alias. `testConnection` and `listRemoteDirectories` also accept unsaved connection fields with a `secret` for that request, which is never stored.
+- **Dynamic profiles require explicit opt-in for non-strict host-key checking.** `upsertProfile`, `importSshConfig`, `testConnection`, and `listRemoteDirectories` default to `strictHostKeyChecking: 'yes'`; editing connection settings or deleting a profile releases the previous helper links. `testConnection` and `listRemoteDirectories` also accept unsaved connection fields with a `secret` for that request, which is never stored.
 - **One helper session per environment.** Two environments bound to the same alias open two SSH sessions.
 - **Dynamic profiles need Node on the host.** Connecting uploads the helper and the PTC worker to `~/.cache/orsus`. A host with neither Node nor an installed helper still connects, but serves file operations only; commands, terminals, and PTC fail.
 

@@ -1,6 +1,6 @@
 /**
  * Host unit tests for path confinement, workspace file operations, Git porcelain/diff parsing,
- * real Git route integration, and preview proxy helpers.
+ * and real Git route integration.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
@@ -19,8 +19,6 @@ import {
   handleWorkbenchGitAct,
   handleWorkbenchGitDiff,
   handleWorkbenchGitStatus,
-  handleWorkbenchProxy,
-  injectBaseHref,
   parseNumstatZ,
   parsePorcelainV2Status,
   parseUnifiedDiff,
@@ -336,20 +334,6 @@ describe('Git HTTP handlers on a real temporary repository', () => {
   })
 })
 
-describe('preview proxy helpers', () => {
-  it('injects base href into HTML without duplicating existing base tags', () => {
-    expect(injectBaseHref('<html><head><title>App</title></head></html>', 'http://localhost:3000/'))
-      .toContain('<base href="http://localhost:3000/">')
-    expect(injectBaseHref('<html><head><base href="/x/"></head></html>', 'http://localhost:3000/'))
-      .toBe('<html><head><base href="/x/"></head></html>')
-  })
-
-  it('rejects non-http URLs', async () => {
-    const res = await handleWorkbenchProxy(new Request('http://localhost/api/workbench.proxy?url=file:///etc/passwd'))
-    expect(res.status).toBe(400)
-  })
-})
-
 describe('Session workbench Host plugin', () => {
   it('serves its configured settings and answers the snapshot match route', async () => {
     const routes = new Map<string, (request: Request) => Promise<Response>>()
@@ -360,6 +344,8 @@ describe('Session workbench Host plugin', () => {
     } } } as never)
     ctx.provide('subprocess', {} as never)
     await ctx.plugin({ inject, apply }, { drafts: { maxFiles: 3, maxBytes: 1024 } })
+    // Foreign pages are never served from the Orsus origin.
+    expect([...routes.keys()].filter(path => path.includes('proxy'))).toEqual([])
     const ask = async (path: string): Promise<unknown> => (await routes.get(path)!(new Request(`http://host${path}`))).json()
     expect(await ask('/api/workbench.config')).toEqual({ drafts: { maxFiles: 3, maxBytes: 1024 } })
     expect(await ask('/api/workbench.snapshot.match')).toEqual({ ok: false, code: 'no-workspace', detail: '' })

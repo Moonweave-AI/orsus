@@ -23,6 +23,7 @@ import { IntegrationsController } from './controller.ts'
 import { createEventHub, DELIVERY_PATH, mountDeliveryRoute } from './events.ts'
 import type { Vault } from './internal.ts'
 import { registerConnectionKind } from './kind.ts'
+import { mountChatMessagesBridge } from './messages-bridge.ts'
 import { createSignIn, OAUTH_CALLBACK_PATH } from './oauth.ts'
 import { IntegrationsServiceImpl } from './service.ts'
 import { createSettings } from './settings.ts'
@@ -235,6 +236,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   })
   mountSignInCallback(ctx, signIn)
   mountDeliveryRoute(ctx, hub, config.maxDeliveryBytes)
+  ctx.effect(() => mountChatMessagesBridge(ctx, directory, service), 'integrations: chat messages bridge')
   ctx.inject(['workspaceDomain'], (scope) => { registerConnectionKind(scope, service) })
   // Members change the three settings on the Plugins page, so no generated settings page is offered.
   ctx.inject(['settings'], (scope) => {

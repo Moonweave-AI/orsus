@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.4/file-names-windows-refuses/guide.md
+/:
+  en: 9b1127123d8839da
+  zh: fcc92bfdb6fad049
+/rename-files-whose-names-windows-refuses:
+  en: 2d1a5eb21f9d7eb0
+  zh: 6cd68386c8a25360
+/rename-files-whose-names-windows-refuses/change:
+  en: ce8e285c54549bc0
+  zh: 03dae4ec2bf2624c
+/rename-files-whose-names-windows-refuses/migration:
+  en: 4866908412bf4373
+  zh: 4e516876c6bae578

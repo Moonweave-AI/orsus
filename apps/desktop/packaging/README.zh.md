@@ -97,7 +97,7 @@ pnpm run package:desktop:linux:arm64
 
 macOS arm64 命令要求 Apple Silicon，也是在 macOS 26+ 上支持 Apple `container` microVM 隔离的 macOS 目标。macOS x64 命令可以在 Intel macOS 或带 Rosetta 的 Apple Silicon 上运行；由于 Apple `container` 仅支持 arm64，Intel Mac 上的 Agent 电脑仅使用 SSH 或可选的自带运行时。Windows x64 命令要求 Windows x64。发布矩阵已包含 Linux x64 与 arm64 打包脚本（`package:desktop:linux:x64` 和 `package:desktop:linux:arm64`），面向 rootless Podman 的 Agent 电脑；干净 Linux 桌面宿主验收仍待完成。
 
-macOS 打包从依赖锁定的 Rust crate 构建随包消息服务和微信读取器。需要 Cargo、`rustc` 以及与发布目标匹配的 `aarch64-apple-darwin` 或 `x86_64-apple-darwin` 标准库。自托管 arm64 runner 从 `~/.cargo/bin` 加载这些工具。应用打包完成后，smoke 检查依据签名后生成的清单校验两个程序，并以不访问凭据的探针启动它们。
+macOS 打包从依赖锁定的 Rust crate 构建随包消息服务和微信读取器。需要 Cargo、`rustc` 以及与发布目标匹配的 `aarch64-apple-darwin` 或 `x86_64-apple-darwin` 标准库。自托管 arm64 runner 从 `~/.cargo/bin` 加载这些工具。应用打包完成后，smoke 检查依据签名后生成的清单校验两个程序，并以不访问凭据的探针启动它们。每个程序须在 60 秒内启动并返回完全匹配的探测结果，耗时包括 macOS 对整个应用的校验。
 
 macOS 正式发布和本地未签名 DMG 都通过 [electron-builder 配置](../scripts/electron-builder-config.mjs)中的 `dmg.format: 'ULMO'` 使用 LZMA 压缩。[构建时补丁](../../../patches/app-builder-lib@26.17.0.patch)为固定版本 builder 的校验规则和 TypeScript 声明添加此格式。
 
@@ -263,6 +263,12 @@ NSIS 在安装阶段清理临时解压目录，完成后才显示完成页或自
 <a id="desktop-runtime-preparation"></a>
 
 ## Desktop 运行时准备
+
+智能体独立电脑按引擎 CPU 使用各自的桌面镜像。发布流程构建 `linux/amd64` 与 `linux/arm64` 两个镜像，发布归档，并用 [computer-image.mjs](../scripts/computer-image.mjs) 依据归档写出 `computer-image.json`；该版本的每个安装包都携带此文件，应用据此下载归档。本地构建用 `ORSUS_COMPUTER_IMAGE_PIN` 指定该文件，`ORSUS_COMPUTER_IMAGE_ARCHIVES` 可指定一个目录，把其中的归档随应用打包；`ORSUS_REQUIRE_COMPUTER_IMAGE=1` 时缺少固定信息会中止打包。内置引擎的 macOS 构建另设 `ORSUS_EMBED_MANAGED_ENGINE=1`。解压 [Lima](https://github.com/lima-vm/lima/releases/tag/v2.3.2) 和使用目标 CPU 的 [Colima Core 虚拟机磁盘](https://github.com/abiosoft/colima-core/releases/tag/v0.10.4) 前，打包器会核对 SHA-256。离线构建可按 [prepare-managed-engine.ts](../scripts/prepare-managed-engine.ts) 中的地址下载两个文件，保存为 `.desktop-build/downloads/managed-engine/`（Intel 为 `managed-engine-x64/`）下的 `lima.tar.gz` 和 `ubuntu.raw.gz`。校验失败会停止打包。应用只携带 Lima 的 VZ 启动器与 Linux 客体代理。启动器保留虚拟化权限，Developer ID 构建单独签名。对外发布前请核对[源码和许可证清单](../scripts/managed-engine-notices.txt)、客体发行条款及提供对应源码的义务。
+
+构建 ARM64 桌面归档前，先在本机准备受管 WebKit 构建文件指定的基础镜像。在仓库根目录执行[归档脚本](../../../packages/experimental/environment-images/scripts/compose-managed-webkit.py)，传入 `--cache /path/to/debs --output /path/to/new-release`。如需从 Debian 补齐缺失的软件包，增加 `--download`。脚本核对哈希后输出 `gui.tar` 和 `pins.json`。请随发行版本保留原始归档。重新构建镜像层可能改变镜像 ID 和归档哈希，打包前须检查新镜像并同步更新[镜像引用](../../../packages/experimental/environment-images/src/managed-gui.ts)及[归档哈希](../../../packages/experimental/environment-docker/src/managed-image-pin.ts)。
+
+首次启动时，应用使用 macOS 13.5 及以上版本的 Apple 虚拟化框架，在私有目录 `~/.orsus-vm` 中创建稀疏 32 GiB 磁盘，虚拟机有 4 个虚拟 CPU 和 8 GiB 内存。建议至少预留 10 GiB 磁盘空间。不挂载宿主机文件夹，不转发 SSH 代理，不自动转发 TCP 或 UDP 服务。Docker 套接字仅位于私有目录中。不安装系统守护进程、Docker 上下文、密码或特权辅助程序。正常关闭最后一个 Desktop Host 时停止虚拟机。进程异常退出时，虚拟机可能运行至下次受管会话结束。卸载应用不会移除虚拟机或其中的数据。
 
 Desktop [补丁策略](../scripts/runtime-patch-policy.ts) 将每份工作区补丁明确归为共享、仅工作区或仅运行时。共享项复用根目录补丁字节，并对照根锁文件校验 hash；仅运行时项使用仓库内的独立文件，不改变工作区安装。仅工作区补丁用于构建工具或已嵌入客户端 bundle 的依赖。未分类或过期的条目、文件缺失、hash 改变、解析版本不兼容，以及仅工作区包进入运行时，都会阻止打包。[准备脚本](../scripts/prepare-runtime-patches.ts) 只写入临时项目；pnpm 负责应用选中的补丁，应用失败时会报错。
 

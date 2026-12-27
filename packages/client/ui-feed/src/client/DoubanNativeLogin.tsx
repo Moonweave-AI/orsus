@@ -1,5 +1,5 @@
 /** Owner gestures open the trusted Desktop authorization window; provider codes never enter this component. */
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { DoubanNativeConnection, FeedAccountResult } from '@moonweaveai/orsus-feed-collector/types'
 import { useCancellableAccountRequest } from './account-requests.ts'
@@ -35,6 +35,6 @@ export function DoubanNativeLogin({ connection, connect, disconnect, onConnected
       {busy && active.current && <Button size="sm" variant="ghost" disabled={closing} onClick={abort}>{t('closeAuthorization')}</Button>}
     </div>
     {busy && <p role="status">{t('doubanConnecting')}</p>}
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <ErrorBar>{t(error)}</ErrorBar>}
   </div>
 }

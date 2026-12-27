@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Undo2 } from 'lucide-react'
-import { Button, TaskStatusIcon, kit, type TaskStatusIconStatus } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, TaskStatusIcon, kit, type TaskStatusIconStatus, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { CommentComposer, CommentThreads } from './Comments.tsx'
 import type { DocsController, Outcome } from './controller.ts'
@@ -57,14 +57,25 @@ export function RowExtras({
   const subscribe = useCallback((listener: () => void) => commands.source.subscribe(listener), [commands.source])
   const model = useSyncExternalStore(subscribe, () => commands.source.getSnapshot())
   const pageId = row.rowPageId
-  const [page, setPage] = useState<{ readonly id: string; readonly blocks: readonly Block[]; readonly head: string | null } | null>(null)
+  const [page, setPage] = useState<{
+    readonly id: string
+    readonly text: string
+    readonly blocks: readonly Block[]
+    readonly head: string | null
+  } | null>(null)
+  const [bodyDraft, setBodyDraft] = useState('')
   const [entries, setEntries] = useState<readonly ActivityEntry[]>([])
 
   const readPage = useCallback(async (id: string): Promise<void> => {
     const body = await commands.readBody(id)
-    setPage(body === null ? null : { id, blocks: parseBlocks(body.text), head: body.headRevisionId })
+    const text = body?.text ?? ''
+    setPage(body === null ? null : { id, text, blocks: parseBlocks(text), head: body.headRevisionId })
+    setBodyDraft(text)
   }, [commands])
-  useEffect(() => { if (pageId !== undefined) void readPage(pageId) }, [pageId, readPage])
+  useEffect(() => {
+    if (pageId !== undefined) void readPage(pageId)
+    else { setPage(null); setBodyDraft('') }
+  }, [pageId, readPage])
 
   useEffect(() => {
     let active = true
@@ -100,6 +111,25 @@ export function RowExtras({
     const redo = status === undefined ? {} : { undo: () => commands.run('updateDbRow', { docId, rowId: row.id, patch: { status } }) }
     report(outcome.ok ? { ...outcome, ...redo } : outcome, t('db.act.undone', { name: personOf(people, entry.actor.id).name }))
   }
+  const savePageContent = async (nextText: string): Promise<void> => {
+    if (readOnly) return
+    const normalized = nextText.replace(/\r\n?/gu, '\n')
+    let targetId = pageId
+    if (targetId === undefined) {
+      if (normalized.trim() === '') return
+      const opened = await commands.run('openDbRowPage', { docId, rowId: row.id })
+      if (!opened.ok) { report(opened); return }
+      targetId = (opened.value as { readonly pageId: string }).pageId
+    }
+    const outcome = await commands.run('writeDoc', {
+      id: targetId,
+      text: normalized,
+      ...(loaded?.id === targetId && loaded.head !== null ? { expectedHeadId: loaded.head } : {}),
+    })
+    report(outcome)
+    if (outcome.ok) await readPage(targetId)
+  }
+
   const taskId = row.task
   const task = taskId === undefined ? undefined : model.tasks.find(item => item.id === taskId)
   const taskStatus = TASK_STATUSES.find(item => item === task?.status)
@@ -111,6 +141,28 @@ export function RowExtras({
   }).reverse()
   return (
     <>
+      {(!readOnly || (loaded !== null && loaded.text.trim() !== '')) && (
+        <>
+          <h3 className={css.rowSection}>{t('db.row.pageContent')}</h3>
+          {readOnly ? (
+            <div className={css.rowNote}>{loaded?.text}</div>
+          ) : (
+            <textarea
+              rows={4}
+              className={css.dbRowBodyArea}
+              value={bodyDraft}
+              placeholder={t('db.row.pageBodyPh')}
+              aria-label={t('db.row.pageContent')}
+              onChange={(e) => { setBodyDraft(e.target.value) }}
+              onBlur={() => {
+                if (bodyDraft !== (loaded?.text ?? '')) {
+                  void savePageContent(bodyDraft)
+                }
+              }}
+            />
+          )}
+        </>
+      )}
       {loaded?.blocks.filter(block => block.type === 'todo').map(block => (
         <button key={block.id} type="button" role="checkbox" aria-checked={block.checked === true} className={css.rowTodo}
           disabled={readOnly} onClick={() => { void toggle(loaded, block) }}>
@@ -124,8 +176,8 @@ export function RowExtras({
           <button type="button" className={css.rowTask} disabled={onOpenTask === undefined}
             onClick={() => { onOpenTask?.(taskId) }}>
             {taskStatus === undefined ? null : <TaskStatusIcon status={taskStatus} size={14} />}
-            <span className={css.rowTaskId}>{taskId}</span>
-            <span className={css.rowTaskTitle}>{task?.title}</span>
+            {/^[A-Z][A-Z0-9]*-\d+$/u.test(taskId) ? <span className={css.rowTaskId}>{taskId}</span> : null}
+            <span className={css.rowTaskTitle}>{task?.title ?? formatUiPrimitiveText('gone.task')}</span>
             {assignee === undefined ? null
               : <PersonAvatar id={assignee.id} name={assignee.name} kind={assignee.kind} avatar={assignee.avatar} size={18} presence />}
           </button>

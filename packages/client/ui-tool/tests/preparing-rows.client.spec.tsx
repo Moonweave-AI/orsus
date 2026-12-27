@@ -140,14 +140,14 @@ describe('tool preparation', () => {
   })
 
   it.each([
-    ['custom_tool', GenericToolCard, 'Tool call', 'custom_tool · Inspect this file'],
+    ['custom_tool', GenericToolCard, 'Tool call', 'Custom tool · Inspect this file'],
     ['subagent', DetailsRow, 'Create subagent', 'Inspect this file'],
-  ] as const)('%s retains its title and tool-name rule when arguments arrive', (name, Component, title, summary) => {
+  ] as const)('%s retains its title and tool-title rule when arguments arrive', (name, Component, title, summary) => {
     const props = preparation(name)
     const view = render(<Component {...props} />)
     expect(view.getByText(title, { exact: true })).toBeTruthy()
-    expect(toolRowModel(name, props.block).summary).toBe(name === 'custom_tool' ? name : '')
-    expect(view.queryByText(name, { exact: true }) !== null).toBe(name === 'custom_tool')
+    expect(toolRowModel(name, props.block).summary).toBe(name === 'custom_tool' ? 'Custom tool' : '')
+    expect(view.queryByText('Custom tool', { exact: true }) !== null).toBe(name === 'custom_tool')
     expect(view.queryByRole('button')).toBeNull()
     const started: StartedToolCall = {
       phase: 'start', args: PartialArguments.fromText('{"prompt":"Inspect this file"}'), callId: 'call', name, turn: 1, step: 1, time: 2, subCalls: [],

@@ -377,30 +377,18 @@ describe('V03 AgentAvatarPicker 40-seat UX', () => {
     const oldValue = encodeAvatarRef({ version: 1, assetId: seat.assetId, sha256: original.sha256 })
     const { container, rerender } = render(<AgentAvatarPicker name="Agent" value={oldValue} onChange={onChange} />)
     expect(container.querySelector('[data-anime-option][aria-checked="true"]')).toBeNull()
-    const search = screen.getByRole('searchbox', { name: 'Search series, name, ID, or trait…' })
-    for (const query of ['後藤ひとり', '后藤一里', '波奇', 'Hitori', 'AV19']) {
-      fireEvent.change(search, { target: { value: query } })
-      expect(container.querySelector('[data-anime-option]')?.textContent).toBe('後藤ひとり')
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Shuffle' }))
+    fireEvent.click(container.querySelector('[data-anime-option="av19"]')!)
     const value = onChange.mock.calls[0]![0] as string
     expect(botLook('Reopened', 'dark', value).animeSeat).toBe(seat)
     rerender(<AgentAvatarPicker name="Agent" value={value} onChange={onChange} />)
     expect(container.querySelector('[aria-checked="true"][data-seat-id="AV19"]')).not.toBeNull()
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Shuffle' }).disabled).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'State preview' }))
-    const toggle = screen.getByRole('button', { name: 'Live motion' })
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(container.querySelector('[data-state-option="reading"]')!)
-    expect(container.querySelector('[data-anime-avatar="av19"] [data-pose="reading"]')).not.toBeNull()
-    expect(container.querySelector('[data-anime-option="av19"] [data-anime-motion="live"]')).not.toBeNull()
-    fireEvent.click(toggle)
-    expect(container.querySelector('[data-anime-motion="live"]')).toBeNull()
-    expect(container.querySelector('[data-anime-avatar="av19"] [data-pose="reading"]')).not.toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Shuffle' }).disabled).toBe(false)
+    // The character tab offers the faces only.
+    expect(screen.queryByRole('button', { name: 'State preview' })).toBeNull()
     expect(onChange).toHaveBeenCalledTimes(1)
   })
 
-  it('says so when no character matches the search, and draws smaller characters in a compact picker', () => {
+  it('draws smaller characters in a compact picker', () => {
     const picker = (compact: boolean) => <AgentAvatarPicker name="Kyou" value="" onChange={vi.fn()} compact={compact} />
     const view = render(picker(true))
     fireEvent.click(screen.getByRole('tab', { name: 'Anime (40)' }))
@@ -409,12 +397,10 @@ describe('V03 AgentAvatarPicker 40-seat UX', () => {
     expect(width()).toBe(46)
     view.rerender(picker(false))
     expect(width()).toBe(54)
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search series, name, ID, or trait…' }), { target: { value: 'nobody like this' } })
-    expect(screen.queryByRole('radiogroup', { name: 'Anime characters' })).toBeNull()
-    expect(screen.getByRole('status').textContent).toBe('No matching avatars')
+    expect(screen.queryByRole('searchbox')).toBeNull()
   })
 
-  it('supports 9 series filter chips, search with Escape clear, roving keyboard nav, digest emission, tint, shuffle, and reset', () => {
+  it('supports keyboard navigation, digest emission, shuffle and reset without tint or filters', () => {
     const onChange = vi.fn()
     const onParentEscape = vi.fn()
     const { rerender } = render(
@@ -426,24 +412,7 @@ describe('V03 AgentAvatarPicker 40-seat UX', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Anime (40)' }))
     const roster = screen.getByRole('radiogroup', { name: 'Anime characters' })
     expect(within(roster).getAllByRole('radio')).toHaveLength(40)
-    const seriesGroup = screen.getByRole('group', { name: 'Series filter' })
-    expect(within(seriesGroup).getAllByRole('button')).toHaveLength(10)
-
-    // Filter to one series (MyGO!!!!! = 5 seats)
-    fireEvent.click(within(seriesGroup).getByRole('button', { name: 'MyGO!!!!! 5' }))
-    expect(within(roster).getAllByRole('radio')).toHaveLength(5)
-    fireEvent.click(within(seriesGroup).getByRole('button', { name: 'All 40' }))
-    expect(within(roster).getAllByRole('radio')).toHaveLength(40)
-
-    // Search by trait and clear on Escape without bubbling to dialog
-    const search = screen.getByRole('searchbox', { name: 'Search series, name, ID, or trait…' })
-    fireEvent.change(search, { target: { value: 'glasses' } })
-    expect(within(roster).getAllByRole('radio')).toHaveLength(1)
-    fireEvent.keyDown(search, { key: 'Escape' })
-    expect((search as HTMLInputElement).value).toBe('')
-    expect(onParentEscape).not.toHaveBeenCalled()
-    expect(within(roster).getAllByRole('radio')).toHaveLength(40)
-
+    expect(screen.queryByRole('group', { name: 'Series filter' })).toBeNull()
     // Keyboard navigation emits v1 ref with exact SHA-256 digest
     const seat0 = within(roster).getAllByRole('radio')[0]!
     seat0.focus()
@@ -453,7 +422,7 @@ describe('V03 AgentAvatarPicker 40-seat UX', () => {
       encodeAvatarRef({ version: 1, assetId: 'av02', sha256: av02.sha256, fallbackTint: 'violet' }),
     )
 
-    // A selected ref reopens on Anime with its license row carrying the digest; tint re-encodes with the chosen color
+    // A selected ref reopens on Anime with its license row carrying the digest
     const av02Ref = encodeAvatarRef({ version: 1, assetId: 'av02', sha256: av02.sha256, fallbackTint: 'violet' })
     rerender(
       <div onKeyDown={(event) => { if (event.key === 'Escape') onParentEscape() }}>
@@ -464,11 +433,7 @@ describe('V03 AgentAvatarPicker 40-seat UX', () => {
     expect(screen.queryByText('Orsus Original · MIT')).toBeNull()
     expect(document.querySelector(`[data-avatar-sha256="${av02.sha256}"]`)).not.toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Coral' }))
-    expect(onChange).toHaveBeenLastCalledWith(
-      encodeAvatarRef({ version: 1, assetId: 'av02', sha256: av02.sha256, fallbackTint: 'coral' }),
-    )
-
+    expect(screen.queryByRole('button', { name: 'Coral' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Shuffle' }))
     expect(onChange.mock.calls.at(-1)?.[0]).toMatch(/^v1:av\d{2}:[0-9a-f]{64}:/)
 

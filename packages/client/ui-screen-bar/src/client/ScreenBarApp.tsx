@@ -21,7 +21,7 @@ import {
   type ScreenBarTranslate,
 } from './locales.ts'
 import { hasRequiredScreenPermissions } from './FirstUseSheet.tsx'
-import { ScreenBar } from './ScreenBar.tsx'
+import { type ProgressStep, ScreenBar } from './ScreenBar.tsx'
 import { SpeculativeVoiceController, type SpeculativeVoiceSnapshot } from './speculative-voice.ts'
 import {
   createScreenBarPreferencesStore,
@@ -88,10 +88,68 @@ export interface ScreenBarAppProps {
   readonly onSpeculativeChange?: (event: { readonly kind: 'start' | 'cancel' | 'commit'; readonly text: string }) => void
 }
 
+// Privacy limit across both public rows, including the current entries.
+const MAX_PROGRESS_STEPS = 64
+
+interface BarSnapshot extends ScreenBarStateSnapshot {
+  readonly steps: readonly ProgressStep[]
+  readonly taskEpoch: number
+}
+
+function withProgress(previous: BarSnapshot | undefined, next: ScreenBarStateSnapshot, at = Date.now()): BarSnapshot {
+  const epoch = previous?.taskEpoch ?? 0
+  const { kind } = next.state
+  // A finished task keeps its steps so the person can review them until they close the bar.
+  if (kind === 'finished' && previous !== undefined && previous.sessionId === next.sessionId) {
+    return { ...next, steps: previous.steps, taskEpoch: epoch }
+  }
+  if (next.sessionId === undefined || (kind !== 'working' && kind !== 'paused' && kind !== 'review')) {
+    return { ...next, steps: [], taskEpoch: epoch }
+  }
+  const { thought, operation } = next.live ?? {}
+  const continuing = previous?.sessionId === next.sessionId && previous.live?.task === next.live?.task
+    && (thought !== undefined || operation !== undefined || previous.steps.length === 0)
+  const steps = continuing ? [...previous.steps] : []
+  const prior = continuing ? previous.live : undefined
+  const shot = next.live?.picture
+  let id = steps[0]?.id ?? 0
+  // What the person did in between is a step of its own.
+  if (continuing && previous.state.kind === 'paused' && kind === 'working') {
+    const seconds = Math.max(1, Math.round((at - previous.state.since) / 1000))
+    steps.unshift({ id: ++id, at, takeover: previous.state.by, seconds })
+  }
+  if (thought !== undefined && thought !== prior?.thought) steps.unshift({ id: ++id, at, text: thought })
+  if (operation !== undefined && (operation.kind !== prior?.operation?.kind || operation.target !== prior.operation.target)) {
+    steps.unshift({
+      id: ++id, at, operation: operation.kind, ...(operation.target === undefined ? {} : { target: operation.target }),
+    })
+  }
+  // A screenshot arrives after its operation, so it joins the newest operation step.
+  if (shot !== undefined && shot.id !== prior?.picture?.id) {
+    const index = steps.findIndex(step => 'operation' in step)
+    const step = steps[index]
+    if (step !== undefined && 'operation' in step) steps[index] = { ...step, picture: shot.url }
+  }
+  return { ...next, steps: steps.slice(0, MAX_PROGRESS_STEPS), taskEpoch: continuing ? epoch : epoch + 1 }
+}
+
 const DEFAULT_SNAPSHOT: ScreenBarStateSnapshot = {
   visible: false,
   snapPosition: 'center',
   state: { kind: 'ready', inputMode: 'voice' },
+}
+
+/** Locale copy names macOS keys; Windows and Linux read Ctrl and Alt instead. */
+function withSystemShortcuts(t: ScreenBarTranslate, mac: boolean): ScreenBarTranslate {
+  if (mac) return t
+  return (key, params) => t(key, params)
+    .replaceAll('⌃⌥Space', 'Ctrl+Alt+Space')
+    .replaceAll('⌘↵', 'Ctrl+Enter')
+    .replaceAll('⌘', 'Ctrl+')
+    .replaceAll('⌃', 'Ctrl+')
+    .replaceAll('⌥', 'Alt+')
+    .replaceAll('⇧', 'Shift+')
+    .replaceAll('↵', 'Enter')
 }
 
 /**
@@ -119,18 +177,23 @@ export function ScreenBarApp({
     [externalStore, initialSnapshot?.snapPosition],
   )
 
-  const [snapshot, setSnapshot] = useState<ScreenBarStateSnapshot>(initialSnapshot ?? DEFAULT_SNAPSHOT)
+  const [snapshot, setSnapshot] = useState(() => withProgress(undefined, initialSnapshot ?? DEFAULT_SNAPSHOT))
   const language = snapshot.locale ?? locale
-  const t = useMemo(() => externalTranslate ?? createScreenBarTranslator(language), [externalTranslate, language])
+  const [permissionsReport, setPermissionsReport] = useState<ScreenBarPermissionsReport | undefined>(undefined)
+  const mac = permissionsReport === undefined ? /Mac/u.test(navigator.userAgent) : permissionsReport.platform === 'darwin'
+  const t = useMemo(
+    () => withSystemShortcuts(externalTranslate ?? createScreenBarTranslator(language), mac),
+    [externalTranslate, language, mac],
+  )
   useEffect(() => {
     document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
   }, [language])
   const collapsed = snapshot.orbMode === true
   const iconShown = snapshot.docked ?? collapsed
-  const [permissionsReport, setPermissionsReport] = useState<ScreenBarPermissionsReport | undefined>(undefined)
   const [firstUse, setFirstUse] = useState(() => internalStore.getSnapshot().firstUse)
   const [commandError, setCommandError] = useState<ScreenBarKey>()
   const [undelivered, setUndelivered] = useState('')
+  const [stepsFolded, setStepsFolded] = useState(() => internalStore.getSnapshot().stepsFolded)
   const keepUndelivered = useCallback((text: string) => {
     setUndelivered(current => current === '' ? text : `${current} ${text}`)
   }, [])
@@ -209,7 +272,7 @@ export function ScreenBarApp({
     void bridge.screen.state.get().then((initial) => {
       if (!active || receivedState) return
       prior = initial
-      setSnapshot(initial)
+      setSnapshot(previous => withProgress(previous, initial))
       if (initial.voiceProvider !== undefined) {
         voiceController.handleVoiceEvent({ kind: 'provider', provider: initial.voiceProvider })
       }
@@ -217,7 +280,7 @@ export function ScreenBarApp({
 
     const unsubState = bridge.screen.state.subscribe((next) => {
       receivedState = true
-      setSnapshot(next)
+      setSnapshot(previous => withProgress(previous, next))
       if (next.state.kind === 'ready' && (prior?.state.kind !== 'ready' || !prior.visible || next.sessionId !== prior.sessionId)) {
         setCommandError(undefined)
       }
@@ -367,6 +430,11 @@ export function ScreenBarApp({
     if (snapshot.docked === true && !collapsed && voiceSnapshot.interimText.trim() !== '') bridge.screen.state.expandDock?.()
   }, [bridge, collapsed, snapshot.docked, voiceSnapshot.interimText])
 
+  // The icon has no room for a failure, so the bar opens and a failed Stop or take-over is not silent.
+  useEffect(() => {
+    if (commandError !== undefined && iconShown) bridge.screen.state.expandDock?.()
+  }, [bridge, commandError, iconShown])
+
   const handleHoldChange = useCallback((held: boolean): void => {
     bridge.screen.state.setDockHold?.(held)
   }, [bridge])
@@ -374,12 +442,14 @@ export function ScreenBarApp({
   // Global keyboard shortcuts inside the bar window: ⌘D push-to-talk / toggle and ⌃⌥Space orb toggle.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.ctrlKey && event.altKey && event.code === 'Space') {
+      // oxlint-disable-next-line typescript/no-deprecated -- Some IMEs report composition only through keyCode 229.
+      if (event.isComposing || event.keyCode === 229) return
+      if (event.ctrlKey && event.altKey && !event.getModifierState('AltGraph') && event.code === 'Space') {
         event.preventDefault()
         if (!event.repeat) requestOrb(!iconShown)
         return
       }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'd') {
         event.preventDefault()
         voiceController.handleVoiceShortcutDown(event.repeat)
       }
@@ -489,15 +559,29 @@ export function ScreenBarApp({
   )
 
   const activeProvider = voiceSnapshot.provider ?? snapshot.voiceProvider
+  const finished = snapshot.state.kind === 'finished'
+  // While the agent runs, the newest thought and operation have their own rows above the list.
+  const currentText = finished ? undefined : snapshot.steps.find(step => 'text' in step)
+  const currentOperation = finished ? undefined : snapshot.steps.find(step => 'operation' in step)
+  const newest = snapshot.steps[0]
 
   return (
     <ScreenBar
       state={snapshot.state}
       live={snapshot.live}
+      earlier={snapshot.steps.filter(step => step !== currentText && step !== currentOperation)}
+      taskEpoch={snapshot.taskEpoch}
+      thinking={newest !== undefined && 'text' in newest}
+      picture={currentOperation !== undefined && 'picture' in currentOperation ? currentOperation.picture : undefined}
       commandError={commandError === undefined ? undefined : t(commandError)}
       undelivered={undelivered}
       onUndeliveredRestored={() => { setUndelivered('') }}
       snapPosition={snapshot.snapPosition}
+      stepsFolded={stepsFolded}
+      onStepsFoldedChange={(folded) => {
+        internalStore.setStepsFolded(folded)
+        setStepsFolded(folded)
+      }}
       agentName={snapshot.agentName ?? config.defaultAgentName}
       t={t}
       config={config}
@@ -527,11 +611,13 @@ export function ScreenBarApp({
         voiceController.setInputMode(next)
       }}
       onPin={(pinned) => {
-        void bridge.screen.command.pin(pinned)
+        setCommandError(undefined)
+        void bridge.screen.command.pin(pinned).catch(() => { setCommandError('bar.commandFailed') })
       }}
       onStop={() => {
         voiceController.reset()
-        void bridge.screen.command.stop()
+        setCommandError(undefined)
+        void bridge.screen.command.stop().catch(() => { setCommandError('bar.commandFailed') })
       }}
       onClose={() => {
         voiceController.reset()
@@ -555,10 +641,10 @@ export function ScreenBarApp({
       {...(handleDragMoveScreen === undefined ? {} : { onDragMoveScreen: handleDragMoveScreen })}
       {...(handleDragEndScreen === undefined ? {} : { onDragEndScreen: handleDragEndScreen })}
       onApprove={(approvalId) => {
-        void bridge.screen.command.approve(approvalId)
+        void bridge.screen.command.approve(approvalId).catch(() => { setCommandError('bar.reviewUnavailable') })
       }}
       onDeny={(approvalId) => {
-        void bridge.screen.command.deny(approvalId)
+        void bridge.screen.command.deny(approvalId).catch(() => { setCommandError('bar.reviewUnavailable') })
       }}
       onIllDoIt={handleIllDoIt}
       onOpenPermissionSettings={handleOpenPermissionSettings}

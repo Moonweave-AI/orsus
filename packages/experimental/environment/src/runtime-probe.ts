@@ -240,7 +240,8 @@ export async function probeDynamicRuntimeAvailability(
   }
 
   const preferredIsolated = inputs.isolatedProviders
-    .map(kind => candidates.find(candidate => candidate.kind === kind && candidate.available))
+    .map(kind => candidates.find(candidate => candidate.kind === kind && candidate.available
+      && (candidate.isolation === 'container' || candidate.isolation === 'vm')))
     .find((candidate): candidate is RuntimeProbeCandidate => candidate !== undefined)
   const hostCandidate = candidates.find(candidate => candidate.kind === 'host')
   const hostAvailable = hostCandidate?.available === true

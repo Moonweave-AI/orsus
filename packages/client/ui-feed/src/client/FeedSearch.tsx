@@ -1,6 +1,6 @@
 /** Explicit searches of saved items and the selected provider. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Checkbox, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Checkbox, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DesktopFeedBridge, DesktopFeedConnection } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import type { FeedFlow, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -149,12 +149,12 @@ export function FeedSearch({
     {web && <p className={css.metadata}>{t('webSearchHint')}</p>}
     {indexed && <p className={css.metadata}>{t('crossrefSearchHint')}</p>}
     {state?.status === 'loading' && <p role="status">{t('searching')}</p>}
-    {state?.status === 'failed' && <p role="alert">{t(state.reason === 'web-upstream' ? 'webSearchFailed' : 'searchFailed')}</p>}
+    {state?.status === 'failed' && <ErrorBar>{t(state.reason === 'web-upstream' ? 'webSearchFailed' : 'searchFailed')}</ErrorBar>}
     {state?.status === 'unavailable' && <p>{t(web ? state.reason === 'web-site' ? 'webSiteRequired' : 'webSearchUnavailable'
       : indexed ? 'crossrefSearchUnavailable' : native ? 'nativeUnavailable' : 'collectedUnavailable')}</p>}
     {state?.status === 'ok' && requested && <>
       <p>{t('matchesFor')} {requested.query}{requested.source && ` · ${sources.find(item => item.id === requested.source)?.name ?? requested.source}`}{requested.flow && ` · ${t(requested.flow)}`}{requested.resource && ` · ${requested.resource}`}</p>
-      {state.partial && <p role="alert">{t(web ? 'webSearchPartial' : 'partialSearch')}</p>}
+      {state.partial && <ErrorBar>{t(web ? 'webSearchPartial' : 'partialSearch')}</ErrorBar>}
       {showDesktopSignIn && <div className={css.actions}>
         <p className={css.metadata}>{t(state.rows.length === 0 ? 'desktopSearchSignInEmptyHint' : 'desktopSearchSignInHint')}</p>
         <Button type="button" variant="secondary" size="sm" disabled={desktopPending} onClick={onDesktopSignIn}>{t('desktopLogin')}</Button>

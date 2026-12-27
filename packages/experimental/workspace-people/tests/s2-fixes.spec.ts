@@ -81,11 +81,13 @@ describe('S2 workspace-people fixes', () => {
       role: 'Staff Engineer',
       reportsTo: owner,
       prompt: 'Always verify tests before replying.',
-      duties: [{ id: 'd1', text: 'Nightly check', cadence: 'daily', on: true }],
       autonomy: 'auto',
       environment: { mode: 'own', profile: 'gui' },
     }, human(owner))
     expect(res.ok).toBe(true)
+    // Duties belong to the duty schedule; the profile no longer takes a list that nothing runs.
+    expect(await domain.act('saveAgentProfile', { id: 'ask', duties: [] }, human(owner)))
+      .toMatchObject({ ok: false, remediation: { unknownFields: ['duties'] } })
 
     const person = domain.get('person', EntityId('ask'), human(owner))
     expect(person).toMatchObject({
@@ -97,7 +99,6 @@ describe('S2 workspace-people fixes', () => {
       prompt: 'Always verify tests before replying.',
       autonomy: 'auto',
       environment: { mode: 'own', profile: 'gui' },
-      duties: [{ id: 'd1', text: 'Nightly check', cadence: 'daily', on: true }],
     })
   })
 

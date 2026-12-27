@@ -23,6 +23,8 @@ export const sessionRecordSchema = z.object({
   agent: z.string().min(1),
   project: z.string().min(1).optional(),
   task: z.string().min(1).optional(),
+  /** The goal link is visible only to the member who launched this agent. */
+  goalLink: z.object({ goal: z.string(), member: z.string(), agent: z.string() }).optional(),
   /** Id of the product Session this work session follows; allowances of the session and session scopes bind to it. */
   sessionId: z.string().min(1).optional(),
   /** Epoch milliseconds. */

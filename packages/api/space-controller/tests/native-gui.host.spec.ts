@@ -29,7 +29,8 @@ import * as Agency from '@moonweaveai/orsus-workspace-tools/agency'
 import SandboxPolicy from '@moonweaveai/orsus-sandbox-policy'
 import PermissionPresets from '@moonweaveai/orsus-permission-presets'
 import LlmRuntime, { LlmAdapter, createUserMessage, ToolCallId, type StreamChunk } from '@moonweaveai/orsus-llm'
-import type { SessionCreateRequest, SessionPromptRequest, SessionSelectModelRequest } from '@moonweaveai/orsus-api-session-controller'
+import { workSessionId, type SessionCreateRequest, type SessionForWorkRequest, type SessionPromptRequest,
+  type SessionSelectModelRequest, type SessionWork } from '@moonweaveai/orsus-api-session-controller'
 import type { PeerId, Principal, RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import SpaceController from '../src/index.ts'
 import { nativeReviewObservation } from '../src/native-review-observation.ts'
@@ -112,6 +113,19 @@ async function fixture(submit = true, includeReadonlyInput = false) {
   }
   ctx.provide('sessionController', {
     create: async (request: SessionCreateRequest) => ({ sessionId: (await createActor(request)).agent.id }),
+    workSessionIdFor: (work: SessionWork) => workSessionId(work.kind, work.ref),
+    forWork: async (request: SessionForWorkRequest) => {
+      const sessionId = request.keep ?? workSessionId(request.kind, request.ref)
+      const existing = ctx.agents.get(sessionId) !== undefined || await ctx.sessionPersistence.stat(sessionId) !== undefined
+      if (!existing) await createActor({ sessionId, ...(request.cwd === undefined ? {} : { cwd: request.cwd }) })
+      return { sessionId, created: !existing }
+    },
+    markWork: () => {},
+    resolveAgent: async (id: SessionId) => {
+      const agent = ctx.agents.get(id)
+      if (agent === undefined) throw new Error('the admitted reviewer Session disappeared')
+      return agent
+    },
     rename: () => Promise.resolve(),
     selectModel: async (request: SessionSelectModelRequest) => {
       const agent = ctx.agents.get(request.sessionId)

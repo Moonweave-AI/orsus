@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+`runNow(residentId)` 在间隔之外查看一次；职责准入仍应用每日上限和暂停。以 `NEEDS YOU:` 开头的回复在该次记录上保存为 `needsPerson` 和 `summary`，并作为问题发到收件箱。`dreamerAutoEnabled`（默认 `true`）控制主动运行的 Dreamer；组织配置将其关闭。
+
 ### 何时选择
 
 当常驻智能体需要一套无事发生时成本很低的例行检查时选择本包。在 `@moonweaveai/orsus-experimental-duty`、`@moonweaveai/orsus-experimental-resident` 与 `@moonweaveai/orsus-storage-domain` 之后加载。挂载 `@moonweaveai/orsus-experimental-memory` 时，本包会读取记忆。常驻智能体只有在章程含 `heartbeat` 小节，且含一个带 `heartbeat` 触发器、话题键模板为 `{topicHint}` 的职责时才运行 tick。
@@ -102,7 +104,7 @@ ctx.effect(() => ctx.heartbeat.registerAgenda('check', {
 3. **忙碌。** 常驻智能体有其他话题的打开工作线程、其他话题的排队职责、仍在运行的心跳轮次，或已注册的探针报告忙碌时，tick 延后。心跳线程本身不算忙碌。
 4. **闲置预算。** 额度取章程 `dailyCostLimitUsd` 乘以份额与 `dailyIdleCapUsd` 中较小者，以及 `dailyTokenLimit` 乘以份额。花费是 duty 账本中心跳事件自本地午夜起的用量。已花金额达到额度，或没有任何上限约束该常驻智能体时，tick 延后到下一个本地午夜。
 5. **议程。** 五个类别的提供者按类别顺序运行，列表截断到 `maxAgendaItems`。议程为空时记录一次静默 tick，不打开线程，也不调用模型。
-6. **轻量上下文。** tick 载荷含检查清单、议程、最新工作笔记，以及由清单与议程编译的记忆上下文。提供方生成上下文时，载荷会使用该文本。它不含章程文本与历史；心跳线程在单一话题下有自己的会话。
+6. **轻量上下文。** tick 载荷含检查清单、议程、最新工作笔记，以及由清单与议程编译的记忆上下文。提供方生成上下文时，载荷会使用该文本。智能体已放入其上级收件箱的问题与审批会列为待答复，因此它不会重复提问；仅有待答复的问题不会触发 tick。载荷不含章程文本与历史；心跳线程在单一话题下有自己的会话。该会话标记为自动化工作，以智能体命名，并记在智能体的上级名下，因此会出现在此人的工作列表中。
 7. **准入。** duty 不经分诊与记忆召回直接准入 tick，因为议程已由代码决定。准入仍可丢弃或延后它，tick 记录保留该原因。
 8. **结果。** 轮次结束时，恰为 `nothing-to-report` 的回答是静默确认；其他回答是留在心跳线程中的报告，被中止的轮次记为 `dropped`。
 
@@ -122,7 +124,7 @@ tick 存储在 `heartbeat_state` 存储域（版本 1；表 `ticks` 与 `residen
 
 #### 模型看到什么
 
-心跳线程中的一条已记录用户消息，标题为 `[HEARTBEAT TICK <时间>]`，随后是“无事可做时恰好回答 `nothing-to-report`”的指示、检查清单、按类别分组的议程、工作笔记与记忆事实。议程摘要、笔记与记忆文本被标注为不可信数据。duty 触发框架由 duty 像对待任何触发器一样添加。
+心跳线程中的一条已记录用户消息，开头写明智能体为何查看以及时间（`Scheduled look, <时间>.`，或引发查看的变更），随后是“无事可做时恰好回答 `nothing-to-report`”的指示、检查清单、按类别分组的议程、工作笔记与记忆事实。议程摘要、笔记与记忆文本被标注为不可信数据。duty 触发框架由 duty 像对待任何触发器一样添加。
 
 #### Token 影响
 

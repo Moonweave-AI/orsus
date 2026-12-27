@@ -1,8 +1,9 @@
 /** An agent's working surface exposes real conversations, assignments, and execution records. */
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import { appLocale } from './format-locale.ts'
 import { useEffect, useState } from 'react'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
-import { EmptyState, SkeletonRows, Button, IconNewChatOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, EmptyState, SkeletonRows, Button, IconNewChatOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentRecord, SpaceSnapshot } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceBindingsValue } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceActions } from './store.ts'
@@ -53,7 +54,7 @@ export function SpaceAgentWorkspace({
         setLoadedCatalog(catalogKey)
       }
     }, (failure: unknown) => {
-      if (active) setError(failure instanceof Error ? failure.message : String(failure))
+      if (active) setError(spaceFailureText(failure, t))
     })
     return () => { active = false }
   }, [agent.id, sessionIds, catalogKey, activity, actions.taskSessions, attempt])
@@ -127,9 +128,9 @@ export function SpaceAgentWorkspace({
     {orderedBindings.length <= 5 ? null : <Button size="sm" variant="ghost" onClick={() => { setExpandedSessions(value => !value) }}>
       {expandedSessions ? t('task.showLess') : t('task.showMore', { count: orderedBindings.length - 5 })}
     </Button>}
-    {error === null ? null : <div role="alert" className={css.error}>{error}
+    {error === null ? null : <ErrorBar>{error}
       <Button size="sm" variant="ghost" onClick={() => { setAttempt(value => value + 1) }}>{t('editor.retry')}</Button>
-    </div>}
+    </ErrorBar>}
     <p className={css.access}>{t('agent.workspace.accessNote')}</p>
     {conversationSessionId === undefined ? null : renderSlot('space.agent.conversation', { sessionId: conversationSessionId })}
   </section>

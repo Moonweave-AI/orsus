@@ -410,9 +410,6 @@ export const ToolRow = memo(function ToolRow({
       >
         {expandedContent}
       </DisclosureRow>
-      {terminal?.secretReadUnprotected === true && (
-        <div className={css.notice} role="note">{t('terminal.secretReadUnprotected')}</div>
-      )}
     </div>
   )
 })

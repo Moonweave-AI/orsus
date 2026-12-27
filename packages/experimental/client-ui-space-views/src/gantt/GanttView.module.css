@@ -85,10 +85,6 @@
   color: var(--dsw-warn-fg);
 }
 
-.noticeText {
-  min-width: 0;
-}
-
 
 .canvas {
   position: relative;

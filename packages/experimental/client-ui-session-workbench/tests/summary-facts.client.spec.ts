@@ -1,7 +1,7 @@
 /** Attached files and latest command output read from one event window. */
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionEventLikeEntry, SessionEventSource, SessionEventWindow } from '@moonweaveai/orsus-api-session-controller/client'
-import { EMPTY_FACTS, latestQuestionSource, summaryFacts, summaryFactsSource } from '../src/client/summary-facts.ts'
+import { EMPTY_FACTS, latestExchangeSource, latestQuestionSource, summaryFacts, summaryFactsSource } from '../src/client/summary-facts.ts'
 
 const entry = (type: string, data: unknown, time = 0): SessionEventLikeEntry =>
   ({ type: 'event', event: { type, data, time, seq: 0 } }) as never
@@ -87,5 +87,19 @@ describe('latestQuestionSource', () => {
       said({ type: 'text', text: '  ' }), entry('assistant/message', {}),
     ]
     expect(source.getSnapshot()).toBe('why?')
+  })
+})
+
+describe('latestExchangeSource', () => {
+  const user = { event: { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'Why?' }] } } }
+  const answer = { event: { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'Because.' }] } } } }
+  const read = (entries: readonly object[]) => latestExchangeSource({
+    subscribe: () => () => {}, getSnapshot: () => ({ entries }),
+  } as never).getSnapshot()
+
+  it('hands over the latest question with its answer once there is one', () => {
+    expect(read([])).toBeUndefined()
+    expect(read([answer, user])).toBe('Why?')
+    expect(read([user, answer])).toBe('Why?\n\nBecause.')
   })
 })

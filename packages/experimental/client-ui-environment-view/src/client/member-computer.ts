@@ -29,7 +29,8 @@ export type MemberActResult =
   }
 
 /** Copy keys of a refused or impossible charter change. */
-export type MemberRefusalKey = 'computer.member.unavailable' | 'computer.member.managerOnly' | 'computer.member.refused'
+export type MemberRefusalKey =
+  | 'computer.member.changed' | 'computer.member.unavailable' | 'computer.member.managerOnly' | 'computer.member.refused'
 
 /**
  * Wrap the Host Remote so that `give` and `remove` of an Agent computer first change the charter as the member.
@@ -68,8 +69,14 @@ export function withMemberComputer(
     const desks = await host.listDesks(sessionId, signal)
     if (!desks.ok) return desks
     const runtime = desks.value.containerRuntime
-    // Without a runtime the Host refuses with its own reason, and the charter stays as it is.
-    if (request.source === 'local-docker' && !runtime.canProvisionLocalContainer) return await call(sessionId, request, signal)
+    if (request.source === 'local-docker' && !runtime.canProvisionLocalContainer && runtime.canBootstrapLocalContainer !== true) {
+      throw new Error(runtime.message || refusal('computer.member.refused'))
+    }
+    signal.throwIfAborted()
+    if (!desks.value.agentsWithoutComputer.some(agent => agent.residentId === request.residentId)) {
+      throw new Error(refusal('computer.member.changed'))
+    }
+    if (request.source === 'remote-ssh' && !request.sshProfileId?.trim()) throw new Error(refusal('computer.member.refused'))
     const provider = providerForSource(request.source, runtime)
     const image = request.source === 'remote-ssh' && request.sshProfileId !== undefined
       ? `${SSH_IMAGE_REPOSITORY_PREFIX}${request.sshProfileId}@${SSH_IMAGE_DIGEST}`
@@ -78,6 +85,13 @@ export function withMemberComputer(
     // A computer that could not be created takes the charter change back, so the same control tries again.
     let created = false
     try {
+      // The workspace action commits the charter before returning. Require the Host to confirm it.
+      signal.throwIfAborted()
+      const current = await host.listDesks(sessionId, signal)
+      if (!current.ok) return current
+      const assigned = current.value.desks.find(desk => desk.place === 'own' && desk.residentId === request.residentId)
+      if (assigned?.provider !== provider) throw new Error(refusal('computer.member.changed'))
+      signal.throwIfAborted()
       const result = await call(sessionId, request, signal)
       created = result.ok
       return result

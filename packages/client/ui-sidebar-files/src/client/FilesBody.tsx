@@ -163,7 +163,7 @@ function Level({ path, tree, depth = 0 }: { path: string; tree: TreeContext; dep
   if (level.kind === 'failed') {
     return depth === 0
       ? <li data-files-row="failed" data-files-code={level.failure.code}>
-        <ErrorState compact title={t('failedTitle')} desc={failureLine(t, level.failure)} retryLabel={t('retry')} onRetry={tree.onReload} />
+        <ErrorState compact centered title={t('failedTitle')} desc={failureLine(t, level.failure)} retryLabel={t('retry')} onRetry={tree.onReload} />
       </li>
       : <li className={css.note} data-files-row="failed" data-files-code={level.failure.code}>
         {failureLine(t, level.failure)}
@@ -174,7 +174,7 @@ function Level({ path, tree, depth = 0 }: { path: string; tree: TreeContext; dep
     <>
       {level.failure !== undefined && <li className={css.note} data-files-row="failed">{failureLine(t, level.failure)}</li>}
       {entries.length === 0 && (depth === 0
-        ? <li data-files-row="empty"><EmptyState compact illustration="folder" title={t('empty')} body={t('emptyBody')} /></li>
+        ? <li data-files-row="empty"><EmptyState compact centered illustration="folder" title={t('empty')} body={t('emptyBody')} /></li>
         : <li className={css.note} data-files-row="empty">{t('empty')}</li>)}
       {entries.map(entry => <Entry key={entry.name} parent={path} entry={entry} tree={tree} depth={depth} />)}
       {level.level.truncated && <li className={css.note} data-files-row="truncated">{t('truncated')}</li>}
@@ -194,7 +194,7 @@ function FilteredFiles({ tree, query, onClear }: { tree: TreeContext; query: str
   }).sort((left, right) => byName.compare(left.label, right.label))
   if (matches.length === 0) {
     return <li>
-      <EmptyState compact illustration="search-none" title={tree.t('noMatches')} body={tree.t('noMatchesBody')}
+      <EmptyState compact centered illustration="search-none" title={tree.t('noMatches')} body={tree.t('noMatchesBody')}
         action={<Button size="md" variant="secondary" onClick={onClear}>{tree.t('clearFilter')}</Button>} />
     </li>
   }
@@ -234,11 +234,11 @@ function FolderView({ tree, folder }: { tree: TreeContext; folder: string }): Re
       <ul className={css.level} data-files-folder-list>
         {level === undefined || level.kind === 'loading' ? <li className={css.note} data-files-row="loading"><SkeletonRows rows={2} label={t('loading')} /></li> : null}
         {level?.kind === 'failed' && <li data-files-row="failed">
-          <ErrorState compact title={t('failedTitle')} desc={failureLine(t, level.failure)} retryLabel={t('retry')}
+          <ErrorState compact centered title={t('failedTitle')} desc={failureLine(t, level.failure)} retryLabel={t('retry')}
             onRetry={() => { tree.onRetryFolder(folder) }} />
         </li>}
         {level?.kind === 'ready' && entries.length === 0 && <li data-files-row="empty">
-          <EmptyState compact illustration="folder" title={t('empty')} body={t('emptyBody')} />
+          <EmptyState compact centered illustration="folder" title={t('empty')} body={t('emptyBody')} />
         </li>}
         {entries.map((entry) => {
           const path = childPath(folder, entry.name)
@@ -298,7 +298,7 @@ export function FilesBody({
   if (cwd === undefined) {
     return (
       <div data-files-state="no-workspace">
-        <EmptyState compact illustration="folder" title={t('noWorkspace')} body={t('noWorkspaceBody')} />
+        <EmptyState compact centered illustration="folder" title={t('noWorkspace')} body={t('noWorkspaceBody')} />
       </div>
     )
   }

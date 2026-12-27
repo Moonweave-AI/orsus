@@ -13,14 +13,6 @@ import type { AsyncTaskRecord } from './async-tasks.ts'
 import type { DreamNote } from './dreamer.ts'
 import type { CircuitBreakerSnapshot } from './circuit-breaker.ts'
 
-/** Actionable pending inbox or workspace task observed by the default digest provider. */
-export interface DefaultInboxPendingItem {
-  readonly id: string
-  readonly title: string
-  readonly kind: string
-  readonly dueAt?: string | undefined
-}
-
 /** Health anomaly observed by the default health-check provider. */
 export interface DefaultHealthFinding {
   readonly id: string
@@ -43,10 +35,6 @@ export interface DefaultAgendaPorts {
   readonly listUnconsumedDreamNotes: () => readonly DreamNote[]
   /** Read active or paused async background tasks. */
   readonly listAsyncTasks: () => readonly AsyncTaskRecord[]
-  /** Optional probe reading pending inbox items or overdue workspace tasks. */
-  readonly readPendingInbox?: (
-    (resident: ResidentId, now: Date) => readonly DefaultInboxPendingItem[] | Promise<readonly DefaultInboxPendingItem[]>
-  ) | undefined
   /** Optional probe reporting external runtime/provider health anomalies. */
   readonly readHealthFindings?: (
     (resident: ResidentId, now: Date) => readonly DefaultHealthFinding[] | Promise<readonly DefaultHealthFinding[]>
@@ -66,10 +54,9 @@ export interface BuiltInAgendaRegistration {
 const STALE_PAUSED_TASK_MS = 30 * 60_000
 
 /**
- * Create the three built-in zero-config proactive agenda providers:
+ * Create the two built-in zero-config proactive agenda providers:
  * 1. `builtin-health-check` (`check`): queued proactive events, open circuit breakers, and health anomalies.
- * 2. `builtin-workspace-inbox-digest` (`prepare`): pending inbox items and overdue workspace tasks.
- * 3. `builtin-routine-maintenance` (`maintain`): unconsumed Dreamer notes, stale paused tasks, and maintenance probes.
+ * 2. `builtin-routine-maintenance` (`maintain`): unconsumed Dreamer notes, stale paused tasks, and maintenance probes.
  * Every provider returns `[]` when nothing actionable is present so idle ticks remain silent no-ops.
  * @param ports - read-only runtime probes.
  * @returns registrations ready for `ctx.heartbeat.registerAgenda(...)`.
@@ -101,20 +88,6 @@ export function createDefaultAgendaProviders(ports: DefaultAgendaPorts): readonl
         }
       }
       return items
-    },
-  }
-
-  const inboxDigestProvider: AgendaProvider = {
-    name: 'builtin-workspace-inbox-digest',
-    collect: async (resident, now) => {
-      if (ports.readPendingInbox === undefined) return []
-      const pending = await ports.readPendingInbox(resident, now)
-      return pending.map(item => ({
-        kind: `inbox-${item.kind}`,
-        summary: item.title,
-        ref: `inbox:${item.id}`,
-        ...(item.dueAt === undefined ? {} : { dueAt: item.dueAt }),
-      }))
     },
   }
 
@@ -151,7 +124,6 @@ export function createDefaultAgendaProviders(ports: DefaultAgendaPorts): readonl
 
   return [
     { agendaClass: 'check', provider: healthProvider },
-    { agendaClass: 'prepare', provider: inboxDigestProvider },
     { agendaClass: 'maintain', provider: maintenanceProvider },
   ]
 }

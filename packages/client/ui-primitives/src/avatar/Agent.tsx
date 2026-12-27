@@ -1,5 +1,5 @@
 /** Unified 12-state agent activity store, priority guard, motion hooks, and AgentAvatar/AgentPresence components. */
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { cx } from '../kit/cx.ts'
 import { useLabT, type LabCopyKey } from '../kit/shared/copy.ts'
 import css from '../kit/kit.module.css'
@@ -177,6 +177,27 @@ export function emitAgentEvent(id: string, e: AgentEvent, payload?: { kind?: 're
 }
 
 const subscribe = (f: () => void): (() => void) => { subs.add(f); return () => { subs.delete(f) } }
+
+const BUSY: ReadonlySet<Activity> = new Set(['thinking', 'reading', 'tool', 'writing'])
+const readBusy = (): string => [...store].filter(([, snap]) => BUSY.has(snap.activity)).map(([id]) => id).sort().join('\n')
+
+/**
+ * Observe every change of the shared activity store.
+ * @param listener - called after any agent's activity or reaction changed.
+ * @returns disposer.
+ */
+export function subscribeAgentActivity(listener: () => void): () => void {
+  return subscribe(listener)
+}
+
+/**
+ * The agents that are working right now, from the shared activity store.
+ * @returns their ids in a stable order.
+ */
+export function useBusyAgents(): readonly string[] {
+  const key = useSyncExternalStore(subscribe, readBusy, readBusy)
+  return useMemo(() => (key === '' ? [] : key.split('\n')), [key])
+}
 const NOOP_SUBSCRIBE = (): (() => void) => () => {}
 const readIdle = (): Snap => IDLE
 
@@ -363,7 +384,8 @@ export function AgentAvatar({
   presence?: boolean | undefined
   online?: boolean | undefined
 }) {
-  const snap = useAgentActivity(live ? agentId : '')
+  // Static avatars show the same state as animated ones; `live` only decides whether they move.
+  const snap = useAgentActivity(agentId)
   const explicitAvatar = avatar !== undefined && avatar.trim() !== '' ? avatar.trim() : undefined
   const storedAvatar = useAgentLook(explicitAvatar === undefined ? agentId : '')
   const effectiveAvatar = explicitAvatar ?? storedAvatar
@@ -386,7 +408,7 @@ export function AgentAvatar({
   const portrait = effectiveAvatar === undefined ? undefined : botLook(name ?? agentId, theme, effectiveAvatar, agentId)
   const botAccent = portrait?.color
   const anime = portrait?.animeSeat !== undefined
-  const a: Activity = live ? (forced ?? snap.activity) : (forced ?? 'idle')
+  const a: Activity = forced ?? snap.activity
   const spec = ACTIVITY[a]
   const canPlay = live && !reduced && pageVisible && inView && spec.still !== true
   const granted = useHeavySlot(canPlay)

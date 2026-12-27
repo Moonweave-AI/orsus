@@ -5,8 +5,9 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { ActivityEntry, Binding } from '@moonweaveai/orsus-experimental-workspace-domain/types'
-import { copyName, type FNode } from './data.ts'
+import { binaryViewer, copyName, type FNode } from './data.ts'
 import type { FileAccessEntity } from './kinds.ts'
+import { original, resetOriginals } from './originals.ts'
 import { currentSpaceId, pushToast, reasonText, retireActionToasts, runtime, type MountedLocalFolder } from './runtime.tsx'
 
 /**
@@ -50,6 +51,8 @@ export interface FsLocal {
   noDirectory: boolean
   /** Metadata of the Space's currently mounted local folder, when known. */
   mountedFolder: MountedLocalFolder | null
+  /** Secondary local folder opened independently of the Space file tree. */
+  linkedFolder?: MountedLocalFolder | null
   /** Pending entity-surface navigation target consumed when the Files workbench mounts. */
   pendingOpen: { readonly kind: 'file' | 'folder'; readonly id: string; readonly seq: number } | null
 }
@@ -143,6 +146,7 @@ export const setFsState = (patch: Partial<FsLocal> | ((s: FsLocal) => Partial<Fs
 
 /** Reset the editor state when the plugin unmounts. */
 export function resetFsState(): void {
+  resetOriginals()
   if (typeof localStorage !== 'undefined') {
     try { localStorage.removeItem(rememberedSeenKey()) } catch (_storageErr) { /* ignore */ }
   }
@@ -214,7 +218,7 @@ export function retryBody(id: string): void {
   bodyVersion++
   subs.forEach((listener) => { listener() })
   const f = runtime().ws.view('file').byId.get(id)
-  if (f !== undefined && f.kind !== 'folder' && f.kind !== 'image') ensureBody(id, f.rev)
+  if (f !== undefined && f.kind !== 'folder' && f.kind !== 'image' && !binaryViewer(f.name)) ensureBody(id, f.rev)
 }
 
 const live = (): FNode[] => runtime().ws.all('file').filter(f => !f.trashed)
@@ -278,7 +282,7 @@ export function useFs(wanted: readonly string[] = []): FsState {
   const access = useSyncExternalStore(useCallback((l: () => void) => rt.ws.subscribe(l), [rt]), () => rt.ws.view('file_access'))
   const version = useSyncExternalStore(subscribe, () => bodyVersion)
   const key = wanted.join('\n')
-  useEffect(() => { for (const id of wanted) { const f = files.byId.get(id); if (f !== undefined && f.kind !== 'folder' && f.kind !== 'image') ensureBody(id, f.rev) } }, [key, files])
+  useEffect(() => { for (const id of wanted) { const f = files.byId.get(id); if (f !== undefined && f.kind !== 'folder' && f.kind !== 'image' && !binaryViewer(f.name)) ensureBody(id, f.rev) } }, [key, files])
   return useMemo(() => view(local, files.items as FNode[], link, access), [local, files, link, access, version])
 }
 
@@ -475,6 +479,10 @@ export async function undoFileActivity(
 /** Binding rows of a refused delete, as the dialog lists them. */
 export type DeleteBindings = readonly Binding[]
 
+/** Why a new file or folder name cannot be used. */
+export type NameProblem = 'empty' | 'invalid' | 'long' | 'dup' | 'reserved'
+// Windows device names (with any extension) and a trailing dot; refused on every system so a folder can move between them.
+const WINDOWS_REFUSED = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?$|\.$/iu
 /**
  * Name problems for a rename, create or move: empty, invalid characters, too long, or another node in the same folder already has it.
  * @param fs - flat list of file nodes.
@@ -483,10 +491,11 @@ export type DeleteBindings = readonly Binding[]
  * @param self - optional id of the node being renamed so it does not collide with itself.
  * @returns validation error key, or null when valid.
  */
-export function nameProblem(fs: FNode[], parent: string | null, name: string, self?: string): 'empty' | 'invalid' | 'long' | 'dup' | null {
+export function nameProblem(fs: FNode[], parent: string | null, name: string, self?: string): NameProblem | null {
   const v = name.trim()
   if (!v) return 'empty'
   if (/[\\/:*?"<>|]/.test(v) || v === '.' || v === '..') return 'invalid'
+  if (WINDOWS_REFUSED.test(v)) return 'reserved'
   if (v.length > 120) return 'long'
   return fs.some(f => f.parent === parent && f.id !== self && f.name.toLowerCase() === v.toLowerCase()) ? 'dup' : null
 }
@@ -562,8 +571,13 @@ export function discardDraft(id: string): void { setFsState((s) => { const { [id
  * @param id - file id.
  */
 export function keepMine(id: string): void { setFsState(s => ({ bases: { ...s.bases, [id]: bodies.get(id)?.text ?? '' } })) }
-/** A text area reports every line break as LF, so a file whose lines all end in CRLF gets CRLF back. */
-const withLineEndingsOf = (base: string | undefined, draft: string): string =>
+/**
+ * A text area reports every line break as LF, so a file whose lines all end in CRLF gets CRLF back.
+ * @param base - text the edit started from.
+ * @param draft - text the text area reports.
+ * @returns the draft with the line ends of the base.
+ */
+export const withLineEndingsOf = (base: string | undefined, draft: string): string =>
   base?.includes('\r\n') === true && !/(^|[^\r])\n/.test(base) ? draft.replace(/\r?\n/g, '\r\n') : draft
 
 /** Writes one draft. Text typed meanwhile stays a draft, based on the text just written. */
@@ -599,7 +613,7 @@ export function reloadFromDisk(id: string): void { discardDraft(id) }
 
 /* ---------- workbench (tabs and groups, remembered per workspace) ---------- */
 /** Kind of workbench tab: source file, live preview, or directory listing. */
-export type TabKind = 'file' | 'pv' | 'dir'
+export type TabKind = 'file' | 'pv' | 'dir' | 'original'
 /** `file`: source editor, `pv`: live preview of a Markdown or HTML file, `dir`: folder view (`ref` is the folder id, '' = root). `tmp` marks a preview (italic) tab that the next single click replaces. */
 export interface Tab { key: string; kind: TabKind; ref: string; tmp?: boolean | undefined }
 /** One editor pane group holding ordered tabs, its active tab key, and layout weight. */
@@ -616,7 +630,7 @@ export const MAX_GROUPS = 3
  * @param ref - file or folder id (empty string for root).
  * @returns tab descriptor.
  */
-export const tabOf = (kind: TabKind, ref: string): Tab => ({ key: `${kind === 'file' ? 'f' : kind === 'pv' ? 'p' : 'd'}:${ref || 'root'}`, kind, ref })
+export const tabOf = (kind: TabKind, ref: string): Tab => ({ key: `${kind === 'file' ? 'f' : kind === 'pv' ? 'p' : kind === 'original' ? 'o' : 'd'}:${ref || 'root'}`, kind, ref })
 
 const gOf = (wb: WB, gid?: string) => wb.groups.find(g => g.id === gid) ?? wb.groups.find(g => g.id === wb.focus) ?? wb.groups[0]
 const withGroup = (wb: WB, g: Group): WB => ({ ...wb, groups: wb.groups.map(x => (x.id === g.id ? g : x)) })
@@ -624,6 +638,7 @@ const touch = (recent: string[], tab: Tab) => (tab.kind === 'file' ? [tab.ref, .
 const newGroup = (wb: WB): [Group, number] => [{ id: `g${wb.n}`, tabs: [], active: null, w: 1 }, wb.n + 1]
 
 const isTabDirty = (tab: Tab): boolean => {
+  if (tab.kind === 'original') return !!original(tab.ref)?.dirty
   if (tab.kind !== 'file') return false
   const draft = st.drafts[tab.ref]
   if (draft === undefined) return false
@@ -792,7 +807,7 @@ export function resizeGroups(wb: WB, i: number, dw: number, min = 0.18): WB {
  * @returns pruned workbench state.
  */
 export function prune(wb: WB, fs: FNode[]): WB {
-  const ok = (t: Tab) => t.kind === 'dir' ? t.ref === '' || fs.some(f => f.id === t.ref) : fs.some(f => f.id === t.ref)
+  const ok = (t: Tab) => t.kind === 'original' ? !!original(t.ref) : t.kind === 'dir' ? t.ref === '' || fs.some(f => f.id === t.ref) : fs.some(f => f.id === t.ref)
   if (wb.groups.every(g => g.tabs.every(ok))) return wb
   const groups = wb.groups.map((g) => { const tabs = g.tabs.filter(ok); return { ...g, tabs, active: tabs.some(t => t.key === g.active) ? g.active : (tabs[0]?.key ?? null) } }).filter(g => g.tabs.length)
   return { ...wb, groups, focus: groups.some(g => g.id === wb.focus) ? wb.focus : (groups[0]?.id ?? ''), recent: wb.recent.filter(r => fs.some(f => f.id === r)) }
@@ -841,4 +856,27 @@ export function useTrash(): TrashView {
     const rows = files.items.filter(f => f.trashed) as FNode[]
     return { roots: rows.filter(f => f.trashedWith === f.id), inside: (id: string) => rows.filter(f => f.trashedWith === id && f.id !== id).length }
   }, [files])
+}
+
+/**
+ * Refresh `mountedFolder` in local Files state from `rt.getMountedFolder` when the runtime or directory inputs change.
+ * @param options - active Files runtime, observed mounted folder, file count, and optional Space/panel dependencies.
+ * @returns nothing; schedules background synchronization into `FsState`.
+ */
+export function useSyncMountedFolder(options: {
+  readonly rt: { readonly getMountedFolder?: (() => Promise<MountedLocalFolder | null>) | undefined }
+  readonly mountedFolder: MountedLocalFolder | null
+  readonly fileCount: number
+  readonly space?: string | undefined
+  readonly panelActive?: boolean | undefined
+}): void {
+  const { rt, mountedFolder, fileCount, space, panelActive } = options
+  useEffect(() => {
+    if (rt.getMountedFolder === undefined) return
+    let activeReq = true
+    void rt.getMountedFolder().then((folder) => {
+      if (activeReq) setFsState(state => state.mountedFolder === mountedFolder ? { mountedFolder: folder } : {})
+    }).catch(() => undefined)
+    return () => { activeReq = false }
+  }, [rt, space, panelActive, fileCount])
 }

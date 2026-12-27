@@ -140,6 +140,14 @@ export function TrendChart({
   const last = points.at(-1)
   const first = points[0]
   const near = reading.at === undefined ? undefined : readable[reading.at]
+  const activeSpot: TrendPoint | undefined = near === undefined
+    ? undefined
+    : reading.pointerX !== undefined && first !== undefined && last !== undefined && points.length >= 2
+      ? (() => {
+        const x = Math.min(unit(last.x), Math.max(unit(first.x), unit(reading.pointerX)))
+        return { x, y: trendValueAt(points, x), text: near.text }
+      })()
+      : near
   const below = planLabel !== undefined && plan !== undefined && forecast !== undefined
     && Math.abs(plan[1].y - forecast.y) * height < SIDE_TEXT_HEIGHT
   return (
@@ -169,15 +177,16 @@ export function TrendChart({
           {forecast !== undefined && last !== undefined && <path className={css.forecast} d={line([last, forecast], height)} />}
           {path !== undefined && <path className={css.curve} d={path} pathLength={1} />}
         </svg>
-        {near !== undefined && <span className={css.cursor} style={{ left: place(near).left }} />}
+        {activeSpot !== undefined && <span className={css.cursor} style={{ left: place(activeSpot).left }} />}
         {marks.map(mark => (
           <span key={`${mark.label}:${mark.x}`} className={css.mark} style={place(mark)} data-edge={edgeOf(mark)}>
-            <span className={css.call} data-quiet={near !== undefined || undefined}>{mark.icon}{mark.label}</span>
+            <span className={css.call} data-quiet={activeSpot !== undefined || undefined}>{mark.icon}{mark.label}</span>
           </span>
         ))}
-        {last !== undefined && near === undefined && <span className={css.last} style={place(last)} />}
-        {near !== undefined && (
-          <span className={css.near} style={place(near)} data-edge={edgeOf(near)}><span className={css.value}>{near.text}</span></span>
+        {last !== undefined && activeSpot === undefined && <span className={css.last} style={place(last)} />}
+        {activeSpot !== undefined && near !== undefined && (
+          <span className={css.near} style={place(activeSpot)} data-edge={edgeOf(activeSpot)}>
+            <span className={css.value}>{near.text}</span></span>
         )}
         {planLabel !== undefined && plan !== undefined && <span className={css.side} style={{ top: place(plan[1]).top }}>{planLabel}</span>}
         {forecastLabel !== undefined && forecast !== undefined && (

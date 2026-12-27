@@ -3,7 +3,7 @@
  * with client working-hour "Find times" proposals.
  */
 
-import { useEffect, useState } from 'react'
+import { LAYER_HUE } from './schedules.ts'
 import { Check, ChevronLeft, ChevronRight, Flag, Hourglass, Plus, Sparkles, X } from 'lucide-react'
 import { Button, IconButton, Switch, hueStyle, type CategoryHue } from '@moonweaveai/orsus-client-ui-primitives'
 import { monthGrid, shiftMonth, weekStartOf } from '../model.ts'
@@ -15,33 +15,27 @@ import css from './calendar.module.css'
 
 const DAY_MS = 86_400_000
 
-const LAYER_HUE: Readonly<Record<CalendarLayer, CategoryHue>> = {
-  own: 'sky',
-  run: 'indigo',
-  milestone: 'orange',
-  due: 'teal',
-}
-
 /** Props of {@link CalendarRail}. */
 export interface CalendarRailProps {
   readonly cursor: number
-  /** Changes on each request to return to today, including one that leaves the cursor unchanged. */
-  readonly todayRequests: number
   readonly mode: 'day' | 'week' | 'month'
   readonly onSelectDay: (offset: number) => void
-  readonly busyDays: ReadonlySet<number>
+  readonly dayHues?: ReadonlyMap<number, readonly CategoryHue[]> | undefined
+  readonly busyDays?: ReadonlySet<number> | undefined
   readonly layers: ReadonlySet<CalendarLayer>
   readonly onToggleLayer: (layer: CalendarLayer) => void
   readonly planTasks: readonly Task[]
   readonly totalOpenTasks: number
   readonly proposals: ReadonlyMap<Id, SlotProposal>
   readonly proposalsActive: boolean
+  readonly selectedKey?: string | null | undefined
   readonly onFindTimes: () => void
   readonly onClearProposals: () => void
   readonly onAcceptProposal: (proposal: SlotProposal) => void
   readonly onAcceptAllProposals: () => void
   readonly onDismissProposal: (taskId: Id) => void
-  readonly onOpenTask: (taskId: Id) => void
+  readonly onSelectTask?: ((task: Task, anchor: HTMLElement) => void) | undefined
+  readonly onOpenTask?: ((taskId: Id) => void) | undefined
   readonly onNewTask: () => void
 }
 
@@ -52,9 +46,9 @@ export interface CalendarRailProps {
  */
 export function CalendarRail({
   cursor,
-  todayRequests,
   mode,
   onSelectDay,
+  dayHues,
   busyDays,
   layers,
   onToggleLayer,
@@ -62,11 +56,13 @@ export function CalendarRail({
   totalOpenTasks,
   proposals,
   proposalsActive,
+  selectedKey = null,
   onFindTimes,
   onClearProposals,
   onAcceptProposal,
   onAcceptAllProposals,
   onDismissProposal,
+  onSelectTask,
   onOpenTask,
   onNewTask,
 }: CalendarRailProps) {
@@ -75,9 +71,7 @@ export function CalendarRail({
   const work = useWork()
   const fmtDate = useFmtDate()
   const sunday = work.weekStartsOnSunday === true
-  const [browseOffset, setBrowseOffset] = useState<number | null>(null)
-  useEffect(() => { setBrowseOffset(null) }, [cursor, todayRequests])
-  const displayDay = work.today + (browseOffset ?? cursor)
+  const displayDay = work.today + cursor
   const displayMonth = new Date(displayDay * DAY_MS).getUTCMonth()
   const gridDays = monthGrid(displayDay, sunday)
   // The sixth week is shown only when it still holds days of the displayed month.
@@ -111,13 +105,13 @@ export function CalendarRail({
               icon={ChevronLeft}
               size="xs"
               label={t('cal.prevMonth')}
-              onClick={() => { setBrowseOffset(shiftMonth(displayDay, -1) - work.today) }}
+              onClick={() => { onSelectDay(shiftMonth(displayDay, -1) - work.today) }}
             />
             <IconButton
               icon={ChevronRight}
               size="xs"
               label={t('cal.nextMonth')}
-              onClick={() => { setBrowseOffset(shiftMonth(displayDay, 1) - work.today) }}
+              onClick={() => { onSelectDay(shiftMonth(displayDay, 1) - work.today) }}
             />
           </span>
         </div>
@@ -129,6 +123,7 @@ export function CalendarRail({
             const off = epochDay - work.today
             const date = new Date(epochDay * DAY_MS)
             const inWeek = mode === 'week' && epochDay >= activeWeekStart && epochDay <= activeWeekStart + 6
+            const hues = dayHues?.get(off) ?? (busyDays?.has(off) === true ? [LAYER_HUE.own] : [])
             return (
               <button
                 key={epochDay}
@@ -143,12 +138,15 @@ export function CalendarRail({
                 aria-label={fmtDate(off, { weekday: 'long', month: 'long', day: 'numeric' })}
                 aria-pressed={off === cursor}
                 onClick={() => {
-                  setBrowseOffset(null)
                   onSelectDay(off)
                 }}
               >
                 <span className={css['miniDayNum']}>{date.getUTCDate()}</span>
-                {busyDays.has(off) && off !== 0 && <span className={css['miniDot']} aria-hidden="true" />}
+                {hues.length > 0 && (
+                  <span className={css['miniDots']} aria-hidden="true">
+                    {hues.slice(0, 4).map(hue => <i key={hue} style={hueStyle(hue)} />)}
+                  </span>
+                )}
               </button>
             )
           })}
@@ -226,17 +224,23 @@ export function CalendarRail({
             <div className={css['planList']}>
               {planTasks.map((task) => {
                 const proposal = proposals.get(task.id)
+                const isSelected = selectedKey === `task:${task.id}`
                 return (
                   <div
                     key={task.id}
                     className={css['planCard']}
+                    data-selected={isSelected || undefined}
                     draggable={!work.readOnly}
                     onDragStart={(e) => { e.dataTransfer.setData('text/plain', task.id) }}
                   >
                     <button
                       type="button"
                       className={css['planHit']}
-                      onClick={() => { onOpenTask(task.id) }}
+                      aria-expanded={isSelected}
+                      onClick={(e) => {
+                        if (onSelectTask !== undefined) onSelectTask(task, e.currentTarget)
+                        else onOpenTask?.(task.id)
+                      }}
                     >
                       <span className={css['planTitle']}>{l(task.title)}</span>
                       <span className={css['planMeta']}>

@@ -1805,6 +1805,14 @@ export class RiskPolicyEvaluator {
   }
 
   /**
+   * Drop the patterns remembered for one session.
+   * @param sessionId - owning Session id.
+   */
+  forgetPatterns(sessionId: string): void {
+    this.remembered.delete(sessionId)
+  }
+
+  /**
    * List remembered patterns for one session.
    * @param sessionId - owning Session id.
    * @returns remembered pattern strings.

@@ -1,6 +1,6 @@
 /** Provider-owned preparation steps and persisted recognition preferences. */
 import { useEffect, useState } from 'react'
-import {
+import { ErrorBar,
   Button, DisclosureRow, ErrorState, IconChevronDownOutlineRegular, StateDot, type StateDotState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -126,7 +126,7 @@ export function PreparationCard({ provider, connected, prepare, cancelPreparatio
       {preparing && state.phase !== 'waking' && <Button variant="ghost" size="sm" disabled={!connected || submitting || state.phase === 'cancelling'}
         onClick={() => { void run(() => cancelPreparation(provider.id)) }}>{t('cancelPrepare')}</Button>}
     </div>
-    {error && <p className={css.preparationError} role="alert">{t('failed', { message: error })}</p>}
+    {error && <ErrorBar onDismiss={() => { setError('') }}>{t('failed', { message: error })}</ErrorBar>}
   </section>
 }
 
@@ -158,13 +158,13 @@ export function VoicePreparation({ useSpeechReadiness, ...props }: Pick<InjectFa
           <option key={language} value={language}>{languageNames[language] ?? language}</option>)}
       </select></label>
       <p>{props.t(selected?.location === 'cloud' ? 'cloud' : 'local')}</p>
-      {error && <p role="alert">{props.t('failed', { message: error })}</p>}
+      {error && <ErrorBar onDismiss={() => { setError('') }}>{props.t('failed', { message: error })}</ErrorBar>}
     </div>}
     {catalog?.providers.map(provider =>
       <PreparationCard key={provider.id} provider={provider} connected={readiness.connected} {...props} />)}
     {!catalog && !readiness.error && <p role="status">{props.t('loading')}</p>}
     {!catalog && readiness.error && <ErrorState compact illustration="offline" title={props.t('unreadable.title')}
       desc={props.t('unreadable.body', { message: readiness.error })} retryLabel={props.t('unreadable.retry')} onRetry={props.retryReadiness} />}
-    {catalog && readiness.error && <p role="alert">{props.t('failed', { message: readiness.error })}</p>}
+    {catalog && readiness.error && <ErrorBar>{props.t('failed', { message: readiness.error })}</ErrorBar>}
   </div>
 }

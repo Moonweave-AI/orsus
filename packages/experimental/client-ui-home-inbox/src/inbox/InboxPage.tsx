@@ -130,7 +130,8 @@ export function InboxPage(props: InboxPageProps) {
   }, [t])
 
   useEffect(() => {
-    if (current !== undefined && current.unread && !isAck(current.kind)) void onRead(current.id, true)
+    // Opening an item is what reads it; there is no separate control.
+    if (current !== undefined && current.unread) void onRead(current.id, true)
   }, [current?.id])
   useEffect(() => {
     const opened = current === undefined ? undefined : tabs.get(current.id)
@@ -183,7 +184,6 @@ export function InboxPage(props: InboxPageProps) {
         event.preventDefault()
         setChecked(prev => prev.includes(open.id) ? prev.filter(other => other !== open.id) : [...prev, open.id])
       }
-      else if (key === 'u') void onRead(open.id, open.unread)
       else if (live.current.viewer) return
       else if (key === 'h' && open.status === 'open' && open.kind !== 'approval') {
         event.preventDefault()
@@ -346,7 +346,6 @@ export function InboxPage(props: InboxPageProps) {
             {checked.length > 0 && (
               <div className={css.bulk} role="toolbar" aria-label={t('bulkActions')}>
                 <span className={css.bulkCount}>{t('nSelected', { n: checked.length })}</span><span className={css.grow} />
-                <Button size="xs" variant="secondary" onClick={() => { batch(selected.map(item => onRead(item.id, true))) }}>{t('markRead')}</Button>
                 {!viewer && tab !== 'done' && tab !== 'snoozed' && (
                   <>
                     <Button size="xs" variant="secondary" onClick={markDone}>{t('markDone')}</Button>
@@ -417,9 +416,6 @@ export function InboxPage(props: InboxPageProps) {
                 <>
                   <span className={css.peekActions}>
                     {index >= 0 && list.length > 1 && <span className={css.caption}>{index + 1} / {list.length}</span>}
-                    <Button size="xs" variant="ghost" onClick={() => { void onRead(current.id, current.unread).then((outcome) => { report([outcome]) }) }}>
-                      {current.unread ? t('markRead') : t('markUnread')}
-                    </Button>
                   </span>
                   <kit.IconButton icon={IconChevronUpOutlineRegular} label={t('previousItem')} kbd="K" onClick={() => { step(-1) }} />
                   <kit.IconButton icon={IconChevronDownOutlineRegular} label={t('nextItem')} kbd="J" onClick={() => { step(1) }} />

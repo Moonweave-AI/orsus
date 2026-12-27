@@ -52,9 +52,9 @@ export interface QqConfig {
   appSecretCredential?: string | undefined
   /** Senders with a standing above `unknown`: QQ user openids. Absent means none: nobody is the owner. */
   principals?: PrincipalConfig[] | undefined
-  /** QQ bot API base URL: `https`, or `http` on a loopback host. Absent means `https://api.sgroup.qq.com`. */
+  /** QQ bot API base URL: `https`, or `http` on a loopback host. Absent means `https://api.bot.qq.com`. */
   apiBaseUrl?: string | undefined
-  /** URL that issues access tokens. Absent means `https://bots.qq.com/app/getAppAccessToken`. */
+  /** URL that issues access tokens. Absent means `https://api.bot.qq.com/app/getAppAccessToken`. */
   tokenUrl?: string | undefined
   /** Largest accepted callback body in bytes. Absent means 262144. */
   maxBodyBytes?: number | undefined
@@ -514,10 +514,10 @@ export function resolveWecomWechat(raw: WecomWechatConfig): ResolvedWecomWechatC
  */
 export function resolveQq(raw: QqConfig): ResolvedQqConfig {
   return {
-    ...webhookOf('qq', raw, 'https://api.sgroup.qq.com', id => QQ_OPENID.test(id), 'QQ user openids'),
+    ...webhookOf('qq', raw, 'https://api.bot.qq.com', id => QQ_OPENID.test(id), 'QQ user openids'),
     appIdCredential: credentialOf('qq', 'appIdCredential', requireField('qq', 'appIdCredential', raw.appIdCredential)),
     appSecretCredential: credentialOf('qq', 'appSecretCredential', requireField('qq', 'appSecretCredential', raw.appSecretCredential)),
-    tokenUrl: resolveBaseUrl('qq', 'tokenUrl', raw.tokenUrl ?? 'https://bots.qq.com/app/getAppAccessToken'),
+    tokenUrl: resolveBaseUrl('qq', 'tokenUrl', raw.tokenUrl ?? 'https://api.bot.qq.com/app/getAppAccessToken'),
   }
 }
 

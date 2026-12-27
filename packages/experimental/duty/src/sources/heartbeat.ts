@@ -110,6 +110,11 @@ export interface DutyHeartbeatOptions {
 export interface DutyHeartbeatSource extends TriggerSource {
   /** Start heartbeats for residents that have none; stopped chains for removed residents end at their next tick. */
   sync(): void
+  /**
+   * Drop the armed wait of one resident and arm again from its current cadence. A beat in progress re-arms itself.
+   * @param resident - resident whose cadence changed.
+   */
+  restart(resident: ResidentId): void
 }
 
 /**
@@ -212,6 +217,13 @@ export function createDutyHeartbeatSource(options: DutyHeartbeatOptions): DutyHe
     kind: 'heartbeat',
     describe: () => `Heartbeat every ${minutes} ± ${jitterMinutes} minutes per resident${options.cadence === undefined ? '' : ' unless a resident sets its own cadence'}`,
     sync,
+    restart(resident) {
+      const handle = timers.get(resident)
+      if (handle === undefined) return
+      clock.clearTimeout(handle)
+      timers.delete(resident)
+      sync()
+    },
     start(emit) {
       emitEvent = emit
       generation += 1

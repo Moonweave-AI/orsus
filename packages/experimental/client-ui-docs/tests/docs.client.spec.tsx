@@ -116,6 +116,10 @@ describe('states', () => {
     mount(s)
     await screen.findByLabelText('plan')
     s.link('reconnecting')
+    fireEvent.click(within((await screen.findByText(en['bar.offline'])).parentElement!).getByRole('button', { name: en.close }))
+    expect(screen.queryByText(en['bar.offline'])).toBeNull()
+    act(() => { s.link('live') })
+    act(() => { s.link('reconnecting') })
     expect(await screen.findByText(en['bar.offline'])).toBeTruthy()
     s.store.act.mockResolvedValueOnce({ ok: false, status: 'refused', reason: { key: 'knowledge.changed' } })
     s.controller.edit('plan', [])
@@ -188,11 +192,11 @@ describe('page', () => {
     fireEvent.input(title)
     fireEvent.blur(title)
     fireEvent.click(screen.getByLabelText(en['icon.change']))
-    fireEvent.click(await screen.findByRole('tab', { name: en['icon.tab.icons'] }))
-    fireEvent.click(await screen.findByRole('button', { name: en['icon.rocket'] }))
-    expect(s.store.act).toHaveBeenCalledWith('setDocIcon', { id: 'plan', icon: 'rocket' }, {})
+    fireEvent.click(await screen.findByRole('tab', { name: 'Icons' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'folder' }))
+    expect(s.store.act).toHaveBeenCalledWith('setDocIcon', { id: 'plan', icon: 'icon:lucide:folder:default' }, {})
     fireEvent.click(screen.getByLabelText(en['icon.change']))
-    fireEvent.click(await screen.findByRole('button', { name: en['icon.remove'] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove icon' }))
     expect(s.store.act).toHaveBeenCalledWith('setDocIcon', { id: 'plan', icon: null }, {})
     fireEvent.click(screen.getByText(en.backlinks))
     fireEvent.click(await screen.findByText('notes'))
@@ -276,7 +280,7 @@ describe('rich body', () => {
     expect(screen.getByText('Scout')).toBeTruthy()
     expect(screen.getAllByText('Ana').length).toBeGreaterThan(1)
     expect(screen.getByText('Ghost')).toBeTruthy()
-    expect(screen.getByText('nobody')).toBeTruthy()
+    expect(screen.getByText('Former member')).toBeTruthy()
     expect(screen.getByText('f.md').getAttribute('title')).toBe('f1')
     expect(screen.getByText('site').closest('a')?.getAttribute('href')).toBe('https://x.test')
     expect(screen.getByText('Careful')).toBeTruthy()
@@ -300,7 +304,7 @@ describe('rich body', () => {
     mount(s)
     await screen.findByLabelText('plan')
     const text = document.querySelector<HTMLElement>('[data-be-row][data-id="b0"] [data-be-text]')!.textContent
-    expect(text).toContain('agent-zed')
+    expect(text).toContain('Former member')
     expect(text).toContain('Emoji Doc')
     expect(text).toContain('Alias')
     expect(text).toContain('Hidden Doc')
@@ -1297,6 +1301,8 @@ describe('page chrome', () => {
   it('takes an uploaded image as the cover and ignores another file or none', async () => {
     const s = setup([doc('plan')])
     mount(s)
+    // jsdom never loads an image, so the file is stored as read.
+    vi.stubGlobal('Image', undefined)
     const input = await screen.findByLabelText<HTMLInputElement>(en['cover.upload'])
     fireEvent.change(input, { target: { files: [] } })
     fireEvent.change(input, { target: { files: [new File(['x'], 'a.txt', { type: 'text/plain' })] } })
@@ -1304,6 +1310,7 @@ describe('page chrome', () => {
     await waitFor(() => { expect(s.store.act).toHaveBeenCalledWith(
       'setDocMeta', { id: 'plan', cover: 'data:image/png;base64,eA==' }, {}) })
     expect(s.store.act.mock.calls.filter(call => call[0] === 'setDocMeta')).toHaveLength(1)
+    vi.unstubAllGlobals()
   })
 
   it('shows a viewer the cover without controls, and a database without an icon its default', async () => {
@@ -1553,5 +1560,30 @@ describe('typed text closed without a blur', () => {
     } finally {
       Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
     }
+  })
+})
+
+describe('an address that names another record', () => {
+  const open = (openRecord: (id: string) => Promise<(() => void) | undefined>) => {
+    const s = setup()
+    s.controller.openOrQueue('persona-page')
+    const useModel = useModelOf(s.controller)
+    render(<Docs t={t} useModel={useModel} commands={s.controller} lang={() => 'en'} now={() => NOW} openRecord={openRecord} />)
+    return s
+  }
+
+  it('opens that record in its own view instead of an error page', async () => {
+    const show = vi.fn()
+    const openRecord = vi.fn(async () => show)
+    const s = open(openRecord)
+    await waitFor(() => { expect(show).toHaveBeenCalledTimes(1) })
+    expect(openRecord).toHaveBeenCalledWith('persona-page')
+    expect(s.controller.ui.getSnapshot().pendingDocId).toBeNull()
+    expect(screen.queryByText(en['error.page.title'])).toBeNull()
+  })
+
+  it('says the page was not found when the id names no record', async () => {
+    open(async () => undefined)
+    await waitFor(() => { expect(screen.getByText(en['error.notFound.title'])).toBeTruthy() })
   })
 })

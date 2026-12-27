@@ -1,3 +1,4 @@
+import { hostname } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import * as Connection from '@moonweaveai/orsus-client-connection'
@@ -68,8 +69,13 @@ describe('local owner binding', () => {
   })
 
   it('does not bind when disabled in the configuration', async () => {
-    const { peer } = await boot({ localOwner: { enabled: false } })
+    const { ctx, space, peer } = await boot({ localOwner: { enabled: false } })
     expect(SpacePeerAuth.verifiedSpaceMember(peer())).toBeUndefined()
+    const mount = await ctx.spaceRegistry.attachMount(space.id, 'project', null, null, hostname())
+    expect(() => ctx.mountedProjectSessions.authorize(
+      { endpoint: 'session/create', args: {}, peer: peer() },
+      { spaceId: space.id, mountId: mount.id }, { id: 'project', path: '/synthetic-project' },
+    )).toThrow()
   })
 
   it('ends the binding when the owner membership is removed or the Space is archived', async () => {

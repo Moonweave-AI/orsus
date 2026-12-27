@@ -9,7 +9,7 @@ import type { SessionProjectionSnapshot } from '@moonweaveai/orsus-api-session-c
 import {
   type ArchivedFilter,
   deriveComputerGroup, deriveFlat, deriveGroups, deriveSearchResults, listedGroupKey, orderByRecency, owningGroupKey,
-  owningParentFolder, reconcileManualOrder, sessionMemberIds, visibleSessionIds, workspaceLabel,
+  groupByKind, owningParentFolder, reconcileManualOrder, workKind, sessionMemberIds, visibleSessionIds, workspaceLabel,
   COMPUTER_GROUP_KEY, UNGROUPED_KEY,
 } from '../src/client/tree.ts'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
@@ -921,4 +921,59 @@ it('excludes internal resident-* background threads from workspace groups, flat 
     sessions, [], 'duty', noArchive, 'default', noAttention, { items: [], hasMore: false }, 10,
   )
   expect(searched.items).toEqual([])
+})
+
+it('uses authorized task bindings ahead of the project and excludes unrelated subagents', () => {
+  const task = { ...summary('task', 2), origin: 'subagent' as const }
+  const helper = { ...summary('helper', 1), origin: 'subagent' as const }
+  const source = {
+    ...list(task, helper),
+    hierarchy: {
+      paths: new Map([[task.id, [
+        { id: 'project', label: 'Project', kind: 'directory' as const },
+        { id: 'worker', label: 'Researcher', kind: 'agent' as const, purpose: 'task' as const },
+      ]]]),
+      executions: new Set([task.id]), hidden: new Set<SessionId>(), pending: false, error: null,
+    },
+  }
+  expect(sessionMemberIds(source)).toEqual([task.id])
+  expect(deriveFlat(source, source.ids, noRows, noAttention)).toMatchObject([{ id: task.id, kind: 'task' }])
+  expect(deriveGroups(source, [workspace('team', ['task', 'helper'])], noRows, noAttention, view(['team'])))
+    .toMatchObject([{ sessions: [{ id: task.id, kind: 'task' }] }])
+})
+
+describe('automation Sessions in navigation', () => {
+  const values = (entries: Record<string, unknown>): SessionProjectionSnapshot =>
+    ({ values: entries, state: 'ready', error: null })
+
+  it('lists the work Sessions of rules and of agents working on their own, and hides agent threads and drafting Sessions', () => {
+    const state: SessionListState = {
+      ...list(summary('resident-news', 4), summary('resident-alone', 3), summary('resident-chat', 2), summary('drafting', 1)),
+      projectionsBySession: {
+        [sid('resident-news')]: values({ automationWork: true }),
+        [sid('resident-alone')]: values({ sessionWork: { kind: 'automation', ref: 'scout' } }),
+        [sid('resident-chat')]: values({ sessionWork: { kind: 'message', ref: 'dm' } }),
+        [sid('drafting')]: values({ agentPreset: 'automation-rule' }),
+      },
+    }
+    expect(visibleSessionIds(state, [], 'default'))
+      .toEqual([sid('resident-news'), sid('resident-alone')])
+  })
+})
+
+it('tells kinds of work apart by what the Session records and sections a flat list by kind', () => {
+  const chat = summary('chat', 3)
+  const goal = summary('goal', 2)
+  const side = summary('side', 1)
+  const source = {
+    ...list(chat, goal, side),
+    projectionsBySession: {
+      [goal.id]: { values: { sessionWork: { kind: 'goal', ref: 'g1' } }, state: 'ready' },
+      [side.id]: { values: { sessionWork: { kind: 'side-chat', ref: 'chat#1' } }, state: 'ready' },
+    },
+  } as never as SessionListState
+  expect([chat, goal, side].map(item => workKind(source, item.id))).toEqual([undefined, 'goal', 'side-chat'])
+  const rows = deriveFlat(source, source.ids, noRows, noAttention)
+  expect(groupByKind(rows, chat.id, key => key !== 'kind:goal').map(group => [group.key, group.sessionCount, group.sessions.length]))
+    .toEqual([['kind:conversation', 1, 1], ['kind:goal', 1, 0], ['kind:side-chat', 1, 1]])
 })

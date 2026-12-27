@@ -33,10 +33,11 @@ export function MenuItem({ icon: Icon, children, sc, s, danger, checked, active,
       aria-selected={resolvedRole === 'option' ? checked === true : undefined}
       aria-checked={checkable ? checked === true : undefined}
       className={css.menuItem}
+      data-current={checked === true || undefined}
       data-s={s} data-danger={danger} data-active={active} disabled={s === 'disabled'} onClick={onClick}>
-      {Icon !== undefined && <I icon={Icon} size={16} />}
+      <span className={css.menuLead} aria-hidden="true">{Icon !== undefined ? <I icon={Icon} size={16} /> : checked === true ? <Glyph.check size={14} /> : null}</span>
       <span className={cx(css.grow, css.trunc)}>{children}</span>
-      {checked === true && <Glyph.check size={14} />}
+      {Icon !== undefined && checked === true && <Glyph.check size={14} />}
       {sc !== undefined && <span className={css.sc}>{sc.map(key => <span className={css.kbd} key={key}>{key}</span>)}</span>}
     </button>
   )

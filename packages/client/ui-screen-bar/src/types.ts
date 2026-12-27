@@ -70,6 +70,11 @@ export type ScreenBarOperationKind =
   | 'drag'
   | 'open'
   | 'focus'
+  | 'capture'
+  | 'wait'
+  | 'command'
+  | 'page'
+  | 'ask'
   | 'look'
   | 'select'
   | 'other'
@@ -88,10 +93,12 @@ export interface ScreenBarOperation {
 export interface ScreenBarLiveActivity {
   /** Request the person sent from the bar for the current task. */
   readonly task?: string
-  /** End of the latest model reasoning, or of its visible text when the step returned no reasoning. */
+  /** End of the latest user-visible assistant text. */
   readonly thought?: string
   /** Latest computer operation. */
   readonly operation?: ScreenBarOperation
+  /** Small copy of the screenshot the latest operation returned, as a `data:` URL. */
+  readonly picture?: { readonly id: string; readonly url: string }
 }
 
 /** Review evidence presented in the attached review card beneath the floating pill. */

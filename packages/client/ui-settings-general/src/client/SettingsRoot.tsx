@@ -30,6 +30,7 @@ const SECTION_ICONS: Readonly<Record<string, typeof conceptIcons.settings>> = {
   shortcuts: IconKeyboardOutlineRegular,
   workspace: conceptIcons.team,
   agents: conceptIcons.agent,
+  'cli-agents': conceptIcons.terminal,
   models: conceptIcons.model,
   'agent-presets': conceptIcons.display,
   'agent-loop': conceptIcons.refresh,
@@ -70,7 +71,7 @@ type PreferenceGroup = keyof typeof preferenceGroups
 /** Personal sections follow the person across workspaces; every other section belongs to the workspace. */
 const personalOrder = ['account', 'appearance', 'language', 'notifications', 'autonomy', 'shortcuts', 'general']
 const workspaceOrder = [
-  'workspace', 'agents', 'models', 'agent-presets', 'credentials',
+  'workspace', 'agents', 'cli-agents', 'models', 'agent-presets', 'credentials',
   'agent-loop', 'shell', 'web-search', 'session-log', 'archived-sessions', 'privacy',
   'computer-use', 'memory',
 ]
@@ -87,6 +88,7 @@ const subtitleKeys: Readonly<Record<string, SettingsKey>> = {
   general: 'subtitle.general',
   workspace: 'subtitle.workspace',
   agents: 'subtitle.agents',
+  'cli-agents': 'subtitle.cli-agents',
   models: 'subtitle.models',
   'agent-presets': 'subtitle.agent-presets',
   credentials: 'subtitle.credentials',
@@ -102,12 +104,6 @@ const subtitleKeys: Readonly<Record<string, SettingsKey>> = {
   apps: 'subtitle.apps',
 }
 const emptyIds: readonly string[] = []
-/** The credentials address shows the credential list inside the Models section under its own title. */
-const credentialsHash = () => /^#\/settings\/credentials(?:[/?]|$)/i.test(window.location.hash)
-const subscribeHash = (listener: () => void) => {
-  window.addEventListener('hashchange', listener)
-  return () => { window.removeEventListener('hashchange', listener) }
-}
 const noIds = () => emptyIds
 const noName = () => null
 const idleSubscribe = () => () => {}
@@ -125,7 +121,6 @@ type PanelProps = {
     readonly body: string
     readonly open: (name: string) => string
   }
-  credentialsTitle: string
   subtitleOf: (id: string | undefined) => string | undefined
   rows: readonly SettingsSectionRow[]
   renderSlot: SettingsRootComponentProps['renderSlot']
@@ -149,7 +144,6 @@ function resolveGroups(
 
 function SettingsPanel({
   target, rows: sections, generalIds, groupLabels, groupDescriptions, scopeLabels, sectionsLabel, missing, subtitleOf,
-  credentialsTitle,
   renderSlot, activeId, onSelect, onClose,
 }: PanelProps) {
   const groups = resolveGroups(sections, generalIds, groupLabels)
@@ -175,7 +169,6 @@ function SettingsPanel({
       ? generalIds.filter(id => !groupedItems.has(id))
       : undefined)
   const titleId = useId()
-  const credentials = useSyncExternalStore(subscribeHash, credentialsHash) && active === 'models'
 
   const panel = useRef<HTMLDivElement>(null)
   useModalLayer(panel, target === null, onClose)
@@ -298,8 +291,8 @@ function SettingsPanel({
               <div className={css.pageScroll}>
                 <PageFrame
                   title={unavailable ? missing.title
-                    : credentials ? credentialsTitle : rows.find(row => row.id === active)?.label ?? ''}
-                  {...(subtitleOf(active) === undefined ? {} : { subtitle: subtitleOf(credentials ? 'credentials' : active) })}
+                    : rows.find(row => row.id === active)?.label ?? ''}
+                  {...(subtitleOf(active) === undefined ? {} : { subtitle: subtitleOf(active) })}
                   width="content"
                   {...(css.pageFrame === undefined ? {} : { className: css.pageFrame })}
                 >
@@ -493,7 +486,6 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
             title: t('missing.title'), heading: t('missing.heading'), body: t('missing.body'),
             open: name => t('missing.open', { name }),
           }}
-          credentialsTitle={t('credentials.nav')}
           subtitleOf={(id) => {
             if (id === undefined) return undefined
             const key = subtitleKeys[id] ?? 'subtitle.default'

@@ -1,6 +1,24 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeAll, vi } from 'vitest'
 import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
 import type { z } from 'zod'
 import type { SshAliasConfig, SshAliasConnectionConfig, SshHelperLink, SshHelperLinkFactory } from '../src/index.ts'
+
+/**
+ * Keep automatic JSON imports out of the developer's profile directory.
+ */
+export function isolateSshHome(): void {
+  beforeAll(async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ssh-test-home-'))
+    vi.stubEnv('ORSUS_HOME', dir)
+    return async () => {
+      vi.unstubAllEnvs()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+}
 
 export const GPU_ALIAS = 'gpu-box'
 

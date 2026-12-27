@@ -157,9 +157,9 @@ const CHROME_ROWS: readonly ChromeRow[] = [
   },
   {
     file: MESSAGES,
+    // The conversation list is a panel of the global sidebar, below that column's own header row.
     selector: '.railHead',
     markup: 'experimental/client-ui-comms/src/messages/Rail.tsx',
-    height: ['min-height', 'var(--dsw-own-header-top, 44px)'],
   },
   {
     file: MESSAGES,

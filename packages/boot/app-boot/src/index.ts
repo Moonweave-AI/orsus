@@ -9,7 +9,7 @@
 import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { inspect, parseEnv } from 'node:util'
-import { basename, dirname, isAbsolute, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, resolve, win32 } from 'node:path'
 import * as yaml from 'js-yaml'
 import { Context, type Fiber, type FiberState } from '@moonweaveai/cordis'
 import Loader, { type Entry, type EntryGroup, type EntryOptions } from '@moonweaveai/cordis-plugin-loader'
@@ -64,6 +64,7 @@ export {
   DEFAULT_PROFILE_BUNDLES,
   OPTIONAL_BUNDLES,
   WORKSPACE_BUNDLES,
+  COVERED_BY_WORKSPACE_BUNDLES,
   withWorkspaceBundles,
   bundlePatchFiles,
   bundlePatchPaths,
@@ -227,11 +228,30 @@ export class DotenvBootstrapError extends Error {
  * @returns the parsed entries, or `undefined` when the file is absent or unreadable.
  * @throws when the file declares a name {@link isBootstrapOnly} rejects and this layer may not set.
  */
+function sameEnvDirectory(left: string, right: string, platform: NodeJS.Platform): boolean {
+  if (platform === 'win32') return win32.resolve(left).toLowerCase() === win32.resolve(right).toLowerCase()
+  return resolve(left) === resolve(right)
+}
+
+function envValue(
+  values: Readonly<Record<string, string | undefined>> | undefined,
+  name: string,
+  platform: NodeJS.Platform,
+): string | undefined {
+  if (values === undefined) return undefined
+  if (platform !== 'win32') return values[name]
+  const upper = name.toUpperCase()
+  for (const [key, value] of Object.entries(values)) {
+    if (key.toUpperCase() === upper && value !== undefined) return value
+  }
+  return undefined
+}
+
 function readEnvLayer(
-  binName: string, dir: string, warn: (line: string) => void, home: string,
+  binName: string, dir: string, warn: (line: string) => void, home: string, platform: NodeJS.Platform,
 ): { path: string; values: Record<string, string> } | undefined {
   const path = resolve(dir, '.env')
-  const isHome = resolve(dir) === home
+  const isHome = sameEnvDirectory(dir, home, platform)
   let content: string
   try {
     content = readFileSync(path, 'utf8')
@@ -266,6 +286,8 @@ function readEnvLayer(
 export interface LoadLayeredEnvOptions {
   /** Lowest-priority OS system-proxy entries applied only when no explicit proxy env variable is set. */
   readonly systemProxy?: Readonly<Record<string, string>>
+  /** Operating system whose path and environment-name folding applies; defaults to `process.platform`. */
+  readonly platform?: NodeJS.Platform
 }
 
 const EXPLICIT_PROXY_ENV_NAMES = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy'] as const
@@ -288,38 +310,43 @@ export function loadLayeredEnv(
   warn: (line: string) => void = line => void process.stderr.write(line),
   options?: LoadLayeredEnvOptions,
 ): LaunchEnvironmentSnapshot {
+  const platform = options?.platform ?? process.platform
   const home = resolveOrsusHome()
   const inherited = { ...process.env } as Record<string, string>
   // Parse both layers first: a rejection must not leave one file applied.
-  const project = readEnvLayer(binName, cwd, warn, home)
-  const user = home === resolve(cwd) ? undefined : readEnvLayer(binName, home, warn, home)
+  const project = readEnvLayer(binName, cwd, warn, home, platform)
+  const user = sameEnvDirectory(home, cwd, platform) ? undefined : readEnvLayer(binName, home, warn, home, platform)
   const hasExplicitProxy = EXPLICIT_PROXY_ENV_NAMES.some(
-    name => inherited[name] !== undefined || project?.values[name] !== undefined || user?.values[name] !== undefined,
+    name => envValue(inherited, name, platform) !== undefined
+      || envValue(project?.values, name, platform) !== undefined
+      || envValue(user?.values, name, platform) !== undefined,
   )
+  const systemProxyDisabled = envValue(inherited, 'ORSUS_DISABLE_SYSTEM_PROXY', platform) === '1'
   const systemProxy = !hasExplicitProxy
-    && inherited['ORSUS_DISABLE_SYSTEM_PROXY'] !== '1'
+    && !systemProxyDisabled
     && options?.systemProxy !== undefined
     && Object.keys(options.systemProxy).length > 0
     ? options.systemProxy
     : undefined
   if (systemProxy !== undefined) {
     for (const [name, value] of Object.entries(systemProxy)) {
-      if (inherited[name] === undefined) inherited[name] = value
-      if (process.env[name] === undefined) process.env[name] = value
+      if (envValue(inherited, name, platform) === undefined) inherited[name] = value
+      if (envValue(process.env, name, platform) === undefined) process.env[name] = value
     }
   }
   // Apply the checked values without replacing a higher-ranked name.
   for (const layer of [project, user]) {
     if (layer === undefined) continue
     for (const [name, value] of Object.entries(layer.values)) {
-      if (process.env[name] === undefined) process.env[name] = value
+      if (envValue(process.env, name, platform) === undefined) process.env[name] = value
     }
   }
-  return createLaunchEnvironmentSnapshot([
+  const snapshot = createLaunchEnvironmentSnapshot([
     { source: 'process', values: inherited },
     ...project === undefined ? [] : [{ source: 'project-env' as const, path: project.path, values: project.values }],
     ...user === undefined ? [] : [{ source: 'user-env' as const, path: user.path, values: user.values }],
-  ])
+  ], platform)
+  return { ...snapshot, systemProxy: !hasExplicitProxy && !systemProxyDisabled && options?.systemProxy !== undefined }
 }
 
 const bootstrapIncludes = new WeakMap<Context, Entry>()

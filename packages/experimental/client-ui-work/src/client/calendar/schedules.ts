@@ -3,7 +3,8 @@
  * and upcoming occurrence expansion for `schedule` automation entities.
  */
 
-import { CATEGORY_HUES, categoryHueOf, type CategoryHue } from '@moonweaveai/orsus-client-ui-primitives'
+import type { CalendarLayer } from '../projects/Workspace.tsx'
+import type { CategoryHue } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Block, Id, Milestone, Project, Run, Task } from '../projects/model.tsx'
 const DAY_MS = 86_400_000
 const DEFAULT_MINUTE = 9 * 60
@@ -52,46 +53,12 @@ export interface CalendarBand {
   readonly milestone?: Milestone | undefined
 }
 
-const KNOWN_PROJECT_HUES: Readonly<Record<string, CategoryHue>> = {
-  launch: 'orange', finance: 'emerald', onboard: 'sky', kb: 'amber',
-}
-
-/**
- * Resolve a `CategoryHue` for a project from its stored hue token or stable id.
- * @param project - project entity, if found.
- * @param fallbackId - fallback project id when the entity is absent.
- * @returns a theme category hue.
- */
-export function projectCategoryHue(project: Project | undefined, fallbackId = ''): CategoryHue {
-  const id = project?.id ?? fallbackId
-  const known = KNOWN_PROJECT_HUES[id]
-  if (known !== undefined) return known
-  const raw = project?.hue ?? ''
-  for (const hue of CATEGORY_HUES) if (raw.includes(`cat-${hue}`)) return hue
-  if (raw.includes('success')) return 'emerald'
-  if (raw.includes('info')) return 'sky'
-  if (raw.includes('warn')) return 'amber'
-  if (raw.includes('danger')) return 'rose'
-  return id === '' ? 'indigo' : categoryHueOf(id)
-}
-
-/**
- * Resolve a `CategoryHue` for a calendar time block.
- * @param block - calendar block.
- * @param projects - workspace projects for linked project tinting.
- * @param tasks - workspace tasks for indirect project lookup.
- * @returns the category hue used to paint the block.
- */
-export function blockCategoryHue(
-  block: Pick<Block, 'id' | 'kind' | 'project' | 'task' | 'repeat'>,
-  projects: readonly Project[],
-  tasks: readonly Task[],
-): CategoryHue {
-  if (block.kind === 'run') return 'indigo'
-  if (block.kind === 'focus') return 'sky'
-  const projectId = block.project ?? (block.task === undefined ? undefined : tasks.find(item => item.id === block.task)?.project)
-  if (projectId !== undefined) return projectCategoryHue(projects.find(item => item.id === projectId), projectId)
-  return block.repeat !== undefined ? 'teal' : 'amber'
+/** Calendar layer colors shared by the legend, grids and detail previews. */
+export const LAYER_HUE: Readonly<Record<CalendarLayer, CategoryHue>> = {
+  own: 'sky',
+  run: 'indigo',
+  milestone: 'orange',
+  due: 'teal',
 }
 
 /**
@@ -147,7 +114,6 @@ export function projectBandsForRange(options: {
   const { projects, tasks, milestones, startOff, endOff, maxRows = 3, projectFilter, includePhases = true } = options
   const totalCols = endOff - startOff + 1
   if (totalCols <= 0) return []
-  const projectById = new Map(projects.map(project => [project.id, project]))
   const candidates: Omit<CalendarBand, 'row'>[] = []
   const coveredProjects = new Set<Id>()
 
@@ -156,7 +122,7 @@ export function projectBandsForRange(options: {
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))
 
   for (const ms of visibleMilestones) {
-    const hue = projectCategoryHue(projectById.get(ms.project), ms.project)
+    const hue = LAYER_HUE.milestone
     const leadTasks = tasks.filter(task =>
       task.project === ms.project && task.status !== 'canceled' && task.start !== null && task.start <= ms.at
       && (task.milestone === ms.id || (task.due !== null && task.due >= startOff && task.due <= ms.at + 3)))
@@ -182,7 +148,7 @@ export function projectBandsForRange(options: {
       if (e < s || (totalCols > 1 && e - s < 1)) continue
       candidates.push({
         id: `phase:${proj.id}:${String(startOff)}`, kind: 'phase', projectId: proj.id, title: proj.name[0],
-        hue: projectCategoryHue(proj, proj.id), startCol: s - startOff, spanCols: e - s + 1,
+        hue: LAYER_HUE.milestone, startCol: s - startOff, spanCols: e - s + 1,
       })
     }
   }

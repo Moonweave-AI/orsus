@@ -41,6 +41,8 @@ export interface HomeInjected {
   readonly reload: () => void
   /** Open the Inbox page; absent when the Host has none. */
   readonly openInbox?: (() => void) | undefined
+  /** Open the Automations page to configure scheduled work. */
+  readonly openAutomations?: (() => void) | undefined
   /** Open the Calendar page; absent when the Host has none. */
   readonly openCalendar?: (() => void) | undefined
   /** Open the Projects page; absent when the Host has none. */
@@ -67,7 +69,7 @@ export interface HomeInjected {
   readonly openFile?: ((fileId: string) => void) | undefined
   /** Open a Messages channel by id. */
   readonly openChannel?: ((channelId: string) => void) | undefined
-  /** Ask an agent in a new Session from the Home composer. */
+  /** Open or continue the Work Session for the selected project and agent. */
   readonly onAsk?: ((input: HomeAskInput) => Promise<boolean> | void) | undefined
   /** Open one inbox item in the Inbox panel. */
   readonly openItem: (id: string) => void

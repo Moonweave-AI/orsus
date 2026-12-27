@@ -1,7 +1,7 @@
 /** Task creation sheet over Space's authorized create command. */
 import { appLocale } from './format-locale.ts'
 import { useId, useRef, useState } from 'react'
-import { Button, Input, Sheet, IconAgentPresetOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Input, Sheet, IconAgentPresetOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { teamMembers } from '@moonweaveai/orsus-space/types'
 import { Avatar } from './SpaceConversationIdentity.tsx'
@@ -151,7 +151,7 @@ export function WorkTaskForm({ snapshot, actions, t, parentId, avatars, error, i
       </div>
       <div className={css.dueField}><span>{t('work.page.due')}</span><SpaceValuePicker t={t} label={t('work.page.due')} value={due} locked={busy}
         options={workDueOptions(now, null, t)} onSelect={(value) => { change(setDue, value) }} /></div>
-      {error === null ? null : <p role="alert">{error}</p>}
+      {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     </form>
   </Sheet>
 }

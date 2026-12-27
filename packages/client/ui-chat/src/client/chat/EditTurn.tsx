@@ -1,6 +1,6 @@
 /** Inline editor for a sent message; resending continues in a branch cut before that message. */
 import { useRef, useState, type ReactNode } from 'react'
-import { Button, IconWarningTriangleOutlineRegular, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconWarningTriangleOutlineRegular, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import css from './EditTurn.module.css'
 
@@ -52,7 +52,7 @@ export function EditTurn({ text, onCancel, onResend, t }: {
         <IconWarningTriangleOutlineRegular size={14} aria-hidden="true" />
         <span>{t('edit.note')}</span>
       </div>
-      {failed && <div role="alert" className={css.note}>{t('edit.failed')}</div>}
+      {failed && <ErrorBar onDismiss={() => { setFailed(false) }}>{t('edit.failed')}</ErrorBar>}
       <div className={css.actions}>
         <Button size="xs" variant="ghost" onClick={onCancel}>{t('edit.cancel')}</Button>
         <Button size="xs" variant="primary" disabled={blocked} onClick={resend}>{t('edit.resend')}</Button>

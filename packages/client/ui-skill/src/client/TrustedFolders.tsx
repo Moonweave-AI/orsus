@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import {
+import { ErrorBar,
   Button, ConfirmDialog, EmptyState, ErrorState, SettingCard, SettingItem, SettingSection, SkeletonRows,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -47,10 +47,10 @@ function TrustedFolders({ t, useTrustedFolders, refresh, trust, withdraw, canOpe
   const problem = failure === undefined
     ? null
     : (
-      <div className={css.failure} role="alert">
+      <ErrorBar>
         <span>{failure === 'forbidden' ? t('folders.ownerOnly') : t('folders.failed', { message: failure.message })}</span>
         {failure !== 'forbidden' && <Button variant="secondary" size="sm" onClick={refresh}>{t('folders.retry')}</Button>}
-      </div>
+      </ErrorBar>
     )
   const offers = untrusted.length > 0 && (
     <SettingSection title={t('folders.untrusted')} description={t('folders.untrustedHint')}>

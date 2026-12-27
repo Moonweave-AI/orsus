@@ -1,6 +1,6 @@
 /** Dialogs of the organization page: New agent, Retire, Restore, and Delete permanently. */
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ConfirmDialog, CreateDialog, Dialog, IconTrashOutlineRegular, kit, QuietField, SettingsDialog, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, ConfirmDialog, CreateDialog, Dialog, IconTrashOutlineRegular, kit, QuietField, SettingsDialog, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import { modelName, outcomeErrorText, type ModelOption, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
 import { FullAccessFormConfirmation } from './full-access.tsx'
@@ -18,7 +18,7 @@ const DESC_MAX = 140
 const NEW_TEAM = '__new'
 const VACANT = '__vacant'
 
-/** Canonical harness engine identifiers offered in Agent creation and profile editors. */
+/** Canonical harness engine identifiers supported by existing agent profiles. */
 export const AGENT_HARNESS_IDS = [
   'orsus',
   'codex',
@@ -122,10 +122,10 @@ export function NewAgentDialog({
   const [about, setAbout] = useState('')
   const [prompt, setPrompt] = useState('')
   const [route, setRoute] = useState<string>(defaultModel !== undefined && defaultModel !== '' ? '' : (modelOptions[0]?.id ?? ''))
-  const [harnessId, setHarnessId] = useState<string>('orsus')
   const [roleId, setRoleId] = useState('')
   const [autonomy, setAutonomy] = useState<'ask' | 'auto' | 'full'>('auto')
   const [confirmingFullAccess, setConfirmingFullAccess] = useState(false)
+  const [more, setMore] = useState(false)
   const [missing, setMissing] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -145,7 +145,7 @@ export function NewAgentDialog({
     if (name.trim() === '' || resolvedModel.trim() === '') { setMissing(true); return }
     setSubmitError(null)
     setBusy(true)
-    const encodedPrompt = encodeHarnessDirective(prompt, harnessId)
+    const encodedPrompt = encodeHarnessDirective(prompt.trim(), 'orsus')
     // Automatic keeps the look the picker previewed for this name.
     const autoLook = kit.botLook(name.trim(), 'dark')
     const chosenAvatar = avatar.trim() === '' ? kit.encodeBotAvatar(autoLook.shapeId, autoLook.colorId) : avatar.trim()
@@ -153,7 +153,6 @@ export function NewAgentDialog({
       name: name.trim(),
       model: resolvedModel.trim(),
       about: about.trim(),
-      duties: [],
       avatar: chosenAvatar,
       ...encodedPrompt === '' ? {} : { prompt: encodedPrompt },
       ...roleId === '' ? {} : { roleId },
@@ -175,11 +174,10 @@ export function NewAgentDialog({
       <Dialog soft className={css.dialog} title={t('newagent.title')} description={t('newagent.desc')} width={AGENT_DIALOG_WIDTH} closeLabel={t('close')} onClose={onClose} onSubmit={submit}
         footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy || noModels} onClick={submit}>{t('newagent.create')}</Button></>}>
         <div className={css.agentFormHost}><div className={css.agentForm} data-fields="form">
-          {submitError !== null && <div className={css.errBanner} role="alert">{submitError}</div>}
+          {submitError !== null && <ErrorBar onDismiss={() => { setSubmitError(null) }}>{submitError}</ErrorBar>}
           <AgentAvatarPicker name={name} value={avatar} onChange={setAvatar} />
           <TextField label={t('newagent.name')} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={name.trim() === '' ? required : undefined} />
           <TextField label={t('newagent.about')} value={about} onChange={setAbout} multiline rows={2} optional />
-          <TextField label={t('profile.persona')} placeholder={t('profile.persona.ph')} value={prompt} onChange={setPrompt} multiline rows={2} optional />
           {noModels ? (
             <div className={css.warnBanner} role="status">
               <span>{t('newagent.model.empty')}</span>
@@ -191,22 +189,24 @@ export function NewAgentDialog({
             <SettingRow layout="stacked" label={t('newagent.model')} control={
               <SelectMenu<string> value={effectiveRoute} ariaLabel={t('newagent.model')} options={selectOptions} onChange={setRoute} />} />
           )}
-          <SettingRow layout="stacked" label={t('newagent.harness')} control={
-            <SelectMenu<string> value={harnessId} ariaLabel={t('newagent.harness')} options={[...harnessSelectOptions(t, harnessId)]} onChange={setHarnessId} />} />
-          <SettingRow layout="stacked" label={t('newagent.role')} control={
-            <SelectMenu<string> value={roleId} ariaLabel={t('newagent.role')} options={[
-              { id: '', label: t('newagent.role.none') },
-              ...roles.map((role) => {
-                const teamName = teamNameOf(role.team)
-                return { id: role.id, label: teamName === undefined ? role.name : `${role.name} · ${teamName}` }
-              }),
-            ]} onChange={setRoleId} />} />
-          <SettingRow layout="stacked" label={t('newagent.autonomy')} control={
-            <SelectMenu<'ask' | 'auto' | 'full'> value={autonomy} ariaLabel={t('newagent.autonomy')} options={[
-              { id: 'ask', label: t('autonomy.ask'), sub: t('autonomy.hint.ask') },
-              { id: 'auto', label: t('autonomy.auto'), sub: t('autonomy.hint.auto') },
-              { id: 'full', label: t('autonomy.full'), sub: t('autonomy.hint.full') },
-            ]} onChange={chooseAutonomy} />} />
+          <Button size="sm" variant="ghost" aria-expanded={more} onClick={() => { setMore(!more) }}>{t('newagent.more')}</Button>
+          {more && <>
+            <TextField label={t('profile.persona')} placeholder={t('profile.persona.ph')} value={prompt} onChange={setPrompt} multiline rows={2} optional />
+            <SettingRow layout="stacked" label={t('newagent.role')} control={
+              <SelectMenu<string> value={roleId} ariaLabel={t('newagent.role')} options={[
+                { id: '', label: t('newagent.role.none') },
+                ...roles.map((role) => {
+                  const teamName = teamNameOf(role.team)
+                  return { id: role.id, label: teamName === undefined ? role.name : `${role.name} · ${teamName}` }
+                }),
+              ]} onChange={setRoleId} />} />
+            <SettingRow layout="stacked" label={t('newagent.autonomy')} control={
+              <SelectMenu<'ask' | 'auto' | 'full'> value={autonomy} ariaLabel={t('newagent.autonomy')} options={[
+                { id: 'ask', label: t('autonomy.ask'), sub: t('autonomy.hint.ask') },
+                { id: 'auto', label: t('autonomy.auto'), sub: t('autonomy.hint.auto') },
+                { id: 'full', label: t('autonomy.full'), sub: t('autonomy.hint.full') },
+              ]} onChange={chooseAutonomy} />} />
+          </>}
         </div></div>
       </Dialog>
       {confirmingFullAccess && (
@@ -402,7 +402,6 @@ export function RestoreDialog({ t, agent, defaultAutonomy, commands, onClose, on
   const levels = Object.values(agent.perms ?? {})
   const write = levels.filter(level => level === 'write' || level === 'ask').length
   const read = levels.filter(level => level === 'read').length
-  const duties = agent.duties?.length ?? 0
   const effectiveAutonomy = agent.autonomy ?? defaultAutonomy ?? 'auto'
   return (
     <ConfirmDialog soft danger={false} title={t('restore.title', { name: agent.name })} confirmLabel={t('restore.confirm')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose}
@@ -410,7 +409,7 @@ export function RestoreDialog({ t, agent, defaultAutonomy, commands, onClose, on
       <p>{t('restore.lead')}</p>
       <ul className={css.conseq}>
         <li>{t('restore.line1', { autonomy: t(`autonomy.${effectiveAutonomy}`), write, read })}</li>
-        <li>{t('restore.line2', { duties })}</li>
+        <li>{t('restore.line2')}</li>
         <li>{t('restore.line3')}</li>
       </ul>
     </ConfirmDialog>
@@ -465,7 +464,7 @@ function BigField({ label, placeholder, value, onChange, maxLength, error, onEnt
       <input className={boxed ? `${css.bigInput} ${css.boxInput}` : css.bigInput} aria-label={label} aria-invalid={error !== undefined || undefined}
         placeholder={placeholder} value={value} maxLength={maxLength} autoFocus
         onChange={(event) => { onChange(event.target.value) }} onKeyDown={onKeyDown} />
-      {error !== undefined && <p className={css.err} role="alert">{error}</p>}
+      {error !== undefined && <ErrorBar>{error}</ErrorBar>}
     </>
   )
 }
@@ -709,7 +708,7 @@ export function InviteDialog({ t, known, removed, commands, onClose, onDone, onR
     <Dialog soft className={css.dialog} title={t('quick.invite.title')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
       footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy || former !== undefined} onClick={submit}>{t('quick.invite.create')}</Button></>}>
       <div className={css.form} data-fields="form">
-        {submitError !== null && <div className={css.errBanner} role="alert">{submitError}</div>}
+        {submitError !== null && <ErrorBar onDismiss={() => { setSubmitError(null) }}>{submitError}</ErrorBar>}
         {former !== undefined && formerEmail !== undefined && (
           <div className={css.former} role="status">
             <span>{t('quick.invite.removed', { name: former.name, email: formerEmail })}</span>

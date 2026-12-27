@@ -354,6 +354,22 @@ describe('latestMessages', () => {
 })
 
 describe('preferences', () => {
+  it('merges concurrent preference changes and never moves a clear cutoff backward', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    await h.chat.setPreference(channel.id, { hidden: true }, h.human)
+    await Promise.all([
+      h.chat.setPreference(channel.id, { pinned: true }, h.human),
+      h.chat.setPreference(channel.id, { clearedThrough: { at: 2, id: 'new' } }, h.human),
+      h.chat.setPreference(channel.id, { muted: true }, h.human),
+    ])
+    await h.chat.setPreference(channel.id, { clearedThrough: { at: 1, id: 'old' } }, h.human)
+    const reopened = await h.reopenChat()
+    expect(reopened.preferences(h.human).get(channel.id)).toMatchObject({
+      hidden: false, muted: true, pinned: true, clearedThrough: { at: 2, id: 'new' },
+    })
+  })
+
   it('keeps pinned and hidden per member and survives restart', async () => {
     const h = await boot()
     const channel = await group(h)

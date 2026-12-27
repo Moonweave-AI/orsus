@@ -61,6 +61,8 @@ Mount `@moonweaveai/orsus-experimental-environment` before this plugin because i
 
 ### Provisioning and connecting
 
+This example requires the Apple `container` runtime to resolve the GUI digest selected by the [image catalog](../environment-images/README.md). Its image store is separate from the Desktop managed Docker engine. Use the [Docker provider](../environment-docker/README.md) for network access or automatic import of the bundled GUI archive.
+
 ```ts
 import type { Context } from '@moonweaveai/cordis'
 import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
@@ -73,7 +75,8 @@ declare const holder: EnvironmentLeaseHolder
 async function run(): Promise<void> {
   const spec = await ctx.environments.resolve({
     provider: 'apple-container',
-    image: 'orsus/env-core@sha256:0000000000000000000000000000000000000000000000000000000000000000',
+    desktopProfile: 'gui',
+    network: { posture: 'disabled' },
     volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
   })
   const record = await ctx.environments.provision(spec, owner, actor)

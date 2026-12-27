@@ -10,6 +10,15 @@ type NavigationSnapshot = Pick<SpaceSnapshot, 'pages' | 'taskMeta' | 'navigation
  * @returns existing page records in snapshot order, without changing historical pages or their parent relationships.
  */
 export function ordinaryNavigationPages(snapshot: NavigationSnapshot | null | undefined): SpaceSnapshot['pages'] {
+  return listedPages(snapshot).filter(page => !isInternalRecord(page))
+}
+
+// Index records back an agent's persona. No page view opens them, so listing one leads to an error page.
+function isInternalRecord(page: SpaceSnapshot['pages'][number]): boolean {
+  return page.kind === 'organization' && page.organizationRole === 'index'
+}
+
+function listedPages(snapshot: NavigationSnapshot | null | undefined): SpaceSnapshot['pages'] {
   if (snapshot == null) return []
   if (snapshot.navigationPageIds !== undefined) {
     const visible = new Set(snapshot.navigationPageIds)

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Orsus Web
+Name[zh_CN]=Orsus 浏览器
+Name[zh_TW]=Orsus 瀏覽器
+Comment=Open an HTTPS website in the Orsus desktop
+Comment[zh_CN]=在 Orsus 桌面中打开 HTTPS 网站
+Exec=/usr/local/bin/orsus-web %u
+TryExec=/usr/local/bin/orsus-web
+Icon=web-browser
+Terminal=false
+StartupNotify=true
+Categories=Network;WebBrowser;

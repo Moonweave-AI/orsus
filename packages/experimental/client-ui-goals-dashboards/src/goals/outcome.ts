@@ -1,4 +1,5 @@
 /** Conversion of workspace store results and cache views into what the Goals page reads. */
+import { formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityOf, KindView, StoreResult, StoreUndo } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { GoalFields } from './entity.ts'
 import type { GoalOutcome, GoalsView } from './Goals.tsx'
@@ -38,7 +39,7 @@ export function outcomeOf(result: StoreResult<unknown>): GoalOutcome {
     return {
       ok: false,
       key: 'reason.in-use',
-      bindings: result.bindings.map(binding => binding.label ?? binding.id),
+      bindings: result.bindings.map(binding => binding.label ?? formatUiPrimitiveText('unnamed.item')),
     }
   }
   return { ok: false, key: reasonKey(result.status === 'unavailable' ? undefined : result.reason) }

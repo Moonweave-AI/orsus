@@ -1,19 +1,26 @@
 /** Unified cross-source search bar, media-type filters, quick RSS subscriptions, and rich media feed stream. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, Input, IconSearchOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, EmptyState, Input, IconSearchOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DesktopFeedBridge } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import type {
   FeedFlow, FeedMediaType, FeedReadResult, FeedSearchHit, FeedSearchRequest, FeedSearchResult, FeedSource, FeedSourceId,
   FeedSubscription, FeedSubscriptionRequest, ParsedFeedItem,
 } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import { hostFeedAccess } from './feed-route.ts'
 import { FeedItem, resolveFeedMediaType, type AskFeedAgent, type ReadFeedItem } from './FeedItems.tsx'
 import type { SearchFeed } from './FeedSearch.tsx'
+import { PublisherFeeds } from './PublisherFeeds.tsx'
 import css from './FeedPage.module.css'
 
 const PRESET_SOURCE_NAMES = [
   'Hacker News', 'GitHub', 'arXiv', 'TechCrunch', 'MIT Technology Review', 'BBC', 'Ars Technica', '少数派',
 ] as const
+
+function presetFlow(source: FeedSource): FeedFlow | undefined {
+  return source.available.find(flow => hostFeedAccess(source, flow, '') === 'public'
+    && (source.fixedFlows?.includes(flow) || !source.inputFlows?.includes(flow)))
+}
 
 const RSS_SOURCE_NAME = 'RSS / Atom 任意网站'
 
@@ -35,6 +42,7 @@ type DiscoveryBarProps = PropsLocale<'feed'> & {
 }
 
 interface StreamRow {
+  readonly source: FeedSourceId
   readonly key: string
   readonly item: ParsedFeedItem
   readonly origin?: string | undefined
@@ -147,12 +155,16 @@ export function FeedDiscoveryBar({
     })
   }, [desktop, mediaFilter, searchItems, sourceFilter])
 
+  const seededInitial = useRef(false)
   // Sync with Customize's top search bar without requiring coupling through PluginPage.
   useEffect(() => {
-    const initial = rootRef.current?.closest('[data-feed-query]')?.getAttribute('data-feed-query')
-    if (initial) {
-      setQuery(initial)
-      onQueryChange?.(initial)
+    if (!seededInitial.current) {
+      seededInitial.current = true
+      const initial = rootRef.current?.closest('[data-feed-query]')?.getAttribute('data-feed-query')
+      if (initial) {
+        setQuery(initial)
+        onQueryChange?.(initial)
+      }
     }
     const handler = (event: Event) => {
       const custom = event as CustomEvent<{ query?: string; submit?: boolean } | null | undefined>
@@ -166,7 +178,7 @@ export function FeedDiscoveryBar({
     }
     window.addEventListener('orsus:feed-query-sync', handler)
     return () => { window.removeEventListener('orsus:feed-query-sync', handler) }
-  }, [onQueryChange, runSearch])
+  }, [clearSearch, onQueryChange, runSearch])
 
   const sourceNameById = useMemo(
     () => new Map(sources.map(src => [src.id, src.name])),
@@ -175,13 +187,13 @@ export function FeedDiscoveryBar({
 
   const presetSources = useMemo(
     () => PRESET_SOURCE_NAMES
-      .map(name => sources.find(src => src.name === name && src.available.length > 0))
+      .map(name => sources.find(src => src.name === name && presetFlow(src) !== undefined))
       .filter((src): src is FeedSource => src !== undefined),
     [sources],
   )
 
   const rssSource = useMemo(
-    () => sources.find(src => src.name === RSS_SOURCE_NAME),
+    () => sources.find(src => src.name === RSS_SOURCE_NAME && src.available.includes('F2')),
     [sources],
   )
 
@@ -192,11 +204,12 @@ export function FeedDiscoveryBar({
       if (!sub.snapshot) continue
       const sourceName = sourceNameById.get(sub.source) ?? sub.source
       for (const item of sub.snapshot.items) {
-        const key = `${sub.source}:${item.ref ?? item.id}`
+        const key = JSON.stringify([sub.source, sub.resource, item.ref ?? item.id])
         if (seen.has(key)) continue
         seen.add(key)
         rows.push({
           key,
+          source: sub.source,
           item: item.sourceName ? item : { ...item, sourceName },
           origin: `${sourceName} · ${t(sub.flow)}`,
         })
@@ -207,18 +220,15 @@ export function FeedDiscoveryBar({
 
   const filteredLocalRows = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
-    return collectedRows.filter(({ item, origin }) => {
+    return collectedRows.filter(({ item, source }) => {
       if (mediaFilter !== 'all' && resolveFeedMediaType(item) !== mediaFilter) return false
-      if (sourceFilter) {
-        const expectedName = sourceNameById.get(sourceFilter as FeedSourceId)
-        if (item.sourceName !== expectedName && !origin?.startsWith(`${expectedName ?? sourceFilter} `)) return false
-      }
+      if (sourceFilter && source !== sourceFilter) return false
       if (!trimmed) return true
       const haystack = [item.title, item.excerpt, item.summary, item.author, item.sourceName, ...(item.tags ?? [])]
         .filter(Boolean).join(' ').toLowerCase()
       return haystack.includes(trimmed)
     })
-  }, [collectedRows, mediaFilter, query, sourceFilter, sourceNameById])
+  }, [collectedRows, mediaFilter, query, sourceFilter])
 
   const filteredSearchHits = useMemo(() => {
     if (searchState.status !== 'ok') return []
@@ -229,32 +239,34 @@ export function FeedDiscoveryBar({
     })
   }, [mediaFilter, searchState, sourceFilter])
 
+  function publishItems(source: FeedSourceId, resource: string | undefined, name: string, items: ParsedFeedItem[]): void {
+    const incoming = items.map(item => ({
+      key: JSON.stringify([source, resource, item.ref ?? item.id]),
+      source,
+      item: item.sourceName ? item : { ...item, sourceName: name },
+      origin: item.sourceName ?? name,
+    }))
+    const keys = new Set(incoming.map(row => row.key))
+    setQuickItems(previous => [...incoming, ...previous.filter(row => !keys.has(row.key))])
+  }
+
   async function subscribePreset(preset: FeedSource) {
-    const chosenFlow = preset.available[0] ?? preset.flows[0]
+    const chosenFlow = presetFlow(preset)
     if (!chosenFlow) return
-    if (!upsertSubscription) {
+    if (!upsertSubscription || !read) {
       setRssStatus('error')
       return
     }
     setRssStatus('busy')
     try {
-      const res = read ? await read(preset.id, chosenFlow) : undefined
-      if (res && res.status !== 'ok') {
+      const res = await read(preset.id, chosenFlow)
+      if (res.status !== 'ok') {
         setRssStatus('readError')
         return
       }
       await upsertSubscription({ source: preset.id, flow: chosenFlow, enabled: true })
       onSubscriptionsChanged?.()
-      if (res?.status === 'ok') {
-        setQuickItems(prev => [
-          ...res.items.map(item => ({
-            key: `${preset.id}:${item.ref ?? item.id}`,
-            item: item.sourceName ? item : { ...item, sourceName: preset.name },
-            origin: preset.name,
-          })),
-          ...prev,
-        ])
-      }
+      publishItems(preset.id, undefined, preset.name, res.items)
       setRssStatus('ok')
     } catch {
       setRssStatus('error')
@@ -268,30 +280,21 @@ export function FeedDiscoveryBar({
       setRssStatus('invalid')
       return
     }
-    if (!rssSource || !upsertSubscription) {
+    if (!rssSource || !upsertSubscription || !readInput) {
       setRssStatus('error')
       return
     }
     setRssStatus('busy')
     try {
-      const res = readInput ? await readInput(rssSource.id, 'F2', parsed.href) : undefined
-      if (res && res.status !== 'ok') {
+      const res = await readInput(rssSource.id, 'F2', parsed.href)
+      if (res.status !== 'ok') {
         setRssStatus('readError')
         return
       }
       await upsertSubscription({ source: rssSource.id, flow: 'F2', resource: parsed.href, enabled: true })
       onSubscriptionsChanged?.()
-      if (res?.status === 'ok') {
-        const host = parsed.hostname.replace(/^www\./, '')
-        setQuickItems(prev => [
-          ...res.items.map(item => ({
-            key: `${rssSource.id}:${item.ref ?? item.id}`,
-            item: item.sourceName ? item : { ...item, sourceName: host },
-            origin: item.sourceName ?? host,
-          })),
-          ...prev,
-        ])
-      }
+      const host = parsed.hostname.replace(/^www\./, '')
+      publishItems(rssSource.id, parsed.href, host, res.items)
       setRssUrl('')
       setRssStatus('ok')
     } catch {
@@ -349,6 +352,7 @@ export function FeedDiscoveryBar({
             <Button size="sm"
               type="button"
               variant="secondary"
+              disabled={rssStatus === 'busy'}
               aria-expanded={rssOpen}
               onClick={() => { setRssOpen(open => !open); setRssStatus('idle') }}
             >
@@ -417,6 +421,10 @@ export function FeedDiscoveryBar({
         {rssOpen && (
           <div className={css.quickRssPanel}>
             {rssSource && (
+              <PublisherFeeds t={t} value={rssUrl} disabled={rssStatus === 'busy'}
+                onSelect={(url) => { setRssUrl(url); setRssStatus('idle') }} />
+            )}
+            {rssSource && (
               <form
                 className={css.quickRssForm}
                 onSubmit={(event) => {
@@ -426,6 +434,7 @@ export function FeedDiscoveryBar({
               >
                 <Input
                   type="url"
+                  disabled={rssStatus === 'busy'}
                   value={rssUrl}
                   placeholder={t('quickRssPlaceholder')}
                   aria-label={t('quickRssHeading')}
@@ -456,9 +465,9 @@ export function FeedDiscoveryBar({
               </div>
             )}
             {rssStatus === 'ok' && <p role="status" className={css.itemNotice}>{t('quickRssSubscribed')}</p>}
-            {rssStatus === 'invalid' && <p role="alert" className={css.itemError}>{t('quickRssInvalidUrl')}</p>}
-            {rssStatus === 'readError' && <p role="alert" className={css.itemError}>{t('failed')}</p>}
-            {rssStatus === 'error' && <p role="alert" className={css.itemError}>{t('subscriptionError')}</p>}
+            {rssStatus === 'invalid' && <ErrorBar onDismiss={() => { setRssStatus('idle') }}>{t('quickRssInvalidUrl')}</ErrorBar>}
+            {rssStatus === 'readError' && <ErrorBar onDismiss={() => { setRssStatus('idle') }}>{t('failed')}</ErrorBar>}
+            {rssStatus === 'error' && <ErrorBar onDismiss={() => { setRssStatus('idle') }}>{t('subscriptionError')}</ErrorBar>}
           </div>
         )}
       </section>
@@ -467,7 +476,7 @@ export function FeedDiscoveryBar({
         <p role="status" className={css.itemNotice}>{t('searching')}</p>
       )}
       {searchState.status === 'error' && (
-        <p role="alert" className={css.itemError}>{t('searchFailed')}</p>
+        <ErrorBar onDismiss={() => { setSearchState({ status: 'idle' }) }}>{t('searchFailed')}</ErrorBar>
       )}
       {searchState.status === 'ok' && (
         <section className={css.streamSection} aria-label={t('crossSearchResults')} data-feed-stream="search">

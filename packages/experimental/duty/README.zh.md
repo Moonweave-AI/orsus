@@ -50,8 +50,8 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `heartbeatMinutes` | `30` | 心跳间隔；由 Host 传给 `createDutyHeartbeatSource`。[heartbeat](../heartbeat/README.zh.md) 插件有自己的 `Config`。 |
 | `heartbeatJitterMinutes` | `5` | 心跳抖动；由 Host 传给 `createDutyHeartbeatSource`。 |
 | `directMessagesPerDay` | `200` | 一个常驻智能体每个 UTC 日最多接收的[私信](#direct-message-route)数。 |
-| `automationRunsPerDay` | `100` | 自动化指定某个常驻智能体、但不匹配其章程职责时，该智能体每个 UTC 日最多接收的运行次数。 |
-| `globalDailyActivationCap` | `400` | 所有常驻智能体每个 UTC 日的配置准入上限，职责和私信都计入。并发准入可能在各自记录激活前读到相同的进程内计数。 |
+| `automationRunsPerDay` | `1440` | 自动化指定某个常驻智能体、但不匹配其章程职责时，该智能体每个 UTC 日最多接收的运行次数。 |
+| `globalDailyActivationCap` | `2000` | 所有常驻智能体每个 UTC 日的配置准入上限，职责和私信都计入。并发准入可能在各自记录激活前读到相同的进程内计数。 |
 | `digestOnlyDays` | `14` | 创建后除审批外不立即发送任何条目的天数。经 `interruptionConfigForDuty` 传入；没有准入阶段读取它。 |
 | `maxConcurrentThreads` | `2` | 每个常驻智能体同时处理的最大工作线程数，超过后针对其他线程的触发会被丢弃。智能体空闲的已打开线程不占名额。 |
 | `ledgerRetentionDays` | `90` | 准入账本条目在清理前保留的天数。 |

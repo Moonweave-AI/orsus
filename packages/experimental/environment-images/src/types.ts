@@ -177,11 +177,11 @@ export interface ResolvedImage {
   readonly name: ImageName
   /** Platform the reference was resolved for. */
   readonly platform: ImagePlatform
-  /** Digest-pinned multi-architecture reference, usable on every listed platform. */
+  /** Digest-pinned reference selected for this platform, including release and configured overrides. */
   readonly ref: ImageRef
   /** Digest-pinned reference of the platform variant itself. */
   readonly platformRef: ImageRef
-  /** Catalog entry the reference came from. */
+  /** Base catalog entry. Its SBOM covers the catalog digest only, even when the selected reference differs. */
   readonly entry: CatalogEntry
 }
 

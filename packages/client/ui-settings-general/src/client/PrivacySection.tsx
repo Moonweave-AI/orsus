@@ -1,6 +1,6 @@
 /** Privacy controls backed by the active Host profile's settings document. */
 import { useEffect, useRef, useState } from 'react'
-import { ErrorState, Switch } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, ErrorState, Switch } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SettingsMirrorSnapshot } from '@moonweaveai/orsus-client-ui-settings/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './PrivacySection.module.css'
@@ -76,7 +76,7 @@ export function PrivacySection({ usePrivacySettings, ensureSettings, save, t }:
           <Switch checked={indexing} label={t('privacy.indexing.title')} disabled={pending || !view?.writable}
             onChange={(value) => { void change('localIndexingEnabled', value) }} />
         </div>
-        {failed && <p role="alert" className={css.message}>{t('privacy.saveFailed')}</p>}
+        {failed && <ErrorBar>{t('privacy.saveFailed')}</ErrorBar>}
         {saved && <p role="status" className={css.saved}>{t('privacy.saved')}</p>}
       </>}
   </section>

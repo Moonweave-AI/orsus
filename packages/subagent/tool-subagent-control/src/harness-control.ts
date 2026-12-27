@@ -50,7 +50,7 @@ export function registerHarnessControlTool(ctx: Context): void {
         },
         message: {
           type: 'string',
-          description: 'Steering instruction message (required for steer).',
+          description: 'Message for the worker (required for steer); a finished worker starts another turn with it.',
         },
       },
       output: {
@@ -100,7 +100,7 @@ export function registerHarnessControlTool(ctx: Context): void {
             if (message === undefined || message.length === 0) {
               throw new Error('harness_run_control: message is required for action "steer"')
             }
-            const accepted = await scope.harnessScheduler.steerRun(runId, message)
+            const accepted = await scope.harnessScheduler.sendToRun(runId, message)
             return {
               action,
               accepted,

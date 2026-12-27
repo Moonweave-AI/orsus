@@ -7,6 +7,7 @@
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { CallRequest, ConnectionView, IntegrationEvent, IntegrationsService } from '@moonweaveai/orsus-experimental-integrations/types'
 import { AutomationExternalFailed, AutomationInvalid } from './errors.ts'
+import { automationMessage } from './locales.ts'
 import type { AutomationEvent, AutomationRule, ExternalAction, ExternalContext, JsonValue } from './types.ts'
 
 /** The `app-call` action. */
@@ -163,6 +164,9 @@ export async function runAppCall(
   const request = appRequest(actor, action)
   const prepared = apps.prepare(request)
   if (prepared.rule === 'block') throw new AutomationExternalFailed('app-call', 'the connection blocks this operation')
+  if (prepared.operation.requireApproval === true && (context.approved !== true || context.freshAppDigest !== prepared.digest)) {
+    throw new AutomationExternalFailed('app-call', automationMessage('approval.freshRequired'))
+  }
   if (prepared.rule === 'ask' && context.approved !== true) {
     throw new AutomationExternalFailed('app-call', 'no member approved this call')
   }

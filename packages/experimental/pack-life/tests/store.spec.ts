@@ -31,7 +31,7 @@ describe('SpaceLedgerStore', () => {
     expect(stored.entries).toEqual([first, second, expect.objectContaining({ merchant: 'Later' })])
     expect(stored.acknowledged.get(first.id)).toEqual([])
     const doc = [...workspace.docs.values()][0]
-    expect(doc?.schema).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'merchant' }), expect.objectContaining({ id: 'name' })]))
+    expect(doc?.schema).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'merchant' }), expect.objectContaining({ id: 'name' }), expect.objectContaining({ id: 'date', type: 'date', show: true })]))
     expect(doc?.rows[0]).toMatchObject({ id: first.id, title: 'Streamflix', status: 'done', owner: 'res-1', date: '2026-11-10', area: ['charge'], values: { amount: 12.99, paid: true } })
     expect(doc?.rows[1]).toMatchObject({ status: 'todo', values: { amount: 1500, currency: 'JPY' } })
   })

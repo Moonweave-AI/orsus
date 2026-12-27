@@ -108,6 +108,7 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     submitTask: store.submitTask.bind(store),
     prepareRecordRun: store.prepareRecordRun.bind(store),
     requestRevision: store.requestRevision.bind(store),
+    dismissError: store.dismissError.bind(store),
     dismissExecution: store.dismissExecution.bind(store),
     taskSessions: store.taskSessions.bind(store),
     addCollectionRow: store.addCollectionRow.bind(store),

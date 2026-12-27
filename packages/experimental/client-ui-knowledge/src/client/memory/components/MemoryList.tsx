@@ -6,7 +6,7 @@
 
 import { memo, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, ReactElement, ReactNode } from 'react'
-import { Menu, type MenuEntry, Button, IconButton, EmptyState, localDayOf } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Menu, type MenuEntry, Button, IconButton, EmptyState, localDayOf } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerEnvironmentFingerprint,
   MemoryExplorerEpisode,
@@ -65,7 +65,6 @@ export interface MemoryListProps extends MemoryFactCommands {
   ) => Promise<boolean>) | undefined
   readonly onLoadMore: () => void
   readonly onClearFilters: () => void
-  readonly onOpenCreate: () => void
   /** Imports what the workspace shares, from the empty lists that it fills. */
   readonly onSyncWorkspace: () => void
   readonly onForgetSource?: ((episodeId: string) => void) | undefined
@@ -290,7 +289,6 @@ function MemoryListImpl({
   onReviewProcedure,
   onLoadMore,
   onClearFilters,
-  onOpenCreate,
   onSyncWorkspace,
   onForgetSource,
   onOpenSession,
@@ -718,13 +716,7 @@ function MemoryListImpl({
         <div className={css.emptyCenter}>
           <EmptyState
             illustration="people"
-            title={t('memory.nav.entities')}
-            body={t('memory.entities.empty')}
-            action={(
-              <Button size="md" variant="primary" onClick={onOpenCreate} icon={<MemoryIcon name="plus" size={14} />}>
-                {t('memory.toolbar.new')}
-              </Button>
-            )}
+            title={t('memory.entities.empty')}
           />
         </div>
       )
@@ -777,16 +769,11 @@ function MemoryListImpl({
 
   // 4. Primary Linear-style Memory Fact List
   if (facts.length === 0) {
-    const newMemory = (
-      <Button size="md" variant="primary" onClick={onOpenCreate} icon={<MemoryIcon name="plus" size={14} />}>
-        {t('memory.toolbar.new')}
-      </Button>
-    )
     return (
       <div className={css.emptyCenter}>
         {(loadMoreError !== null || hasNextPage) && (
           <div className={css.emptyMore}>
-            {loadMoreError !== null && <p role="alert">{loadMoreError}</p>}
+            {loadMoreError !== null && <ErrorBar>{loadMoreError}</ErrorBar>}
             {hasNextPage && <Button size="sm" variant="secondary" disabled={loadingMore} onClick={onLoadMore}>{t('memory.loadMore')}</Button>}
           </div>
         )}
@@ -803,10 +790,7 @@ function MemoryListImpl({
           <EmptyState
             illustration="memory"
             title={t('memory.fact.emptyTitle')}
-            body={t('memory.fact.empty')}
-            hint={t('memory.fact.emptySync')}
-            action={newMemory}
-            secondary={<Button size="md" variant="ghost" onClick={onSyncWorkspace}>{t('memory.toolbar.syncNow')}</Button>}
+            action={<Button size="md" variant="secondary" onClick={onSyncWorkspace}>{t('memory.toolbar.syncNow')}</Button>}
           />
         )}
       </div>
@@ -823,12 +807,12 @@ function MemoryListImpl({
       <div className={css.listScroll}>
         <div className={css.listInner}>
           {loadMoreError !== null && (
-            <div className={css.inlineNotice} role="alert">
+            <ErrorBar>
               <span>{loadMoreError}</span>
               <Button size="sm" variant="secondary" onClick={onLoadMore}>
                 {t('retry')}
               </Button>
-            </div>
+            </ErrorBar>
           )}
 
           {groups.map(group => (

@@ -112,6 +112,14 @@
 .factValue { color: var(--dsw-text-1); overflow-wrap: anywhere; }
 .factTrack { margin-top: 6px; }
 .detailComposerWrap { margin-top: auto; padding: 12px 16px 16px; }
+.planComposerWrap { margin-top: auto; padding: 0 16px; }
+.planComposerWrap + .detailComposerWrap { margin-top: 0; padding-top: 8px; }
+.unassignedRow { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 20px; border: 0; background: none; color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); text-align: left; min-width: 0; }
+.unassignedRow + .unassignedRow { border-top: 1px solid var(--dsw-border-subtle); }
+button.unassignedRow { cursor: pointer; }
+button.unassignedRow:hover { background: var(--dsw-state-hover); }
+.unassignedName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unassignedMeta { flex: none; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); }
 .composerBox { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 4px 4px 14px; border-radius: var(--dsw-radius-16); border: 1px solid var(--dsw-border-default); background: var(--dsw-bg-raised); }
 .composerBox:focus-within { border-color: var(--dsw-border-strong); }
 .composerBoxElevated { background: var(--dsw-bg-elevated); box-shadow: var(--dsw-elevation-sm); }
@@ -121,37 +129,7 @@
 .sendCircleActive { background: var(--dsw-accent); color: var(--dsw-accent-fg); }
 .diffPlus { color: var(--dsw-success-fg); }
 .diffMinus { color: var(--dsw-danger-fg); }
-
-/* Map tab */
-.mapProgressWrap { display: inline-flex; align-items: center; gap: 10px; margin-inline-end: 4px; }
-.mapProgressBar { width: 116px; }
-.mapProgressLabel { color: var(--dsw-text-2); font-size: var(--dsw-font-size-13); }
-.mapCanvas { position: relative; flex: 1; min-height: 0; overflow: clip; background-image: radial-gradient(var(--dsw-border-subtle) 1px, transparent 1px); background-size: 20px 20px; }
-.mapStage { position: absolute; inset: 0; transform-origin: 0 0; }
-.mapEdgesSvg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.mapEdge, .mapEdgeOn, .mapEdgeOff { fill: none; stroke: var(--dsw-border-strong); stroke-width: 1.25; }
-.mapEdgeOn { stroke: var(--dsw-data); }
-.mapEdgeOff { opacity: 0.35; }
-.mapNode { position: absolute; box-sizing: border-box; width: 212px; padding: 12px 16px; border: 0; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); display: grid; gap: 8px; }
-.mapNode[data-off] { opacity: 0.35; }
-.mapNodeWaiting { background: var(--dsw-warn-bg); }
-.mapNodeWaiting .promptCard { padding: 0; background: none; }
-.mapNodeError .mapNodeSub { color: var(--dsw-danger-fg); }
-.mapFold { display: flex; align-items: center; gap: 8px; height: 40px; color: var(--dsw-text-2); font: inherit; text-align: left; cursor: pointer; }
-.mapFold > svg { flex: none; }
-.mapFold > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mapFold[aria-expanded='false'] > svg { transform: rotate(-90deg); }
-.mapRootLabel { font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); }
-.mapRootTitle { font-size: var(--dsw-font-size-15); line-height: var(--dsw-leading-15); font-weight: var(--dsw-font-weight-medium); }
-.mapRootOwner { display: inline-flex; align-items: center; gap: 6px; font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); }
-.mapNodeHead { display: flex; align-items: center; gap: 10px; }
-.mapNodeTitles { min-width: 0; display: grid; }
-.mapNodeTitle { font-weight: var(--dsw-font-weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mapNodeSub { font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); }
-.mapNodeStats, .mapNodeBody { margin: 0; font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); }
-.mapNodeBody { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mapNodeTags { display: flex; flex-wrap: wrap; gap: 6px; }
-.mapComposerWrap { position: absolute; inset-inline: 16px; bottom: 16px; max-width: 520px; margin-inline: auto; z-index: 4; }
 
 /* Queue tab */
 .queueBody { flex: 1; min-height: 0; overflow-y: auto; }
@@ -230,3 +208,4 @@
 .finFile { display: flex; gap: 6px; min-width: 0; white-space: nowrap; }
 .finFileName { flex: 1; min-width: 0; overflow: hidden; color: var(--dsw-text-2); text-align: start; text-overflow: ellipsis; }
 .laneNameRow, .detailNameRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.queueFolded { transform: rotate(-90deg); }

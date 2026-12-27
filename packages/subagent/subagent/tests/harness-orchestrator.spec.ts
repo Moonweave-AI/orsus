@@ -89,14 +89,10 @@ describe('HarnessRegistry discovery, probing, and custom persistence', () => {
 
     const initial = ctx.harnessRegistry.listHarnesses()
     expect(initial.map(h => h.id)).toEqual([
-      'orsus',
-      'claude-code',
-      'codex',
-      'opencode',
-      'antigravity',
-      'gemini-cli',
+      'orsus', 'claude-code', 'codex', 'gemini-cli', 'antigravity', 'opencode', 'cursor', 'grok', 'copilot', 'qwen',
+      'kimi', 'goose', 'amp', 'cline', 'auggie', 'crush', 'droid', 'pi', 'aider',
     ])
-    expect(HARNESS_FAMILIES).toHaveLength(7)
+    expect(HARNESS_FAMILIES).toEqual(expect.arrayContaining(initial.map(h => h.family)))
 
     const probed = await ctx.harnessRegistry.probeAll()
     const byId = new Map(probed.map(item => [item.id, item]))
@@ -106,7 +102,7 @@ describe('HarnessRegistry discovery, probing, and custom persistence', () => {
       health: 'ready',
       installed: true,
       version: '2.1.4',
-      auth: { ready: true, method: 'env' },
+      auth: { ready: true, method: 'cli-session' },
     })
     // Redaction invariant: secret values never appear anywhere in descriptor output.
     expect(JSON.stringify(probed)).not.toContain('sk-ant-super-secret-value')
@@ -533,7 +529,7 @@ describe('HarnessScheduler concurrency, failover, worktree fan-out, winner merge
     expect(events.some(event => event.kind === 'diff')).toBe(true)
   })
 
-  it('probes Antigravity (agy) via --version + acp --help + ~/.gemini/antigravity without invoking auth status', async () => {
+  it('probes Antigravity (agy) via --version + ~/.gemini/antigravity without invoking auth status', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
     const seenCalls: string[] = []
@@ -553,7 +549,6 @@ describe('HarnessScheduler concurrency, failover, worktree fan-out, winner merge
     expect(agy?.version).toBe('1.5.23')
     expect(agy?.auth.ready).toBe(true)
     expect(seenCalls.some(call => call.includes('auth status'))).toBe(false)
-    expect(seenCalls).toContain('/Users/test/.local/bin/agy acp --help')
   })
 
   it('executes UI-dispatched orsus runs via built-in native adapter, handles interactive Fleet approvals, single-run worktree actions, and live watchFleet stream', async () => {
@@ -825,9 +820,12 @@ describe('HarnessScheduler concurrency, failover, worktree fan-out, winner merge
     expect(settledNonGit.sessionId).toBe(`durable-ses-${nonGitRun.runId}`)
 
     // 3. Uninstalled/missing harness ('antigravity') is guarded and automatically routed to a healthy engine.
+    expect(() => ctx.harnessScheduler.dispatch({
+      prompt: 'Private task', preferredHarness: 'antigravity', allowFailover: false,
+    })).toThrow('unavailable')
     const guardedRun = ctx.harnessScheduler.dispatch({
       prompt: 'Write helper',
-      preferredHarness: 'antigravity',
+      preferredHarness: 'antigravity', allowFailover: true,
       cwd: gitRepo,
       isolateWorktree: true,
     })
@@ -960,10 +958,17 @@ describe('harness runs without a registered execution adapter', () => {
     async function dispatch(script: string, prompt = 'Fix tests', worktreePool?: HarnessWorktreePool) {
       const ctx = new Context()
       onTestFinished(() => ctx.fiber.dispose())
-      await ctx.plugin(HarnessRegistry, { probeDeps: makeProbeDeps({ resolveBinary: () => Promise.resolve('/bin/sh') }) })
+      const home = mkdtempSync(join(tmpdir(), 'orsus-cli-'))
+      onTestFinished(() => { rmSync(home, { recursive: true, force: true }) })
+      await ctx.plugin(HarnessRegistry, {
+        persistencePath: join(home, 'harnesses.json'),
+        probeDeps: makeProbeDeps({ resolveBinary: () => Promise.resolve('/bin/sh') }),
+      })
       await ctx.harnessRegistry.registerCustomHarness({
         id: 'cli', displayName: 'CLI', command: '/bin/sh', args: ['-c', script], protocol: 'cli',
       })
+      // A CLI that runs once is off until the member switches it on.
+      await ctx.harnessRegistry.updateSettings('cli', { enabled: true })
       await ctx.harnessRegistry.probeAll()
       await ctx.plugin(HarnessScheduler, { defaultCwd: tmpdir(), cliGraceMs: 200, ...(worktreePool === undefined ? {} : { worktreePool }) })
       const run = ctx.harnessScheduler.dispatch(
@@ -972,6 +977,20 @@ describe('harness runs without a registered execution adapter', () => {
       )
       return { ctx, scheduler: ctx.harnessScheduler, runId: run.runId }
     }
+
+    it('runs a separate channel and Session task through the fleet RPC without a resident', async () => {
+      const { ctx, scheduler, runId } = await dispatch('cat')
+      await scheduler.waitForRun(runId)
+      await ctx.plugin(HarnessFleetController)
+      for (const conversation of ['messages:group', 'session:abc']) {
+        const run = await ctx.harnessFleet.dispatchRun({
+          prompt: 'hello', conversation, preferredHarness: 'cli', permissionMode: 'ask', allowFailover: false,
+        }, new AbortController().signal)
+        await expect(scheduler.waitForRun(run.runId)).resolves.toMatchObject({
+          conversation, status: 'completed', harnessId: 'cli', output: expect.stringContaining('hello') as string,
+        })
+      }
+    })
 
     it('reports a CLI that ends before it has read the prompt', async () => {
       const { scheduler, runId } = await dispatch('exec 0<&-; echo "not logged in" >&2; sleep 0.2; exit 4', 'x'.repeat(4 * 1024 * 1024))

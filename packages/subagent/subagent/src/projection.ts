@@ -52,6 +52,8 @@ const timingStateSchema: z.ZodType<TimingState> = z.object({
 
 declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionStateMap {
+    /** Keys of the CLI worker results in the Session log. */
+    cliWorkerResults: string[]
     subagentTiming: TimingState
     subagent: IdentityState
   }
@@ -188,3 +190,28 @@ export const subagentIdentityProjectionDefinition = {
   // would replay into a value the schema rejects, so it must refold instead.
   stateVersion: 2,
 } satisfies ProjectionDefinition<'subagent', IdentityState>
+
+/**
+ * The notice of one CLI worker's last turn.
+ * @param runId - worker run.
+ * @param endedAt - when that turn ended.
+ * @returns the key that identifies the notice in a Session log.
+ */
+export function workerResultKey(runId: string, endedAt: number | undefined): string {
+  return `${runId}:${String(endedAt)}`
+}
+
+/** CLI worker results this Session has received, so a restart neither loses nor repeats one. */
+export const cliWorkerResultsProjectionDefinition = {
+  key: 'cliWorkerResults',
+  stateSchema: z.array(z.string()),
+  init: (): string[] => [],
+  apply: (state, event) => {
+    if (event.type !== 'user/message') return state
+    const { source } = event.data
+    if (source.kind !== 'cli-worker') return state
+    const key = workerResultKey(source.runId, source.endedAt)
+    return state.includes(key) ? state : [...state, key]
+  },
+  stateVersion: 1,
+} satisfies ProjectionDefinition<'cliWorkerResults', string[]>

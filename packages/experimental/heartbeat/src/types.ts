@@ -12,6 +12,7 @@ import type {
   UserActivityInterrupt,
 } from './async-tasks.ts'
 import type { CircuitBreakerSnapshot } from './circuit-breaker.ts'
+import type { LookReason } from './context.ts'
 import type {
   DreamContextProvider, DreamCycleOptions, DreamNote, DreamStatus, IcebreakerCard, SynthesizeIcebreakerOptions,
 } from './dreamer.ts'
@@ -66,7 +67,16 @@ export interface HeartbeatTickRecord {
   readonly sessionId?: SessionId | undefined
   /** When the tick reached its outcome (epoch milliseconds); absent while `dispatched`. */
   readonly resolvedAt?: number | undefined
+  /** What the resident answered, without the `NEEDS YOU:` prefix; absent for a silent tick. */
+  readonly summary?: string | undefined
+  /** True when the answer asked a person for something. */
+  readonly needsPerson?: boolean | undefined
 }
+
+/** Result of {@link HeartbeatService.runNow}. */
+export type RunNowResult =
+  | { readonly started: true; readonly sessionId: SessionId }
+  | { readonly started: false; readonly reason: string }
 
 /** One row of the `residents` table: what the heartbeat remembers between ticks. */
 export interface HeartbeatResidentState {
@@ -174,6 +184,16 @@ export interface HeartbeatService {
    * @throws HeartbeatError `HEARTBEAT_INVALID_SPEC` when the section cannot run with the plugin defaults.
    */
   spec(resident: ResidentId): HeartbeatSpec | undefined
+
+  /**
+   * Look once now, outside the regular interval. Duty admission still applies the daily limit and the pause.
+   * @param resident - resident that looks.
+   * @param options - `respectWindows` applies the working hours, as event-driven looks do.
+   * @returns the thread that looks, or why nothing started.
+   */
+  runNow(
+    resident: ResidentId, options?: { readonly respectWindows?: boolean | undefined; readonly why?: LookReason | undefined },
+  ): Promise<RunNowResult>
 
   /**
    * Read a resident's stored ticks.

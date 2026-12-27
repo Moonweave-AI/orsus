@@ -9,6 +9,12 @@ import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { ReactNode } from 'react'
 import type { AppView, DirectoryView } from '@moonweaveai/orsus-experimental-integrations'
 import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
+import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import {
+  appRows, FEATURED_APP_IDS, filterRows, matchesQuery, NO_FILTER, PURPOSE_GROUPS,
+} from '../src/client/directory/model.ts'
+import { matchConnectorBrand, MCP_CONNECTOR_TEMPLATES } from '../src/client/mcp-templates.ts'
+import type { PluginEntity } from '../src/client/types.ts'
 import type { CustomizeModel } from '../src/client/controller.ts'
 import { Customize } from '../src/client/Customize.tsx'
 import { SquircleGlyph } from '../src/client/SquircleGlyph.tsx'
@@ -88,11 +94,20 @@ function commands(overrides: Partial<AppsCommands> = {}): AppsCommands {
   }
 }
 
-function mount(model: AppsModel, apps = commands()) {
+function mount(model: AppsModel, apps = commands(), connectors: readonly PluginEntity[] = []) {
   const openSession = vi.fn()
   const openAutomationEditor = vi.fn()
-  render(<Customize t={t} useModel={select => select(workspace)} useIntegrations={select => select(model)} commands={{} as never} apps={apps} openSession={openSession} openAutomationEditor={openAutomationEditor} />)
-  return { apps, openSession, openAutomationEditor }
+  const customizeCommands = {
+    reload: vi.fn(),
+    install: vi.fn(async () => ({ ok: true as const, value: 'x' })),
+    testConnector: vi.fn(async () => ({ ok: true as const, value: { ok: true, tools: [{ name: 't1' }] } })),
+    setEnabled: vi.fn(async () => ({ ok: true as const, value: 'x' })),
+    remove: vi.fn(async () => ({ ok: true as const, value: 'x' })),
+    reauth: vi.fn(async () => ({ ok: true as const, value: 'x' })),
+    setAccess: vi.fn(async () => ({ ok: true as const, value: 'x' })),
+  }
+  render(<Customize t={t} useModel={select => select({ ...workspace, connectors })} useIntegrations={select => select(model)} commands={customizeCommands as never} apps={apps} openSession={openSession} openAutomationEditor={openAutomationEditor} />)
+  return { apps, customizeCommands, openSession, openAutomationEditor }
 }
 const ready = (patch: Partial<DirectoryView> = {}): AppsModel => ({ status: 'ready', data: directory(patch) })
 const press = (name: string | RegExp, role = 'button') => { fireEvent.click(screen.getByRole(role, { name })) }
@@ -100,12 +115,116 @@ const press = (name: string | RegExp, role = 'button') => { fireEvent.click(scre
 beforeEach(() => { window.history.replaceState(null, '', '#/plugins') })
 afterEach(cleanup)
 
+const server = (id: string, name: string, patch: Partial<PluginEntity> = {}): PluginEntity => ({
+  id: EntityId(id), name, rev: 1, kind: 'connector', tier: 'workspace', desc: 'Project tools', installed: true, on: true,
+  transport: 'streamable-http', conn: 'ok', ...patch,
+})
+
+describe('Apps with several connection methods', () => {
+  const github = app({ id: 'github', name: 'GitHub', cost: 'own-account' })
+  const rows = (apps: AppView[], connectors: PluginEntity[], connections: ConnectionView[] = []) => appRows({
+    directory: directory({ apps, catalogue: [], connections }), connectors,
+    templates: MCP_CONNECTOR_TEMPLATES, brandOf: matchConnectorBrand, templateText: template => text(en[template.descKey]), zh: false,
+  })
+
+  it('shows one native card per product, searchable by both methods, and keeps related products separate', () => {
+    const result = rows([github, app({ id: 'notion', name: 'Notion' }), app({ id: 'slack', name: 'Slack' }),
+      app({ id: 'postgresql', name: 'PostgreSQL' }), app({ id: 'github-discussions', name: 'GitHub Discussions', mark: 'github' })],
+    [server('mcp:github-pages', 'GitHub Pages'), server('mcp:notional', 'Notional')])
+    expect(result).toHaveLength(MCP_CONNECTOR_TEMPLATES.length + 3)
+    for (const [id, slug] of [['github', 'github'], ['notion', 'notion'], ['slack', 'slack'], ['postgresql', 'postgres']] as const) {
+      expect(result.find(row => row.id === id)).toMatchObject({ kind: 'app', servers: [{ id: 'mcp:' + slug }] })
+      expect(result.filter(row => matchesQuery(row, slug + ' mcp') && row.id === id)).toHaveLength(1)
+    }
+    expect(result.filter(row => row.id === 'github-discussions' || row.id === 'mcp:github-pages' || row.id === 'mcp:notional')).toHaveLength(3)
+  })
+
+  it('opens unified details and one connect dialog with both native and MCP choices for a dual-method app', () => {
+    mount(ready({ apps: [github], catalogue: [] }))
+    expect(screen.getByPlaceholderText(t('dir.searchApps', { n: MCP_CONNECTOR_TEMPLATES.length }))).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'github mcp' } })
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    press('GitHub')
+    expect(window.location.hash).toBe('#/plugins/github')
+    press(en.connect)
+    const dialog = screen.getByRole('dialog', { name: t('connect.title', { name: 'GitHub' }) })
+    expect(within(dialog).getByRole('tab', { name: 'Access token' }).getAttribute('aria-selected')).toBe('true')
+    expect(within(dialog).getByRole('tab', { name: en['connect.mcpWay'] })).toBeTruthy()
+  })
+
+  it('keeps each server and account addressable and counts the product once across filters', () => {
+    const servers = [server('mcp:gh', 'GitHub'), server('mcp:team', 'Team', { url: 'https://api.githubcopilot.com/mcp/', conn: 'signin' })]
+    const accounts = [connection({ app: github.id as ConnectionView['app'] }),
+      connection({ id: 'c2' as ConnectionView['id'], app: github.id as ConnectionView['app'], status: 'signed-out' })]
+    const result = rows([github], servers, accounts)
+    const [product] = filterRows(result, { ...NO_FILTER, state: 'connected' })
+    expect(product).toBeDefined()
+    expect(product!.connections).toEqual(accounts)
+    expect(product!.servers?.map(item => item.id)).toEqual(['mcp:gh', 'mcp:team'])
+    expect(filterRows(result, { ...NO_FILTER, state: 'attention' })).toEqual([product!])
+    expect(filterRows(result, { ...NO_FILTER, state: 'none' })).not.toContain(product!)
+    expect(result.filter(row => matchesQuery(row, 'github team'))).toEqual([product!])
+    window.history.replaceState(null, '', '#/plugins/mcp:team')
+    mount(ready({ apps: [github], connections: accounts }), commands(), servers)
+    expect(screen.getByRole('heading', { name: 'GitHub' })).toBeTruthy()
+  })
+
+  it('keeps an installed server discoverable without marking native accounts connected', () => {
+    const result = rows([github], [server('mcp:gh', 'GitHub')])
+    expect(filterRows(result, { ...NO_FILTER, state: 'connected' })).toMatchObject([{ id: 'github', state: 'none', connections: [], servers: [{ id: 'mcp:gh' }] }])
+    expect(filterRows(result, { ...NO_FILTER, state: 'none' }).some(row => row.id === 'github')).toBe(false)
+    const pending = rows([github], [server('mcp:github', 'GitHub', { installed: false })])
+    expect(pending.find(row => row.id === 'github')?.servers).toHaveLength(1)
+  })
+})
+
 describe('Apps tab', () => {
-  it('groups apps by how they are paid for and refuses a metered one while only free apps are allowed', () => {
+  it('groups apps by the 14 purpose sections with a Featured showcase on top and refuses a metered app while freeOnly is on', () => {
+    expect(PURPOSE_GROUPS).toHaveLength(14)
+    expect(FEATURED_APP_IDS).toEqual(['qq', 'wechat', 'feishu', 'wecom', 'slack', 'notion', 'obsidian', 'netbird', 'tailscale', 'vscode', 'github'])
     mount(ready())
-    expect(within(screen.getByRole('region', { name: en['dir.group.free'] })).getByRole('button', { name: 'Forgejo' })).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: en['purpose.code-devtools'] })).getByRole('button', { name: 'Forgejo' })).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: en['dir.featured'] })).getByRole('button', { name: 'GitHub' })).toBeTruthy()
     expect(screen.getByRole('button', { name: t('dir.paidRefused', { name: 'Cloud Notes' }) })).toHaveProperty('disabled', true)
     expect(screen.queryByText('Gitea Mirror')).toBeNull()
+  })
+
+  it('opens each app at the top and restores the directory scroll position, purpose filter, and search on return (G1)', () => {
+    mount(ready())
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en['purpose.code-devtools']}`) }))
+    fireEvent.change(screen.getByLabelText(en.search), { target: { value: 'forge' } })
+    const list = screen.getByRole('region', { name: en.customize })
+    list.scrollTop = 450
+    press('Forgejo')
+    const page = screen.getByRole('region', { name: 'Forgejo' })
+    expect(page.scrollTop).toBe(0)
+    page.scrollTop = 90
+    press(en.backToCustomize)
+    expect(screen.getByRole('region', { name: en.customize }).scrollTop).toBe(450)
+    expect(screen.getByLabelText<HTMLInputElement>(en.search).value).toBe('forge')
+    expect(screen.getByRole('button', { name: new RegExp(`^${en['purpose.code-devtools']}`) }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByLabelText(en.clearSearch))
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en['purpose.all']}`) }))
+    press('Cloud Notes')
+    expect(screen.getByRole('region', { name: 'Cloud Notes' }).scrollTop).toBe(0)
+  })
+
+  it('renders the exact same unified AppPage and ConnectDialog for MCP-only apps without fake zero counts (G2 & G3)', () => {
+    const { openSession } = mount(ready())
+    press('Figma')
+    expect(screen.getByRole('region', { name: en['app.whatItCanDo'] })).toBeTruthy()
+    expect(screen.getByRole('region', { name: en['app.events'] })).toBeTruthy()
+    expect(screen.getByRole('region', { name: en['app.whoMayUse'] })).toBeTruthy()
+    expect(screen.getByRole('region', { name: en['app.settings'] })).toBeTruthy()
+    expect(screen.getByText(en.toolsAfterConnect)).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: en['app.whatItCanDo'] })).queryByText('0')).toBeNull()
+    const prompts = screen.getByRole('group', { name: en['app.examples'] })
+    fireEvent.click(within(prompts).getAllByRole('button')[0]!)
+    expect(openSession).toHaveBeenCalledWith('Figma', en['tpl.figma.p1'])
+    press(en.connect)
+    const dialog = screen.getByRole('dialog', { name: t('connect.title', { name: 'Figma' }) })
+    expect(within(dialog).queryByText(en.quickTemplates)).toBeNull()
+    expect(within(dialog).getByText(en.connectorOauth)).toBeTruthy()
   })
 
   it('shows products that cannot be connected only when asked, with their project address', () => {
@@ -185,7 +304,7 @@ describe('Page of an app', () => {
     const { openSession } = mount(ready())
     const live = screen.getByRole('region', { name: en['app.live'] })
     expect(within(live).getByText('Issues')).toBeTruthy()
-    expect(within(live).getByRole('button', { name: en.connect })).toBeTruthy()
+    expect(screen.getByRole('button', { name: en.connect })).toBeTruthy()
     const canDo = screen.getByRole('region', { name: en['app.whatItCanDo'] })
     expect(within(canDo).getByText('List repositories')).toBeTruthy()
     expect(within(canDo).queryByRole('button', { name: /Rule for/ })).toBeNull()
@@ -203,6 +322,21 @@ describe('Page of an app', () => {
     press('mirror', 'menuitemradio')
     expect(screen.getByTestId('live').textContent).toBe('live of mirror')
     expect(screen.getByTestId('live').getAttribute('data-remote')).toBe('yes')
+  })
+
+  it('offers only ask and block for a mandatory confirmation even with an old allow rule', async () => {
+    open()
+    const operations = app().operations.map(operation => ({ ...operation, requireApproval: true }))
+    const { apps } = mount(ready({
+      apps: [app({ operations })],
+      connections: [connection({ rules: { 'issue.comment': 'allow' } })],
+    }))
+    await act(async () => {})
+    press(t('rule.for', { name: 'Comment', rule: en['rule.ask'] }))
+    expect(screen.queryByRole('menuitemradio', { name: en['rule.allow'] })).toBeNull()
+    expect(screen.getByRole('menuitemradio', { name: en['rule.ask'] })).toBeTruthy()
+    await act(async () => { press(en['rule.block'], 'menuitemradio') })
+    expect(apps.update).toHaveBeenCalledWith('c1', { rules: { 'issue.comment': 'block' } })
   })
 
   it('asks once more before agents may send without asking', async () => {
@@ -399,6 +533,70 @@ describe('directory data', () => {
 
     const allHrefs = [...document.body.querySelectorAll('a')].map(a => a.getAttribute('href') ?? '')
     expect(allHrefs.filter(href => /^(?:javascript|file):/i.test(href))).toEqual([])
+  })
+
+  it('shows real last-use timestamps and resolves receipt actors and agents to display names instead of raw IDs (G3)', async () => {
+    const now = Date.now()
+    const cmds = commands({
+      receipts: vi.fn(async () => ({
+        ok: true as const,
+        value: [{
+          id: 'r1',
+          connection: 'c1' as ConnectionView['id'],
+          operation: 'issue.comment',
+          effect: 'send' as const,
+          preview: 'Comment #9',
+          status: 'done' as const,
+          by: { kind: 'agent' as const, id: 'agent-uuid-1' },
+          approvedBy: 'human-uuid-1',
+          at: now - 5_000,
+        }],
+      })),
+    })
+    render(
+      <AppPage
+        t={t}
+        app={app()}
+        connections={[connection({ lastUsedAt: now - 60_000, agents: ['agent-uuid-1'] })]}
+        agents={[{ id: 'agent-uuid-1', name: 'Atlas' }]}
+        people={[{ id: 'human-uuid-1', name: 'Chika' }]}
+        freeOnly={false}
+        commands={cmds}
+        onTry={() => {}}
+        onAutomate={() => {}}
+        onConnect={() => {}}
+      />,
+    )
+    expect(await screen.findByText(/Agent Atlas/)).toBeTruthy()
+    expect(screen.getByText(/approved by Chika/)).toBeTruthy()
+    expect(screen.queryByText(/agent-uuid-1/)).toBeNull()
+    expect(screen.queryByText(/human-uuid-1/)).toBeNull()
+    expect(screen.getByText(/last used 1 min ago/)).toBeTruthy()
+    cleanup()
+
+    const prevLang = document.documentElement.lang
+    document.documentElement.lang = ''
+    try {
+      const tZh = makeTranslate(zh)
+      render(
+        <AppPage
+          t={tZh}
+          app={app()}
+          connections={[connection()]}
+          agents={[]}
+          people={[]}
+          freeOnly={false}
+          commands={cmds}
+          onTry={() => {}}
+          onAutomate={() => {}}
+          onConnect={() => {}}
+        />,
+      )
+      expect(await screen.findByText(/已删除的智能体/)).toBeTruthy()
+      expect(screen.getByText(/已离开的成员/)).toBeTruthy()
+    } finally {
+      document.documentElement.lang = prevLang
+    }
   })
 
   it('holds remote plugin icons in SquircleGlyph and permits only data:image sources', () => {

@@ -237,7 +237,7 @@ export const revisionRecord = z.object({
 
 /** Emoji, named product icon, or uploaded agent avatar. */
 export const agentAvatar = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('emoji'), value: z.union([z.string().min(1).max(16), z.string().regex(/^icon:Icon[A-Za-z0-9]+$/)]) }),
+  z.object({ kind: z.literal('emoji'), value: z.union([z.string().min(1).max(16), z.string().max(100).regex(/^icon:(Icon[A-Za-z0-9]+|lucide:[a-z0-9-]+:[a-z]+)$/)]) }),
   z.object({ kind: z.literal('image'), blobId: z.string().min(1) }),
   z.object({ kind: z.literal('monogram') }),
 ])
@@ -668,6 +668,8 @@ export const mountRecord = z.object({
   status: z.enum(['active', 'detached']),
   /** Hostname allowed to write this mount's directory. Empty until the host records it. */
   writerHost: z.string().default(''),
+  /** Space-level access mode of this linked directory; absent means writable ('write'). */
+  access: z.enum(['read', 'write']).optional(),
 })
 
 /** Single-use confirmation bound to actor, arguments, revision targets, and impact. */
@@ -839,6 +841,8 @@ export const auditRecord = z.object({
   kind: z.exactOptional(auditKind),
   /** Member, approval reference, or allowance that permitted a sensitive operation. */
   allowedBy: z.exactOptional(z.string().min(1)),
+  /** Member an agent performed the operation for; absent when no record names one. */
+  forMember: z.exactOptional(z.string().min(1)),
   /** Surface that issued the operation. */
   source: z.exactOptional(z.enum(['ui', 'agent', 'system'])),
   /** Stored undo command; absent when the operation cannot be undone. */

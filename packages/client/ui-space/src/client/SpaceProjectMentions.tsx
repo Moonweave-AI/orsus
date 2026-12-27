@@ -1,3 +1,4 @@
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import { SpaceReferenceBrowser, type LoadContentReferences } from './SpaceReferenceBrowser.tsx'
 /** Project mentions insert durable references without adopting files as pages. */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -6,7 +7,7 @@ import type { RangeSelection, TextNode } from 'lexical'
 import { $createLinkNode } from '@lexical/link'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { LexicalTypeaheadMenuPlugin, MenuOption, useBasicTypeaheadTriggerMatch } from '@lexical/react/LexicalTypeaheadMenuPlugin'
-import { SkeletonRows,
+import { ErrorBar, SkeletonRows,
   Menu,
   MenuItemButton,
   Input,
@@ -86,7 +87,7 @@ export function SpaceProjectMentions({ projectReferences, projectDirectories, on
     let active = true
     setLookupError(null)
     void loadContentReferences(query).then((items) => { if (active) setCandidates(items.candidates) }, (error: unknown) => {
-      if (active) { setCandidates([]); setLookupError(error instanceof Error ? error.message : String(error)) }
+      if (active) { setCandidates([]); setLookupError(spaceFailureText(error, t)) }
     })
     return () => { active = false }
   }, [query, loadContentReferences, lookupAttempt])
@@ -109,7 +110,7 @@ export function SpaceProjectMentions({ projectReferences, projectDirectories, on
       if (reference !== null && onOpenProject !== undefined) {
         event.preventDefault(); event.stopPropagation(); onOpenProject(reference)
       } else if (anchor !== null && onOpenReference !== undefined && parseContentReferenceLink(anchor.getAttribute('href') ?? '') !== null) {
-        event.preventDefault(); event.stopPropagation(); void onOpenReference(anchor.getAttribute('href') ?? '').catch((error: unknown) => { setLookupError(error instanceof Error ? error.message : String(error)) })
+        event.preventDefault(); event.stopPropagation(); void onOpenReference(anchor.getAttribute('href') ?? '').catch((error: unknown) => { setLookupError(spaceFailureText(error, t)) })
       }
     }
     return editor.registerRootListener((root, previous) => {
@@ -186,8 +187,8 @@ export function SpaceProjectMentions({ projectReferences, projectDirectories, on
                   {option.description === undefined ? null : <small>{option.description}</small>}</span>
                 {option.kind !== 'project' || onBrowseProject === undefined ? null : <IconChevronRightOutlineRegular size={14} />}
               </button>)}
-              {lookupError === null ? null : <div role="alert" className={css.notice}>{lookupError}
-                <Button size="xs" variant="secondary" onClick={() => { setLookupAttempt(value => value + 1) }}>{t('editor.retry')}</Button></div>}
+              {lookupError === null ? null : <ErrorBar>{lookupError}
+                <Button size="xs" variant="secondary" onClick={() => { setLookupAttempt(value => value + 1) }}>{t('editor.retry')}</Button></ErrorBar>}
             </div>
           </Menu>} />
     {contentBrowsing === null || loadContentReferences === undefined ? null : <SpaceReferenceBrowser
@@ -209,7 +210,7 @@ export function SpaceProjectMentions({ projectReferences, projectDirectories, on
           setContentBrowsing(null); editor.focus()
         })
       }} />}
-    {query !== null || lookupError === null ? null : <p role="alert" className={css.notice}>{lookupError}</p>}
+    {query !== null || lookupError === null ? null : <ErrorBar>{lookupError}</ErrorBar>}
     {browsing === null || onBrowseProject === undefined ? null : <ProjectReferenceBrowser browsing={browsing}
       directories={projectDirectories} onBrowse={onBrowseProject} t={t} error={insertError}
       onInsert={insert} onClose={() => { setBrowsing(null) }} onCancel={() => { setBrowsing(null); editor.focus() }} />}
@@ -279,9 +280,9 @@ function ProjectReferenceBrowser({ browsing, directories, onBrowse, onInsert, on
         icon={<IconLinkOutlineRegular size={16} />} onSelect={() => { onInsert({ ...root, path, kind: 'directory' }, name) }}>
         {t('project.mentionSelectFolder')}
       </MenuItemButton>
-      {error ? <p role="alert" className={css.notice}>{t('project.mentionChanged')}</p> : null}
+      {error ? <ErrorBar>{t('project.mentionChanged')}</ErrorBar> : null}
       {directory?.loading ? <SkeletonRows rows={2} label={t('project.loading')} /> : null}
-      {directory?.error == null ? null : <div className={css.notice}><p role="alert">{directory.error}</p>
+      {directory?.error == null ? null : <div className={css.notice}><ErrorBar>{directory.error}</ErrorBar>
         <Button size="xs" variant="secondary" onClick={() => { void onBrowse(root.mountId, path) }}><IconRefreshOutlineRegular size={14} />{t('editor.retry')}</Button></div>}
       <div className={css.entries}>
         {entries.map(entry => <MenuItemButton key={entry.relativePath} disabled={entry.kind === 'other'}

@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-client-ui-sidebar-browser",
   "description": "Sandboxed Web browser tabs for the right Sidebar",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
   },
@@ -49,8 +49,10 @@
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-api-session-controller": "workspace:*",
     "@moonweaveai/orsus-api-workspace-controller": "workspace:*",
     "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
     "@moonweaveai/orsus-client-locale": "workspace:*",
     "@moonweaveai/orsus-client-shortcuts": "workspace:*",
     "@moonweaveai/orsus-client-store": "workspace:*",
@@ -58,8 +60,11 @@
     "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
     "@moonweaveai/orsus-client-ui-renderer": "workspace:*",
     "@moonweaveai/orsus-client-ui-session": "workspace:*",
+    "@moonweaveai/orsus-client-ui-settings": "workspace:*",
     "@moonweaveai/orsus-client-ui-sidebar-right": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-http-proxy": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"

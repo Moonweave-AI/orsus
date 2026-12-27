@@ -4,7 +4,7 @@ import { EnvironmentViewError } from './errors.ts'
 import type { TakeoverId } from './types.ts'
 
 const VERSIONS = ['RFB 003.003\n', 'RFB 003.007\n', 'RFB 003.008\n']
-type MessageKind = 'protocol' | 'framebuffer' | 'pointer' | 'input'
+type MessageKind = 'protocol' | 'framebuffer' | 'pointer' | 'input' | 'automatic'
 
 /** One viewer's RFB framing. Supports the shared, None-security negotiation used by the environment desktop. */
 export class RfbInput {
@@ -32,7 +32,7 @@ export class RfbInput {
    * @param chunk - decoded uplink bytes.
    * @param current - reads this connection's current input authority.
    * @param write - sends a message after checking its authority at dispatch.
-   * @returns whether any complete message was refused.
+   * @returns whether any message of the person was refused. What the viewer sends by itself is dropped unreported.
    */
   async accept(
     chunk: Buffer,
@@ -49,8 +49,9 @@ export class RfbInput {
       if (size === 0 || bytes.length < size) break
       const message = bytes.subarray(0, size)
       const kind = this.classify(message)
-      const privileged = kind === 'pointer' || kind === 'input'
-      if ((privileged && (authority === undefined || authority !== current())) || !await write(message, kind)) refused = true
+      const privileged = kind === 'pointer' || kind === 'input' || kind === 'automatic'
+      const delivered = (!privileged || (authority !== undefined && authority === current())) && await write(message, kind)
+      if (!delivered && kind !== 'automatic') refused = true
       bytes = bytes.subarray(size)
       authority = receivedUnder
     }
@@ -109,7 +110,9 @@ export class RfbInput {
         if (message[0] === 5 && (message.readUInt8(1) & 0x80) !== 0) throw this.invalid()
         if (message[0] === 3) return 'framebuffer'
         if (message[0] === 5) return 'pointer'
-        return message[0] === 4 || message[0] === 6 || message[0] === 251 || message[0] === 255 ? 'input' : 'protocol'
+        // The viewer offers its clipboard formats (a negative length) and asks for a screen size without the person.
+        if (message[0] === 251 || (message[0] === 6 && message.readInt32BE(4) < 0)) return 'automatic'
+        return message[0] === 4 || message[0] === 6 || message[0] === 255 ? 'input' : 'protocol'
     }
   }
 

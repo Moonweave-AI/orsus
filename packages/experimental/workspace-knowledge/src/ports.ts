@@ -47,6 +47,16 @@ export interface DeleteRollbackGuard {
   rollback(): void
 }
 
+/** One mention to deliver to the Inbox. */
+export interface MentionPost {
+  readonly recipients: readonly string[]
+  readonly actor: WorkspaceActor
+  readonly pageId: string
+  readonly where: 'page' | 'comment'
+  /** Title of the page. */
+  readonly title: string
+}
+
 /** What the kind registrations need from the Host. */
 export interface KnowledgePorts {
   readonly space: SpaceRegistry
@@ -68,6 +78,10 @@ export interface KnowledgePorts {
   /** Optional guard holding `space/changed`-triggered `doc_db` reconciliation until `deleteDoc` commits or rolls back. */
   beginDeleteRollbackGuard?(spaceId: string): DeleteRollbackGuard
   readonly limits: KnowledgeLimits
+  /** Deliver a mention; absent while no Inbox is mounted. */
+  postMention?: ((post: MentionPost) => Promise<void>) | undefined
+  /** Whether a person allowed this computer to open names a VPN answers with stand-in addresses; absent without the egress service. */
+  vpnConsented?(): Promise<boolean>
 }
 
 /**

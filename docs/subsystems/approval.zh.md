@@ -355,6 +355,25 @@ postSystemAlert(alert: NewSystemAlert): Promise<SystemAlertReceipt>
 decide( id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean, scope?: InboxDecisionScope, ): Promise<HumanInboxItem>
 
 /**
+ * Deliver the answer of a question item in process instead of through the Host's Session bridge: for a question
+ * no Session call waits on, such as an MCP task input or the question of an agent that works on its own.
+ * @param id - the question item the delivery answers.
+ * @param deliver - receives the validated answer; returns false when nothing waits for it any more.
+ * @returns disposer that detaches the delivery.
+ */
+bindQuestionContinuation(id: InboxItemId, deliver: (answer: AskUserQuestionAnswer) => boolean): () => void
+
+/**
+ * Close an open question without an answer, at a recipient's choice, and mark it read for them. Only a question that
+ * no Session call waits on can be closed this way: not a mirrored one and not one of a tool call.
+ * @param id - the question item.
+ * @param actor - human recipient.
+ * @returns the closed item.
+ * @throws InboxDecisionInvalid when the item is not such a question.
+ */
+closeQuestion(id: InboxItemId, actor: MemberRef): Promise<HumanInboxItem>
+
+/**
  * Answer an open `question` item through the Host's bridge to `userQuestions.answer`, then settle it as `done`.
  * The bridge accepts only a question the Session continued after its wait ended; an answer for a live wait is given
  * by the Session's own answer UI, and the mirror settles the item when that wait ends. A question that the provider bound to an
@@ -386,7 +405,7 @@ answerQuestion( id: InboxItemId, answer: AskUserQuestionAnswer, actor: MemberRef
 performAction( id: InboxItemId, index: number, actor: MemberRef, perform: (action: InboxAction) => Promise<void>, authorize?: () => boolean, ): Promise<HumanInboxItem>
 
 /**
- * Set or clear the actor's read flag of an item. It touches no other recipient's flag and writes no audit entry.
+ * Set only the actor's read flag on an open item without writing an audit entry. Closed items remain read.
  * @param id - existing inbox item.
  * @param read - whether the actor has read it.
  * @param actor - human recipient.

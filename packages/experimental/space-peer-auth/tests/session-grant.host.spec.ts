@@ -8,7 +8,7 @@ it('admits a granted viewer to send and stop in the granted Session only', async
   const ctx = new Context()
   const registerAccessTarget = vi.fn((_kind: string, _title: (spaceId: string, id: string) => string | undefined) => () => undefined)
   ctx.provide('spaceRegistry', {
-    listMembers: () => [{ principalId: 'gus', role: 'guest', status: 'active' }],
+    listMembers: () => [{ principalId: 'gus', role: 'guest', status: 'active' }], hasLeftSpace: () => false, isLocalOwnerPrincipal: () => false,
     hasAccessGrant: (_space: string, _kind: string, sessionId: string) => sessionId === 'granted-session',
     registerAccessTarget,
     getPage: () => undefined,
@@ -31,7 +31,7 @@ it('admits a granted viewer to send and stop in the granted Session only', async
 it('names a Session without a title service or stored reader as untitled, and still files the request', async () => {
   const ctx = new Context()
   const registerAccessTarget = vi.fn((_kind: string, _title: (spaceId: string, id: string) => string | undefined) => () => undefined)
-  ctx.provide('spaceRegistry', { listMembers: () => [], registerAccessTarget, getPage: () => undefined, getPrincipal: () => undefined } as never)
+  ctx.provide('spaceRegistry', { listMembers: () => [], hasLeftSpace: () => false, isLocalOwnerPrincipal: () => false, registerAccessTarget, getPage: () => undefined, getPrincipal: () => undefined } as never)
   ctx.provide('spaceRoot', { spaceOfSession: () => 'space', starterOfSession: () => undefined } as never)
   guardSessionCalls(ctx, { caller: () => ({ kind: 'person', principalId: 'gus', local: false }), ownsSession: () => Promise.resolve(false) })
   await expect(ctx.waterfall('remote/admit-call',
@@ -45,7 +45,7 @@ it('names a requested Session by its title, live or stored, and never by its id'
   const ctx = new Context()
   const registerAccessTarget = vi.fn((_kind: string, _title: (spaceId: string, id: string) => string | undefined) => () => undefined)
   ctx.provide('spaceRegistry', {
-    listMembers: () => [{ principalId: 'gus', role: 'guest', status: 'active' }],
+    listMembers: () => [{ principalId: 'gus', role: 'guest', status: 'active' }], hasLeftSpace: () => false, isLocalOwnerPrincipal: () => false,
     listSpaces: () => [
       { id: 'space', createdAt: '2026-01-01', archived: false, lifecycle: 'active' },
       { id: 'later', createdAt: '2026-02-01', archived: false, lifecycle: 'active' },

@@ -172,10 +172,13 @@ type StoredCitation =
   | { readonly kind: 'fact'; readonly factId: string; readonly excerpt: string; readonly sourceSessionId: string }
 
 const UNBOUND_SESSION_CACHE_TTL_MS = 30_000
+/** Longest that requests wait on one listing of stored conversations; the page's slow-read notice comes first. */
+const SESSION_LISTING_LIMIT_MS = 10_000
 
 /** Remote `knowledgePage` controller. */
 export class KnowledgeController extends TypertRemoteService {
   private readonly localSessionCache = new Map<string, { readonly expiresAt: number; readonly ids: readonly string[] }>()
+  private readonly sessionListings = new Map<string, Promise<readonly string[]>>()
 
   /** @param ctx - Host services.
    * @param config - validated question limits.
@@ -314,6 +317,7 @@ export class KnowledgeController extends TypertRemoteService {
         rawClientAcls,
         engineConflictsRaw,
         engineSkillsRaw,
+        mentalModels,
       ] = await Promise.all([
         this.ctx.memory.listFacts({
           resident: owner,
@@ -404,6 +408,7 @@ export class KnowledgeController extends TypertRemoteService {
         isLite || engine === undefined
           ? Promise.resolve<readonly EngineProceduralSkillItem[]>([])
           : engine.listProceduralSkills(owner, allLayerScopes),
+        parsed.after === undefined ? this.summariesWithList(asker, owner, unboundSessions) : Promise.resolve(undefined),
       ])
       signal.throwIfAborted()
 
@@ -560,6 +565,7 @@ export class KnowledgeController extends TypertRemoteService {
         ...(entityAliases === undefined ? {} : { entityAliases }),
         ...(clientAcls === undefined ? {} : { clientAcls }),
         archivedHistory,
+        ...(mentalModels === undefined ? {} : { mentalModels }),
         scopeNames: this.scopeNames(asker),
       }
     } catch (error) {
@@ -2411,40 +2417,83 @@ export class KnowledgeController extends TypertRemoteService {
     return primary?.id === spaceId
   }
 
+  /**
+   * The summaries sent with a first page, so that the page needs one request.
+   * A failed read omits them; the page then asks for them alone and shows that failure.
+   */
+  private async summariesWithList(asker: Asker, owner: ResidentId, sessions: readonly string[]):
+  Promise<readonly MemoryExplorerMentalModel[] | undefined> {
+    const engine = this.ctx.get('memoryEngine')
+    if (engine === undefined || typeof engine.listMentalModels !== 'function') return []
+    const scopes = this.explorerScopes(asker, this.candidateOwners(asker, owner, sessions), 'all', sessions)
+    try {
+      return (await engine.listMentalModels(owner, { scopes })).map(sanitizeMentalModel)
+    } catch (error) {
+      this.ctx.logger.warn(`knowledge: summaries were not read with the memory list: ${String(error)}`)
+      return undefined
+    }
+  }
+
+  /**
+   * List stored conversations once however many requests wait for them. The listing outlives a cancelled caller,
+   * so it takes no caller signal.
+   */
+  private discoverSessionIds(cacheKey: string): Promise<readonly string[]> {
+    const running = this.sessionListings.get(cacheKey)
+    if (running !== undefined) return running
+    const listing = (async (): Promise<readonly string[]> => {
+      const candidates = new Set(this.liveSessionIds())
+      let listed = true
+      if (typeof this.ctx.sessionQuery.listSessions === 'function') {
+        try {
+          // A store that never answers must not hold every later request; the next one lists again.
+          let timer: ReturnType<typeof setTimeout> | undefined
+          const records = await Promise.race([
+            this.ctx.sessionQuery.listSessions(),
+            new Promise<never>((_resolve, reject) => {
+              timer = setTimeout(() => { reject(new Error('timed out')) }, SESSION_LISTING_LIMIT_MS)
+            }),
+          ]).finally(() => { clearTimeout(timer) })
+          for (const item of records) {
+            if (typeof item.header.id === 'string' && item.header.id.length > 0) candidates.add(item.header.id)
+          }
+        } catch (error) {
+          listed = false
+          this.ctx.logger.warn(`knowledge: session listing failed during explorer discovery: ${String(error)}`)
+        }
+      }
+      const ids = [...candidates]
+      // A partial list is not kept as the answer, so the next request lists again.
+      if (listed) this.localSessionCache.set(cacheKey, { expiresAt: Date.now() + UNBOUND_SESSION_CACHE_TTL_MS, ids })
+      return ids
+    })().finally(() => { this.sessionListings.delete(cacheKey) })
+    this.sessionListings.set(cacheKey, listing)
+    return listing
+  }
+
+  private liveSessionIds(): readonly string[] {
+    const liveSessions = readLiveSessionsService(this.ctx)
+    if (typeof liveSessions?.list !== 'function') return []
+    try {
+      return liveSessions.list().flatMap(session => typeof session.id === 'string' && session.id.length > 0 ? [session.id] : [])
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`knowledge: live session registry lookup failed: ${String(error)}`)
+      return []
+    }
+  }
+
   private async unboundLocalSessionIds(asker: Asker, signal: AbortSignal): Promise<readonly string[]> {
     if (!this.isPrimarySpace(asker.spaceId)) return []
     const cacheKey = `${asker.spaceId}:${asker.principalId}`
-    const now = Date.now()
     const cached = this.localSessionCache.get(cacheKey)
-    if (cached !== undefined && cached.expiresAt > now) {
-      return this.unboundExplorerSessions(asker, cached.ids)
+    if (cached !== undefined) {
+      if (cached.expiresAt > Date.now()) return this.unboundExplorerSessions(asker, cached.ids)
+      // An old listing answers at once while a new one is made; open conversations are always current.
+      void this.discoverSessionIds(cacheKey)
+      return this.unboundExplorerSessions(asker, [...new Set([...cached.ids, ...this.liveSessionIds()])])
     }
-
-    const candidates = new Set<string>()
-    const liveSessions = readLiveSessionsService(this.ctx)
-    if (typeof liveSessions?.list === 'function') {
-      try {
-        for (const session of liveSessions.list()) {
-          if (typeof session.id === 'string' && session.id.length > 0) candidates.add(session.id)
-        }
-      } catch (error: unknown) {
-        this.ctx.logger.warn(`knowledge: live session registry lookup failed: ${String(error)}`)
-      }
-    }
-    if (typeof this.ctx.sessionQuery.listSessions === 'function') {
-      try {
-        const records = await this.ctx.sessionQuery.listSessions(signal)
-        for (const item of records) {
-          if (typeof item.header.id === 'string' && item.header.id.length > 0) candidates.add(item.header.id)
-        }
-      } catch (error) {
-        if (signal.aborted || isAbort(error)) throw error
-        this.ctx.logger.warn(`knowledge: session listing failed during explorer discovery: ${String(error)}`)
-      }
-    }
-
-    const ids = [...candidates]
-    this.localSessionCache.set(cacheKey, { expiresAt: now + UNBOUND_SESSION_CACHE_TTL_MS, ids })
+    const ids = await this.discoverSessionIds(cacheKey)
+    signal.throwIfAborted()
     return this.unboundExplorerSessions(asker, ids)
   }
 

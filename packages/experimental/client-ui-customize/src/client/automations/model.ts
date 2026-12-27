@@ -1,7 +1,7 @@
 /** The rule editor's state, its conversion to and from stored rules, and the rule described in words. */
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import { cronProblem } from '@moonweaveai/orsus-experimental-automations/types'
-import type { AutomationDraft, AutomationItem } from '../controller.ts'
+import { cronProblem, REPLY_DRAFT_CHANNEL } from '@moonweaveai/orsus-experimental-automations/types'
+import type { AutomationDraft, AutomationItem, ReplyGroup } from '../controller.ts'
 import type { CustomizeKey, CustomizeT } from '../locales.ts'
 import { localText, type AutomationConnection, type ConnectionOperation } from './apps.ts'
 
@@ -54,7 +54,14 @@ export interface ConditionRow {
 
 /** One step of the Then section. `raw` keeps stored fields the editor does not show. */
 export type ActionForm =
-  | { readonly kind: 'ask-resident'; readonly agent: string; readonly instruction: string; readonly raw?: JsonRecord | undefined }
+  | {
+    readonly kind: 'ask-resident'
+    readonly agent: string
+    readonly instruction: string
+    /** Title of the page the agent adds its results to. */
+    readonly page?: string | undefined
+    readonly raw?: JsonRecord | undefined
+  }
   | { readonly kind: 'notify'; readonly text: string; readonly raw?: JsonRecord | undefined }
   | { readonly kind: 'app-call'; readonly connection: string; readonly operation: string; readonly input: JsonRecord }
   | { readonly kind: 'http'; readonly method: string; readonly url: string; readonly body: string; readonly raw?: JsonRecord | undefined }
@@ -194,7 +201,10 @@ export function conditionRowsOf(node: JsonRecord | undefined): { readonly rows: 
 export function actionFormOf(action: JsonRecord): ActionForm {
   switch (action['kind']) {
     case 'ask-resident':
-      return { kind: 'ask-resident', agent: str(action['resident']), instruction: str(action['instruction']), raw: action }
+      return {
+        kind: 'ask-resident', agent: str(action['resident']), instruction: str(action['instruction']),
+        ...(str(action['page']) === '' ? {} : { page: str(action['page']) }), raw: action,
+      }
     case 'notify': return { kind: 'notify', text: str(action['text']), raw: action }
     case 'app-call':
       return {
@@ -362,6 +372,9 @@ function parsedObject(text: string): JsonRecord | undefined {
   }
 }
 
+/** Initial token limit for a new step, also offered for explicit repair of older one-token steps. */
+export const NEW_STEP_TOKENS = 65_536
+
 /**
  * The stored action of one step.
  * @param action - step.
@@ -369,11 +382,14 @@ function parsedObject(text: string): JsonRecord | undefined {
  */
 export function actionSpecOf(action: ActionForm): JsonRecord {
   switch (action.kind) {
-    case 'ask-resident':
+    case 'ask-resident': {
+      const { page: _page, ...raw } = action.raw ?? {}
+      const page = action.page?.trim() ?? ''
       return {
-        autonomyCap: 2, budgetCap: 1, ...action.raw,
-        kind: 'ask-resident', resident: action.agent, instruction: action.instruction.trim(),
+        autonomyCap: 2, budgetCap: NEW_STEP_TOKENS, ...raw,
+        kind: 'ask-resident', resident: action.agent, instruction: action.instruction.trim(), ...(page === '' ? {} : { page }),
       }
+    }
     case 'notify': return { to: [], ...action.raw, kind: 'notify', text: action.text.trim() }
     case 'app-call': return { kind: 'app-call', connection: action.connection, operation: action.operation, input: action.input }
     case 'http': {
@@ -413,6 +429,16 @@ export function operationOf(
   return { connection, operation: connection?.operations.find(candidate => candidate.id === action.operation) }
 }
 
+/**
+ * Read the source group of a reply draft trigger.
+ * @param form - the current trigger.
+ * @returns the selected stable group id, empty while unselected, or undefined for an ordinary rule.
+ */
+export function replyGroupOf(form: TriggerForm): string | undefined {
+  return form.type === 'chat' && form.channel.startsWith(REPLY_DRAFT_CHANNEL)
+    ? form.channel.slice(REPLY_DRAFT_CHANNEL.length) : undefined
+}
+
 /** One thing a form still needs. */
 export interface Problem {
   readonly key: CustomizeKey
@@ -423,15 +449,25 @@ export interface Problem {
  * What still has to be filled in before a rule can be saved.
  * @param form - editor state.
  * @param connections - connected accounts.
+ * @param groups - groups visible to the current member.
  * @returns the missing things; empty when the rule can be saved.
  */
-export function problemsOf(form: RuleForm, connections: readonly AutomationConnection[]): readonly Problem[] {
+export function problemsOf(
+  form: RuleForm, connections: readonly AutomationConnection[], groups: readonly ReplyGroup[] = [],
+): readonly Problem[] {
   const out: Problem[] = []
   const need = (key: CustomizeKey, params?: Problem['params']): void => {
     out.push(params === undefined ? { key } : { key, params })
   }
   if (form.title.trim() === '') need('au.miss.name')
   const trigger = form.trigger
+  const replyGroup = replyGroupOf(trigger)
+  if (replyGroup !== undefined) {
+    const group = groups.find(candidate => candidate.id === replyGroup)
+    const step = form.actions[0]
+    if (group === undefined || replyGroup.trim() === '') need('au.miss.replyGroup')
+    else if (form.actions.length !== 1 || step?.kind !== 'ask-resident' || !group.members.includes(step.agent)) need('au.miss.replyAgent')
+  }
   if (triggerSpecOf(trigger) === undefined) {
     if (trigger.type === 'integration') need(trigger.connection === '' ? 'au.miss.connection' : 'au.miss.change')
     else need(trigger.type === 'webhook' ? 'au.miss.hook' : 'au.miss.schedule')
@@ -444,6 +480,7 @@ export function problemsOf(form: RuleForm, connections: readonly AutomationConne
     switch (action.kind) {
       case 'ask-resident':
         if (action.agent === '') need('au.miss.agent')
+        if (action.raw?.['budgetCap'] !== undefined && (!Number.isSafeInteger(action.raw['budgetCap']) || Number(action.raw['budgetCap']) < 1)) need('au.budget')
         if (action.instruction.trim() === '') need('au.miss.instruction')
         break
       case 'notify':
@@ -503,7 +540,10 @@ export function draftOf(form: RuleForm, item: AutomationItem | undefined, connec
   const conditionsKept = form.conditionsKept
     || (before !== undefined && same(before.conditions, form.conditions) && before.trigger.type === form.trigger.type)
     || (before === undefined && form.conditions.length === 0)
-  const specs = form.actions.map(actionSpecOf)
+  const specs = form.actions.map((action) => {
+    const spec = actionSpecOf(action)
+    return replyGroupOf(form.trigger) === undefined ? spec : { ...spec, autonomyCap: spec['autonomyCap'] === 0 ? 0 : 1 }
+  })
   const asked = form.actions.find(action => action.kind === 'ask-resident')
   const told = form.actions.find(action => action.kind === 'notify')
   const instruction = asked?.instruction.trim() ?? told?.text.trim() ?? ''
@@ -531,6 +571,7 @@ export interface Names {
   readonly t: CustomizeT
   readonly connections: readonly AutomationConnection[]
   readonly agents: readonly { readonly id: string; readonly name: string; readonly avatar?: string | undefined }[]
+  readonly groups?: readonly ReplyGroup[] | undefined
 }
 
 /**
@@ -572,7 +613,7 @@ export function triggerWords(form: TriggerForm, names: Names): string {
   const { t, connections } = names
   switch (form.type) {
     case 'schedule': {
-      if (form.frequency === 'interval') return t('au.w.interval', { n: form.minutes })
+      if (form.frequency === 'interval') return form.minutes === '1' ? t('au.w.everyMinute') : t('au.w.interval', { n: form.minutes })
       if (form.frequency === 'cron') return cronWords(form.cron, t)
       if (form.frequency === 'daily') return t('au.w.daily', { time: form.time })
       const days = [...form.days].toSorted((a, b) => a - b).flatMap((day) => {
@@ -587,7 +628,15 @@ export function triggerWords(form: TriggerForm, names: Names): string {
       if (connection === undefined) return t('au.starts.integration')
       return t('au.w.changeIn', { connection: connection.label, change: change === undefined ? form.trigger : localText(change.title) })
     }
-    case 'chat': return form.channel === '' ? t('au.w.message') : t('au.w.messageIn', { channel: form.channel })
+    case 'chat': {
+      const groupId = replyGroupOf(form)
+      if (groupId !== undefined) {
+        if (groupId === '') return t('au.w.message')
+        const groupName = names.groups?.find(candidate => candidate.id === groupId)?.name || t('au.miss.replyGroup')
+        return t('au.w.messageIn', { channel: groupName })
+      }
+      return form.channel === '' ? t('au.w.message') : t('au.w.messageIn', { channel: form.channel })
+    }
     case 'webhook': return t('au.w.webhook', { hook: form.hook })
     case 'record': return t(`au.event.${form.event}`)
     case 'other': return str(form.raw?.['kind'], t('au.starts.other'))
@@ -604,7 +653,8 @@ export function actionWords(action: ActionForm, names: Names): string {
   const { t, connections, agents } = names
   switch (action.kind) {
     case 'ask-resident': {
-      const agent = agents.find(candidate => candidate.id === action.agent)?.name ?? (action.agent === '' ? t('au.w.unset') : action.agent)
+      const agent = agents.find(candidate => candidate.id === action.agent)?.name
+        ?? t(action.agent === '' ? 'au.w.unset' : 'au.w.unavailableAgent')
       return t('au.w.ask', { agent })
     }
     case 'notify': return t('au.w.notify')
@@ -709,7 +759,7 @@ export function filterValueOf(facts: RuleFactsView, filter: FilterName): string 
   if (filter === 'starts') return facts.starts
   if (filter === 'runs') return facts.runs30d === 0 ? '0' : facts.runs30d < 10 ? '1-9' : '10+'
   if (facts.last === undefined) return 'never'
-  return facts.last.outcome === 'succeeded' || facts.last.outcome === 'running' ? 'ok' : 'failed'
+  return ['failed', 'partial', 'denied'].includes(facts.last.outcome) ? 'failed' : 'ok'
 }
 
 /**

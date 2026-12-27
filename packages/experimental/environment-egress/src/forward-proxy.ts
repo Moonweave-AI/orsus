@@ -6,7 +6,6 @@
  * @module @moonweaveai/orsus-experimental-environment-egress/forward-proxy
  */
 
-import { rm } from 'node:fs/promises'
 import {
   createServer as createHttpServer,
   request as httpRequest,
@@ -18,13 +17,14 @@ import { connect as netConnect, createServer as createTcpServer, isIP, type Serv
 import type { Duplex } from 'node:stream'
 import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { assertNever } from '@moonweaveai/orsus-util-values'
+import type { HostRoute } from './host-route.ts'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { listenServer } from './gateway.ts'
 import { endToEndHeaders } from './headers.ts'
-import { isNonPublicIpAddress, normalizeHostname } from './policy.ts'
+import { admitAnswers, admitProxyName, isPublicName, normalizeHostname, type VpnAccess } from './policy.ts'
 import { drainRequestBody } from './request-drain.ts'
 import { parseTlsClientHelloSni, type SniParseResult } from './sni.ts'
-import { chmodUnixSocket } from './sockets.ts'
+import { chmodUnixSocket, removeUnixSocket } from './sockets.ts'
 import type {
   AddressConnector,
   DnsResolver,
@@ -53,6 +53,10 @@ export interface ForwardProxyRuntimeContext {
   readonly recordAudit: (event: Omit<EgressAuditEvent, 'seq' | 'timestamp'>) => void
   /** Resolve an approved hostname to addresses; every address must be public or the connection is refused. */
   readonly resolveHost: DnsResolver
+  /** Host-only route for ordinary upstream connections. */
+  readonly route?: HostRoute
+  /** The person's permission for VPN stand-in addresses; absent refuses them. */
+  readonly vpn?: VpnAccess
   /** Optional connector for an already-resolved address, replaced by loopback tests; defaults to `net.connect`. */
   readonly connectAddress?: AddressConnector | undefined
 }
@@ -88,6 +92,8 @@ interface ExchangeDestination {
 interface LiveExchange extends ExchangeDestination {
   /** The client socket first; the upstream socket is appended once it exists. */
   readonly sockets: Socket[]
+  /** Set once the connection relies on the person's VPN permission, so withdrawing it closes the connection. */
+  viaVpn?: boolean
 }
 
 interface ProxyState {
@@ -156,7 +162,7 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
     }, () => { clientSocket.destroy() })
   })
 
-  await rm(runtime.socketPath, { force: true })
+  await removeUnixSocket(runtime.socketPath)
   await listenServer(server, runtime.socketPath)
   await chmodUnixSocket(runtime.socketPath)
   const endpoint: ForwardProxyEndpointInfo = { socketPath: runtime.socketPath }
@@ -167,7 +173,8 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
     revalidate(): void {
       for (const exchange of [...live]) {
         const decision = runtime.evaluateDomain(exchange.host, exchange.options)
-        if (decision.allowed) continue
+        const withdrawn = exchange.viaVpn === true && runtime.vpn?.allowed() !== true
+        if (decision.allowed && !withdrawn) continue
         live.delete(exchange)
         runtime.recordAudit({
           component: 'forward-proxy',
@@ -179,7 +186,7 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
           posture: decision.effectivePosture,
           tainted: decision.tainted,
           errorCode: 'EGRESS_DENIED',
-          reason: `Open ${exchange.action} connection closed: ${decision.message}`,
+          reason: `Open ${exchange.action} connection closed: ${withdrawn ? 'the person withdrew the VPN permission.' : decision.message}`,
         })
         for (const socket of exchange.sockets) socket.destroy()
       }
@@ -193,7 +200,7 @@ export async function startForwardProxy(runtime: ForwardProxyRuntimeContext): Pr
         })
         await Promise.allSettled([...inFlight])
         await Promise.all([...closed])
-        await rm(runtime.socketPath, { force: true })
+        await removeUnixSocket(runtime.socketPath)
       })()
       return closing
     },
@@ -473,7 +480,7 @@ async function forwardPlainHttp(
   const { url, decision, port, method, exchange } = facts
   let upstream: Socket
   try {
-    upstream = await dialPublic(state, decision.host, port, () => !req.socket.destroyed)
+    upstream = await dialPublic(state, exchange, req.socket, 'http')
   } catch (error: unknown) {
     await writeDialFailure(state, req, res, decision, port, 'http-proxy', method, error)
     return
@@ -521,36 +528,70 @@ async function writeDialFailure(
   error: unknown,
 ): Promise<void> {
   const { runtime } = state
-  if (error instanceof EgressError && error.code === 'EGRESS_DENIED') {
+  if (error instanceof EgressError && isRefusal(error)) {
     auditRefusal(runtime, action, `${decision.host}:${port}`, method, decision, error.message)
     await refuseHttp(state, req, res, 403, error)
     return
   }
   // The client left or the proxy closed while the name resolved; nobody is waiting for a reply.
   if (res.destroyed || res.socket?.destroyed === true) return
+  if (error instanceof EgressError && error.code === 'EGRESS_UPSTREAM_ERROR') {
+    await refuseHttp(state, req, res, 502, error)
+    return
+  }
   await refuseHttp(state, req, res, 502, new EgressError(`Upstream connection to '${decision.host}' failed.`, 'EGRESS_UPSTREAM_ERROR', { domain: decision.host }))
 }
 
+/** Whether a dial failed because the destination is not permitted, rather than unreachable. */
+function isRefusal(error: EgressError): boolean {
+  return error.code === 'EGRESS_DENIED' || error.code === 'EGRESS_VPN_CONSENT_REQUIRED'
+}
+
 /**
- * Resolve `host` once, refuse any non-public address, and connect to the first resolved address so a second
- * resolution can never redirect the connection. The connection is tracked for `close()` as soon as it exists and
- * is never opened once the proxy closed or `clientAlive` reports that the client left during the resolution.
+ * Resolve the exchange's host once, refuse any address {@link admitAnswers} does not admit, and connect to the first
+ * resolved address so a second resolution can never redirect the connection.
+ * A public name this Host cannot look up goes to the proxy by name, only with the person's permission.
+ * The connection is tracked for `close()` as soon as it exists and is never opened once the proxy closed or the client
+ * left during the resolution.
  */
-async function dialPublic(state: ProxyState, host: string, port: number, clientAlive: () => boolean): Promise<Socket> {
-  const addresses = await state.runtime.resolveHost(host, state.shutdown)
-  if (state.shutdown.aborted || !clientAlive()) {
-    throw new EgressError(`Connection to '${host}' abandoned: the client or the proxy closed during name resolution.`, 'EGRESS_CLOSED', { domain: host })
+async function dialPublic(state: ProxyState, exchange: LiveExchange, client: Socket, scheme: 'http' | 'https'): Promise<Socket> {
+  const { host, port } = exchange
+  const closed = (): boolean => state.shutdown.aborted || client.destroyed
+  const route = state.runtime.connectAddress === undefined ? state.runtime.route : undefined
+  const origin = new URL(scheme + '://' + (isIP(host) === 6 ? `[${host}]` : host) + ':' + String(port))
+  const abandoned = (): EgressError =>
+    new EgressError(`Connection to '${host}' abandoned: the client or the proxy closed during name resolution.`, 'EGRESS_CLOSED', { domain: host })
+  const unusable = (): EgressError =>
+    new EgressError(`Name resolution for '${host}' returned no usable address.`, 'EGRESS_UPSTREAM_ERROR', { domain: host })
+  let addresses: readonly string[] = []
+  let lookupFailure: Error | undefined
+  try {
+    addresses = await state.runtime.resolveHost(host, state.shutdown)
+  } catch (error: unknown) {
+    lookupFailure = error instanceof Error ? error : new Error(String(error))
   }
-  const address = addresses[0]
-  if (address === undefined || addresses.some(candidate => isIP(candidate) === 0)) {
-    throw new EgressError(`Name resolution for '${host}' returned no usable address.`, 'EGRESS_UPSTREAM_ERROR', { domain: host })
+  if (closed()) throw abandoned()
+  let address = addresses[0]
+  if (addresses.some(candidate => isIP(candidate) === 0)) throw unusable()
+  if (address !== undefined) {
+    exchange.viaVpn = admitAnswers(host, addresses, state.runtime.vpn) === 'vpn'
+  } else {
+    if (route === undefined || !isPublicName(host) || await route.proxyFor(origin) === undefined) {
+      throw lookupFailure ?? unusable()
+    }
+    admitProxyName(host, state.runtime.vpn)
+    exchange.viaVpn = true
+    address = host
   }
-  if (addresses.some(isNonPublicIpAddress)) {
-    throw new EgressError(
-      `Egress denied for '${host}': the name resolves to a private or internal address.`,
-      'EGRESS_DENIED',
-      { domain: host },
-    )
+  if (route !== undefined) {
+    const socket = await route.tunnel(origin, address, client, state.shutdown, state.runtime.spec.upstreamTimeoutMs)
+    if (closed()) {
+      socket?.destroy()
+      throw new EgressError('Proxy connection closed.', 'EGRESS_CLOSED')
+    }
+    if (socket !== undefined) return state.track(socket)
+    // The proxy was switched off meanwhile; a direct connection by name would skip the address check.
+    if (address === host && isIP(host) === 0) throw unusable()
   }
   return state.track(state.connect({ host: address, port }))
 }
@@ -564,9 +605,9 @@ async function relayTunnel(
   const { runtime } = state
   let upstream: Socket
   try {
-    upstream = await dialPublic(state, exchange.host, exchange.port, () => !client.destroyed)
+    upstream = await dialPublic(state, exchange, client, 'https')
   } catch (error: unknown) {
-    if (error instanceof EgressError && error.code === 'EGRESS_DENIED') {
+    if (error instanceof EgressError && isRefusal(error)) {
       auditRefusal(
         runtime,
         exchange.action,

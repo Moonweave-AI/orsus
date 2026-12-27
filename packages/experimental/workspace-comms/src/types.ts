@@ -131,6 +131,10 @@ export interface GroupFields {
   /** True when the other side of a direct message was retired. */
   readonly readOnly: boolean
   readonly sec: GroupSection
+  /** Latest message cleared from this viewer’s history. */
+  readonly clearedThrough?: { readonly at: number; readonly id: string }
+  /** Messages this viewer deleted from their own view. */
+  readonly removed?: readonly string[]
   /** Unread messages for the viewer. */
   readonly unread: number
   /** The viewer muted the conversation. */
@@ -179,6 +183,10 @@ export type MessageTraceStep = ChatTraceStep
 
 /** One structured reference carried by a message. */
 export interface MessageRef {
+  /** Sender-confirmed session excerpt visible to recipients. */
+  readonly excerpt?: string
+  /** UTF-16 offsets of the role labels inserted by the Host. Older excerpts have no offsets. */
+  readonly excerptRoleOffsets?: readonly number[]
   readonly kind: string
   readonly id: string
 }
@@ -324,9 +332,12 @@ export interface InboxFields {
     readonly sessionId: string
     readonly pluginId?: string
     readonly freshApproval?: boolean
+    readonly jobScoped?: boolean
   }
   /** Chat channel id associated with this approval when triggered from a `chat:<channelId>` thread. */
   readonly channelId?: string
+  /** Work session of an agent that works on its own and asked for a person. */
+  readonly workSession?: string
   /** Inbox section the underlying item was filed under. */
   readonly section?: string
   /** Canonical navigation URI for opening the originating channel, Session, or Inbox item. */
@@ -462,3 +473,5 @@ export interface SwarmTimelinePage<Wave, Span, Handoff, Transition, TaskEvent> {
   readonly taskEvents: readonly TaskEvent[]
   readonly nextCursor: string | null
 }
+
+export type * from './swarm-work-types.ts'

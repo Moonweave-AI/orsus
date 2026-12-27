@@ -3,6 +3,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/tree
  */
 
+import { IconValue } from '@moonweaveai/orsus-client-ui-primitives'
 import { createElement, type ReactNode } from 'react'
 import { FileText, Folder, Table2, type LucideIcon } from 'lucide-react'
 import { DOC_ICONS, ICON_COLOR_MAP, VECTOR_ICON_MAP, type DocIconKey, type IconColorKey } from './icon-catalog.ts'
@@ -85,7 +86,13 @@ export function docIcon(doc: Pick<DocEntity, 'kind' | 'icon'>, size = 14): React
       })
     }
     if (parsed.kind === 'lucide') {
-      const IconComp = VECTOR_ICON_MAP[parsed.name] ?? KIND_ICON[doc.kind]
+      const IconComp = VECTOR_ICON_MAP[parsed.name]
+      // Names the shared picker offers beyond this list are drawn by the shared renderer.
+      if (IconComp === undefined) {
+        return createElement(IconValue, {
+          value: `icon:lucide:${parsed.name}:${parsed.color}`, size, fallback: createElement(KIND_ICON[doc.kind], { size, 'aria-hidden': true }),
+        })
+      }
       return createElement(IconComp, {
         size,
         'aria-hidden': true,

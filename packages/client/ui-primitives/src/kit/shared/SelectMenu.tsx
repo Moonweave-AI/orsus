@@ -59,20 +59,24 @@ export function SelectMenu<T extends string>({ value, options, onChange, placeho
       {searchable && <div data-sel-search="" className={css.selSearch}><Search size={14} /><input autoFocus value={q} onChange={(e) =>{  setQ(e.target.value) }} placeholder={searchPlaceholder ?? t('search')} aria-label={searchPlaceholder ?? t('search')} /></div>}
       <div className={css.selList}>
         {shown.length === 0 && !(creatable && needle) && <div className={cx(css.selEmpty, css.tUiReg, css.c3)}>{emptyLabel ?? t('noMatches')}</div>}
-        {shown.map((o) => {
-          const head = o.group !== lastGroup && o.group ? <div key={`g-${o.group}`} className={cx(css.selGroup, css.tLabel)} role="presentation">{o.group}</div> : null
-          lastGroup = o.group
-          const sub = o.disabled && o.disabledReason ? o.disabledReason : o.sub
-          return <Fragment key={o.id}>{head}
-            <button type="button" role="option" aria-selected={o.id === value} aria-disabled={o.disabled || undefined} data-s={o.disabled ? 'disabled' : undefined} tabIndex={-1} title={o.disabledReason} className={cx(css.menuItem, css.selOpt)} data-two={hasSub && sub ? true : undefined}
-              onClick={() => { if (o.disabled) return; onChange(o.id); close(); ref.current?.focus() }}>
-              {o.art ?? (o.icon && <I icon={o.icon} size={14} />)}
-              <span className={cx(css.grow, css.col)} style={{ minWidth: 0 }}><span className={cx(css.trunc, o.mono === true && css.mono)}>{o.label}</span>{sub && <span className={cx(css.tCaption, css.c3, css.trunc)}>{sub}</span>}</span>
-              {o.hint && <span className={cx(css.c3, css.tCaption)}>{o.hint}</span>}
-              {o.id === value && <Check size={14} />}
-            </button>
-          </Fragment>
-        })}
+        {(() => {
+          const hasLead = shown.some(o => o.art !== undefined || o.icon !== undefined)
+          return shown.map((o) => {
+            const head = o.group !== lastGroup && o.group ? <div key={`g-${o.group}`} className={cx(css.selGroup, css.tLabel)} role="presentation">{o.group}</div> : null
+            lastGroup = o.group
+            const sub = o.disabled && o.disabledReason ? o.disabledReason : o.sub
+            const lead = o.art ?? (o.icon ? <I icon={o.icon} size={14} /> : undefined)
+            return <Fragment key={o.id}>{head}
+              <button type="button" role="option" aria-selected={o.id === value} aria-disabled={o.disabled || undefined} data-s={o.disabled ? 'disabled' : undefined} tabIndex={-1} title={o.disabledReason} className={cx(css.menuItem, css.selOpt)} data-two={hasSub && sub ? true : undefined}
+                onClick={() => { if (o.disabled) return; onChange(o.id); close(); ref.current?.focus() }}>
+                {hasLead && (o.art !== undefined ? lead : <span className={css.menuLead} aria-hidden="true">{lead}</span>)}
+                <span className={cx(css.grow, css.col)} style={{ minWidth: 0 }}><span className={cx(css.trunc, o.mono === true && css.mono)}>{o.label}</span>{sub && <span className={cx(css.tCaption, css.c3, css.trunc)}>{sub}</span>}</span>
+                {o.hint && <span className={cx(css.c3, css.tCaption)}>{o.hint}</span>}
+                {o.id === value && <Check size={14} />}
+              </button>
+            </Fragment>
+          })
+        })()}
         {creatable && needle && !options.some(o => o.label.trim().toLowerCase() === needle) && (
           <button type="button" role="option" aria-selected={false} tabIndex={-1} className={cx(css.menuItem, css.selOpt)} onClick={() => { creatable.onCreate(q.trim()); close(); ref.current?.focus() }}>
             <Plus size={14} /><span className={cx(css.grow, css.trunc)}>{creatable.label ? creatable.label(q.trim()) : t('create', { p1: q.trim() })}</span>

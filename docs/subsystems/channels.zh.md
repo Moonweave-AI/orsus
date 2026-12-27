@@ -90,14 +90,14 @@ bot 令牌、webhook 密钥、签名密钥、公钥、企业微信的企业 id�
 | `adapters.wecomWechat.principals` | 无 | 使用企业微信用户 id、角色为 `owner` 或 `member` 的 `{ externalId, role }` 条目；只有这些发送者被准入。 |
 | `adapters.qq.enabled` | `false` | 启动 QQ 机器人适配器。 |
 | `adapters.qq.path`、`appIdCredential`、`appSecretCredential` | 启用时必填 | 回调路径，以及 app id 与机器人 secret 的凭据引用。 |
-| `adapters.qq.principals`、`tokenUrl` | 无、`https://bots.qq.com/app/getAppAccessToken` | 使用 QQ 用户 openid 的条目，以及签发访问令牌的 URL。 |
+| `adapters.qq.principals`、`tokenUrl` | 无、`https://api.bot.qq.com/app/getAppAccessToken` | 使用 QQ 用户 openid 的条目，以及签发访问令牌的 URL。 |
 | `adapters.slack.enabled` | `false` | 启动 Slack 适配器。 |
 | `adapters.slack.path`、`botTokenCredential`、`signingSecretCredential` | 启用时必填 | 事件路径，以及 bot 令牌与签名密钥的凭据引用。 |
 | `adapters.slack.principals` | 无 | 使用 Slack 成员 id 的 `{ externalId, role }` 条目。 |
 | `adapters.discord.enabled` | `false` | 启动 Discord 适配器。 |
 | `adapters.discord.path`、`botTokenCredential`、`publicKeyCredential` | 启用时必填 | 交互路径，以及 bot 令牌与应用公钥的凭据引用。 |
 | `adapters.discord.principals`、`acknowledgementText` | 无、`Received.` | 使用 Discord 用户 id 的条目，以及对命令的私密确认。 |
-| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`、`https://api.sgroup.qq.com`、`https://slack.com`、`https://discord.com/api/v10` | `wecomWechat`、`qq`、`slack` 与 `discord` 的平台 API 基础 URL：`https`，或回环主机上的 `http`。 |
+| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`、`https://api.bot.qq.com`、`https://slack.com`、`https://discord.com/api/v10` | `wecomWechat`、`qq`、`slack` 与 `discord` 的平台 API 基础 URL：`https`，或回环主机上的 `http`。 |
 | `adapters.<platform>.maxBodyBytes`、`requestTimeoutMs`、`replayWindowSeconds` | `262144`、`15000`、`300` | 接受的最大回调请求体、API 请求被中止前的毫秒数，以及已签名时间戳与时钟之间允许的最大秒数差。 |
 | `adapters.email.enabled` | `false` | 启动电子邮件适配器；需要 `mailTransport` 插件选项。 |
 | `adapters.email.address`、`imap`、`smtp` | 启用时必填 | 邮箱与两个服务器及其密码凭据引用；`secure` 默认为 `true`。 |

@@ -3,6 +3,7 @@ import { Button, FileTypeIcon, IconDeliverDocRegular, IconFolderOpenOutlineRegul
   IconNewChatOutlineRegular, IconBrowseOutlineRegular, Modal, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceInjected } from './index.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
+import { spaceErrorText } from './SpaceErrorBanner.tsx'
 import type { SpaceScreen } from './store.ts'
 import css from './SpaceTaskExecution.module.css'
 
@@ -23,7 +24,7 @@ Pick<SpaceInjected, 'actions' | 't'> & { readonly screen: SpaceScreen }) {
       <Button size="sm" variant="primary" disabled={confirmation?.pending || confirmation?.error !== undefined || confirmation?.issue !== undefined}
         onClick={() => { void actions.confirmOperation() }}>{t(confirmation?.pending ? 'confirm.working' : 'confirm.apply')}</Button></>}>
     <div className={css.content}>
-      {confirmation?.error === undefined ? null : <p className={css.error} role="alert">{confirmation.error}</p>}
+      {confirmation?.error === undefined ? null : <p className={css.error} role="alert">{spaceErrorText(confirmation.error, t, screen)}</p>}
       {confirmation?.issue === undefined ? null : <p className={css.error} role="alert">{t(confirmation.issue === 'unsaved' ? 'record.unsaved' : confirmation.issue)}</p>}
       {confirmation?.pending ? <p className={css.pending} role="status"><StateDot state="ongoing" />{t('confirm.working')}</p> : null}
       {confirmation === null ? null : <p className={css.description}>{t(`confirm.${confirmation.kind}`)}</p>}

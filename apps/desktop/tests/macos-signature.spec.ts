@@ -79,7 +79,7 @@ describe('desktop macOS release signature', () => {
         identity: RELEASE_ENVIRONMENT.ORSUS_DESKTOP_MACOS_SIGNING_IDENTITY,
         forceCodeSigning: true,
         notarize: true,
-        signIgnore: ['/Contents/Resources/app\\.asar\\.unpacked/orsus(?:/|$)', '/Contents/Resources/runtime/(?:primary-runtime|messages)(?:/|$)', '\\.pak$'],
+        signIgnore: ['/Contents/Resources/app\\.asar\\.unpacked/orsus(?:/|$)', '/Contents/Resources/runtime/(?:primary-runtime|messages|managed-engine)(?:/|$)', '\\.pak$'],
       },
       dmg: {
         format: 'ULMO',
@@ -121,6 +121,7 @@ describe('desktop macOS release signature', () => {
     expect(ignored('/App.app/Contents/Resources/runtime/primary-runtime/dependencies/pnpm/addon.node')).toBe(true)
     expect(ignored('/App.app/Contents/Resources/runtime/messages/message-service')).toBe(true)
     expect(ignored('/App.app/Contents/Resources/runtime/messages/wechat-scan')).toBe(true)
+    expect(ignored('/App.app/Contents/Resources/runtime/managed-engine/bin/limactl')).toBe(true)
     for (const path of [
       '/App.app/Contents/Resources/runtime/node/node',
       '/App.app/Contents/Frameworks/Electron.framework/Versions/A/library.dylib',

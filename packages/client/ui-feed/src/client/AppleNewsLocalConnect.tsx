@@ -1,6 +1,6 @@
 /** Explicit owner consent for the separately selected local macOS News store. */
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AppleNewsEditorialCacheConnection, AppleNewsNativeConnection, FeedAccountResult } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedKey } from './locales.ts'
@@ -91,6 +91,6 @@ export function AppleNewsLocalConnect({ purpose, status, disabled, connect, disc
         run(disconnect, (value) => { if (value) onChange('disconnected'); else { setError('accountStorage'); onUncertain?.() } })
       }}>{t('disconnect')}</Button>}
     </div>}
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <ErrorBar>{t(error)}</ErrorBar>}
   </div>
 }

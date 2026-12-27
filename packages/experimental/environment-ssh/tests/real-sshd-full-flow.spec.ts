@@ -148,6 +148,8 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
     await execFile('ssh-keygen', ['-q', '-t', 'ed25519', '-N', keyPassphrase, '-f', passphraseKeyPath])
 
     const { readFile } = await import('node:fs/promises')
+    const hostPub = await readFile(`${hostKeyPath}.pub`, 'utf8')
+    await writeFile(join(rootDir, 'known_hosts'), `[127.0.0.1]:${String(port)} ${hostPub.trim()}\n`, 'utf8')
     const plainPub = await readFile(`${plainKeyPath}.pub`, 'utf8')
     const passPub = await readFile(`${passphraseKeyPath}.pub`, 'utf8')
     await writeFile(authKeysPath, `${plainPub.trim()}\n${passPub.trim()}\n`, 'utf8')
@@ -171,7 +173,7 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
       'StrictModes no',
       'AllowTcpForwarding yes',
       'AllowStreamLocalForwarding yes',
-      `SetEnv PATH=${remotePath}`,
+      `SetEnv PATH=${remotePath} HOME=${rootDir}`,
       'Subsystem sftp internal-sftp',
     ].join('\n') + '\n', 'utf8')
 
@@ -183,7 +185,7 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
       `  Port ${String(port)}`,
       `  User ${username}`,
       `  IdentityFile ${plainKeyPath}`,
-      '  StrictHostKeyChecking accept-new',
+      '  StrictHostKeyChecking yes',
     ].join('\n') + '\n', 'utf8')
 
     sshdProcess = spawn(sshdPath as string, ['-D', '-e', '-f', sshdConfigPath], {
@@ -207,11 +209,6 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
           clearTimeout(timer)
           resolve()
         })
-      })
-    }
-    if (port > 0) {
-      await execFile('ssh-keygen', ['-R', `[127.0.0.1]:${String(port)}`]).catch((_knownHostsErr: unknown) => {
-        // Entry may already be absent if known_hosts was untouched or cleared.
       })
     }
     if (rootDir.length > 0) {
@@ -242,7 +239,7 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
         open: () => Promise.reject(new Error('Static links should not be invoked for dynamic SSH profiles')),
       },
       // This flow runs no PTC code, and the built PTC worker is absent from a clean checkout.
-      profileLinks: createProfileSshLinkFactory({ hostCtx: ctx, ptcBootstrap: async () => 'export {}' }),
+      profileLinks: createProfileSshLinkFactory({ hostCtx: ctx, knownHostsFile: join(rootDir, 'known_hosts'), ptcBootstrap: async () => 'export {}' }),
     })
 
     const store = new SshProfileStore({ jsonPath: join(rootDir, 'profiles.json') })
@@ -251,6 +248,7 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
       provider,
       defaultSshConfigPath: sshConfigPath,
       homeDir: rootDir,
+      knownHostsFile: join(rootDir, 'known_hosts'),
     })
 
     try {
@@ -271,7 +269,7 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
         identityFile: parsedCmd!.identityFile,
         secret: keyPassphrase,
         remoteWorkdir: parsedCmd!.remoteWorkdir,
-        strictHostKeyChecking: 'accept-new',
+        strictHostKeyChecking: 'yes',
         autoReconnect: false,
       })
       expect(passProfile.hasCredential).toBe(true)

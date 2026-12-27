@@ -24,6 +24,10 @@
   padding: var(--dsw-space-5) var(--dsw-space-4);
 }
 
+.centered { align-items: center; text-align: center; }
+.centered .text { align-items: center; }
+.centered .actions { justify-content: center; }
+
 .tile {
   display: grid;
   place-items: center;

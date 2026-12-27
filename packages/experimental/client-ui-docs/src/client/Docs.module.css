@@ -155,6 +155,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .commentWhen { color: var(--dsw-text-3); }
 .commentActions { display: inline-flex; opacity: 0; transition: opacity var(--dsw-dur-color); }
 .comment:hover .commentActions, .comment:focus-within .commentActions { opacity: 1; }
+@media (hover: none) { .commentActions { opacity: 1; } }
 .name { font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
 .commentText { margin: 0; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .composer { display: flex; align-items: center; gap: 10px; }
@@ -188,6 +189,10 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .sideActs { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; opacity: 0; pointer-events: none; background: linear-gradient(90deg, transparent 0%, var(--dsw-bg-canvas) 24%); transition: opacity var(--dsw-dur-color); }
 .sideRow:hover .sideActs, .sideRow:focus-visible .sideActs, .sideRow:has(:focus-visible) .sideActs { opacity: 1; pointer-events: auto; background: linear-gradient(90deg, transparent 0%, var(--dsw-state-hover) 24%); }
 .sideRow[data-sel='true']:hover .sideActs, .sideRow[data-sel='true']:focus-within .sideActs { background: linear-gradient(90deg, transparent 0%, var(--dsw-state-selected) 24%); }
+@media (hover: none) {
+  .sideRow { padding-right: 48px; }
+  .sideActs { display: inline-flex; opacity: 1; pointer-events: auto; }
+}
 
 /* Cover banner */
 .cover { position: relative; width: 100%; height: 144px; overflow: hidden; }
@@ -199,6 +204,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .cover[data-preset='slate'] { background: linear-gradient(120deg, var(--dsw-cat-slate-tint), var(--dsw-bg-raised)); }
 .coverControls { position: absolute; right: 16px; bottom: 12px; display: inline-flex; gap: 6px; opacity: 0; transition: opacity var(--dsw-dur-color); }
 .cover:hover .coverControls, .cover:focus-within .coverControls { opacity: 1; }
+@media (hover: none) { .coverControls { opacity: 1; } }
 .chromeHasCover { padding-top: 0; margin-top: -18px; }
 
 /* Outline & Source Mode */
@@ -222,6 +228,10 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .tr:hover .tableDelBtn, .tableCell:focus-within .tableDelBtn { opacity: 1; }
 /* Editing controls take no room until the table is pointed at or has keyboard focus. */
 .table:not(:hover, :focus-within) .tableDelBtn, .table:not(:hover, :focus-within) .tableFooter { display: none; }
+@media (hover: none) {
+  .table .tableDelBtn { display: inline-grid; opacity: 1; }
+  .table .tableFooter { display: flex; }
+}
 .tableFooter { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-top: 1px solid var(--dsw-border-subtle); background: var(--dsw-bg-raised); }
 .inlineCode { padding: 1px 5px; border-radius: var(--dsw-radius-4); background: var(--dsw-bg-raised); font-family: var(--dsw-font-family-code); font-size: 0.92em; }
 
@@ -338,7 +348,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .nbAiPre { margin: 0; white-space: pre-wrap; font: inherit; font-size: var(--dsw-font-size-13); color: var(--dsw-text-1); }
 
 /* Enhanced Database Surface + 12 views */
-.dbEmbedded { margin: 8px 0; padding: 14px 16px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); }
+.dbEmbedded { container: db-wrap / inline-size; min-width: 0; max-width: 100%; box-sizing: border-box; margin: 8px 0; padding: 14px 16px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); }
 .dbEmbeddedHead { display: flex; align-items: center; gap: 8px; padding-bottom: 4px; }
 .dbColResize { position: absolute; right: -2px; top: 0; bottom: 0; width: 5px; cursor: col-resize; z-index: 3; }
 .dbColResize:hover { background: var(--dsw-accent); opacity: 0.65; }
@@ -742,9 +752,11 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .nbLinkToolbar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .nbUrlMode { padding: 8px 10px; border-radius: var(--dsw-radius-6); background: var(--dsw-bg-raised); font-size: var(--dsw-font-size-13); overflow-wrap: anywhere; }
 .nbMentionMode { padding: 6px 8px; }
-.nbMentionPill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--dsw-radius-full); background: var(--dsw-state-selected); color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); text-decoration: none; }
+.nbMentionPill { box-sizing: border-box; display: inline-flex; align-items: center; max-width: 100%; gap: 6px; padding: 4px 10px; border-radius: var(--dsw-radius-full); background: var(--dsw-state-selected); color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); text-decoration: none; }
+.nbMentionPill > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nbMentionPill > span:not(:only-of-type):last-of-type { flex: none; max-width: 40%; }
 .nbMentionPill:hover { background: var(--dsw-state-hover); }
-.nbFavicon { width: 14px; height: 14px; border-radius: var(--dsw-radius-4); object-fit: contain; }
+.nbFavicon { box-sizing: border-box; width: 16px; height: 16px; flex: none; padding: 1px; border-radius: var(--dsw-radius-4); background: var(--dsw-gray-0); object-fit: contain; }
 .nbPreviewCard { display: flex; flex-direction: column; border: 1px solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); overflow: hidden; text-decoration: none; color: inherit; }
 .nbPreviewCard:hover { border-color: var(--dsw-border-strong); }
 .nbPreviewCover { width: 100%; max-height: 200px; overflow: hidden; background: var(--dsw-bg-canvas); }
@@ -809,6 +821,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .nbHoverHost { position: relative; width: 100%; }
 .nbHoverToolbar { position: absolute; top: 8px; right: 8px; z-index: 15; display: inline-flex; align-items: center; gap: 2px; padding: 3px 5px; border-radius: var(--dsw-radius-full); background: var(--dsw-bg-elevated); box-shadow: var(--dsw-shadow-popover); opacity: 0; pointer-events: none; transition: opacity 140ms ease; }
 .nbHoverHost:hover > .nbHoverToolbar, .nbHoverHost:focus-within > .nbHoverToolbar, .nbDocViewer:hover > .nbHoverToolbar, .nbDocViewer:focus-within > .nbHoverToolbar { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .nbHoverToolbar { opacity: 1; pointer-events: auto; } }
 
 .nbDropzoneCard { margin: 6px 0; padding: 12px 16px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); display: flex; flex-direction: column; gap: 8px; }
 .nbDropzoneTabs { display: inline-flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--dsw-border-subtle); padding-bottom: 6px; }
@@ -943,7 +956,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .dbNameCell > .dbRowMenu { position: absolute; right: 0; }
 .dbRowMenu { display: inline-flex; flex: none; margin-left: auto; opacity: 0; transition: opacity var(--dsw-dur-color); }
 .dbRow:hover .dbRowMenu, .dbRow:focus-within .dbRowMenu { opacity: 1; }
-@media (hover: none) { .dbOpenPill, .dbRowMenu, .dbCalAdd { opacity: 1; } }
+@media (hover: none) { .dbRowChk, .dbOpenPill, .dbRowMenu { opacity: 1; } }
 .dbGridCell button:is(.dbTagTrigger), .dbCell > div button, .dbCell > span > button { min-height: 28px; margin-inline: 0; padding-inline: 3px; }
 .dbCell { overflow: hidden; font-size: var(--dsw-font-size-13); }
 .dbCell .dbDate { font-size: var(--dsw-font-size-13); }
@@ -1003,8 +1016,58 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .dbCalAdd { position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-3); opacity: 0; cursor: pointer; }
 .dbCalCell:hover .dbCalAdd, .dbCalAdd:focus-visible { opacity: 1; }
 .dbCalAdd:hover { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
+@media (hover: none) { .dbCalAdd { opacity: 1; } }
 .dbImport { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-block: 8px; }
 .dbImport textarea { width: 100%; height: 168px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-8); background: var(--dsw-bg-canvas); color: var(--dsw-text-1); font: var(--dsw-font-size-12) / 1.6 var(--dsw-font-mono); resize: vertical; }
+
+/* Notion-grade database enhancements: colored options, number bars, row drag handles, range selection, aligned summaries, groups, templates */
+.dbOptPill { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 20px; padding: 0 8px; border-radius: var(--dsw-radius-full); background: color-mix(in srgb, var(--opt-c) 16%, transparent); color: var(--dsw-text-1); font-size: var(--dsw-font-size-12); line-height: 1; white-space: nowrap; }
+.dbOptDot { width: 6px; height: 6px; border-radius: var(--dsw-radius-full); background: var(--opt-c); flex: none; }
+.dbNumVal { font-variant-numeric: tabular-nums; }
+.dbNumBarWrap { display: inline-flex; align-items: center; gap: 8px; width: 100%; min-width: 84px; }
+.dbRowGrip { display: inline-grid; place-items: center; width: 16px; height: 20px; flex: none; padding: 0; border: 0; border-radius: var(--dsw-radius-4); background: transparent; color: var(--dsw-text-3); opacity: 0; cursor: grab; transition: opacity var(--dsw-dur-color); }
+.dbRow:hover .dbRowGrip, .dbRow:focus-within .dbRowGrip { opacity: 1; }
+@media (hover: none) { .dbRowGrip { opacity: 1; } }
+.dbRow[data-drag-over] { box-shadow: inset 0 2px 0 var(--dsw-accent); }
+.dbGridCell[data-col-over] { box-shadow: inset 2px 0 0 var(--dsw-accent); }
+.dbGridCell[data-cell-sel] { box-shadow: inset 0 0 0 1.5px var(--dsw-accent); background: color-mix(in srgb, var(--dsw-accent) 10%, transparent); border-radius: var(--dsw-radius-4); }
+.dbAddColCell { justify-content: center; }
+.dbCalcRow { height: 34px; border-bottom: 0; font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); background: transparent; }
+.dbCalcBtn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 24px; padding: 0 6px; border: 0; border-radius: var(--dsw-radius-4); background: transparent; color: var(--dsw-text-3); font: inherit; cursor: pointer; opacity: 0; transition: opacity var(--dsw-dur-color), background var(--dsw-dur-color); }
+.dbCalcBtn[data-has-calc], .dbCalcRow:hover .dbCalcBtn, .dbCalcBtn:focus-visible, .dbCalcBtn[aria-expanded='true'] { opacity: 1; }
+.dbCalcBtn[data-has-calc] { color: var(--dsw-text-2); font-variant-numeric: tabular-nums; }
+.dbCalcBtn:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+@media (hover: none) { .dbCalcBtn { opacity: 1; } }
+.dbGroupStack { display: flex; flex-direction: column; gap: 16px; }
+.dbGroupSection { display: flex; flex-direction: column; gap: 4px; }
+.dbGroupHead { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 4px; }
+.dbGroupToggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-medium); cursor: pointer; }
+.dbGroupToggle:hover { background: var(--dsw-state-hover); }
+.dbNewSplit { display: inline-flex; align-items: center; gap: 1px; }
+.dbDatePop { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.dbDateRow { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.dbDateToggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 0 4px; border-radius: var(--dsw-radius-6); font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); cursor: pointer; user-select: none; }
+.dbDateToggle:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+.dbOptEditor { display: flex; flex-direction: column; gap: 10px; }
+.dbOptList { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+.dbOptEditRow { display: flex; align-items: center; gap: 6px; }
+.dbFormulaInput { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-8); background: var(--dsw-bg-canvas); color: var(--dsw-text-1); font: var(--dsw-font-size-13) / 1.5 var(--dsw-font-mono); resize: vertical; }
+.dbFormulaChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dbFilterGroupBox { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); border: 1px solid var(--dsw-border-subtle); }
+.dbRowBodyArea { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); color: var(--dsw-text-1); font: var(--dsw-font-size-13) / 1.6 inherit; resize: vertical; }
+.dbDateNotice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; padding: 12px 16px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); border: 1px solid var(--dsw-border-subtle); }
+.dbDateNoticeText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dbDateNoticeTitle { font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
+.dbFilesPop { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.dbFilesList { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow-y: auto; }
+.dbFilesRow { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 6px; border-radius: var(--dsw-radius-6); }
+.dbFilesRow:hover { background: var(--dsw-state-hover); }
+.dbFilesOpenBtn { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); text-align: left; cursor: pointer; }
+.dbFilesOpenBtn:hover { text-decoration: underline; }
+.dbFilesName { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--dsw-text-2); font-size: var(--dsw-font-size-13); }
+.dbFilesDrop { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 12px; border: 1px dashed var(--dsw-border-default); border-radius: var(--dsw-radius-8); background: transparent; color: var(--dsw-text-2); font: inherit; font-size: var(--dsw-font-size-12); cursor: pointer; }
+.dbFilesDrop:hover, .dbFilesDrop[data-over] { background: var(--dsw-state-hover); color: var(--dsw-text-1); border-color: var(--dsw-accent); }
+.dbFilesPreviewMedia { display: block; max-width: 100%; max-height: 68vh; margin-inline: auto; border-radius: var(--dsw-radius-8); }
 
 /* Row page: side peek, center peek, or the whole panel. */
 .rowPage { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; height: 100%; }
@@ -1059,38 +1122,6 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .emptyStartersLabel { font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); }
 .emptyStartersGrid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: -10px; }
 
-/* Compact card of an embedded database. */
-.dbEmbed { container: embedded / inline-size; margin: 10px 0; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); overflow: hidden; }
-.dbEmbedHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; padding: 5px 8px 5px 12px; border-bottom: 1px solid var(--dsw-border-subtle); color: var(--dsw-text-3); }
-.dbEmbedTitle { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
-.dbEmbedTabs { display: flex; gap: 4px; margin-left: 8px; }
-.dbEmbedTab { color: var(--dsw-text-3); }
-.dbEmbedTab[aria-selected='true'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
-.dbEmbedChip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--dsw-radius-6); font-size: var(--dsw-font-size-12); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-2); background: var(--dsw-control-fill); }
-.dbEmbedRow { display: grid; grid-template-columns: minmax(0, 1.6fr) 130px 150px 80px; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 0 12px; border: 0; border-top: 1px solid var(--dsw-border-subtle); background: transparent; font-family: inherit; font-size: var(--dsw-font-size-13); color: inherit; text-align: center; transition: background var(--dsw-dur-color); }
-button.dbEmbedRow:hover { background: var(--dsw-state-hover); }
-.dbEmbedRowHead { min-height: 30px; border-top: 0; text-align: left; font-size: var(--dsw-font-size-12); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-3); }
-.dbEmbedName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; font-weight: var(--dsw-font-weight-medium); text-align: left; color: var(--dsw-text-1); }
-.dbEmbedRow > span:nth-child(2) { text-align: left; }
-.dbEmbedOwner { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--dsw-text-2); }
-.dbEmbedOwner > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dbEmbedEnd { text-align: right; }
-.dbEmbedDate { text-align: right; color: var(--dsw-text-2); }
-.dbEmbedBoard { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 12px; }
-.dbEmbedCol { display: flex; flex-direction: column; gap: 8px; }
-.dbEmbedColHead { display: flex; align-items: center; gap: 8px; height: 24px; font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); }
-.dbEmbedCard { display: flex; align-items: center; gap: 8px; padding: 12px; border: 0; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-canvas); font-family: inherit; font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); text-align: left; }
-.dbEmbedCard:hover { background: var(--dsw-state-hover); }
-.dbEmbedAdd { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 12px; border: 0; border-top: 1px solid var(--dsw-border-subtle); background: transparent; font-family: inherit; font-size: var(--dsw-font-size-13); color: var(--dsw-text-3); }
-.dbEmbedAdd:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
-@container embedded (max-width: 545px) {
-  .dbEmbedChip, .dbEmbedRow.dbEmbedRowHead { display: none; }
-  .dbEmbedRow { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding-block: 9px; text-align: left; }
-  .dbEmbedRow > :nth-child(even) { justify-self: end; }
-  .dbEmbedBoard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dbEmbedHead > button { margin-left: auto; }
-}
-
 /* Rows of the template manager. */
 .tplRow { display: flex; align-items: center; gap: 8px; min-height: 52px; }
 .tplIcon { color: var(--dsw-text-1); }
@@ -1107,3 +1138,8 @@ button.dbEmbedRow:hover { background: var(--dsw-state-hover); }
   .doc [data-be-row][data-type='table'] { padding-inline-end: 4px; }
   .doc [data-be-row][data-type='table'] > [contenteditable='false']:first-child:not([data-be-special]) { inset-inline: 100% auto; }
 }
+
+.findBar { position: sticky; top: 8px; z-index: 30; margin-inline-start: auto; width: max-content; display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--dsw-border-default); border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); box-shadow: var(--dsw-elevation-md); }
+::highlight(dx-find) { background: var(--dsw-state-selected); }
+::highlight(dx-find-current) { background: var(--dsw-accent-border); }
+.findScope { display: contents; }

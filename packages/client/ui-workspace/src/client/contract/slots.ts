@@ -116,6 +116,12 @@ export interface SessionRowScheduleOwnerProps {
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
+    /** Related work outside the Session tree of the active Space. */
+    'sidebar.workspaces.related': { kind: 'list'; scope: 'root'; owner: { readonly spaceId: string } }
+    /** Related work outside the Session manager's catalog and totals. */
+    'workspace.manager.related': { kind: 'list'; scope: 'root'; owner: { readonly spaceId: string } }
+    /** Persistent worker identities alongside a Session title. */
+    'sidebar.session.row.badge': { kind: 'list'; scope: 'root'; owner: SessionRowScheduleOwnerProps }
     /** Directory-flow hole under the conversation empty-state picker (declared by the WorkspacePicker entry). */
     'conversation.hero.workspace.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
     /** Directory-flow hole under the sidebar browsing region (declared by the WorkspaceBrowser entry). */
@@ -488,10 +494,12 @@ export type RowToastProps =
 export type WorkspaceBrowserProps =
   PropsRuntime<'sidebar.workspaces'>
   & PropsRenderSlots<
+    | 'sidebar.workspaces.related'
     | 'sidebar.workspaces.directoryFlow'
     | 'sidebar.workspaces.session.menu.item'
     | 'sidebar.workspaces.session.row.action'
     | 'sidebar.session.row.identity'
+  | 'sidebar.session.row.badge'
   | 'sidebar.session.row.leading'
     | 'sidebar.session.row.hover'
   >

@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import type { JobsSnapshot, JobView } from '@moonweaveai/orsus-api-job-controller/client'
 import type { SessionChangesViews } from '@moonweaveai/orsus-client-ui-conversation/client'
-import {
+import { ErrorBar,
   Button, EmptyState, ErrorState, IconButton, kit, relativeTime, isComposingKey, SkeletonRows, ProgressTrack,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -294,7 +294,7 @@ export function PlanPage({ plan, agent, editable, send, t }: PlanPageProps): Rea
   return (
     <div className={css.plan}>
       {plan.length === 0 ? (
-        <EmptyState compact illustration="tasks" title={t('summary.planEmpty')} body={t('summary.planEmptyBody')} />
+        <EmptyState compact centered illustration="tasks" title={t('summary.planEmpty')} body={t('summary.planEmptyBody')} />
       ) : (
         <>
           <div className={css.planHead}>
@@ -326,7 +326,7 @@ export function PlanPage({ plan, agent, editable, send, t }: PlanPageProps): Rea
           {t(pending.kind === 'added' ? 'summary.planAdded' : 'summary.planRemoved', { agent, step: pending.step })}
         </div>
       )}
-      {error !== null && <p className={css.error} role="alert">{error}</p>}
+      {error !== null && <ErrorBar>{error}</ErrorBar>}
       {editable && (
         <label className={css.planAdd}>
           <Plus size={14} aria-hidden="true" />
@@ -405,7 +405,7 @@ function Job({ sessionId, job, observed, expanded, toggle, now, editable, observ
           {log?.error === undefined
             ? <pre className={css.log}>{log === undefined || log.text === '' ? t('summary.noOutput') : log.text}</pre>
             : <p className={css.error} role="alert">{t('summary.outputFailed', { message: log.error })}</p>}
-          {refused && <p className={css.error} role="alert">{t('summary.stopFailed')}</p>}
+          {refused && <ErrorBar>{t('summary.stopFailed')}</ErrorBar>}
           {job.status === 'running' && editable && <Button size="xs" variant="secondary" onClick={stop}>{t('summary.stopTask')}</Button>}
         </div>
       )}
@@ -423,7 +423,7 @@ export function TasksPage({ jobs, initial, ...rest }: TasksPageProps): ReactNode
   const { t } = rest
   const now = useNow(jobs.length > 0)
   if (jobs.length === 0) {
-    return <EmptyState compact illustration="automations" title={t('summary.noTasks')} body={t('summary.noTasksBody')} />
+    return <EmptyState compact centered illustration="automations" title={t('summary.noTasks')} body={t('summary.noTasksBody')} />
   }
   return (
     <div className={css.jobs}>
@@ -457,7 +457,7 @@ export function OutputPage({ output, editable, followUp, t }: {
   readonly t: T
 }): ReactNode {
   if (output === undefined) {
-    return <EmptyState compact illustration="code" title={t('summary.noCommands')} body={t('summary.noCommandsBody')} />
+    return <EmptyState compact centered illustration="code" title={t('summary.noCommands')} body={t('summary.noCommandsBody')} />
   }
   return (
     <div className={css.output}>
@@ -621,9 +621,9 @@ export function TurnChangesPage({ turn, t }: { readonly turn: RecordedTurn; read
     })
     return () => { current = false }
   }, [turn])
-  if (error !== null) return <ErrorState compact title={t('summary.turnError')} desc={error} retryLabel={t('review.retry')} />
+  if (error !== null) return <ErrorState compact centered title={t('summary.turnError')} desc={error} retryLabel={t('review.retry')} />
   if (files === 'loading') return <Loading label={t('review.loading')} />
-  if (files === null) return <EmptyState compact illustration="history" title={t('summary.turnGone')} body={t('summary.turnGoneBody')} />
+  if (files === null) return <EmptyState compact centered illustration="history" title={t('summary.turnGone')} body={t('summary.turnGoneBody')} />
   return <FileRows files={files} keyOf={file => file.path} t={t}
     difference={(_, index) => <TurnDifference turn={turn} index={index} t={t} />} />
 }
@@ -647,17 +647,17 @@ export function ChangesPage({ sessionId, changes, fetcher, action, retry, t }: {
   const keyOf = (file: ChangedFile): string => `${file.staged ? 'staged' : 'worktree'}:${file.path}`
   if (changes.state === 'loading') return <Loading label={t('review.loading')} />
   if (changes.state === 'absent') {
-    return <EmptyState compact illustration="code" title={t('review.notRepo')} body={t('review.notRepoBody')} />
+    return <EmptyState compact centered illustration="code" title={t('review.notRepo')} body={t('review.notRepoBody')} />
   }
   if (changes.state === 'failed') {
     return (
       <ErrorState
-        compact title={t('review.error.title')} desc={changes.message} retryLabel={t('review.retry')}
+        compact centered title={t('review.error.title')} desc={changes.message} retryLabel={t('review.retry')}
         {...(retry === undefined ? {} : { onRetry: retry })}
       />
     )
   }
-  if (files.length === 0) return <EmptyState compact illustration="inbox-zero" title={t('review.clean')} body={t('review.cleanBody')} />
+  if (files.length === 0) return <EmptyState compact centered illustration="inbox-zero" title={t('review.clean')} body={t('review.cleanBody')} />
   return <FileRows files={files} keyOf={keyOf} action={action} t={t}
     difference={file => <Difference sessionId={sessionId} file={file} fetcher={fetcher} t={t} />} />
 }

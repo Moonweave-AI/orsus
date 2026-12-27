@@ -28,6 +28,7 @@ export type SidebarScreenOperationKind =
   | 'drag'
   | 'open'
   | 'focus'
+  | 'capture'
   | 'look'
   | 'select'
   | 'other'
@@ -47,7 +48,7 @@ export interface SidebarScreenRunning {
 
 const RUNNING_PHASES: ReadonlySet<string> = new Set(['working', 'paused', 'review', 'teaching'])
 const OPERATION_KINDS: ReadonlySet<string> = new Set([
-  'click', 'type', 'key', 'scroll', 'move', 'drag', 'open', 'focus', 'look', 'select', 'other',
+  'click', 'type', 'key', 'scroll', 'move', 'drag', 'open', 'focus', 'capture', 'look', 'select', 'other',
 ])
 /** Most characters accepted in one status text from the desktop shell. */
 const STATUS_TEXT_MAX_CHARS = 2000

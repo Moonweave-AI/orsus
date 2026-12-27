@@ -7,6 +7,7 @@
  * @module @moonweaveai/orsus-subagent-codex/run
  */
 
+import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -26,6 +27,7 @@ import {
   type SubagentRun,
   type SubagentStartRequest,
   type SubagentStopReason,
+  hostArgv,
 } from '@moonweaveai/orsus-subagent'
 import type {
   SubprocessHandle,
@@ -154,14 +156,17 @@ export function codexStartupFailure(cause: unknown): Error {
  * Resolve the Codex app-server launch command, preferring the discovered `PATH`
  * `codex` executable before falling back to the bundled `@openai/codex` wrapper.
  * @param env - Environment map supplying `PATH` (defaults to `process.env`).
+ * @param executable - Program the harness registry found; it wins over a search of `PATH`.
  * @returns Executable and fixed `app-server --stdio` arguments.
  */
 export function codexAppServerArgv(
   env: Readonly<Record<string, string | undefined>> = process.env,
+  executable?: string,
 ): string[] {
-  const discovered = resolveExecutableOnPath('codex', env)
+  const discovered = executable ?? resolveExecutableOnPath('codex', env)
   if (discovered !== undefined) {
-    return [discovered, 'app-server', '--stdio']
+    // A Windows `.cmd` shim is started through the program it names.
+    return hostArgv(discovered, ['app-server', '--stdio'], { platform: process.platform, env, home: homedir() })
   }
   return [process.execPath, CODEX_PACKAGE_BIN, 'app-server', '--stdio']
 }
@@ -172,6 +177,10 @@ export interface CodexRunSpec {
   readonly cwd: string
   /** Profile-selected native model; omitted to preserve Codex settings. */
   readonly model?: string
+  /** `thread/start` permission fields that replace the permission mode's. */
+  readonly threadParams?: Readonly<Record<string, string>>
+  /** The `codex` program found on this computer. */
+  readonly executable?: string | undefined
   /** Profile-selected native non-interactive permission mode. */
   readonly permissionMode: CodexPermissionMode
   /** Explicit deployment/test environment layered after the shared scrub. */
@@ -272,7 +281,7 @@ export async function startCodexRun(
   let child: SubprocessHandle
   try {
     child = spec.spawn({
-      argv: codexAppServerArgv({ ...process.env, ...spec.env }),
+      argv: codexAppServerArgv({ ...process.env, ...spec.env }, spec.executable),
       cwd: spec.cwd,
       stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       graceMs: spec.disposeGraceMs,
@@ -296,6 +305,7 @@ export async function startCodexRun(
       runId: spec.runId ?? publishedId,
       onEvent: spec.onEvent,
       requestApproval: spec.requestApproval,
+      ...spec.threadParams === undefined ? {} : { threadParams: spec.threadParams },
     },
   )
   const onStderr = (chunk: Buffer | string): void => {
@@ -440,7 +450,8 @@ export async function startCodexRun(
         // before the non-completed result settles.
         await new Promise<void>((resolve) => { setImmediate(resolve) })
         const facts = withProcessOutcome(wire.collectFailure())
-        return { ...terminal, diagnostic: recordFailureDiagnostic(facts) }
+        const reported = recordFailureDiagnostic(facts)
+        return { ...terminal, diagnostic: terminal.diagnostic ?? reported }
       } catch (error: unknown) {
         // Give stderr data already queued in Node one turn to reach the Host
         // before error settlement.

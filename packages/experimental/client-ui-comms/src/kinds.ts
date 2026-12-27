@@ -42,6 +42,10 @@ export interface PersonEntity extends EntityBase, PersonFields {
   readonly grantedSessions?: readonly string[]
   /** Whether the agent is on hold, as the people area serves it. */
   readonly paused?: boolean
+  /** State of the agent's own computer, as the people area serves it; absent when it has none yet. */
+  readonly computer?: 'running' | 'stopped'
+  /** Where the agent's work runs, as the people area serves it; absent means it may have its own computer. */
+  readonly environment?: { readonly mode?: string }
 }
 
 declare module '@moonweaveai/orsus-experimental-client-workspace-store/client' {

@@ -6,7 +6,7 @@
  * child documents, outline rail, and backlinks.
  * @module @moonweaveai/orsus-experimental-client-ui-docs/DocPage
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AtSign, Bookmark, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Code2, Columns2, Database, File,
@@ -16,16 +16,20 @@ import {
 } from 'lucide-react'
 import { keyHint,
   FileTypeIcon, IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
-  IconRightUpOutlineRegular, kit, renderTexToReact, useEntitySurface, Button, isComposingKey,
+  IconRightUpOutlineRegular, kit, renderTexToReact, useEntitySurface, Button, isComposingKey, formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { addDays } from './calendar.ts'
 import { CommentCounts } from './CommentCounts.tsx'
 import type { BodyState, DocsController, Outcome } from './controller.ts'
+import { changedBlock, EditHistory } from './history.ts'
 import type { DocsT } from './locales.ts'
 import { DIRECTIVE_BLOCK_TYPES, newBlockId, parseBlockPayload, parseBlocks, placeAnchor, serializeBlocks, type Block as MarkdownBlock } from './markdown.ts'
-import { NotionSpecialBlock } from './NotionBlocks.tsx'
+import { keepIds } from './AgentChanges.tsx'
+import { FindBar, FindQuery } from './find.tsx'
+import { MAX_COLUMNS, NotionSpecialBlock, readFileAsBase64 } from './NotionBlocks.tsx'
+import { markdownLink, pastedBlocks } from './paste-blocks.ts'
 import { ago, personOf, pickerItems } from './people.ts'
-import { renderInline, TableBlock } from './Rich.tsx'
+import { LocalizedTableBlock, renderInline } from './Rich.tsx'
 import { SpaceDocHeader } from './SpaceDocHeader.tsx'
 import { backlinksOf, docIcon, parseDocIcon } from './tree.ts'
 import type { CommentEntity, DocEntity, DocRefFile, DocRefGoal, DocRefProject, DocRefTask, Person, SyncedBlockEntity } from './types.ts'
@@ -81,6 +85,9 @@ export interface DocPageProps {
 /** Change handler of a property row the page shows read-only. */
 export const unchanged = (): void => undefined
 
+/** The desktop app has no search of its own; a browser keeps its own. */
+const DESKTOP = typeof window !== 'undefined' && window.location.protocol === 'orsus-app:'
+
 function toEditorBlocks(text: string): MarkdownBlock[] {
   const parsed = parseBlocks(text)
   return parsed.length > 0 ? parsed : [{ id: 'b0', type: 'p', text: '' }]
@@ -97,9 +104,13 @@ function toEditorViewBlock(block: MarkdownBlock): kit.Block {
 /** Normalize blocks emitted by BlockEditor back to canonical Markdown blocks while preserving text across heading/toggle conversions. */
 function fromEditorViewBlocks(next: readonly kit.Block[], prev: readonly MarkdownBlock[]): MarkdownBlock[] {
   const prevById = new Map(prev.map(b => [b.id, b]))
-  return next.map((raw) => {
+  return next.flatMap((view) => {
+    // A block keeps its fields through the editor; a duplicate has a new id and nothing to fall back on.
+    const raw = view as kit.Block & Partial<MarkdownBlock>
+
     const prevBlock = prevById.get(raw.id)
-    const rawType = raw.type
+    // `toEditorViewBlocks` renames three types for the editor; here they get their stored names back.
+    const rawType: string = raw.type
     const mappedType: MarkdownBlock['type'] = rawType === 'rich_toggle' ? 'toggle'
       : rawType === 'rich_code' ? 'code'
         : rawType === 'rich_callout' ? 'callout'
@@ -132,21 +143,178 @@ function fromEditorViewBlocks(next: readonly kit.Block[], prev: readonly Markdow
 
     const extra: Partial<MarkdownBlock> = {
       ...(raw.checked === undefined ? {} : { checked: raw.checked }),
+      ...(raw.indent === undefined ? {} : { indent: raw.indent }),
       ...(raw.lang === undefined ? (prevBlock?.lang !== undefined && mappedType === 'code' ? { lang: prevBlock.lang } : {}) : { lang: raw.lang }),
       ...(raw.tone === undefined ? (prevBlock?.tone !== undefined && mappedType === 'callout' ? { tone: prevBlock.tone } : {}) : { tone: raw.tone }),
-      ...(prevBlock?.icon !== undefined && mappedType === 'callout' ? { icon: prevBlock.icon } : {}),
-      ...(prevBlock?.agent !== undefined && mappedType === 'callout' ? { agent: prevBlock.agent } : {}),
-      ...(prevBlock?.body !== undefined && mappedType === 'toggle' ? { body: prevBlock.body } : {}),
-      ...(prevBlock?.open !== undefined && mappedType === 'toggle' ? { open: prevBlock.open } : {}),
+      ...(mappedType === 'callout' && (raw.icon ?? prevBlock?.icon) !== undefined ? { icon: raw.icon ?? prevBlock?.icon } : {}),
+      ...(mappedType === 'callout' && (raw.agent ?? prevBlock?.agent) !== undefined ? { agent: raw.agent ?? prevBlock?.agent } : {}),
+      ...(mappedType === 'toggle' && (raw.body ?? prevBlock?.body) !== undefined ? { body: raw.body ?? prevBlock?.body } : {}),
+      ...(mappedType === 'toggle' && (raw.open ?? prevBlock?.open) !== undefined ? { open: raw.open ?? prevBlock?.open } : {}),
     }
 
-    return {
-      id: raw.id,
-      type: mappedType,
-      text: mappedText,
-      ...extra,
+    let calloutTail: readonly MarkdownBlock[] = []
+    if (prevBlock?.type === 'callout' && mappedType !== 'callout' && mappedText.includes('\n')) {
+      const sub = parseBlocks(mappedText)
+      mappedText = sub[0]?.text ?? ''
+      calloutTail = sub.slice(1).map(child => ({ ...child, id: newBlockId() }))
     }
+
+    const block: MarkdownBlock = { id: raw.id, type: mappedType, text: mappedText, ...extra }
+    if (calloutTail.length > 0) return [block, ...calloutTail]
+    // A toggle turned into another kind of block leaves its content below it.
+    const holdsBody = prevBlock?.type === 'toggle' ? prevBlock.body
+      : prevBlock?.type === 'toggle_h1' || prevBlock?.type === 'toggle_h2' || prevBlock?.type === 'toggle_h3'
+        ? parseBlockPayload<{ body: string }>(prevBlock.text, { body: '' }).body : undefined
+    if (holdsBody === undefined || holdsBody === '' || mappedType === 'toggle' || mappedType.startsWith('toggle_h')) return [block]
+    return [block, ...parseBlocks(holdsBody).map(child => ({ ...child, id: newBlockId() }))]
   })
+}
+
+/** The caret in one of the page's own text blocks. */
+function caretIn(wrap: HTMLElement | null): { block: string; offset: number; text: string } | undefined {
+  const field = document.activeElement
+  const selection = window.getSelection()
+  if (wrap === null || !(field instanceof HTMLElement) || field.dataset.bid === undefined || !wrap.contains(field)
+    || selection === null || selection.rangeCount === 0 || !field.contains(selection.focusNode)) return undefined
+  const range = document.createRange()
+  range.selectNodeContents(field)
+  range.setEnd(selection.focusNode as Node, selection.focusOffset)
+  return { block: field.dataset.bid, offset: range.toString().length, text: field.textContent }
+}
+
+/** Put the caret back when redrawing took it: the block lost the focus or its text changed. */
+function restoreCaret(wrap: HTMLElement | null, was: { block: string; offset: number; text: string }): void {
+  const field = wrap?.querySelector<HTMLElement>(`[data-be-text][data-bid="${was.block}"]`)
+  if (field === null || field === undefined || (document.activeElement === field && field.textContent === was.text)) return
+  field.focus()
+  const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  range.selectNodeContents(field)
+  range.collapse(false)
+  let left = was.offset
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const length = (node.textContent ?? '').length
+    if (left <= length) { range.setStart(node, left); range.collapse(true); break }
+    left -= length
+  }
+  window.getSelection()?.removeAllRanges()
+  window.getSelection()?.addRange(range)
+}
+
+/** Map an offset inside one replaced span using its unchanged prefix and suffix. */
+function mapWithinSpan(oldSpan: string, newSpan: string, rel: number): number {
+  let pre = 0
+  const minLen = Math.min(oldSpan.length, newSpan.length)
+  while (pre < minLen && oldSpan.charCodeAt(pre) === newSpan.charCodeAt(pre)) pre += 1
+  if (rel <= pre) return rel
+  let suf = 0
+  while (
+    suf < minLen - pre
+    && oldSpan.charCodeAt(oldSpan.length - 1 - suf) === newSpan.charCodeAt(newSpan.length - 1 - suf)
+  ) suf += 1
+  if (rel >= oldSpan.length - suf) return newSpan.length - (oldSpan.length - rel)
+  return Math.min(newSpan.length - suf, rel)
+}
+
+function splitLinesWithEnds(text: string): string[] {
+  const out: string[] = []
+  let start = 0
+  for (let idx = text.indexOf('\n'); idx >= 0; idx = text.indexOf('\n', start)) {
+    out.push(text.slice(start, idx + 1))
+    start = idx + 1
+  }
+  if (start < text.length || out.length === 0) out.push(text.slice(start))
+  return out
+}
+
+/**
+ * Map a caret or selection offset from `before` to `after` so edits made earlier or later by another writer
+ * keep the caret at its own place in the text.
+ * @param before - previous raw Markdown text.
+ * @param after - updated raw Markdown text.
+ * @param offset - character index in `before`.
+ * @returns corresponding character index in `after`.
+ */
+export function mapTextOffset(before: string, after: string, offset: number): number {
+  const pos = Math.max(0, Math.min(before.length, offset))
+  if (before === after) return pos
+  const oldLines = splitLinesWithEnds(before)
+  const newLines = splitLinesWithEnds(after)
+  let top = 0
+  const minLines = Math.min(oldLines.length, newLines.length)
+  while (top < minLines && oldLines[top] === newLines[top]) top += 1
+  let bot = 0
+  while (
+    bot < minLines - top
+    && oldLines[oldLines.length - 1 - bot] === newLines[newLines.length - 1 - bot]
+  ) bot += 1
+  const aMid = oldLines.slice(top, oldLines.length - bot)
+  const bMid = newLines.slice(top, newLines.length - bot)
+  if (aMid.length * bMid.length > 250_000) return mapWithinSpan(before, after, pos)
+
+  const lcs = Array.from({ length: aMid.length + 1 }, () => new Array<number>(bMid.length + 1).fill(0))
+  const lenAt = (i: number, j: number): number => Number(lcs[i]?.[j])
+  for (let i = aMid.length - 1; i >= 0; i -= 1) {
+    const row = lcs[i] ?? []
+    for (let j = bMid.length - 1; j >= 0; j -= 1) {
+      row[j] = aMid[i] === bMid[j] ? lenAt(i + 1, j + 1) + 1 : Math.max(lenAt(i + 1, j), lenAt(i, j + 1))
+    }
+  }
+  const segments: { changed: boolean; oldText: string; newText: string }[] = []
+  const push = (changed: boolean, oldChunk: string, newChunk: string): void => {
+    if (oldChunk === '' && newChunk === '') return
+    const last = segments.at(-1)
+    if (last !== undefined && last.changed === changed) {
+      last.oldText += oldChunk
+      last.newText += newChunk
+    } else {
+      segments.push({ changed, oldText: oldChunk, newText: newChunk })
+    }
+  }
+  if (top > 0) {
+    const head = oldLines.slice(0, top).join('')
+    push(false, head, head)
+  }
+  let i = 0
+  let j = 0
+  while (i < aMid.length || j < bMid.length) {
+    const oldLine = aMid[i] ?? ''
+    const newLine = bMid[j] ?? ''
+    if (i < aMid.length && j < bMid.length && oldLine === newLine) {
+      push(false, oldLine, newLine)
+      i += 1
+      j += 1
+    } else if (j >= bMid.length || (i < aMid.length && lenAt(i + 1, j) >= lenAt(i, j + 1))) {
+      push(true, oldLine, '')
+      i += 1
+    } else {
+      push(true, '', newLine)
+      j += 1
+    }
+  }
+  if (bot > 0) {
+    const tail = oldLines.slice(oldLines.length - bot).join('')
+    push(false, tail, tail)
+  }
+  if (segments.length === 0) return 0
+  let oldAcc = 0
+  let newAcc = 0
+  for (const [idx, seg] of segments.entries()) {
+    const oldEnd = oldAcc + seg.oldText.length
+    const isLast = idx === segments.length - 1
+    if (pos < oldEnd || isLast) {
+      const rel = pos - oldAcc
+      return newAcc + (seg.changed ? mapWithinSpan(seg.oldText, seg.newText, rel) : rel)
+    }
+    oldAcc = oldEnd
+    newAcc += seg.newText.length
+  }
+  return after.length
+}
+
+/** Where the typed `/query` started, from the caret that stood after it. */
+function slashStart(caret: number | undefined, text: string, stripped: string): number | undefined {
+  return caret === undefined ? undefined : Math.max(0, caret - (text.length - stripped.length))
 }
 
 function isoDay(timestamp: number): string {
@@ -208,21 +376,90 @@ export function DocPage(props: DocPageProps): ReactNode {
   }, [doc.id])
 
   const editorWrapRef = useRef<HTMLDivElement>(null)
+  const sourceAreaRef = useRef<HTMLTextAreaElement>(null)
+  const editorFlushRef = useRef<(() => void) | null>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
+  const [findQuery, setFindQuery] = useState('')
   const valueRef = useRef(value)
   valueRef.current = value
+  const rawTextRef = useRef(rawText)
+  rawTextRef.current = rawText
   const shownDoc = useRef(doc.id)
   shownDoc.current = doc.id
   const latestBodyText = useRef(body.text)
   latestBodyText.current = body.text
 
-  useEffect(() => {
+  const parsedDoc = useRef(doc.id)
+  const caret = useRef<{ readonly block: string; readonly offset: number; readonly text: string } | undefined>(undefined)
+  const sourceCaret = useRef<{ readonly start: number; readonly end: number; readonly dir: 'forward' | 'backward' | 'none' } | undefined>(undefined)
+
+  const captureSourceCaret = (nextText: string): void => {
+    const area = sourceAreaRef.current
+    if (area === null || typeof document === 'undefined' || document.activeElement !== area) return
+    const prevRaw = rawTextRef.current
+    sourceCaret.current = {
+      start: mapTextOffset(prevRaw, nextText, area.selectionStart),
+      end: mapTextOffset(prevRaw, nextText, area.selectionEnd),
+      dir: area.selectionDirection,
+    }
+  }
+
+  useLayoutEffect(() => {
     // Re-parse only when switching documents or receiving a fresh Host epoch; local keystrokes never re-parse.
-    setValue(toEditorBlocks(latestBodyText.current))
-    setRawText(latestBodyText.current)
+    const nextText = latestBodyText.current
+    const next = toEditorBlocks(nextText)
+    const samePage = parsedDoc.current === doc.id
+    parsedDoc.current = doc.id
+    caret.current = samePage ? caretIn(editorWrapRef.current) : undefined
+    if (samePage) captureSourceCaret(nextText)
+    else sourceCaret.current = undefined
+    valueRef.current = samePage ? keepIds(valueRef.current, next) : next
+    setValue(valueRef.current)
+    rawTextRef.current = nextText
+    setRawText(nextText)
     setActiveHeadingId(null)
     setHeadingAnchor(null)
     setInlineTool(null)
   }, [doc.id, body.epoch])
+
+  // Apply wikilinks resolved into ids on this page's own save without clearing undo history.
+  useLayoutEffect(() => {
+    if (parsedDoc.current !== doc.id || body.text === rawTextRef.current) return
+    if (commands.ui.getSnapshot().save !== 'saved') return
+    caret.current = caretIn(editorWrapRef.current)
+    captureSourceCaret(body.text)
+    const next = keepIds(valueRef.current, toEditorBlocks(body.text))
+    valueRef.current = next
+    setValue(next)
+    rawTextRef.current = body.text
+    setRawText(body.text)
+  }, [commands, doc.id, body.text, body.headRevisionId])
+
+  // A block another writer changed or moved is redrawn; the caret returns to where it was in it.
+  useLayoutEffect(() => {
+    const was = caret.current
+    caret.current = undefined
+    if (was !== undefined) restoreCaret(editorWrapRef.current, was)
+  }, [value])
+
+  useLayoutEffect(() => {
+    const was = sourceCaret.current
+    sourceCaret.current = undefined
+    const area = sourceAreaRef.current
+    if (was === undefined || area === null) return
+    if (typeof document !== 'undefined' && document.activeElement !== area) area.focus()
+    area.setSelectionRange(was.start, was.end, was.dir)
+  }, [rawText])
+
+  const setComposing = (active: boolean): void => { commands.setComposing(active) }
+  useLayoutEffect(() => {
+    commands.onBeforeFlush(() => { editorFlushRef.current?.() })
+    return () => {
+      editorFlushRef.current?.()
+      commands.onBeforeFlush(undefined)
+      commands.blurEditor()
+    }
+  }, [commands, doc.id])
 
   useEffect(() => {
     setSubpagesOpen(subpages.length > 0 || latestBodyText.current.trim() === '')
@@ -234,6 +471,8 @@ export function DocPage(props: DocPageProps): ReactNode {
     const counts = new Map<string, number>()
     const placed = mine.flatMap((comment) => {
       const thread = mine.find(item => item.id === comment.parent) ?? comment
+      // A reply whose first comment was deleted is not listed, so it is not counted either.
+      if (thread.parent !== undefined) return []
       const at = thread.anchor === undefined || thread.resolved === true ? null : placeAnchor(value, thread.anchor)
       if (at === null) return []
       counts.set(at.block, (counts.get(at.block) ?? 0) + 1)
@@ -250,18 +489,106 @@ export function DocPage(props: DocPageProps): ReactNode {
   )
   const personChip = (person: Person, size = 18): ReactNode => <span className={css.row}>{personAvatar(person, size)}<span>{person.name}</span></span>
 
+  const history = useRef(new EditHistory())
+  useEffect(() => { history.current.clear() }, [doc.id, body.epoch])
+
+  const show = useCallback((next: MarkdownBlock[]): void => {
+    // Two changes in one handler must build on each other, not on the last rendered value.
+    valueRef.current = next
+    setValue(next)
+    setRawText(serializeBlocks(next))
+    commands.edit(doc.id, next)
+  }, [commands, doc.id])
+
   const edit = useCallback((blocks: MarkdownBlock[]): void => {
     // `valueRef` holds the shown page, so a callback kept from an earlier page must not save it there.
     if (readOnly || shownDoc.current !== doc.id) return
     const next = blocks.length > 0 ? blocks : [{ id: 'b0', type: 'p' as const, text: '' }]
-    setValue(next)
-    setRawText(serializeBlocks(next))
-    commands.edit(doc.id, next)
-  }, [commands, doc.id, readOnly])
+    history.current.record(valueRef.current, next, Date.now())
+    show(next)
+  }, [doc.id, readOnly, show])
+
+  /** Put the caret, or the first field of a card, in a block once it is on screen. */
+  const focusBlock = useCallback((blockId: string, fieldsOnly = false): void => {
+    requestAnimationFrame(() => {
+      const row = editorWrapRef.current?.querySelector<HTMLElement>(`:scope > div > [data-be-row][data-id="${blockId}"]`)
+      const field = row?.querySelector<HTMLElement>(fieldsOnly
+        ? 'textarea, input:not([type="file"]):not([type="date"])'
+        : 'textarea, input:not([type="file"]):not([type="date"]), [data-be-text]')
+      if (field === null || field === undefined) return
+      field.focus()
+      if (!field.isContentEditable) return
+      const range = document.createRange()
+      range.selectNodeContents(field)
+      range.collapse(false)
+      window.getSelection()?.removeAllRanges()
+      window.getSelection()?.addRange(range)
+    })
+  }, [])
+
+  const step = useCallback((direction: 'undo' | 'redo'): void => {
+    if (readOnly) return
+    const from = valueRef.current
+    const to = history.current.step(direction, from)
+    if (to === undefined) return
+    show([...to])
+    const target = changedBlock(from, to)
+    if (target !== undefined) focusBlock(target)
+  }, [focusBlock, readOnly, show])
+
+  // A field of a card, or anything inside an embedded database, keeps its own undo.
+  const ownsUndo = (target: EventTarget): boolean => target instanceof HTMLElement
+    && (target instanceof HTMLInputElement || target.classList.contains(css.tableCellInput ?? '')
+      || target.closest('[data-be-row][data-type="inline_db"], [data-be-row][data-type="linked_db"]') !== null)
+
+  // The Edit menu's Undo arrives as an input type, without a key press.
+  useEffect(() => {
+    const wrap = editorWrapRef.current
+    if (wrap === null || sourceMode) return
+    const onHistory = (event: InputEvent): void => {
+      if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo' || event.target !== null && ownsUndo(event.target)) return
+      event.preventDefault()
+      step(event.inputType === 'historyUndo' ? 'undo' : 'redo')
+    }
+    wrap.addEventListener('beforeinput', onHistory, true)
+    return () => { wrap.removeEventListener('beforeinput', onHistory, true) }
+  }, [sourceMode, step])
 
   const editFromView = useCallback((nextView: kit.Block[]): void => {
-    edit(fromEditorViewBlocks(nextView, valueRef.current))
-  }, [edit])
+    const before = new Set(valueRef.current.map(block => block.id))
+    const next = fromEditorViewBlocks(nextView, valueRef.current)
+    edit(next)
+    // A card just inserted takes the focus, so its address or text can be typed at once.
+    const added = next.filter(block => !before.has(block.id) && DIRECTIVE_SET.has(block.type))
+    if (added.length === 1 && added[0] !== undefined) focusBlock(added[0].id, true)
+  }, [edit, focusBlock])
+
+  /** Store pasted or dropped files and show each as a picture, video, sound or file block. */
+  const addFiles = useCallback((chosen: readonly File[], afterId: string | null): void => {
+    void (async () => {
+      let after = afterId
+      for (const file of chosen) {
+        const mediaType = file.type || 'application/octet-stream'
+        let asset = null
+        try {
+          asset = await commands.uploadDocAsset({ docId: doc.id, name: file.name, mediaType, dataBase64: await readFileAsBase64(file) })
+        } catch (unreadable) {
+          void unreadable // An unreadable file and a refused upload are reported the same way.
+        }
+        if (asset === null) { report?.({ ok: false, key: 'block.media.uploadFailed' }); continue }
+        const kind = mediaType.startsWith('image/') ? 'image' : mediaType.startsWith('video/') ? 'video' : mediaType.startsWith('audio/') ? 'audio' : 'file'
+        const payload = kind === 'audio' ? { url: asset.uri, title: file.name, assetId: asset.id }
+          : kind === 'file' ? { name: file.name, url: asset.uri, assetId: asset.id, size: `${Math.max(1, Math.round(file.size / 1024))} KB`, mime: mediaType, displayMode: 'card' }
+            : { url: asset.uri, caption: kind === 'image' ? '' : file.name, assetId: asset.id }
+        const block: MarkdownBlock = { id: newBlockId(), type: kind, text: JSON.stringify(payload) }
+        const current = valueRef.current
+        const at = current.findIndex(item => item.id === after)
+        const empty = current[at]?.type === 'p' && current[at].text === ''
+        edit(at < 0 ? [...current, block] : [...current.slice(0, empty ? at : at + 1), block, ...current.slice(at + 1)])
+        after = block.id
+      }
+    })()
+  }, [commands, doc.id, edit, report])
 
   const editSource = (next: string): void => {
     setRawText(next)
@@ -272,6 +599,14 @@ export function DocPage(props: DocPageProps): ReactNode {
   const updateBlockText = useCallback((blockId: string, nextText: string): void => {
     edit(valueRef.current.map(item => item.id === blockId ? { ...item, text: nextText } : item))
   }, [edit])
+
+  /** Data fetched for something already on the page: it joins the step that put it there. */
+  const fillIn = useCallback((blockId: string, change: (block: MarkdownBlock) => MarkdownBlock): void => {
+    if (readOnly || shownDoc.current !== doc.id) return
+    const fill = (block: MarkdownBlock): MarkdownBlock => (block.id === blockId ? change(block) : block)
+    history.current.amend(fill)
+    show(valueRef.current.map(fill))
+  }, [doc.id, readOnly, show])
 
   const updateBlockFields = useCallback((blockId: string, patch: Partial<MarkdownBlock>): void => {
     edit(valueRef.current.map(item => item.id === blockId ? { ...item, ...patch } : item))
@@ -293,7 +628,7 @@ export function DocPage(props: DocPageProps): ReactNode {
         }
       }
     }
-    const rowEl = editorWrapRef.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${blockId}"]`)
+    const rowEl = editorWrapRef.current?.querySelector<HTMLElement>(`:scope > div > [data-be-row][data-id="${blockId}"]`)
     if (rowEl !== null && rowEl !== undefined) {
       const rect = rowEl.getBoundingClientRect()
       return {
@@ -310,7 +645,7 @@ export function DocPage(props: DocPageProps): ReactNode {
 
   const measureCaretOffset = useCallback((blockId: string): number | undefined => {
     const sel = typeof window !== 'undefined' ? window.getSelection() : null
-    const rowEl = editorWrapRef.current?.querySelector<HTMLElement>(`[data-be-row][data-id="${blockId}"] [data-be-text]`)
+    const rowEl = editorWrapRef.current?.querySelector<HTMLElement>(`:scope > div > [data-be-row][data-id="${blockId}"] > [data-be-text]`)
     if (sel === null || sel.rangeCount === 0 || rowEl === null || rowEl === undefined) return undefined
     const range = sel.getRangeAt(0)
     if (!rowEl.contains(range.startContainer)) return undefined
@@ -370,23 +705,32 @@ export function DocPage(props: DocPageProps): ReactNode {
 
   const editorBlocks = useMemo(() => value.map(toEditorViewBlock), [value])
 
+  /** Blocks dropped on the left or right edge of another stand beside it, as columns. */
+  const beside = {
+    label: t('block.columns.beside'),
+    make: (moved: readonly kit.Block[], target: kit.Block, side: 'left' | 'right'): kit.Block | null => {
+      const markdown = (list: readonly kit.Block[]): string => serializeBlocks(fromEditorViewBlocks(list, valueRef.current)).trimEnd()
+      if (moved.some(block => block.type === 'columns')) return null
+      const held = target.type === 'columns' ? parseBlockPayload<{ cols: string[] }>(target.text, { cols: [] }).cols : [markdown([target])]
+      if (held.length >= MAX_COLUMNS) return null
+      const cols = side === 'left' ? [markdown(moved), ...held] : [...held, markdown(moved)]
+      return { id: target.type === 'columns' ? target.id : newBlockId(), type: 'columns', text: JSON.stringify({ cols }) }
+    },
+  }
+
   const special = (block: { readonly id: string; readonly type: string; readonly text: string }): ReactNode => {
     if (block.type === 'table') {
       return (
-        <TableBlock
+        <LocalizedTableBlock
           text={block.text}
+          t={t}
+          readOnly={readOnly}
           people={people}
           docs={docs}
           onOpen={onOpen}
-          {...(onOpenFile === undefined ? {} : { onOpenFile })}
-          {...(onOpenTask === undefined ? {} : { onOpenTask })}
-          addRowLabel={t('table.addRow')}
-          addColLabel={t('table.addCol')}
-          headerRowLabel={t('table.headerRow')}
-          deleteRowLabel={t('table.deleteRow')}
-          deleteColLabel={t('table.deleteCol')}
-          newColLabel={index => t('table.col', { n: index })}
-          {...readOnly ? {} : { onChange: (nextMarkdown: string) => { updateBlockText(block.id, nextMarkdown) } }}
+          onOpenFile={onOpenFile}
+          onOpenTask={onOpenTask}
+          onChangeText={(nextMarkdown) => { updateBlockText(block.id, nextMarkdown) }}
         />
       )
     }
@@ -434,13 +778,15 @@ export function DocPage(props: DocPageProps): ReactNode {
     }
   }
 
+  const [linkFavicons, setLinkFavicons] = useState<Readonly<Record<string, string>>>({})
+
   const renderInlineChip = useCallback((token: kit.InlineRefToken): kit.InlineChipSpec => {
     switch (token.kind) {
       case 'mention': {
         const targetId = token.entityId ?? token.target
         const person = people.find(candidate => candidate.id === targetId)
         const emptyRawLabel = token.raw.startsWith('[](')
-        const label = emptyRawLabel ? (person?.name ?? targetId) : (token.label || person?.name || targetId)
+        const label = person?.name ?? (emptyRawLabel ? formatUiPrimitiveText('gone.person') : token.label || formatUiPrimitiveText('gone.person'))
         const avatarKind = person?.kind ?? (token.entityKind === 'agent' || targetId.startsWith('agent-') ? 'agent' : 'human')
         return {
           kind: 'mention',
@@ -452,12 +798,13 @@ export function DocPage(props: DocPageProps): ReactNode {
       }
       case 'file': {
         const targetId = token.entityId ?? token.target
-        return { kind: 'file', label: token.label, title: targetId }
+        return { kind: 'file', label: files.find(file => file.id === targetId)?.name || token.label, title: targetId }
       }
       case 'page': {
         const targetId = token.entityId ?? token.target
         const linked = docs.find(candidate => candidate.id === targetId)
-        return docReferenceChip('page', token.label || linked?.title || targetId, linked)
+        // A link to a page follows its name; the stored text is the fallback once the page is gone.
+        return docReferenceChip('page', linked?.title || token.label || targetId, linked)
       }
       case 'wiki': {
         const needle = token.target.trim().toLowerCase()
@@ -465,15 +812,25 @@ export function DocPage(props: DocPageProps): ReactNode {
         return docReferenceChip('wiki', token.label, linked)
       }
       case 'task':
-        return { kind: 'task', label: token.label }
+        return { kind: 'task', label: tasks.find(task => task.id === (token.entityId ?? token.target))?.title || token.label }
       case 'date':
         return { kind: 'date', label: token.label || token.target }
       case 'entity':
         return { kind: 'entity', label: token.label || `${token.entityKind ?? 'entity'}:${token.entityId ?? token.target}`, title: token.target }
-      case 'link':
-        return { kind: 'link', label: token.label, href: token.target }
+      case 'link': {
+        let iconImage = linkFavicons[token.target]
+        if (iconImage === undefined && /^https?:\/\//iu.test(token.target)) {
+          try { iconImage = `${new URL(token.target).origin}/favicon.ico` } catch (_urlErr) { /* ignore */ }
+        }
+        return {
+          kind: 'link',
+          label: token.label,
+          href: token.target,
+          ...(iconImage === undefined ? {} : { iconImage }),
+        }
+      }
     }
-  }, [people, docs])
+  }, [people, docs, tasks, files, linkFavicons])
 
   const entitySurface = useEntitySurface()
   const onClickRef = useCallback((token: kit.InlineRefToken): void => {
@@ -620,10 +977,12 @@ export function DocPage(props: DocPageProps): ReactNode {
       const tail: MarkdownBlock = { id: newBlockId(), type: 'p', text: '' }
       if (stripped.trim() === '' || cur === undefined) {
         edit([...curList.slice(0, index), { id, type, text: initialText, ...extra }, tail, ...curList.slice(index + 1)])
+        focusBlock(id)
         return id
       }
       const nbId = newBlockId()
       edit([...curList.slice(0, index), { ...cur, text: stripped }, { id: nbId, type, text: initialText, ...extra }, tail, ...curList.slice(index + 1)])
+      focusBlock(nbId)
       return nbId
     }
 
@@ -662,7 +1021,10 @@ export function DocPage(props: DocPageProps): ReactNode {
           void commands.run('createDoc', { title, parent: doc.id, kind: 'page' }).then((res) => {
             if (res.ok) {
               const newId = (res.value as { readonly id?: string } | null)?.id
-              if (newId) updateBlockText(blockId, JSON.stringify({ pageId: newId, title }))
+              if (newId) {
+                updateBlockText(blockId, JSON.stringify({ pageId: newId, title }))
+                onOpen(newId)
+              }
             } else {
               report?.(res)
             }
@@ -809,9 +1171,10 @@ export function DocPage(props: DocPageProps): ReactNode {
         label: t('slash.reminder'),
         description: t('slash.desc.reminder'),
         keywords: ['date', 'date picker', 'calendar', '日期', '日期选择'],
-        onSelect: ({ id, stripped }) => {
+        onSelect: ({ id, stripped, block }) => {
           setDateDraft(isoDay(now))
-          const caretOffset = measureCaretOffset(id)
+          const caretOffset = slashStart(measureCaretOffset(id), block.text, stripped)
+          updateBlockText(id, stripped)
           setInlineTool({
             kind: 'reminder',
             blockId: id,
@@ -829,9 +1192,10 @@ export function DocPage(props: DocPageProps): ReactNode {
         label: t('slash.emoji'),
         description: t('slash.desc.emoji'),
         keywords: ['emoji', 'smiley', 'icon', '表情', '图标'],
-        onSelect: ({ id, stripped }) => {
+        onSelect: ({ id, stripped, block }) => {
           setEmojiSearch('')
-          const caretOffset = measureCaretOffset(id)
+          const caretOffset = slashStart(measureCaretOffset(id), block.text, stripped)
+          updateBlockText(id, stripped)
           setInlineTool({
             kind: 'emoji',
             blockId: id,
@@ -849,9 +1213,10 @@ export function DocPage(props: DocPageProps): ReactNode {
         label: t('slash.inline_math'),
         description: t('slash.desc.inline_math'),
         keywords: ['inline equation', 'inline math', 'katex', 'latex', '行内公式'],
-        onSelect: ({ id, stripped }) => {
+        onSelect: ({ id, stripped, block }) => {
           setMathDraft('E = mc^2')
-          const caretOffset = measureCaretOffset(id)
+          const caretOffset = slashStart(measureCaretOffset(id), block.text, stripped)
+          updateBlockText(id, stripped)
           setInlineTool({
             kind: 'inline_math',
             blockId: id,
@@ -863,7 +1228,7 @@ export function DocPage(props: DocPageProps): ReactNode {
         },
       },
     ]
-  }, [commands, doc.id, doc.title, edit, measureBlockAnchor, measureCaretOffset, now, t, updateBlockText])
+  }, [commands, doc.id, doc.title, edit, focusBlock, measureBlockAnchor, measureCaretOffset, onOpen, now, t, updateBlockText])
 
   const projectOptions = useMemo(() => [
     { id: '', label: t('prop.empty') },
@@ -984,7 +1349,7 @@ export function DocPage(props: DocPageProps): ReactNode {
           className={`${css.outlineItem} ${css.trunc}`}
           style={{ paddingLeft: (h.level - 1) * 8 + 6 }}
           onClick={() => {
-            document.querySelector(`[data-be-row][data-id="${h.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            editorWrapRef.current?.querySelector(`:scope > div > [data-be-row][data-id="${h.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
           }}
         >
           {h.text || t('title.untitled')}
@@ -1039,329 +1404,435 @@ export function DocPage(props: DocPageProps): ReactNode {
   }
 
   return (
-    <SpaceDocHeader t={t} commands={commands} doc={doc} width="read" aside={outlineRail} readOnly={readOnly} {...report === undefined ? {} : { report }}
-      {...hasProps || addingProps ? {} : {
-        actions: <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={() => { setAddingProps(true) }}>{t('props.add')}</Button>,
+    <FindQuery.Provider value={findQuery}><div ref={pageRef} className={css.findScope}
+      onKeyDown={(e) => {
+        // Enter in the title goes on in the text below it.
+        if (e.key !== 'Enter' || isComposingKey(e) || !(e.target instanceof HTMLElement) || e.target.tagName !== 'H1') return
+        editorWrapRef.current?.querySelector<HTMLElement>('[contenteditable="true"], [contenteditable="plaintext-only"]')?.focus()
       }}>
-      {hasProps || addingProps ? <><div className={css.props}>
-        <PropertyGrid flush>{rows.slice(0, 3)}</PropertyGrid>
-        <kit.Collapse open={propsOpen}><PropertyGrid flush>{rows.slice(3)}</PropertyGrid></kit.Collapse>
-      </div>
-      <Button variant="ghost" size="xs" className={css.more} onClick={() => { setPropsOpen(!propsOpen) }}>
-        <I icon={propsOpen ? IconChevronDownOutlineRegular : IconChevronRightOutlineRegular} size={12} />
-        {propsOpen ? t('props.hide') : t('props.more', { count: rows.length - 3 })}
-      </Button>
-      <div className={css.hrSoft} /></> : null}
-      {draftState === 'idle' ? null : (
-        <p className={css.caption} role={draftState === 'busy' ? 'status' : 'alert'}>
-          {t(draftState === 'busy' ? 'empty.draft.busy' : draftState === 'failed' ? 'empty.draft.failed' : 'block.ai.unconfigured')}
-        </p>
-      )}
-      {sourceMode ? (
-        <textarea
-          className={css.sourceArea}
-          readOnly={readOnly}
-          aria-label={t('mode.source')}
-          value={rawText}
-          onChange={(e) => { editSource(e.target.value) }}
-        />
-      ) : (
-        <div
-          ref={editorWrapRef}
-          className={css.blocks}
-          data-comments-open={commentsOpen || undefined}
-          onClick={(e) => {
-            const mathEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-inline-math]')
-            const rowEl = mathEl?.closest<HTMLElement>('[data-be-row]')
-            if (mathEl !== null && mathEl !== undefined && rowEl?.dataset.id !== undefined) {
-              const tex = mathEl.dataset.inlineMath ?? ''
-              if (tex !== '') {
-                e.stopPropagation()
-                const rect = mathEl.getBoundingClientRect()
-                setMathDraft(tex)
-                setInlineTool({
-                  kind: 'inline_math',
-                  blockId: rowEl.dataset.id,
-                  stripped: valueRef.current.find(b => b.id === rowEl.dataset.id)?.text ?? '',
-                  replaceRaw: `$${tex}$`,
-                  anchor: {
-                    top: Math.min(window.innerHeight - 200, Math.max(12, rect.bottom + 6)),
-                    left: Math.min(window.innerWidth - 320, Math.max(12, rect.left)),
-                  },
-                })
-              }
-            }
-          }}
-          onFocusCapture={(e) => {
-            const row = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-be-row]')
-            const type = row?.dataset.type
-            if (row?.dataset.id !== undefined && (type === 'h1' || type === 'h2' || type === 'h3')) {
-              setActiveHeadingId(row.dataset.id)
-              const rect = row.getBoundingClientRect()
-              setHeadingAnchor({
-                top: Math.max(8, rect.top - 30),
-                left: Math.min(window.innerWidth - 200, Math.max(12, rect.right - 160)),
-              })
-            } else {
-              setActiveHeadingId(null)
-              setHeadingAnchor(null)
-            }
-          }}
-        >
-          {activeHeading !== null && headingAnchor !== null && typeof document !== 'undefined' && createPortal(
-            <div
-              className={css.headingFloatingBar}
-              data-floating-heading-bar=""
-              style={{ top: headingAnchor.top, left: headingAnchor.left }}
-            >
-              <Button
-                variant="ghost"
-                size="xs"
-                icon={<ListCollapse size={14} />}
-                onMouseDown={(e) => { e.preventDefault() }}
-                onClick={() => {
-                  const lvl = activeHeading.type.slice(1) as '1' | '2' | '3'
-                  convertBlock(activeHeading.id, {
-                    id: activeHeading.id,
-                    type: `toggle_h${lvl}`,
-                    text: JSON.stringify({ title: activeHeading.text, body: '', open: true }),
+      <FindBar root={pageRef} enabled={DESKTOP} onQuery={setFindQuery} t={t} />
+      <SpaceDocHeader t={t} commands={commands} doc={doc} width="read" aside={outlineRail} readOnly={readOnly} nameFirst={blank !== undefined} {...report === undefined ? {} : { report }}
+        {...hasProps || addingProps ? {} : {
+          actions: <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={() => { setAddingProps(true) }}>{t('props.add')}</Button>,
+        }}>
+        {hasProps || addingProps ? <><div className={css.props}>
+          <PropertyGrid flush>{rows.slice(0, 3)}</PropertyGrid>
+          <kit.Collapse open={propsOpen}><PropertyGrid flush>{rows.slice(3)}</PropertyGrid></kit.Collapse>
+        </div>
+        <Button variant="ghost" size="xs" className={css.more} onClick={() => { setPropsOpen(!propsOpen) }}>
+          <I icon={propsOpen ? IconChevronDownOutlineRegular : IconChevronRightOutlineRegular} size={12} />
+          {propsOpen ? t('props.hide') : t('props.more', { count: rows.length - 3 })}
+        </Button>
+        <div className={css.hrSoft} /></> : null}
+        {draftState === 'idle' ? null : (
+          <p className={css.caption} role={draftState === 'busy' ? 'status' : 'alert'}>
+            {t(draftState === 'busy' ? 'empty.draft.busy' : draftState === 'failed' ? 'empty.draft.failed' : 'block.ai.unconfigured')}
+          </p>
+        )}
+        {sourceMode ? (
+          <textarea
+            ref={sourceAreaRef}
+            className={css.sourceArea}
+            readOnly={readOnly}
+            aria-label={t('mode.source')}
+            value={rawText}
+            onChange={(e) => { rawTextRef.current = e.target.value; editSource(e.target.value) }}
+            onCompositionStart={() => { setComposing(true) }}
+            onCompositionEnd={() => { setComposing(false) }}
+            onBlur={() => { commands.blurEditor() }}
+          />
+        ) : (
+          <div
+            ref={editorWrapRef}
+            className={css.blocks}
+            data-comments-open={commentsOpen || undefined}
+            // These run after the editor's own listeners, so the composed text is already queued when they end it.
+            onCompositionStart={() => { setComposing(true) }}
+            onCompositionEnd={() => { setComposing(false) }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) commands.blurEditor()
+              else setComposing(false)
+            }}
+            onKeyDownCapture={(e) => {
+              if (!(e.metaKey || e.ctrlKey) || e.altKey || isComposingKey(e)) return
+              const key = e.key.toLowerCase()
+              const direction = key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : key === 'y' && e.ctrlKey ? 'redo' : null
+              // A dialog portalled out of the page bubbles here too; its undo is not the page's.
+              if (direction === null || !e.currentTarget.contains(e.target as Node) || ownsUndo(e.target)) return
+              e.preventDefault()
+              e.stopPropagation()
+              step(direction)
+            }}
+            onClick={(e) => {
+              const mathEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-inline-math]')
+              const rowEl = mathEl?.closest<HTMLElement>('[data-be-row]')
+              if (mathEl !== null && mathEl !== undefined && rowEl?.dataset.id !== undefined) {
+                const tex = mathEl.dataset.inlineMath ?? ''
+                if (tex !== '') {
+                  e.stopPropagation()
+                  const rect = mathEl.getBoundingClientRect()
+                  setMathDraft(tex)
+                  setInlineTool({
+                    kind: 'inline_math',
+                    blockId: rowEl.dataset.id,
+                    stripped: valueRef.current.find(b => b.id === rowEl.dataset.id)?.text ?? '',
+                    replaceRaw: `$${tex}$`,
+                    anchor: {
+                      top: Math.min(window.innerHeight - 200, Math.max(12, rect.bottom + 6)),
+                      left: Math.min(window.innerWidth - 320, Math.max(12, rect.left)),
+                    },
                   })
-                  setHeadingAnchor(null)
-                }}
+                }
+              }
+            }}
+            onFocusCapture={(e) => {
+              const row = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-be-row]')
+              const type = row?.dataset.type
+              if (row?.dataset.id !== undefined && (type === 'h1' || type === 'h2' || type === 'h3')) {
+                setActiveHeadingId(row.dataset.id)
+                const rect = row.getBoundingClientRect()
+                setHeadingAnchor({
+                  top: Math.max(8, rect.top - 30),
+                  left: Math.min(window.innerWidth - 200, Math.max(12, rect.right - 160)),
+                })
+              } else {
+                setActiveHeadingId(null)
+                setHeadingAnchor(null)
+              }
+            }}
+          >
+            {activeHeading !== null && headingAnchor !== null && typeof document !== 'undefined' && createPortal(
+              <div
+                className={css.headingFloatingBar}
+                data-floating-heading-bar=""
+                style={{ top: headingAnchor.top, left: headingAnchor.left }}
               >
-                {t('block.heading.turnIntoToggle')}
-              </Button>
-            </div>,
-            document.body,
-          )}
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  icon={<ListCollapse size={14} />}
+                  onMouseDown={(e) => { e.preventDefault() }}
+                  onClick={() => {
+                    const lvl = activeHeading.type.slice(1) as '1' | '2' | '3'
+                    convertBlock(activeHeading.id, {
+                      id: activeHeading.id,
+                      type: `toggle_h${lvl}`,
+                      text: JSON.stringify({ title: activeHeading.text, body: '', open: true }),
+                    })
+                    setHeadingAnchor(null)
+                  }}
+                >
+                  {t('block.heading.turnIntoToggle')}
+                </Button>
+              </div>,
+              document.body,
+            )}
 
-          {inlineTool !== null && typeof document !== 'undefined' && createPortal(
-            <div
-              className={css.inlineToolPopover}
-              data-floating-inline-tool={inlineTool.kind}
-              role="dialog"
-              aria-label={t(`slash.${inlineTool.kind}`)}
-              style={{ top: inlineTool.anchor.top, left: inlineTool.anchor.left }}
-              onKeyDown={(e) => { if (e.key === 'Escape' && !isComposingKey(e)) { e.stopPropagation(); setInlineTool(null) } }}
-            >
-              <div className={css.inlineToolHead}>
-                <span className={css.name}>{t(`slash.${inlineTool.kind}`)}</span>
-                <span className={css.grow} />
-                <IconButton size="xs" icon={X} label={t('close')} onClick={() => { setInlineTool(null) }} />
-              </div>
-              {inlineTool.kind === 'emoji' && (
-                <>
-                  <input
-                    autoFocus
-                    type="text"
-                    className={css.nbInput}
-                    value={emojiSearch}
-                    placeholder={t('block.emoji.searchPh')}
-                    aria-label={t('block.emoji.searchPh')}
-                    onChange={(e) => { setEmojiSearch(e.target.value) }}
-                  />
-                  <div className={css.inlineEmojiGrid}>
-                    {filteredInlineEmojis.map(entry => (
-                      <button
-                        key={entry.name}
-                        type="button"
-                        className={css.nbCalloutPickGlyph}
-                        aria-label={entry.emoji}
-                        title={`:${entry.name}:`}
-                        onClick={() => {
-                          appendInlineToBlock(
-                            inlineTool.blockId,
-                            inlineTool.stripped,
-                            entry.emoji,
-                            inlineTool.caretOffset === undefined ? undefined : { caretOffset: inlineTool.caretOffset },
-                          )
-                        }}
-                      >
-                        {entry.emoji}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              {inlineTool.kind === 'reminder' && (
-                <div className={css.inlineToolRow}>
-                  <input
-                    autoFocus
-                    type="date"
-                    className={css.nbInput}
-                    aria-label={t('block.reminder.date')}
-                    value={dateDraft}
-                    onChange={(e) => { setDateDraft(e.target.value) }}
-                  />
-                  <Button
-                    variant="primary"
-                    size="xs"
-                    onClick={() => {
-                      const d = dateDraft.trim() || isoDay(now)
-                      appendInlineToBlock(
-                        inlineTool.blockId,
-                        inlineTool.stripped,
-                        `[${d}](date:${d})`,
-                        inlineTool.caretOffset === undefined ? undefined : { caretOffset: inlineTool.caretOffset },
-                      )
-                    }}
-                  >
-                    {t('block.apply')}
-                  </Button>
+            {inlineTool !== null && typeof document !== 'undefined' && createPortal(
+              <div
+                className={css.inlineToolPopover}
+                data-floating-inline-tool={inlineTool.kind}
+                role="dialog"
+                aria-label={t(`slash.${inlineTool.kind}`)}
+                style={{ top: inlineTool.anchor.top, left: inlineTool.anchor.left }}
+                onKeyDown={(e) => { if (e.key === 'Escape' && !isComposingKey(e)) { e.stopPropagation(); setInlineTool(null) } }}
+              >
+                <div className={css.inlineToolHead}>
+                  <span className={css.name}>{t(`slash.${inlineTool.kind}`)}</span>
+                  <span className={css.grow} />
+                  <IconButton size="xs" icon={X} label={t('close')} onClick={() => { setInlineTool(null) }} />
                 </div>
-              )}
-              {inlineTool.kind === 'inline_math' && (
-                <div className={css.inlineMathPicker}>
-                  <div className={css.inlineToolRow}>
+                {inlineTool.kind === 'emoji' && (
+                  <>
                     <input
                       autoFocus
                       type="text"
                       className={css.nbInput}
-                      aria-label={t('slash.inline_math')}
-                      value={mathDraft}
-                      placeholder={t('block.math.placeholder')}
-                      onChange={(e) => { setMathDraft(e.target.value) }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !isComposingKey(e) && mathDraft.trim() !== '') {
-                          e.preventDefault()
-                          appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `$${mathDraft.trim()}$`, {
-                            ...(inlineTool.caretOffset === undefined ? {} : { caretOffset: inlineTool.caretOffset }),
-                            ...(inlineTool.replaceRaw === undefined ? {} : { replaceRaw: inlineTool.replaceRaw }),
-                          })
-                        }
-                      }}
+                      value={emojiSearch}
+                      placeholder={t('block.emoji.searchPh')}
+                      aria-label={t('block.emoji.searchPh')}
+                      onChange={(e) => { setEmojiSearch(e.target.value) }}
+                    />
+                    <div className={css.inlineEmojiGrid}>
+                      {filteredInlineEmojis.map(entry => (
+                        <button
+                          key={entry.name}
+                          type="button"
+                          className={css.nbCalloutPickGlyph}
+                          aria-label={entry.emoji}
+                          title={`:${entry.name}:`}
+                          onClick={() => {
+                            appendInlineToBlock(
+                              inlineTool.blockId,
+                              inlineTool.stripped,
+                              entry.emoji,
+                              inlineTool.caretOffset === undefined ? undefined : { caretOffset: inlineTool.caretOffset },
+                            )
+                          }}
+                        >
+                          {entry.emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {inlineTool.kind === 'reminder' && (
+                  <div className={css.inlineToolRow}>
+                    <input
+                      autoFocus
+                      type="date"
+                      className={css.nbInput}
+                      aria-label={t('block.reminder.date')}
+                      value={dateDraft}
+                      onChange={(e) => { setDateDraft(e.target.value) }}
                     />
                     <Button
                       variant="primary"
                       size="xs"
-                      disabled={mathDraft.trim() === ''}
                       onClick={() => {
-                        appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `$${mathDraft.trim()}$`, {
-                          ...(inlineTool.caretOffset === undefined ? {} : { caretOffset: inlineTool.caretOffset }),
-                          ...(inlineTool.replaceRaw === undefined ? {} : { replaceRaw: inlineTool.replaceRaw }),
-                        })
+                        const d = dateDraft.trim() || isoDay(now)
+                        appendInlineToBlock(
+                          inlineTool.blockId,
+                          inlineTool.stripped,
+                          `[${d}](date:${d})`,
+                          inlineTool.caretOffset === undefined ? undefined : { caretOffset: inlineTool.caretOffset },
+                        )
                       }}
                     >
                       {t('block.apply')}
                     </Button>
                   </div>
-                  {mathDraft.trim() !== '' && (
-                    <div className={css.inlineMathPreview}>{renderTexToReact(mathDraft.trim(), false)}</div>
-                  )}
-                </div>
-              )}
-            </div>,
-            document.body,
-          )}
+                )}
+                {inlineTool.kind === 'inline_math' && (
+                  <div className={css.inlineMathPicker}>
+                    <div className={css.inlineToolRow}>
+                      <input
+                        autoFocus
+                        type="text"
+                        className={css.nbInput}
+                        aria-label={t('slash.inline_math')}
+                        value={mathDraft}
+                        placeholder={t('block.math.placeholder')}
+                        onChange={(e) => { setMathDraft(e.target.value) }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !isComposingKey(e) && mathDraft.trim() !== '') {
+                            e.preventDefault()
+                            appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `$${mathDraft.trim()}$`, {
+                              ...(inlineTool.caretOffset === undefined ? {} : { caretOffset: inlineTool.caretOffset }),
+                              ...(inlineTool.replaceRaw === undefined ? {} : { replaceRaw: inlineTool.replaceRaw }),
+                            })
+                          }
+                        }}
+                      />
+                      <Button
+                        variant="primary"
+                        size="xs"
+                        disabled={mathDraft.trim() === ''}
+                        onClick={() => {
+                          appendInlineToBlock(inlineTool.blockId, inlineTool.stripped, `$${mathDraft.trim()}$`, {
+                            ...(inlineTool.caretOffset === undefined ? {} : { caretOffset: inlineTool.caretOffset }),
+                            ...(inlineTool.replaceRaw === undefined ? {} : { replaceRaw: inlineTool.replaceRaw }),
+                          })
+                        }}
+                      >
+                        {t('block.apply')}
+                      </Button>
+                    </div>
+                    {mathDraft.trim() !== '' && (
+                      <div className={css.inlineMathPreview}>{renderTexToReact(mathDraft.trim(), false)}</div>
+                    )}
+                  </div>
+                )}
+              </div>,
+              document.body,
+            )}
 
-          <BlockEditor
-            key={`${doc.id}:${body.epoch}`}
-            value={editorBlocks}
-            readOnly={readOnly}
-            onChange={editFromView}
-            special={special}
-            slashItems={slashItems}
-            slashSectionLabels={slashSectionLabels}
-            renderInlineChip={renderInlineChip}
-            onClickRef={onClickRef}
-            objects={objects}
-            objectLabels={objectLabels}
-            wikilinkItems={wikilinkItems}
-            mentionItems={mentionItems}
-            formatLabels={formatLabels}
-            onPasteUrl={({ blockId, url, mode }) => {
-              if (mode === 'url') {
+            <BlockEditor
+              key={doc.id}
+              flushRef={editorFlushRef}
+              value={editorBlocks}
+              readOnly={readOnly}
+              onChange={editFromView}
+              special={special}
+              beside={beside}
+              slashItems={slashItems}
+              slashSectionLabels={slashSectionLabels}
+              renderInlineChip={renderInlineChip}
+              onClickRef={onClickRef}
+              objects={objects}
+              objectLabels={objectLabels}
+              wikilinkItems={wikilinkItems}
+              mentionItems={mentionItems}
+              formatLabels={formatLabels}
+              onPasteUrl={({ blockId, url, mode }) => {
+              // BlockEditor already inserted `url` into `blockId` when the paste occurred.
+                if (mode === 'url') {
+                  const holder = valueRef.current.find(b => b.id === blockId)
+                  const at = holder?.text.lastIndexOf(url) ?? -1
+                  if (holder !== undefined && at >= 0) updateBlockText(blockId, `${holder.text.slice(0, at)}${markdownLink(url, url)}${holder.text.slice(at + url.length)}`)
+                  return
+                }
                 const target = valueRef.current.find(b => b.id === blockId)
-                updateBlockText(blockId, target?.text ? `${target.text} ${url}` : url)
-                return
-              }
-              if (mode === 'embed') {
-                convertBlock(blockId, { id: blockId, type: 'embed', text: JSON.stringify({ url, caption: '' }) })
-                return
-              }
-              const displayMode = mode === 'mention' ? 'mention' : mode === 'preview' ? 'preview' : 'bookmark'
-              convertBlock(blockId, { id: blockId, type: 'bookmark', text: JSON.stringify({ url, title: '', description: '', displayMode }) })
-            }}
-            onCommentSelection={(range) => {
-              commands.setAnchor(range)
-              if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments()
-            }}
-            placeholder={t('editor.placeholder')}
-            marks={marks}
-            onMarkClick={() => { if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments() }}
-            onRange={(range) => { commands.setAnchor(range) }}
-          />
-          <CommentCounts wrap={editorWrapRef} counts={commentCounts} t={t} onOpen={() => { if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments() }} />
-          {!readOnly && draftState !== 'busy' && blank !== undefined ? (
-            <div className={css.emptyStarters} role="group" aria-label={t('empty.starts')}>
-              <span className={css.emptyStartersLabel}>{t('empty.starts')}</span>
-              <div className={css.emptyStartersGrid}>
-                <Button variant="ghost" size="sm" icon={<FileText size={16} />} onClick={() => { startWith([['h2', t('empty.chip.discussion')], ['p', ''], ['h2', t('empty.chip.next')], ['todo', '']]) }}>{t('starter.meeting')}</Button>
-                <Button variant="ghost" size="sm" icon={<Rocket size={16} />} onClick={() => { edit(toEditorBlocks(t('tpl.body.brief')).map(block => ({ ...block, id: newBlockId() }))) }}>{t('starter.brief')}</Button>
-                <Button variant="ghost" size="sm" icon={<ListChecks size={16} />} onClick={() => { startWith([['todo', t('empty.chip.confirm')], ['todo', '']]) }}>{t('empty.chip.tasks')}</Button>
-                <Button variant="ghost" size="sm" icon={<Table2 size={16} />} onClick={() => {
-                  slashItems.find(item => item.type === 'inline_db')?.onSelect?.({ id: blank.id, index: 0, stripped: '', block: blank })
-                }}>{t('starter.db')}</Button>
-                <Button variant="ghost" size="sm" icon={<FilePlus2 size={16} />} onClick={() => { commands.openDialog('templates', doc.parent) }}>{t('empty.chip.template')}</Button>
-                <Button variant="ghost" size="sm" icon={<Upload size={16} />} onClick={() => { commands.openDialog('importExport') }}>{t('empty.chip.import')}</Button>
-                {drafter === undefined ? null
-                  : <Button variant="ghost" size="sm" icon={<IconAgentPresetOutlineRegular size={16} />} onClick={() => { void draft(drafter) }}>{t('empty.chip.draft', { name: drafter.name })}</Button>}
+                const currentText = target?.text ?? ''
+                const standalone = currentText.trim() === url
+                const stripPastedUrl = (raw: string): string => {
+                  const idx = raw.lastIndexOf(url)
+                  if (idx < 0) return raw
+                  return `${raw.slice(0, idx)}${raw.slice(idx + url.length)}`.replace(/ {2,}/gu, ' ').trim()
+                }
+                const unfurlPastedUrl = (
+                  onMeta: (meta: NonNullable<Awaited<ReturnType<NonNullable<DocsController['unfurlUrl']>>>>) => void,
+                ): void => {
+                  if (typeof commands.unfurlUrl !== 'function') return
+                  void commands.unfurlUrl(url).then((meta) => {
+                    if (!meta) return
+                    const favicon = meta.favicon
+                    if (favicon !== undefined && favicon !== '') {
+                      setLinkFavicons(prev => (prev[url] === favicon ? prev : { ...prev, [url]: favicon }))
+                    }
+                    onMeta(meta)
+                  })
+                }
+                if (mode === 'mention' && !standalone && target !== undefined) {
+                  let fallbackLabel = url
+                  try { fallbackLabel = new URL(url).hostname.replace(/^www\./iu, '') } catch (_err) { /* keep url */ }
+                  const idx = currentText.lastIndexOf(url)
+                  const initialToken = markdownLink(fallbackLabel, url)
+                  const nextText = idx >= 0
+                    ? `${currentText.slice(0, idx)}${initialToken}${currentText.slice(idx + url.length)}`
+                    : `${currentText} ${initialToken}`
+                  updateBlockText(blockId, nextText)
+                  unfurlPastedUrl((meta) => {
+                    if (meta.title) {
+                      const richToken = markdownLink(meta.title, url)
+                      if (valueRef.current.find(b => b.id === blockId)?.text.includes(initialToken) === true) {
+                        fillIn(blockId, block => ({ ...block, text: block.text.replace(initialToken, richToken) }))
+                      }
+                    }
+                  })
+                  return
+                }
+                if (mode === 'embed') {
+                  const embedPayload = JSON.stringify({ url, caption: '' })
+                  if (standalone) {
+                    convertBlock(blockId, { id: blockId, type: 'embed', text: embedPayload })
+                  } else {
+                    updateBlockText(blockId, stripPastedUrl(currentText))
+                    insertBlocksAfter(blockId, [{ id: newBlockId(), type: 'embed', text: embedPayload }])
+                  }
+                  return
+                }
+                const displayMode = mode === 'mention' ? 'mention' : mode === 'preview' ? 'preview' : 'bookmark'
+                const targetBlockId = standalone ? blockId : newBlockId()
+                const bookmarkPayload = JSON.stringify({ url, title: '', description: '', displayMode })
+                if (standalone) {
+                  convertBlock(blockId, { id: targetBlockId, type: 'bookmark', text: bookmarkPayload })
+                } else {
+                  updateBlockText(blockId, stripPastedUrl(currentText))
+                  insertBlocksAfter(blockId, [{ id: targetBlockId, type: 'bookmark', text: bookmarkPayload }])
+                }
+                unfurlPastedUrl((meta) => {
+                  const latest = valueRef.current.find(b => b.id === targetBlockId)
+                  if (!latest || latest.type !== 'bookmark') return
+                  const filled = JSON.stringify({
+                    url,
+                    title: meta.title || url,
+                    description: meta.description,
+                    ...(meta.image ? { image: meta.image } : {}),
+                    ...(meta.favicon ? { favicon: meta.favicon } : {}),
+                    ...(meta.siteName ? { siteName: meta.siteName } : {}),
+                    displayMode,
+                  })
+                  // Only the unfilled card takes the data; a title typed meanwhile stays.
+                  if (latest.text === bookmarkPayload) fillIn(targetBlockId, block => (block.text === bookmarkPayload ? { ...block, text: filled } : block))
+                })
+              }}
+              onPasteBlocks={pastedBlocks}
+              onFiles={addFiles}
+              onCommentSelection={(range) => {
+                commands.setAnchor(range)
+                if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments()
+              }}
+              placeholder={t('editor.placeholder')}
+              marks={marks}
+              onMarkClick={() => { if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments() }}
+              onRange={(range) => {
+              // Moving into the comment field also drops the text selection; only a click in the page clears the quote.
+                if (range !== null || editorWrapRef.current?.contains(document.activeElement) === true) commands.setAnchor(range)
+              }}
+            />
+            <CommentCounts wrap={editorWrapRef} counts={commentCounts} t={t} onOpen={() => { if (!commands.ui.getSnapshot().commentsOpen) commands.toggleComments() }} />
+            {!readOnly && draftState !== 'busy' && blank !== undefined ? (
+              <div className={css.emptyStarters} role="group" aria-label={t('empty.starts')}>
+                <span className={css.emptyStartersLabel}>{t('empty.starts')}</span>
+                <div className={css.emptyStartersGrid}>
+                  <Button variant="ghost" size="sm" icon={<FileText size={16} />} onClick={() => { startWith([['h2', t('empty.chip.discussion')], ['p', ''], ['h2', t('empty.chip.next')], ['todo', '']]) }}>{t('starter.meeting')}</Button>
+                  <Button variant="ghost" size="sm" icon={<Rocket size={16} />} onClick={() => { edit(toEditorBlocks(t('tpl.body.brief')).map(block => ({ ...block, id: newBlockId() }))) }}>{t('starter.brief')}</Button>
+                  <Button variant="ghost" size="sm" icon={<ListChecks size={16} />} onClick={() => { startWith([['todo', t('empty.chip.confirm')], ['todo', '']]) }}>{t('empty.chip.tasks')}</Button>
+                  <Button variant="ghost" size="sm" icon={<Table2 size={16} />} onClick={() => {
+                    slashItems.find(item => item.type === 'inline_db')?.onSelect?.({ id: blank.id, index: 0, stripped: '', block: blank })
+                  }}>{t('starter.db')}</Button>
+                  <Button variant="ghost" size="sm" icon={<FilePlus2 size={16} />} onClick={() => { commands.openDialog('templates', doc.parent) }}>{t('empty.chip.template')}</Button>
+                  <Button variant="ghost" size="sm" icon={<Upload size={16} />} onClick={() => { commands.openDialog('importExport') }}>{t('empty.chip.import')}</Button>
+                  {drafter === undefined ? null
+                    : <Button variant="ghost" size="sm" icon={<IconAgentPresetOutlineRegular size={16} />} onClick={() => { void draft(drafter) }}>{t('empty.chip.draft', { name: drafter.name })}</Button>}
+                </div>
               </div>
-            </div>
-          ) : null}
-          <div
-            className={css.canvasTail}
-            data-doc-tail=""
-            onMouseDown={(e) => {
-              e.preventDefault()
-              const tail = editorWrapRef.current?.querySelector<HTMLElement>('[data-be-tail]')
-              tail?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
-            }}
-          />
-        </div>
-      )}
-
-      {subpages.length > 0 && (
-        <section className={css.subpagesStrip} aria-label={t('subpages.title')}>
-          <div className={css.subpagesHead}>
-            <Button variant="ghost" size="xs"
-              className={css.subpagesToggle}
-              aria-expanded={subpagesOpen}
-              onClick={() => { setSubpagesOpen(open => !open) }}
-            >
-              {subpagesOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <span className={css.subpagesLabel}>{t('subpages.title')}</span>
-              <Badge>{subpages.length}</Badge>
-            </Button>
-            <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={() => { void createSubpage() }}>
-              {t('subpages.new')}
-            </Button>
+            ) : null}
+            <div
+              className={css.canvasTail}
+              data-doc-tail=""
+              onMouseDown={(e) => {
+                e.preventDefault()
+                const tail = editorWrapRef.current?.querySelector<HTMLElement>('[data-be-tail]')
+                tail?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+              }}
+            />
           </div>
-          {subpagesOpen && (
-            <div className={css.subpagesGrid}>
-              {subpages.map(child => (
-                <button
-                  key={child.id}
-                  type="button"
-                  className={css.subpageCard}
-                  onClick={() => { onOpen(child.id) }}
-                >
-                  <span className={css.subpageIcon}>{docIcon(child, 16)}</span>
-                  <span className={`${css.name} ${css.trunc} ${css.grow}`}>{child.title}</span>
-                  {child.kind === 'db' && (
-                    <Badge>{t('db.rowCount', { count: child.db?.rows.length ?? 0 })}</Badge>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+        )}
 
-      {backlinks.length === 0 ? null : <CollapsedSummary className={css.backlinks} pageKey="docs.backlinks" label={t('backlinks')} state={t('backlinks.count', { count: backlinks.length })}>
-        {backlinks.map(link => <button key={link.id} type="button" className={css.backlink} onClick={() => { onOpen(link.id) }}>
-          {docIcon(link, 14)}<span className={css.grow}>{link.title}</span><I icon={IconRightUpOutlineRegular} size={12} /></button>)}
-      </CollapsedSummary>}
-    </SpaceDocHeader>
+        {subpages.length > 0 && (
+          <section className={css.subpagesStrip} aria-label={t('subpages.title')}>
+            <div className={css.subpagesHead}>
+              <Button variant="ghost" size="xs"
+                className={css.subpagesToggle}
+                aria-expanded={subpagesOpen}
+                onClick={() => { setSubpagesOpen(open => !open) }}
+              >
+                {subpagesOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <span className={css.subpagesLabel}>{t('subpages.title')}</span>
+                <Badge>{subpages.length}</Badge>
+              </Button>
+              {readOnly ? null : <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={() => { void createSubpage() }}>
+                {t('subpages.new')}
+              </Button>}
+            </div>
+            {subpagesOpen && (
+              <div className={css.subpagesGrid}>
+                {subpages.map(child => (
+                  <button
+                    key={child.id}
+                    type="button"
+                    className={css.subpageCard}
+                    onClick={() => { onOpen(child.id) }}
+                  >
+                    <span className={css.subpageIcon}>{docIcon(child, 16)}</span>
+                    <span className={`${css.name} ${css.trunc} ${css.grow}`}>{child.title}</span>
+                    {child.kind === 'db' && (
+                      <Badge>{t('db.rowCount', { count: child.db?.rows.length ?? 0 })}</Badge>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {backlinks.length === 0 ? null : <CollapsedSummary className={css.backlinks} pageKey="docs.backlinks" label={t('backlinks')} state={t('backlinks.count', { count: backlinks.length })}>
+          {backlinks.map(link => <button key={link.id} type="button" className={css.backlink} onClick={() => { onOpen(link.id) }}>
+            {docIcon(link, 14)}<span className={css.grow}>{link.title}</span><I icon={IconRightUpOutlineRegular} size={12} /></button>)}
+        </CollapsedSummary>}
+      </SpaceDocHeader>
+    </div></FindQuery.Provider>
   )
 }

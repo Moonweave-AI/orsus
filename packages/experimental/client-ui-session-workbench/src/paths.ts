@@ -19,9 +19,6 @@ export const WORKBENCH_GIT_ACT_PATH = '/api/workbench.git.act'
 /** Authenticated route comparing the workspace files of a Session with one of its snapshots. */
 export const WORKBENCH_SNAPSHOT_MATCH_PATH = '/api/workbench.snapshot.match'
 
-/** Authenticated HTML preview proxy route for Browser tab fallback. */
-export const WORKBENCH_PROXY_PATH = '/api/workbench.proxy'
-
 /** Authenticated route naming the environment a Session's Agent is bound to. */
 export const WORKBENCH_ENVIRONMENT_PATH = '/api/workbench.environment'
 

@@ -1,6 +1,6 @@
 /** Catalog and reader for feed sources. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Button, EmptyState, ErrorState, Input, SegmentedTabs, IconChevronLeftOutlineRegular, IconCheckCircleOutlineRegular,
+import { ErrorBar, Button, EmptyState, ErrorState, Input, SegmentedTabs, IconChevronLeftOutlineRegular, IconCheckCircleOutlineRegular,
   IconLinkOutlineRegular, IconPlayOutlineRegular, IconArchiveOutlineRegular,
   IconSparkleRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconRightUpOutlineRegular, IconBrowseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { BeRealNativeAuthorization, BeRealNativeAuthorizationState, BeRealNativeCompletion, BeRealNativeConnection,
@@ -811,6 +811,15 @@ export function FeedPage({
     void query.then(complete, () => { complete({ status: 'failed' }) })
       .finally(() => { if (readGeneration.current === generation) setReading(false) })
   }
+  const publicSources = useMemo(() => {
+    const ids = new Set(desktopSources.filter(item => item.publicFlows?.length).map(item => item.id))
+    for (const item of sources) {
+      if (item.available.some(flow => !(item.localWechatSetup && flow === 'F5') && hostFeedAccess(item, flow, '') === 'public')) {
+        ids.add(item.id)
+      }
+    }
+    return ids
+  }, [sources, desktopSources])
   function catalogConnection(item: FeedSource): CatalogConnection {
     const native = item.nativeAccount
     const method = native === 'maimai' ? 'maimai' : native === 'bereal' ? 'beReal' : native === 'yangshipin' ? 'yangshipin'
@@ -838,7 +847,7 @@ export function FeedPage({
     if (checked.some(entry => entry.status === 'signing-in')) return 'checking'
     if (checked.length && checked.every(entry => entry.status === 'signed-out')) return 'disconnected'
     if (browser?.loginFlows?.length || item.accountFlows?.length || item.localWechatSetup) return 'unknown'
-    return item.available.length || browser?.publicFlows?.length ? 'public' : 'unknown'
+    return publicSources.has(item.id) ? 'public' : 'unknown'
   }
   const catalogConnections = Object.fromEntries(sources.map(item => [item.id, catalogConnection(item)]))
   const selectedConnectionKey: FeedKey = !flow ? 'sourceChooseFlow' : authLoading ? 'catalogChecking'
@@ -848,11 +857,11 @@ export function FeedPage({
     : desktopStatus === 'saved-session' ? 'sourceBrowserHelp'
       : selectedConnectionKey === 'catalogPublic' ? 'sourcePublicHelp' : 'sourceConnectionHelp'
   return <div className={css.page} data-feed-page="">
-    {subscriptionError && <p role="alert">
+    {subscriptionError && <ErrorBar>
       {t('subscriptionError')} {listSubscriptions && <Button size="sm" variant="secondary" onClick={() => { setSubscriptionReload(value => value + 1) }}>{t('retry')}</Button>}
-    </p>}
+    </ErrorBar>}
     {desktopError && (desktopError === 'catalog' || desktopError === selected) &&
-      <p role="alert">{t(desktopError !== 'catalog' && canVerifyPublic ? 'desktopPublicVerificationError' : 'desktopError')}</p>}
+      <ErrorBar>{t(desktopError !== 'catalog' && canVerifyPublic ? 'desktopPublicVerificationError' : 'desktopError')}</ErrorBar>}
     {catalogState === 'loading' && <div role="status" aria-label={t('loading')} className={css.catalogSkeleton}>
       {Array.from({ length: 6 }, (_, index) => <div key={index} />)}
     </div>}
@@ -878,7 +887,7 @@ export function FeedPage({
             t={t}
           />
         )}
-        {catalogState === 'ready' && sources.length > 0 && <FeedSourceCatalog sources={sources} connections={catalogConnections} connectionScopes={Object.fromEntries(sources.map(item => [item.id,
+        {catalogState === 'ready' && sources.length > 0 && <FeedSourceCatalog sources={sources} publicSources={publicSources} connections={catalogConnections} connectionScopes={Object.fromEntries(sources.map(item => [item.id,
           [...new Set(desktopEvidence.filter(entry => entry.source === item.id && entry.status === 'saved-session')
             .flatMap(entry => entry.flow ? [t(entry.flow)] : []))].join(', ')]))}
         externalQuery={syncedQuery} onResetExternalQuery={() => { setSyncedQuery(''); setCatalogResetCount(value => value + 1) }} active={!source} onSelect={chooseSource} t={t} />}
@@ -1100,7 +1109,7 @@ export function FeedPage({
                     else reportAuthError('authError')
                   })
                 }}>
-                  <a href={webLink(authorization.url)} target="_blank" rel="noreferrer">{t('authorize')}</a>
+                  <a href={webLink(authorization.url)} target="_blank" rel="noreferrer" data-external-link>{t('authorize')}</a>
                   <label className={css.field}>{t('authorizationCode')}
                     <Input type="password" autoComplete="off" value={code} onChange={(event) => { setCode(event.currentTarget.value) }} />
                   </label>
@@ -1179,12 +1188,12 @@ export function FeedPage({
                 onClick={() => { desktopAction(source.id, () => desktop.open(source.id, undefined, 'public-verification'), 'public-verification') }}>
                 {t('desktopVerifyPublic')}
               </Button>
-              <p role="alert" className={css.metadata}>{t('desktopPublicVerificationHint')}</p>
+              <ErrorBar>{t('desktopPublicVerificationHint')}</ErrorBar>
             </div>}
-            {authError && authError.source === selected && <p role="alert">{t(authError.message)}</p>}
-            {(authLoadError || accountLoadError.platform) && <p role="alert">
+            {authError && authError.source === selected && <ErrorBar>{t(authError.message)}</ErrorBar>}
+            {(authLoadError || accountLoadError.platform) && <ErrorBar>
               {t('accountLoadError')} <Button size="sm" variant="secondary" disabled={authPending} onClick={() => { setAccountReload(value => value + 1) }}>{t('retry')}</Button>
-            </p>}
+            </ErrorBar>}
           </div>
           <h2 className={css.sectionTitle}>{t('sourceCapabilities')}</h2>
           <div className={css.flows} role="group" aria-label={t('flow')}>
@@ -1225,13 +1234,13 @@ export function FeedPage({
               </Button>}
             </header>
             {(localUnavailable || localReadUnavailable) &&
-            <p role="alert">
+            <ErrorBar>
               {t(localUnavailable ? 'wechatSourceUnavailable' : 'wechatReadUnavailable')}{' '}
               <Button size="sm" variant="secondary" disabled={catalogState === 'loading'} onClick={() => {
                 clearRead()
                 setReload(value => value + 1)
               }}>{t('retry')}</Button>
-            </p>}
+            </ErrorBar>}
             {route?.route === 'unavailable' && !localUnavailable && !nativeAppleNews
             && !nativeAppleNewsCache && !nativeAppleNewsFollowingCache && !nativeAppleNewsEditorialCache && <EmptyState compact illustration="locked"
               title={t('flowBlockedTitle')} body={t(route.reason === 'connectHost' ? hostAuthRequired
@@ -1260,9 +1269,9 @@ export function FeedPage({
             </form>}
             {result?.value.status === 'auth-required' && route?.route !== 'unavailable' && <p>{t('desktopAuthRequired')}</p>}
             {result?.value.status === 'unavailable' && !selectedLocalMessages && <p>{t('unavailable')}</p>}
-            {readFailed && <p role="alert">{t(nativeAppleNewsEditorialCache ? 'appleNewsEditorialCacheReadFailed'
+            {readFailed && <ErrorBar>{t(nativeAppleNewsEditorialCache ? 'appleNewsEditorialCacheReadFailed'
               : nativeAppleNewsFollowingCache ? 'appleNewsFollowingCacheReadFailed' : mailboxExpired ? 'mailboxExpired'
-                : result.route === 'desktop' && desktopView === 'favorites' ? 'favoritesReadFailed' : 'failed')}</p>}
+                : result.route === 'desktop' && desktopView === 'favorites' ? 'favoritesReadFailed' : 'failed')}</ErrorBar>}
             {result?.value.status === 'ok' && (result.value.items.length === 0 ? <EmptyState compact illustration="signals" title={t('noItems')} body={t('noItemsBody')} /> : <ul className={css.items}>
               {result.value.items.map(item => <li key={item.id}><FeedItem item={item} readItem={result.route === 'desktop' ? desktopReadItem : readItem} askAgent={askAgent} t={t} /></li>)}
             </ul>)}

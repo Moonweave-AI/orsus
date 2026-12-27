@@ -223,7 +223,7 @@ export class DesktopScreenShell {
           else options.onOpenConversation?.(message.command.sessionId)
           return
         } else if (message.command.action === 'stop') {
-          if (this.forwardToHost(message)) this.applyLocalStop({ fromTray: false })
+          if (this.forwardToHost(message)) this.applyLocalStop()
           return
         } else if (message.command.action === 'hide' && this.holdSetupSession()) {
           // The permission sheet was dismissed: keep the session resumable instead of closing it.
@@ -232,7 +232,7 @@ export class DesktopScreenShell {
           message.command.action === 'hide'
           && (this.state.kind === 'ready' || this.state.kind === 'finished' || this.state.kind === 'idle')
         ) {
-          this.applyLocalStop({ fromTray: false })
+          this.applyLocalStop()
         } else if (message.command.action === 'hide') {
           this.overlays.updateState({ kind: 'idle' })
         }
@@ -349,7 +349,7 @@ export class DesktopScreenShell {
           && message.state.kind !== 'finished'
         const setup = message.state.kind === 'ready' && this.needsSetup
         // A running session keeps its bar in front of the Orsus window; only a waiting bar yields to it.
-        const yieldsToPrimary = primaryVisible && !RUNNING_KINDS.has(message.state.kind)
+        const yieldsToPrimary = primaryVisible && message.state.kind === 'ready' && previousKind !== 'finished'
           && !startingFreshFromIdle && !(setup && this.barWindow.isVisible)
         const effectiveBarVisible = yieldsToPrimary ? false : message.barVisible
         this.state = message.state
@@ -511,8 +511,8 @@ export class DesktopScreenShell {
 
   /**
    * Handle the person returning to the primary Orsus window (bar `"Show in Orsus"`, `"Open conversation"`, Dock,
-   * or Tray). A running session keeps its bar or orb on screen in front of every window. A `ready` or `finished`
-   * bar closes back to `'idle'`, and a setup sheet hides.
+   * or Tray). A running session keeps its bar or orb on screen in front of every window. A finished result remains visible
+   * until explicitly dismissed. A ready bar closes and a setup sheet hides.
    * @param options - Set `forwardToHost: false` when already dispatching a command to the Host.
    */
   primaryWindowShown(options: { readonly forwardToHost?: boolean } = {}): void {
@@ -521,11 +521,12 @@ export class DesktopScreenShell {
       this.keepRunningBarOnScreen()
       return
     }
+    if (this.state.kind === 'finished') return
     const wasVisible = this.barWindow.isVisible
     const previousKind = this.state.kind
     if (wasVisible) this.barWindow.hide()
     this.overlays.updateState({ kind: 'idle' })
-    if (previousKind === 'ready' || previousKind === 'finished') {
+    if (previousKind === 'ready') {
       this.state = { kind: 'idle' }
       this.shortcuts.updateScreenState('idle')
       this.barWindow.setState(this.state, { barVisible: false, orbMode: false })
@@ -569,13 +570,17 @@ export class DesktopScreenShell {
   /** Toggle bar visibility from the system tray menu and inform the Host. */
   toggleBarFromTray(): void {
     if (this.disposed) return
-    if (this.barWindow.isVisible && this.isRunning) {
+    if (this.barWindow.isVisible && this.state.kind === 'finished') {
+      // "Hide bar" is the person closing the result.
+      this.applyLocalStop()
+      this.forwardToHost({ type: 'screen.command', command: { action: 'hide' }, timestamp: this.now() })
+    } else if (this.barWindow.isVisible && this.isRunning) {
       // A running bar collapses to its icon or opens from it; it never leaves the screen.
       if (this.toggleDockLocally()) return
       const action = this.barWindow.isCompact ? 'show' : 'hide'
       this.forwardToHost({ type: 'screen.command', command: { action }, timestamp: this.now() })
     } else if (this.barWindow.isVisible) {
-      const restore = this.state.kind === 'ready' || this.state.kind === 'finished'
+      const restore = this.state.kind === 'ready'
       this.primaryWindowShown()
       if (restore) this.onRestoreMainWindow?.()
     } else {
@@ -589,7 +594,9 @@ export class DesktopScreenShell {
   stopFromTray(): void {
     if (this.disposed) return
     if (this.forwardToHost({ type: 'screen.command', command: { action: 'stop' }, timestamp: this.now() })) {
-      this.applyLocalStop({ fromTray: true })
+      this.applyLocalStop()
+      // A stopped run keeps its result on screen; the Orsus window comes back beside it.
+      if (this.state.kind === 'finished') this.onRestoreMainWindow?.()
     }
   }
 
@@ -691,8 +698,9 @@ export class DesktopScreenShell {
     }
   }
 
-  private applyLocalStop(options: { readonly fromTray: boolean }): void {
-    if (options.fromTray || this.state.kind === 'ready' || this.state.kind === 'idle' || this.state.kind === 'finished') {
+  /** Stop keeps a running session's result until the person closes it; a waiting or finished bar closes. */
+  private applyLocalStop(): void {
+    if (this.state.kind === 'ready' || this.state.kind === 'idle' || this.state.kind === 'finished') {
       this.state = { kind: 'idle' }
       this.shortcuts.updateScreenState('idle')
       this.barWindow.setState({ kind: 'idle' }, { barVisible: false, orbMode: false })

@@ -3,8 +3,10 @@
 import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import { SessionSeq, type SessionId, type SessionSeqCursor } from '@moonweaveai/orsus-session/types'
 import type { SessionProjectionMap } from '@moonweaveai/orsus-session-projection/types'
-import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 import type {
+  SessionCreateRequest,
+  SessionForWorkRequest,
+  SessionForWorkValue,
   SessionControlBaseline,
   SessionControlFrame,
   SessionProjectionHints,
@@ -499,6 +501,20 @@ export class SessionManager {
   }
 
   /**
+   * Contract session.forWork; a newly created session is merged into summaries immediately.
+   * @param request - kind, item identity, and what a new session starts with.
+   * @returns the item's session and whether it was created.
+   */
+  async forWork(request: SessionForWorkRequest): Promise<RemoteResult<SessionForWorkValue>> {
+    const result = await this.remote.session.forWork(request)
+    if (result.ok && result.value.created) {
+      this.recordMutation({ kind: 'placeholder', summary: { agentAvailable: true, sessionId: result.value.sessionId,
+        updatedAt: Date.now(), running: false, blank: true } })
+    }
+    return result
+  }
+
+  /**
    * Contract session.create; on success merge into summaries immediately (no
    * wait for the next refresh). A created session is blank by definition
    * (entity birth precedes the first message).
@@ -506,14 +522,10 @@ export class SessionManager {
    * @returns the create result, naming the Session the Host created or reused.
   */
   async create(
-    opts: {
-      workspaceId?: WorkspaceId
-      cwd?: string
-      sessionId?: SessionId
-      agentPreset?: string
-    } = {},
+    opts: SessionCreateRequest = {},
   ): Promise<RemoteResult<{ sessionId: SessionId }>> {
     const shared = {
+      ...(opts.mountedProject === undefined ? {} : { mountedProject: opts.mountedProject }),
       ...(opts.sessionId === undefined ? {} : { sessionId: opts.sessionId }),
       ...(opts.agentPreset === undefined ? {} : { agentPreset: opts.agentPreset }),
     }

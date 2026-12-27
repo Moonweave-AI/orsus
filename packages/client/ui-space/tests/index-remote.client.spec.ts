@@ -386,8 +386,19 @@ test('routes mounts and settings-folders to Space settings without looping to Fi
   // Cancelling is no failure; a folder that cannot be linked says why.
   browsePick.mockResolvedValueOnce(null as never)
   await expect(client.ctx.uiSpaceMountDirectory()).resolves.toBeNull()
+  const nativePick = vi.fn(async () => '/work/native')
+  vi.stubGlobal('__ORSUS_DIRECTORY_PICKER__', { pick: nativePick })
+  try {
+    await expect(client.ctx.uiSpaceMountDirectory()).resolves.toMatchObject({ path: '/work/native' })
+    expect(nativePick).toHaveBeenCalledOnce()
+    expect(browsePick).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
   mock.load({ unary: { 'space/attachMount': () => refusal('Linked to another Space') } })
   await expect(client.ctx.uiSpaceMountDirectory()).rejects.toThrow('Linked to another Space')
+  mock.load({ unary: { 'workspace/create': () => ({ ok: false, error: new RemoteError('workspace/invalid-path', 'ENOENT', { path: '/missing' }) }) } })
+  await expect(client.ctx.uiSpaceMountDirectory()).rejects.toThrow(en['mount.invalidPath'])
 }, 90_000)
 
 test('opens a page in Docs where Docs is installed, and reports and requests Session access through the Host', async ({ mock, start }) => {

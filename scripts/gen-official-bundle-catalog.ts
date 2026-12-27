@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import type { LocalizedText } from '../packages/util/package-manifest/src/types.ts'
 import { ON_DEMAND_BUNDLES } from '../packages/boot/app-boot/src/official-bundle-packages.ts'
+import { COVERED_BY_WORKSPACE_BUNDLES, WORKSPACE_BUNDLES } from '../packages/boot/app-boot/src/profile.ts'
 import type { OfficialBundleCatalogEntry } from '../packages/boot/app-boot/src/official-bundles.ts'
 import { readPluginMeta, resolvePluginResource } from '../packages/boot/app-boot/src/package-meta.ts'
 
@@ -39,11 +40,13 @@ export function generateOfficialBundleCatalog(root: string, names: readonly stri
     })
   }
   const visited = new Set<string>()
-  const checkInstallation = (name: string): void => {
+  const checkInstallation = (name: string, consumer?: string): void => {
+    // The workspace layer mounts these providers itself and replaces a stored selection of them.
+    if (consumer !== undefined && WORKSPACE_BUNDLES.includes(consumer) && COVERED_BY_WORKSPACE_BUNDLES.has(name)) return
     if (visited.has(name)) return
     visited.add(name)
     if (names.includes(name)) throw new Error(`${name}: on-demand providers must not be installed by the Orsus distribution`)
-    for (const dependency of manifests.get(name)?.runtime ?? []) checkInstallation(dependency)
+    for (const dependency of manifests.get(name)?.runtime ?? []) checkInstallation(dependency, name)
   }
   if (!manifests.has('@moonweaveai/orsus')) throw new Error('Official catalog requires the Orsus installation manifest')
   checkInstallation('@moonweaveai/orsus')

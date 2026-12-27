@@ -3,7 +3,7 @@ import { assertNever } from '@moonweaveai/orsus-util-values'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import clsx from 'clsx'
-import {
+import { ErrorBar,
   Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular,
   IconClockOutlineRegular, IconCloseOutlineRegular,
   IconEllipsisOutlineRegular, IconTrashOutlineRegular, Modal, Pill, ReferenceIconRegular, Tooltip,
@@ -534,9 +534,9 @@ export function TaskDetail({
   const runControls = onRunNow === undefined ? null : <>
     {task.status === 'inactive' ? null : <Button size="sm" variant="secondary" disabled={status !== 'ready' || sessionLink !== 'available' || !authoritative
       || manualState === 'pending' || runUnconfirmed} onClick={runNow}>{t('catalog.runNow')}</Button>}
-    {runUnconfirmed ? <p role="alert">{t('catalog.runUnconfirmed')}</p> :
+    {runUnconfirmed ? <ErrorBar>{t('catalog.runUnconfirmed')}</ErrorBar> :
       manualState === 'delivered' ? <p role="status">{t('catalog.runDelivered')}</p> :
-        manualState === 'refused' ? <p role="alert">{t('catalog.runRefused')}</p> : null}
+        manualState === 'refused' ? <ErrorBar onDismiss={() => { setManual(undefined) }}>{t('catalog.runRefused')}</ErrorBar> : null}
   </>
   // One pair for the next-run line: both halves come from this one call.
   const nextRun = nextRunParts(task.scheduledAt, t('time.locale'), now, t)

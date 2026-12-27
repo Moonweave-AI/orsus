@@ -12,7 +12,7 @@ import {
   ApprovalCardView, ApprovalRequestCard, approvalCardOf, discardingCommand, PendingApproval, scopesOf,
   type ApprovalDecision, type ApprovalGrantScope,
 } from '@moonweaveai/orsus-client-ui-approval/client'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { cleanSummaryText, extractTargetPreview, stripApprovalTitlePrefix } from '../shared/InlineApprovalBar.tsx'
@@ -58,9 +58,11 @@ class StoredApproval extends PendingApproval {
   ) {
     const asked = item.request === undefined ? undefined : words(item.request)
     const summary = asked === undefined ? cleanSummaryText(item.consequence?.trim() || item.body.trim()) : asked.detail ?? ''
-    const reason = asked?.title ?? stripApprovalTitlePrefix(item.title)
     const { toolCall } = item
     const toolName = toolCall?.toolName ?? item.capability ?? ''
+    const stored = asked?.title ?? stripApprovalTitlePrefix(item.title)
+    // The Host's plain title holds the wire name.
+    const reason = toolName !== '' && stored === `Approve ${toolName}` ? toolDisplayName(toolName) : stored
     const pluginId = toolCall?.pluginId ?? item.plugin
     super(sessionId, {
       requestId: item.id,
@@ -70,6 +72,7 @@ class StoredApproval extends PendingApproval {
       agentId: item.agent,
       ...lockReason === undefined ? {} : { lockReason },
       freshApproval: toolCall?.freshApproval === true,
+      jobScoped: toolCall?.jobScoped === true,
       ...pluginId === undefined || toolCall?.freshApproval === true ? {} : { pluginId },
       ...item.risk === undefined ? {} : { riskLevel: item.risk.level, riskTier: item.risk.tier },
       ...summary === '' || summary === reason || summary === toolName ? {} : { impactScope: summary },

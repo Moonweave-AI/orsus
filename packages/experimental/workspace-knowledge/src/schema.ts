@@ -106,8 +106,8 @@ export const DB_ROW_RISKS = ['low', 'medium', 'high'] as const
 
 /** Supported database property column types. */
 export const DB_PROP_TYPES = [
-  'text', 'number', 'select', 'multi', 'multi_select', 'status', 'date', 'person', 'checkbox', 'url', 'relation',
-  'files', 'rollup', 'formula', 'created_time', 'last_edited_time',
+  'text', 'number', 'select', 'multi', 'multi_select', 'status', 'date', 'person', 'checkbox', 'url', 'email', 'phone', 'relation',
+  'files', 'rollup', 'formula', 'created_time', 'last_edited_time', 'created_by', 'last_edited_by', 'unique_id', 'button',
 ] as const
 
 /** Supported database view filter operators. */
@@ -161,6 +161,15 @@ export const dbChartConfigSchema = z.object({
 /** Stored value of {@link dbChartConfigSchema}. */
 export type DbChartConfigRecord = z.infer<typeof dbChartConfigSchema>
 
+/** One nested filter group combined via AND or OR inside a database view. */
+export const dbViewFilterGroupSchema = z.object({
+  logic: z.enum(['and', 'or']),
+  filters: z.array(dbViewFilterSchema),
+})
+
+/** Stored value of {@link dbViewFilterGroupSchema}. */
+export type DbViewFilterGroupRecord = z.infer<typeof dbViewFilterGroupSchema>
+
 /** One saved view tab of a database doc. */
 export const dbViewSchema = z.object({
   id: z.string().min(1),
@@ -168,6 +177,7 @@ export const dbViewSchema = z.object({
   kind: z.enum(DB_VIEW_KINDS),
   filters: z.array(dbViewFilterSchema).optional(),
   filterLogic: z.enum(['and', 'or']).optional(),
+  filterGroups: z.array(dbViewFilterGroupSchema).optional(),
   sorts: z.array(dbViewSortSchema).optional(),
   groupBy: z.string().min(1).nullable().optional(),
   hiddenProperties: z.array(z.string().min(1)).optional(),
@@ -187,6 +197,8 @@ export const dbPropertySchema = z.object({
   show: z.boolean(),
   locked: z.boolean().optional(),
   options: z.array(z.string().min(1)).optional(),
+  optionColors: z.record(z.string().min(1), z.string().min(1)).optional(),
+  format: z.string().optional(),
 })
 
 /** Stored value of {@link dbPropertySchema}. */
@@ -215,6 +227,11 @@ export const dbRowSchema = z.object({
   icon: z.string().optional(),
   /** Space page id created lazily when opening this row as a full Space page. */
   rowPageId: z.string().min(1).optional(),
+  createdAt: z.number().optional(),
+  createdBy: z.string().optional(),
+  editedAt: z.number().optional(),
+  editedBy: z.string().optional(),
+  uid: z.number().int().positive().optional(),
   values: z.record(z.string().min(1), dbCellValueSchema).optional(),
 })
 
@@ -241,6 +258,19 @@ export const doc_trashSchema = z.object({
 /** Stored value of {@link doc_trashSchema}. */
 export type DocTrashRow = z.infer<typeof doc_trashSchema>
 
+/** Reusable row template stored on a database doc. */
+export const dbRowTemplateSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  title: z.string(),
+  icon: z.string().optional(),
+  body: z.string().optional(),
+  values: z.record(z.string().min(1), dbCellValueSchema).optional(),
+})
+
+/** Stored value of {@link dbRowTemplateSchema}. */
+export type DbRowTemplateRecord = z.infer<typeof dbRowTemplateSchema>
+
 /** Persisted views, schema columns, and rows of one database doc. */
 export const docDbSchema = z.object({
   pageId: z.string().min(1),
@@ -248,6 +278,7 @@ export const docDbSchema = z.object({
   views: z.array(dbViewSchema),
   schema: z.array(dbPropertySchema),
   rows: z.array(dbRowSchema),
+  templates: z.array(dbRowTemplateSchema).optional(),
   /** Child page ids explicitly unlinked with `rowPageId: null`; excluded from automatic orphan adoption. */
   unlinkedPageIds: z.array(z.string().min(1)).optional(),
   rev: z.number().int().positive(),
@@ -263,6 +294,8 @@ export const goalCommentSchema = z.object({
   kind: z.enum(['goal', 'task']).optional(),
   goalId: z.string().min(1),
   by: z.string().min(1),
+  agentAuthored: z.boolean().optional(),
+  forMember: z.string().min(1).optional(),
   text: z.string(),
   at: z.number().int().nonnegative(),
   edited: z.boolean().optional(),
@@ -311,6 +344,18 @@ export const commentAnchorSchema = z.object({
 
 /** Stored value of {@link commentAnchorSchema}. */
 export type CommentAnchorRow = z.infer<typeof commentAnchorSchema>
+
+/**
+ * Whom an agent wrote a Space ledger comment for. The ledger's access principal only carries rights, so a row without
+ * `forMember` names nobody; a comment without a row predates this table.
+ */
+export const commentSignerSchema = z.object({
+  commentId: z.string().min(1),
+  forMember: z.string().min(1).optional(),
+})
+
+/** Stored value of {@link commentSignerSchema}. */
+export type CommentSignerRow = z.infer<typeof commentSignerSchema>
 
 /** One cross-page synced block partitioned by `${spaceId}\0${id}`. */
 export const syncedBlockSchema = z.object({
@@ -426,6 +471,7 @@ export const workspaceKnowledgeSpec = defineDomain({
     goal_comment: domainTable<string, GoalCommentRow>(goalCommentSchema),
     attachment: domainTable<string, AttachmentRow>(attachmentSchema),
     comment_anchor: domainTable<string, CommentAnchorRow>(commentAnchorSchema),
+    comment_signer: domainTable<string, CommentSignerRow>(commentSignerSchema),
     synced_block: domainTable<string, SyncedBlockRecord>(syncedBlockSchema),
     doc_asset: domainTable<string, DocAssetRecord>(docAssetSchema),
     doc_asset_blob: domainTable<string, DocAssetBlobRecord>(docAssetBlobSchema),

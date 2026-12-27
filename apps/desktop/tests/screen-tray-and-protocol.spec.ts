@@ -570,7 +570,7 @@ describe('DesktopScreenShell coordination', () => {
     shell.dispose()
   })
 
-  it('applies local-first stop, closes a finished bar for Orsus, and keeps a running bar in front of every window', async () => {
+  it('applies local-first stop, keeps a finished bar while Orsus is shown, and keeps a running bar in front of every window', async () => {
     const display: ScreenDisplayInfo = {
       id: 1,
       bounds: { x: 0, y: 0, width: 1440, height: 900 },
@@ -640,10 +640,10 @@ describe('DesktopScreenShell coordination', () => {
     expect(shell.inspect().overlays[0]?.visible).toBe(false)
     expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'stop' }, timestamp: 500 })
 
-    // 2. Clicking "Open conversation" hides top bar immediately, resets to idle, focuses Orsus, and ignores stale finished echoes.
+    // 2. Clicking "Open conversation" focuses Orsus; the result stays until the person closes it.
     ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'openConversation', sessionId: 's1' })
-    expect(shell.inspect().bar.visible).toBe(false)
-    expect(shell.inspect().state).toEqual({ kind: 'idle' })
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().state).toEqual({ kind: 'finished', outcome: 'stopped' })
     expect(onOpenConversation).toHaveBeenCalledWith()
     expect(primaryVisible).toBe(true)
     shell.handleHostMessage({ type: 'screen.open-conversation', sessionId: 's1' })
@@ -651,8 +651,8 @@ describe('DesktopScreenShell coordination', () => {
     expect(onOpenConversation).toHaveBeenCalledTimes(2)
 
     shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'finished', outcome: 'stopped' }, barVisible: true })
-    expect(shell.inspect().bar.visible).toBe(false)
-    expect(shell.inspect().state).toEqual({ kind: 'idle' })
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().state).toEqual({ kind: 'finished', outcome: 'stopped' })
 
     // 3. Returning to Orsus via Dock/app activate while working keeps the bar and overlays, and later updates still show.
     shell.openFromEntry({ source: 'sidebar' })
@@ -685,13 +685,29 @@ describe('DesktopScreenShell coordination', () => {
     expect(shell.inspect().bar.visible).toBe(true)
     expect(shell.inspect().overlays[0]?.visible).toBe(true)
 
-    // 4. Tray stop transitions directly to idle, hides bar/overlays, and restores main window.
+    primaryVisible = true
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 's2', state: { kind: 'finished', outcome: 'done' }, barVisible: true })
+    shell.primaryWindowShown()
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+    expect(shell.status()).toMatchObject({ running: false, phase: 'finished', sessionId: 's2' })
+    expect(sent).toHaveLength(sentBeforeReturn)
+    primaryVisible = false
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 's2', state: { kind: 'working' }, barVisible: true })
+
+    // 4. Tray stop keeps the stopped result on screen and brings the Orsus window back beside it.
     primaryVisible = false
     shell.stopFromTray()
-    expect(shell.inspect().state).toEqual({ kind: 'idle' })
-    expect(shell.inspect().bar.visible).toBe(false)
+    expect(shell.inspect().state).toEqual({ kind: 'finished', outcome: 'stopped' })
+    expect(shell.inspect().bar.visible).toBe(true)
     expect(onRestoreMainWindow).toHaveBeenCalled()
     expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'stop' }, timestamp: 500 })
+
+    // 5. "Hide bar" on a finished result is the person closing it.
+    shell.toggleBarFromTray()
+    expect(shell.inspect().state).toEqual({ kind: 'idle' })
+    expect(shell.inspect().bar.visible).toBe(false)
+    expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'hide' }, timestamp: 500 })
 
     shell.dispose()
   })

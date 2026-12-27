@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The Docs caller of the shared glyph picker: popover dismissal, random choices and image uploads. */
+/** The Docs caller of the shared glyph picker: popover dismissal, icon choices and image uploads. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DocIconPicker } from '../src/client/DocIconPicker.tsx'
@@ -31,22 +31,18 @@ it('closes on the trigger and on a press outside, not inside', () => {
   expect(popover()).toBeNull()
 })
 
-it('saves a random emoji or tinted icon, and removes', () => {
-  vi.spyOn(Math, 'random').mockReturnValue(0)
+it('saves a catalog icon with its colour, and removes', () => {
   const { onSelect, open } = mount('🎯')
-  click('button', en['icon.random'])
+  click('tab', 'Icons')
+  click('button', 'money')
   open()
-  click('tab', en['icon.tab.icons'])
-  click('button', en['icon.random'])
-  open()
-  click('button', en['icon.remove'])
-  expect(onSelect.mock.calls).toEqual([['🚀'], [expect.stringMatching(/^icon:lucide:.+:default$/)], [null]])
+  click('button', 'Remove icon')
+  expect(onSelect.mock.calls).toEqual([['icon:lucide:circle-dollar-sign:default'], [null]])
 })
 
-it('keeps the bare key for an untinted named icon and the saved address on the upload tab', () => {
-  const picked = mount('rocket')
-  click('button', en['icon.rocket'])
-  expect(picked.onSelect).toHaveBeenCalledWith('rocket')
+it('marks a bare stored name as the chosen icon and keeps the saved address on the upload tab', () => {
+  mount('folder')
+  expect(screen.getByRole('button', { name: 'folder' }).getAttribute('aria-pressed')).toBe('true')
   cleanup()
   mount('icon:img:https://example.test/a.png')
   expect(screen.getByLabelText<HTMLInputElement>(en['icon.urlPlaceholder']).value).toBe('https://example.test/a.png')

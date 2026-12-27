@@ -12,7 +12,7 @@ import css from './EmptyState.module.css'
  * another way out; the drawing, by default the warning sign; and compact mode for a panel, dialog, or section.
  * @returns the alert element.
  */
-export function ErrorState({ title, desc, onRetry, retryLabel, secondary, illustration = 'error', compact = false }: {
+export function ErrorState({ title, desc, onRetry, retryLabel, secondary, illustration = 'error', compact = false, centered = false }: {
   title: string
   desc: string
   onRetry?: () => void
@@ -20,9 +20,11 @@ export function ErrorState({ title, desc, onRetry, retryLabel, secondary, illust
   secondary?: ReactNode
   illustration?: IllustrationVariant
   compact?: boolean
+  /** Center the text and the drawing, for a side panel. */
+  centered?: boolean
 }) {
   return (
-    <div className={clsx(css.root, compact ? css.compact : css.page)} role="alert">
+    <div className={clsx(css.root, compact ? css.compact : css.page, centered && css.centered)} role="alert">
       <Illustration variant={illustration} size={compact ? 92 : 124} trim />
       <div className={css.text}>
         <h3 className={css.title}>{title}</h3>

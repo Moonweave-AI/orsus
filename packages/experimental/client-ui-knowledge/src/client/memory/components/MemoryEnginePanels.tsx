@@ -9,7 +9,7 @@
  * and optional Backup / Tombstone-safe Restore / Export cards.
  */
 
-import { ErrorState, Button, Input, SkeletonRows, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, ErrorState, Button, Input, SkeletonRows, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type {
@@ -287,7 +287,7 @@ function EngineControls({
             onOpenOrsusModelSettings={onOpenOrsusModelSettings}
           />
         )}
-        {actionError?.action === 'settings' && <p className={css.inlineNotice} role="alert">{actionError.message}</p>}
+        {actionError?.action === 'settings' && <ErrorBar>{actionError.message}</ErrorBar>}
         <p className={css.inspSub}>{t('memory.settings.llmNoKeysNote')}</p>
         <dl className={css.propList}>
           <div className={css.propRow}>
@@ -395,7 +395,7 @@ function EngineControls({
               id={`${idPrefix}-pg-url`}
               type="password"
               autoComplete="off"
-              className={css.fieldFull as string}
+              className={css.fieldFull}
               value={pgUrlDraft}
               placeholder={t('memory.settings.storagePostgresPlaceholder')}
               disabled={pending === 'storage'}
@@ -426,7 +426,7 @@ function EngineControls({
                   min={1}
                   max={128}
                   placeholder="20"
-                  className={css.fieldFull as string}
+                  className={css.fieldFull}
                   value={pgPoolDraft}
                   aria-invalid={invalidPool}
                   disabled={pending === 'storage'}
@@ -479,7 +479,7 @@ function EngineControls({
         )}
 
         {(actionError?.action === 'storage' || actionError?.action === 'probe') && (
-          <p className={css.inlineNotice} role="alert">{actionError.message}</p>
+          <ErrorBar>{actionError.message}</ErrorBar>
         )}
         {status.migration?.migratedFromLegacy === true && (
           <p className={css.inspSub}>
@@ -698,10 +698,10 @@ function EngineControls({
         )}
 
         {actionError !== null && ['download', 'verify', 'remove-pack', 'cancel', 'cancel-reindex', 'unload', 'clear-cache'].includes(actionError.action) && (
-          <p className={css.inlineNotice} role="alert">{actionError.message}</p>
+          <ErrorBar>{actionError.message}</ErrorBar>
         )}
         {!downloading && status.localModel.errorMessage !== undefined && (
-          <p className={css.inspSub} role="alert">{status.localModel.errorMessage}</p>
+          <ErrorBar>{status.localModel.errorMessage}</ErrorBar>
         )}
 
         <div className={css.actionRow}>
@@ -764,7 +764,7 @@ function EngineControls({
           </div>
         </div>
         {(actionError?.action === 'doctor' || actionError?.action === 'repair') && (
-          <p className={css.inlineNotice} role="alert">{actionError.message}</p>
+          <ErrorBar>{actionError.message}</ErrorBar>
         )}
         <div className={css.doctorGrid}>
           {DOCTOR_COMPONENTS.map(([key, label]) => {
@@ -903,7 +903,7 @@ export function MemoryBackupPanel({
       <h3 className={css.settingsCardTitle}>{t('memory.settings.backupHeading')}</h3>
       {!inline && <EngineNotices t={t} engine={engine} />}
       {(engine.actionError?.action === 'backup' || engine.actionError?.action === 'restore') && (
-        <p className={css.inlineNotice} role="alert">{engine.actionError.message}</p>
+        <ErrorBar>{engine.actionError.message}</ErrorBar>
       )}
       {engine.status?.storageMode === 'postgres' && <p className={css.inspSub}>{t('memory.settings.embeddedOnly')}</p>}
       {engine.status?.storageMode === 'embedded' && (
@@ -922,7 +922,7 @@ export function MemoryBackupPanel({
             <Input
               id={`${idPrefix}-restore-path`}
               type="text"
-              className={css.fieldFull as string}
+              className={css.fieldFull}
               value={restorePathDraft}
               disabled={busy}
               placeholder={t('memory.settings.restorePathPlaceholder')}

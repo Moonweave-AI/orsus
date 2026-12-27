@@ -41,23 +41,26 @@ export function allowancesByItem(cache: unknown): ReadonlyMap<string, InboxAllow
  * @param props - the allowance, the current time, and the actions.
  * @returns the note.
  */
-export function AllowanceNote({ allowance, now, t, onRevoke, onManage }: {
+export function AllowanceNote({ allowance, jobScoped, now, t, onRevoke, onManage }: {
   readonly allowance: InboxAllowance
+  /** Machines start the jobs of this Session, so its allowance ends with the job. */
+  readonly jobScoped: boolean
   readonly now: number
   readonly t: InboxTranslate
   readonly onRevoke: (id: string) => void
   readonly onManage?: (() => void) | undefined
 }): ReactNode {
   const active = allowance.status === 'active'
+  const jobOnly = jobScoped && allowance.scope === 'session'
   const state = !active
     ? t(allowance.status === 'revoked' ? 'allowance.revoked' : 'allowance.ended')
     : allowance.expiresAt === undefined
-      ? t(allowance.scope === 'always' ? 'allowance.always' : 'allowance.thisSession')
+      ? t(allowance.scope === 'always' ? 'allowance.always' : jobOnly ? 'allowance.thisJob' : 'allowance.thisSession')
       : t('allowance.minutesLeft', { n: Math.max(1, Math.ceil((allowance.expiresAt - now) / 60_000)) })
   return (
     <div className={css.grantNote}>
       <IconShieldCheckOutlineRegular size={14} />
-      <span>{t('allowance.label', { label: allowance.label })} · {t(`allowance.scope.${allowance.scope}`)} · {state}</span>
+      <span>{t('allowance.label', { label: allowance.label })} · {t(jobOnly ? 'allowance.scope.job' : `allowance.scope.${allowance.scope}`)} · {state}</span>
       {active && <Button size="xs" variant="ghost" onClick={() => { onRevoke(allowance.id) }}>{t('allowance.revoke')}</Button>}
       {onManage !== undefined && <Button size="xs" variant="ghost" onClick={onManage}>{t('allowance.manage')}</Button>}
     </div>

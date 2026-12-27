@@ -97,12 +97,19 @@ export function projectHueOf(project: Project, finished = false): CategoryHue {
 }
 
 /**
- * Narrow a task to one that carries both `start` and `due` day offsets with `due >= start`.
+ * Narrow a task to one that carries at least one date (`start` or `due`).
  * @param task - candidate work task.
- * @returns true when the task has a valid date span.
+ * @returns true when the task has a start or due date.
  */
-export function isDatedTask(task: Task): task is DatedTask {
-  return task.start !== null && task.due !== null
+export function isDatedTask(task: Task): boolean {
+  return task.start !== null || task.due !== null
+}
+
+function toDatedTask(task: Task): DatedTask | undefined {
+  const start = task.start ?? task.due
+  const due = task.due ?? task.start
+  if (start === null || due === null) return undefined
+  return { ...task, start, due: Math.max(start, due) }
 }
 
 /**
@@ -186,8 +193,10 @@ export function summarizeProject(
   const archived = project.status === 'archived'
   const activeTasks = tasks.filter(item => item.project === project.id && isActiveWorkTask(item))
   const datedTasks = activeTasks
-    .filter(isDatedTask)
-    .map(item => (item.due >= item.start ? item : { ...item, due: item.start }))
+    .flatMap((item) => {
+      const dated = toDatedTask(item)
+      return dated === undefined ? [] : [dated]
+    })
     .sort((a, b) => a.start - b.start || a.due - b.due)
   const doneCount = activeTasks.filter(item => item.status === 'done').length
   const runningCount = activeTasks.filter(item => item.status === 'progress' || item.status === 'review').length

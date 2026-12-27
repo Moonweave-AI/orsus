@@ -128,12 +128,14 @@ export function ProjectRowActions({
   onViewTasks,
   onMilestones,
   onEdit,
+  onOpenChange,
   ro,
 }: {
   readonly project: Project
   readonly onViewTasks: (project: Project) => void
   readonly onMilestones: (project: Project) => void
   readonly onEdit: (project: Project) => void
+  readonly onOpenChange?: ((open: boolean) => void) | undefined
   readonly ro: boolean
 }) {
   const t = useT()
@@ -142,8 +144,9 @@ export function ProjectRowActions({
       <kit.Menu
         align="end"
         label={t('projectActions')}
-        trigger={({ ref, onClick }) => (
-          <kit.IconButton ref={ref} icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} />
+        onOpenChange={onOpenChange}
+        trigger={({ ref, onClick, open }) => (
+          <kit.IconButton ref={ref} aria-expanded={open} icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} />
         )}
         items={[
           { id: 'open', label: t('viewTasks'), icon: G.external, onSelect: () => { onViewTasks(project) } },

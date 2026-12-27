@@ -70,6 +70,8 @@ kind: "package-reference"
 
 Skill 摘要保留胜出提供方可选的指令文件 `path`，供提供文件预览的发现消费者使用。列举仍不读取 skill 正文；面向模型的目录继续仅选择其负责的路由字段。
 
+对 `list()` 或 `snapshot()` 返回的原始摘要调用 `ctx.skills.contributingModule(summary)`，可取得最近的有效加载器模块。复制后的摘要、已卸载插件和没有加载器条目的注册项均不返回模块。模块标识只保留在内存中，不影响技能选择。
+
 -----
 
 <a id="understand-the-implementation"></a>

@@ -3,8 +3,8 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Button, EmptyState, IconDownloadOutlineRegular, IconEllipsisOutlineRegular,
-  IconGoalOutlineRegular, IconPlusOutlineRegular, IconWarningTriangleOutlineRegular, modalSelector,
-  PageHeader, popupSelector, Toast, kit, ShortcutKeys,
+  IconGoalOutlineRegular, IconPlusOutlineRegular, IconWarningTriangleOutlineRegular, isComposingKey, isHtmlElement,
+  modalSelector, PageHeader, popupSelector, Toast, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -36,6 +36,7 @@ export interface GoalsAux {
   readonly projects: readonly GoalProjectInfo[]
   readonly tasks?: readonly GoalTaskInfo[] | undefined
   readonly approvals: readonly GoalApprovalItem[]
+  readonly goalSessions?: Readonly<Record<string, string>> | undefined
   readonly viewerId?: string | undefined
   readonly requestedGoalId?: string | undefined
   readonly viewerOnly?: boolean | undefined
@@ -58,6 +59,7 @@ export interface OpenGoalSessionRequest {
   readonly desc?: string | undefined
   readonly agent?: string | undefined
   readonly sessionId?: string | undefined
+  readonly continueWork?: boolean | undefined
   readonly krs: readonly GoalKeyResultEntity[]
   readonly projects: readonly string[]
 }
@@ -123,7 +125,7 @@ export function Goals({
     setNotice(prev => ({ seq: (prev?.seq ?? 0) + 1, text, tone, undo }))
   }
   const [activity, setActivity] = useState<readonly GoalActivityItem[]>([])
-  const [goalSessions, setGoalSessions] = useState<Readonly<Record<string, string>>>({})
+  const [links, setLinks] = useState<Readonly<Record<string, string>>>({})
 
   const goals = view.status === 'ready' ? view.goals.filter(item => item.trashedAt === undefined) : []
 
@@ -182,9 +184,10 @@ export function Goals({
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent): void => {
+      if (event.defaultPrevented || isComposingKey(event) || event.repeat) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target as HTMLElement | null
-      if (target !== null && (/INPUT|TEXTAREA|SELECT/.test(target.tagName) || target.isContentEditable)) return
+      const target = isHtmlElement(event.target) ? event.target : null
+      if (target !== null && (/INPUT|TEXTAREA|SELECT/.test(target.tagName) || target.isContentEditable || target.closest('[contenteditable="true"]') !== null)) return
       if (document.querySelector(modalSelector) !== null || document.querySelector(popupSelector) !== null) return
       if (!readOnly && event.key.toLowerCase() === 'n') { event.preventDefault(); setCreating(true) }
       else if (selected === undefined && event.key === '/') {
@@ -215,7 +218,12 @@ export function Goals({
 
   const act = async (action: string, input: JsonValue, okText: string, options?: GoalActionOptions): Promise<GoalOutcome> => {
     setNotice(null)
-    const outcome = options === undefined ? await run(action, input) : await run(action, input, options)
+    let outcome: GoalOutcome
+    try {
+      outcome = options === undefined ? await run(action, input) : await run(action, input, options)
+    } catch (_error: unknown) {
+      outcome = { ok: false, key: 'reason.generic' }
+    }
     if (outcome.ok) showNotice(okText, 'success', outcome.undo)
     else showNotice(t(outcome.key), 'danger')
     return outcome
@@ -240,7 +248,7 @@ export function Goals({
   const archiveDone = (ids: readonly string[]): void => {
     if (ids.length === 0) return
     setNotice(null)
-    void Promise.all(ids.map(id => run('archiveGoal', { id }))).then((outcomes) => {
+    void Promise.all(ids.map(id => run('archiveGoal', { id }).catch((): GoalOutcome => ({ ok: false, key: 'reason.generic' })))).then((outcomes) => {
       const succeeded = outcomes.filter(outcome => outcome.ok).length
       const failed = outcomes.length - succeeded
       if (failed === 0) showNotice(t('archivedAll', { count: succeeded }), 'success')
@@ -256,26 +264,35 @@ export function Goals({
     return p?.kind === 'agent' ? p : undefined
   }
 
-  const launchAgentForGoal = (goal: GoalRow, explicitAgentId?: string): void => {
+  const defaultAgent = (goal: GoalRow): string | undefined =>
+    (agentOf(goal.owner) ?? goal.people.map(agentOf).find(p => p !== undefined) ?? aux.people.find(p => p.kind === 'agent'))?.id
+  const linkKey = (goal: GoalRow, agent: string | undefined): string => JSON.stringify([effectiveViewerId, goal.id, agent])
+  const goalSessions: Record<string, string> = { ...(aux.goalSessions ?? {}) }
+  for (const goal of goals) {
+    const id = links[linkKey(goal, defaultAgent(goal))]
+    if (id !== undefined) goalSessions[goal.id] = id
+  }
+  const launchAgentForGoal = (goal: GoalRow, explicitAgentId?: string, continueWork = false): void => {
     if (openGoalSession === undefined) return
-    const chosenId = explicitAgentId
-      ?? (agentOf(goal.owner) ?? goal.people.map(agentOf).find(p => p !== undefined) ?? aux.people.find(p => p.kind === 'agent'))?.id
-    const existingSessionId = goalSessions[goal.id]
+    const chosenId = explicitAgentId ?? defaultAgent(goal)
+    const key = linkKey(goal, chosenId)
+    const existingSessionId = links[key] ?? aux.goalSessions?.[goal.id]
     void Promise.resolve(openGoalSession({
       goalId: goal.id, title: goal.title,
       ...(goal.desc === undefined ? {} : { desc: goal.desc }),
       ...(chosenId === undefined ? {} : { agent: chosenId }),
       ...(existingSessionId === undefined ? {} : { sessionId: existingSessionId }),
+      ...(continueWork ? { continueWork: true } : {}),
       krs: goal.krs,
-      projects: goal.projects.map(projectId => projectMap.get(projectId)?.name ?? projectId),
+      projects: goal.projects.flatMap(projectId => projectMap.get(projectId)?.name ?? []),
     })).then((openedId) => {
-      if (typeof openedId === 'string' && openedId.trim() !== '') setGoalSessions(prev => ({ ...prev, [goal.id]: openedId }))
-    })
+      if (typeof openedId === 'string' && openedId.trim() !== '') setLinks(prev => ({ ...prev, [key]: openedId }))
+    }).catch(() => { showNotice(t('agentSession.failed'), 'danger') })
   }
 
   const activeTotal = goals.filter(goal => isLive(goal) && goal.state !== 'achieved').length
   const doneTotal = goals.filter(goal => isLive(goal) && goal.state === 'achieved').length
-  const subtitle = view.status === 'ready' && goals.length === 0 ? t('subtitle.empty') : t('subtitle', { active: activeTotal, done: doneTotal })
+  const subtitle = view.status !== 'ready' || goals.length === 0 ? undefined : t('subtitle', { active: activeTotal, done: doneTotal })
 
   const headerActions = (
     <>
@@ -289,13 +306,13 @@ export function Goals({
             <button type="button" className={css.menuItem} role="menuitem" onClick={() => {
               close(); downloadGoalsCsv(goals, displayName); showNotice(t('exportedCsv', { count: goals.length }), 'success')
             }}>
-              <IconDownloadOutlineRegular size={14} /><span className={css.grow}>{t('exportCsv')}</span>
+              <span className={css.menuLead} aria-hidden="true"><IconDownloadOutlineRegular size={14} /></span><span className={css.grow}>{t('exportCsv')}</span>
             </button>
           )}
         </kit.Dropdown>
       )}
       {!readOnly && (
-        <Button variant={view.status === 'ready' && goals.length === 0 ? 'secondary' : 'primary'} size="sm"
+        <Button variant="primary" size="sm"
           icon={<IconPlusOutlineRegular size={16} />} kbd="N" onClick={() => { setCreating(true) }}>{t('newGoal')}</Button>
       )}
     </>
@@ -326,11 +343,7 @@ export function Goals({
               {embedded && toolbarHost === null && !readOnly && (
                 <div className={css.overviewBar} role="toolbar" aria-label={t('filter.label')}><span className={css.grow} />{headerActions}</div>
               )}
-              <EmptyState illustration="goals" title={t('empty')} body={t('empty.desc')}
-                {...(readOnly ? {} : {
-                  hint: <>{t('empty.shortcut')} <ShortcutKeys keys={['N']} /></>,
-                  action: <Button variant="primary" size="md" icon={<IconPlusOutlineRegular size={16} />} onClick={() => { setCreating(true) }}>{t('newGoal')}</Button>,
-                })} />
+              <EmptyState compact title={t('empty')} />
             </>
           )}
 
@@ -342,7 +355,7 @@ export function Goals({
               query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} mine={mine} onMine={setMine}
               sort={sort} onSort={setSort} personOf={personOf} nameOf={displayName}
               fallbackActions={embedded && toolbarHost === null ? headerActions : undefined}
-              onNewGoal={() => { setCreating(true) }} onOpenGoal={openGoal}
+              onOpenGoal={openGoal}
               onPublishDraft={(goalId, checkInId) => { void act('publishCheckIn', { goal: goalId, checkin: checkInId }, t('done.checkInPublished')) }}
               onAdvanceAgent={openGoalSession === undefined ? undefined : (goal) => { launchAgentForGoal(goal) }}
               onArchiveDone={archiveDone}
@@ -374,11 +387,15 @@ export function Goals({
                 onBack={closeGoal} onStep={goals.length > 1 ? stepSelected : undefined}
                 onOpenProject={openProject} ops={selectedOps}
                 agentCard={canRunAgent && agentPerson !== undefined ? {
-                  agent: agentPerson, label: sessionId === undefined ? t('agentSession.advanceWith', { name: agentPerson.name }) : agentLabel,
-                  onRun: () => { selectedOps.openAgentSession?.(agentPerson.id) },
+                  agent: agentPerson,
+                  label: readOnly && sessionId !== undefined ? agentLabel : t('agentSession.advanceWith', { name: agentPerson.name }),
+                  onRun: () => { launchAgentForGoal(selected, agentPerson.id, !readOnly) },
                 } : undefined}
                 menuExtra={!canRunAgent ? [] : [{
-                  id: 'agent', icon: IconGoalOutlineRegular, label: agentLabel, onSelect: () => { selectedOps.openAgentSession?.(agentPerson?.id) },
+                  id: 'agent',
+                  icon: IconGoalOutlineRegular,
+                  label: agentLabel,
+                  onSelect: () => { launchAgentForGoal(selected, agentPerson?.id, sessionId === undefined && !readOnly) },
                 }]}
               />
             )

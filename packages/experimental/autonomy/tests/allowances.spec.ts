@@ -1,9 +1,11 @@
 /** Stored allowances: grant, use, revoke, expiry, and the plugin's sweep. */
 
 import { createHash } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
-import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
+import { describe, expect, it, vi } from 'vitest'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
+import { createHumanInboxPlugin, Config as InboxConfig } from '@moonweaveai/orsus-experimental-human-inbox'
 import { SessionId } from '@moonweaveai/orsus-session'
+import { AutonomyAllowances } from '../src/allowances.ts'
 import * as Autonomy from '../src/index.ts'
 import { agentOf, boot, charter, ResidentId, residentView, type Host } from './harness.ts'
 
@@ -102,6 +104,45 @@ describe('grant', () => {
     const { host, session } = await setup()
     host.owners.residents.set(ADA, residentView('ada', 'archived'))
     await expect(host.ctx.autonomyAllowances.grant(request(session))).rejects.toBeInstanceOf(Autonomy.AllowanceInvalid)
+  })
+})
+
+describe('endSession', () => {
+  it('expires the Session allowances of one Session and keeps standing ones', async () => {
+    const { host, session } = await setup()
+    const allowances = host.ctx.autonomyAllowances as AutonomyAllowances
+    const held = await allowances.grant(request(session))
+    const hour = await allowances.grant(request(session, { scope: 'hour', sessionId: undefined }))
+    await allowances.endSession(session)
+    expect(allowances.get(held.id)?.expiredAt).toBeDefined()
+    expect(allowances.get(hour.id)?.expiredAt).toBeUndefined()
+  })
+
+  it('downgrades a late draft approval from an earlier job to once instead of granting a session allowance to the new job', async () => {
+    const inboxClock = createFakeClock(new Date('2026-11-10T09:00:00.000Z'))
+    const host = await boot({ fallbackApprovers: ['alice'] }, [], 'native', async (ctx) => {
+      await mountMemoryStorageDomain(ctx, {})
+      await ctx.plugin(createHumanInboxPlugin({ clock: inboxClock }), InboxConfig({}))
+    })
+    const agent = agentOf('s1', host.ctx)
+    host.bind(agent, charter())
+    const session = agent.session.id
+    const item = await host.ctx.humanInbox.post({
+      kind: 'draft',
+      to: ['alice'],
+      from: { kind: 'agent', resident: ADA },
+      title: 'Draft: mail',
+      body: 'send digest',
+      basis: { trigger: `session ${session}` },
+      toolCall: { sessionId: session, toolName: 'mail', arguments: '{"to":"a"}' },
+    })
+    await inboxClock.advance(1000)
+    host.ctx.sessions.get(session)!.append('session/grants-ended', {}, { ignorable: true })
+    await host.ctx.humanInbox.decide(item.id, 'approved', { kind: 'human', principal: 'alice' }, undefined, undefined, 'session')
+    await vi.waitFor(() => {
+      expect(host.ctx.autonomyAllowances.list()).toHaveLength(1)
+    })
+    expect(host.ctx.autonomyAllowances.list()[0]?.scope).toBe('once')
   })
 })
 

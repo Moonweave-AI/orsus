@@ -412,3 +412,16 @@ it('keeps only the OAuth callbacks that are defined', () => {
   expect(pickAccountOAuthProps({ startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow }))
     .toEqual({ startOAuth, configureOAuthProvider, configureAndStartOAuth, signInWithVerifiedToken, startDeviceFlow })
 })
+
+it('re-shows password recovery validation errors after dismissing the error bar', async () => {
+  mount(null)
+  fireEvent.click(screen.getByRole('button', { name: en.forgotPassword }))
+  fireEvent.change(screen.getByLabelText(en.email), { target: { value: 'invalid-email' } })
+  await act(async () => { fireEvent.submit(screen.getByLabelText(en.email).closest('form')!) })
+  const alert = screen.getByRole('alert')
+  expect(alert.textContent).toBe(en.emailInvalid)
+  fireEvent.click(alert.querySelector('button')!)
+  expect(screen.queryByRole('alert')).toBeNull()
+  await act(async () => { fireEvent.submit(screen.getByLabelText(en.email).closest('form')!) })
+  expect(screen.getByRole('alert').textContent).toBe(en.emailInvalid)
+})

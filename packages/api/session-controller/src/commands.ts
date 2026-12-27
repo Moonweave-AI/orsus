@@ -19,13 +19,21 @@ import type { MessageSource } from '@moonweaveai/orsus-llm'
 import type { CompactionEngine } from '@moonweaveai/orsus-compaction'
 import { WritableFolderError, type WritableFolderRefusal } from '@moonweaveai/orsus-sandbox-policy'
 import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-working-directory'
 import { buildForkSeed } from '@moonweaveai/orsus-session/fork'
 import { SessionLogOffset, SessionSeq, SessionUseDenied } from '@moonweaveai/orsus-session'
 import type { SessionEvent, SessionHeader, SessionId, UserMessage } from '@moonweaveai/orsus-session'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
 import { SessionTitleInvalidError } from '@moonweaveai/orsus-session-title'
 import { assertNever } from '@moonweaveai/orsus-util-values'
-import { RemoteError, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
+import { RemoteError, remoteErrorOf, type RemoteCallAdmission, type RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
+import {
+  assertCallerMayCreateInSpace,
+  earliestActiveSpaceId,
+  readSpaceRegistry,
+  readSpaceRoot,
+  resolveSpaceCaller,
+} from './space-rights.ts'
 import type { Workspace } from '@moonweaveai/orsus-workspace'
 import {
   ApiSessionAgentController,
@@ -64,6 +72,15 @@ import type {
   SessionUpdateQueueValue,
   SessionRequestId,
 } from './types.ts'
+
+interface ProjectAdmission {
+  authorize(call: RemoteCallAdmission, project: NonNullable<SessionCreateRequest['mountedProject']>, workspace: Workspace):
+  { verify(): void; bind(sessionId: string): Promise<void> }
+}
+
+function projectRefusal(cause?: unknown): RemoteError<'session/project-forbidden'> {
+  return new RemoteError('session/project-forbidden', 'Reopen the mounted project with administrator and writer access.', {}, { cause })
+}
 
 interface SessionReadState {
   readonly id: SessionId
@@ -126,19 +143,21 @@ export class SessionCommandController {
    * Create a fresh caller-owned Session in the default Host directory.
    * @param owner - Host Context that owns the Agent.
    * @param signal - cancellation during creation.
+   * @param sessionId - identity of the new Session; the Controller chooses one when omitted.
    * @returns the caller-owned Agent and disposer.
    */
-  createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle> {
-    return this.agents.createOwnedSession(owner, this.defaultCwd, signal)
+  createOwnedSession(owner: Context, signal: AbortSignal, sessionId?: SessionId): Promise<AgentHandle> {
+    return this.agents.createOwnedSession(owner, this.defaultCwd, signal, sessionId)
   }
 
   /**
    * Create one ordinary Session for a new conversation, reusing the named
    * blank Session while it is an unarchived member of the requested Workspace.
    * @param request - optional blank Session to reuse, location, and Agent preset.
+   * @param peer - Gateway caller bound to the Remote method, required for mounted projects.
    * @returns the created or reused Session identity and its preset when configured.
    */
-  async create(request: SessionCreateRequest): Promise<SessionCreateValue> {
+  async create(request: SessionCreateRequest, peer?: RemoteCallAdmission['peer']): Promise<SessionCreateValue> {
     if (request.workspaceId !== undefined && request.cwd !== undefined) {
       throw new RemoteError('gateway/bad-request', 'session.create accepts workspaceId or cwd, not both', {})
     }
@@ -151,12 +170,31 @@ export class SessionCommandController {
         })
       }
     }
+    let project: ReturnType<ProjectAdmission['authorize']> | undefined
+    if (request.mountedProject !== undefined) {
+      const access = this.ctx.get('mountedProjectSessions' as string) as ProjectAdmission | undefined
+      if (workspace === undefined || request.sessionId !== undefined || !peer || !access) throw projectRefusal()
+      try {
+        project = access.authorize({ endpoint: 'session/create', args: { request }, peer }, request.mountedProject, workspace)
+      } catch (cause) {
+        throw projectRefusal(cause)
+      }
+    }
     const cwd = workspace?.path ?? request.cwd ?? this.defaultCwd
+    const verifyProject = (): void => {
+      try {
+        project?.verify()
+        if (!workspace || workspace.path !== cwd || this.ctx.workspaceRegistry.get(workspace.id) !== workspace) throw projectRefusal()
+      } catch (cause) {
+        throw projectRefusal(cause)
+      }
+    }
     let created: ApiSessionCreated
     try {
       created = await this.agents.createSession({
         ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
         cwd,
+        ...(project === undefined ? {} : { verifyProject }),
         ...(request.agentPreset === undefined ? {} : { agentPreset: request.agentPreset }),
         reusable: sessionId => !this.ctx.workspaceRegistry.archivedSessionIds.includes(sessionId)
           && (workspace === undefined || workspace.sessionIds.includes(sessionId)),
@@ -165,6 +203,14 @@ export class SessionCommandController {
       this.rejectCreation(error)
     }
     const sessionId = created.agent.id
+    if (project !== undefined) {
+      try {
+        await project.bind(sessionId)
+      } catch (cause) {
+        throw projectRefusal(cause)
+      }
+      verifyProject()
+    }
     if (workspace !== undefined) {
       try {
         await workspace.attachSession(sessionId)
@@ -290,6 +336,33 @@ export class SessionCommandController {
     }
   }
 
+  /**
+   * Record another working directory for a Session whose folder is gone. The person picked the folder for this
+   * conversation, so exactly that folder also becomes writable; a folder the policy refuses (the home folder, a
+   * protected place) is not granted and the permission settings keep deciding there.
+   * @param sessionId - ordinary Session identity.
+   * @param folder - absolute path of an existing directory.
+   * @param signal - cancellation before the durable change.
+   */
+  async changeFolder(sessionId: SessionId, folder: string, signal: AbortSignal): Promise<void> {
+    const agent = await this.resolveAgent(sessionId)
+    this.assertUnarchived(agent)
+    this.assertOrdinaryUse(agent.id)
+    const directories = this.ctx.get('agentPresets')?.serviceFor(agent, 'workingDirectory')
+      ?? agent.ctx.get('workingDirectory') ?? this.ctx.get('workingDirectory')
+    if (directories === undefined) {
+      throw new RemoteError('session/agent-busy', 'This conversation cannot change its folder.', { reason: 'no-working-directory' })
+    }
+    await directories.set(agent, folder, signal)
+    const policy = this.ctx.get('agentPresets')?.serviceFor(agent, 'sandboxPolicy') ?? agent.ctx.get('sandboxPolicy')
+    if (policy === undefined) return
+    try {
+      await policy.allowWritableFolder(agent.session, folder)
+    } catch (error) {
+      if (!(error instanceof WritableFolderError)) throw error
+    }
+  }
+
   /** The compaction backend composed for one Agent. */
   private compactionOf(agent: Agent): CompactionEngine | undefined {
     return this.ctx.get('agentPresets')?.serviceFor(agent, 'compaction') ?? agent.ctx.get('compaction')
@@ -327,9 +400,18 @@ export class SessionCommandController {
    * `atSeq` is the inclusive cut; an omitted value selects the latest
    * completed-turn prefix. An open cut receives synthetic fork closers.
    * @param request - source Session and optional exact event boundary.
+   * @param invocation - Remote call that names the caller; omitted by Host callers.
    * @returns the new Session identity.
    */
-  async fork(request: SessionForkRequest): Promise<SessionForkValue> {
+  async fork(request: SessionForkRequest, invocation?: RemoteInvocation): Promise<SessionForkValue> {
+    const spaceRoot = readSpaceRoot(this.ctx)
+    const spaceRegistry = readSpaceRegistry(this.ctx)
+    const caller = resolveSpaceCaller(this.ctx, invocation)
+    const sourceSpaceId = spaceRoot?.spaceOfSession?.(request.sessionId)
+    const targetSpaceId = sourceSpaceId
+      ?? (caller.kind === 'person' ? caller.spaceId : undefined)
+      ?? earliestActiveSpaceId(spaceRegistry)
+    assertCallerMayCreateInSpace(this.ctx, caller, targetSpaceId, 'session/fork')
     const denied = this.ctx.sessions.checkUse(request.sessionId, 'fork')
     if (denied !== undefined) throw apiSessionUseError(denied)
     if (request.allowMigration === false && this.ctx.sessions.get(request.sessionId) === undefined) {
@@ -411,6 +493,14 @@ export class SessionCommandController {
         `failed to fork session "${request.sessionId}": ${String(error)}`,
         {},
       )
+    }
+    if (caller.kind === 'person' && targetSpaceId !== undefined) {
+      await spaceRoot?.noteSessionStarter?.(targetSpaceId, childId, caller.principalId)
+    } else if (sourceSpaceId !== undefined) {
+      const inheritedStarter = spaceRoot?.starterOfSession?.(request.sessionId)
+      if (inheritedStarter !== undefined && spaceRoot?.starterOfSession?.(childId) === undefined) {
+        await spaceRoot?.noteSessionStarter?.(sourceSpaceId, childId, inheritedStarter)
+      }
     }
     if (workspace !== undefined) {
       try {

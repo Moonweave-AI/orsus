@@ -1,6 +1,7 @@
 /** Application consent checked before native observations and input. */
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
+import { endsSessionGrants } from '@moonweaveai/orsus-session'
 import { UserQuestionError, type AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions'
 import { z } from 'zod'
 import { NativeError, type NativeClient } from './native-client.ts'
@@ -48,6 +49,7 @@ export class ApplicationAccess {
   /** @param ctx Host context owning this provider. @param options Live saved grants and profile persistence. */
   constructor(private readonly ctx: Context, private readonly options: AccessOptions) {
     ctx.on('session/event', (session, event) => {
+      if (endsSessionGrants(event)) this.endTaskAccess(session)
       if (event.type !== 'turn/start' && event.type !== 'turn/end') return
       const turn = this.turns.get(session)
       if (turn?.allowed) {
@@ -64,6 +66,18 @@ export class ApplicationAccess {
     })
     ctx.on('loader/volatile-update', () => { this.reconcile() })
     ctx.effect(() => () => this.dispose(), 'cua-application-access.dispose')
+  }
+
+  /** Access given "for this task", and refusals of it, end when another job starts in the Session. */
+  private endTaskAccess(session: Agent['session']): void {
+    for (const state of this.clients.values()) {
+      if (state.agent.session !== session) continue
+      for (const [handle, selection] of state.handles) if (selection.scope === 'task') {
+        state.handles.delete(handle)
+        selection.lifetime.abort()
+      }
+    }
+    for (const agent of this.rejected.keys()) if (agent.session === session) this.rejected.delete(agent)
   }
 
   /**

@@ -1,6 +1,6 @@
 /** Owner-driven activation, discovery and authorization for bundled local WeChat collection. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WechatSetupCandidateId, WechatSetupState, WechatSetupUnavailableReason } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedKey } from './locales.ts'
@@ -95,6 +95,6 @@ export function WechatFeedConnect({ discover, enable, connect, onChanged, t }: P
         setBusy(false); setFailure('cancelled'); recheckConnection()
       }}>{t('closeAuthorization')}</Button>
     </div>}
-    {failure && <p role="alert">{t(failureCopy[failure])}</p>}
+    {failure && <ErrorBar>{t(failureCopy[failure])}</ErrorBar>}
   </div>
 }

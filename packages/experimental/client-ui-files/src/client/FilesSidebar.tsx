@@ -1,14 +1,14 @@
 /** Sidebar section of the Files page: a header with explorer toolbar actions and the file tree. */
 
 import { FILES_PANEL_ID, type GlobalStandardProps } from '@moonweaveai/orsus-client-ui-slots'
-import { FolderOpen, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { FolderOpen } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { k } from './cx.ts'
 import { FilesExplorer } from './Explorer.tsx'
-import { useMountFolder } from './Extra.tsx'
-import { Button, IconButton, I } from './kit.ts'
+import { AddFilesMenu, LinkedFiles, OriginalFolder } from './LinkedFiles.tsx'
+import { UploadDialog, useExternalFileDrop, useMountFolder, type ImportEntry } from './Extra.tsx'
 import { currentSpaceId, FilesProvider, runtime, type Translate } from './runtime.tsx'
-import { setFsState, useFs } from './store.ts'
+import { getFs, setFsState, useFs, useOpenDirs, useSyncMountedFolder } from './store.ts'
 import { DRAWER_COVERS_PAGE_BELOW } from './viewport.ts'
 
 const defaultUsePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: FILES_PANEL_ID })
@@ -60,6 +60,11 @@ function Section({ wide, panelActive, dismissDrawer }: {
   const { t, ws } = rt
   const mountFolder = useMountFolder()
   const s = useFs()
+  const [, setDirs] = useOpenDirs()
+  const scope = rt.memberScope?.()
+  const [uploadState, setUploadState] = useState<{ dir: string | null; entries?: readonly ImportEntry[]; autoStart?: boolean } | null>(null)
+  const [collapsed, setCollapsed] = useState(false)
+  useEffect(() => { setCollapsed(false) }, [s.mountedFolder?.id, s.edit])
   const space = currentSpaceId()
   const synced = useRef<{ ws: typeof ws; space: string } | null>(null)
   useEffect(() => {
@@ -71,14 +76,7 @@ function Section({ wide, panelActive, dismissDrawer }: {
       void ws.act('syncFiles', {})
     }
   }, [ws, space])
-  useEffect(() => {
-    if (rt.getMountedFolder === undefined) return
-    let activeReq = true
-    void rt.getMountedFolder().then((folder) => {
-      if (activeReq) setFsState({ mountedFolder: folder })
-    }).catch(() => undefined)
-    return () => { activeReq = false }
-  }, [rt, space, s.fs.length])
+  useSyncMountedFolder({ rt, mountedFolder: s.mountedFolder, fileCount: s.fs.length, space, panelActive })
   const section = useRef<HTMLElement>(null)
   const dialogOpen = s.dlg !== null
   /** Set while a dialog that closed the drawer is open. */
@@ -97,29 +95,88 @@ function Section({ wide, panelActive, dismissDrawer }: {
     }
     // The drawer closes once when the dialog opens, whatever identity the callback has afterwards.
   }, [dialogOpen])
+  const ro = s.role === 'viewer' || s.mountedFolder?.access === 'read'
+  const openDropUpload = (entries: readonly ImportEntry[], dir: string | null) => {
+    if (ro || entries.length === 0) return
+    if (dir !== null) setDirs(d => (d.includes(dir) ? d : [...d, dir]))
+    setUploadState({ dir, entries, autoStart: true })
+  }
+  const extDrop = useExternalFileDrop({
+    state: s,
+    onAcceptedDrop: (e) => {
+      const targetEl = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[data-fid]') : null
+      const fid = targetEl?.dataset.fid
+      const node = fid ? s.fs.find(f => f.id === fid) : undefined
+      const targetDir = node ? (node.kind === 'folder' ? node.id : node.parent) : null
+      return (entries) => { openDropUpload(entries, targetDir) }
+    },
+  })
   if (!wide) return null
-  const ro = s.role === 'viewer'
   const canMountFolder = rt.mountLocalFolder !== undefined || rt.openFolderSettings !== undefined
-  const mounted = s.mountedFolder === null ? undefined : s.mountedFolder.path
-  const showEmptyMountCta = canMountFolder && !ro && (s.noDirectory || (s.mountedFolder === null && s.fs.length === 0))
+  const mounted = s.mountedFolder === null ? undefined
+    : /[/\\]workspaces[/\\][a-f0-9-]{36}[/\\]?$/iu.test(s.mountedFolder.path) ? t('localFiles') : s.mountedFolder.path
+  const dismissAfterOpen = () => {
+    if (window.innerWidth < DRAWER_COVERS_PAGE_BELOW && section.current?.closest('[inert]') === null) dismissDrawer?.()
+  }
+  const targetParentForCreate = (): string | null => {
+    if (!s.selected) return null
+    const sel = s.fs.find(f => f.id === s.selected)
+    if (!sel) return null
+    return sel.kind === 'folder' ? sel.id : sel.parent
+  }
+  const startCreateFromMenu = (type: 'file' | 'folder') => {
+    const parent = targetParentForCreate()
+    if (parent !== null) setDirs(d => (d.includes(parent) ? d : [...d, parent]))
+    setFsState({ edit: { kind: 'new', type, parent } })
+  }
   return (
-    <section ref={section} className={k('sidebarSection sec')} aria-label={t('files')}>
+    <section
+      ref={section}
+      className={k('sidebarSection sec')}
+      aria-label={t('files')}
+      {...extDrop}
+    >
       <div className={k('sec-h')}>
         <Title mounted={mounted} />
-        <IconButton icon={Trash2} size="xs" label={t('recentlyDeleted')} onClick={() => { setFsState({ dlg: { kind: 'trash', id: '' } }) }} />
-        <IconButton icon={Plus} size="xs" label={t('newFile')} disabled={ro} onClick={() => { setFsState({ edit: { kind: 'new', type: 'file', parent: null } }) }} />
+        <AddFilesMenu
+          readOnly={ro}
+          viewerOnly={s.role === 'viewer'}
+          canLinkFolder
+          onNewFile={() => { startCreateFromMenu('file') }}
+          onNewFolder={() => { startCreateFromMenu('folder') }}
+          onImportCopies={() => { setUploadState({ dir: targetParentForCreate() }) }}
+          onLinkFolder={() => {
+            if (canMountFolder) {
+              void mountFolder().then((linked) => { if (linked && !getFs().linkedFolder) dismissAfterOpen() })
+            } else {
+              setUploadState({ dir: null })
+            }
+          }}
+        />
       </div>
       <div className={k('sec-b')}>
-        {showEmptyMountCta && (
-          <Button variant="ghost" size="sm"
-            className={k('fl-mount-cta')}
-            onClick={() => { void mountFolder() }}
-          >
-            <I icon={FolderOpen} size={14} />
-            <span>{t('chooseLocalFolder')}</span>
-          </Button>
+        {s.mountedFolder && <OriginalFolder key={s.mountedFolder.id} folder={s.mountedFolder} readOnly={s.role === 'viewer'}
+          onOpened={dismissAfterOpen} expanded={!collapsed} onToggle={() => { setCollapsed(!collapsed) }}
+          onDropExternal={(entries) => { openDropUpload(entries, null) }} />}
+        <div hidden={!!s.mountedFolder && collapsed} className={s.mountedFolder ? k('linkBranch') : undefined}>
+          <FilesExplorer
+            panelActive={panelActive}
+            onOpened={dismissDrawer}
+            onRequestImport={(dir) =>{  setUploadState({ dir }) }}
+            onDropExternal={openDropUpload}
+          />
+        </div>
+        {scope && <LinkedFiles panelActive={panelActive} key={scope} scope={scope}
+          selected={s.linkedFolder ?? s.mountedFolder} readOnly={s.role === 'viewer'} onOpened={dismissAfterOpen} />}
+        {uploadState && !ro && (
+          <UploadDialog
+            s={s}
+            dir={uploadState.dir}
+            initialEntries={uploadState.entries}
+            autoStart={uploadState.autoStart}
+            onClose={() => { setUploadState(null) }}
+          />
         )}
-        <FilesExplorer panelActive={panelActive} onOpened={dismissDrawer} />
       </div>
     </section>
   )

@@ -9,7 +9,6 @@ export const WEB_BROWSER_SANDBOX = 'allow-scripts allow-forms allow-same-origin 
 interface IframeDocument {
   readonly target: BrowserTarget
   readonly revision: number
-  readonly sandboxed: boolean
 }
 
 /** Reports only what an iframe can observe without inspecting cross-origin content. */
@@ -25,6 +24,7 @@ export class IframePresentation implements BrowserPresentation {
   private element: HTMLIFrameElement | undefined
   private document: IframeDocument | undefined
   private rendered = false
+  private factor = 1
 
   /** @param events - provider-owned load and remount callbacks. */
   constructor(private readonly events: IframePresentationEvents) {}
@@ -55,6 +55,22 @@ export class IframePresentation implements BrowserPresentation {
     this.render()
   }
 
+  /** Remove the shown document, keeping the container mounted. */
+  clear(): void {
+    this.element?.remove()
+    this.element = undefined
+    this.document = undefined
+  }
+
+  /**
+   * Magnify the embedded page.
+   * @param factor - page magnification, kept for later documents.
+   */
+  zoom(factor: number): void {
+    this.factor = factor
+    if (this.element !== undefined) this.element.style.zoom = String(factor)
+  }
+
   /** Remove the owned DOM and retained presentation data. */
   dispose(): void {
     this.element?.remove()
@@ -74,7 +90,8 @@ export class IframePresentation implements BrowserPresentation {
     element.title = current.target.title
     element.referrerPolicy = 'no-referrer'
     element.dataset.sidebarBrowserFrame = 'iframe'
-    if (current.sandboxed) element.setAttribute('sandbox', WEB_BROWSER_SANDBOX)
+    element.setAttribute('sandbox', WEB_BROWSER_SANDBOX)
+    if (this.factor !== 1) element.style.zoom = String(this.factor)
     // Moving the tab to another window gives the iframe a new browsing context, which loads the address again.
     // That load says nothing about navigation, so the last known address is loaded as a new revision instead.
     let context: Window | null = null

@@ -152,7 +152,7 @@ describe('MemoryRow interactive trace card', () => {
     expect(view.container.textContent).toContain('Forgotten')
     fireEvent.click(view.container.querySelector('[data-expandable]')!)
     const card = view.container.querySelector('[data-memory-trace="forget"]')
-    expect(card?.textContent).toContain('del-1')
+    expect(card?.textContent).not.toContain('del-1')
     expect(card?.textContent).toContain('2 facts')
     expect(card?.textContent).toContain('3 observations')
     expect(card?.textContent).not.toContain('Restorable')

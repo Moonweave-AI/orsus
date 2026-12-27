@@ -2,10 +2,14 @@
 import { k } from './cx.ts'
 import { Button, IconButton, I, ErrorState, ContextMenu, Picker, AgentAvatar, type MenuEntry, type Opt } from './kit.ts'
 
-import { useT, type Translate } from './runtime.tsx'
+import { keyHint } from '@moonweaveai/orsus-client-ui-primitives'
+import { runtime, useT, type Translate } from './runtime.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { ChevronRight, Columns2, CopyX, Eye, History, Pin, X } from 'lucide-react'
-import { MAX_EDIT, kids, pathOf, type FNode } from './data.ts'
+import { original } from './originals.ts'
+import { OriginalEditor } from './OriginalEditor.tsx'
+import { FilePreview } from './FilePeek.tsx'
+import { binaryViewer, kindOf, MAX_EDIT, kids, pathOf, type FNode } from './data.ts'
 import { AgentReviewBar, TooLarge } from './Extra.tsx'
 import { CodeEditor, EditorSkeleton, ImageView, LivePreview } from './Editor.tsx'
 import { FolderView } from './FolderView.tsx'
@@ -45,6 +49,7 @@ export interface Bench {
 }
 
 const labelOf = (s: FsState, tab: Tab, t: Translate) => {
+  if (tab.kind === 'original') return original(tab.ref)?.name ?? t('files')
   const f = s.fs.find(x => x.id === tab.ref)
   return tab.kind === 'dir' ? (f?.name ?? t('files')) : tab.kind === 'pv' ? t('preview2') + (f?.name ?? '') : (f?.name ?? '')
 }
@@ -73,18 +78,18 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
     const key = el.closest('[data-key]')?.getAttribute('data-key'); const i = g.tabs.findIndex(x => x.key === key); const tab = g.tabs[i]
     if (!tab) return []
     return [
-      { id: 'close', label: t('close'), shortcut: '⌘W', onSelect: () => b.close(g.id, [tab.key]) },
+      { id: 'close', label: t('close'), shortcut: keyHint('⌘W'), onSelect: () => b.close(g.id, [tab.key]) },
       { id: 'others', label: t('closeOthers'), disabled: g.tabs.length < 2, onSelect: () => b.close(g.id, g.tabs.filter(x => x.key !== tab.key).map(x => x.key)) },
       { id: 'right', label: t('closeToTheRight'), disabled: i === g.tabs.length - 1, onSelect: () => b.close(g.id, g.tabs.slice(i + 1).map(x => x.key)) },
-      { id: 'saved', label: t('closeSaved'), onSelect: () => b.close(g.id, g.tabs.filter(x => x.kind !== 'file' || !isDirty(s, x.ref)).map(x => x.key)) },
+      { id: 'saved', label: t('closeSaved'), onSelect: () => b.close(g.id, g.tabs.filter(x => x.kind === 'original' ? !original(x.ref)?.dirty : x.kind !== 'file' || !isDirty(s, x.ref)).map(x => x.key)) },
       { id: 'all', label: t('closeAll'), icon: CopyX, onSelect: () => b.close(g.id, g.tabs.map(x => x.key)) },
       { type: 'sep' },
       { id: 'keepOpen', label: t('keepOpen'), icon: Pin, disabled: !tab.tmp, onSelect: () => b.pin(g.id, tab.key) },
-      { id: 'split', label: t('splitRight'), shortcut: '⌘⌥\\', disabled: !canSplit, onSelect: () => b.split(g.id, tab.key) },
+      { id: 'split', label: t('splitRight'), shortcut: keyHint('⌘⌥\\'), disabled: !canSplit, onSelect: () => b.split(g.id, tab.key) },
       { type: 'sep' },
       ...(tab.kind === 'file' ? [{ id: 'versions', label: t('versions'), icon: History, onSelect: () => setFsState({ dlg: { kind: 'versions', id: tab.ref } }) } as MenuEntry] : []),
-      { id: 'reveal', label: t('revealInSidebar'), onSelect: () => b.reveal(tab.ref) },
-      { id: 'copy', label: t('copyPath'), onSelect: () => b.copyPath(tab.ref) },
+      ...(tab.kind === 'original' ? [] : [{ id: 'reveal', label: t('revealInSidebar'), onSelect: () => b.reveal(tab.ref) },
+        { id: 'copy', label: t('copyPath'), onSelect: () => b.copyPath(tab.ref) }] as MenuEntry[]),
     ]
   }
   return (
@@ -94,10 +99,11 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
           // The selected tab overhangs the list by 1px; a vertical scroll to it would hide its top line.
           onScroll={(e) => { e.currentTarget.scrollTop = 0 }}>
           {g.tabs.map((tab) => {
-            const f = s.fs.find(x => x.id === tab.ref); const dirty = tab.kind === 'file' && isDirty(s, tab.ref); const agent = tab.kind === 'file' && s.agent?.file === tab.ref ? s.agent : null
+            const doc = tab.kind === 'original' ? original(tab.ref) : undefined
+            const f = doc ? { name: doc.name, kind: kindOf(doc.name) } : s.fs.find(x => x.id === tab.ref); const dirty = doc ? doc.dirty : tab.kind === 'file' && isDirty(s, tab.ref); const agent = tab.kind === 'file' && s.agent?.file === tab.ref ? s.agent : null
             const lk = `${g.id}:${tab.key}`; const name = labelOf(s, tab, t)
             return (
-              <div key={tab.key} role="tab" tabIndex={g.active === tab.key ? 0 : -1} aria-selected={g.active === tab.key} data-key={tab.key} data-tmp={tab.tmp || undefined} data-dirty={dirty || undefined} data-new={!seen.current.has(tab.key) || undefined} data-leaving={b.leaving.has(lk) || undefined}
+              <div key={tab.key} role="tab" tabIndex={g.active === tab.key ? 0 : -1} aria-selected={g.active === tab.key} data-key={tab.key} title={doc?.path} data-tmp={tab.tmp || undefined} data-dirty={dirty || undefined} data-new={!seen.current.has(tab.key) || undefined} data-leaving={b.leaving.has(lk) || undefined}
                 className={k('fl-tab')} draggable onDragStart={(e) => { e.dataTransfer.setData('application/x-fl-tab', JSON.stringify({ g: g.id, key: tab.key })); e.dataTransfer.effectAllowed = 'move' }}
                 onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-fl-tab')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.dataset.over = 'true' } }}
                 onDragLeave={(e) => { delete e.currentTarget.dataset.over }}
@@ -126,6 +132,7 @@ function TabStrip({ g, b, focused }: { g: Group; b: Bench; focused: boolean }) {
 
 function Crumbs({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
   const t = useT(); const { s } = b
+  if (tab.kind === 'original') return null
   const chain = tab.kind === 'dir' ? pathOf(s.fs, tab.ref || null) : pathOf(s.fs, tab.ref)
   const sep = <I icon={ChevronRight} size={12} />
   if (tab.kind === 'dir') {
@@ -160,11 +167,19 @@ function Note({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' 
 
 function Body({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
   const t = useT(); const { s } = b; const f = s.fs.find(x => x.id === tab.ref)
-  if (tab.kind === 'dir') return <FolderView s={s} dir={tab.ref || null} phase={b.phase} onOpenFile={id => b.openFile(id, true, g.id)} onEnter={id => b.replaceDir(g.id, tab.key, id)} onRetry={b.retry} onUpload={() => b.upload(tab.ref || null)} />
+  if (tab.kind === 'original') {
+    const doc = original(tab.ref)
+    return doc ? <OriginalEditor key={doc.id} doc={doc} readOnly={s.role === 'viewer'} onPin={() => b.pin(g.id, tab.key)} onCursor={c => b.setCursor(doc.id, c)} /> : null
+  }
+  if (tab.kind === 'dir') return <FolderView s={s} dir={tab.ref || null} phase={b.phase} onOpenFile={(id, pin) => b.openFile(id, pin, g.id)} onEnter={id => b.replaceDir(g.id, tab.key, id)} onRetry={b.retry} onUpload={() => b.upload(tab.ref || null)} />
   if (!f) return null
+  const viewer = binaryViewer(f.name)
+  if (viewer && viewer !== 'image' && b.phase === 'ok') {
+    return <FilePreview key={f.id} id={f.id} ws={runtime().ws} t={t} />
+  }
   const text = textOf(s, f.id)
   const readErr = s.readErrors[f.id]
-  const waiting = f.kind !== 'image' && f.kind !== 'folder' && f.size <= MAX_EDIT && !s.loaded.has(f.id) && readErr === undefined
+  const waiting = viewer === undefined && f.kind !== 'image' && f.kind !== 'folder' && f.size <= MAX_EDIT && !s.loaded.has(f.id) && readErr === undefined
   const onRetryRead = () => { if (readErr !== undefined) retryBody(f.id); else b.retry() }
   if (tab.kind === 'pv') {
     if (b.phase === 'loading' || waiting) return <EditorSkeleton />
@@ -173,9 +188,9 @@ function Body({ g, tab, b }: { g: Group; tab: Tab; b: Bench }) {
   }
   if (b.phase === 'loading' || waiting) return <EditorSkeleton />
   if (b.phase === 'error' || readErr !== undefined) return <div className={k('fl-center')}><ErrorState compact title={t('cannotRead', { name: f.name })} desc={readErr ?? t('theFileServiceDidNot2')} onRetry={onRetryRead} retryLabel={t('retry')} /></div>
-  if (f.kind === 'image') return <ImageView file={f} />
+  if (viewer === 'image' || f.kind === 'image') return <ImageView key={f.id} file={f} />
   if (f.size > MAX_EDIT || f.body === undefined) return <TooLarge f={f} />
-  const agent = s.agent?.file === f.id ? s.agent : null; const changed = s.disk[f.id] != null; const ro = s.role === 'viewer' && !s.writable.includes(f.id); const by = s.diskBy[f.id]
+  const agent = s.agent?.file === f.id ? s.agent : null; const changed = s.disk[f.id] != null; const ro = s.mountedFolder?.access === 'read' || (s.role === 'viewer' && !s.writable.includes(f.id)); const by = s.diskBy[f.id]
   return (
     <>
       {agent && <Note><AgentAvatar agentId={agent.id} name={agent.name} size={16} live presence={false} /><span className={k('grow trunc')}>{t('isEditing2', { name: agent.name })}<span className={k('c3')}> · {t('allowedByWorkspacePolicyYou')}</span></span>{agent.stoppable === true && <Button size="xs" variant="ghost" onClick={() => b.stopAgent(f.id)}>{t('stop')}</Button>}</Note>}

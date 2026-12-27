@@ -4,7 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { DocsController } from '../src/client/controller.ts'
+import { parseCsvBundle } from '../src/client/database-csv.ts'
+import { convertCellForTypeChange, evaluateDbFormula, evaluateDbRollup, formatDbNumberText, formatUniqueId } from '../src/client/database-helpers.tsx'
 import { DatabaseSurface, matchesDbFilter } from '../src/client/DatabaseSurface.tsx'
+import { normalizeEmbedUrl } from '../src/client/embed-providers.ts'
 import { en } from '../src/client/locales.ts'
 import type { Block } from '../src/client/markdown.ts'
 import { NotionSpecialBlock, getSyncedBlockText, type NotionSpecialBlockProps } from '../src/client/NotionBlocks.tsx'
@@ -262,5 +265,85 @@ describe('database surface', () => {
       rows: [row('r1', { title: 'a $$ b' })],
     })
     expect(screen.getByText('<a $$ b>')).toBeTruthy()
+  })
+
+  it('normalizes X/Twitter status embeds and Bilibili BV/av embeds with autoplay disabled', () => {
+    const tweet = normalizeEmbedUrl('https://x.com/orsus_ai/status/1891234567890')
+    expect(tweet).toMatchObject({
+      provider: 'twitter',
+      embedUrl: 'https://platform.twitter.com/embed/Tweet.html?id=1891234567890&dnt=true',
+    })
+    const bili = normalizeEmbedUrl('https://www.bilibili.com/video/BV1xx411c7mD')
+    expect(bili?.provider).toBe('bilibili')
+    expect(bili?.embedUrl).toContain('bvid=BV1xx411c7mD')
+    expect(bili?.embedUrl).toContain('autoplay=0')
+  })
+
+  it('evaluates Notion formulas, rollups, number formats, unique IDs, type conversions, and auto-column CSV imports', () => {
+    const schema: DbPropertyEntity[] = [
+      { id: 'name', name: 'Name', type: 'text', show: true },
+      { id: 'p-qty', name: 'Qty', type: 'number', show: true },
+      { id: 'p-price', name: 'Price', type: 'number', show: true },
+      { id: 'p-rel', name: 'Tasks', type: 'relation', show: true },
+      { id: 'p-roll', name: 'Total', type: 'rollup', show: true, format: JSON.stringify({ relationCol: 'p-rel', targetProp: 'p-pts', agg: 'sum' }) },
+    ]
+    const r = row('r-calc', {
+      title: 'Order',
+      status: 'progress',
+      values: { 'p-qty': 3, 'p-price': 12.5, 'p-rel': ['t1', 't2'], '__uid': 7 },
+    })
+    expect(evaluateDbFormula('{Qty} * {Price}', r, schema, people)).toBe('37.5')
+    expect(evaluateDbFormula('if({Qty} > 2, upper({Name}), "small")', r, schema, people)).toBe('ORDER')
+    expect(evaluateDbFormula('{Name} - {Qty}', r, schema, people)).toBe('Order - 3')
+
+    const linkedTarget = doc('target-db', {
+      kind: 'db',
+      title: 'Sprint',
+      db: {
+        views: [{ id: 'v1', name: 'Table', kind: 'table' }],
+        schema: [{ id: 'name', name: 'Name', type: 'text', show: true }, { id: 'p-pts', name: 'Points', type: 'number', show: true }],
+        rows: [row('t1', { values: { 'p-pts': 5 } }), row('t2', { values: { 'p-pts': 8 } })],
+      },
+    })
+    expect(evaluateDbRollup(schema[4]!, r, schema, [linkedTarget])).toBe('13')
+    expect(formatDbNumberText(1250, 'dollar', 'en')).toBe('$1,250.00')
+    expect(formatDbNumberText(45, 'percent', 'en')).toBe('45%')
+    expect(formatUniqueId(r, 0, 'BUG')).toBe('BUG-7')
+    expect(convertCellForTypeChange('true', 'checkbox')).toBe(true)
+    expect(convertCellForTypeChange('a, b', 'multi_select')).toEqual(['a', 'b'])
+
+    const bundle = parseCsvBundle('Name,Amount,Paid,Due\nItem 1,42.5,true,2026-12-25\n', [{ id: 'name', name: 'Name', type: 'text', show: true }], 'Untitled', true)
+    expect(bundle.addedColumns.map(c => c.type)).toEqual(['number', 'checkbox', 'date'])
+    expect(bundle.rows).toHaveLength(1)
+  })
+
+  it('offers all 20 property types from the table + header button and creates rows from templates', async () => {
+    const { fake } = database({
+      schema: [{ id: 'name', name: 'Name', type: 'text', show: true }, { id: 'p-stage', name: 'Stage', type: 'select', show: true, options: ['Ready'] }],
+      templates: [{ id: 'tpl-1', name: 'Release checklist', title: 'Release v1', values: { 'p-stage': 'Ready' } }],
+    })
+    fireEvent.click(screen.getByRole('button', { name: en['db.propAddCol'] }))
+    const items = await screen.findAllByRole('menuitem')
+    expect(items).toHaveLength(21)
+    fireEvent.click(screen.getByRole('menuitem', { name: en['db.propType.unique_id'] }))
+    await waitFor(() => {
+      expect(fake.store.act).toHaveBeenCalledWith(
+        'saveDbViews',
+        expect.objectContaining({
+          schema: expect.arrayContaining([expect.objectContaining({ type: 'unique_id' })]) as object,
+        }),
+        {},
+      )
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: en['db.tpl.menu'] }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Release checklist' }))
+    await waitFor(() => {
+      expect(fake.store.act).toHaveBeenCalledWith(
+        'createDbRow',
+        expect.objectContaining({ title: 'Release v1', values: { 'p-stage': 'Ready' } }),
+        {},
+      )
+    })
   })
 })

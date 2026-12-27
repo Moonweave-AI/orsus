@@ -37,9 +37,10 @@ import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/c
 import type { StateDotState } from '@moonweaveai/orsus-client-ui-primitives'
 import { abbreviateHomePath } from '@moonweaveai/orsus-util-workspace-path'
 import type { MenuOpenState, SessionRowOwnerProps, WorkspaceBrowserProps } from '../contract/slots.ts'
-import { COMPUTER_GROUP_KEY, type GroupNode, type SearchResultNode, type SessionNode } from '../tree.ts'
+import { COMPUTER_GROUP_KEY, KIND_GROUP_PREFIX, WORK_KINDS, type GroupNode, type SearchResultNode, type SessionNode } from '../tree.ts'
 import { ComputerGroupIcon, ComputerPlaceIcon } from './ComputerPlaceIcon.tsx'
 import css from './Rows.module.css'
+import { WorkKindIcon } from './WorkKindIcon.tsx'
 
 /** The standard locale seat, prop-passed from the browser root. */
 type RowTranslate = WorkspaceBrowserProps['t']
@@ -56,6 +57,7 @@ type RowRenderSlots = PropsRenderSlots<
   | 'sidebar.workspaces.session.row.action'
   | 'sidebar.session.row.identity'
   | 'sidebar.session.row.leading'
+  | 'sidebar.session.row.badge'
   | 'sidebar.session.row.hover'
 >['renderSlot']
 
@@ -264,7 +266,9 @@ export function ProjectRowItem({ group, marksCurrent = false, onToggle, onCreate
   const row = group
   // The ungrouped bucket and the computer group have no workspace title: their labels are dictionary copy.
   const computer = row.key === COMPUTER_GROUP_KEY
-  const label = computer ? t('group.computer') : row.workspaceId === undefined ? t('group.ungrouped') : row.label
+  const kind = WORK_KINDS.find(value => `${KIND_GROUP_PREFIX}${value}` === row.key)
+  const label = computer ? t('group.computer')
+    : kind !== undefined ? t(`work.${kind}`) : row.workspaceId === undefined ? t('group.ungrouped') : row.label
   const [menuOpen, setMenuOpen] = useState(false)
   const workspaceMenuItems = [
     { id: 'rename', label: t('rename'), icon: <IconEditOutlineRegular /> },
@@ -292,7 +296,8 @@ export function ProjectRowItem({ group, marksCurrent = false, onToggle, onCreate
         <span className={clsx(css.glyph, marksCurrent && css.folderActive)}>
           {computer
             ? <ComputerGroupIcon size={15} />
-            : row.expanded ? <IconFolderOpenRegular size={16} /> : <IconFolderCloseRegular size={16} />}
+            : kind !== undefined ? <WorkKindIcon kind={kind} size={15} />
+              : row.expanded ? <IconFolderOpenRegular size={16} /> : <IconFolderCloseRegular size={16} />}
         </span>
         <span className={css.title}>{label}</span>
         {row.sessionCount > 0 && <span className={css.workspaceCount}>{row.sessionCount}</span>}
@@ -504,7 +509,7 @@ export function SearchResultItem({ result, currentId, onOpen, onUnarchive, t, re
   onOpen: (id: SearchResultNode['id']) => void
   onUnarchive: (id: SearchResultNode['id']) => void
   t: RowTranslate
-} & PropsRenderSlots<'sidebar.session.row.identity' | 'sidebar.workspaces.session.menu.item'>) {
+} & PropsRenderSlots<'sidebar.session.row.identity' | 'sidebar.session.row.badge' | 'sidebar.workspaces.session.menu.item'>) {
   const selected = result.id === currentId
   const menu = useState(false)
   const statuses = sessionStatuses(result, t)
@@ -524,7 +529,13 @@ export function SearchResultItem({ result, currentId, onOpen, onUnarchive, t, re
             )}
           </span>
           {renderSlot('sidebar.session.row.identity', { sessionId: result.id })}
+          {result.kind && (
+            <span className={css.glyph} title={t(`work.${result.kind}`)} role="img" aria-label={t(`work.${result.kind}`)}>
+              <WorkKindIcon kind={result.kind} />
+            </span>
+          )}
           <span className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
+          {renderSlot('sidebar.session.row.badge', { sessionId: result.id })}
         </span>
         <span className={css.searchResultMeta}>
           <span className={css.searchResultWorkspace}>{result.workspace || t('group.ungrouped')}</span>
@@ -590,6 +601,7 @@ export function SessionNodeItem({
   | 'sidebar.workspaces.session.row.action'
   | 'sidebar.session.row.identity'
   | 'sidebar.session.row.leading'
+  | 'sidebar.session.row.badge'
   | 'sidebar.session.row.hover'
 >) {
   const row = node
@@ -657,11 +669,17 @@ export function SessionNodeItem({
           status stays on the hover card only. */}
       <div className={css.rowMain} role="button" tabIndex={0} aria-current={selected ? 'page' : undefined}
         onClick={() => { onOpen(node.id) }} onKeyDown={activateOnKey(() => { onOpen(node.id) })}>
-        <span className={clsx(css.slot, node.computer !== undefined && css.placeSlot)}>
+        <span className={clsx(css.slot, css.placeSlot)}>
           {!row.archived && node.computer !== undefined && !showStatus && <ComputerPlaceIcon place={node.computer} />}
           {!row.archived && (node.computer === undefined || showStatus) && <SessionStatusDots statuses={statuses} />}
           {!row.archived && !showStatus && node.computer === undefined
             && renderSlot('sidebar.session.row.leading', { sessionId: node.id })}
+          {/* A mark another feature puts in the slot replaces the kind icon. */}
+          {!row.archived && !showStatus && node.computer === undefined && (
+            <span className={css.kindIcon} title={t(`work.${node.kind ?? 'conversation'}`)} role="img" aria-label={t(`work.${node.kind ?? 'conversation'}`)}>
+              <WorkKindIcon kind={node.kind ?? 'conversation'} />
+            </span>
+          )}
         </span>
         <span
           ref={titleRef}
@@ -670,6 +688,7 @@ export function SessionNodeItem({
         >
           {title}
         </span>
+        {renderSlot('sidebar.session.row.badge', { sessionId: node.id })}
         {row.pinned && !row.archived && <PinnedIndicator t={t} />}
       </div>
       {/* The actions sit beside the opening control, so they act without opening the row. */}

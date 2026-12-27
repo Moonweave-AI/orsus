@@ -1,6 +1,6 @@
 /** Teams scope stays visible beside the normal assistant composer until explicitly added to its draft. */
 import { useState } from 'react'
-import { Button, ReferenceChip, Tooltip, IconCloseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, ReferenceChip, Tooltip, IconCloseOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceScreen } from './store.ts'
@@ -51,6 +51,6 @@ PropsRuntime<'conversation.input.dock'> & PropsLocale<'space'> & InjectFace<Spac
       <Tooltip label={t('reference.close')}><Button size="sm" variant="ghost" aria-label={t('reference.close')} onClick={dismiss}>
         <IconCloseOutlineRegular size={14} /></Button></Tooltip>
     </div>
-    {error ? <p role="alert">{t('workbench.contextBusy')}</p> : null}
+    {error ? <ErrorBar onDismiss={() => { setError(false) }}>{t('workbench.contextBusy')}</ErrorBar> : null}
   </div>
 }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WelcomeNoticeState, WelcomeNoticeStore } from './welcome-store.ts'
 import type { en } from './locales.ts'
 import { OnboardingModal } from './OnboardingModal.tsx'
@@ -61,7 +61,7 @@ export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
       <div className={css.copy}>
         {paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
       </div>
-      {state.error === null ? null : <p className={css.error} role="alert">{t('welcomeError')}</p>}
+      {state.error === null ? null : <ErrorBar>{t('welcomeError')}</ErrorBar>}
       <div className={css.actions}>
         <Button
           variant="primary"

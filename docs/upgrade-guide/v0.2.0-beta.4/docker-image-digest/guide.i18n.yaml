@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.4/docker-image-digest/guide.md
+/:
+  en: 6391da7aedb8d877
+  zh: 46340e72e5bb3807
+/pin-local-docker-builds-by-digest:
+  en: 706c607e41029881
+  zh: a125a97340e760ab
+/pin-local-docker-builds-by-digest/change:
+  en: 848003812a35c292
+  zh: 0cb31f4817d6ad85
+/pin-local-docker-builds-by-digest/migration:
+  en: b271b6ad86814fed
+  zh: 54fac0f87b46bfb2

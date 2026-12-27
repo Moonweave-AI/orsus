@@ -325,6 +325,15 @@ export class AutonomyServiceImpl implements AutonomyService {
   }
 
   /**
+   * Forget what was chosen "for this session", when another job starts in the Session.
+   * @param sessionId - Session id.
+   */
+  forgetSessionPatterns(sessionId: SessionId): void {
+    this.riskPolicy.forgetPatterns(sessionId)
+    this.patternGrantors.delete(sessionId)
+  }
+
+  /**
    * Name who chose to have a remembered pattern allowed for one Session.
    * @param sessionId - Session id.
    * @param pattern - remembered pattern, as it was stored.

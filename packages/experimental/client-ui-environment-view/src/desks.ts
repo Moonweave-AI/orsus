@@ -8,17 +8,21 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
-import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import {
+  normalizeResidentEnvironmentSection, preferredEnvironmentRecord, waitUnlessAborted, type EnvironmentId,
+} from '@moonweaveai/orsus-experimental-environment'
 import { sshAliasOfImage } from '@moonweaveai/orsus-experimental-environment-ssh'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { Config } from './config.ts'
 import { DESK_SIZE_RESOURCES } from './computer-charter.ts'
+import { LINUX_MANAGED_RUNTIME, WINDOWS_MANAGED_RUNTIME, installedRuntimes, startRuntime } from './runtime-start.ts'
 import { EnvironmentViewError } from './errors.ts'
 import { probeHostDesktopAvailability, type HostDesktopAvailability } from './host-desktop.ts'
 import type {
   AgentWithoutComputer,
   ContainerRuntimeInstallOption,
+  ComputerNetwork,
   ContainerRuntimeReadiness,
   DeskItem,
   DeskLifecycleRequest,
@@ -54,6 +58,18 @@ interface ResidentRecordLike {
   }
 }
 
+/**
+ * A wizard-created own computer without a provider is still awaiting the member’s choice.
+ * @param resident - Current resident and charter.
+ * @returns Selected provider, including an existing SSH host reference, or undefined while unassigned.
+ */
+export function assignedComputerProvider(resident: ResidentRecordLike): string | undefined {
+  const environment = resident.charter.environment
+  if (environment?.mode !== 'own') return undefined
+  if (sshAliasOfImage(environment.request?.image ?? '') !== undefined) return 'ssh'
+  return environment.request?.provider
+}
+
 interface ResidentsServiceLike {
   list(): readonly ResidentRecordLike[]
   get(id: string): ResidentRecordLike | undefined
@@ -83,6 +99,7 @@ interface RegisteredProviderSummaryLike {
 
 interface ContainerRuntimeServiceLike {
   getStatus(signal?: AbortSignal): Promise<{
+    readonly hasExplicitSocketOverride?: boolean
     readonly localContainer: {
       readonly status?: 'available' | 'unavailable'
       readonly available?: boolean
@@ -96,9 +113,11 @@ interface ContainerRuntimeServiceLike {
       }
     }
     readonly canProvisionLocalContainer: boolean
+    readonly canBootstrapLocalContainer?: boolean
     readonly hasAlternativeIsolatedProvider: boolean
     readonly otherProviders: readonly (string | RegisteredProviderSummaryLike)[]
     readonly defaultSizePreset?: string
+    readonly setup?: NonNullable<ContainerRuntimeReadiness['setup']>
   }>
   reprobe?(signal?: AbortSignal): Promise<unknown>
   useRegistryMirror?(mirror: string): void
@@ -301,6 +320,16 @@ export function fallbackContainerRuntimeReadiness(ctx: Context, timedOut = false
   }
 }
 
+/** The part of `ctx.egress` the view reads; the service is optional. */
+interface EgressNetwork {
+  networkStatus(): Promise<ComputerNetwork>
+  setVpnConsent(allowed: boolean): Promise<void>
+}
+
+function resolveEgressNetwork(ctx: Context): EgressNetwork | undefined {
+  return ctx.get('egress' as string) as EgressNetwork | undefined
+}
+
 /**
  * Probe local container runtime readiness from `DK-4` `ctx.containerRuntime` (or fallback provider list).
  * @param ctx - Host Cordis context.
@@ -314,6 +343,7 @@ export async function readContainerRuntimeReadiness(
   forceReprobe = false,
 ): Promise<ContainerRuntimeReadiness> {
   const platform = hostPlatform()
+  const network = await resolveEgressNetwork(ctx)?.networkStatus()
   const runtimeService = resolveContainerRuntimeService(ctx)
   if (runtimeService !== undefined) {
     if (forceReprobe && typeof runtimeService.reprobe === 'function') {
@@ -338,6 +368,15 @@ export async function readContainerRuntimeReadiness(
         ...(opt.recommended === undefined ? {} : { recommended: opt.recommended }),
       }
     })
+    if (!available && status.hasExplicitSocketOverride === false) {
+      for (const { id, label } of installedRuntimes(ctx)) {
+        // Orsus's own engine is the one thing this PC needs next.
+        if (id === WINDOWS_MANAGED_RUNTIME || id === LINUX_MANAGED_RUNTIME) options.length = 0
+        const index = options.findIndex(option => option.id === id)
+        if (index !== -1) options.splice(index, 1)
+        options.unshift({ id, label, canStart: true })
+      }
+    }
     const otherProviders = status.otherProviders
       .filter((entry): boolean => (typeof entry === 'string' ? entry !== 'host' : entry.isHost !== true && entry.kind !== 'host'))
       .map(entry => (typeof entry === 'string' ? entry : entry.kind))
@@ -356,6 +395,9 @@ export async function readContainerRuntimeReadiness(
       message,
       installOptions: options.length > 0 ? options : defaultInstallOptions(platform),
       canProvisionLocalContainer: status.canProvisionLocalContainer,
+      ...(status.canBootstrapLocalContainer === true ? { canBootstrapLocalContainer: true } : {}),
+      ...(network === undefined ? {} : { network }),
+      ...(status.setup === undefined ? {} : { setup: status.setup }),
       hasAlternativeIsolatedProvider: status.hasAlternativeIsolatedProvider,
       otherProviders,
       defaultSizePreset: normalizePreset(status.defaultSizePreset),
@@ -371,6 +413,9 @@ export async function readContainerRuntimeReadiness(
 export class DeskCoordinator {
   private readonly thumbnailCache = new Map<EnvironmentId, DeskThumbnailFrame>()
   private readonly latestHostFrames = new Map<string, DeskThumbnailFrame>()
+  private readonly lifetime = new AbortController()
+  private starting = false
+  private readonly creating = new Map<string, Promise<void>>()
   private readonly agentDisposer: () => void
   private readonly bindingDisposer: () => void
   private readonly hostFrameDisposer: () => void
@@ -416,6 +461,7 @@ export class DeskCoordinator {
 
   /** Dispose passive event listeners. */
   dispose(): void {
+    this.lifetime.abort()
     this.agentDisposer()
     this.bindingDisposer()
     this.hostFrameDisposer()
@@ -510,11 +556,14 @@ export class DeskCoordinator {
       if (resident.state === 'archived') continue
       const name = resident.name?.trim() || resident.charter.name?.trim() || resident.id
       const charterEnv = resident.charter.environment
-      const matchedRecord = records.find(
-        rec => rec.owner.kind === 'resident' && rec.owner.id === resident.id && rec.state !== 'destroyed',
-      )
-      if (charterEnv?.mode === 'own' || matchedRecord !== undefined) {
-        if (matchedRecord !== undefined) seenEnvIds.add(matchedRecord.id)
+      const assigned = assignedComputerProvider(resident)
+      const candidates = records.filter(rec => rec.owner.kind === 'resident' && rec.owner.id === resident.id
+        && rec.state !== 'destroyed' && (assigned === undefined || rec.provider === assigned)
+        && (charterEnv?.request?.image === undefined || rec.image === charterEnv.request.image))
+      const matchedRecord = preferredEnvironmentRecord(candidates, binding?.data.environmentId)
+      const provider = matchedRecord?.provider ?? assigned
+      if (provider !== undefined) {
+        for (const candidate of candidates) seenEnvIds.add(candidate.id)
         const preset = inferPresetFromResources(charterEnv?.request?.resources)
         const envStatus = matchedRecord === undefined
           ? 'suspended'
@@ -530,7 +579,8 @@ export class DeskCoordinator {
         // The Session log records the bound computer's owner, which outlives the registry record.
         const bound = binding !== undefined && binding.data.isolation !== 'same-world'
           && (binding.data.environmentId === matchedRecord?.id
-            || (binding.data.owner.kind === 'resident' && binding.data.owner.id === resident.id))
+            || (binding.data.owner.kind === 'resident' && binding.data.owner.id === resident.id
+              && !records.some(row => row.id === binding.data.environmentId)))
         desks.push({
           id: deskId,
           place: 'own',
@@ -539,7 +589,7 @@ export class DeskCoordinator {
           residentId: resident.id,
           ...(matchedRecord === undefined ? {} : { environmentId: matchedRecord.id }),
           ...(bound ? { activeSessionId: agent.id } : {}),
-          provider: matchedRecord?.provider ?? charterEnv?.request?.provider ?? 'docker',
+          provider,
           sizePreset: preset,
           specSummary: DESK_SIZE_RESOURCES[preset].summary,
           status: envStatus,
@@ -572,7 +622,7 @@ export class DeskCoordinator {
       desks.push({
         id: deskId,
         place: 'own',
-        label: sshAliasOfImage(rec.image) ?? `${rec.provider} (${rec.id.slice(0, 8)})`,
+        label: sshAliasOfImage(rec.image) ?? '',
         environmentId: rec.id,
         ...(binding?.data.environmentId === rec.id ? { activeSessionId: agent.id } : {}),
         provider: rec.provider,
@@ -698,9 +748,26 @@ export class DeskCoordinator {
     const actor = { kind: 'human' as const, id: agent.id }
 
     switch (request.action) {
+      case 'vpn-access': {
+        const egress = resolveEgressNetwork(this.ctx)
+        if (egress === undefined) throw new EnvironmentViewError('This app has no network service for agent computers.', 'VIEW_UNSUPPORTED')
+        await egress.setVpnConsent(request.allowed)
+        return await this.listDesks(agent, signal)
+      }
+      case 'start-runtime': {
+        if (this.starting) throw new EnvironmentViewError('Runtime startup is in progress.', 'VIEW_UNSUPPORTED')
+        this.starting = true
+        try {
+          await startRuntime(this.ctx, request.runtimeId, this.config,
+            live => readContainerRuntimeReadiness(this.ctx, live, true), AbortSignal.any([signal, this.lifetime.signal]))
+          return await this.listDesks(agent, signal)
+        } finally {
+          this.starting = false
+        }
+      }
       case 'give': {
-        const readiness = await readContainerRuntimeReadiness(this.ctx, signal, false)
-        if (request.source === 'local-docker' && !readiness.canProvisionLocalContainer) {
+        const readiness = request.source === 'local-docker' ? await readContainerRuntimeReadiness(this.ctx, signal, true) : undefined
+        if (readiness !== undefined && !readiness.canProvisionLocalContainer && !readiness.canBootstrapLocalContainer) {
           throw new EnvironmentViewError(
             readiness.message || 'No local container runtime is available. Install Docker, OrbStack, Colima, or Podman, or select Remote SSH / Cloud.',
             'ENVIRONMENT_PROVIDER_UNAVAILABLE',
@@ -715,14 +782,42 @@ export class DeskCoordinator {
             'ENVIRONMENT_NOT_IN_CHARTER',
           )
         }
-        const spec = await envService.resolve({
-          provider,
-          desktopProfile: 'gui',
-          ...(charter.request?.resources === undefined ? {} : { resources: charter.request.resources }),
-          ...(charter.request?.image === undefined ? {} : { image: charter.request.image }),
-        }, signal)
-        const provisioned = await envService.provision(spec, { kind: 'resident', id: request.residentId }, actor, signal)
-        await envService.ensureGui(provisioned.id, signal).catch(() => undefined)
+        if (request.source === 'local-docker' ? provider !== 'docker' && provider !== 'apple-container'
+          : request.source === 'remote-ssh' ? provider !== 'ssh' : !provider.includes('cloud')) {
+          throw new EnvironmentViewError('The computer source has changed. Refresh and choose the device again.', 'VIEW_INVALID_INPUT')
+        }
+        if (provider === 'ssh' && (sshAliasOfImage(charter.request?.image ?? '') === undefined
+          || (request.sshProfileId !== undefined && sshAliasOfImage(charter.request?.image ?? '') !== request.sshProfileId))) {
+          throw new EnvironmentViewError('Select a saved SSH host before connecting.', 'VIEW_INVALID_INPUT')
+        }
+        const create = async (live: AbortSignal): Promise<void> => {
+          const owner = { kind: 'resident' as const, id: request.residentId }
+          const desktop = { ...charter.request, provider, desktopProfile: 'gui' as const }
+          const normalized = provider === 'docker'
+            ? normalizeResidentEnvironmentSection({ mode: 'own', persistentVolumes: charter.persistentVolumes, request: desktop })
+            : undefined
+          const spec = await envService.resolve(normalized?.request ?? desktop, live)
+          const existing = provider === 'docker' ? preferredEnvironmentRecord(envService.list({ owner }).filter(row =>
+            row.owner.kind === owner.kind && row.owner.id === owner.id && row.provider === provider
+            && (row.state === 'provisioning' || row.state === 'stopped' || row.state === 'running' || row.state === 'suspended')
+            && (charter.request?.image === undefined || row.image === spec.image))) : undefined
+          const provisioned = existing ?? await envService.provision(spec, owner, actor, live)
+          if (provider === 'docker') {
+            await envService.ensureGui(provisioned.id, live)
+            await resolveContainerRuntimeService(this.ctx)?.reprobe?.(live)
+          } else {
+            await envService.ensureGui(provisioned.id, live).catch(() => undefined)
+          }
+        }
+        if (provider === 'docker') {
+          const key = JSON.stringify([request.residentId, charter.request])
+          let task = this.creating.get(key)
+          if (task === undefined) {
+            task = create(this.lifetime.signal).finally(() => { this.creating.delete(key) })
+            this.creating.set(key, task)
+          }
+          await waitUnlessAborted(task, signal)
+        } else await create(signal)
         return await this.listDesks(agent, signal)
       }
       case 'wake': {
@@ -734,7 +829,8 @@ export class DeskCoordinator {
           ttlMs: 30_000,
         }, signal)
         try {
-          await envService.ensureGui(envId, signal).catch(() => undefined)
+          if (envService.get(envId)?.provider === 'docker') await envService.ensureGui(envId, signal)
+          else await envService.ensureGui(envId, signal).catch(() => undefined)
         } finally {
           await lease.release().catch(() => undefined)
         }

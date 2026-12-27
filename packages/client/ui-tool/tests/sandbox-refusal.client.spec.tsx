@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SandboxRefusal, type FolderRefusal, type SandboxRefusalProps } from '../src/client/tool/components/SandboxRefusal.tsx'
+import { SandboxRefusal, type SandboxRefusalProps } from '../src/client/tool/components/SandboxRefusal.tsx'
 import { refusedFolder } from '../src/client/tool/models/refused-folder.ts'
 
 afterEach(cleanup)
@@ -48,11 +48,25 @@ describe('SandboxRefusal', () => {
     expect((await screen.findByRole('status')).textContent).toBe('sandbox.added')
   })
 
-  it('says why the Host refused', async () => {
-    const allow = vi.fn(() => Promise.resolve<FolderRefusal>('protected'))
+  it('says why the Host refused and surfaces transport rejections instead of staying disabled', async () => {
+    const allow = vi.fn()
+      .mockResolvedValueOnce('protected')
+      .mockRejectedValueOnce(new Error('rpc disconnected'))
     render(<SandboxRefusal folder="/srv/x" added={[]} allow={allow} t={t} />)
     confirm()
     expect((await screen.findByRole('alert')).textContent).toBe('sandbox.refusal.protected')
+    confirm()
+    expect((await screen.findByRole('alert')).textContent).toBe('sandbox.refusal.failed')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'sandbox.request' }).disabled).toBe(false)
+  })
+
+  it('matches Windows drive, backslash, case-folded, and home-relative paths in added folders', () => {
+    const view = render(<SandboxRefusal folder="c:/users/alice/backup" added={['C:\\Users\\Alice\\Backup']} allow={vi.fn()} t={t} />)
+    expect(screen.getByRole('status').textContent).toBe('sandbox.added')
+    view.rerender(<SandboxRefusal folder={'~\\Desktop\\notes'} added={['C:\\Users\\Alice\\Desktop\\notes']} allow={vi.fn()} t={t} />)
+    expect(screen.getByRole('status').textContent).toBe('sandbox.added')
+    view.rerender(<SandboxRefusal folder="~/Desktop/other" added={['C:\\Users\\Alice\\Desktop\\notes']} allow={vi.fn()} t={t} />)
+    expect(screen.getByRole('button', { name: 'sandbox.request' })).toBeTruthy()
   })
 
   it('shows an added folder as writable, and offers nothing elsewhere or without the operation', () => {

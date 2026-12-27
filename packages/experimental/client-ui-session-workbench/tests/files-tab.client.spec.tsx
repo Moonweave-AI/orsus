@@ -325,6 +325,8 @@ describe('WorkspaceFilesTab tree', () => {
     expect(view.container.querySelector('[data-mark]')).toBeNull()
     fireEvent.click(row(view, 'a.txt')!)
     await waitFor(() => { expect(alertText(view)).toBe('gone') })
+    fireEvent.click(view.getByRole('button', { name: 'Dismiss error' }))
+    expect(view.queryByRole('alert')).toBeNull()
     fireEvent.click(row(view, 'z.txt')!)
     await waitFor(() => { expect(alertText(view)).toBe(en['files.error.read']) })
   })

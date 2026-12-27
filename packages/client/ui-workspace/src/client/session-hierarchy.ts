@@ -8,6 +8,7 @@ export interface SessionHierarchyGroup {
   readonly id: string
   readonly label: string
   readonly kind: 'workspace' | 'directory' | 'page' | 'agent'
+  readonly purpose?: 'conversation' | 'mention' | 'task' | 'legacy'
   readonly avatar?: { readonly kind: 'image'; readonly src: string } | { readonly kind: 'emoji'; readonly text: string }
 }
 
@@ -16,7 +17,7 @@ export interface SessionHierarchyContribution {
   readonly ready: boolean
   readonly error: string | null
   readonly managedSessionIds: readonly SessionId[]
-  /** Internal execution records are searchable but excluded from the ordinary topic list. */
+  /** Authorized executions can appear as independent work even when launched by another Session. */
   readonly executionSessionIds?: readonly SessionId[]
   readonly entries: readonly { readonly sessionId: SessionId; readonly path: readonly SessionHierarchyGroup[] }[]
 }

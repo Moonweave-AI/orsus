@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use this package to apply one outbound HTTP proxy policy to Harness requests that use Node's built-in `fetch`, including LLM, web-search, and HTTP MCP traffic. The launcher reads standard proxy environment variables once, and ordinary `fetch` callers require no extra imports or changes. Local loopback traffic stays direct, while unsupported proxy URLs are reported and skipped for the affected scheme. Public helpers let callers route transports with their own proxy settings, prepare child-process environments, or clear proxy variables for isolated replays.
+Use this package to apply one outbound HTTP proxy policy to Harness requests that use Node's built-in `fetch`, including LLM, web-search, and HTTP MCP traffic. The launcher reads standard proxy environment variables once; when none names a proxy, the operating system's proxy is followed while the process runs. Ordinary `fetch` callers require no extra imports or changes. Local loopback traffic stays direct, while unsupported proxy URLs are reported and skipped for the affected scheme. Public helpers let callers route transports with their own proxy settings, prepare child-process environments, or clear proxy variables for isolated replays.
 
 ## Table of Contents
 
@@ -51,6 +51,10 @@ That gate cannot see inside an SDK, so each outbound call site carries an `egres
 
 Loopback is always bypassed — `localhost`, the whole `127.0.0.0/8` range, `::1`, `0.0.0.0`, and the IPv4-mapped spellings of those. The harness's own Web UI, Connection transport, and every local test server would otherwise route through the proxy and loop. The published bypass list names only the four literal entries an environment reader can match; `proxyForUrl` recognises the range itself, because a list entry cannot express one.
 
+### The system proxy
+
+When no `HTTP_PROXY`, `HTTPS_PROXY`, or `ALL_PROXY` is set (and `ORSUS_DISABLE_SYSTEM_PROXY` is not `1`), the launcher marks the environment and this package routes by the proxy of macOS, Windows, or GNOME at the time of the request: the settings are read again when the last reading is three seconds old, so a proxy or VPN app switched on, changed, or off is followed without a restart. HTTP(S), SOCKS5 (which resolves names itself), exceptions lists, and a PAC file that names one proxy are used; a PAC file that needs its script leaves requests direct and is reported once. Requests already running finish on their route, and `proxyEnvironmentForChild()` hands later children the current values. A proxy named by the environment is never replaced by the system's.
+
 ### Failures
 
 A proxy value the package cannot use — a SOCKS or PAC URL, an unparseable string, an unsupported scheme — is reported and skipped, and that scheme connects directly. The variable may have been exported for other tools, so it must not stop the agent from starting.
@@ -59,6 +63,8 @@ A proxy value the package cannot use — a SOCKS or PAC URL, an unparseable stri
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
+
+The environment egress service reads `systemRouteEnv`, which adds SOCKS and PAC settings of macOS, Windows, and GNOME to the manual HTTP(S) entries, and applies `bypassesProxy` to its own tunnels. The same SOCKS5 and PAC code (`src/socks.ts`, `src/pac.ts`) serves the followed system proxy of the global dispatcher.
 
 ### Design philosophy
 
@@ -104,7 +110,7 @@ No direct invalidation: the package contributes no request tokens and never muta
 
 These limits define when the package is a poor fit. They are current package constraints.
 
-- **No SOCKS, PAC, or operating-system proxy detection** — only `http(s)://` proxy URLs from the environment. A macOS or Windows system-proxy setting is not read, so a user who only toggled it in a proxy application must still export the variables; a SOCKS URL is reported and that scheme stays direct rather than borrowing another scheme's proxy.
+- **Proxy protocols** — a proxy named by environment variables must be HTTP or HTTPS. SOCKS5 and PAC work only as system settings; a PAC script is never executed, and automatic discovery (WPAD), KDE settings, and SOCKS4 are not supported. `node:http` calls and WebSocket clients do not use the dispatcher.
 - **No custom certificate authority** — a TLS-intercepting corporate proxy needs `NODE_EXTRA_CA_CERTS` set on the process before launch, which this package neither sets nor validates.
 - **A spawned child honors the policy only on a new enough runtime, and only when every value it inherits is one Node accepts** — it reads the published environment through Node's `NODE_USE_ENV_PROXY` (22.21+, 24+), and the engines range admits 22.19 and 22.20, where such a child stays direct. A user whose environment also names a SOCKS or otherwise refused proxy leaves every child Node direct: the flag is withheld so the child can start at all. A child also matches bypass entries with Node's own `NO_PROXY` rules, which differ from this package's in their separators and IPv4-range support. Nothing in this process depends on a Node version: every in-process request reaches the global dispatcher.
 - **Telemetry is direct by design** — the OTLP exporter posts through `node:http`, which no global dispatcher reaches. Routing it would need either an `http.Agent` whose `proxyEnv` option post-dates the lowest supported Node, or the SDK's `fetch` transport, which has no compression while the shipped profile enables gzip. Telemetry is the one channel whose loss costs the user nothing, so it stays where it was; `ORSUS_TELEMETRY_MODE=DISABLED` turns it off.

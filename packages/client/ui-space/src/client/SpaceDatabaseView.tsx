@@ -3,7 +3,7 @@ import { appLocale } from './format-locale.ts'
 import type { RunRefusalKey } from './assignees.ts'
 import { DiagramPreview } from './SpaceDiagram.tsx'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import {
+import { ErrorBar,
   EmptyState, Button, IconButton, Input, Menu, Modal, SegmentedControl, IconDatabaseOutlineRegular,
   IconFlatListOutlineRegular, IconChecklistOutlineRegular, IconClockOutlineRegular, IconDataOutlineRegular,
   IconDeliverDocRegular, IconPlusOutlineRegular, IconPersonalizationOutlineRegular, IconLinkOutlineRegular,
@@ -514,7 +514,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
             void remove(removing.id).then((saved) => { if (saved) setRemoving(undefined); else setRemoveFailed(true) },
               () => { setRemoveFailed(true) }).finally(() => { setRemoveBusy(false) })
           }}>{t('space.deleteView')}</Button></>}>
-        {removeFailed && <p role="alert">{t('space.actionError')}</p>}
+        {removeFailed && <ErrorBar>{t('space.actionError')}</ErrorBar>}
       </Modal>}
     </section>
   )
@@ -583,7 +583,7 @@ function ColumnEditor({ property, revision, onSave, onRemove, onFallback, t }: {
         <SpaceIconValue value={draft.icon} size={16} />{t('page.icon')}
       </Button>
       {icons ? <SpaceIconPicker value={draft.icon} t={t} onChange={(icon) => { setDraft({ ...draft, icon }); setIcons(false) }} /> : null}
-      {failed ? <p role="alert">{t('editor.saveFailed')}</p> : null}
+      {failed ? <ErrorBar>{t('editor.saveFailed')}</ErrorBar> : null}
       <div className={css.tools}><Button variant="secondary" size="sm" type="submit" disabled={saving || draft.name.trim() === ''}>{t('body.save')}</Button>
         {property === null || onRemove === undefined ? null : <Button size="sm" variant="ghost" disabled={saving}
           onClick={() => { setSaving(true); void onRemove(property.id, draft.revision).then((accepted) => {
@@ -984,7 +984,7 @@ function DatabaseRowTrash({ row, t, onTrash }: {
           void onTrash(row.id).then(() => { setOpen(false) }, () => { setFailed(true) })
             .finally(() => { setBusy(false) })
         }}>{t('trash')}</Button></>}>
-      {failed && <p role="alert">{t('space.actionError')}</p>}
+      {failed && <ErrorBar>{t('space.actionError')}</ErrorBar>}
     </Modal>}
   </>
 }

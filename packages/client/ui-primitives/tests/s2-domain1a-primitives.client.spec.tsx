@@ -153,6 +153,7 @@ describe('Domain 1A ui-primitives upgrades', () => {
     const onPasteUrl = vi.fn()
     function Host() {
       const [blocks, setBlocks] = useState<kit.Block[]>([
+        { id: 'b0', type: 'bullet', text: 'Parent' },
         { id: 'b1', type: 'bullet', text: 'Item' },
         { id: 'b2', type: 'p', text: 'Hello ' },
       ])

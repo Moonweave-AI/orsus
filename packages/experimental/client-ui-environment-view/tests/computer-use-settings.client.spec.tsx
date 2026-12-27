@@ -196,6 +196,38 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     expect(view.getByDisplayValue('https://editing.example')).toBe(mirror)
   })
 
+  it('shows the progress of a computer setup by itself and keeps what is being typed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const snapshot = makeSettingsSnapshot()
+      const at = (percent: number): ComputerUseSettingsSnapshot => ({
+        ...snapshot,
+        agentsComputers: {
+          ...snapshot.agentsComputers,
+          containerRuntime: { ...snapshot.agentsComputers.containerRuntime, setup: { stage: 'download-image', percent } },
+        },
+      })
+      const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+        .mockResolvedValueOnce(ok(snapshot)).mockResolvedValueOnce(ok(at(10))).mockResolvedValue(ok(at(60)))
+      const view = render(<ComputerUseSettingsSection
+        useMountedSession={select => select(undefined)}
+        remote={Object.assign(new FakeRemote(), { getComputerUseSettings })}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        t={makeTranslator(en)}
+      />)
+      await view.findByDisplayValue(snapshot.fullScreen.preferencesText)
+      const mirror = view.container.querySelector<HTMLInputElement>('[data-cu-registry-mirror]')!
+      fireEvent.change(mirror, { target: { value: 'https://editing.example' } })
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(view.container.textContent).toContain('10%')
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+      expect(view.container.textContent).toContain('60%')
+      expect(view.getByDisplayValue('https://editing.example')).toBe(mirror)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('cancels obsolete probes and ignores late results after the active session changes', async () => {
     const snapshot = makeSettingsSnapshot()
     const pending = Promise.withResolvers<ReturnType<typeof ok<ComputerUseSettingsSnapshot>>>()
@@ -621,6 +653,52 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     fireEvent.click(view.container.querySelector('[data-cu-try-it]')!)
     await waitFor(() => {
       expect(view.getByRole('alert').textContent).toBe('Full-screen mode unavailable')
+    })
+    fireEvent.click(view.getByRole('button', { name: 'Dismiss error' }))
+    expect(view.queryByRole('alert')).toBeNull()
+    fireEvent.click(view.container.querySelector('[data-cu-try-it]')!)
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toBe('Full-screen mode unavailable')
+    })
+  })
+
+  it('ignores Chinese IME composition and Windows AltGraph while recording a shortcut', async () => {
+    const updateComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['updateComputerUseSettings']>>(
+      () => Promise.resolve(ok(makeSettingsSnapshot())),
+    )
+    const remote: EnvironmentViewRemote = Object.assign(new FakeRemote(), {
+      getComputerUseSettings: vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>(
+        () => Promise.resolve(ok(makeSettingsSnapshot())),
+      ),
+      updateComputerUseSettings,
+    })
+    const view = render(
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(SESSION)}
+        remote={remote}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        t={makeTranslator(en)}
+      />,
+    )
+    const recordBtn = await vi.waitFor(() => {
+      const btn = view.container.querySelector<HTMLButtonElement>('[data-cu-shortcut-record]')
+      expect(btn).not.toBeNull()
+      return btn!
+    })
+    expect(en['settings.fullScreen.openSystemSettings']).toBe('Open system settings')
+    fireEvent.click(recordBtn)
+    fireEvent.keyDown(recordBtn, { code: 'ShiftLeft', key: 'Process', shiftKey: true, keyCode: 229 })
+    fireEvent.keyDown(recordBtn, { code: 'AltRight', key: 'AltGraph', ctrlKey: true, altKey: true })
+    const altGrKey = new KeyboardEvent('keydown', {
+      bubbles: true, cancelable: true, code: 'KeyG', key: 'g', ctrlKey: true, altKey: true, modifierAltGraph: true,
+    })
+    recordBtn.dispatchEvent(altGrKey)
+    expect(updateComputerUseSettings).not.toHaveBeenCalled()
+    fireEvent.keyDown(recordBtn, { code: 'Space', key: ' ', ctrlKey: true, shiftKey: true })
+    await waitFor(() => {
+      expect(updateComputerUseSettings).toHaveBeenCalledWith(
+        SESSION, { fullScreen: { shortcut: 'Control+Shift+Space' } }, expect.any(AbortSignal),
+      )
     })
   })
 })

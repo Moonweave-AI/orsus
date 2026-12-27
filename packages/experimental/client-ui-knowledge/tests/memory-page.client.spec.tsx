@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { brandString, type Branded } from '@moonweaveai/orsus-brand'
-import type { MemoryExplorerFact, MemoryExplorerSnapshot } from '../src/types.ts'
+import type { MemoryExplorerFact, MemoryExplorerListRequest, MemoryExplorerSnapshot } from '../src/types.ts'
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import {
   contestedFactIds, formatMemoryDate, parseMemoryRoute, pendingClaimIds, scopeLabel, shortDate, shortDateTime,
@@ -295,6 +295,50 @@ const ok = <T,>(value: T) => ({ ok: true as const, value })
 const press = async (name: string) => { fireEvent.click(await screen.findByRole('button', { name })) }
 
 describe('Summary', () => {
+  it('reads the first page and its details only, and says that older memories exist', async () => {
+    const reads: (boolean | undefined)[] = []
+    const listMemories: KnowledgePort['listMemories'] = async (request: MemoryExplorerListRequest) => {
+      reads.push(request.lite)
+      const index = Number(request.after ?? 0)
+      return ok({
+        ...snapshot,
+        governanceQueue: [],
+        facts: [fact(String(index), { entities: [`page-${index}`] })],
+        next: index < 3 ? brandString<NonNullable<MemoryExplorerSnapshot['next']>>(String(index + 1)) : undefined,
+      })
+    }
+    await act(async () => { show('#/memory/summary', { listMemories }) })
+    expect(screen.getByText('page-0')).toBeTruthy()
+    expect(screen.getByText(en['memory.summary.newestOnly'].replace('{count}', '1'), { exact: false })).toBeTruthy()
+    expect(reads).toEqual([true, false])
+  })
+
+  it('keeps the search available while topics load', async () => {
+    const topics = Promise.withResolvers<Awaited<ReturnType<KnowledgePort['listMentalModels']>>>()
+    show('#/memory/summary', { listMentalModels: () => topics.promise })
+    expect(await screen.findByRole('searchbox')).toBeTruthy()
+    await act(async () => { topics.resolve(ok({ models: [summaryModel] })) })
+    expect(await screen.findByText(summaryModel.title)).toBeTruthy()
+  })
+
+  it('expands and collapses long, unspaced topic text in the keyboard-scrollable All section', async () => {
+    const content = '无刷电机调速。' + '测试记录显示转速稳定，电压为12.5V。'.repeat(50) + '已完成测试。'
+    show('#/memory/all', { listMentalModels: async () => ok({
+      models: [{ ...summaryModel, title: 'community:chronological-1', content }],
+    }) })
+    fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
+    const region = await screen.findByRole('region', { name: en['memory.summary.byTopic'] })
+    expect(region.tabIndex).toBe(0)
+    expect(within(region).getByRole('heading', { name: '无刷电机调速' })).toBeTruthy()
+    expect(region.textContent).not.toContain('已完成测试')
+    fireEvent.click(within(region).getByText(en['memory.models.expand']))
+    const card = region.querySelector('[data-topic-card="mm1"]')!
+    expect(card.querySelectorAll('p').length).toBeGreaterThan(2)
+    expect(card.textContent).toContain(content)
+    fireEvent.click(within(region).getByText(en['memory.models.collapse']))
+    expect(region.textContent).not.toContain('已完成测试')
+  })
+
   it('lists one deletion once however many facts it removed', () => {
     const receipt = (deletionReceiptId: string | undefined) => ({
       deletionReceiptId, purgedFactsCount: 3, purgedEpisodesCount: 0, purgedChunksCount: 0, purgedEdgesCount: 0,
@@ -378,8 +422,18 @@ describe('Summary', () => {
 
   it('invites a first memory when nothing is stored', async () => {
     show('#/memory/summary', { listMemories: vi.fn(async () => ok({ ...snapshot, facts: [], governanceQueue: [] })) })
-    expect(await screen.findByText(en['memory.summary.topicInviteTitle'])).toBeTruthy()
-    expect(screen.getByText(en['memory.summary.latelyEmpty'])).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: en['memory.fact.emptyTitle'] })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: en['memory.summary.lately'] })).toBeNull()
+    expect(screen.queryByPlaceholderText(en['memory.summary.changePlaceholder'])).toBeNull()
+    expect(screen.queryByRole('button', { name: en['memory.summary.changeSaveNew'] })).toBeNull()
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'no match' } })
+    expect(screen.getByRole('heading', { name: en['memory.page.noMatch'] })).toBeTruthy()
+    fireEvent.click(button(en['memory.page.clearFilter']))
+    expect(search).toHaveProperty('value', '')
+    expect(screen.getByRole('heading', { name: en['memory.fact.emptyTitle'] })).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: en['memory.header.add'] }).at(-1)!)
+    expect(await screen.findByLabelText(en['memory.create.statement'])).toBeTruthy()
   })
 
   it('renders synthesized topic cards without positional sentence footnotes, Manual fallbacks, or clamped 1-memory counts', async () => {
@@ -413,15 +467,16 @@ describe('Summary', () => {
     })
     expect(await screen.findByText('Atlas architecture')).toBeTruthy()
     const zeroCard = document.querySelector('[data-topic-card="mm-offpage"]')!
-    expect(zeroCard.textContent).toContain('0 memories')
+    expect(zeroCard.textContent).not.toContain('0 memories')
     expect(zeroCard.textContent).not.toContain(en['memory.sourceChip.manual'])
     expect(zeroCard.querySelector('[data-source-number]')).toBeNull()
 
     const oneCard = document.querySelector('[data-topic-card="mm-cited"]')!
     expect(oneCard.textContent).toContain('1 memory')
-    // Source badge is rendered at card level, not inside the paragraph prose sentences.
-    expect(oneCard.querySelector('p [data-source-number]')).toBeNull()
-    expect(oneCard.querySelectorAll('[data-source-number]')).toHaveLength(1)
+    // Sources stay folded until asked for, one row per cited memory.
+    expect(oneCard.querySelector('[data-topic-fact]')).toBeNull()
+    fireEvent.click(within(oneCard as HTMLElement).getByRole('button', { name: en['memory.models.expand'] }))
+    expect(oneCard.querySelectorAll('[data-topic-fact]')).toHaveLength(1)
   })
 
   it('renders recorded Summary StatRow figures with weekly Sparks and omits unrecorded zero answer-uses', async () => {
@@ -458,7 +513,7 @@ describe('Summary', () => {
     const figuresWithUses = document.querySelector('[data-summary-figures]')!
     expect(figuresWithUses.textContent).toContain(en['memory.figure.used'])
     expect(figuresWithUses.textContent).toContain('3 uses recorded')
-    expect(document.querySelector('[data-topic-card="mm1"]')!.textContent).toContain('Used 3 times')
+    expect(document.querySelector('[data-topic-card="mm1"]')!.textContent).toContain('3 uses recorded')
   })
 })
 

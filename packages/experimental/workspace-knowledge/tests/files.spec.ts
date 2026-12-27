@@ -50,6 +50,19 @@ describe('disk reconciliation', () => {
     expect(domain.query('tab', {}, human(owner)).items).toEqual([])
   })
 
+  it('keeps every row while the directory is unreachable and refuses names Windows refuses', async () => {
+    const { domain, owner, human, directory } = await fixture()
+    ok(await domain.act('createFile', { name: '笔记.md', body: 'x' }, human(owner)))
+    await rename(directory, `${directory}-moved`)
+    expect(ok(await domain.act('syncFiles', {}, human(owner))).patches).toEqual([])
+    expect(files({ domain, owner, human } as Host).map(file => file.name)).toEqual(['笔记.md'])
+    await rename(`${directory}-moved`, directory)
+    for (const name of ['CON', 'nul.txt', 'Com1.md', 'trailing.', 'space ']) {
+      expect(await domain.act('createFile', { name }, human(owner))).toMatchObject({ status: 'invalid', reason: { key: 'file.bad-name' } })
+    }
+    ok(await domain.act('createFile', { name: 'console.md' }, human(owner)))
+  })
+
   it('stops adopting at the scan limit and keeps unseen rows', async () => {
     const host = await fixture()
     for (let index = 0; index < 60; index += 1) await writeDisk(join(host.directory, `f${String(index).padStart(2, '0')}.txt`), 'x')

@@ -5,7 +5,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, Zap } from 'lucide-react'
-import {
+import { ErrorBar,
   Button, EmptyState, ErrorState, Menu, Skeleton, Switch,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
@@ -218,7 +218,7 @@ export function AutomationsTabView({
 
   const connections = connectionsOfDirectory(apps.data)
   const agents = model.agents.map(item => ({ id: item.id, name: item.name }))
-  const names: Names = { t: customizeT, connections, agents }
+  const names: Names = { t: customizeT, connections, agents, groups: model.replyGroups }
   const { inSession, alsoRuns } = partitionWindowAutomations(
     model.automations,
     sessionId,
@@ -346,10 +346,10 @@ export function AutomationsTabView({
       overlays={overlays}
     >
       {model.status === 'error' && hasAny && (
-        <div className={`${css.banner} ${css.bannerDanger}`} role="alert">
+        <ErrorBar>
           <span>{t('error.automations.desc')}</span>
           <Button size="xs" variant="secondary" onClick={bridge.reloadAll}>{t('retry')}</Button>
-        </div>
+        </ErrorBar>
       )}
 
       {isLoading ? (

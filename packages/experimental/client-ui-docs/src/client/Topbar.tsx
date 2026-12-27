@@ -60,6 +60,9 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
   const favorites = model.docs
     .filter(doc => doc.fav === true && doc.trashed !== true)
     .toSorted((a, b) => a.order - b.order || a.title.localeCompare(b.title))
+  // A member who may view or comment reads the access list and cannot change it, or the page.
+  const limited = model.ui.body?.id === node.id && model.ui.body.status === 'ready' && model.ui.body.access !== undefined
+  const writes = new Set(['new', 'move', 'fav', 'delete'])
   const menuItems: kit.MenuEntry[] = [
     { id: 'all-pages', label: t('home.allPages'), onSelect: () => { commands.select(null) } },
     { type: 'sep' },
@@ -97,8 +100,6 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
     { type: 'sep' },
     { id: 'delete', label: t('menu.delete'), danger: true, onSelect: () => { commands.openDialog('delete') } },
   ]
-  // A member who may view or comment reads the access list and cannot change it.
-  const limited = model.ui.body?.id === node.id && model.ui.body.status === 'ready' && model.ui.body.access !== undefined
   const saveNotice = !isPage || save === 'idle' ? null
     : save === 'error' ? (
       <span className={css.row} data-doc-saved="error" role="alert">
@@ -118,7 +119,7 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
       <IconButton icon={Share2} label={t(limited ? 'share.access' : 'share')} onClick={() => { commands.openDialog('share') }} />
       <Menu align="end" label={t('menu.label')}
         trigger={p => <IconButton ref={p.ref} icon={Ellipsis} label={t('menu.label')} aria-expanded={p.open} onClick={p.onClick} />}
-        items={menuItems} />
+        items={limited ? menuItems.filter(item => !('id' in item) || !writes.has(item.id)) : menuItems} />
     </div>
   )
 }

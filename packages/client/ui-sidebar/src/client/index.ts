@@ -119,6 +119,12 @@ declare module '@moonweaveai/cordis' {
       readonly panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
       readonly selectPanel: SidebarRootInjected['selectPanel']
       /**
+       * Reveal a sidebar list without navigating away from the current page.
+       * @param id - Registered panel with a sidebar view.
+       * @returns Whether the mounted sidebar accepted the request.
+       */
+      openView(id: MainPanelId): boolean
+      /**
        * Render the icon contributed by an installed sidebar destination.
        * @param id - Sidebar destination identity.
        * @param size - Square edge in pixels.
@@ -142,7 +148,6 @@ const NS = 'sidebar'
 
 interface WorkspaceNavigation {
   startSession(workspaceId?: Parameters<SidebarRootInjected['startSession']>[0]): void
-  readonly newSessionTarget: SidebarRootInjected['hooks']['sessionTarget']
   readonly searchEntry: SidebarRootInjected['hooks']['searchEntry']
   readonly searchRequested: SidebarRootInjected['hooks']['searchRequested']
   openSearch(): void
@@ -202,10 +207,17 @@ export function apply(ctx: ClientContext): void {
     if (ctx.layout.panelInfo.getSnapshot().activePanelId !== id) ctx.get('navigationTrail')?.clear()
     ctx.layout.selectPanel(id)
   }
+  let openView: ((id: MainPanelId) => void) | undefined
   let icons: Parameters<NonNullable<SidebarRootInjected['attachIconRenderer']>>[0] | undefined
   ctx.effect(() => ctx.provide('sidebarNavigation', {
     panels,
     selectPanel,
+    openView(id) {
+      if (!openView || !panels.getSnapshot().some(panel => panel.id === id && panel.hasView)) return false
+      if (ctx.layout.panelInfo.getSnapshot().sidebarCollapsed) ctx.layout.toggleSidebar()
+      openView(id)
+      return true
+    },
     renderIcon: (id, size, active) => icons?.('sidebar.panellist', { size, active }, { only: id }),
   }), 'ui-sidebar: navigation catalog')
   const injectProps = (): SidebarRootInjected => ({
@@ -213,11 +225,15 @@ export function apply(ctx: ClientContext): void {
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
     openSearch: () => { workspaceNavigation.openSearch() },
     selectPanel,
+    attachViewOpener: (open) => {
+      openView = open
+      return () => { if (openView === open) openView = undefined }
+    },
     attachIconRenderer: (render) => {
       icons = render
       return () => { if (icons === render) icons = undefined }
     },
-    hooks: { panels, shortcuts: ctx.shortcuts.catalog, navIds, sessionTarget: workspaceNavigation.newSessionTarget,
+    hooks: { panels, shortcuts: ctx.shortcuts.catalog, navIds,
       searchEntry: workspaceNavigation.searchEntry, searchRequested: workspaceNavigation.searchRequested },
   })
   const remote = ctx.get('remote')

@@ -14,7 +14,7 @@ import type {
 /** The Space registry methods the port calls. Tests may supply a narrower object. */
 export type SpaceFacade = Pick<SpaceRegistry,
   'recordSnapshot' | 'assertPageAction' | 'setProperty' | 'movePage' | 'updatePage' | 'createPage' | 'listSpaces' | 'listPropertyTriggers'
-  | 'listPages' | 'listMembers'>
+  | 'listPages' | 'listRevisions' | 'listMembers'>
 
 function snapshot(record: SpaceRecordSnapshot): RecordSnapshot {
   const due = record.dueAt === null ? Number.NaN : Date.parse(record.dueAt)
@@ -66,6 +66,22 @@ export function createSpacePort(space: SpaceFacade): AutomationSpacePort {
         creator: owned.createdBy ?? '',
         properties: {},
       }
+    },
+    pageChanged(scopePage, page, sinceMs, author) {
+      const spaceId = space.recordSnapshot(scopePage)?.spaceId ?? findSpace(scopePage)?.id
+      if (spaceId === undefined) return false
+      const wanted = page.trim().toLowerCase()
+      return space.listPages(spaceId).some((found) => {
+        if (found.id !== page && found.title.trim().toLowerCase() !== wanted) return false
+        let before = ''
+        return space.listRevisions(found.id).some((revision) => {
+          const text = (revision.text ?? '').trim()
+          const wrote = revision.authorPrincipalId === author && Date.parse(revision.createdAt) >= sinceMs
+            && text !== '' && text !== before
+          before = text
+          return wrote
+        })
+      })
     },
     canAct(principal: PrincipalId, pageId, action) {
       if (space.recordSnapshot(pageId) !== undefined) {

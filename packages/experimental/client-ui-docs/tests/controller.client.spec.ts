@@ -571,3 +571,367 @@ describe('typed text and the page it belongs to', () => {
     expect(controller.ui.getSnapshot()).toMatchObject({ save: 'conflict', body: { text: 'mine', headRevisionId: 'a-r1' } })
   })
 })
+
+describe('joining two writers', () => {
+  const stale = { ok: false as const, status: 'refused', reason: { key: 'knowledge.changed' } }
+  const written = (head: string) => ({ ok: true as const, value: { headRevisionId: head }, id: 'w', patches: [] })
+  const base = 'one\ntwo\nthree\n'
+  const open = async (): Promise<ReturnType<typeof make>> => {
+    const made = make(doc('a', { body: base }))
+    made.controller.select('a')
+    await vi.waitFor(() => { expect(made.controller.ui.getSnapshot().body?.status).toBe('ready') })
+    return made
+  }
+  const theirs = (store: ReturnType<typeof fakeStore>['store'], body: string, head = 'a-r2') => {
+    store.read.mockResolvedValueOnce({ ok: true, value: { ...doc('a', { rev: 2, headRevisionId: head, body }), mayShare: true } })
+  }
+  const texts = (store: ReturnType<typeof fakeStore>['store']) =>
+    store.act.mock.calls.filter(([action]) => action === 'writeDoc').map(([, args]) => (args as { text: string }).text)
+  const typed = async (controller: DocsController, text: string): Promise<void> => {
+    controller.editRaw('a', text)
+    await controller.flush()
+  }
+
+  it.each([
+    ['different blocks', 'ONE\ntwo\nthree\n', 'one\ntwo\nTHREE\n', 'ONE\ntwo\nTHREE\n'],
+    ['a moved block and another edited', 'two\none\nthree\n', 'one\ntwo\nTHREE\n', 'two\none\nTHREE\n'],
+    ['the same change', 'ONE\ntwo\nthree\n', 'ONE\ntwo\nthree\n', 'ONE\ntwo\nthree\n'],
+  ])('keeps both for %s', async (_case, mine, other, joined) => {
+    const { controller, store } = await open()
+    store.act.mockResolvedValueOnce(stale)
+    theirs(store, other)
+    await typed(controller, mine)
+    await controller.flush()
+    expect(controller.ui.getSnapshot().body?.text).toBe(joined)
+    expect(texts(store).at(-1)).toBe(joined)
+    expect(controller.hasUnsavedChanges()).toBe(false)
+    expect(controller.ui.getSnapshot().save).toBe('saved')
+  })
+
+  it.each([
+    ['both changed one block', 'one\nmine\nthree\n', 'one\nyours\nthree\n'],
+    ['one side deleted the block the other edited', 'one\nthree\n', 'one\nyours\nthree\n'],
+    ['the other side deleted the edited block', 'one\nmine\nthree\n', 'one\nthree\n'],
+  ])('asks when %s, and keeps mine or loads theirs', async (_case, mine, other) => {
+    const { controller, store } = await open()
+    store.act.mockResolvedValueOnce(stale)
+    theirs(store, other)
+    await typed(controller, mine)
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'conflict', body: { text: mine } })
+    theirs(store, other)
+    store.act.mockResolvedValueOnce(written('a-r3'))
+    await controller.keepMine()
+    expect(store.act).toHaveBeenLastCalledWith('writeDoc', { id: 'a', text: mine, expectedHeadId: 'a-r2' }, {})
+    expect(controller.hasUnsavedChanges()).toBe(false)
+
+    store.act.mockResolvedValueOnce(stale)
+    theirs(store, 'eins\n', 'a-r4')
+    await typed(controller, 'uno\n')
+    expect(controller.ui.getSnapshot().save).toBe('conflict')
+    controller.reloadBody()
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body).toMatchObject({ status: 'ready', text: base }) })
+    expect(controller.hasUnsavedChanges()).toBe(false)
+  })
+
+  it('joins again while the other writer keeps writing, with the text typed during the read', async () => {
+    vi.useFakeTimers()
+    const { controller, store } = make(doc('a', { body: base }))
+    controller.select('a')
+    await vi.advanceTimersByTimeAsync(0)
+    store.act.mockResolvedValueOnce(stale).mockResolvedValueOnce(stale).mockResolvedValueOnce(written('a-r4'))
+    store.read.mockImplementationOnce(async () => {
+      controller.editRaw('a', 'ONE!\ntwo\nthree\n')
+      return { ok: true, value: { ...doc('a', { rev: 2, headRevisionId: 'a-r2', body: 'one\ntwo\n3\n' }), mayShare: true as const } }
+    })
+    theirs(store, 'one\n2\n3\n', 'a-r3')
+    controller.editRaw('a', 'ONE\ntwo\nthree\n')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(texts(store)).toEqual(['ONE\ntwo\nthree\n', 'ONE!\ntwo\n3\n', 'ONE!\n2\n3\n'])
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'saved', body: { text: 'ONE!\n2\n3\n' } })
+    expect(controller.hasUnsavedChanges()).toBe(false)
+  })
+
+  it('does not add its own stored text twice when the answer to a write was lost', async () => {
+    const { controller, store } = await open()
+    store.act.mockResolvedValueOnce({ ok: false, status: 'unavailable' })
+    await typed(controller, `${base}four\n`)
+    store.act.mockResolvedValueOnce(stale).mockResolvedValueOnce(written('a-r3'))
+    theirs(store, `${base}four\n`)
+    await typed(controller, `${base}fourth\n`)
+    await controller.flush()
+    expect(texts(store).at(-1)).toBe(`${base}fourth\n`)
+    expect(controller.hasUnsavedChanges()).toBe(false)
+  })
+
+  it.each([
+    ['the page is gone', { ok: true as const, value: null }, 'reason.doc.not-found'],
+    ['the other version cannot be read', { ok: false as const }, 'save.failed'],
+  ])('keeps the text and says so when %s', async (_case, answer, saveError) => {
+    const { controller, store } = await open()
+    store.act.mockResolvedValueOnce(stale)
+    store.read.mockResolvedValueOnce(answer as never)
+    await typed(controller, 'mine\n')
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'error', saveError, body: { text: 'mine\n' } })
+    expect(controller.hasUnsavedChanges()).toBe(true)
+  })
+
+  it('holds another writer\'s text back until a composition ends, then joins it with the composed text', async () => {
+    const { controller, store } = await open()
+    store.act.mockResolvedValueOnce(stale)
+    theirs(store, 'one\ntwo\nTHREE\n')
+    controller.setComposing(true)
+    controller.editRaw('a', 'ONE\ntwo\nthree\n')
+    const writing = controller.flush()
+    await settle()
+    expect(controller.ui.getSnapshot().body?.text).toBe('ONE\ntwo\nthree\n')
+    controller.editRaw('a', 'ONE 中\ntwo\nthree\n')
+    controller.setComposing(false)
+    await writing
+    expect(controller.ui.getSnapshot().body?.text).toBe('ONE 中\ntwo\nTHREE\n')
+  })
+})
+
+describe('offline save retry on reconnect', () => {
+  const unavailable = { ok: false as const, status: 'unavailable', reason: { key: 'k' } }
+  const stale = { ok: false as const, status: 'refused', reason: { key: 'knowledge.changed' } }
+  const forbidden = { ok: false as const, status: 'refused', reason: { key: 'knowledge.page/forbidden' } }
+  const invalid = { ok: false as const, status: 'invalid', reason: { key: 'other' } }
+  const written = (head: string) => ({ ok: true as const, value: { headRevisionId: head }, id: 'w', patches: [] })
+  const writeCalls = (store: ReturnType<typeof fakeStore>['store']) =>
+    store.act.mock.calls.filter(([action]) => action === 'writeDoc').map(([, args]) => args as { id: string; text: string; expectedHeadId?: string | null })
+
+  it('retries automatically when offline becomes online, keeps the bar truthful, and joins with another writer', async () => {
+    const { controller, store, link } = make(doc('a', { body: 'one\ntwo\n' }))
+    controller.select('a')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
+    expect(controller.source.getSnapshot().online).toBe(true)
+
+    link('reconnecting')
+    expect(controller.source.getSnapshot().online).toBe(false)
+    // A transient retry attempt ('connecting') stays offline until the stream is 'live' again.
+    link('connecting')
+    expect(controller.source.getSnapshot().online).toBe(false)
+
+    store.act.mockResolvedValueOnce(unavailable)
+    controller.editRaw('a', 'ONE\ntwo\n')
+    expect(controller.ui.getSnapshot().save).toBe('saving')
+    await controller.flush()
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'error', saveError: 'reason.unavailable', unsavedIds: ['a'] })
+
+    // While offline, another writer edited line 2 on the Host; reconnect triggers immediate 'saving', joins, and lands 'saved'.
+    let finishJoin!: () => void
+    store.act
+      .mockResolvedValueOnce(stale)
+      .mockImplementationOnce(() => new Promise((resolve) => { finishJoin = () => { resolve(written('a-r3')) } }))
+    store.read.mockResolvedValueOnce({
+      ok: true,
+      value: { ...doc('a', { rev: 2, headRevisionId: 'a-r2', body: 'one\nTWO\n' }), mayShare: true },
+    })
+
+    link('live')
+    expect(controller.source.getSnapshot().online).toBe(true)
+    expect(controller.ui.getSnapshot().save).toBe('saving')
+    await vi.waitFor(() => { expect(finishJoin).toBeTypeOf('function') })
+    expect(controller.ui.getSnapshot().save).toBe('saving')
+    finishJoin()
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().save).toBe('saved') })
+    expect(controller.ui.getSnapshot().body?.text).toBe('ONE\nTWO\n')
+    expect(controller.hasUnsavedChanges()).toBe(false)
+    expect(writeCalls(store).at(-1)).toEqual({ id: 'a', text: 'ONE\nTWO\n', expectedHeadId: 'a-r2' })
+  })
+
+  it('sends one write per page with the newest text when two pages failed offline', async () => {
+    vi.useFakeTimers()
+    const { controller, store, link } = make(doc('a', { body: 'a0\n' }), doc('b', { body: 'b0\n' }))
+    controller.select('a')
+    await vi.advanceTimersByTimeAsync(0)
+
+    link('reconnecting')
+    store.act.mockResolvedValueOnce(unavailable)
+    controller.editRaw('a', 'a1\n')
+    await controller.flush()
+    // Newer text typed on page 'a' after the first failed write before switching to page 'b'
+    store.act.mockResolvedValueOnce(unavailable)
+    controller.editRaw('a', 'a2-newest\n')
+    controller.select('b')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(controller.ui.getSnapshot().unsavedIds).toEqual(['a'])
+
+    store.act.mockResolvedValueOnce(unavailable)
+    controller.editRaw('b', 'b1\n')
+    await controller.flush()
+    // Newer draft on 'b' still pending on its debounce timer when connection comes back
+    controller.editRaw('b', 'b2-newest\n')
+    store.act.mockClear()
+    store.act
+      .mockResolvedValueOnce(written('a-r2'))
+      .mockResolvedValueOnce(written('b-r2'))
+
+    link('live')
+    await vi.advanceTimersByTimeAsync(100)
+    const sent = writeCalls(store)
+    expect(sent).toHaveLength(2)
+    expect(sent).toEqual(expect.arrayContaining([
+      { id: 'a', text: 'a2-newest\n', expectedHeadId: 'a-r1' },
+      { id: 'b', text: 'b2-newest\n', expectedHeadId: 'b-r1' },
+    ]))
+    expect(controller.ui.getSnapshot().save).toBe('saved')
+    expect(controller.ui.getSnapshot().unsavedIds).toBeUndefined()
+    expect(controller.hasUnsavedChanges()).toBe(false)
+  })
+
+  it('survives a second disconnect failure and never repeats a refused write', async () => {
+    const { controller, store, link } = make(doc('a', { body: 'start\n' }), doc('b', { body: 'other\n' }))
+    controller.select('a')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
+
+    // First disconnect failure
+    link('reconnecting')
+    store.act.mockResolvedValueOnce(unavailable)
+    controller.editRaw('a', 'retry me\n')
+    await controller.flush()
+    expect(controller.ui.getSnapshot().save).toBe('error')
+
+    // Reconnect attempts retry, which fails a second time because the link drops again
+    store.act.mockResolvedValueOnce(unavailable)
+    link('live')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().save).toBe('error') })
+    expect(controller.hasUnsavedChanges()).toBe(true)
+
+    // Second reconnect succeeds
+    link('reconnecting')
+    store.act.mockResolvedValueOnce(written('a-r2'))
+    link('live')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().save).toBe('saved') })
+    expect(controller.hasUnsavedChanges()).toBe(false)
+
+    // Now test Host refusals ('refused' and 'invalid'): must NOT be repeated on reconnect
+    controller.select('b')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
+    store.act.mockResolvedValueOnce(forbidden)
+    controller.editRaw('b', 'forbidden edit\n')
+    await controller.flush()
+    expect(controller.ui.getSnapshot()).toMatchObject({ save: 'error', saveError: 'reason.knowledge.page/forbidden' })
+    const callsAfterForbidden = writeCalls(store).length
+    link('reconnecting')
+    link('live')
+    await settle()
+    expect(writeCalls(store)).toHaveLength(callsAfterForbidden)
+
+    store.act.mockResolvedValueOnce(invalid)
+    controller.editRaw('b', 'invalid edit\n')
+    await controller.flush()
+    const callsAfterInvalid = writeCalls(store).length
+    link('reconnecting')
+    link('live')
+    await settle()
+    expect(writeCalls(store)).toHaveLength(callsAfterInvalid)
+  })
+})
+
+describe('[[Title]] resolution on block save', () => {
+  const written = (head: string) => ({ ok: true as const, value: { headRevisionId: head }, id: 'w', patches: [] })
+
+  it('never rewrites a page on open, resolves unique readable [[Title]] only in saved blocks, and leaves 0 or 2+ matches untouched', async () => {
+    const { controller, store } = make(
+      doc('note', { title: 'Note', body: 'Keep [[Target]] here\nEarlier [[Target]] and [[Dup]] and [[Missing]]\n' }),
+      doc('t1', { title: 'Target' }),
+      doc('db1', { title: 'Roadmap DB', kind: 'db' }),
+      doc('d1', { title: 'Dup' }),
+      doc('d2', { title: 'Dup' }),
+      doc('gone', { title: 'Trashed Doc', trashed: true }),
+    )
+    controller.select('note')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
+    // Opening the page performs zero writes.
+    expect(store.act).not.toHaveBeenCalled()
+    expect(controller.ui.getSnapshot().save).toBe('idle')
+
+    // Editing only the second block resolves [[Target]], [[Target|alias]], and [[Roadmap DB]] in that block,
+    // while leaving untouched block 0's [[Target]], ambiguous [[Dup]], missing [[Missing]],
+    // trashed [[Trashed Doc]], and inline `[[Target]]` untouched.
+    store.act.mockResolvedValueOnce(written('note-r2'))
+    controller.edit('note', [
+      { id: 'b0', type: 'p', text: 'Keep [[Target]] here' },
+      {
+        id: 'b1',
+        type: 'p',
+        text: 'Earlier [[Target]] and [[Target|custom]] and [[Roadmap DB]] and [[Dup]] and [[Missing]] and [[Trashed Doc]] and `[[Target]]`',
+      },
+    ])
+    await controller.flush()
+    const expected = 'Keep [[Target]] here\nEarlier [Target](orsus://doc/t1) and [custom](orsus://doc/t1) and [Roadmap DB](orsus://db/db1) and [[Dup]] and [[Missing]] and [[Trashed Doc]] and `[[Target]]`\n'
+    expect(store.act).toHaveBeenCalledWith('writeDoc', { id: 'note', text: expected, expectedHeadId: 'note-r1' }, {})
+    expect(controller.ui.getSnapshot().body?.text).toBe(expected)
+  })
+})
+
+describe('continuous IME composition with waiting outside writer', () => {
+  const stale = { ok: false as const, status: 'refused', reason: { key: 'knowledge.changed' } }
+  const written = (head: string) => ({ ok: true as const, value: { headRevisionId: head }, id: 'w', patches: [] })
+
+  it('delivers waiting writer text on blur without losing active composition text', async () => {
+    const { controller, store } = make(doc('a', { body: 'one\ntwo\n' }))
+    controller.select('a')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
+
+    controller.setComposing(true)
+    const stopFlush = controller.onBeforeFlush(() => {
+      controller.editRaw('a', 'one 汉字\ntwo\n')
+    })
+
+    // Another writer saves a new revision while the user composes without pause
+    store.read.mockResolvedValueOnce({
+      ok: true,
+      value: { ...doc('a', { rev: 2, headRevisionId: 'a-r2', body: 'one\nTWO\n' }), mayShare: true },
+    })
+    controller.sync('a', 2)
+    await settle()
+    // Waiting while composing (initial open read + deferred sync read, body still untouched)
+    expect(store.read).toHaveBeenCalledTimes(2)
+    expect(controller.ui.getSnapshot().body?.text).toBe('one\ntwo\n')
+
+    store.act
+      .mockResolvedValueOnce(stale)
+      .mockResolvedValueOnce(written('a-r3'))
+    store.read.mockResolvedValueOnce({
+      ok: true,
+      value: { ...doc('a', { rev: 2, headRevisionId: 'a-r2', body: 'one\nTWO\n' }), mayShare: true },
+    })
+
+    // Field loses focus without a separate pause/compositionend first
+    controller.blurEditor()
+    await controller.flush()
+    await settle()
+    expect(controller.ui.getSnapshot().body?.text).toBe('one 汉字\nTWO\n')
+    stopFlush()
+  })
+
+  it('flushes active composition and joins waiting writer text when leaving the page', async () => {
+    const { controller, store } = make(doc('a', { body: 'one\ntwo\n' }), doc('b', { body: 'page b\n' }))
+    controller.select('a')
+    await vi.waitFor(() => { expect(controller.ui.getSnapshot().body?.status).toBe('ready') })
+
+    controller.setComposing(true)
+    controller.onBeforeFlush(() => {
+      controller.editRaw('a', 'one 输入中\ntwo\n')
+    })
+    controller.sync('a', 2)
+
+    store.act
+      .mockResolvedValueOnce(stale)
+      .mockResolvedValueOnce(written('a-r3'))
+    store.read.mockImplementation(async (_kind: string, id: string) => ({
+      ok: true as const,
+      value: id === 'a'
+        ? { ...doc('a', { rev: 2, headRevisionId: 'a-r2', body: 'one\nTWO\n' }), mayShare: true as const }
+        : { ...doc('b', { body: 'page b\n' }), mayShare: true as const },
+    }))
+
+    controller.select('b')
+    await vi.waitFor(() => {
+      const writes = store.act.mock.calls.filter(([act]) => act === 'writeDoc').map(([, args]) => args as { id: string; text: string })
+      expect(writes.at(-1)).toEqual({ id: 'a', text: 'one 输入中\nTWO\n', expectedHeadId: 'a-r2' })
+    })
+  })
+})

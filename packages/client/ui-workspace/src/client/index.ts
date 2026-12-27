@@ -378,6 +378,7 @@ export function apply(ctx: Context): void {
   })
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: MANAGER_PANEL, locale: NS,
+    children: { 'workspace.manager.related': { kind: 'list', scope: 'root' } },
     inject: (): SessionManagerInjected => {
       const actions = sessionMenuInjected()
       return {
@@ -397,6 +398,7 @@ export function apply(ctx: Context): void {
     {
       name: 'sidebar.workspaces',
       children: {
+        'sidebar.workspaces.related': { kind: 'list', scope: 'root' },
         'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
         // Every row entry reads the menu's open state through a hook bound
         // from the row's render occurrence (the owner passes the state pair
@@ -406,6 +408,7 @@ export function apply(ctx: Context): void {
         },
         'sidebar.workspaces.session.row.action': { kind: 'list', scope: 'root' },
         'sidebar.session.row.identity': { kind: 'list', scope: 'root' },
+        'sidebar.session.row.badge': { kind: 'list', scope: 'root' },
         'sidebar.session.row.leading': { kind: 'list', scope: 'root' },
         'sidebar.session.row.hover': { kind: 'list', scope: 'root' },
       },

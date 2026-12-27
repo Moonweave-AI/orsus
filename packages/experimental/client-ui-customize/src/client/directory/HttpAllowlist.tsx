@@ -1,7 +1,7 @@
 /** The hosts automations may call over HTTP, edited on the Apps settings page. */
 
 import { useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Button, Switch, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Switch, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeT } from '../locales.ts'
 import type { ConfigFormGetter } from '../PluginPage.tsx'
 import { ViewOnly } from '../view-only.ts'
@@ -87,7 +87,7 @@ export function HttpAllowlistSection({
               }}
             >{t('httpAllowlistAdd')}</Button>
           </div>
-          {error !== null && <div className={css.banner} data-v="danger" role="alert">{error}</div>}
+          {error !== null && <ErrorBar onDismiss={() => { setError(null) }}>{error}</ErrorBar>}
           {hosts.length === 0 ? (
             <div className={css.caption}>{t('httpAllowlistEmpty')}</div>
           ) : (

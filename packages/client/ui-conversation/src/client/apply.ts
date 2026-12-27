@@ -40,6 +40,7 @@ import { queueDockEntry } from './queue/QueueDock.tsx'
 import { EnterBehaviorRow } from './settings/EnterBehaviorRow.tsx'
 import type { EnterBehaviorRowInjected } from './settings/EnterBehaviorRow.tsx'
 import { ConversationRoot } from './skeleton/ConversationRoot.tsx'
+import { OpenRepairNotice, type OpenRepairInjected } from './skeleton/OpenRepairNotice.tsx'
 import { ConversationContent } from './skeleton/ConversationContent.tsx'
 import { ConversationPanel } from './skeleton/ConversationPanel.tsx'
 import { ConversationHeader } from './skeleton/ConversationHeader.tsx'
@@ -480,6 +481,69 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     contextBudgets.set(sessionId, access)
     return access
   }
+
+  // A stored conversation may name a folder, agent, or model that is gone; its repair sits above the transcript.
+  const sessionRemote = (): Context['remote']['session'] | undefined =>
+    ctx.get('remote.session') as Context['remote']['session'] | undefined
+  const openRepair: OpenRepairInjected = {
+    readIssue: async (sessionId) => {
+      const result = await sessionRemote()?.openIssue({ sessionId })
+      return result?.ok === true ? result.value.issue : null
+    },
+    listChoices: async (sessionId, kind) => {
+      const session = sessionRemote()
+      if (session === undefined) return []
+      if (kind === 'agent') {
+        const presets = ctx.get('remote.agentPresets') as Context['remote']['agentPresets'] | undefined
+        const roster = await presets?.list()
+        if (roster?.ok !== true) throw new Error('the agent list is unavailable')
+        return roster.value.presets.filter(preset => preset.broken === undefined).map(preset => ({
+          id: preset.id,
+          label: preset.name ?? preset.id,
+          apply: async () => {
+            const result = await session.repair({ sessionId, agentPreset: preset.id })
+            if (!result.ok) throw new Error(result.error.message)
+            return result.value.issue
+          },
+        }))
+      }
+      const catalog = await session.modelCatalog()
+      if (!catalog.ok) throw new Error(catalog.error.message)
+      return catalog.value.groups.flatMap(group => group.models.map(model => ({
+        id: `${group.id}/${model.id}`,
+        label: model.name,
+        apply: async () => {
+          const result = await session.selectModel({ sessionId, provider: group.id, model: model.id })
+          if (!result.ok) throw new Error(result.error.message)
+          return null
+        },
+      })))
+    },
+    chooseFolder: async (sessionId) => {
+      const scope = globalThis as typeof globalThis & {
+        readonly __ORSUS_DIRECTORY_PICKER__?: { readonly pick: () => Promise<string | null> }
+      }
+      const browser = (ctx as { get?(name: string): { readonly pick: () => Promise<string | null> } | undefined })
+        .get?.('directoryBrowserPicker')
+      const native = scope.__ORSUS_DIRECTORY_PICKER__ ?? browser
+      let folder: string | null
+      if (native !== undefined) folder = await native.pick()
+      else {
+        const picker = ctx.get('remote.directoryPicker') as Context['remote']['directoryPicker'] | undefined
+        const picked = await picker?.pick()
+        if (picked?.ok !== true) throw new Error('no folder picker is available')
+        folder = picked.value
+      }
+      if (folder === null) return undefined
+      const result = await sessionRemote()?.repair({ sessionId, folder })
+      if (result?.ok !== true) throw new Error('the folder was not saved')
+      return result.value.issue
+    },
+    block: (sessionId, block) => { composerBlocks.set(sessionId, block) },
+  }
+  ctx.slots.inject('conversation.session.notice', () => ctx.slots.register({
+    name: 'conversation.session.notice', id: 'session-open-repair', order: 0, locale: NS, inject: () => openRepair,
+  }, OpenRepairNotice))
 
   const registerConversationSession = () => slots.register({
     name: 'conversation.session',

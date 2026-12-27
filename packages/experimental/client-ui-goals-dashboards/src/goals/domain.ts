@@ -103,6 +103,12 @@ function invalid(key: string, params?: Record<string, string | number>): Workspa
   return new WorkspaceActionInvalid(params === undefined ? { key } : { key, params })
 }
 
+function actorForMember(actor: WorkspaceActor): string | undefined {
+  if (actor.kind === 'agent') return actor.forMember !== undefined && actor.forMember !== actor.id ? actor.forMember : undefined
+  if (actor.agentAuthored === true) return actor.forMember
+  return undefined
+}
+
 function refOf(actor: WorkspaceActor): MemberRef {
   return actor.kind === 'human' ? { kind: 'human', principal: actor.id } : { kind: 'agent', resident: ResidentId(actor.id) }
 }
@@ -411,6 +417,8 @@ export class GoalsDomain {
       ...(row.archived === true ? { archived: true as const } : {}),
       ...(row.trashedAt === undefined ? {} : { trashedAt: row.trashedAt }),
       ...(row.createdBy === undefined ? {} : { by: personOf(row.createdBy) }),
+      ...(row.agentAuthored === true ? { agentAuthored: true as const } : {}),
+      ...(row.forMember === undefined ? {} : { forMember: row.forMember }),
     }
     const floor = Math.max(updatedAt, row.trashedAt ?? 0)
     const rev = this.revisions.stamp(row.id, JSON.stringify(fields), floor)
@@ -738,12 +746,17 @@ export class GoalsDomain {
           text: { key: 'goal.created', params: { title: input.title } },
           apply: async () => {
             // One objectives transaction stores the goal and its key results, so no part of them is kept alone.
+            const forMember = actorForMember(actor)
             const created = await this.guard(() => objectives.createObjective({
               spaceId: actor.spaceId, title: input.title, owner, participants, projects, state: 'active', createdBy: refOf(actor),
+              ...(actor.agentAuthored === true ? { agentAuthored: true as const } : {}),
+              ...(forMember === undefined ? {} : { forMember }),
               ...input.desc === undefined || input.desc.trim() === '' ? {} : { description: input.desc },
               period,
               keyResults: keyResults.map(result => ({
                 title: result.name,
+                ...(actor.agentAuthored === true ? { agentAuthored: true as const } : {}),
+                ...(forMember === undefined ? {} : { forMember }),
                 ...result.weight === undefined ? {} : { weight: result.weight },
                 target: {
                   kind: 'number' as const, start: result.start, goal: result.target,
@@ -902,7 +915,10 @@ export class GoalsDomain {
           apply: async () => {
             const unit = input.unit === undefined || input.unit === '' ? undefined : input.unit
             const created = await this.guard(async () => {
+              const forMember = actorForMember(actor)
               const made = await objectives.createKeyResult({
+                agentAuthored: actor.agentAuthored,
+                ...(forMember === undefined ? {} : { forMember }),
                 objectiveId: row.id, title: input.name, target: { kind: 'number', start: input.start, goal: input.target, ...unit === undefined ? {} : { unit } },
                 ...input.weight === undefined ? {} : { weight: input.weight },
                 ...input.current === undefined ? {} : { current: input.current },
@@ -961,11 +977,16 @@ export class GoalsDomain {
                 }, by)
               }
               if (patch.current !== undefined || note !== undefined) {
+                const forMember = actorForMember(actor)
                 await objectives.recordValue(
                   result.id,
                   patch.current ?? result.current,
                   refOf(actor),
-                  note === undefined ? undefined : { note },
+                  {
+                    agentAuthored: actor.agentAuthored,
+                    ...(forMember === undefined ? {} : { forMember }),
+                    ...(note === undefined ? {} : { note }),
+                  },
                 )
               }
             })
@@ -1016,7 +1037,10 @@ export class GoalsDomain {
           target: this.target(row),
           text: this.text('goal.checked-in', row),
           apply: async () => {
+            const forMember = actorForMember(actor)
             const posted = await this.guard(() => objectives.postCheckIn({
+              agentAuthored: actor.agentAuthored,
+              ...(forMember === undefined ? {} : { forMember }),
               objectiveId: row.id, text: input.text, confidence: CONFIDENCE_OF[input.health], draft: input.draft === true,
             }, refOf(actor)))
             return { ...this.patch(row.id, actor), value: { id: posted.id } }
@@ -1105,6 +1129,8 @@ function keyResultOf(result: KeyResultView): GoalKeyResultEntity {
   const history: GoalKeyResultPoint[] = result.history.slice(-GOAL_KR_HISTORY_MAX).map(point => ({
     at: point.at,
     value: scaleValue(point.value),
+    ...(point.agentAuthored === true ? { agentAuthored: true as const } : {}),
+    ...(point.forMember === undefined ? {} : { forMember: point.forMember }),
     ...(point.note === undefined ? {} : { note: point.note }),
     ...(point.by === 'binding' ? {} : { by: personOf(point.by) }),
   }))
@@ -1121,6 +1147,8 @@ function keyResultOf(result: KeyResultView): GoalKeyResultEntity {
 
 function checkInOf(row: ObjectiveCheckIn): GoalCheckInEntity {
   return {
+    ...(row.agentAuthored === true ? { agentAuthored: true as const } : {}),
+    ...(row.forMember === undefined ? {} : { forMember: row.forMember }),
     id: row.id, who: personOf(row.author), health: HEALTH_OF[row.confidence], text: row.text, at: row.at,
     ...row.draft === true ? { draft: true as const } : {},
   }

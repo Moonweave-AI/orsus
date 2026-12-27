@@ -50,8 +50,8 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | `heartbeatMinutes` | `30` | Heartbeat interval; the Host passes it to `createDutyHeartbeatSource`. The [heartbeat](../heartbeat/README.md) plugin has its own `Config`. |
 | `heartbeatJitterMinutes` | `5` | Heartbeat jitter; the Host passes it to `createDutyHeartbeatSource`. |
 | `directMessagesPerDay` | `200` | Maximum [direct messages](#direct-message-route) one resident takes per UTC day. |
-| `automationRunsPerDay` | `100` | Maximum runs one resident takes per UTC day from automations that name it and match none of its charter duties. |
-| `globalDailyActivationCap` | `400` | Configured admission cap across residents, duties, and direct messages per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
+| `automationRunsPerDay` | `1440` | Maximum runs one resident takes per UTC day from automations that name it and match none of its charter duties. |
+| `globalDailyActivationCap` | `2000` | Configured admission cap across residents, duties, and direct messages per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
 | `digestOnlyDays` | `14` | Days after creation during which a resident sends no immediate item except an approval. Pass it through `interruptionConfigForDuty`; no admission stage reads it. |
 | `maxConcurrentThreads` | `2` | Maximum work threads one resident works on at the same time before triggers for another thread are dropped. An open thread whose Agent is idle takes no place. |
 | `ledgerRetentionDays` | `90` | Number of days admission ledger entries are retained before pruning. |

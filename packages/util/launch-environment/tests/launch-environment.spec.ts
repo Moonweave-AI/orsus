@@ -66,6 +66,21 @@ describe('createLaunchEnvironmentSnapshot', () => {
     ])
     expect(reversed.get('K')).toEqual({ value: 'p', source: 'process' })
   })
+
+  it('folds variable names case-insensitively on win32 and keeps exact names on POSIX', () => {
+    const winSnapshot = createLaunchEnvironmentSnapshot([
+      { source: 'process', values: { Http_Proxy: 'http://127.0.0.1:7890' } },
+      { source: 'user-env', path: 'C:\\Users\\li\\.orsus\\.env', values: { HTTP_PROXY: 'http://127.0.0.1:9999' } },
+    ], 'win32')
+    expect(winSnapshot.get('HTTP_PROXY')).toEqual({ value: 'http://127.0.0.1:7890', source: 'process' })
+    expect(winSnapshot.get('http_proxy')).toEqual({ value: 'http://127.0.0.1:7890', source: 'process' })
+
+    const posixSnapshot = createLaunchEnvironmentSnapshot([
+      { source: 'process', values: { Http_Proxy: 'http://127.0.0.1:7890' } },
+    ], 'linux')
+    expect(posixSnapshot.get('HTTP_PROXY')).toBeUndefined()
+    expect(posixSnapshot.get('Http_Proxy')).toEqual({ value: 'http://127.0.0.1:7890', source: 'process' })
+  })
 })
 
 describe('launchEnvironmentOf', () => {

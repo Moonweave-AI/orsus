@@ -67,7 +67,7 @@ export function SummaryChanges(props: SummaryChangesProps): ReactNode {
     undoNotice.current?.abort()
     setPending(null)
     setBusy(true)
-    task().catch(() => { push({ v: 'error', title: t('actionFailed') }) }).finally(settled)
+    task().catch((error: unknown) => { push({ v: 'error', title: t('changesFailed'), ...(error instanceof Error ? { desc: error.message } : {}) }) }).finally(settled)
   }
 
   const askRevertAll = (): void => {
@@ -81,7 +81,7 @@ export function SummaryChanges(props: SummaryChangesProps): ReactNode {
       const oldest = checkpoints.findLast(checkpoint => checkpoint.snapshot !== undefined)
       if (oldest === undefined) push({ v: 'info', title: t('revertAllUnavailable'), desc: t('revertAllUnavailableHint') })
       else setPending({ kind: 'checkpoint', checkpoint: oldest })
-    }, () => { push({ v: 'error', title: t('actionFailed') }) }).finally(() => { setBusy(false) })
+    }, (error: unknown) => { push({ v: 'error', title: t('changesFailed'), ...(error instanceof Error ? { desc: error.message } : {}) }) }).finally(() => { setBusy(false) })
   }
 
   const restoreCheckpoint = (checkpoint: CheckpointEntity): void => {
@@ -107,7 +107,7 @@ export function SummaryChanges(props: SummaryChangesProps): ReactNode {
         if (failure.explained) return
         push(result.reason === 'no-start'
           ? { v: 'info', title: t('revertAllUnavailable'), desc: t('revertAllUnavailableHint') }
-          : { v: 'error', title: t(result.reason === 'busy' ? 'checkpointRunning' : 'actionFailed'), ...result.detail === '' ? {} : { desc: result.detail } })
+          : { v: 'error', title: t(result.reason === 'busy' ? 'checkpointRunning' : 'changesFailed'), ...result.detail === '' ? {} : { desc: result.detail } })
         return
       }
       const { undo } = result
@@ -119,7 +119,7 @@ export function SummaryChanges(props: SummaryChangesProps): ReactNode {
             const undone = await undo()
             push(undone === 'done'
               ? { v: 'success', title: t('revertUndone') }
-              : { v: 'error', title: t(undone === 'changed' ? 'revertUndoChanged' : 'actionFailed') })
+              : { v: 'error', title: t(undone === 'changed' ? 'revertUndoChanged' : 'changesFailed') })
           })
         },
       })

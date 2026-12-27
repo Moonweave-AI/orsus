@@ -147,10 +147,10 @@ export function reactionsOf(message: MessageEntity): [string, readonly string[]]
 /**
  * Read a text field the people provider adds to a person entity.
  * @param person - the cached person, if any.
- * @param field - `title` (role) or `model`.
+ * @param field - `title` (role), `model`, or `computer` (state of the agent's own computer).
  * @returns the trimmed text, or an empty string when the provider gave none.
  */
-export function personText(person: PersonEntity | undefined, field: 'title' | 'model'): string {
+export function personText(person: PersonEntity | undefined, field: 'title' | 'model' | 'computer'): string {
   const value: unknown = person === undefined ? undefined : Reflect.get(person, field)
   return typeof value === 'string' ? value.trim() : ''
 }
@@ -201,4 +201,29 @@ export function isOpenHandoff(handoff: { readonly state: string }): boolean {
  */
 export function countText(t: MessagesT, phrase: 'count.agents' | 'count.members', count: number): string {
   return t(count === 1 ? `${phrase}.one` : phrase, { count })
+}
+
+/**
+ * Filter cleared messages in both the rail and conversation, retaining newer replies as standalone messages.
+ * @param items - cached messages.
+ * @param groups - conversations with the current member's preferences.
+ * @returns messages visible after the last clear.
+ */
+export function visibleMessages(items: readonly MessageEntity[], groups: readonly GroupEntity[]): readonly MessageEntity[] {
+  const cuts = new Map(groups.flatMap(group => group.clearedThrough === undefined
+    ? []
+    : [[String(group.id), group.clearedThrough] as const]))
+  const removed = new Set(groups.flatMap(group => group.removed ?? []))
+  if (cuts.size === 0 && removed.size === 0) return items
+  const visible = items.filter((message) => {
+    if (removed.has(message.id)) return false
+    const cut = cuts.get(message.conv)
+    return cut === undefined || message.at > cut.at || (message.at === cut.at && message.id.localeCompare(cut.id) > 0)
+  })
+  const ids = new Set<string>(visible.map(message => message.id))
+  return visible.map((message) => {
+    if (!cuts.has(message.conv) || message.replyTo === undefined || ids.has(message.replyTo)) return message
+    const { replyTo: _replyTo, ...standalone } = message
+    return standalone
+  })
 }

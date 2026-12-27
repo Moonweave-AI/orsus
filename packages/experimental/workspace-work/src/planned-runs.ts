@@ -89,9 +89,13 @@ export function plannedRunsDue(blocks: readonly BlockRecord[], now: number, late
 function actorOf(workspace: WorkspaceDomainService, block: BlockRecord): WorkspaceActor | undefined {
   if (block.by === undefined) return undefined
   const human: WorkspaceActor = { kind: 'human', id: block.by, spaceId: block.spaceId }
-  if (!workspace.listKinds().includes('person')) return human
+  if (!workspace.listKinds().includes('person')) {
+    return { ...human, agentAuthored: true, forMember: block.by }
+  }
   const kind = workspace.get('person', EntityId(block.by), human)?.['kind']
-  return kind === 'agent' ? { ...human, kind: 'agent' } : human
+  return kind === 'agent'
+    ? { ...human, kind: 'agent', ...(block.forMember === undefined ? {} : { forMember: block.forMember }) }
+    : { ...human, agentAuthored: true, forMember: block.by }
 }
 
 /**

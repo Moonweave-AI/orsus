@@ -1,6 +1,6 @@
 /** Space member list and credential management. */
 import { useId, useRef, useState } from 'react'
-import { Tag,
+import { ErrorBar, Tag,
   Button, EmptyState, Input, Menu, Modal, Sheet, IconEllipsisOutlineRegular, IconPlusOutlineRegular,
   IconCopyOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, IconShareOutlineRegular, IconUsersOutlineRegular,
   type MenuEntry,
@@ -257,7 +257,7 @@ export function SpaceMembers({
             {t('space.inviteGenerate')}
           </Button>
         </ManagementField>
-        {failed && <p className={css.error} role="alert">{error ?? t('space.actionError')}</p>}
+        {failed && <ErrorBar>{error ?? t('space.actionError')}</ErrorBar>}
       </form>
     </Sheet>}
     {entry === 'sent' && <Sheet open title={t('space.inviteReady')} description={t('space.inviteShare')}
@@ -301,7 +301,7 @@ export function SpaceMembers({
             type={editor.kind === 'password' ? 'password' : 'text'} minLength={editor.kind === 'password' ? 4 : undefined} autoComplete={editor.kind === 'password' ? 'new-password' : 'off'}
             value={field} onChange={(event) => { setField(event.target.value) }} />
         </>}
-        {failed && <p className={css.error} role="alert">{t('space.actionError')}</p>}
+        {failed && <ErrorBar>{t('space.actionError')}</ErrorBar>}
       </form>
     </Modal>}
   </section>
@@ -347,14 +347,14 @@ function MemberDescriptionEditor({ description, save, t, onClose }: {
       <textarea id={`${formId}-description`} className={descriptionCss.editor} value={draft} maxLength={4000}
         data-modal-autofocus disabled={status === 'saving'} onChange={(event) => { setDraft(event.target.value) }} />
       {conflict ? <>
-        <p role="alert" className={css.error}>{t('space.memberDescriptionConflict')}</p>
+        <ErrorBar>{t('space.memberDescriptionConflict')}</ErrorBar>
         <strong>{t('space.memberDescriptionCurrent')}</strong>
         <p className={descriptionCss.baseline}>{description || t('space.memberDescriptionEmpty')}</p>
         <Button type="button" size="sm" variant="secondary" disabled={status === 'saving'} onClick={() => {
           setExpected(description)
           setStatus('ready')
         }}>{t('space.memberDescriptionContinue')}</Button>
-      </> : status === 'failed' ? <p role="alert" className={css.error}>{t('space.memberDescriptionFailed')}</p> : null}
+      </> : status === 'failed' ? <ErrorBar>{t('space.memberDescriptionFailed')}</ErrorBar> : null}
     </form>
   </Sheet>
 }

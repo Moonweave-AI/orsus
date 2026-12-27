@@ -490,6 +490,7 @@ declare module '@moonweaveai/cordis' {
 }
 
 interface IndexedCandidate {
+  owner: Context['fiber']
   candidate: SkillCandidate
   provider: SkillProvider
   providerOrder: number
@@ -500,6 +501,7 @@ interface IndexedCandidate {
 
 /** One provider registration retained by its layer. */
 interface RegisteredProvider {
+  owner: Context['fiber']
   provider: SkillProvider
   /** Service-wide monotonic registration order, the within-layer rank tiebreak. */
   order: number
@@ -522,7 +524,7 @@ class SkillLayer implements ScopeLayer {
   /** Visibility gates registered through contexts carrying this scope. */
   readonly gates: NamedEntries<SkillGate>
   /** Runtime skills registered through contexts carrying this scope. */
-  readonly runtime = new Map<string, SkillDefinition>()
+  readonly runtime = new Map<string, { skill: SkillDefinition; owner: Context['fiber'] }>()
 
   constructor(scope: ScopeKey | undefined) {
     this.providers = new NamedEntries(name => new Error(scope === undefined
@@ -560,6 +562,7 @@ export class SkillRegistry extends Service {
     scope => new SkillLayer(scope),
     () => { this.invalidateCache() },
   )
+  private readonly summaryOwners = new WeakMap<SkillSummary, WeakRef<Context['fiber']>>()
   private readonly collectCache = new Map<string, Map<string, IndexedCandidate>>()
   private revision = 0
   private nextProviderOrder = 0
@@ -609,7 +612,7 @@ export class SkillRegistry extends Service {
       return this.layers.effect(
         this.ctx,
         (layer) => {
-          const undo = layer.providers.insert(name, { provider, order })
+          const undo = layer.providers.insert(name, { provider, order, owner: this.ctx.fiber })
           registration = { layer, name }
           return () => {
             registration = undefined
@@ -692,7 +695,7 @@ export class SkillRegistry extends Service {
     return this.layers.effect(
       this.ctx,
       (layer) => {
-        layer.runtime.set(definition.name, definition)
+        layer.runtime.set(definition.name, { skill: definition, owner: this.ctx.fiber })
         return () => { layer.runtime.delete(definition.name) }
       },
       { label: 'skills.register()' },
@@ -722,10 +725,29 @@ export class SkillRegistry extends Service {
     const collected = await this.collect(options)
     return {
       skills: [...collected.entries.values()]
-        .map(entry => toSummary(entry.candidate))
+        .map((entry) => {
+          const summary = toSummary(entry.candidate)
+          this.summaryOwners.set(summary, new WeakRef(entry.owner))
+          return summary
+        })
         .sort(compareSkillSummary),
       complete: collected.cacheable,
     }
+  }
+
+  /**
+   * Resolve the loader module that registered a catalog entry through a plugin or its child contexts.
+   * @param summary - original summary returned by list or snapshot.
+   * @returns the nearest live loader entry name, or undefined for detached summaries and programmatic roots.
+   */
+  contributingModule(summary: SkillSummary): string | undefined {
+    let owner = this.summaryOwners.get(summary)?.deref()
+    while (owner !== undefined && owner.uid !== null && owner !== owner.parent.fiber) {
+      const loaded: Context['fiber'] & { readonly entry?: { readonly options: { readonly name?: string } } } = owner
+      if (loaded.entry !== undefined) return loaded.entry.options.name
+      owner = owner.parent.fiber
+    }
+    return undefined
   }
 
   /**
@@ -959,9 +981,10 @@ export class SkillRegistry extends Service {
     const candidates: IndexedCandidate[] = []
     let cacheable = true
     let runtimeOrder = 0
-    for (const skill of [...layer.runtime.values()].sort((a, b) => compareCodePoints(a.name, b.name))) {
+    for (const { skill, owner } of [...layer.runtime.values()].sort((a, b) => compareCodePoints(a.skill.name, b.skill.name))) {
       candidates.push({
         candidate: runtimeCandidate(skill),
+        owner,
         provider: RUNTIME_SKILL_PROVIDER,
         providerOrder: -1,
         localOrder: runtimeOrder,
@@ -969,7 +992,7 @@ export class SkillRegistry extends Service {
       })
       runtimeOrder += 1
     }
-    for (const { provider, order } of [...layer.providers.values()]) {
+    for (const { provider, order, owner } of [...layer.providers.values()]) {
       let localOrder = 0
       let output: unknown
       try {
@@ -984,7 +1007,7 @@ export class SkillRegistry extends Service {
       if (!observation.complete) cacheable = false
       for (const candidate of observation.candidates) {
         validateCandidate(candidate, provider.name)
-        candidates.push({ candidate, provider, providerOrder: order, localOrder, layer })
+        candidates.push({ candidate, provider, owner, providerOrder: order, localOrder, layer })
         localOrder += 1
       }
     }

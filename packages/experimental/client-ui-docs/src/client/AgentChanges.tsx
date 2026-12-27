@@ -8,7 +8,7 @@ import { useState, type ReactNode } from 'react'
 import { Button, Dialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsT } from './locales.ts'
 import { ago } from './people.ts'
-import { parseBlocks, serializeBlocks, type Block } from './markdown.ts'
+import { parseBlocks, serializeBlocks, type Block, newBlockId } from './markdown.ts'
 import type { AgentChange, Person } from './types.ts'
 import css from './Docs.module.css'
 
@@ -30,7 +30,35 @@ const keyOf = (block: Block): string => serializeBlocks([block])
  * @returns segments in page order.
  */
 export function changeSegments(before: string, after: string): readonly ChangeSegment[] {
-  const a = parseBlocks(before), b = parseBlocks(after)
+  return blockSegments(parseBlocks(before), parseBlocks(after))
+}
+
+/** Kinds whose row holds only its text, so the editor can show another version of it in place. */
+const TEXT_KINDS: ReadonlySet<Block['type']> = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'bullet', 'num', 'todo', 'quote'])
+
+/**
+ * Give another version of the shown page the ids of the blocks already on screen, so the editor redraws only what
+ * changed and the caret and selection stay.
+ * @param shown - blocks on screen.
+ * @param next - blocks of the version to show.
+ * @returns `next` with kept ids for unchanged blocks and for text blocks changed in place.
+ */
+export function keepIds(shown: readonly Block[], next: readonly Block[]): Block[] {
+  const taken = new Set(shown.map(block => block.id))
+  return blockSegments(shown, next).flatMap(segment => segment.after.map((block, index) => {
+    const old = segment.before[index]
+    if (old !== undefined && (!segment.changed || (old.type === block.type && TEXT_KINDS.has(block.type)))) return { ...block, id: old.id }
+    return taken.has(block.id) ? { ...block, id: newBlockId() } : block
+  }))
+}
+
+/**
+ * Split two block lists into unchanged and replaced runs of blocks.
+ * @param a - prior blocks.
+ * @param b - next blocks.
+ * @returns segments in page order.
+ */
+export function blockSegments(a: readonly Block[], b: readonly Block[]): readonly ChangeSegment[] {
   const ak = a.map(keyOf), bk = b.map(keyOf)
   // Longest common subsequence lengths of the suffixes.
   const lcs = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))

@@ -44,10 +44,12 @@ const EXCLUDED: Readonly<Record<string, string>> = {
   ]),
   ...excluded('codeReviewController', 'Reads and changes repositories through the accounts connected on the owner device.', [
     'list', 'resolveLink', 'detail', 'files', 'comment', 'reply', 'resolve', 'submit', 'merge', 'setLabels', 'setReviewers',
-    'askAgent',
+    'askAgent', 'reviewDraft',
   ]),
   [spaceLocalOwnerEndpoint]: 'Reports the automatic binding of the transport Peer. A member proof would replace that Peer.',
   'workspace/watch': 'A stream. The proof allowlist covers unary routes only.',
+  'residentProfile/followAgentStates': 'A stream. The proof allowlist covers unary routes only; it answers the member '
+    + 'of the calling Peer and lists the agents of that member\'s Space.',
   'knowledgePage/setClientAcl': 'Mutates host-global OpenMemory per-client ACLs without Space scoping.',
   'knowledgePage/getEngineStatus': 'Reads host-global memory engine status and runtime configuration.',
   'knowledgePage/getLocalModelStatus': 'Reads host-global local retrieval model download and reindex status.',

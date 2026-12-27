@@ -7,6 +7,7 @@
  */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type {
   CustomHarnessSpec,
@@ -128,6 +129,8 @@ export type HarnessFleetWireSnapshot = HarnessFleetSnapshot
 
 /** Single-run dispatch parameters. */
 export interface HarnessFleetDispatchInput {
+  readonly conversation?: string | undefined
+  readonly allowFailover?: boolean | undefined
   readonly prompt: string
   readonly label?: string | undefined
   readonly preferredHarness?: string | undefined
@@ -408,10 +411,6 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-interface DuckRemoteContainer {
-  readonly harnessFleet?: HarnessFleetRemoteClient | undefined
-}
-
 interface HarnessFleetReadCore<TClient extends HarnessFleetReadRemoteClient> {
   readonly store: SnapshotStore<HarnessFleetState>
   readonly refresh: () => Promise<void>
@@ -596,8 +595,7 @@ function createHarnessFleetReadCore<TClient extends HarnessFleetReadRemoteClient
 
   if (explicitClient === undefined) {
     ctx.inject(['remote.harnessFleet' as never], (scope) => {
-      const remoteContainer = (scope as { get?: (name: string) => DuckRemoteContainer | undefined }).get?.('remote')
-      const client = remoteContainer?.harnessFleet as TClient | undefined
+      const client = kit.optionalService(scope, 'remote.harnessFleet') as TClient | undefined
       if (client === undefined) return
       scope.effect(() => {
         activeClient = client

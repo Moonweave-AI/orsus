@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   Config,
@@ -73,6 +74,13 @@ describe('docker provider configuration', () => {
       tmpfsSizeMiB: 256,
       requestTimeoutMs: 30_000,
       pullTimeoutMs: 600_000,
+      wsl: { distribution: 'orsus-computer', source: 'Ubuntu-24.04', setupTimeoutMs: 1_800_000, pipePath: expect.stringMatching(/^\\\\\.\\pipe\\orsus-engine-[0-9a-f]{8}$/u) as string },
+      computer: {
+        imagePinFile: '', cacheDirectory: join('/home/orsus', '.orsus', 'computer', 'images'), downloadAttempts: 5,
+        markerFile: join('/home/orsus', '.orsus', 'computer', 'engine-state'),
+        linuxSocket: join('/home/orsus', '.orsus', 'computer', 'engine.sock'), startTimeoutMs: 60_000,
+      },
+      dataStreamsAuto: true,
       stopTimeoutSeconds: 10,
       maxFrameBytes: 4 * 1024 * 1024,
       maxPending: 32,

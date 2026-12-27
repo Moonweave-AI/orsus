@@ -2,6 +2,7 @@
 /** Client plugin wiring: summary shortcuts and commands, and Side Question sessions. */
 import type { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import type { SidebarRightOpenTab } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { describe, expect, it, vi } from 'vitest'
 import { fetchDraftLimits, fetchSnapshotMatch } from '../src/client/api.ts'
@@ -34,6 +35,7 @@ interface Harness {
     readonly openTabIn: ReturnType<typeof vi.fn>
   }
   readonly sessionsCreate: ReturnType<typeof vi.fn>
+  readonly forWork: ReturnType<typeof vi.fn>
   readonly sessionsRelease: ReturnType<typeof vi.fn>
   readonly send: ReturnType<typeof vi.fn>
   readonly deleteSession: ReturnType<typeof vi.fn>
@@ -54,6 +56,7 @@ interface Harness {
 }
 
 interface MountOptions {
+  readonly openTabs?: readonly SidebarRightOpenTab[]
   /** Remote file methods the Files tab wiring calls. */
   readonly workspaceFiles?: Record<string, unknown>
   /** The composer of every Session; without one, no Session is bound. */
@@ -90,7 +93,7 @@ type Resolution = { readonly status: string; readonly run?: () => void }
 function mountPlugin(mountedSession: SessionId | undefined, options: MountOptions = {}): Harness {
   const sidebarRight = {
     mounted: createSnapshotStore<SessionId | undefined>(mountedSession),
-    openTabs: createSnapshotStore([] as const),
+    openTabs: createSnapshotStore(options.openTabs ?? []),
     openTabIn: vi.fn(),
     openTab: vi.fn(),
     openResource: vi.fn(),
@@ -109,9 +112,12 @@ function mountPlugin(mountedSession: SessionId | undefined, options: MountOption
     selectPanel: vi.fn(),
     panelInfo: createSnapshotStore({ activePanelId: options.activePanelId ?? null }),
   }
-  const sessionsCreate = vi.fn(async () => 'parallel-child' as SessionId)
+  const sessionsCreate = vi.fn(async (_request?: object) => 'parallel-child' as SessionId)
+  // A side chat asks for its own work session, which the fake creates like any other.
+  const forWork = vi.fn(async ({ kind: _kind, ref: _ref, ...request }: { kind: string; ref: string }) =>
+    ({ sessionId: await sessionsCreate(request), created: true }))
   const sessionsRelease = vi.fn()
-  const sessionsRetain = vi.fn((id: SessionId) => ({ id, release: sessionsRelease }))
+  const sessionsRetain = vi.fn((id: SessionId) => ({ id, sessionId: id, ready: Promise.resolve(), release: sessionsRelease }))
   const send = vi.fn(async () => undefined)
   let showChanges: ((sessionId?: SessionId, turn?: unknown) => boolean | undefined) | undefined
   const injections = new Map<string, (...args: unknown[]) => unknown>()
@@ -131,11 +137,13 @@ function mountPlugin(mountedSession: SessionId | undefined, options: MountOption
     layout,
     sessions: {
       list: createSnapshotStore({ byId: options.sessions ?? {} }), create: sessionsCreate, retain: sessionsRetain,
+      // A side chat asks for its own work session, which the fake creates like any other.
+      forWork,
       using: async (_id: SessionId, _options: object, run: (reference: object) => unknown) => run({ ready: Promise.resolve(boundBinding) }),
       binding: () => boundBinding,
     },
     workspaces: { list: {
-      getSnapshot: () => ({ items: options.workspaces ?? [], deletedSessionIds: options.deletedSessionIds }),
+      getSnapshot: () => ({ phase: 'ready', archivedSessionIds: [], items: options.workspaces ?? [], deletedSessionIds: options.deletedSessionIds }),
       subscribe: (listener: () => void) => {
         options.workspaceListeners?.add(listener)
         return () => undefined
@@ -184,6 +192,7 @@ function mountPlugin(mountedSession: SessionId | undefined, options: MountOption
     sideChat: injected(SIDE_CHAT_TAB_ID) as SideChatInjected,
     sidebarRight,
     sessionsCreate,
+    forWork,
     sessionsRelease,
     deleteSession,
     send,
@@ -333,6 +342,51 @@ describe('session-workbench Overview launcher wiring', () => {
       await expect(model.opening).rejects.toThrow('model gone')
       expect(model.deleteSession).toHaveBeenCalledExactlyOnceWith('parallel-child')
     })
+  })
+
+  it('counts only side chat pages of the opening parent when deciding what can resume', () => {
+    const parent = 's-parent' as SessionId
+    const { sideChat } = mountPlugin(parent, { openTabs: [
+      { kind: 'side-chat', sessionId: parent, tabId: 'tab1' as SidebarRightOpenTab['tabId'], contentId: 'mine' },
+      { kind: 'side-chat', sessionId: 's-other' as SessionId, tabId: 'tab2' as SidebarRightOpenTab['tabId'], contentId: 'other' },
+      { kind: 'files', sessionId: parent, tabId: 'tab3' as SidebarRightOpenTab['tabId'], contentId: 'files' },
+    ] })
+    expect(sideChat.openSideChatPages(parent)).toEqual(['mine'])
+  })
+
+  it('restores a retained child in its workspace and refuses a foreign saved child without creating a replacement', async () => {
+    const parent = 's-parent' as SessionId
+    const child = 's-child' as SessionId
+    const foreign = 's-foreign' as SessionId
+    const { sideChat, sessionsCreate, sessionsRelease } = mountPlugin(parent, { workspaces: [
+      { workspaceId: 'local', sessionIds: [parent, child] },
+      { workspaceId: 'other', sessionIds: [foreign] },
+    ] })
+    const tab = new AbortController()
+    expect((await sideChat.openParallelSession(parent, tab.signal, child)).sessionId).toBe(child)
+    tab.abort()
+    expect(sessionsRelease).toHaveBeenCalledOnce()
+    await expect(sideChat.openParallelSession(parent, new AbortController().signal, foreign)).rejects.toThrow('workspace')
+    expect(sessionsCreate).not.toHaveBeenCalled()
+  })
+
+  it('releases the prior side chat before switching and restores it without deleting its history', async () => {
+    const parent = 'parent' as SessionId
+    const child = 'saved' as SessionId
+    const { sideChat, sessionsCreate, sessionsRelease, deleteSession } = mountPlugin(parent, {
+      workspaces: [{ workspaceId: 'here', sessionIds: [parent, child] }],
+    })
+    const tab = new AbortController()
+    await sideChat.openParallelSession(parent, tab.signal, child)
+    sideChat.releaseParallelSession(tab.signal)
+    expect(sessionsRelease).toHaveBeenCalledTimes(1)
+    await sideChat.openParallelSession(parent, tab.signal)
+    sideChat.releaseParallelSession(tab.signal)
+    expect((await sideChat.openParallelSession(parent, tab.signal, child)).sessionId).toBe(child)
+    tab.abort()
+    expect(sessionsRelease).toHaveBeenCalledTimes(3)
+    expect(sessionsCreate).toHaveBeenCalledOnce()
+    expect(deleteSession).not.toHaveBeenCalled()
   })
 
   it('deletes the Session of a side chat whose tab closed while it was being created', async () => {
@@ -537,8 +591,9 @@ describe('session-workbench registrations', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     plugin.deleteSession.mockRejectedValueOnce(new Error('busy'))
     const controller = new AbortController()
+    const opening = plugin.sideChat.openParallelSession('s1' as SessionId, controller.signal)
     controller.abort()
-    await expect(plugin.sideChat.openParallelSession('s1' as SessionId, controller.signal)).rejects.toThrow()
+    await expect(opening).rejects.toThrow()
     expect(error).toHaveBeenCalledWith('Unused side chat Session could not be deleted', expect.any(Error))
     error.mockRestore()
   })
@@ -691,5 +746,16 @@ describe('session-workbench wiring with the Host and the browser', () => {
     })
     await sideChat.openParallelSession('s1' as SessionId, new AbortController().signal)
     expect(sessionsCreate).toHaveBeenLastCalledWith({ workspaceId: 'ws-b' })
+  })
+})
+
+describe('side chats belong to their parent', () => {
+  it('asks for a work session whose identity names the parent', async () => {
+    const parent = 's1' as SessionId
+    const { sideChat, forWork } = mountPlugin(parent)
+    await sideChat.openParallelSession(parent, new AbortController().signal)
+    expect(forWork).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'side-chat', ref: expect.stringMatching(/^s1#.+/u) as string,
+    }))
   })
 })

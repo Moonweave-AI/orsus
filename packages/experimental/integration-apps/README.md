@@ -1,5 +1,5 @@
 ---
-description: "Shipped app definitions for @moonweaveai/orsus-experimental-integrations: 35 self-hosted and own-account apps covering code, tasks, files, research, search, design, data, monitoring, AI, feeds, messages, office, and pages."
+description: "Connect accounts to Orsus, read data, review proposed changes and subscribe to updates."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Connect 35 self-hosted and own-account products spanning code servers, task boards, files, research, search, design, data, monitoring, AI, feeds, chat, mail, calendars, contacts, documents, and wikis so members can view live account content and agents can read, change, or watch them through Orsus. Every change previews its exact content for approval and leaves a receipt, while secrets stay in the credential store. Load this package with `@moonweaveai/orsus-experimental-integrations`; without it, none of the shipped apps can be connected.
+Connect a self-hosted service or an account from the Apps tab in Plugins. Members can browse live content, limit which operations an agent can use and trigger automations on supported events. Writes, sends and deletions require approval by default. Connections use `@moonweaveai/orsus-experimental-integrations`, which stores secrets in the credential store.
 
 ## Table of Contents
 
@@ -39,7 +39,7 @@ The plugin requires the `integrations` service and takes no configuration fields
 
 ### Registered apps
 
-All 35 definitions exported by [src/apps.ts](src/apps.ts) register into `ctx.integrations`. Operations that change state carry an effect tag (`write`, `send`, or `delete`) and require approval by default unless the member changes the rule on the connection; read-only apps perform no writes. Every registered app supplies one to three live views, and apps marked with a scope let members limit agents to chosen parts of an account. A chosen folder includes what lies below it, reached by naming that folder and a path inside it. While schemas are chosen, `query.select` is refused.
+The definitions exported by [src/apps.ts](src/apps.ts) register into `ctx.integrations`. Operations that change state carry an effect tag (`write`, `send`, or `delete`) and require approval by default unless the member changes the rule on the connection; read-only apps perform no writes. Every registered app supplies one to three live views, and apps marked with a scope let members limit agents to chosen parts of an account. A chosen folder includes what lies below it, reached by naming that folder and a path inside it. While schemas are chosen, `query.select` is refused.
 
 | App | What a person can do | How to sign in | Operations that change something | Changes that start automations | Live content |
 |---|---|---|---|---|---|
@@ -69,6 +69,12 @@ All 35 definitions exported by [src/apps.ts](src/apps.ts) register into `ctx.int
 | FreshRSS (`freshrss`) | List subscriptions, unread counts, and entries; update entry state; mark streams read; add or remove subscriptions | User name and API password (`user`, `apiPassword`) | `entries.set-state` (write), `stream.mark-read` (write), `subscriptions.add` (write), `subscriptions.remove` (delete) | Poll: `entry.published` | Yes: Unread (row action `entries.set-state`), Starred, Feeds |
 | Miniflux (`miniflux`) | List feeds, categories, and entries; read entries; set status; toggle bookmarks; add, refresh, or delete feeds | Access token (`token`) or password (`user`, `password`) | `entries.set-status` (write), `entries.toggle-bookmark` (write), `feeds.create` (write), `feeds.refresh` (write), `feeds.delete` (delete) | Poll + webhook: `entry.created`, `entry.saved` (webhook only) | Yes: Unread, Starred, Feeds (scope: Feeds) |
 | Matrix (`matrix`) | List and read rooms; read recent and historical messages; send or redact messages; create, join, or leave rooms | Access token (`token`) | `messages.send` (send), `messages.redact` (delete), `rooms.create` (write), `rooms.join` (write), `rooms.leave` (write) | Poll: `message.received` | Yes: Recent messages, Rooms (scope: Rooms) |
+| QQ (`qq`) | Reply once to a recent private or group message with its message ID and corresponding openid | Bot AppID and AppSecret | `messages.reply`, `messages.group` (send) | None | Connected account |
+| WeChat Official Account (`wechat`) | Customer service text to an openid within the interaction window | Official Account token with callback IP and customer service access | `messages.send` (send) | None | Token check |
+| WeCom (`wecom`) | Send to one member in the internal app's visible range | App access token and numeric AgentId | `messages.send` (send) | None | Connected account |
+| Telegram (`telegram`) | Send to a started chat, group or channel by chat ID | BotFather token | `messages.send` (send) | None | Connected account |
+| DingTalk (`dingtalk`) | Send robot messages by userId or openConversationId | Internal AppKey, AppSecret and RobotCode | `messages.send`, `messages.group` (send) | None | App credentials |
+| Slack (`slack`), Discord (`discord`), Feishu (`feishu`), Microsoft Teams (`teams`) | Read recent messages and send by conversation ID. Slack, Feishu and Teams also list chats | Slack or Discord bot token, Feishu user token, or delegated Graph access token | `messages.send` (send) | Optional poll of one conversation per connection: `message.received` | Connected account |
 | Mattermost (`mattermost`) | List teams and channels; read and search posts and threads; send, edit, or delete posts; add reactions | Access token (`token`) | `posts.send` (send), `posts.edit` (send), `posts.delete` (delete), `reactions.add` (send) | Poll + webhook: `post.created` | Yes: Recent messages, Channels, Teams (scope: Channels) |
 | ntfy (`ntfy`) | Poll topic messages; check server health and account quota; publish, clear, or delete notifications | Access token (`token`), password (`user`, `password`), or no sign-in (`none`) | `messages.publish` (send), `messages.clear` (write), `messages.delete` (delete) | None | Yes: Account, Server health |
 | Zulip (`zulip`) | List channels, topics, and messages; send channel or direct messages; edit or delete messages; add reactions | Email and API key (`email`, `apiKey`) | `messages.send-channel` (send), `messages.send-direct` (send), `messages.edit` (send), `messages.delete` (delete), `reactions.add` (send) | Poll + webhook: `message.received` | Yes: Unread, Mentions, Channels (scope: Channels) |
@@ -78,6 +84,39 @@ All 35 definitions exported by [src/apps.ts](src/apps.ts) register into `ctx.int
 | Paperless-ngx (`paperless`) | Search and read OCR documents; list tags and correspondents; update documents; add notes; delete documents; create tags | Access token (`token`) | `documents.update` (write), `documents.note` (write), `documents.delete` (delete), `tags.create` (write) | Poll: `document.added` | Yes: Recent documents, Correspondents, Tags |
 | BookStack (`bookstack`) | List and read books and pages; search wiki content; create, update, and delete pages | API token ID and secret (`tokenId`, `tokenSecret`) | `pages.create` (write), `pages.update` (write), `pages.delete` (delete) | None | Yes: Recent pages, Books (scope: Books) |
 | Joplin (`joplin`) | List notebooks, notes, and tags; search and read notes; create, update, or delete notes; create notebooks | Authorization token (`token`) | `notes.create` (write), `notes.update` (write), `folders.create` (write), `notes.delete` (delete) | Poll: `note.changed` | Yes: Notes, To-dos (row action `notes.update`), Notebooks (scope: Notebooks) |
+
+### Connect by task
+
+| Task | Setup and access |
+| --- | --- |
+| Projects and documents | Projects and deadlines [EN](projects.md) · [中文](projects.zh.md) · Notion, Logseq and SiYuan [EN](knowledge.md) · [中文](knowledge.zh.md) · Google and Microsoft apps [EN](office.md) · [中文](office.zh.md) |
+| Models and compute | Models, datasets and image queues [EN](ai.md) · [中文](ai.zh.md) · Workloads and controlled dispatch [EN](compute.md) · [中文](compute.zh.md) |
+| Messages and workflows | Chats, communities and notifications [EN](more-messaging.md) · [中文](more-messaging.zh.md) · Inspect workflows [EN](workflow.md) · [中文](workflow.zh.md) |
+| Media and data | Images and 3D models [EN](media-search.md) · [中文](media-search.zh.md) · Extensions and open collections [EN](registry-search.md) · [中文](registry-search.zh.md) · Public and economic data [EN](public-data.md) · [中文](public-data.zh.md) |
+| Messaging and mail | Signal, iMessage, RCS, WPS and Tencent Meeting [EN](account-communications.md) · [中文](account-communications.zh.md) · Bridged rooms, JMAP and Apprise [EN](open-messaging.md) · [中文](open-messaging.zh.md) |
+| Meetings and delivery | Room and call status [EN](meetings.md) · [中文](meetings.zh.md) · Web Push and WebSub [EN](push-services.md) · [中文](push-services.zh.md) |
+| Data and notices | Statistics, policies and legislation [EN](public-statistics.md) · [中文](public-statistics.zh.md) · Filings, job listings and transport [EN](disclosures.md) · [中文](disclosures.zh.md) |
+| Local models and experiments | Inference servers [EN](local-inference.md) · [中文](local-inference.zh.md) · Runs and agents [EN](experiment-services.md) · [中文](experiment-services.zh.md) · Encyclopedia and papers [EN](research-index.md) · [中文](research-index.zh.md) |
+| Research and publishing | Inference and experiments [EN](model-tools.md) · [中文](model-tools.zh.md) · Lab news and conference papers [EN](research-news.md) · [中文](research-news.zh.md) · News and media search [EN](media-news.md) · [中文](media-news.zh.md) |
+| Home and devices | Household services [EN](life.md) · [中文](life.zh.md) · Read device inventories from [NetBird](https://docs.netbird.io/api/resources/peers), [Tailscale](https://tailscale.com/api) and [Headscale](https://headscale.net/stable/ref/remote-cli/) |
+| Files and notes | Inspect devices and folders in [Syncthing](https://docs.syncthing.net/dev/rest.html). Browse configured [rclone](https://rclone.org/rc/) remotes. Use [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) to read notes, extract wiki links and append Markdown |
+| Subscriptions | Choose a public RSS, Atom or JSON Feed from RSSHub or a publisher. Enter its origin and its path separately. The path starts with `/` and may include a query. Keep private links containing credentials out of the form |
+
+When you turn on a watch, the first poll records existing entries. Later polls report new items as `entry.published`. The reader deduplicates by source ID, then by link or title and date. Items removed by the publisher between polls can be missed.
+
+**Pinterest moodboards.** Supply an OAuth access token for an authorized account. The read-only connection uses `boards:read` and `pins:read` for [boards](https://developers.pinterest.com/docs/api/v5/boards-list/) and [saved Pins](https://developers.pinterest.com/docs/api/v5/boards-list_pins/). [Account search](https://developers.pinterest.com/docs/api/v5/search_user_pins-list/) accepts keywords or Pin IDs and may require `boards:read_secret` and `pins:read_secret`. The [v5 specification](https://github.com/pinterest/api-description/blob/main/v5/openapi.yaml) does not expose Lens image search. **Curate boards** uses the live API with `boards:write` and `pins:write`. Approve each [board creation](https://developers.pinterest.com/docs/api/v5/boards-create/) and [Pin save](https://developers.pinterest.com/docs/api/v5/pins-save/) separately. Check visibility and read back with `boards.get` and `boards.pins` before retrying an uncertain result.
+
+**Crossref citation checks.** Connect without an account. `citations.verify` sends only the DOI to the [Crossref Works API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) and compares `title`, ordered full names in `authors` and journal or book `source` locally. Each check retains both values and the record link. Comparisons ignore case and repeated whitespace. A conflict takes priority over missing evidence. A missing field or record yields `insufficient`. A match concerns metadata only and cannot establish whether the paper supports a claim.
+
+**Individual approvals.** LangGraph can create an assistant on a deployed graph. Flowise can send a question to a trusted deployed chatflow. Listing flows does not run them. Running one may invoke tools and incur upstream charges.
+
+**rclone text reads.** You can limit agents to selected remotes. On an authenticated [RC server with file serving](https://rclone.org/rc/#rc-serve), `files.read` reads one file from a configured remote by name and relative path. It accepts UTF-8 plain text, Markdown, CSV, TSV and JSON up to 16 KiB, returns a SHA-256 digest and rejects a mismatch with an optional supplied digest. It never enables file serving or writes files.
+
+**Links between selected notes.** For Obsidian `notes.read` (`path`) and Logseq or SiYuan `pages.read` (`id`), pass an array with the focus note first. The result includes the focus text, selected sources, links with line numbers and quotes, and backlinks to the focus within this selection. SiYuan uses raw Kramdown. Links are matched locally without opening targets. Short Obsidian names must be unique within the selection. The item limit bounds sources and links. Each source contributes up to 20,000 characters. Check `more` for truncation.
+
+**[GDELT](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/).** In `articles.search` and `coverage.timeline`, use an English topic and optional `sourceLanguage` and `sourceCountry` filters such as Spanish and Mexico. Set `groupBy` to `language` or `country` for coverage by publication language or publisher country. The default is total coverage.
+
+**[changedetection.io](https://changedetection.io/docs/api_v1/index.html).** Pass one existing `watchId` instead of a title query to `watches.list`. Zero snapshots return `empty`, one sets the `baseline`, and two or more return the latest pair’s timestamps and up to 320 characters of text differences. No recheck runs. Both integrations stop on HTTP 429.
 
 ### Addresses, secrets, limits, and paid use
 
@@ -91,7 +130,7 @@ All 35 definitions exported by [src/apps.ts](src/apps.ts) register into `ctx.int
 
 **Edits and listings.** `events.update` and `contacts.update` rewrite only the named properties of the stored iCalendar or vCard text, so recurrence, alarms, time zones, attendee replies, photos, and addresses stay. A time change of a recurring event applies to the whole series and is refused when it would break excluded dates, changed occurrences, or the repeat rule. Event listings carry one row per occurrence, with `recurrence: 'not-computed'` when the server does not expand a rule this package cannot compute, and `status` when an event or a single occurrence is `cancelled` or `tentative`. The GitLab poll reads new issues and merge requests of all authors in up to 20 member projects per round, the longest unchecked first.
 
-**Paid use.** The integrations service blocks any app with `cost: 'metered'` while its `freeOnly` setting is enabled (default `true`). In this package, 34 apps declare `cost: 'free'`, GitHub declares `cost: 'own-account'` (the member's own account and plan apply), and none declares `cost: 'metered'`.
+**Costs.** The default `freeOnly` setting blocks apps marked `metered`, including Nomad with job dispatch. Providers’ plans, quotas and terms still apply to accounts you connect.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -142,10 +181,11 @@ Each `connector_call` appends after earlier conversation history without modifyi
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Real-server verification coverage** — 15 apps were verified against a real server of their own (`Forgejo`, `Vikunja`, `Gitea`, `Grafana`, `Matrix` against Conduit, `ntfy`, `Prometheus`, `SearXNG`, `S3 Storage` against VersityGW, `Calendar` and `Contacts` against Radicale, `FreshRSS` for sign-in, read, non-feed write, and empty-poll paths, `Miniflux`, `Mail` against GreenMail, and `PostgreSQL`). The remaining 20 apps (`GitHub`, `GitLab`, `OpenProject`, `Plane`, `Nextcloud`, `WebDAV`, `GROBID`, `Zotero`, `Kroki`, `Penpot`, `Metabase`, `Uptime Kuma`, `MLflow`, `Ollama`, `OpenAI-compatible server`, `Mattermost`, `Zulip`, `Paperless-ngx`, `BookStack`, and `Joplin`) were checked only against recorded or simulated protocol answers in unit tests, and no vendor account was used for any check.
+- **Chat accounts.** The nine clients from QQ through Teams use simulated HTTP checks. Replace expired tokens on the connection. QQ needs a published or authorized bot and an inbound event from the [QQ bot API](https://bot.q.qq.com/wiki/develop/api-v2/). WeChat requires a [WeChat Official Account](https://developers.weixin.qq.com/doc/offiaccount/Message_Management/Service_Center_messages.html). Personal accounts are unsupported. A successful check does not guarantee send permissions or final delivery. Optional polling starts with the latest page, emits only newly observed messages after that, and can miss bursts larger than one page. Leave the watch ID empty to disable polling. [Channels](../channels/README.md) handles signed callbacks separately.
+- **Account coverage.** Local HTTP servers and recorded responses exercise the adapters. Check consent, available scopes and service versions on each connection before relying on it.
 - **Unchecked live callback and transport paths** — inbound webhooks (`events.webhook`) were checked only against recorded payloads in unit tests; `mail` and `postgresql` live checks ran over plaintext local connections while TLS verification and non-localhost refusal were checked in unit tests; `freshrss` live feed subscription and article polling were blocked by FreshRSS's SSRF guard on the local test server.
-- **No OAuth 2 sign-in flows yet** — none of the 35 shipped apps currently defines an `oauth2` auth method; all use form fields or open local access (`none`).
-- **Contacts catalogue link** — `contacts` is registered and usable, while [catalogue.json](../integrations/catalogue.json) links its Radicale entry only to `calendar` and has no separate catalogue entry linked to `contacts`.
+- **OAuth sign-in.** Google and Microsoft apps require a registered client and a working callback. A new grant creates a separate connection when the account identity cannot be verified.
+- **Device access.** Inventory connections show what the management API reports. Configure SSH separately for a remote terminal.
 
 <a id="dev-note"></a>
 ### Dev Note

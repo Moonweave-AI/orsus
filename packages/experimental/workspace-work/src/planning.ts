@@ -13,6 +13,7 @@ import { freshId, opaqueId, slug } from './ids.ts'
 import type { AutomationsServicePort } from './automations.ts'
 import { cleanHumanTitle, isOpaqueId, parseUuidPrefixedTitle, type ResolveRunTitlePort } from './runs.ts'
 import { BLOCK_KIND, BLOCK_REPEAT, BLOCK_STATE, VIEW_LAYOUT, type BlockRecord, type MilestoneRecord, type TaskRecord, type ViewRecord } from './schema.ts'
+import { signedTask } from './tasks.ts'
 
 /** Kind name of a milestone. */
 export const MILESTONE_KIND = 'milestone'
@@ -139,7 +140,7 @@ export function registerMilestones(workspace: WorkspaceDomainService, domain: Wo
           apply: () => {
             const changes = new Changes(domain).put(MILESTONE_KIND, ACCESS.milestone, undefined, milestone)
             for (const task of spaceRows(domain, ACCESS.task, actor)) {
-              if (input.tasks?.includes(task.id) === true) changes.put('task', ACCESS.task, task, { ...task, milestone: milestoneId, lastBy: actor.id, rev: task.rev + 1 })
+              if (input.tasks?.includes(task.id) === true) changes.put('task', ACCESS.task, task, signedTask({ ...task, milestone: milestoneId, rev: task.rev + 1 }, actor))
             }
             return changes.apply(milestoneId)
           },
@@ -182,7 +183,7 @@ export function registerMilestones(workspace: WorkspaceDomainService, domain: Wo
             const changes = new Changes(domain)
             for (const task of tasks) {
               const { milestone: _milestone, ...rest } = task
-              changes.put('task', ACCESS.task, task, { ...rest, lastBy: actor.id, rev: task.rev + 1 })
+              changes.put('task', ACCESS.task, task, signedTask({ ...rest, rev: task.rev + 1 }, actor))
             }
             return changes.removing(MILESTONE_KIND, ACCESS.milestone, before).apply(null)
           },
@@ -535,9 +536,14 @@ export function registerBlocks(
           resolveRunTitle,
           linked.title,
         )
+        const forMember = actor.kind === 'agent'
+          ? (actor.forMember !== undefined && actor.forMember !== actor.id ? actor.forMember : undefined)
+          : (actor.agentAuthored === true ? actor.forMember : undefined)
         const block: BlockRecord = {
           id: blockId, spaceId: actor.spaceId, title: blockTitle, day: input.day, from: input.from, to: input.to,
           who, kind, by: actor.id, rev: input.rev ?? 1,
+          ...(actor.agentAuthored === true ? { byAgent: true } : {}),
+          ...(forMember === undefined ? {} : { forMember }),
           ...input.state === undefined ? {} : { state: input.state },
           ...task === undefined ? {} : { task },
           ...project === undefined ? {} : { project },

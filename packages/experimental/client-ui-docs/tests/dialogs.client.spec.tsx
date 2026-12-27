@@ -36,6 +36,7 @@ const ok = (value: unknown = null): Outcome => ({ ok: true, value } as Outcome)
 
 function fakeCommands(run: (action: string, args: unknown) => Promise<Outcome>, remote?: PageLinkRemote) {
   const commands = {
+    flush: vi.fn(async () => {}),
     run: vi.fn(run), reloadBody: vi.fn(), refreshBody: vi.fn(), spaceTitle: () => 'Acme', mayShare: vi.fn(async () => true),
     links: new PageLinks(() => remote),
     /** The real publication order, over this fake's `run` and `links`. */
@@ -432,14 +433,25 @@ describe('ImportExportDialog', () => {
   it('imports a CSV file as a new database with its rows', async () => {
     const commands = fakeCommands(async action => action === 'createDoc' ? ok({ id: 'new-db' }) : ok())
     const props = render_(commands)
-    choose(new File(['Name,Status,Owner,Date,Area,Risk,Note\n"Row A",x,ana,2026-12-01,Core; Edge,low,hello\n,x\n'], 'tasks.csv'))
+    choose(new File(['\uFEFF"Name",Status,Owner,Date,Area,Risk,Note\r\n"Row A",x,Ana,2026-12-01,Core; Edge,low,hello\r\n,x\r\n'], 'C:\\Users\\ana\\tasks.csv'))
     await waitFor(() => { expect(props.onOpen).toHaveBeenCalledWith('new-db') })
     expect(commands.run).toHaveBeenCalledWith('createDoc', { title: 'tasks', parent: null, kind: 'db' })
+    expect(commands.run).toHaveBeenCalledWith('saveDbViews', {
+      docId: 'new-db',
+      schema: [
+        { id: 'name', name: 'Name', type: 'text', show: true },
+        { id: 'p-2', name: 'Status', type: 'text', show: true },
+        { id: 'owner', name: 'Owner', type: 'person', show: true },
+        { id: 'date', name: 'Date', type: 'date', show: true },
+        { id: 'area', name: 'Area', type: 'multi_select', show: true },
+        { id: 'risk', name: 'Risk', type: 'select', show: true },
+      ],
+    })
     expect(commands.run).toHaveBeenCalledWith('importDbCsv', {
       docId: 'new-db',
       rows: [
-        { title: 'Row A', status: 'todo', owner: 'ana', date: '2026-12-01', area: ['Core', 'Edge'], risk: 'low', note: 'hello' },
-        { title: en['title.untitled'], status: 'todo', owner: '', date: '', area: [], risk: 'low' },
+        { title: 'Row A', status: 'todo', owner: 'ana', date: '2026-12-01', area: ['Core', 'Edge'], risk: 'low', note: 'hello', values: { 'p-2': 'x' } },
+        { title: en['title.untitled'], status: 'todo', owner: '', date: '', area: [], risk: 'low', values: { 'p-2': 'x' } },
       ],
     })
     expect(props.onClose).toHaveBeenCalled()
@@ -488,10 +500,11 @@ describe('ImportExportDialog', () => {
     const exporting = render_(fakeCommands(async () => ok()))
     fireEvent.click(screen.getByRole('tab', { name: en['impexp.export'] }))
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en['impexp.exportAction']}\\s*Ctrl\\+Enter$`) }))
+    await waitFor(() => { expect(names).toHaveLength(1) })
     fireEvent.click(screen.getByRole('tab', { name: en['impexp.export'] }))
     fireEvent.click(screen.getByRole('button', { name: en['impexp.format.html'] }))
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en['impexp.exportAction']}\\s*Ctrl\\+Enter$`) }))
-    expect(names).toEqual(['my-plan.md', 'my-plan.html'])
+    await waitFor(() => { expect(names).toEqual(['my-plan.md', 'my-plan.html']) })
     expect(create).toHaveBeenCalledTimes(2)
     expect(exporting.onClose).toHaveBeenCalled()
   })

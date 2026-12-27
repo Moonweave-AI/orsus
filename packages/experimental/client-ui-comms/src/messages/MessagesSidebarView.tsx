@@ -1,22 +1,24 @@
 /** In-place level-2 Messages rail, unread badge, and shared new-message dialog overlay. */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { popupSelector } from '@moonweaveai/orsus-client-ui-primitives'
+import { useEffect, useMemo, useState } from 'react'
+import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import { isComposingKey, kit, popupSelector } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
-import type { ActFn, ActOutcome, MessagesT, UseKindView } from './types.ts'
+import type { ActFn, ActInput, ActOutcome, MessagesT, UndoHandle, UseKindView } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
 import type { InboxEntity } from '../kinds.ts'
-import { defaultConversation, hasLeft } from './model.ts'
-import { writeConversationHash } from './route.ts'
+import { defaultConversation, hasLeft, visibleMessages } from './model.ts'
 import { isSpaceViewer } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { needTitlesOf } from './MessagesPage.tsx'
 import { useMessagesContext } from './use-messages-context.ts'
+import { failureText } from './failure.ts'
 import { Rail } from './Rail.tsx'
 import { NewSheet } from './NewSheet.tsx'
 import type { MessagesRailSnapshot, MessagesRailState } from './rail-state.ts'
 
 /** Props of {@link MessagesSidebarView}. */
-export interface MessagesSidebarViewProps {
+export interface MessagesSidebarViewProps extends Partial<PropsRenderSlots<'messages.row.badge'>> {
   readonly t: MessagesT
   readonly self: string
   readonly activePanelId: MainPanelId | null
@@ -34,14 +36,14 @@ export interface MessagesSidebarViewProps {
 }
 
 /**
- * Reuse {@link Rail} inside `ui-sidebar`'s in-place level-2 `sidebar.panel.view` slot.
- * Tracks mount count on `railState` so {@link MessagesPage} suppresses its internal rail while this view is open.
+ * Render the conversation list in the global sidebar. The Messages page owns the
+ * new-message shortcut while active, and this view handles it on other panels.
  * @param props - shared container hooks, active panel info, navigation callback, and translate.
  * @returns the embedded conversation rail.
  */
 export function MessagesSidebarView({
   t, self, activePanelId, panelId, dismissDrawer, useGroups, useMessages, usePeople,
-  useRailState, railState, onOpenChannel, useInbox, act,
+  useRailState, railState, onOpenChannel, useInbox, act, renderSlot,
 }: MessagesSidebarViewProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
@@ -49,13 +51,12 @@ export function MessagesSidebarView({
   const selectedChannelId = useRailState(state => state.selectedChannelId)
   const viewer = isSpaceViewer(peopleView.items)
   const [query, setQuery] = useState('')
-  const searchRef = useRef<HTMLInputElement>(null)
-  // Before the first paint, so that the page never shows its own list for a moment.
-  useLayoutEffect(() => railState.mountSidebarView(), [railState])
+  const [pinError, setPinError] = useState('')
+  const toast = kit.useLabToast()
   useEffect(() => {
     if (activePanelId === panelId) return undefined
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return
+      if (event.defaultPrevented || isComposingKey(event) || event.repeat) return
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return
       if (event.code !== 'KeyN' || viewer) return
       if (document.querySelector(`[role="dialog"], ${popupSelector}`) !== null) return
@@ -69,13 +70,13 @@ export function MessagesSidebarView({
   const listed = useMemo(() => groups.filter(group => !hasLeft(group, effectiveSelf)), [groups, effectiveSelf])
   const lastByConv = useMemo(() => {
     const out = new Map<string, MessageEntity>()
-    for (const message of messagesView.items) {
+    for (const message of visibleMessages(messagesView.items, groups)) {
       if (message.replyTo !== undefined) continue
       const seen = out.get(message.conv)
       if (seen === undefined || seen.at < message.at) out.set(message.conv, message)
     }
     return out
-  }, [messagesView.items])
+  }, [messagesView.items, groups])
   const inboxItems = useInbox === undefined ? [] : useInbox(view => view.items)
   const needTitles = useMemo(() => needTitlesOf(inboxItems), [inboxItems])
   const activeGroupId = useMemo(() => {
@@ -83,29 +84,70 @@ export function MessagesSidebarView({
     if (selectedChannelId !== '') return listed.find(group => group.id === selectedChannelId)?.id ?? ''
     return defaultConversation(listed, lastByConv)?.id ?? ''
   }, [activePanelId, panelId, listed, selectedChannelId, lastByConv])
+  /** Run the steps of one removal and offer to take all of them back. */
+  const remove = async (steps: readonly (readonly [string, ActInput])[], done: string): Promise<void> => {
+    setPinError('')
+    const undos: UndoHandle[] = []
+    for (const [name, input] of steps) {
+      const result = await act(name, input)
+      if (!result.ok) { setPinError(failureText(t, result)); break }
+      if (result.undo !== undefined) undos.push(result.undo)
+    }
+    if (undos.length === 0) return
+    toast({
+      v: 'success',
+      title: done,
+      action: t('undo'),
+      onAction: () => {
+        void (async () => {
+          for (const undo of [...undos].reverse()) {
+            const result = await undo.undo()
+            if (!result.ok) setPinError(failureText(t, result))
+          }
+        })()
+      },
+    })
+  }
   return (
     <Rail
       t={t}
+      badge={renderSlot === undefined ? undefined : channelId => renderSlot('messages.row.badge', { channelId })}
       dir={dir}
       self={effectiveSelf}
       groups={listed}
       lastByConv={lastByConv}
       selected={activeGroupId}
       needTitles={needTitles}
-      onTogglePin={viewer ? undefined : (group) => { void act('setGroupPreference', { id: group.id, pinned: group.sec !== 'pinned' }) }}
+      pinError={pinError}
+      onDismissPinError={() => { setPinError('') }}
+      onTogglePin={viewer ? undefined : (group) => {
+        setPinError('')
+        void act('setGroupPreference', { id: group.id, pinned: group.sec !== 'pinned' }).then((result) => {
+          if (!result.ok) setPinError(failureText(t, result))
+        }, () => { setPinError(t('cannotReachTheWorkspaceTry')) })
+      }}
+      onClear={viewer ? undefined : (group) => {
+        const through = lastByConv.get(group.id)
+        if (through !== undefined) void remove([['clearGroupHistory', { id: group.id, through: through.id }]], t('historyCleared'))
+      }}
+      onDelete={viewer ? undefined : (group) => {
+        if (group.kind === 'group' && group.by === effectiveSelf) {
+          void remove([['deleteGroup', { id: group.id }]], t('conversationDeleted'))
+          return
+        }
+        const through = lastByConv.get(group.id)
+        void remove([
+          ...(through === undefined ? [] : [['clearGroupHistory', { id: group.id, through: through.id }] as const]),
+          ['setGroupPreference', { id: group.id, hidden: true }],
+        ], t('conversationDeleted'))
+      }}
       onSelect={(id) => {
-        writeConversationHash(id)
         onOpenChannel(id)
         dismissDrawer?.()
       }}
       onNew={viewer ? undefined : () => { dismissDrawer?.(); railState.setNewSheetOpen(true) }}
       query={query}
       onQuery={setQuery}
-      collapsed={false}
-      onToggle={() => {}}
-      hideToggle
-      embedded
-      searchRef={searchRef}
     />
   )
 }

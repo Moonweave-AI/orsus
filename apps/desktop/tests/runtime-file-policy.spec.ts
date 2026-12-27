@@ -31,6 +31,7 @@ it('omits development artifacts while preserving executable modules, assets and 
     '@mixmark-io/domino/.yarn/plugins/@yarnpkg/plugin-version.cjs',
     '@mixmark-io/domino/.yarn/versions/release.yml',
     '@deepseek-ai/libreoffice-kit-wasm/assets/soffice.data',
+    '@anthropic-ai/claude-agent-sdk-darwin-arm64/claude', '@openai/codex-darwin-arm64/vendor/codex',
     '@deepseek-ai/libreoffice-kit-darwin-arm64/bin/libreoffice-kit',
     '.modules.yaml', '.pnpm-workspace-state-v1.json', '.bin/tool', '.pnpm/cache',
     'jsdom/node_modules/undici/lib/llhttp/.gitkeep',
@@ -55,6 +56,7 @@ it('omits development artifacts while preserving executable modules, assets and 
     '@img/sharp-win32-x64/lib/libvips-42.dll',
     '@deepseek-ai/libreoffice-kit-win32-x64/bin/libreoffice-kit.exe',
     '@deepseek-ai/libreoffice-kit-win32-x64/sources/core-source.json',
+    '@anthropic-ai/claude-agent-sdk/sdk.mjs', '@openai/codex/bin/codex.js',
     '@deepseek-ai/libreoffice-kit-win32-x64/licenses/MPL-2.0.txt',
   ]
   try {

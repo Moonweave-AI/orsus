@@ -21,6 +21,18 @@ export interface Draft {
   readonly filled?: ReadonlyMap<string, string> | undefined
   readonly preview?: string | undefined
   readonly template?: string | undefined
+  readonly allowed?: readonly string[] | undefined
+}
+
+/** Unsubmitted request and its selected scope in this Space. */
+export interface ComposerDraft {
+  readonly sentence: string
+  readonly agent: string | null
+  readonly left: readonly string[]
+  readonly category: Category
+  readonly way: CreationWay
+  readonly previewedId: Card['id']
+  readonly state: State
 }
 
 type Card = (typeof TEMPLATES)[number]
@@ -55,7 +67,7 @@ function TemplateCard({ t, template, active, onPreview, onPick }: {
     >
       <IconTile icon={<Mark size={16} />} hue={template.hue} size={28} />
       <span className={css.cardTitle}>{t(exampleKey(template.id))}</span>
-      <span className={css.cardBody}>{t(exampleKey(template.id, '.body'))}</span>
+      {onPreview === undefined && <span className={css.cardBody}>{t(exampleKey(template.id, '.body'))}</span>}
       <span className={css.flow}>
         <span className={css.flowPart}><From size={14} aria-hidden="true" />{t(exampleKey(template.id, '.from'))}</span>
         <span className={css.flowPart}>
@@ -102,8 +114,10 @@ export function TemplateStrip({ t, onPick, onAll, onClose }: {
  * @param props - copy, drafting, names, model availability, and the callbacks that open the editor.
  * @returns the creation view.
  */
-export function CreateColumn({ t, propose, context, hasModel, connections, onDraft, onPick, onOpenSession }: {
+export function CreateColumn({ t, saved, remember, propose, context, hasModel, connections, onDraft, onPick }: {
   readonly t: CustomizeT
+  readonly saved?: ComposerDraft | undefined
+  readonly remember: (draft: ComposerDraft) => void
   /** Absent where no Session can be opened. */
   readonly propose?: Proposer | undefined
   readonly context: ProposalContext
@@ -111,21 +125,23 @@ export function CreateColumn({ t, propose, context, hasModel, connections, onDra
   readonly hasModel: boolean | undefined
   readonly connections: readonly AutomationConnection[]
   readonly onDraft: (draft: Draft) => void
-  readonly onPick: (template: Card) => void
-  readonly onOpenSession?: ((sessionId: string) => void) | undefined
+  readonly onPick: (template: Card, agent: string, allowed: readonly AutomationConnection[]) => void
 }): ReactNode {
   const unavailable = propose === undefined || hasModel === false
-  const [way, setWay] = useState<CreationWay>(unavailable ? 'template' : 'ask')
-  const [sentence, setSentence] = useState('')
-  const [state, setState] = useState<State>({ kind: 'idle' })
-  const [category, setCategory] = useState<Category>('forYou')
-  const [agent, setAgent] = useState<string | null>(null)
-  const [left, setLeft] = useState<readonly string[]>([])
-  const [previewedId, setPreviewedId] = useState<Card['id']>(TEMPLATES[0]?.id ?? 'bugs')
+  const [way, setWay] = useState<CreationWay>(saved?.way ?? (unavailable ? 'template' : 'ask'))
+  const [sentence, setSentence] = useState(saved?.sentence ?? '')
+  const [state, setState] = useState<State>(saved?.state ?? { kind: 'idle' })
+  const [category, setCategory] = useState<Category>(saved?.category ?? 'forYou')
+  const [agent, setAgent] = useState<string | null>(saved?.agent ?? null)
+  const [left, setLeft] = useState<readonly string[]>(saved?.left ?? [])
+  const [previewedId, setPreviewedId] = useState<Card['id']>(saved?.previewedId ?? TEMPLATES[0]?.id ?? 'bugs')
   const askRef = useRef<HTMLTextAreaElement>(null)
   const templatesRef = useRef<HTMLDivElement>(null)
   const running = useRef<AbortController | null>(null)
-  useEffect(() => () => { running.current?.abort() }, [])
+  useEffect(() => () => { running.current?.abort(); running.current = null }, [])
+  useEffect(() => {
+    remember({ sentence, agent, left, category, way, previewedId, state: state.kind === 'working' ? { kind: 'idle' } : state })
+  }, [sentence, agent, left, category, way, previewedId, state])
 
   const chosen = context.agents.find(candidate => candidate.id === agent) ?? context.agents[0]
   const allowed = connections.filter(connection => !left.includes(connection.id))
@@ -157,62 +173,28 @@ export function CreateColumn({ t, propose, context, hasModel, connections, onDra
     running.current = null
     setState({ kind: 'idle' })
   }
-  const sessionId = state.kind === 'question' || state.kind === 'failed' ? state.sessionId : undefined
   const apps = allowed.length === connections.length || allowed.length === 0
     ? t('au.appsButton')
     : allowed.map(connection => connection.label).join(t('au.w.list'))
 
   const names: Names = { t, connections: allowed, agents: context.agents }
   return (
-    <section className={css.create} aria-label={t('au.createTitle')}>
-      <div className={css.createHead}>
-        <div className={css.grow}>
-          <h2 className={css.createTitle}>{t('au.createTitle')}</h2>
-          <p className={css.lead}>{t('au.createLead')}</p>
-        </div>
-      </div>
-
+    <div className={css.create}>
       <div className={css.wayGrid} role="group" aria-label={t('au.createTitle')}>
-        <button
-          type="button"
-          className={css.wayCard}
-          data-active={way === 'ask' || undefined}
-          onClick={() => {
-            setWay('ask')
-            askRef.current?.focus()
-          }}
-        >
-          <IconTile icon={<Sparkles size={20} />} hue="indigo" size={36} />
-          <span className={css.wayTitle}>{t('au.way.ask')}</span>
-          <span className={css.wayBody}>{t('au.way.askBody')}</span>
-        </button>
-
-        <button
-          type="button"
-          className={css.wayCard}
-          data-active={way === 'template' || undefined}
-          onClick={() => {
-            setWay('template')
-            templatesRef.current?.querySelector('button')?.focus()
-          }}
-        >
-          <IconTile icon={<LayoutTemplate size={20} />} hue="teal" size={36} />
-          <span className={css.wayTitle}>{t('au.way.template')}</span>
-          <span className={css.wayBody}>{t('au.way.templateBody')}</span>
-        </button>
-
-        <button
-          type="button"
-          className={css.wayCard}
-          onClick={() => {
-            stop()
-            onDraft({ mode: 'own' })
-          }}
-        >
-          <IconTile icon={<SlidersHorizontal size={20} />} hue="emerald" size={36} />
-          <span className={css.wayTitle}>{t('au.way.own')}</span>
-          <span className={css.wayBody}>{t('au.way.ownBody')}</span>
-        </button>
+        <Button variant={way === 'ask' && !unavailable ? 'secondary' : 'ghost'} size="md"
+          icon={<Sparkles size={16} />} disabled={unavailable}
+          onClick={() => { setWay('ask'); askRef.current?.focus() }}>
+          {t('au.way.ask')}
+        </Button>
+        <Button variant={way === 'template' || unavailable ? 'secondary' : 'ghost'} size="md"
+          icon={<LayoutTemplate size={16} />}
+          onClick={() => { setWay('template'); templatesRef.current?.querySelector('button')?.focus() }}>
+          {t('au.way.template')}
+        </Button>
+        <Button variant="ghost" size="md" icon={<SlidersHorizontal size={16} />}
+          onClick={() => { stop(); onDraft({ mode: 'own' }) }}>
+          {t('au.way.own')}
+        </Button>
       </div>
 
       <div className={css.composer}>
@@ -291,9 +273,6 @@ export function CreateColumn({ t, propose, context, hasModel, connections, onDra
               </>
             )}
           </div>
-          {sessionId !== undefined && onOpenSession !== undefined && (
-            <Button variant="secondary" size="sm" onClick={() => { onOpenSession(sessionId) }}>{t('au.openSession')}</Button>
-          )}
         </div>
       )}
       <div className={css.createSplit}>
@@ -319,7 +298,7 @@ export function CreateColumn({ t, propose, context, hasModel, connections, onDra
                   template={template}
                   active={previewTemplate?.id === template.id}
                   onPreview={(picked) => { setPreviewedId(picked.id) }}
-                  onPick={(picked) => { stop(); onPick(picked) }}
+                  onPick={(picked) => { stop(); onPick(picked, chosen?.id ?? '', allowed) }}
                 />
               ))}
             </div>
@@ -332,7 +311,7 @@ export function CreateColumn({ t, propose, context, hasModel, connections, onDra
               icon={<Sparkles size={16} />}
               title={t(exampleKey(previewTemplate.id))}
               actions={(
-                <Button variant="ghost" size="xs" onClick={() => { stop(); onPick(previewTemplate) }}>
+                <Button variant="ghost" size="xs" onClick={() => { stop(); onPick(previewTemplate, chosen?.id ?? '', allowed) }}>
                   {t('au.useTemplate')}
                 </Button>
               )}
@@ -342,6 +321,6 @@ export function CreateColumn({ t, propose, context, hasModel, connections, onDra
           )}
         </aside>
       </div>
-    </section>
+    </div>
   )
 }

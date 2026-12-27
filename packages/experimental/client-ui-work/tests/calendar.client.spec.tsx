@@ -94,7 +94,7 @@ describe('Calendar page', () => {
     expect(heading()).toBe('December 2026')
   })
 
-  it('renders loading skeleton, error with retry, and the empty invitation card', () => {
+  it('keeps an empty month interactive after loading and retrying', () => {
     const { view } = mount({ block: { items: [], status: 'loading' } })
     expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
     const failed = containerProps({ block: { items: [], status: 'error' } })
@@ -103,15 +103,27 @@ describe('Calendar page', () => {
     expect(failed.refetch).toHaveBeenCalled()
     const empty = containerProps({ block: ready([]), task: ready([]), project: ready([]), label: ready([]), milestone: ready([]) })
     view.rerender(<CalendarContainer {...empty} />)
-    expect(screen.getByText('Nothing on the calendar')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'New time block' })).toBeTruthy()
+    expect(screen.queryByText('Nothing on the calendar')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New time block' })).toBeNull()
+    fireEvent.click(screen.getByLabelText('December 10 · 0 items'))
+    expect(screen.getByRole('heading', { name: /December 10/u })).toBeTruthy()
+    expect(screen.getByText('No events on this day')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(empty.act).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'New' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Time block' }))
     expect(screen.getByRole('dialog', { name: 'New time block' })).toBeTruthy()
-    cleanup()
-    mount({ block: ready([]), task: ready([]), project: ready([]), label: ready([]), milestone: ready([]) })
-    fireEvent.click(screen.getByRole('button', { name: 'New time block' }))
+    expect(empty.act).not.toHaveBeenCalled()
+  })
+
+  it.each(['Day', 'Week'])('opens a draft from an empty %s slot without creating a task', (mode) => {
+    const { props } = mount({ block: ready([]), task: ready([]), project: ready([]), label: ready([]), milestone: ready([]) })
+    fireEvent.click(screen.getByRole('button', { name: mode }))
+    expect(screen.queryByText('Nothing on the calendar')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New time block' })).toBeNull()
+    fireEvent.click(screen.getAllByLabelText('10:00 new time block')[0] as HTMLElement)
     expect(screen.getByRole('dialog', { name: 'New time block' })).toBeTruthy()
+    expect(props.act).not.toHaveBeenCalled()
   })
 
   it('opens the linked Session and keeps a block when its deletion is cancelled', () => {
@@ -183,10 +195,10 @@ describe('Calendar page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete series' }))
     await waitFor(() => { expect(props.act).toHaveBeenCalledWith('deleteBlock', expect.objectContaining({ id: 'b2' }), undefined) })
 
-    // Running agent run opens EventPopover -> Edit opens read-only history dialog without Save
+    // Running agent run opens EventPopover -> Open opens read-only history dialog without Save
     fireEvent.click(screen.getAllByTitle(/^Agent run/)[0] as HTMLElement)
     const runPop = screen.getByRole('dialog', { name: 'Agent run' })
-    fireEvent.click(within(runPop).getByRole('button', { name: 'Edit time block' }))
+    fireEvent.click(within(runPop).getByRole('button', { name: 'Open' }))
     expect(screen.getByRole('dialog', { name: 'Agent run' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   })
@@ -465,7 +477,7 @@ describe('calendar helpers, dialog edge cases, sessions, and week-start reactivi
     const popover = (nowHour: number) => (
       <EventPopover
         target={{ kind: 'block', block: planned, dayOff: 0, anchor }} allBlocks={[planned]} tasks={[]} nowHour={nowHour}
-        onClose={vi.fn()} onEdit={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onOpenTask={vi.fn()}
+        onClose={vi.fn()} onEdit={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} onOpenTask={vi.fn()} onOpenMilestone={vi.fn()}
       />
     )
     view.rerender(show(popover(10)))
@@ -553,6 +565,9 @@ describe('viewer, offline, standalone page, and task drawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open in Projects' }))
     expect(openProjects).toHaveBeenCalledOnce()
     fireEvent.click(screen.getAllByText('Write copy')[0] as HTMLElement)
+    const preview = screen.getByRole('dialog', { name: 'Write copy' })
+    expect(screen.queryByRole('complementary', { name: 'Task details' })).toBeNull()
+    fireEvent.click(within(preview).getByRole('button', { name: 'Open' }))
     const drawer = screen.getByRole('complementary', { name: 'Task details' })
     fireEvent.click(within(drawer).getByRole('button', { name: /^Priority/ }))
     fireEvent.click(screen.getByRole('option', { name: /Low/ }))

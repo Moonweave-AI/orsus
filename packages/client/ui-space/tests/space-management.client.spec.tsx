@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { afterEach, expect, it, vi } from 'vitest'
+import { SpaceIdentityInputs } from '../src/client/SpaceIdentityInputs.tsx'
 import { SpaceSettings } from '../src/client/SpaceSettings.tsx'
 import { SpaceTrash } from '../src/client/SpaceTrash.tsx'
 import { zh } from '../src/client/locales.ts'
@@ -34,11 +35,12 @@ it('stores a rename, checks the exact Space name before deletion, and restores i
     fireEvent.change(screen.getByRole('textbox', { name: zh['space.name'] }), { target: { value: 'Observation notes' } })
     fireEvent.change(screen.getByRole('textbox', { name: zh['space.purpose'] }), { target: { value: 'Rainfall records' } })
     fireEvent.click(screen.getByRole('radio', { name: zh['space.accent.teal'] }))
-    fireEvent.click(screen.getByRole('radio', { name: '🧭' }))
+    fireEvent.click(screen.getByRole('button', { name: zh['icon.choose'] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'globe' }))
     fireEvent.click(screen.getByRole('button', { name: zh['space.save'] }))
     await screen.findByText(zh['space.saved'])
     expect(host.space.getSpace(id)).toMatchObject({ title: 'Observation notes',
-      settings: { icon: '🧭', accent: 'teal', purpose: 'Rainfall records' } })
+      settings: { icon: 'icon:lucide:globe:default', accent: 'teal', purpose: 'Rainfall records' } })
     const tab = screen.getByRole('tab', { name: zh['space.general'] })
     fireEvent.keyDown(tab, { key: 'End' })
     fireEvent.click(screen.getByRole('button', { name: zh['space.deleteAction'] }))
@@ -104,4 +106,14 @@ it('permanently deletes a trashed page only after a completed keyboard hold', as
     cleanup()
     await host.dispose()
   }
+})
+
+it('keeps the icon library closed until requested and returns the selected icon', async () => {
+  const setIcon = vi.fn()
+  render(<SpaceIdentityInputs icon={null} accent="teal" setIcon={setIcon} setAccent={vi.fn()} disabled={false} t={t} />)
+  expect(screen.queryByRole('button', { name: 'heart' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: t('icon.choose') }))
+  fireEvent.click(await screen.findByRole('button', { name: 'heart' }))
+  expect(setIcon).toHaveBeenCalledWith('icon:lucide:heart:default')
+  await waitFor(() => { expect(screen.queryByRole('button', { name: 'heart' })).toBeNull() })
 })

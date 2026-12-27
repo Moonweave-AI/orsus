@@ -501,12 +501,23 @@ describe('ApprovalPanel', () => {
     await expect(first.result).resolves.toBe('rejected')
   })
 
+  it('titles the card with a short reason and allows every waiting request of the same tool at once', async () => {
+    const first = new PendingApproval(id('s1'), { toolName: 'bash', reason: 'Delete the build folder.' })
+    const second = new PendingApproval(id('s1'), { toolName: 'bash', reason: 'Delete the cache folder.' })
+    const props = panelProps(first)
+    render(<ApprovalPanel {...props} usePendingApprovals={select => select([first, second])} />)
+    expect(screen.getByRole('alertdialog', { name: 'Delete the build folder.' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'allowAlike' }))
+    await expect(first.result).resolves.toBe('allowed-once')
+    await expect(second.result).resolves.toBe('allowed-once')
+  })
+
   it('renders fallback copy without detail and returns rejection', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
     const props = panelProps(pending)
     render(<ApprovalPanel {...props} />)
 
-    expect(screen.getByRole('alertdialog', { name: 'Tool bash asks' })).toBeTruthy()
+    expect(screen.getByRole('alertdialog', { name: 'Runs a command.' })).toBeTruthy()
     expect(screen.getByText('Agent')).toBeTruthy()
     expect(screen.getByText('Runs a command.')).toBeTruthy()
     expect(props.renderSlot).not.toHaveBeenCalled()
@@ -537,7 +548,7 @@ describe('ApprovalPanel', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(document.querySelector('[data-approval-details]')).toBeTruthy()
-    expect(screen.getByText('@moonweaveai/orsus-tool-bash')).toBeTruthy()
+    expect(screen.getByText('Bash')).toBeTruthy()
     expect(screen.getByText('This request only')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Hide details' }))
     expect(document.querySelector('[data-approval-details]')).toBeNull()
@@ -690,7 +701,7 @@ describe('ApprovalPanel', () => {
     'answers the focused container with %s through the pending request', async (key, code, outcome) => {
       const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
       render(<ApprovalPanel {...panelProps(pending)} />)
-      const dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+      const dialog = screen.getByRole('alertdialog', { name: 'Runs a command.' })
       dialog.focus()
       const bubbled = vi.fn()
       window.addEventListener('keydown', bubbled)
@@ -706,7 +717,7 @@ describe('ApprovalPanel', () => {
   it('never denies on Escape and approves with Ctrl+Enter', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
     render(<ApprovalPanel {...panelProps(pending)} />)
-    const dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+    const dialog = screen.getByRole('alertdialog', { name: 'Runs a command.' })
     dialog.focus()
     fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' })
     expect(pending.answerable).toBe(true)
@@ -738,7 +749,7 @@ describe('ApprovalPanel', () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash', callId: 'call-1' as ToolCallId })
     const renderSlot = () => <input aria-label="Approval input" />
     render(<><button type="button">Another action</button><ApprovalPanel {...panelProps(pending, renderSlot)} /></>)
-    const dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+    const dialog = screen.getByRole('alertdialog', { name: 'Runs a command.' })
     expect(document.activeElement).toBe(dialog)
     screen.getByRole('button', { name: 'Another action' }).focus()
     fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
@@ -768,7 +779,7 @@ describe('ApprovalPanel', () => {
     const gate = Promise.withResolvers<undefined>()
     const answer = vi.spyOn(pending, 'answer').mockImplementation(() => gate.promise)
     render(<ApprovalPanel {...panelProps(pending)} />)
-    const dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+    const dialog = screen.getByRole('alertdialog', { name: 'Runs a command.' })
     dialog.focus()
     fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
     fireEvent.keyDown(dialog, { key: 'd', code: 'KeyD' })
@@ -783,7 +794,7 @@ describe('ApprovalPanel', () => {
     const gate = Promise.withResolvers<undefined>()
     vi.spyOn(first, 'answer').mockImplementation(() => gate.promise)
     const view = render(<ApprovalPanel {...panelProps(first)} />)
-    let dialog = screen.getByRole('alertdialog', { name: 'Tool bash asks' })
+    let dialog = screen.getByRole('alertdialog', { name: 'Runs a command.' })
     dialog.focus()
     fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
     first.abort(new Error('request withdrawn'))
@@ -795,7 +806,7 @@ describe('ApprovalPanel', () => {
     second.abort(new Error('request withdrawn'))
     await second.result.catch(() => {})
     const answer = vi.spyOn(second, 'answer')
-    dialog = screen.getByRole('alertdialog', { name: 'Tool read asks' })
+    dialog = screen.getByRole('alertdialog', { name: 'Uses a tool.' })
     dialog.focus()
     fireEvent.keyDown(dialog, { key: 'Enter', code: 'Enter', metaKey: true })
     fireEvent.click(screen.getByRole('button', { name: /Reject|拒绝/ }))
@@ -863,7 +874,7 @@ describe('resolved approval row', () => {
     await scope.fiber.dispose()
   })
 
-  it.each([['allowed-once', 'Allowed bash at'], ['rejected', 'Rejected bash at']] as const)(
+  it.each([['allowed-once', 'Allowed Bash at'], ['rejected', 'Rejected Bash at']] as const)(
     'renders the %s fold with its time and dismisses it', (outcome, text) => {
       const store = new ResolvedApprovals()
       const seen: unknown[] = []
@@ -1017,5 +1028,25 @@ describe('resolved approval row', () => {
     expect(css).toMatch(/@container decision \(max-width: 423px\)\s*\{[^@]*\.headerRow\s*\{\s*display:\s*grid;/u)
     // No type in this card is heavier than 500.
     expect(css).not.toMatch(/font-weight:\s*(?:600|700|800|900|bold|bolder)\b/u)
+  })
+
+  it('reports guard denial and settlement rejections on Allow-alike instead of dropping them silently', async () => {
+    const first = new PendingApproval(id('s-alike'), { toolName: 'bash' })
+    const second = new PendingApproval(id('s-alike'), { toolName: 'bash' })
+    const allowPendingInteraction = vi.fn<() => Promise<boolean>>().mockResolvedValueOnce(false)
+    render(
+      <ApprovalPanel
+        {...panelProps(first)}
+        allowPendingInteraction={allowPendingInteraction}
+        usePendingApprovals={select => select([first, second])}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'allowAlike' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('denied')
+
+    allowPendingInteraction.mockResolvedValueOnce(true)
+    vi.spyOn(first, 'answer').mockRejectedValueOnce(new Error('rpc disconnected'))
+    fireEvent.click(screen.getByRole('button', { name: 'allowAlike' }))
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('failed') })
   })
 })

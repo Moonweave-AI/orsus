@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCheckCircleOutlineRegular } from './icons/index.tsx'
+import { NoticeCard } from './NoticeCard.tsx'
 import { useOverlayDocument, windowOf } from './overlay-document.ts'
 import css from './Toast.module.css'
 
@@ -36,12 +36,12 @@ const FADE_MS = 1000
  * localized `label` as blue clickable text, flowing after `text` as one
  * sentence. Each press is the owner's to handle (e.g. undo the reported
  * change, then unmount the toast). The banner surface stays click-through —
- * only the action text takes the pointer.
+ * the action and dismiss buttons take the pointer.
  * @param props.holdMs - full-opacity hold before the fade; defaults to 3000.
  * @param props.anchor - optional element whose horizontal center the banner
  * follows (e.g. the composer card, so the banner centers over the chat column
  * rather than the whole window); omitted, it centers on the viewport.
- * @param props.onDone - called once the fade completes; unmount the toast here.
+ * @param props.onDone - called on dismissal or once the fade completes; unmount the toast here.
  * @returns the floating banner.
  */
 export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, onDone }: {
@@ -76,29 +76,14 @@ export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, onD
     return () => { view.removeEventListener('resize', measure) }
   }, [anchor])
   return createPortal(
-    <div
-      className={css.toast}
-      role="alert"
+    <NoticeCard
+      className={css.toast} role="alert" title={text} variant={tone === 'success' ? 'success' : undefined}
+      icon={icon} actions={actions} onClose={onDone}
       style={{
         ...left === null ? {} : { left },
         '--dsw-toast-hold': `${String(holdMs)}ms`,
       } as CSSProperties}
-    >
-      {tone === 'success'
-        ? <span className={`${css.icon} ${css.success}`} aria-hidden><IconCheckCircleOutlineRegular /></span>
-        : icon !== undefined && <span className={css.icon} aria-hidden>{icon}</span>}
-      <span className={css.text}>
-        {text}
-        {actions?.map(action => (
-          <Fragment key={action.label}>
-            {action.prefix}
-            <button type="button" className={css.action} data-bare={action.prefix === undefined || undefined} onClick={action.onClick}>
-              {action.label}
-            </button>
-          </Fragment>
-        ))}
-      </span>
-    </div>,
+    />,
     (overlayDocument ?? document).body,
   )
 }

@@ -1,0 +1,74 @@
+/* Keep the three named actions together when the tab row needs its own line. */
+.bar.bar {
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 0;
+}
+
+.tabs { flex: 0 1 auto; min-width: 0; }
+.tabs [role="tablist"], .links.links {
+  align-items: center;
+  padding: 2px;
+  background: var(--dsw-control-fill);
+  border-radius: 999px;
+}
+.tabs [role="tab"] { padding-inline: 10px; border-radius: 999px; }
+.tabs [aria-selected="true"] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
+.links.links { gap: 0; margin-inline-start: auto; }
+.links button { border-radius: 999px; }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.actions button {
+  border-radius: 999px;
+  padding-inline: 12px;
+  font-weight: var(--dsw-font-weight-medium);
+  white-space: nowrap;
+  gap: 5px;
+}
+.actions button[aria-expanded="true"] { background: var(--dsw-state-selected); }
+.target {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  margin-block-end: 12px;
+  color: var(--dsw-text-1);
+}
+.target span { color: var(--dsw-text-2); }
+.hint { margin: 0 0 12px; color: var(--dsw-text-2); }
+@container review-detail (max-width: 720px) {
+  .bar.bar { padding: 8px; gap: 6px; }
+  .actions button { padding-inline: 8px; }
+  .bar .links { display: none; }
+  .bar .more { display: inline-flex; margin-inline-start: auto; }
+}
+@container review-detail (max-width: 570px) {
+  .actions { flex: 1 0 100%; justify-content: flex-end; }
+}
+@container review-detail (max-width: 380px) {
+  .bar.bar { padding-inline: 6px; gap: 4px; }
+  .tabs [role="tab"] { padding-inline: 6px; }
+  .actions { gap: 4px; }
+  .actions button { padding-inline: 6px; gap: 2px; }
+  .bar .totals { font-size: var(--dsw-font-size-11); gap: 3px; }
+}
+@container review-detail (max-width: 330px) {
+  .bar .totals { order: 1; flex-basis: 100%; justify-content: center; }
+  .actions { order: 2; }
+}
+
+.warnings { min-width: 0; overflow-wrap: anywhere; }
+.warnings summary {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+.warnings summary::-webkit-details-marker { display: none; }
+.warnings:not([open]) summary svg { transform: rotate(-90deg); }
+.warnings p { margin: 6px 0; }

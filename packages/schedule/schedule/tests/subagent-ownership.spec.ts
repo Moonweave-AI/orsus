@@ -84,7 +84,7 @@ it('refuses to update a stored reminder bound to a delegated child Session', asy
     sessionId: childId, id: record.id, expected: record, change: { kind: 'every', every_seconds: 600 },
   })).resolves.toEqual({
     code: 'subagent_session',
-    message: 'This Session belongs to subagent routing, which never receives reminder delivery.',
+    message: 'This Session belongs to subagent routing, which never receives scheduled task delivery.',
   })
 
   expect(put).not.toHaveBeenCalled()

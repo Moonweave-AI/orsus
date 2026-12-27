@@ -3,9 +3,9 @@
  * four tabs: what ran, what was handed over, who may change what, and tools and copies.
  */
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { SwarmInsightKind } from '@moonweaveai/orsus-experimental-agent-team/client'
-import {
+import { ErrorBar,
   Button, EmptyState, ErrorState, Dialog, ProgressTrack, SearchField, Skeleton, Tag, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
@@ -75,6 +75,8 @@ export function ClusterDetailsSheet({
   const rows = useMemo(() => traceRows(model, agentStates), [model, agentStates])
   const totalSpanDuration = Math.max(1, rows.reduce((sum, row) => sum + (row.durationMs ?? 0), 0))
 
+  const [dismissed, setDismissed] = useState(false)
+  useEffect(() => { setDismissed(false) }, [timeline?.error, section])
   if (section === null) return null
 
   const counted = (count: number): { readonly count?: number } => count > 0 ? { count } : {}
@@ -89,13 +91,13 @@ export function ClusterDetailsSheet({
     ? <div className={css.detailsList} aria-busy="true"><Skeleton width="100%" height={32} /><Skeleton width="70%" height={32} /></div>
     : <p className={css.quietEmpty}>{t(key)}</p>
 
-  const historyFailure = timeline?.error == null ? null : (
-    <div className={css.errorBanner} role="alert">
+  const historyFailure = dismissed || timeline?.error == null ? null : (
+    <ErrorBar onDismiss={() => { setDismissed(true) }}>
       <span title={timeline.error}>{t('cluster.historyFailed')}</span>
       {timelineActions !== undefined && (
         <Button variant="secondary" size="xs" onClick={() => { void timelineActions.refresh() }}>{t('cluster.retry')}</Button>
       )}
-    </div>
+    </ErrorBar>
   )
 
   /** A section with no records at all; loading keeps the placeholders. */

@@ -10,6 +10,8 @@ kind: "package-reference"
 
 ## 概述
 
+会话标题格式化时移除自动生成的自动化 UUID 后缀，并保留前面的智能体名称。
+
 `@moonweaveai/orsus-api-session-controller` 拥有 Host 的 `ctx.sessionController` 服务，以及生成的 Client `session`、`skills` 和 `fileReferences` Remote namespace。它提供 Session 生命周期与历史、Host generation 模型目录、人工后台任务终止、工作区路径打开、用户可调用 skill（技能）发现和 Agent（智能体）范围的文件引用。当 Client 需要按 Session 寻址的操作时，请通过 API Gateway 使用它。
 
 ## 目录
@@ -46,6 +48,8 @@ Client journal 在发布 follow 快照、live entry 或历史页之前验证当�
 Host 仅在配置的工作时间片耗尽时，于完整条目之间让出事件循环；剩余工作较少时直接返回，不强制让出。每行及每次让出之后检查请求取消，取消时拒绝返回部分结果。每行同步计算；列表不承诺跨 Session 的统一快照。已经进入冷态队列的 Session 若在让出期间接入，仍返回缓存行：Client 对进行中请求的变更重放会纠正其可用性，带序号的投影会覆盖缓存提示。
 
 Client 列表行和驻留 Session 使用当前 `sessionListMetadata` 投影纠正过期的空白会话提示；最近活动时间取摘要时间戳与投影中最后一次用户提示词时间的较晚值。当 SessionManager 在列表行到达前创建实例时，会使用已保留的该 Session 元数据对账空白状态。因此，即使旧列表响应仍将已有对话标为空白，新会话操作也不会复用已经打开过的对话。
+
+从文件页打开已挂载项目时，传入 `workspaceId` 和 `mountedProject: { spaceId, mountId }`，不指定会话编号。Gateway 为每次请求提供调用者身份。没有调用方身份的直接调用不能打开挂载项目。Host 要求目录已存在，创建 Agent 前核验当前成员和写入主机，并在关联工作区前将新会话绑定到空间。权限变化后，请重新打开该项目。普通本地启动和系统调用不传 `mountedProject`。
 
 `session.create` 返回一个用于新对话的 Session，响应指明实际使用的 Session。如果空白 Session 记录的 preset 锁定选择，则仅在请求明确指定同一 preset 时复用。请求指明的 `sessionId` 在满足以下条件时被复用：仍为空白（尚未开始任何轮次，也未接受过任何人类撰写的消息）、属于请求的目录、是请求的工作区中未归档的成员，且未被其他写者占用；活动 Session 原地复用，持久化 Session 被恢复并持续持有其写锁。被复用的 Session 运行请求的 `agentPreset`，请求未指明时运行配置的默认 preset：不解析它记录的 preset，变更在 Agent 发布前记录为 `agent-preset/selected`。指明的 Session 若已开始、不满足工作区归属，或被其他写者占用，则保持不变，改为新建 Session。没有对应已存储 Session 的 `sessionId` 成为新 Session 的标识。指明其他目录中的 Session 返回 `session/conflict`，指明由 subagent 路由拥有的 Session 返回 `session/agent-busy`；这两项检查先于 preset 解析。指明同一标识的创建请求按到达顺序执行，preset 解析也包含在内，每个响应报告其自身请求完成时该 Session 运行的 preset。`session.list` 根据缓存元数据列出持久化空白会话，不打开冷日志正文。
 
@@ -85,6 +89,8 @@ Client 的首次 `follow`、重连首屏与 `loadOlder()` 至少请求 50 条以
 仅主机使用的 `openAuthorizedWorkspacePath` 方法还可接收异步领域校验函数，该函数返回最终同步授权检查。方法先验证相同的文件系统映射，等待领域校验，再检查取消、执行最终检查并立即调用现有原生适配器。项目控制器通过此方法在异步路径验证后重新检查操作人、挂载写入者、规范文件及已加载摘要。该回调不是 Remote 参数；普通 `openWorkspacePath` 的签名和行为保持不变。
 
 管理自身 Agent 生命周期的 Host 插件可调用 `createOwnedSession(owner, signal)`。它使用控制器的默认工作目录及 Agent 设置创建新的 Session。返回的句柄释放该 Agent，信号可取消创建。
+
+`session.forWork` 返回任务、目标、自动化、电脑任务、旁聊或 CLI 工作代理的唯一会话，首次使用时创建。`session.openIssue` 说明已存会话缺少的文件夹、代理预设或模型，`session.repair` 替换缺少的文件夹或预设。
 
 <a id="client-references"></a>
 ## Client 引用

@@ -17,6 +17,8 @@ import {
   EnvironmentBindings,
   createEnvironmentPlugin,
 } from '@moonweaveai/orsus-experimental-environment'
+import { RemoteHelperService } from '@moonweaveai/orsus-remote-helper'
+import { RemoteHelperSubprocessRuntime } from '@moonweaveai/orsus-subprocess-remote-helper'
 import { SessionId, type Session } from '@moonweaveai/orsus-session'
 import { remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -31,10 +33,14 @@ import {
   importLocalSshConfig,
   parseSshCommandString,
   parseSshConfig,
+  sshConnectionLinks,
   sshImageRef,
   sshProfileSchema,
   type SshProfile,
 } from '../src/index.ts'
+import { isolateSshHome } from './support.ts'
+
+isolateSshHome()
 
 function createFakeCredentials(): {
   readonly service: Context['credentials']
@@ -140,6 +146,18 @@ describe('~/.ssh/config parser', () => {
     expect(found.entries).toEqual([{ alias: 'prod', host: '192.0.2.10', port: 2200, username: 'ops' }])
   })
 
+  it('lists the hosts of the configured OpenSSH file for device menus', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ssh-cfg-hosts-'))
+    const ctx = new Context()
+    onTestFinished(async () => { await ctx.fiber.dispose(); await rm(dir, { recursive: true, force: true }) })
+    const cfgPath = join(dir, 'config')
+    await writeFile(cfgPath, 'Host *\n  User ops\nHost prod\n  HostName 192.0.2.10\nHost build-*\n  User ci\n', 'utf8')
+    const service = new SshProfilesService(ctx, {
+      store: new SshProfileStore({ jsonPath: join(dir, 'profiles.json') }), defaultSshConfigPath: cfgPath, homeDir: dir, platform: 'linux',
+    })
+    await expect(service.listConfigHosts()).resolves.toEqual(['prod'])
+  })
+
   it('parses quick-paste SSH CLI commands, ssh:// URIs, and bare user@host:/workdir targets', () => {
     const cli = parseSshCommandString(
       'ssh -p 2222 -i ~/.ssh/id_ed25519 -J jump@bastion.internal:2200 -A mlops@gpu-01.example.com:/srv/workspace',
@@ -231,12 +249,16 @@ describe('SshProfileStore persistence and secret rejection', () => {
     const raw = await readFile(jsonPath, 'utf8')
     expect(raw).toContain('devbox')
     expect(raw).not.toContain('password')
+    await writeFile(jsonPath, `\uFEFF${raw}`, 'utf8')
 
     const storeB = new SshProfileStore({ jsonPath })
     await storeB.open()
     expect(storeB.get('ssh-001')).toEqual(sampleProfile)
     expect(storeB.getByAlias('devbox')).toEqual(sampleProfile)
-    expect(await storeB.delete('ssh-001')).toBe(true)
+    const deleting = storeB.delete('ssh-001')
+    const stale = storeB.updateHealth('ssh-001', { ok: true, latencyMs: 1, checkedAt: 1 })
+    expect(await deleting).toBe(true)
+    expect(await stale).toBeUndefined()
     expect(storeB.list()).toEqual([])
     await storeB.close()
 
@@ -244,6 +266,37 @@ describe('SshProfileStore persistence and secret rejection', () => {
     expect(() => sshProfileSchema.parse({ ...sampleProfile, password: 'leak' })).toThrow()
     expect(() => sshProfileSchema.parse({ ...sampleProfile, passphrase: 'leak' })).toThrow()
     expect(() => sshProfileSchema.parse({ ...sampleProfile, secret: 'leak' })).toThrow()
+  })
+
+  it.each([true, false])('migrates JSON once and keeps deletions after restart (late mount %s)', async (late) => {
+    const dir = await mkdtemp(join(tmpdir(), 'ssh-migration-'))
+    const jsonPath = join(dir, 'profiles.json')
+    const ctx = new Context()
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      await rm(dir, { recursive: true, force: true })
+    })
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+    const fallback = new SshProfileStore({ jsonPath })
+    await fallback.open()
+    await fallback.put(sampleProfile)
+    await fallback.close()
+    const storageDomain = ctx.storageDomain
+    const store = new SshProfileStore({ jsonPath, storageDomain: late ? undefined : storageDomain })
+    await store.open()
+    if (late) await store.attachStorageDomain(storageDomain)
+    expect(store.list()).toEqual([sampleProfile])
+    await expect(readFile(jsonPath)).rejects.toMatchObject({ code: 'ENOENT' })
+    const before = store.get(sampleProfile.id)
+    await store.put({ ...sampleProfile, host: 'changed.example' })
+    expect(await store.updateHealth(sampleProfile.id, { ok: true, latencyMs: 1, checkedAt: 1 }, before)).toBeUndefined()
+    expect(store.get(sampleProfile.id)?.lastHealth).toBeUndefined()
+    await store.delete(sampleProfile.id)
+    await store.close()
+    const restarted = new SshProfileStore({ jsonPath, storageDomain })
+    await restarted.open()
+    expect(restarted.list()).toEqual([])
+    await restarted.close()
   })
 
   it('persists profiles via ctx.storageDomain when mounted', async () => {
@@ -379,12 +432,18 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
     expect(cleared).not.toHaveProperty('remoteWorkdir')
     expect(svc.getProfile(created.id)).not.toHaveProperty('proxyJump')
 
+    await expect(svc.upsertProfile({ ...identity, host: 'elsewhere.example' }))
+      .rejects.toSatisfy((err: unknown) => remoteErrorOf(err)?.code === 'ssh-profiles/invalid-input')
+    await expect(svc.upsertProfile({ ...identity, host: '-invalid', secret: 'must-not-save' })).rejects.toThrow()
+    expect([...vault.values()]).toEqual(['top-secret-password-999'])
+
     // Duplicate alias rejected cleanly with RemoteError.
     await expect(svc.upsertProfile({ alias: 'gpu-1', host: 'other.example' }))
       .rejects.toSatisfy((err: unknown) => remoteErrorOf(err)?.code === 'ssh-profiles/duplicate-alias')
 
     // 2. Import from ~/.ssh/config
-    const imported = await svc.importSshConfig()
+    expect((await svc.importSshConfig({ alias: 'unrelated' })).imported).toEqual([])
+    const imported = await svc.importSshConfig({ alias: 'box-1' })
     expect(imported.imported.map(p => p.alias)).toEqual(['box-1'])
     expect(imported.skipped).toEqual([])
     const importedAgain = await svc.importSshConfig()
@@ -554,3 +613,50 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
       .rejects.toSatisfy((err: unknown) => remoteErrorOf(err)?.code === 'ssh-profiles/browse-failed')
   })
 })
+
+const loopback = process.env.ORSUS_SSH_LOOPBACK_FIXTURE
+it.skipIf(!loopback)('binds a saved profile to the Host task runtime on a disposable loopback Linux server', async () => {
+  if (!loopback) throw new Error('Missing fixture directory')
+  const dir = await mkdtemp(join(tmpdir(), 'ssh-binding-'))
+  const ctx = new Context()
+  onTestFinished(async () => {
+    await ctx.fiber.dispose()
+    await rm(dir, { recursive: true, force: true })
+  })
+  await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+  await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date()) }),
+    EnvironmentConfig({ providers: ['docker'], sessionProviders: ['docker', 'ssh', 'host'] }))
+  const agent = makeFakeAgent('loopback')
+  ctx.provide('agents', { get: () => agent } as never)
+  ctx.provide('systemPrompt', { context: () => () => {}, getContextOrder: () => 10 } as never)
+  provideBindingServices(ctx, { remoteHelper: false })
+  await ctx.plugin(RemoteHelperService)
+  await ctx.plugin(EnvironmentBindings, EnvironmentBindingConfig({ mode: 'host' }))
+  const trust = join(dir, 'known_hosts')
+  await writeFile(trust, '')
+  await ctx.plugin(createEnvironmentSshPlugin({ links: sshConnectionLinks }), {
+    aliases: [], profilesJsonPath: join(dir, 'profiles.json'), sshConfigPath: join(loopback, 'config'),
+    knownHostsFile: trust,
+  })
+  const [profile] = (await ctx.sshProfiles.importSshConfig({ alias: 'real-sshd-imported' })).imported
+  if (profile?.host !== '127.0.0.1' || profile.identityFile !== join(loopback, 'key')) throw new Error('Expected isolated fixture')
+  const workspace = '/home/fixture/host'
+  await ctx.sshProfiles.upsertProfile({ id: profile.id, alias: profile.alias, host: profile.host, remoteWorkdir: workspace })
+  expect(await ctx.sshProfiles.testConnection(profile.id)).toMatchObject({ ok: false })
+  await writeFile(trust, await readFile(join(loopback, 'known_hosts')))
+  const health = await ctx.sshProfiles.testConnection(profile.id)
+  expect(health, health.error).toMatchObject({ ok: true, hasNode: true })
+  expect((await ctx.sshProfiles.listRemoteDirectories({ profileId: profile.id, path: workspace })).path).toBe(workspace)
+  const bound = await ctx.sshProfiles.bindSessionToSsh(agent, profile.id)
+  expect(bound.status).toBe('applied')
+  expect(ctx.environmentBindings.current(agent)?.data.provider).toBe('ssh')
+  await ctx.plugin(RemoteHelperSubprocessRuntime, { connection: `environment:${agent.id}` })
+  const child = ctx.subprocess.spawn({
+    argv: ['/bin/sh', '-c', 'uname -s && pwd'], cwd: workspace, graceMs: 1000,
+    stdio: { stdin: 'ignore', stdout: { maxBytes: 4096 }, stderr: { maxBytes: 4096 } },
+  })
+  expect((await child.done).exitCode).toBe(0)
+  expect(child.collected.stdout?.readFrom(0).text).toBe(`Linux\n${workspace}\n`)
+  expect((await ctx.sshProfiles.unbindSessionSsh(agent)).status).toBe('applied')
+  expect(ctx.environmentBindings.current(agent)?.data.provider).toBe('host')
+}, 60_000)

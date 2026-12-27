@@ -104,6 +104,7 @@ describe('ImageBody', () => {
     const first = await screen.findByRole('img', { hidden: true })
     fireEvent.error(first)
     expect(screen.getByRole('alert').textContent).toBe(`${en.failedTitle}${en.failed}`)
+    expect(screen.getByRole('alert').querySelector('button')).toBeNull()
     const changed = props('asset.png', new Uint8Array([4, 5, 6]))
     view.rerender(<ImageBody {...changed} />)
     await screen.findByRole('img', { hidden: true })

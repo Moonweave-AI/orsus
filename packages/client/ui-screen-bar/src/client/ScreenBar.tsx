@@ -16,9 +16,10 @@ import {
   type ReactElement,
 } from 'react'
 import {
-  CircleAlert, ArrowUp, Check, ChevronDown, Cloud, HelpCircle, Lightbulb, Mic, MicOff, Pause, Play, RotateCcw,
-  Square, X,
+  CircleAlert, ArrowUp, Check, ChevronDown, Cloud, HelpCircle, Lightbulb, Mic, MicOff, Pause, Play,
+  ExternalLink, Hand, Square, X,
 } from 'lucide-react'
+import { ActivityGlyph, StepList, StepPicture, type AgentActivityKind } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ResolvedScreenBarConfig,
   ScreenBarInputMode,
@@ -56,8 +57,21 @@ export interface ScreenBarVoiceStatus {
   readonly errorMessage?: string
 }
 
+/** One step kept in the renderer for the running or just finished task; `at` is epoch milliseconds. */
+export type ProgressStep = { readonly id: number; readonly at: number } & (
+  | { readonly text: string }
+  | { readonly operation: ScreenBarOperation['kind']; readonly target?: string; readonly picture?: string }
+  | { readonly takeover: 'mouse' | 'keyboard' | 'manual'; readonly seconds: number }
+)
+
 /** Props accepted by {@link ScreenBar}. */
 export interface ScreenBarProps {
+  /** Earlier public progress, newest first. */
+  readonly earlier?: readonly ProgressStep[]
+  /** Changes when a new task starts in the same bar. */
+  readonly taskEpoch?: number
+  /** True when the newest progress is a thought, so the icon shows thinking instead of the last operation. */
+  readonly thinking?: boolean
   /** Localized command failure, visible across task states. */
   readonly commandError?: string | undefined
   /** An instruction that did not reach the agent; it returns to the text field once the bar shows one. */
@@ -148,12 +162,24 @@ export interface ScreenBarProps {
   readonly onDismissFirstUse: () => void
   /** Re-open the first-use onboarding and permissions sheet (`"Show again"`). */
   readonly onShowFirstUseAgain: () => void
+  /** Screenshot of the operation shown in the live row. */
+  readonly picture?: string | undefined
+  /** The person folded the step list; it stays folded for later tasks. */
+  readonly stepsFolded?: boolean | undefined
+  /** Remember whether the step list is folded. */
+  readonly onStepsFoldedChange?: ((folded: boolean) => void) | undefined
   /** Report attached sheet height changes (`<= 360 px`) so the Electron window resizes cleanly. */
   readonly onSheetHeightChange?: (height: number) => void
 }
 
 /** Pointer travel that turns a grip press into a move. */
 const DRAG_SLOP_PX = 3
+
+const ACTIVITIES = {
+  thinking: 'thinking', click: 'click', type: 'type', key: 'type', scroll: 'scroll', move: 'move', drag: 'drag',
+  open: 'open', focus: 'read', capture: 'screenshot', look: 'read', select: 'select', other: 'move',
+  wait: 'waiting', command: 'command', page: 'open', ask: 'needsYou',
+} satisfies Record<ScreenBarOperation['kind'] | 'thinking', AgentActivityKind>
 
 const SNAP_ORDER: readonly ScreenBarSnapPosition[] = ['left', 'center', 'right']
 
@@ -165,8 +191,20 @@ const SNAP_ORDER: readonly ScreenBarSnapPosition[] = ['left', 'center', 'right']
  */
 export function describeScreenBarOperation(operation: ScreenBarOperation | undefined, t: ScreenBarTranslate): string {
   if (operation === undefined) return t('bar.liveNoOperation')
-  const verb = t(`bar.op.${operation.kind}`)
-  return operation.target === undefined ? verb : t('bar.operationTarget', { verb, target: operation.target })
+  return operation.target === undefined ? t(`bar.op.${operation.kind}`)
+    : t(`bar.opOn.${operation.kind}`, { target: operation.target })
+}
+
+/** Plain words for what this system does not allow; the rest of the bar works as usual. */
+function platformLimits(report: ScreenBarPermissionsReport | undefined, t: ScreenBarTranslate): readonly string[] {
+  if (report?.platform === 'win32') return report.elevation?.uipiBlocked === true ? [t('bar.limit.elevated')] : []
+  if (report?.platform !== 'linux') return []
+  const wayland = report.sessionType === 'wayland'
+  return [
+    ...(wayland ? [t('bar.limit.wayland')] : []),
+    ...(wayland && !report.portals.globalShortcuts ? [t('bar.limit.shortcut')] : []),
+    t('bar.limit.capture'),
+  ]
 }
 
 function assertNeverState(value: never): never {
@@ -225,6 +263,9 @@ function describeDockStatus(state: ScreenBarState, agent: string, t: ScreenBarTr
 export function ScreenBar({
   state,
   live,
+  earlier = [],
+  taskEpoch,
+  thinking = false,
   snapPosition,
   agentName,
   t,
@@ -269,6 +310,9 @@ export function ScreenBar({
   onShowFirstUseAgain,
   onSheetHeightChange,
   onHoldChange,
+  stepsFolded = false,
+  onStepsFoldedChange,
+  picture,
 }: ScreenBarProps) {
   const isReduced = reducedMotion ?? detectReducedMotion()
   const resolvedShortcut = shortcutLabel ?? t('bar.shortcutToggleDefault')
@@ -280,11 +324,12 @@ export function ScreenBar({
   const [pauseProgress, setPauseProgress] = useState(0)
   const [pauseRemainingSec, setPauseRemainingSec] = useState(() => Math.ceil(config.pauseResumeMs / 1000))
 
-  // `undefined` follows the state: the sheet rests closed, and opens while the person holds control.
+  // Progress starts expanded. Ready suggestions stay opt-in.
   const [detailsChoice, setDetailsChoice] = useState<boolean | undefined>(undefined)
   const [hiddenReview, setHiddenReview] = useState<string | undefined>(undefined)
   const draggedRef = useRef(false)
-  useEffect(() => { setDetailsChoice(undefined) }, [state.kind])
+  const panelKind = state.kind === 'paused' || state.kind === 'review' ? 'working' : state.kind
+  useEffect(() => { setDetailsChoice(undefined) }, [panelKind, taskEpoch])
 
   const inputRef = useRef<HTMLInputElement | null>(null)
   const sheetHostRef = useRef<HTMLDivElement | null>(null)
@@ -309,8 +354,14 @@ export function ScreenBar({
     if (orbMode) setInputFocused(false)
   }, [orbMode])
 
+  const showsSteps = state.kind === 'working' || state.kind === 'paused'
+  const detailsOpen = showsSteps ? !(detailsChoice === undefined ? stepsFolded : !detailsChoice) : detailsChoice ?? false
+  const asking = state.kind === 'working' && live?.operation?.kind === 'ask'
   const held = !orbMode && (
-    draft.trim().length > 0
+    state.kind === 'finished'
+    || asking
+    || detailsOpen
+    || draft.trim().length > 0
     || inputFocused
     || dragging
     || voice.interimText.trim().length > 0
@@ -359,11 +410,13 @@ export function ScreenBar({
       const ratio = Math.min(1, elapsed / resumeAfterMs)
       setPauseProgress(ratio)
       setPauseRemainingSec(Math.max(0, Math.ceil((resumeAfterMs - elapsed) / 1000)))
+      if (ratio >= 1) window.clearInterval(timer)
     }
+    // Reduced motion shows whole seconds only, so it needs no frame-rate timer.
+    const timer = window.setInterval(update, isReduced ? 500 : 50)
     update()
-    const timer = window.setInterval(update, 50)
     return () => { window.clearInterval(timer) }
-  }, [config.pauseResumeMs, now, state])
+  }, [config.pauseResumeMs, isReduced, now, state])
 
   // Report attached sheet height changes (capped <= 360 px) to the Electron bar window.
   useEffect(() => {
@@ -525,16 +578,51 @@ export function ScreenBar({
   const effectiveInputValue = draft.length > 0 ? draft : voice.interimText
   const canSendText = effectiveInputValue.trim().length > 0
 
+  const limits = platformLimits(permissionsReport, t)
+  const limitNotes = limits.map(text => <p key={text} className={css.hint} data-screen-bar-limit="true">{text}</p>)
+  // A waiting question outranks newer text: the run cannot go on without the answer.
+  const activity = ACTIVITIES[live?.operation?.kind === 'ask' ? 'ask' : thinking ? 'thinking' : live?.operation?.kind ?? 'thinking']
+  const stateActivity: AgentActivityKind | undefined = state.kind === 'working' ? activity
+    : state.kind === 'paused' ? 'paused' : state.kind === 'review' ? 'needsYou'
+      : state.kind === 'finished' && state.outcome === 'done' ? 'done' : undefined
+  const activityGlyph = stateActivity === undefined ? avatarGlyph
+    : <ActivityGlyph kind={stateActivity} size={15} still={isReduced} />
+  const pictureLabels = { show: t('bar.stepPicture'), hide: t('bar.stepPictureClose') }
+  const stepList = (
+    <StepList label={t('bar.earlier')} pictureLabels={pictureLabels} steps={earlier.map(step => ({
+      id: step.id,
+      at: step.at,
+      kind: 'text' in step ? 'thinking' : 'takeover' in step ? 'paused' : ACTIVITIES[step.operation],
+      text: 'text' in step ? step.text
+        : 'takeover' in step ? t(step.takeover === 'mouse' ? 'bar.stepTakeoverMouse'
+          : step.takeover === 'keyboard' ? 'bar.stepTakeoverKeyboard' : 'bar.stepTakeover', { seconds: step.seconds })
+          : describeScreenBarOperation({ kind: step.operation, ...(step.target === undefined ? {} : { target: step.target }) }, t),
+      ...('picture' in step ? { picture: step.picture } : {}),
+    }))} />
+  )
   const liveSheet = (
     <div className={css.sheet} data-kind="live" role="group" aria-label={t('bar.liveLabel')}>
       <div className={css.liveRow} data-live="thought">
-        <span className={css.liveTag}>{t('bar.liveThought')}</span>
+        <span className={css.liveTag}><ActivityGlyph kind="thinking" size={13} still />{t('bar.liveThought')}</span>
         <span className={css.liveThought}>{live?.thought ?? t('bar.liveThinking')}</span>
       </div>
       <div className={css.liveRow} data-live="operation">
-        <span className={css.liveTag}>{t('bar.liveOperation')}</span>
+        <span className={css.liveTag}><ActivityGlyph kind={activity} size={13} still={isReduced || state.kind === 'paused'} />{t('bar.liveOperation')}</span>
         <span className={css.liveOperation}>{describeScreenBarOperation(live?.operation, t)}</span>
       </div>
+      {picture !== undefined && <StepPicture src={picture} labels={pictureLabels} />}
+      {asking && (
+        <button type="button" className={css.actionButton} data-variant="primary" onClick={onOpenConversation}>
+          {t('bar.answer')}
+        </button>
+      )}
+      {earlier.length > 0 && (
+        <div className={css.earlier}>
+          <span className={css.liveTag}>{t('bar.earlier')}</span>
+          {stepList}
+        </div>
+      )}
+      {limitNotes}
     </div>
   )
 
@@ -552,7 +640,7 @@ export function ScreenBar({
       title={t('bar.gripHint')}
       data-screen-bar-grip="true"
       data-working={state.kind === 'working' ? 'true' : undefined}
-      data-tone={state.kind === 'review' || state.kind === 'paused' ? 'review' : undefined}
+      data-tone={state.kind === 'paused' ? 'person' : state.kind === 'review' || asking ? 'review' : undefined}
       style={{ '--screen-bar-progress': `${gripProgress * 360}deg` } as CSSProperties}
       onClick={() => {
         if (!draggedRef.current) onCollapseOrb()
@@ -564,7 +652,7 @@ export function ScreenBar({
       onPointerCancel={handleGripPointerUp}
       onKeyDown={handleGripKeyDown}
     >
-      <span className={css.avatar} aria-hidden="true">{avatarGlyph}</span>
+      <span className={css.avatar} aria-hidden="true">{activityGlyph}</span>
     </button>
   )
 
@@ -617,12 +705,12 @@ export function ScreenBar({
     </button>
   )
   const stopControl = barButton(t('bar.stop'), onStop, <Square size={12} fill="currentColor" aria-hidden="true" />)
-  const returnControl = barButton(t('bar.showInOrsus'), onOpenConversation, <X size={16} aria-hidden="true" />)
+  const returnControl = barButton(t('bar.showInOrsus'), onOpenConversation, <ExternalLink size={15} aria-hidden="true" />)
   const closeControl = barButton(t('bar.close'), onClose, <X size={16} aria-hidden="true" />)
-  const pauseControl = barButton(t('bar.pause'), () => { onPin(true) }, <Pause size={12} fill="currentColor" aria-hidden="true" />)
+  const pauseControl = barButton(t('bar.pause'), () => { onPin(true) }, <Hand size={15} aria-hidden="true" />)
   /** The Host pauses only a working session, so the button states why it is unavailable elsewhere. */
   const unavailablePause = (reason: string) => barButton(
-    t('bar.pause'), undefined, <Pause size={12} fill="currentColor" aria-hidden="true" />, { disabled: true, reason },
+    t('bar.pause'), undefined, <Hand size={15} aria-hidden="true" />, { disabled: true, reason },
   )
   const sendControl = (value: string) => barButton(
     t('bar.send'),
@@ -649,7 +737,6 @@ export function ScreenBar({
     />
   )
 
-  const detailsOpen = detailsChoice ?? state.kind === 'paused'
   /** Disclosure between the field and the buttons. */
   const statusControl = (label: string, expanded: boolean, onToggle: () => void, summary?: string, progress?: string) => (
     <button type="button" className={css.status} aria-expanded={expanded} aria-label={label} title={label} onClick={onToggle}>
@@ -663,7 +750,10 @@ export function ScreenBar({
   const detailsControl = (summary?: string, progress?: string) => statusControl(
     detailsOpen ? t('bar.detailsHide') : t('bar.detailsShow'),
     detailsOpen,
-    () => { setDetailsChoice(!detailsOpen) },
+    () => {
+      setDetailsChoice(!detailsOpen)
+      if (showsSteps) onStepsFoldedChange?.(detailsOpen)
+    },
     summary,
     progress,
   )
@@ -676,6 +766,14 @@ export function ScreenBar({
     const dockLabel = detail === undefined
       ? t('bar.dockLabel', { status: dock.status, shortcut: resolvedShortcut })
       : t('bar.dockLabelDetail', { status: dock.status, detail, shortcut: resolvedShortcut })
+    const stoppable = state.kind === 'working' || state.kind === 'paused' || state.kind === 'teaching'
+    // On the focused icon one Esc stops; the two-press chord is for the open bar.
+    const stopOnEscape = (event: ReactKeyboardEvent): void => {
+      // oxlint-disable-next-line typescript/no-deprecated -- Some IMEs report composition only through keyCode 229.
+      if (!stoppable || event.key !== 'Escape' || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return
+      event.preventDefault()
+      onStop()
+    }
     return (
       <div className={css.stage}>
         <div
@@ -692,8 +790,9 @@ export function ScreenBar({
             aria-label={dockLabel}
             title={dockLabel}
             onClick={onExpandOrb}
+            onKeyDown={stopOnEscape}
           >
-            <span className={css.dockGlyph} aria-hidden="true">{avatarGlyph}</span>
+            <span className={css.dockGlyph} aria-hidden="true">{activityGlyph}</span>
             {dock.badge !== undefined && (
               <span className={css.dockBadge} data-badge={dock.badge} aria-hidden="true">
                 {dock.badge === 'paused' && <Pause size={12} strokeWidth={2.5} />}
@@ -704,6 +803,12 @@ export function ScreenBar({
             )}
             {state.kind === 'working' && <span className={css.dockDot} aria-hidden="true" />}
           </button>
+          {stoppable && (
+            <button type="button" className={css.dockStop} data-screen-bar-orb-stop="true" aria-label={t('bar.stop')}
+              title={t('bar.stop')} onClick={onStop} onKeyDown={stopOnEscape}>
+              <Square size={9} fill="currentColor" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     )
@@ -760,6 +865,7 @@ export function ScreenBar({
             <span>{t('bar.howItWorksButton')}</span>
           </button>
           <span className={css.hint}>{t('bar.readyHint')}</span>
+          {limitNotes}
         </div>
       ) : null
       break
@@ -851,7 +957,8 @@ export function ScreenBar({
           {returnControl}
         </>
       )
-      sheetContent = detailsOpen ? liveSheet : null
+      // A question opens the sheet even when steps are folded.
+      sheetContent = detailsOpen || asking ? liveSheet : null
       break
     }
 
@@ -931,8 +1038,10 @@ export function ScreenBar({
           {returnControl}
         </>
       )
-      sheetContent = reviewOpen ? (
+      sheetContent = (
         <ReviewCard
+          collapsed={!reviewOpen}
+          pendingDetails={state.review?.approvalId !== state.approval}
           approvalId={state.approval}
           review={fallbackReview}
           agentName={agentName}
@@ -942,7 +1051,7 @@ export function ScreenBar({
           onIllDoIt={onIllDoIt}
           onDetails={onOpenConversation}
         />
-      ) : null
+      )
       break
     }
 
@@ -958,9 +1067,8 @@ export function ScreenBar({
         <>
           {gripControl}
           <div className={css.caption} role="status" aria-live="polite" data-outcome={state.outcome}>
-            <span className={css.captionText}>{outcomeHeadline}</span>
+            <span className={css.captionText} title={outcomeHeadline}>{outcomeHeadline}</span>
           </div>
-          {barButton(t('bar.newTask'), onNewTask, <RotateCcw size={16} aria-hidden="true" />)}
           {closeControl}
         </>
       )
@@ -981,15 +1089,20 @@ export function ScreenBar({
           )}
           {undelivered !== '' && <p className={css.unverifiedNotice}>{undelivered}</p>}
           <div className={css.actionRow}>
-            <button
-              type="button"
-              className={css.actionButton}
-              data-variant="primary"
-              onClick={onOpenConversation}
-            >
+            <button type="button" className={css.actionButton} data-variant="primary" onClick={onNewTask}>
+              {t('bar.continue')}
+            </button>
+            {earlier.length > 0 && (
+              <button type="button" className={css.actionButton} aria-expanded={detailsOpen}
+                onClick={() => { setDetailsChoice(!detailsOpen) }}>
+                {t('bar.reviewSteps')}
+              </button>
+            )}
+            <button type="button" className={css.actionButton} data-variant="ghost" onClick={onOpenConversation}>
               {t('bar.openConversation')}
             </button>
           </div>
+          {detailsOpen && earlier.length > 0 && <div className={css.finishedSteps}>{stepList}</div>}
         </div>
       )
       break

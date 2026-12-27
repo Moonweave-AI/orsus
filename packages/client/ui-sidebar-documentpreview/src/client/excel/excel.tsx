@@ -43,12 +43,12 @@ export function ExcelBody({ content, format, limits, t, loading }: LoadedExcelBo
   }, [state])
   if (data === undefined) {
     return <div role="alert">
-      <EmptyState compact illustration="docs" title={t('failedTitle')} body={t('invalid')} />
+      <EmptyState compact centered illustration="docs" title={t('failedTitle')} body={t('invalid')} />
     </div>
   }
   if (state?.data !== data || state.format !== format) return loading
   if ('error' in state) {
-    return <ErrorState compact illustration="docs" title={t('failedTitle')}
+    return <ErrorState compact centered illustration="docs" title={t('failedTitle')}
       desc={t(state.error === 'tooLarge' || state.error === 'timeout' || state.error === 'encoding' ? state.error : 'invalid')}
       retryLabel={t('retry')} onRetry={() => { setAttempt(value => value + 1) }} />
   }

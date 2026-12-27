@@ -47,6 +47,10 @@ It needs `storageDomain`, `subprocess`, `spaceRegistry`, `workspaceRegistry`, an
 
 ### Sources
 
+GitHub searches for requested and authored pull requests independently. Closed and merged views also search for participation. The open team list reads [repository metadata](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user) and [pull requests](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests) with read access. Agents restricted to selected repositories skip repository discovery. If GitHub denies listing one repository, a [scoped search](https://docs.github.com/en/rest/search/search#search-issues-and-pull-requests) with the same connection may recover visible rows. Search needs no extra fine-grained token permissions. The warning clears only when the search explicitly reports complete, untruncated results covering all known rows. Independent failures appear in `ReviewNotice.details`. Partial pages are never cached. A successful retry clears the warning.
+
+Review starts a Session for the selected pull request. Only the initiating member can read its `ReviewDraftResult` through `reviewDraft`. The result names the Session, commit and state. It includes final text only after the first turn successfully reads this request and completes. Releasing the active Session or restarting the Host ends draft retrieval. GitHub accepts the confirmed body and selected line comments in one review on the verified commit. Reviews require Pull requests write permission. Merging requires Contents write permission and remains subject to repository rules.
+
 | Source | Cannot do |
 |---|---|
 | Local branches | Comment on a range, rebase. Merging needs Git 2.38 or newer. |
@@ -69,7 +73,9 @@ An ability that is off carries its reason in English and Chinese. A server accou
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-**Providers.** `ctx.codeReview.registerProvider` adds a provider whose sources are resolved for each actor. A source that fails adds a notice to the list and leaves the other rows.
+**Providers.** `ctx.codeReview.registerProvider` adds a provider whose sources are resolved for each actor. A source that fails adds a notice to the list and leaves the other rows. A server that cannot be reached is named in the notice with the cause (DNS, timeout, certificate or network code) and the proxy in use; requests follow the system proxy.
+
+An account can return rows alongside a notice when a search or repository read fails. The next read retries that account. A signed-out account returns no rows.
 
 **Who sees what.** A member sees the local branches of the Space's mounted projects that the Space lets them authorize. A tool call reaches only the mounted project that holds the Session's directory. Server sources are the connections the actor may use.
 

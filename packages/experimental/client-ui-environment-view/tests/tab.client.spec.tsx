@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { EnvironmentTab, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
@@ -131,6 +131,32 @@ describe('EnvironmentTab live view', () => {
     expect(remote.handle.sent).toEqual([])
     act(() => { remote.handle.emit({ type: 'takeover', takeover: null, controlling: false }) })
     await view.findByText(en['control.agent'])
+  })
+
+  it('waits for explicit confirmation on the controlling desktop and allows early revocation', async () => {
+    const { remote, model, view } = mount(remote => remote.status.mockResolvedValue(ok({
+      ...desktopOnly, environment: { ...desktopOnly.environment, supportsTakeoverBrowsing: true },
+    })), 'desktop')
+    await waitFor(() => { expect(remote.attached).toContain('desktop') })
+    const takeover = takeoverOf('desktop')
+    act(() => { remote.handle.emit({ type: 'ready', surface: 'desktop', viewId: VIEW, takeover, controlling: false }) })
+    await view.findByText(en['control.paused'])
+    expect(view.queryByText(en['web.allow'])).toBeNull()
+    act(() => {
+      model.desktopReady()
+      remote.handle.emit({ type: 'takeover', takeover, controlling: true })
+    })
+    fireEvent.click(await view.findByText(en['web.allow']))
+    await view.findByText(en['web.body'])
+    expect(remote.setTakeoverBrowsing).not.toHaveBeenCalled()
+    fireEvent.click(view.getByText(en['lifecycle.cancel']))
+    expect(remote.setTakeoverBrowsing).not.toHaveBeenCalled()
+    fireEvent.click(view.getByText(en['web.allow']))
+    fireEvent.click(within(await view.findByRole('dialog')).getByText(en['web.allow']))
+    fireEvent.click(await view.findByText(en['web.stop']))
+    expect(remote.setTakeoverBrowsing).toHaveBeenNthCalledWith(1, SESSION, VIEW, takeover.id, true, expect.any(AbortSignal))
+    expect(remote.setTakeoverBrowsing).toHaveBeenNthCalledWith(2, SESSION, VIEW, takeover.id, false, expect.any(AbortSignal))
+    await view.findByText(en['web.allow'])
   })
 
   it('offers Take over and Return control for an approved browser takeover awaiting its viewer', async () => {

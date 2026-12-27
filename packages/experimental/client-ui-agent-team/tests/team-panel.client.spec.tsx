@@ -96,7 +96,7 @@ function bench(options: {
   lastOpen = open
   const clusterActions = {
     setPageVisible: vi.fn(), decidePrompt: vi.fn().mockResolvedValue(true), selectAgent: vi.fn(),
-    openAgentSession: vi.fn(), sendPlanWish: vi.fn(), startNewMission: vi.fn(),
+    openAgentSession: vi.fn(), startNewMission: vi.fn(),
   } as Partial<ClusterPageActions> as ClusterPageActions
   const injected = { openTeammate: vi.fn(), openClusterPage: vi.fn(), clusterActions }
   const cluster = createSnapshotStore<ClusterPageState>(INITIAL_CLUSTER_PAGE_STATE)
@@ -317,6 +317,10 @@ describe('TeamPanel', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /^lead/u }).disabled).toBe(true)
     expect([...document.querySelectorAll('li[data-status]')].map(step => step.getAttribute('data-status'))).toEqual(['pending', 'pending', 'completed'])
 
+    fireEvent.click(screen.getByRole('button', { name: /^worker/u }))
+    expect(screen.getByRole('alert').textContent).toBe('Error: navigation failed')
+    fireEvent.click(screen.getByRole('button', { name: /Dismiss error|关闭错误提示/u }))
+    expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^worker/u }))
     expect(screen.getByRole('alert').textContent).toBe('Error: navigation failed')
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })

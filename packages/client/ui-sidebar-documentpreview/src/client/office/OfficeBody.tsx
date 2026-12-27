@@ -60,7 +60,7 @@ export function OfficeBody(props: OfficeBodyProps): ReactNode {
   if (request === undefined) return null
   if (view?.failure !== undefined) {
     return <div data-textpreview-failed={view.failure.code}>
-      <ErrorState compact title={t('failedTitle')} desc={view.failure.message} retryLabel={t('retry')} onRetry={request.reload} />
+      <ErrorState compact centered title={t('failedTitle')} desc={view.failure.message} retryLabel={t('retry')} onRetry={request.reload} />
     </div>
   }
   if (file === undefined) return <LoadingIndicator label={t('loading')} />

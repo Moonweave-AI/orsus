@@ -1,8 +1,8 @@
 /** Activity dialog: every logged change to tasks, projects, labels, milestones, views, and blocks, with Undo. */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Eye, RotateCcw, Undo2, WifiOff } from 'lucide-react'
-import { Button, Dialog, EmptyState, EntityRichText, ErrorState, kit, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Dialog, EmptyState, EntityRichText, ErrorState, kit, SkeletonRows, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { Translate } from '../locales.ts'
 import { Who } from './parts.tsx'
@@ -12,17 +12,62 @@ import css from './projects.module.css'
 const { cx } = kit
 
 /**
- * Name with an agent mark when the actor is an agent, used in "Created by" lines.
- * @param props.id - actor id.
+ * Resolve the activity writer separately from the authorizing principal.
+ * @returns Display name and avatar for a recorded actor.
+ */
+export function useActivityAuthor() {
+  const t = useT()
+  const personOf = usePersonOf()
+  const name = useName()
+  return (actor: ActivityEntry['actor'], size: number) => {
+    const person = personOf(actor.id)
+    const resolveMemberName = (memberId: string | undefined): string | undefined => {
+      if (memberId === undefined || memberId === '') return undefined
+      const member = personOf(memberId)
+      const label = name(member)
+      return label !== '' ? label : formatUiPrimitiveText('gone.person')
+    }
+    if (actor.kind === 'agent' && person?.kind !== 'agent') {
+      const forName = resolveMemberName(actor.forMember)
+      return {
+        name: t('agent'),
+        avatar: <kit.PersonAvatar name={t('agent')} kind="agent" size={size} />,
+        ...(forName === undefined ? {} : { forText: t('forMember', { name: forName }) }),
+      }
+    }
+    const forName = actor.kind === 'agent' ? resolveMemberName(actor.forMember) : undefined
+    return {
+      name: name(person),
+      avatar: <Who id={actor.id} size={size} />,
+      ...(forName === undefined ? {} : { forText: t('forMember', { name: forName }) }),
+    }
+  }
+}
+
+/**
+ * Name with an agent mark and optional "for <member>" metadata when the actor is an agent, used in "Created by" lines.
+ * @param props - actor id and optional unbound-agent / delegating-member attribution.
  * @returns the inline actor chip.
  */
-export function ActorName({ id }: { id: Id }) {
-  const t = useT(); const name = useName(); const person = usePersonOf()(id)
+export function ActorName({
+  id, agentAuthored, forMember,
+}: {
+  readonly id?: Id | undefined
+  readonly agentAuthored?: boolean | undefined
+  readonly forMember?: Id | undefined
+}) {
+  const t = useT(); const name = useName(); const personOf = usePersonOf()
+  const person = id === undefined ? undefined : personOf(id)
+  const isUnboundAgent = agentAuthored === true && person?.kind !== 'agent'
+  const isAgent = isUnboundAgent || person?.kind === 'agent'
+  const displayName = isUnboundAgent ? t('agent') : (person === undefined ? t('agent') : name(person))
+  const forName = isAgent && forMember !== undefined && forMember !== '' ? (name(personOf(forMember)) || formatUiPrimitiveText('gone.person')) : undefined
   return (
-    <span className={cx(css['row'], css['gap1'])} style={{ display: 'inline-flex' }}>
-      <Who id={id} size={14} />
-      <b className={css['c1']} style={{ fontWeight: 500 }}>{name(person)}</b>
+    <span className={cx(css['row'], css['gap1'])} style={{ display: 'inline-flex', flexWrap: 'wrap' }}>
+      {isUnboundAgent ? <kit.PersonAvatar name={t('agent')} kind="agent" size={14} /> : <Who id={id ?? null} size={14} />}
+      <b className={css['c1']} style={{ fontWeight: 500 }}>{displayName}</b>
       {person?.kind === 'agent' && <span className={cx(css['t-caption'], css['c3'])}>{t('agent')}</span>}
+      {forName !== undefined && <span className={cx(css['t-caption'], css['c3'])}>{t('forMember', { name: forName })}</span>}
     </span>
   )
 }
@@ -82,6 +127,29 @@ export function entryText(t: Translate, entry: ActivityEntry): string {
 }
 
 /**
+ * Render an activity entry's actor attribution, localized sentence, and optional trailing metadata.
+ * @param props - resolved author display, activity entry, and optional trailing node.
+ * @returns inline activity sentence element.
+ */
+export function ActivityEntrySentence(props: {
+  readonly author: { readonly name: string; readonly forText?: string | undefined }
+  readonly entry: ActivityEntry
+  readonly suffix?: ReactNode
+}): ReactNode {
+  const { author, entry, suffix } = props
+  const t = useT()
+  return (
+    <span className={cx(css['t-ui-reg'], css['c2'])}>
+      <b className={css['c1']} style={{ fontWeight: 500 }}>{author.name}</b>
+      {author.forText !== undefined && <span className={css['c3']}> {author.forText}</span>}
+      {' '}
+      <EntityRichText text={entryText(t, entry)} includeShorthand={false} />
+      {suffix}
+    </span>
+  )
+}
+
+/**
  * Banners for a viewer and for a lost connection.
  * @param props.viewer - the member can only read.
  * @param props.offline - the change stream is down; the bar is left out while the shell shows its connection bar.
@@ -111,7 +179,7 @@ export function StateBanners({ viewer, offline, onRetry }: { viewer: boolean; of
  * @returns the dialog.
  */
 export function ActivityDialog({ onClose, onOpenTask }: { onClose: () => void; onOpenTask: (id: string) => void }) {
-  const t = useT(); const ago = useAgo(); const work = useWork(); const personOf = usePersonOf(); const push = kit.useLabToast()
+  const t = useT(); const ago = useAgo(); const work = useWork(); const authorOf = useActivityAuthor(); const push = kit.useLabToast()
   const withdrawUndo = useWithdrawUndo()
   const { openAgentSettings } = work
   const [who, setWho] = useState<'all' | 'human' | 'agent'>('all')
@@ -140,12 +208,16 @@ export function ActivityDialog({ onClose, onOpenTask }: { onClose: () => void; o
       </div>
       <ol className={css['pj-log']} aria-label={t('activity')}>
         {shown.map((e) => {
-          const person = personOf(e.actor.id)
+          const author = authorOf(e.actor, 20)
           return (
             <li key={e.id} data-denied={e.result === 'refused' || e.result === 'denied' || undefined} data-undone={e.result === 'undone' || undefined}>
-              <Who id={e.actor.id} size={20} />
+              {author.avatar}
               <div className={cx(css['grow'], css['col'])} style={{ minWidth: 0 }}>
-                <span className={cx(css['t-ui-reg'], css['c2'])}><b className={css['c1']} style={{ fontWeight: 500 }}>{person?.name[0] ?? e.actor.id}</b> <EntityRichText text={entryText(t, e)} includeShorthand={false} />{e.result === 'undone' && <span className={css['c3']}> · {t('undone')}</span>}</span>
+                <ActivityEntrySentence
+                  author={author}
+                  entry={e}
+                  suffix={e.result === 'undone' ? <span className={css['c3']}> · {t('undone')}</span> : null}
+                />
                 <span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{ago(Math.max(0, Math.round((now - e.at) / 60000)))}</span>
               </div>
               {e.result === 'pending' && <kit.Badge v="warning">{t('waiting')}</kit.Badge>}

@@ -1,14 +1,14 @@
 /** The dialog that writes or imports a skill. */
 
 import { useState, type ReactNode } from 'react'
-import { Button, Dialog, IconWarningTriangleOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Dialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeModel, Outcome, SkillDraft } from '../controller.ts'
 import type { CustomizeT } from '../locales.ts'
 import { EXTENSION_DOMAIN_CATEGORIES, normalizeExtensionCategory, type ExtensionDomainCategory, type SkillEntity } from '../types.ts'
 import { DOMAIN_KEYS } from './domains.ts'
 import css from '../Customize.module.css'
 
-const { Chip, I } = kit
+const { Chip } = kit
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,47}$/
 const BODY_MAX = 65_536
@@ -109,7 +109,7 @@ export function SkillEditor({
       dirty={name !== '' || desc !== '' || body !== ''} discard={discard}
       footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={!ok} onClick={save}>{skill === undefined ? t('create') : t('save')}</Button></>}>
       <div className={css.form} data-fields="form">
-        {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
+        {submitError !== null && <ErrorBar onDismiss={() => { setSubmitError(null) }}>{submitError}</ErrorBar>}
         {skill === undefined && (
           <kit.Field label={t('importSkillUrlLabel')}>
             <div className={css.inlineRow}>

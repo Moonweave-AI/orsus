@@ -6,7 +6,7 @@
 
 [头像裁剪场景](profile-home.e2e.ts) 将生产账户组件编译到持有本地个人资料状态的浏览器 fixture。Chromium 实际执行文件读取、图片解码、拖动、缩放和 JPEG 编码；断言检查保存图片的尺寸和像素，不替换 Canvas API。
 
-需要显式启用的 [Agent 设备侧栏场景](device-sidebar.e2e.ts) 使用组织系统 profile，创建真实 Space、resident、已挂载工作区和录制的工作会话，验证归属数据延迟到达时的首次打开、刷新后重新打开已有 resident 会话、切换两个 Agent 并复用各自独立的容器、选择已删除执行目标后的恢复、实时画面解码、终端输出、在 Files 中读取终端创建的文件、侧栏收起与缩放恢复，以及切换 Space 后的隔离。准备 profile 的 GUI 镜像及兼容 Docker 的运行时，构建后执行 `ORSUS_SNAPSHOT=replay ORSUS_DEVICE_SIDEBAR_CONTAINER=1 pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/device-sidebar.e2e.ts`。未设置此标志时跳过场景；清理阶段会销毁 fixture 的 resident 容器与卷。
+需要显式启用的 [Agent 设备侧栏场景](device-sidebar.e2e.ts) 使用组织系统 profile，通过智能体资料页的“打开电脑”按钮打开电脑，创建真实 Space、resident、已挂载工作区和录制的工作会话，验证归属数据延迟到达时的首次打开、刷新后重新打开已有 resident 会话、切换两个 Agent 并复用各自独立的容器、选择已删除执行目标后的恢复、实时画面解码、终端输出、在 Files 中读取终端创建的文件、侧栏收起与缩放恢复，以及切换 Space 后的隔离。准备 profile 的 GUI 镜像及兼容 Docker 的运行时，构建后执行 `ORSUS_SNAPSHOT=replay ORSUS_DEVICE_SIDEBAR_CONTAINER=1 pnpm exec vitest run --config vitest.web.config.ts apps/web/tests/device-sidebar.e2e.ts`。未设置此标志时跳过场景；清理阶段会销毁 fixture 的 resident 容器与卷。
 
 手动[窗口导航测量](window-navigation.perf.ts) 使用 25 份合成文档和 12 张不同头像。它报告真实点击到导航选中、目标内容就绪的耗时，分别记录首次 Space 目录显示与共享快照页数可见的时间，并测量文档提交到该页数刷新的耗时。每个样本包含 API 请求路径。构建后运行 `pnpm exec vitest run --config vitest.web.perf.config.ts apps/web/tests/window-navigation.perf.ts`，不要同时运行构建或其他基准任务。测量排除首次引导、外部网络延迟、模型调用和内存占用，不设 CI 时间阈值。
 

@@ -36,8 +36,6 @@ export const RIGHTBAR_DEFAULT = 408
 export const RIGHTBAR_MIN = 320
 /** Right panel drag clamp ceiling. */
 export const RIGHTBAR_MAX = 720
-/** Session width kept beside an expanded right panel. */
-export const RIGHTBAR_WIDE_CENTER = 368
 
 /**
  * Clamp a panel width into its contract range.
@@ -58,6 +56,7 @@ export function clampWidth(px: number, min: number, max: number): number {
  * @param collapsedWidth - track width of the closed sidebar; the default keeps
  *   the icon rail, 0 hides the column entirely (macOS desktop).
  * @param leadingInset - space between the left track and the Session column.
+ * @param trailingInset - space between the final visible column and the window edge.
  * @returns actual widths after shrinking or removing the right track; only
  *   without that track may the center fall below its minimum, down to zero.
  */
@@ -67,11 +66,12 @@ export function computeColumns(
   rightbar: number,
   collapsedWidth = SIDEBAR_COLLAPSED,
   leadingInset = 0,
+  trailingInset = SESSION_INSET,
 ): Columns {
   const s = sidebar === 0 ? collapsedWidth : clampWidth(sidebar, SIDEBAR_MIN, SIDEBAR_MAX)
-  const available = viewport - s - leadingInset - CENTER_MIN - SESSION_INSET
+  const available = viewport - s - leadingInset - CENTER_MIN - trailingInset
   const r = rightbar === 0 || available < RIGHTBAR_MIN
     ? 0
     : Math.min(available, clampWidth(rightbar, RIGHTBAR_MIN, RIGHTBAR_MAX))
-  return { sidebar: s, center: Math.max(0, viewport - s - (r === 0 ? 0 : r + SESSION_INSET)), rightbar: r }
+  return { sidebar: s, center: Math.max(0, viewport - s - (r === 0 ? 0 : r + trailingInset)), rightbar: r }
 }

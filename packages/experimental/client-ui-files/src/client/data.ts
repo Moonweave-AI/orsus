@@ -52,7 +52,7 @@ const EXT_LANG: Readonly<Record<string, LangKey>> = {
  * @param f - file node.
  * @returns locale key for the language label.
  */
-export const langOf = (f: FNode): LangKey => {
+export const langOf = (f: Pick<FNode, 'kind' | 'name'>): LangKey => {
   if (f.kind === 'folder' || f.kind === 'image') return LANG[f.kind]
   const dot = f.name.lastIndexOf('.')
   const ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : ''
@@ -124,4 +124,24 @@ export function copyName(name: string, taken: (candidate: string) => boolean): s
   let out = `${base} copy${ext}`
   while (taken(out)) out = `${base} copy ${++n}${ext}`
   return out
+}
+
+const IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp|ico|avif)$/iu
+const AUDIO_EXT_RE = /\.(?:mp3|wav|ogg|m4a|flac|aac)$/iu
+const VIDEO_EXT_RE = /\.(?:mp4|mov|webm|mkv|avi|m4v)$/iu
+const PDF_EXT_RE = /\.pdf$/iu
+const OFFICE_EXT_RE = /\.(?:docx|xlsx|pptx)$/iu
+
+/**
+ * Select the in-app viewer for files which the text editor must not decode.
+ * @param name - filename including its extension.
+ * @returns the matching viewer, if any.
+ */
+export function binaryViewer(name: string): 'image' | 'audio' | 'video' | 'pdf' | 'office' | undefined {
+  if (PDF_EXT_RE.test(name)) return 'pdf'
+  if (OFFICE_EXT_RE.test(name)) return 'office'
+  if (IMAGE_EXT_RE.test(name)) return 'image'
+  if (AUDIO_EXT_RE.test(name)) return 'audio'
+  if (VIDEO_EXT_RE.test(name)) return 'video'
+  return undefined
 }

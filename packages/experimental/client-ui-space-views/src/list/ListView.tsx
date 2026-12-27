@@ -10,7 +10,7 @@ import {
 import { LIST_ROW_HEIGHT, listWindow } from './window.ts'
 import css from './ListView.module.css'
 import { useViewportHeight } from '../client/viewport-height.ts'
-import { Button, Checkbox, EmptyState, isComposingKey, Select } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Checkbox, EmptyState, isComposingKey, Select } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Select id of the empty choice. */
 const NONE = '$none'
@@ -175,10 +175,7 @@ function ListBody({ view, properties, rows, values, onOpen, members = NO_MEMBERS
       </div>
       {failed
         ? (
-          <div className={css.notice} role="alert">
-            <span>{t('list.saveFailed')}</span>
-            <Button size="xs" onClick={() => { setFailed(false) }}>{t('list.saveDismiss')}</Button>
-          </div>
+          <ErrorBar onDismiss={() => { setFailed(false) }}>{t('list.saveFailed')}</ErrorBar>
         )
         : null}
       {items.length === 0

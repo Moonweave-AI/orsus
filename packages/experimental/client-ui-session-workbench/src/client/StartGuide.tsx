@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { FileCode2, Folder, GitCompareArrows, Globe, MessageSquare, Search, SquareTerminal } from 'lucide-react'
+import { FileCode2, Folder, GitCompareArrows, Globe, MessageSquare, Monitor, Search, SquareTerminal } from 'lucide-react'
 import type { JobsSnapshot } from '@moonweaveai/orsus-api-job-controller/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-browser/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
@@ -15,7 +15,7 @@ import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import { fetchGitStatus, type WorkbenchFetch } from './api.ts'
 import type { NS } from './locales.ts'
 import css from './StartGuide.module.css'
-import { Button, isComposingKey, SearchField } from '@moonweaveai/orsus-client-ui-primitives'
+import { Illustration, isComposingKey, SearchField } from '@moonweaveai/orsus-client-ui-primitives'
 
 const WEB_TLD_PATTERN = /\.(?:com|org|net|io|dev|ai|app|co|gov|edu|local|me|xyz|gg|sh|so|cloud|tech|site|page)(?:\/|$)/i
 const CODE_EXT_PATTERN = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|css|scss|html|yml|yaml|toml|py|rs|go|java|rb|sh|sql|txt)$/i
@@ -76,7 +76,13 @@ export interface StartGuideInjected {
   readonly watchJobs: (sessionId: SessionId) => () => void
   /** Follow one task's printed output; returns the release. */
   readonly observeJob: (sessionId: SessionId, job: JobView['id']) => () => void
-  readonly hooks: { readonly jobs: ObservableSnapshot<JobsSnapshot> }
+  /** Whether a tab type of this kind is installed, so no row opens nothing. */
+  readonly hasTool: (kind: string) => boolean
+  readonly hooks: {
+    readonly jobs: ObservableSnapshot<JobsSnapshot>
+    /** Changes whenever a tab type is added or removed. */
+    readonly tabTypes: ObservableSnapshot<readonly unknown[]>
+  }
   /** Optional HTTP carrier override for unit tests. */
   readonly fetcher?: WorkbenchFetch
 }
@@ -88,10 +94,12 @@ export type StartGuideProps =
   & InjectFace<StartGuideInjected>
 
 const TOOLS = [
-  { kind: 'files', icon: Folder, label: 'guide.tool.files' },
   { kind: 'browser', icon: Globe, label: 'guide.tool.browser' },
-  { kind: 'side-chat', icon: MessageSquare, label: 'guide.tool.sideChat' },
+  { kind: 'files', icon: Folder, label: 'guide.tool.files' },
   { kind: 'terminal', icon: SquareTerminal, label: 'guide.tool.terminal' },
+  { kind: 'review', icon: GitCompareArrows, label: 'guide.tool.review' },
+  { kind: 'side-chat', icon: MessageSquare, label: 'guide.tool.sideChat' },
+  { kind: 'environment', icon: Monitor, label: 'guide.tool.computer' },
 ] as const
 
 /** Changed files suggested before anything is typed. */
@@ -121,9 +129,10 @@ function Suggestion({ icon: Icon, name, detail, launcher, open }: {
  * @returns the search bar, tools and suggestions.
  */
 export function StartGuide({
-  sessionId, useTabInfo, searchFiles, watchJobs, observeJob, useJobs, fetcher, t,
+  sessionId, useTabInfo, searchFiles, watchJobs, observeJob, useJobs, useTabTypes, hasTool, fetcher, t,
 }: StartGuideProps): ReactNode {
   const { tab } = useTabInfo()
+  useTabTypes(types => types)
   useEffect(() => watchJobs(sessionId), [sessionId, watchJobs])
   const running = useJobs(snapshot => (snapshot.rows[sessionId] ?? [])
     .filter(job => job.status === 'running').map(job => job.id).join('\n'))
@@ -151,7 +160,8 @@ export function StartGuide({
   const [found, setFound] = useState<{ readonly term: string; readonly paths: readonly string[] } | null>(null)
 
   const term = query.trim().toLowerCase()
-  const fileTerm = classifyStartQuery(query)?.kind === 'url' ? '' : query.trim()
+  const pathTerm = term.replaceAll('\\', '/')
+  const fileTerm = classifyStartQuery(query)?.kind === 'url' ? '' : query.trim().replaceAll('\\', '/')
   useEffect(() => {
     if (fileTerm === '') return
     const controller = new AbortController()
@@ -167,8 +177,7 @@ export function StartGuide({
   const url = target?.kind === 'url' ? target.url : undefined
   const matches = found?.term === fileTerm ? found.paths : []
   const files = url !== undefined ? [] : term === '' ? changed.slice(0, SUGGESTED_FILES)
-    : [...new Set([...changed.filter(path => path.toLowerCase().includes(term)), ...matches])].slice(0, MATCHED_FILES)
-  const review = term === '' && changed.length > 0
+    : [...new Set([...changed.filter(path => path.toLowerCase().includes(pathTerm)), ...matches])].slice(0, MATCHED_FILES)
   const siteName = site === undefined ? '' : site.replace(/^https?:\/\//, '').replace(/\/$/, '')
   const shownSite = url === undefined && siteName.toLowerCase().includes(term) ? site : undefined
 
@@ -191,26 +200,25 @@ export function StartGuide({
   return (
     <div className={css.root} data-workbench-start="">
       <div className={css.launchpad}>
+        {term === '' && <span className={css.drawing}><Illustration variant="folder" size={92} trim /></span>}
         <div onKeyDownCapture={holdComposing}
           ref={(node) => { node?.querySelector('input')?.setAttribute('data-workbench-start-input', '') }}>
           <SearchField className={css.omni ?? ''} value={query} onChange={setQuery} onSubmit={submit}
             ariaLabel={t('guide.search')} clearLabel={t('search.clear')} />
         </div>
         {term === '' && (
-          <section>
-            <h3>{t('guide.open')}</h3>
-            <div className={css.tools}>
-              {TOOLS.map(({ kind, icon: Icon, label }) => (
-                <button key={kind} type="button" data-workbench-launcher={kind}
-                  onClick={() => { tab.actions.openTab(kind, { replaceTab: true }) }}>
-                  <Icon size={16} aria-hidden="true" />
-                  <span>{t(label)}</span>
-                </button>
-              ))}
-            </div>
-          </section>
+          <div className={css.tools} role="group" aria-label={t('guide.open')}>
+            {TOOLS.filter(({ kind }) => hasTool(kind)).map(({ kind, icon: Icon, label }) => (
+              <button key={kind} type="button" data-workbench-launcher={kind}
+                onClick={() => { tab.actions.openTab(kind, { replaceTab: true }) }}>
+                <Icon size={16} aria-hidden="true" />
+                <span>{t(label)}</span>
+                {kind === 'review' && changed.length > 0 && <small>{t('guide.badge.changes', { count: changed.length })}</small>}
+              </button>
+            ))}
+          </div>
         )}
-        {(term !== '' || files.length > 0 || review || shownSite !== undefined) && (
+        {(term !== '' || files.length > 0 || shownSite !== undefined) && (
           <section className={css.suggested}>
             <h3>{t(term === '' ? 'guide.suggested' : 'guide.results')}</h3>
             {url !== undefined && (
@@ -221,20 +229,12 @@ export function StartGuide({
                 open={() => { openAddress(shownSite) }} />
             )}
             {files.map((path) => {
-              const slash = path.lastIndexOf('/')
+              const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
               return (
                 <Suggestion key={path} icon={FileCode2} launcher="file" name={path.slice(slash + 1)}
-                  detail={path.slice(0, slash + 1)} open={() => { openFile(path) }} />
+                  detail={path.slice(0, slash + 1)} open={() => { openFile(path.replaceAll('\\', '/')) }} />
               )
             })}
-            {review && (
-              <Button size="xs" className={css.reviewLink} data-workbench-suggestion="review"
-                icon={<GitCompareArrows size={14} aria-hidden="true" />}
-                onClick={() => { tab.actions.openTab('review', { replaceTab: true }) }}>
-                {t('guide.review.title')}
-                <small>{t('guide.badge.changes', { count: changed.length })}</small>
-              </Button>
-            )}
             {url === undefined && files.length === 0 && shownSite === undefined && term !== '' && (
               <Suggestion icon={Search} launcher="find" name={t('guide.findInFiles', { query: query.trim() })}
                 detail={t('guide.tool.files')} open={() => { findFiles(query.trim()) }} />

@@ -293,6 +293,11 @@ export type RequestHeaderReason = 'initial' | 'resume' | 'change' | 'series'
  */
 export interface SessionEventMap {
   /**
+   * A new job starts in this Session without a message that says so, so permissions given "for this session" end
+   * here. Log-only; see `endsSessionGrants`.
+   */
+  'session/grants-ended': Record<string, never>
+  /**
    * Opens turn `turn` before the loop claims queued input or runs pre-step.
    * Rejection, empty input, cancellation, or failure may close it with no
    * step; otherwise the following identified `user/message` event or batch

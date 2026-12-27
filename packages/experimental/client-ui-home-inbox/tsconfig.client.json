@@ -7,16 +7,16 @@
   },
   "include": [
     "src/sender.tsx",
+    "src/alert-words.ts",
     "src/client",
     "src/home",
     "src/inbox",
-    "src/proactive",
     "src/css-modules.d.ts"
   ],
   "exclude": [
     "src/home/domain.ts",
     "src/home/storage.ts",
-    "src/proactive/domain.ts"
+    "src/home/presence-action.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

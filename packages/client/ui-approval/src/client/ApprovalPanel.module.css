@@ -380,3 +380,16 @@
   padding: 12px 16px;
   border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
+
+/* The line above several waiting requests: how many there are, and allowing the alike ones together. */
+.queue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  max-width: var(--dsw-composer-card-max-width);
+  margin: 0 auto;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
+}

@@ -1,6 +1,6 @@
 /** Task-local Agent kickoff and selection of an immutable draft's steps. */
 import { useRef, useState } from 'react'
-import { Button, IconSparkleRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconSparkleRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { StructuredPlanState } from '@moonweaveai/orsus-space/types'
 import type { SpaceInjected } from './index.ts'
@@ -42,7 +42,7 @@ export function SpaceTaskDraftKickoff({ taskId, plannerId, revision, canStart, s
         onClick={() => { void draft() }}>
         <IconSparkleRegular size={14} />{t('work.task.draftWithAgent')}
       </Button>}
-    {state.kind === 'error' ? <p className={css.error} role="alert">{t('work.task.requestDraftFailed')}</p> : null}
+    {state.kind === 'error' ? <ErrorBar>{t('work.task.requestDraftFailed')}</ErrorBar> : null}
   </div>
 }
 
@@ -91,6 +91,6 @@ export function SpaceTaskDraftReview({ draft, editable, t, commit }: Pick<SpaceI
       <Button size="sm" variant="primary" aria-busy={pending} disabled={pending || selected.length === 0 || decisions.size < steps.length}
         onClick={() => { void submit(selected) }}>{t('work.task.applySelectedSteps')}</Button>
     </div> : null}
-    {failed ? <p className={css.error} role="alert">{t('teams.saveFailed')}</p> : null}
+    {failed ? <ErrorBar>{t('teams.saveFailed')}</ErrorBar> : null}
   </div>
 }

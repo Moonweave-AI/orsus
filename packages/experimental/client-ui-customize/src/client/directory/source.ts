@@ -8,7 +8,7 @@ import type {
   DirectoryView, IntegrationSettings, IntegrationsRemote, ReadView, SignInStart, SignInState, WebhookView,
 } from '@moonweaveai/orsus-experimental-integrations'
 import type {
-  ConnectInput, ConnectionChange, ConnectionView, ReceiptView,
+  ConnectInput, ConnectionChange, ConnectionView, ReceiptView, SelectionTarget,
 } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { LiveViewsRemote } from '../app-views/index.ts'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
@@ -70,6 +70,10 @@ export interface AppsCommands {
   webhook(id: string, renew: boolean): Promise<AppsOutcome<WebhookView>>
   /** Change the settings of the Apps page. */
   settings(change: Partial<IntegrationSettings>): Promise<AppsOutcome<IntegrationSettings>>
+  /** Read explicit connection selection for an agent or session when supported. */
+  selection?(target: SelectionTarget): Promise<AppsOutcome<readonly string[] | null>>
+  /** Store explicit connection selection for an agent or session when supported. */
+  select?(target: SelectionTarget, connections: readonly string[] | null): Promise<AppsOutcome<null>>
 }
 
 /** Receipts shown on an app page. */
@@ -172,6 +176,14 @@ export class IntegrationsSource implements AppsCommands {
 
   settings(change: Partial<IntegrationSettings>): Promise<AppsOutcome<IntegrationSettings>> {
     return this.change(() => this.remote.settings(change, this.lifetime.signal))
+  }
+
+  selection(target: SelectionTarget): Promise<AppsOutcome<readonly string[] | null>> {
+    return this.settle(() => this.remote.selection(target, this.lifetime.signal))
+  }
+
+  select(target: SelectionTarget, connections: readonly string[] | null): Promise<AppsOutcome<null>> {
+    return this.change(() => this.remote.select({ target, connections }, this.lifetime.signal))
   }
 
   /** A change reads the directory again, also when it failed: the Host may have marked the connection. */

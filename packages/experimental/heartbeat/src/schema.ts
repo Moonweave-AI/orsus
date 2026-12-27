@@ -30,6 +30,8 @@ const tickRecordSchema: z.ZodType<HeartbeatTickRecord> = z.strictObject({
   agenda: agendaCountsSchema,
   sessionId: z.string().min(1).transform(value => value as SessionId).optional(),
   resolvedAt: epochMs.optional(),
+  summary: z.string().optional(),
+  needsPerson: z.boolean().optional(),
 })
 
 const residentStateSchema: z.ZodType<HeartbeatResidentState> = z.strictObject({

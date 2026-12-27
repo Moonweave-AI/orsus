@@ -3,14 +3,15 @@ import type { ReactNode } from 'react'
 import { Plug, Plus, X } from 'lucide-react'
 import { Button, Dialog, IconButton, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { escapeBidiControls } from '../app-views/fields.ts'
-import type { AutomationItem, Outcome } from '../controller.ts'
+import { REPLY_DRAFT_CHANNEL } from '@moonweaveai/orsus-experimental-automations/types'
+import type { AutomationItem, Outcome, ReplyGroup } from '../controller.ts'
 import type { CustomizeKey, CustomizeT } from '../locales.ts'
 import { localText, type AppsModel, type LocalPair } from './apps.ts'
 import { HookSecret } from './HookSecret.tsx'
 import { SchemaForm } from './SchemaForm.tsx'
 import {
   ACTION_CHOICES, CONDITION_OPS, RECORD_EVENTS, WEEKDAY_KEYS, actionSpecOf, actionWords, blankAction, operationOf, outsideActions,
-  sentenceStart,
+  replyGroupOf, sentenceStart,
   type ActionForm, type ActionKind, type ConditionRow, type Frequency, type Names, type RuleForm, type TriggerForm, type TriggerType,
 } from './model.ts'
 import css from '../Automations.module.css'
@@ -47,9 +48,10 @@ export function Row({ label, children }: { readonly label: string; readonly chil
 }
 
 /** The fields of the trigger. */
-export function When({ t, form, item, apps, disabled, onChange, onHookSecret }: {
+export function When({ t, form, item, apps, groups = [], disabled, onChange, onHookSecret }: {
   readonly t: CustomizeT
   readonly form: TriggerForm
+  readonly groups?: readonly ReplyGroup[] | undefined
   readonly item: AutomationItem | undefined
   readonly apps: AppsModel
   readonly disabled: boolean
@@ -57,6 +59,17 @@ export function When({ t, form, item, apps, disabled, onChange, onHookSecret }: 
   /** Create or replace the secret of this Space's webhooks. */
   readonly onHookSecret: (renew: boolean) => Promise<Outcome>
 }): ReactNode {
+  const replyGroup = replyGroupOf(form)
+  if (replyGroup !== undefined) {
+    return (
+      <Row label={t('au.replyGroup')}>
+        <SelectMenu<string> ariaLabel={t('au.replyGroup')} disabled={disabled || groups.length === 0} value={replyGroup}
+          options={[{ id: '', label: t('au.miss.replyGroup') }, ...groups.map(group => ({ id: group.id, label: group.name || t('au.miss.replyGroup') }))]}
+          onChange={(id) => { onChange({ channel: REPLY_DRAFT_CHANNEL + id }) }} />
+        <p className={css.note}>{t('au.replyHint')}</p>
+      </Row>
+    )
+  }
   // A stored rule stays a schedule or an event rule: the Host keeps the two apart.
   const types: readonly TriggerType[] = item === undefined
     ? ['schedule', 'integration', 'chat', 'webhook', 'record']
@@ -226,7 +239,7 @@ export function OnlyIf({ t, form, events, disabled, onChange }: {
 }
 
 /** The fields of one step. */
-export function Step({ t, action, index, agents, apps, events, disabled, removable, onChange, onRemove }: {
+export function Step({ t, action, index, agents, apps, events, disabled, draftOnly, removable, onChange, onRemove }: {
   readonly t: CustomizeT
   readonly action: ActionForm
   readonly index: number
@@ -234,12 +247,14 @@ export function Step({ t, action, index, agents, apps, events, disabled, removab
   readonly apps: AppsModel
   readonly events: Readonly<Record<string, LocalPair>>
   readonly disabled: boolean
+  readonly draftOnly?: boolean
   readonly removable: boolean
   readonly onChange: (next: ActionForm) => void
   readonly onRemove: () => void
 }): ReactNode {
   let body: ReactNode = null
   if (action.kind === 'ask-resident') {
+    const budget = actionSpecOf(action)['budgetCap']
     body = (
       <>
         <Row label={t('au.agent')}>
@@ -249,8 +264,17 @@ export function Step({ t, action, index, agents, apps, events, disabled, removab
               onChange={(picked) => { if (picked !== null && !disabled) onChange({ ...action, agent: picked }) }} />
           )}
         </Row>
+        <Row label={t('au.budget')}>
+          <input type="number" min={1} className={css.input} data-size="short" aria-label={t('au.budget')} disabled={disabled}
+            value={typeof budget === 'number' && budget !== 0 ? budget : ''}
+            onChange={(event) => { onChange({ ...action, raw: { ...action.raw, budgetCap: Number(event.target.value) } }) }} />
+        </Row>
         <Row label={t('au.instruction')}>
           <textarea className={css.area} rows={3} aria-label={t('au.instruction')} disabled={disabled} value={action.instruction} onChange={(event) => { onChange({ ...action, instruction: event.target.value }) }} />
+        </Row>
+        <Row label={t('au.page')}>
+          <input className={css.input} aria-label={t('au.page')} placeholder={t('au.pageHint')} disabled={disabled} value={action.page ?? ''}
+            onChange={(event) => { onChange({ ...action, page: event.target.value }) }} />
         </Row>
       </>
     )
@@ -324,7 +348,7 @@ export function Step({ t, action, index, agents, apps, events, disabled, removab
       <div className={css.inline}>
         {action.kind === 'keep' ? <span className={css.grow}>{t('au.act.keep', { kind: typeof action.raw['kind'] === 'string' ? action.raw['kind'] : '' })}</span> : (
           <>
-            <SelectMenu<ActionKind> ariaLabel={t('au.action')} disabled={disabled} value={action.kind}
+            <SelectMenu<ActionKind> ariaLabel={t('au.action')} disabled={disabled || draftOnly === true} value={action.kind}
               options={ACTION_CHOICES.map(kind => ({ id: kind, label: t(`au.act.${kind}`) }))}
               onChange={(kind) => { if (kind !== action.kind) onChange(blankAction(kind, agents[0]?.id ?? '')) }} />
             <span className={css.grow} />

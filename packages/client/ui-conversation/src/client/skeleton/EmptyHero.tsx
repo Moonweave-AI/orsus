@@ -83,19 +83,9 @@ export type HeroShellProps = Pick<ConversationContentProps, 't' | 'renderSlot'> 
  */
 export function HeroShell({ t, renderSlot, task, agentName, workspace, sessionId }: HeroShellProps) {
   const workspaceText = workspace ?? t('workspace.defaultName')
-  const defaultHeading = agentName !== undefined
-    ? (
-      <>
-        <h1>{t('hero.headline', { agent: agentName })}</h1>
-        <p>{t('hero.description', { agent: agentName, workspace: workspaceText })}</p>
-      </>
-    )
-    : (
-      <>
-        <h1>{t('hero.defaultHeadline')}</h1>
-        <p>{t('hero.defaultDescription', { workspace: workspaceText })}</p>
-      </>
-    )
+  const defaultHeading = <h1>{agentName === undefined
+    ? t('hero.defaultHeadline')
+    : t('hero.headline', { agent: agentName })}</h1>
   return (
     <div className={css.brand}>
       <span className={css.markHitbox}>

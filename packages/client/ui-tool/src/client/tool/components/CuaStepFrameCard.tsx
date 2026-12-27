@@ -1,7 +1,7 @@
 /** Compact Computer Use step frame card derived purely from persisted Session events and CuaResultMeta. */
 
 import { useEffect, useState, type MouseEvent } from 'react'
-import { Button,
+import { Button, ImageLightbox,
   IconFollowsystemOutlineRegular, IconGlobeOutlineRegular, IconPlayOutlineRegular, IconRightUpOutlineRegular,
   clockTime, Skeleton,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -93,6 +93,7 @@ export function CuaStepFrameCard({
   model, tc, sessionId, loadImage, focusedInPanel, onFocusInSidePanel, onBackToLive,
 }: CuaStepFrameCardProps) {
   const [localFocused, setLocalFocused] = useState(false)
+  const [enlarged, setEnlarged] = useState(false)
   const isFocused = focusedInPanel ?? localFocused
 
   const attachmentRef = resolveFrameAttachmentRef(model)
@@ -207,15 +208,18 @@ export function CuaStepFrameCard({
       {attachmentRef !== null && (
         <div className={css.preview} data-cua-frame-preview>
           {frameState === 'ready' && frameSrc !== null ? (
-            <img
-              className={css.previewImage}
-              src={frameSrc}
-              alt={tc('step.frameAlt', { action: actionLabel })}
-              onError={() => {
-                setFrameSrc(null)
-                setFrameState('error')
-              }}
-            />
+            <button type="button" className={css.previewOpen} aria-label={tc('step.frameEnlarge')}
+              onClick={() => { setEnlarged(true) }}>
+              <img
+                className={css.previewImage}
+                src={frameSrc}
+                alt={tc('step.frameAlt', { action: actionLabel })}
+                onError={() => {
+                  setFrameSrc(null)
+                  setFrameState('error')
+                }}
+              />
+            </button>
           ) : (
             frameState === 'loading'
               ? (
@@ -226,6 +230,15 @@ export function CuaStepFrameCard({
               : <span className={css.previewFallback}>{tc('step.frameUnavailable')}</span>
           )}
         </div>
+      )}
+
+      {enlarged && frameSrc !== null && (
+        <ImageLightbox
+          src={frameSrc}
+          alt={tc('step.frameAlt', { action: actionLabel })}
+          labels={{ dialog: tc('step.frameEnlarged'), close: tc('step.frameClose') }}
+          onClose={() => { setEnlarged(false) }}
+        />
       )}
 
       {model.marks.length > 0 && (

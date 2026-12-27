@@ -1372,7 +1372,8 @@ it('creates an icon-labeled date column and commits only changed dates from the 
   fireEvent.click(screen.getByRole('button', { name: en['property.type'] }))
   fireEvent.click(await screen.findByRole('menuitem', { name: en['property.type.date'] }, { timeout: 5000 }))
   fireEvent.click(screen.getByRole('button', { name: en['page.icon'] }))
-  fireEvent.click(await screen.findByRole('button', { name: translate('icon.named', { name: 'Clock' }) }, { timeout: 5000 }))
+  fireEvent.change(await screen.findByLabelText('Search icons'), { target: { value: 'clock' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'time' }))
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: en['body.save'] }))
     await host.settled()
@@ -1380,7 +1381,7 @@ it('creates an icon-labeled date column and commits only changed dates from the 
   const snapshot = () => host.ctx.spaceRegistry.snapshot(host.space.id)
   const column = snapshot().databases.find(item => item.pageId === host.page.id)?.properties.find(item => item.name === columnName)
   if (column === undefined) throw new Error('The new date column was unavailable')
-  expect(column).toMatchObject({ type: 'date', icon: 'icon:IconClockOutlineRegular' })
+  expect(column).toMatchObject({ type: 'date', icon: 'icon:lucide:clock:default' })
 
   const row = view.getByRole('button', { name: record.title }).closest('tr')
   if (row === null) throw new Error('The observation did not render a table row')

@@ -67,12 +67,18 @@ describe('Redesigned Calendar views and interactions', () => {
     expect(screen.getAllByText('Beta freeze').length).toBeGreaterThan(0)
     const runsLine = screen.getByRole('button', { name: '2 agent runs · Atlas, Scout' })
     expect(runsLine.textContent).toContain('2 agent runs')
+    const legend = within(screen.getByLabelText('Calendar side panel'))
+    const runHue = legend.getByText('Agent runs').querySelector<HTMLElement>('[style]')?.style.getPropertyValue('--hue')
+    expect(runHue).toBeTruthy()
+    expect(runsLine.style.getPropertyValue('--hue')).toBe(runHue)
     expect(document.querySelectorAll('[data-k="agent"] svg').length).toBeGreaterThan(0)
     expect(document.querySelectorAll('[data-empty="true"]').length).toBeGreaterThan(0)
     expect(screen.queryByTitle(/Paused job/)).toBeNull()
 
-    // Clicking "2 agent runs" opens Day view for that day; switch to Week view to inspect spans
+    // Clicking "2 agent runs" opens the unified EventPopover preview card first; "View day (2)" opens Day view
     fireEvent.click(runsLine)
+    const runsPop = screen.getByRole('dialog', { name: 'Atlas login fix' })
+    fireEvent.click(within(runsPop).getByRole('button', { name: 'View day (2)' }))
     expect(screen.getByTestId('cal-heading').textContent).toContain('Monday')
     fireEvent.click(screen.getByRole('button', { name: 'Week' }))
     expect(document.querySelectorAll('[data-weekend="true"]').length).toBe(2)
@@ -139,7 +145,17 @@ describe('Redesigned Calendar views and interactions', () => {
     vi.spyOn(gridEl, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 550, width: 800, height: 550, toJSON: () => ({}),
     })
-    fireEvent.pointerDown(grip, { clientY: 100 })
+    // A pointer that barely moves, and one the system cancels, save nothing.
+    const saved = props.act.mock.calls.length
+    fireEvent.pointerDown(grip, { button: 0, clientY: 100 })
+    fireEvent.pointerMove(window, { clientY: 101 })
+    fireEvent.pointerUp(window)
+    fireEvent.pointerDown(grip, { button: 0, clientY: 100 })
+    fireEvent.pointerMove(window, { clientY: 200 })
+    fireEvent.pointerCancel(window)
+    expect(props.act.mock.calls.length).toBe(saved)
+
+    fireEvent.pointerDown(grip, { button: 0, clientY: 100 })
     fireEvent.pointerMove(window, { clientY: 200 })
     fireEvent.pointerUp(window)
     await waitFor(() => {
@@ -228,7 +244,7 @@ describe('Redesigned Calendar views and interactions', () => {
     expect(screen.getByRole('dialog', { name: '新建时间块' })).toBeTruthy()
   })
 
-  it('shows every day of a six-week month in the mini-month and leaves a browsed month when the calendar moves', () => {
+  it('shows every day of a six-week month in the mini-month and shares month navigation in both directions', () => {
     const props = containerProps({
       project: ready([project()]), task: ready([]), block: ready([]), milestone: ready([]), label: ready([]), person: ready(PEOPLE),
     })
@@ -243,7 +259,7 @@ describe('Redesigned Calendar views and interactions', () => {
     browseToMay()
     expect(within(rail).getByRole('button', { name: 'Monday, May 31' })).toBeTruthy()
 
-    // Today while the cursor is already on today.
+    // Keyboard and button both return the shared cursor to today.
     fireEvent.keyDown(window, { key: 't' })
     expect(mini().textContent).toContain('December 2026')
 
@@ -253,8 +269,10 @@ describe('Redesigned Calendar views and interactions', () => {
 
     browseToMay()
     fireEvent.keyDown(window, { key: 'm' })
+    expect(screen.getByTestId('cal-heading').textContent).toContain('May 2027')
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(mini().textContent).toContain('January 2027')
+    expect(mini().textContent).toContain('June 2027')
+    expect(screen.getByTestId('cal-heading').textContent).toContain('June 2027')
   })
 
   it('projects cron, monthly, interval, and triggerSpec schedules and enforces token-only responsive CSS', () => {
@@ -360,7 +378,96 @@ describe('Redesigned Calendar views and interactions', () => {
     const subtaskSpan = screen.getByRole('button', { name: 'Subtask job · 13:00–14:00 · Running' })
     fireEvent.click(subtaskSpan)
     const subDialog = screen.getByRole('dialog', { name: 'Subtask job' })
-    expect(subDialog.textContent).toContain('(1/4 subtasks)')
+    expect(subDialog.textContent).toContain('1/4 subtasks')
     expect(subDialog.textContent).not.toContain('% done')
+  })
+
+  it('opens the unified EventPopover preview first for To plan tasks and milestones, syncs phase dots in Day mini-month, and drags blocks via moveBlock', async () => {
+    const props = containerProps({
+      project: ready([project({ id: id('launch'), name: 'v2.0 launch', due: TODAY + 10 })]),
+      task: ready([
+        task({ id: id('CAN-P1'), title: 'Dated phase task', project: 'launch', start: TODAY - 3, due: TODAY + 4, status: 'progress' }),
+        task({ id: id('CAN-PLAN'), title: 'Unscheduled plan task', project: 'launch', due: null, status: 'todo', desc: 'See orsus://doc/doc-1' }),
+      ]),
+      milestone: ready([milestone({ id: id('m-top'), project: 'launch', title: 'Alpha gate', at: TODAY + 1 })]),
+      block: ready([block({ id: id('b-drag'), title: 'Draggable focus', day: TODAY, from: 9, to: 10, who: 'chika', kind: 'focus' })]),
+      label: ready([]),
+      person: ready(PEOPLE),
+    })
+    props.act.mockResolvedValue(applied())
+
+    render(<kit.LabToastContext.Provider value={() => undefined}><CalendarContainer {...props} /></kit.LabToastContext.Provider>)
+
+    // 1. Clicking a milestone band opens EventPopover first with Open button
+    fireEvent.click(screen.getAllByText('Alpha gate')[0]!.closest('button') as HTMLElement)
+    const msPop = screen.getByRole('dialog', { name: 'Alpha gate' })
+    expect(within(msPop).getByRole('button', { name: 'Open' })).toBeTruthy()
+    fireEvent.click(within(msPop).getByRole('button', { name: 'Close' }))
+
+    // 2. Clicking a "To plan" task card opens EventPopover first (with EntityRichText chip, not raw URI), then Open opens TaskPeek
+    const rail = screen.getByLabelText('Calendar side panel')
+    fireEvent.click(within(rail).getByText('Unscheduled plan task'))
+    const planPop = screen.getByRole('dialog', { name: 'Unscheduled plan task' })
+    expect(planPop.textContent).not.toContain('orsus://doc/doc-1')
+    fireEvent.click(within(planPop).getByRole('button', { name: 'Open' }))
+    expect(screen.getByRole('complementary', { name: 'Task details' })).toBeTruthy()
+
+    // 3. Switch to Day mode: mini-month still shows milestone/phase orange dots across the full month range
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }))
+    const mini = within(rail).getByRole('region', { name: 'Mini calendar' })
+    expect(mini.querySelectorAll('[style*="--dsw-cat-orange"]').length).toBeGreaterThan(0)
+
+    // 4. Pointer drag-move on the block in Day view persists moved hours via moveBlock
+    const blkBtn = screen.getByTitle(/^Draggable focus/)
+    const gridEl = blkBtn.closest('[class*="timeGrid"]') as HTMLElement
+    vi.spyOn(gridEl, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 550, width: 800, height: 550, toJSON: () => ({}),
+    })
+    fireEvent.pointerDown(blkBtn, { button: 0, clientX: 200, clientY: 100 })
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 200 })
+    fireEvent.pointerUp(window)
+    await waitFor(() => {
+      expect(props.act).toHaveBeenCalledWith('moveBlock', { id: 'b-drag', day: TODAY, from: 11, to: 12 }, undefined)
+    })
+  })
+
+  it('ignores Chinese IME keyCode 229 and background shortcuts while a modal dialog is open, and detaches drag listeners on unmount', () => {
+    const props = containerProps({
+      project: ready([project({ id: id('launch'), name: 'v2.0 launch', due: TODAY + 10 })]),
+      task: ready([]),
+      milestone: ready([]),
+      block: ready([block({ id: id('b-drag'), title: 'Draggable focus', day: TODAY, from: 9, to: 10, who: 'chika', kind: 'focus' })]),
+      label: ready([]),
+      person: ready(PEOPLE),
+    })
+    const view = render(
+      <kit.LabToastContext.Provider value={() => undefined}><CalendarContainer {...props} /></kit.LabToastContext.Provider>)
+
+    // Chinese IME composition (keyCode 229) on 'd' or 'n' must not switch view or open the new-block dialog.
+    fireEvent.keyDown(document.body, { key: 'd', keyCode: 229 })
+    fireEvent.keyDown(document.body, { key: 'n', keyCode: 229 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByTestId('cal-week-head')).toBeNull()
+
+    // Open New block dialog via 'n', then verify pressing 'd' on document.body behind the modal does not switch the calendar view.
+    fireEvent.keyDown(document.body, { key: 'n' })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'd' })
+    expect(screen.queryByTestId('cal-week-head')).toBeNull()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+    // Switch to Day view, start dragging a block, unmount mid-drag, and verify window pointerup no longer calls moveBlock.
+    fireEvent.keyDown(document.body, { key: 'd' })
+    expect(screen.getByTestId('cal-week-head')).toBeTruthy()
+    const blkBtn = screen.getByTitle(/^Draggable focus/)
+    const gridEl = blkBtn.closest('[class*="timeGrid"]') as HTMLElement
+    vi.spyOn(gridEl, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 550, width: 800, height: 550, toJSON: () => ({}),
+    })
+    fireEvent.pointerDown(blkBtn, { button: 0, clientX: 200, clientY: 100 })
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 200 })
+    view.unmount()
+    fireEvent.pointerUp(window)
+    expect(props.act).not.toHaveBeenCalled()
   })
 })

@@ -41,10 +41,50 @@ export interface FilesToast extends kit.LabToast {
 
 /** Mounted local directory metadata returned after linking a folder into the active Space. */
 export interface MountedLocalFolder {
+  /** The association committed but the Host could not refresh its file listing. */
+  readonly refreshFailed?: boolean
+  /** True when the selected folder was already linked to this Space. */
+  readonly alreadyLinked?: boolean
+  /** True when the linked folder path is currently moved or missing on disk. */
+  readonly missing?: boolean
+  /** Active Space mount id. The folder id itself identifies its directory workspace. */
+  readonly mountId?: string
+  readonly secondary?: boolean
+  /** Presentation hint only. Never authorizes a filesystem operation. */
+  readonly managedRoot?: boolean
+  /** Space-level permission, subject to Host and filesystem checks on each operation. */
+  readonly access?: 'read' | 'write'
   readonly id: string
   readonly title: string
   readonly path: string
 }
+
+/** Host-authorized directory links, scoped to the current Space member. */
+export interface LinkedDirectory {
+  readonly workspaceId?: string
+  readonly access?: 'read' | 'write'
+  readonly managedRoot?: boolean
+  readonly missing?: boolean
+  readonly path?: string
+  readonly id: string
+  readonly name: string
+}
+
+/** Host projection of one original, kept separate from the primary workspace file cache. */
+export interface LinkedSource {
+  readonly digest: string
+  readonly desktopAvailable: boolean
+  readonly writable: boolean
+  readonly body:
+    | { readonly kind: 'text'; readonly text: string }
+    | { readonly kind: 'bytes'; readonly mediaType: string; readonly data: string; readonly preview?: { readonly mediaType: string; readonly data: string } }
+    | { readonly kind: 'unavailable'; readonly reason: string }
+}
+
+/** A conditional write reports the committed digest or a safe reason to keep the draft. */
+export type LinkedSave =
+  | { readonly ok: true; readonly digest: string }
+  | { readonly ok: false; readonly reason: 'editor.conflict' | 'editor.unknown' | 'editor.permission' | 'editor.writeError' | 'linkedSize' }
 
 /** Services bound for the lifetime of the mounted plugin. */
 export interface FilesRuntime {
@@ -61,6 +101,22 @@ export interface FilesRuntime {
   readonly openFolderSettings?: (() => void) | undefined
   /** Open the real Directory Picker and link the chosen folder directly into the active Space. */
   readonly mountLocalFolder?: (() => Promise<MountedLocalFolder | null>) | undefined
+  /** Detach a linked folder from Orsus while leaving its original files untouched on disk; optionally name the chosen replacement primary mount. */
+  readonly unmountFolder?: ((mountId: string, nextPrimaryMountId?: string | null) => Promise<boolean>) | undefined
+  /** Pick a new location for a moved or missing linked folder and replace the old link. */
+  readonly relocateFolder?: ((mountId: string) => Promise<MountedLocalFolder | null>) | undefined
+  /** Switch a linked folder between read-only and read-write mode on the Host for this Space. */
+  readonly setFolderAccess?: ((mountId: string, access: 'read' | 'write') => Promise<boolean> | void) | undefined
+  /** Promote a chosen active secondary linked folder to be the Space's main folder. */
+  readonly setPrimaryFolder?: ((mountId: string) => Promise<boolean>) | undefined
+  /** Import dropped files and folders directly into a specific linked folder mount. */
+  readonly importLinkedEntries?: ((
+    mountId: string,
+    baseDir: string,
+    entries: readonly { readonly path: string; readonly file: File | null }[],
+  ) => Promise<{ readonly count: number; readonly hasFolders: boolean }>) | undefined
+  /** Open a fresh Session in this active primary or secondary directory after Host authorization. */
+  readonly startFolderSession?: (workspaceId: string) => Promise<void>
   /** Reveal a relative file or folder path inside the Host file manager (Finder / Explorer). */
   readonly revealInSystem?: ((relativePath: string) => Promise<boolean>) | undefined
   /** Open a relative file path with the Host OS default application. */
@@ -69,6 +125,23 @@ export interface FilesRuntime {
   readonly hasMounts?: (() => Promise<boolean | undefined>) | undefined
   /** Resolve metadata for the currently mounted local folder of the active Space, or null when unmounted. */
   readonly getMountedFolder?: (() => Promise<MountedLocalFolder | null>) | undefined
+  /** Stable local scope for this member's file handles. */
+  readonly memberScope?: () => string | undefined
+  /** Active secondary mounts, independent of the file entity root. */
+  readonly linkedDirectories?: () => Promise<LinkedDirectory[]>
+  /** Direct children authorized by the Host. */
+  readonly browseLinked?: (mountId: string, relativePath: string) => Promise<{
+    entries: readonly { name: string; relativePath: string; kind: string }[]
+    truncated: boolean
+  }>
+  /** Read the authorized source for an in-app preview. */
+  readonly readLinked?: (mountId: string, relativePath: string) => Promise<LinkedSource>
+  /** Replace an original only when the Host confirms the version shown to the member. */
+  readonly saveLinked?: (mountId: string, relativePath: string, expectedDigest: string, text: string) => Promise<LinkedSave>
+  /** Explicit native open of the exact version currently displayed. */
+  readonly openLinked?: (mountId: string, relativePath: string, expectedDigest: string) => Promise<void>
+  /** Create a byte-for-byte copy in the primary directory without overwriting a sibling. */
+  readonly importBytes?: (path: string, file: File) => Promise<void>
   /** Active space id used to scope remembered browser state. */
   readonly spaceId?: () => string | null
   /** Ask for edit access to one file; resolves false where the Space Remote or the member is missing. */

@@ -14,7 +14,8 @@ import type { Context } from '@moonweaveai/cordis'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   boot, composeEntries, initProfile, loadProfileDirectory, readProfilePatches, readProfileManifest,
-  reconcileProfilePatches, OPTIONAL_BUNDLES, OFFICIAL_ON_DEMAND_CATALOG, PluginPackages, readPluginMeta, getOrsusRuntimeVersion,
+  reconcileProfilePatches, OPTIONAL_BUNDLES, OFFICIAL_ON_DEMAND_CATALOG, WORKSPACE_BUNDLES,
+  PluginPackages, readPluginMeta, getOrsusRuntimeVersion,
   type ProfileContext, type RuntimeResolution,
 } from '@moonweaveai/orsus-app-boot'
 import PluginManager, { type Config, type PluginChange, type PluginInstallLogChunk, type PluginInstallProgress, type PluginInstallRequestId } from '../src/index.ts'
@@ -1533,6 +1534,18 @@ it('lists absent Official entries offline without resolving their packages or co
     expect(resolve.mock.calls.some(([name]) => name === entry.packageName)).toBe(false)
   }
   expect(registry).not.toHaveBeenCalled()
+})
+
+it('offers no provider that the workspace layer already runs, installed earlier or not', async () => {
+  const { manager, dir } = await fixture()
+  const [installed] = OFFICIAL_ON_DEMAND_CATALOG.map(entry => entry.packageName) as [string]
+  const manifest = readProfileManifest('test', dir)
+  manifest.dependencies = { ...manifest.dependencies, [installed]: '1.0.0' }
+  manifest.orsus = { ...manifest.orsus, profile: { bundles: [...WORKSPACE_BUNDLES, 'core', 'extra'] } }
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
+  const listed = (await manager.listBundles()).map(bundle => bundle.name)
+  expect(listed).toEqual(expect.arrayContaining([...WORKSPACE_BUNDLES, 'core', 'extra']))
+  for (const entry of OFFICIAL_ON_DEMAND_CATALOG) expect(listed).not.toContain(entry.packageName)
 })
 
 it('distinguishes an unreadable profile dependency from an absent catalog selection', async () => {

@@ -173,7 +173,7 @@ describe('automation_create chat card', () => {
     expect(screen.getByText('Alert Zulip')).toBeTruthy()
     expect(screen.getByText(agentWindowEn['card.state.settingUp'])).toBeTruthy()
 
-    // 2. Settled off with external action (Zulip send): asks once for standing approval before turning on.
+    // 2. Settled off with external action (Zulip send): turning it on asks for standing approval.
     act(() => {
       mockStore.setKind('automation', [
         {
@@ -214,19 +214,12 @@ describe('automation_create chat card', () => {
     rerender(<AutomationCreateCardView bridge={bridge} toolProps={settledProps} />)
 
     expect(screen.getByText(agentWindowEn['card.state.notRunningYet'])).toBeTruthy()
-    expect(screen.getByText(agentWindowEn['card.asksOnce'])).toBeTruthy()
     expect(document.querySelector('[data-app-mark="forgejo"]')).toBeTruthy()
     expect(document.querySelector('[data-app-mark="zulip"]')).toBeTruthy()
 
-    // "Try once" runs a dry run and prints what would happen without sending anything.
-    fireEvent.click(screen.getByRole('button', { name: agentWindowEn['card.tryOnce'] }))
-    await vi.waitFor(() => {
-      expect(mockStore.actCalls).toHaveBeenCalledWith('testAutomation', { id: 'rule-ext-1' })
-      expect(screen.getByText(/Nothing was sent/)).toBeTruthy()
-    })
-
-    // "Change" opens the rule page in Automations.
-    fireEvent.click(screen.getByRole('button', { name: agentWindowEn['card.change'] }))
+    // "Change" in the menu opens the rule page in Automations.
+    fireEvent.click(screen.getByRole('button', { name: `More actions for ${sampleArgs.name}` }))
+    fireEvent.click(screen.getByRole('menuitem', { name: agentWindowEn['card.change'] }))
     expect(window.location.hash).toBe('#/automations/rule-ext-1')
     expect(openAutomationsPanel).toHaveBeenCalledTimes(1)
 
@@ -348,5 +341,28 @@ describe('automation_create chat card', () => {
     )
     expect(screen.getByText(agentWindowEn['card.state.failed'])).toBeTruthy()
     expect(screen.getByRole('alert').textContent).toContain('trigger.kind must be valid')
+  })
+})
+
+describe('automation_create card read before the rule list', () => {
+  it('reads the rules again before it calls a rule it has never seen deleted', async () => {
+    const { bridge, mockStore } = createTestBridge({ locale: 'en' })
+    const reads: (() => void)[] = []
+    mockStore.refetchCalls.mockImplementation(() => new Promise<void>((resolve) => { reads.push(resolve) }))
+    const args = { name: 'Fresh rule', trigger: { kind: 'schedule', everyMinutes: 1 }, actions: [] }
+    render(<AutomationCreateCardView bridge={bridge} toolProps={{
+      ...commonToolProps(),
+      phase: 'result',
+      block: {
+        kind: 'tool-result', seq: 2, time: 200, callId: 'call-auto-1', name: 'automation_create',
+        args: PartialArguments.fromObject(args), call: { name: 'automation_create', argsRaw: JSON.stringify(args) },
+        callTime: 150, content: [{ type: 'text', text: JSON.stringify({ id: 'rule-new', running: true }) }],
+        meta: { ruleId: 'rule-new' }, isError: false, subCalls: [],
+      },
+    }} />)
+    expect(screen.queryByText(agentWindowEn['card.state.deleted'])).toBeNull()
+    expect(mockStore.refetchCalls).toHaveBeenCalledWith('automation')
+    await act(async () => { for (const read of reads) read(); await Promise.resolve() })
+    await vi.waitFor(() => { expect(screen.getByText(agentWindowEn['card.state.deleted'])).toBeTruthy() })
   })
 })

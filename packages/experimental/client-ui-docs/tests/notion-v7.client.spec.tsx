@@ -350,10 +350,10 @@ describe('Full 3-tab DocIconPicker', () => {
 
     // 2. Icons tab with Blue color tint
     fireEvent.click(screen.getByLabelText(en['icon.change']))
-    fireEvent.click(await screen.findByRole('tab', { name: en['icon.tab.icons'] }))
-    fireEvent.click(screen.getByRole('radio', { name: en['icon.color.blue'] }))
-    fireEvent.change(screen.getByLabelText(en['icon.search']), { target: { value: 'sparkles' } })
-    fireEvent.click(await screen.findByRole('button', { name: 'sparkles' }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Icons' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Blue' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search icons' }), { target: { value: 'sparkles' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'ai' }))
     expect(fake.store.act).toHaveBeenCalledWith('setDocIcon', { id: 'plan', icon: 'icon:lucide:sparkles:blue' }, {})
 
     // 3. Upload tab via image URL paste

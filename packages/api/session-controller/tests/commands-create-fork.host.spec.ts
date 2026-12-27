@@ -1,10 +1,13 @@
+import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import AgentRegistry from '@moonweaveai/orsus-agent'
 import type { Agent, AgentHandle, CreateAgentOptions } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-agent-preset-registry'
 import { createUserMessage } from '@moonweaveai/orsus-llm'
 import SessionStore, { SessionId } from '@moonweaveai/orsus-session'
-import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
+import { RemoteError, type PeerId, type PeerScope } from '@moonweaveai/orsus-typert-protocol'
 import TypertRegistry from '@moonweaveai/orsus-typert-registry'
 import type { Workspace, WorkspaceId } from '@moonweaveai/orsus-workspace'
 import { describe, expect, it, vi } from 'vitest'
@@ -70,6 +73,76 @@ describe('Session creation failures', () => {
     const request = createSession.mock.calls[0]?.[0]
     expect(request?.cwd).toBe('/default-workspace')
     expect(Object.keys(request ?? {}).sort()).toEqual(['cwd', 'reusable'])
+    await ctx.fiber.dispose()
+  })
+
+  it('never recreates a missing mounted directory or publishes an Agent after writer access is withdrawn', async () => {
+    const ctx = await baseContext()
+    const path = await mkdtemp(join(tmpdir(), 'orsus-session-project-'))
+    try {
+      const agents = controllerAgents(ctx)
+      const create = vi.spyOn(ctx.agents, 'create')
+      const verifyProject = vi.fn(() => { throw new RemoteError('session/project-forbidden', 'Access withdrawn.', {}) })
+      const missing = join(path, 'missing')
+      const request = { verifyProject, reusable: () => false }
+      await expectFailure(agents.createSession({ ...request, cwd: missing }), 'session/project-forbidden')
+      await expect(stat(missing)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(verifyProject).not.toHaveBeenCalled()
+      await expectFailure(agents.createSession({ ...request, cwd: path }), 'session/project-forbidden')
+      expect(verifyProject).toHaveBeenCalledOnce()
+      expect(create).not.toHaveBeenCalled()
+    } finally {
+      await ctx.fiber.dispose()
+      await rm(path, { recursive: true, force: true })
+    }
+  })
+
+  it('requires a fresh authorized project and binds its Session before attaching the Workspace', async () => {
+    const ctx = await baseContext()
+    const workspace = { id: 'ws' as WorkspaceId, path: '/project', attachSession: vi.fn() }
+    ctx.provide('workspaceRegistry', { get: () => workspace } as never)
+    const createSession = vi.fn(publishedSession(ctx, SessionId('project-session')))
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default')
+    const mountedProject = { spaceId: 's1', mountId: 'm1' }
+    const request = { workspaceId: workspace.id, mountedProject }
+    await expectFailure(controller.create(request), 'session/project-forbidden')
+    const bind = vi.fn()
+    const verify = vi.fn()
+    const authorize = vi.fn(() => ({ bind, verify }))
+    const peer: PeerScope = {
+      id: 'human' as PeerId, ctx, principal: { kind: 'owner' }, interactions: 'answer',
+      signal: new AbortController().signal, dispose: async () => {},
+    }
+    ctx.provide('mountedProjectSessions' as never, { authorize } as never)
+    await expectFailure(controller.create({ ...request, sessionId: SessionId('reuse') }, peer), 'session/project-forbidden')
+    await expectFailure(controller.create({ cwd: '/other', mountedProject }, peer), 'session/project-forbidden')
+    authorize.mockImplementationOnce(() => { throw new Error('revoked') })
+    await expectFailure(controller.create(request, peer), 'session/project-forbidden')
+    expect(createSession).not.toHaveBeenCalled()
+    await expect(controller.create(request, peer)).resolves.toEqual({ sessionId: 'project-session' })
+    expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ peer }), mountedProject, workspace)
+    expect(bind).toHaveBeenCalledWith('project-session')
+    expect(verify).toHaveBeenCalled()
+    expect(workspace.attachSession).toHaveBeenCalledWith('project-session')
+    await ctx.fiber.dispose()
+  })
+
+  it('refuses a project whose Workspace path changes while the Session is being bound', async () => {
+    const ctx = await baseContext()
+    const workspace = { id: 'ws' as WorkspaceId, path: '/project', attachSession: vi.fn() }
+    ctx.provide('workspaceRegistry', { get: () => workspace } as never)
+    const createSession = publishedSession(ctx, SessionId('project-changed'))
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default')
+    const peer: PeerScope = {
+      id: 'human' as PeerId, ctx, principal: { kind: 'owner' }, interactions: 'answer',
+      signal: new AbortController().signal, dispose: async () => {},
+    }
+    ctx.provide('mountedProjectSessions' as never, {
+      authorize: () => ({ verify: () => {}, bind: () => { workspace.path = '/changed'; return Promise.resolve() } }),
+    } as never)
+    const request = { workspaceId: workspace.id, mountedProject: { spaceId: 's1', mountId: 'm1' } }
+    await expectFailure(controller.create(request, peer), 'session/project-forbidden')
+    expect(workspace.attachSession).not.toHaveBeenCalled()
     await ctx.fiber.dispose()
   })
 
@@ -290,6 +363,73 @@ describe('Session fork failures', () => {
     const options = create.mock.calls[0]?.[0]
     if (options === undefined) throw new Error('Agent creation was not attempted')
     expect(options.meta?.agentPreset).toBe('minimal')
+    await ctx.fiber.dispose()
+  })
+
+  it('records the known forker as starter of the forked Session, inherits the source starter when unknown, and refuses guests or departed members', async () => {
+    const ctx = await baseContext()
+    ctx.provide('workspaceRegistry', { list: () => [] } as never)
+    const starters = new Map<string, string>()
+    const spaces = new Map<string, string>()
+    ctx.provide('spaceRegistry' as never, {
+      listSpaces: () => [{ id: 's1', createdAt: '2026-01-01', archived: false, lifecycle: 'active' }],
+      listMembers: () => [
+        { principalId: 'owner-ada', role: 'owner', status: 'active' },
+        { principalId: 'member-bob', role: 'member', status: 'active' },
+        { principalId: 'guest-gus', role: 'guest', status: 'active' },
+      ],
+      hasLeftSpace: (_spaceId: string, principalId: string) => principalId === 'member-left',
+      isLocalOwnerPrincipal: (id: string) => id.startsWith('local-owner-'),
+      getAccountScope: () => ({ mode: 'unrestricted' as const }),
+    } as never)
+    ctx.provide('spaceRoot' as never, {
+      spaceOfSession: (id: string) => spaces.get(id),
+      starterOfSession: (id: string) => starters.get(id),
+      noteSessionStarter: async (spaceId: string, sessionId: string, principalId: string) => {
+        spaces.set(sessionId, spaceId)
+        starters.set(sessionId, principalId)
+      },
+    } as never)
+    ctx.provide('verifiedSpaceMember' as never, ((peer: { member?: { spaceId: string; principalId: string } }) => peer.member) as never)
+
+    const source = completedSession(ctx, 'source-owned', '/workspace')
+    spaces.set(source.id, 's1')
+    starters.set(source.id, 'owner-ada')
+    const unrecorded = completedSession(ctx, 'source-unrecorded', '/workspace')
+    spaces.set(unrecorded.id, 's1')
+
+    vi.spyOn(ctx.agents, 'create').mockImplementation(
+      (options: CreateAgentOptions) => Promise.resolve(resolvedHandle(ctx, options.sessionId)),
+    )
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx), '/default')
+    const invocationFor = (principalId: string) => ({
+      peer: {
+        id: 'peer-1' as PeerId,
+        ctx,
+        principal: { kind: 'owner' as const },
+        member: { spaceId: 's1', principalId },
+        interactions: 'answer' as const,
+        signal: new AbortController().signal,
+        dispose: async () => {},
+      },
+    }) as never
+
+    // Known member forking owner's Session or unrecorded Host Session becomes the starter of the new Session.
+    const byMember = await controller.fork({ sessionId: source.id }, invocationFor('member-bob'))
+    expect(starters.get(byMember.sessionId)).toBe('member-bob')
+    const byMemberFromUnrecorded = await controller.fork({ sessionId: unrecorded.id }, invocationFor('member-bob'))
+    expect(starters.get(byMemberFromUnrecorded.sessionId)).toBe('member-bob')
+
+    // Unknown person (Host fork without a bound member) inherits the source Session's starter.
+    const inherited = await controller.fork({ sessionId: source.id })
+    expect(starters.get(inherited.sessionId)).toBe('owner-ada')
+    const inheritedUnrecorded = await controller.fork({ sessionId: unrecorded.id })
+    expect(starters.get(inheritedUnrecorded.sessionId)).toBeUndefined()
+
+    // Guest and member who left are refused.
+    await expectFailure(controller.fork({ sessionId: source.id }, invocationFor('guest-gus')), 'remote-access/denied')
+    await expectFailure(controller.fork({ sessionId: source.id }, invocationFor('member-left')), 'remote-access/denied')
+
     await ctx.fiber.dispose()
   })
 })

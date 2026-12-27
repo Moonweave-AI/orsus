@@ -132,7 +132,7 @@ export const BashRow = memo(function BashRow({
         {status !== null && <span className={css.visuallyHidden}>{status}</span>}
         {denied !== null && denied.copy.kind === 'shell' ? (
           <>
-            <span className={css.title}>{toolName}</span>
+            <span className={css.title}>{t(model.titleKey)}</span>
             <span className={css.deniedCommand}>{denied.copy.command}</span>
             <span className={css.deniedStatus}><IconCloseCircleFillRegular size={14} />{exitLabel}</span>
             {open
@@ -153,9 +153,6 @@ export const BashRow = memo(function BashRow({
           <ToolStatus state={state} timing={toolTiming(block)} t={t} />
         </TextShimmer>}
       </div>
-      {terminalModel?.secretReadUnprotected === true && (
-        <div className={css.notice} role="note">{t('terminal.secretReadUnprotected')}</div>
-      )}
       {open && (
         <div className={css.bodyWrap}>
           {denied !== null

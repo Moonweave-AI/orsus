@@ -23,6 +23,7 @@ import type {
   DockerSpec,
   HostFacts,
   RegisteredProviderSummary,
+  ContainerRuntimeSetup,
 } from './types.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -34,6 +35,8 @@ declare module '@moonweaveai/cordis' {
 
 /** Dependencies of {@link ContainerRuntimeServiceImpl}. */
 export interface ContainerRuntimeServiceOptions {
+  /** Whether the engine Orsus runs itself can start without asking the person first. */
+  readonly canBootstrapLocalContainer?: boolean | (() => boolean)
   /** Validated Docker provider settings (`probeOrder`, `probeTimeoutMs`, `sizePresets`, `defaultSizePreset`, `socketPath`). */
   readonly spec: DockerSpec
   /** Host platform facts read once at load. */
@@ -44,6 +47,10 @@ export interface ContainerRuntimeServiceOptions {
   readonly listProviders: () => readonly EnvironmentProviderKind[]
   /** Directs image pulls of the provider at a registry mirror. */
   readonly useRegistryMirror: (mirror: string) => void
+  /** Sets up and starts the managed engine at the person's request. */
+  readonly bootstrap?: ((signal: AbortSignal) => Promise<void>) | undefined
+  /** Reads the managed engine's setup step. */
+  readonly setup?: (() => ContainerRuntimeSetup | undefined) | undefined
 }
 
 /**
@@ -78,11 +85,13 @@ export function categorizeRegisteredProvider(kind: EnvironmentProviderKind): Reg
  * quiescence on {@link dispose}.
  */
 export class ContainerRuntimeServiceImpl implements ContainerRuntimeService {
+  private readonly canBootstrap: () => boolean
   private readonly spec: DockerSpec
   private readonly host: HostFacts
   private readonly detectImpl: (signal?: AbortSignal) => Promise<ContainerRuntimeDetectionResult>
   private readonly listProviders: () => readonly EnvironmentProviderKind[]
   private readonly mirrorImages: (mirror: string) => void
+  private readonly setup: ContainerRuntimeServiceOptions['setup']
   private readonly disposeController = new AbortController()
   private readonly activeProbes = new Set<Promise<undefined>>()
   private lastDetection: ContainerRuntimeDetectionResult | undefined
@@ -93,6 +102,10 @@ export class ContainerRuntimeServiceImpl implements ContainerRuntimeService {
    * @param options - validated spec, Host facts, live probe hook, and provider listing hook.
    */
   constructor(options: ContainerRuntimeServiceOptions) {
+    if (options.bootstrap !== undefined) this.bootstrap = options.bootstrap
+    this.setup = options.setup
+    const canBootstrap = options.canBootstrapLocalContainer
+    this.canBootstrap = typeof canBootstrap === 'function' ? canBootstrap : () => canBootstrap === true
     this.spec = options.spec
     this.host = options.host
     this.detectImpl = options.detect
@@ -101,6 +114,8 @@ export class ContainerRuntimeServiceImpl implements ContainerRuntimeService {
   }
 
   useRegistryMirror(mirror: string): void { this.mirrorImages(mirror) }
+
+  readonly bootstrap?: (signal: AbortSignal) => Promise<void>
 
   /**
    * Perform a live ordered container runtime probe and cache the result on this service instance.
@@ -222,9 +237,12 @@ export class ContainerRuntimeServiceImpl implements ContainerRuntimeService {
     const sizePresets = detection.status === 'available'
       ? detection.sizePresets
       : detection.onboarding.sizePresets
+    const setup = this.setup?.()
     return Object.freeze({
       localContainer: detection,
       canProvisionLocalContainer: detection.status === 'available',
+      ...(this.canBootstrap() ? { canBootstrapLocalContainer: true } : {}),
+      ...(setup === undefined ? {} : { setup }),
       otherProviders,
       hasAlternativeIsolatedProvider: otherProviders.some(provider => !provider.isHost),
       sizePresets,

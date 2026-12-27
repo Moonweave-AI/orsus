@@ -5,6 +5,7 @@ import { BrowserController, createBrowserControllers } from '../src/client/brows
 import { createBrowserStore } from '../src/client/browser/store.ts'
 import { createIframePage } from '../src/client/pages.ts'
 import type { BrowserPageFactory, BrowserPageOptions } from '../src/client/browser/BrowserPage.ts'
+import type { BrowserTabState } from '../src/client/browser/BrowserPersistence.ts'
 import { browserAddressCheckpoint } from '../src/client/browser/BrowserPersistence.ts'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { emptyBrowserFrame, type BrowserFrameState } from '../src/client/browser/BrowserFrame.ts'
@@ -53,10 +54,23 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+const crashed = (state: BrowserTabState): BrowserTabState => ({ ...state, failure: { kind: 'crash' } })
+
 describe('BrowserController', () => {
-  it('restores only on request and redirects saved checkpoints to a replacement binding', () => {
+  it('loads a saved page as soon as its tab opens, keeping its saved title', () => {
     const h = harness()
     const saved = browserAddressCheckpoint({ kind: 'https', url: 'https://saved.example/', title: 'Saved page' }, 2)
+    h.store.actions.replace(TAB, saved)
+    h.mount(lifetime().signal)
+    const state = h.face.keyedHooks.browserState(TAB)!
+    expect(state.getSnapshot().restoreTarget).toBeUndefined()
+    expect(state.getSnapshot().frame.target?.title).toBe('Saved page')
+    expect(h.iframe().src).toBe('https://saved.example/')
+  })
+
+  it('restores a crashed page only on request and redirects saved checkpoints to a replacement binding', () => {
+    const h = harness()
+    const saved = crashed(browserAddressCheckpoint({ kind: 'https', url: 'https://saved.example/', title: 'Saved page' }, 2))
     h.store.actions.replace(TAB, saved)
     const tabLifetime = lifetime()
     h.mount(tabLifetime.signal)
@@ -76,14 +90,14 @@ describe('BrowserController', () => {
     tabLifetime.abort()
     expect(rebound.getSnapshot().byTab[TAB]).toBeDefined()
     h.face.restore(TAB)
-    h.face.setSandbox(TAB, false)
+    h.face.stop(TAB)
     h.mount(tabLifetime.signal)()
     expect(h.face.keyedHooks.browserState(TAB)).toBeUndefined()
   })
 
-  it('refresh restores a saved page and ignores cancellation from a retired physical mount', () => {
+  it('refresh restores a crashed page and ignores cancellation from a retired physical mount', () => {
     const h = harness()
-    h.store.actions.replace(TAB, browserAddressCheckpoint({ kind: 'https', url: 'https://saved.example/', title: 'Saved' }, 1))
+    h.store.actions.replace(TAB, crashed(browserAddressCheckpoint({ kind: 'https', url: 'https://saved.example/', title: 'Saved' }, 1)))
     const tabLifetime = lifetime()
     const oldMount = h.mount(tabLifetime.signal)
     h.face.reload(TAB)
@@ -100,7 +114,7 @@ describe('BrowserController', () => {
   })
 
   it('validates provider open requests and ignores late provider callbacks after disposal', async () => {
-    const saved = browserAddressCheckpoint({ kind: 'https', url: 'https://saved.example/', title: 'Saved' }, 1)
+    const saved = crashed(browserAddressCheckpoint({ kind: 'https', url: 'https://saved.example/', title: 'Saved' }, 1))
     const frames = createSnapshotStore<BrowserFrameState>(emptyBrowserFrame())
     const callbacks: BrowserPageOptions[] = []
     const pendingNotifications: (() => void)[] = []
@@ -110,7 +124,8 @@ describe('BrowserController', () => {
         frame: { getSnapshot: () => frames.getSnapshot(), subscribe: (listener) => {
           pendingNotifications.push(listener)
           return frames.subscribe(listener)
-        }, loadUrl: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), dispose: async () => {} },
+        }, loadUrl: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(),
+        stop: vi.fn(), setZoom: vi.fn(), dispose: async () => {} },
         presentation: { mount: () => () => {}, dispose: () => {} },
       }
     }
@@ -124,7 +139,7 @@ describe('BrowserController', () => {
     expect(controller.getSnapshot().addressFailure).toBe('protocol')
     provider.openRequested('https://new.example/path')
     expect(openTab).toHaveBeenCalledExactlyOnceWith('https://new.example/path')
-    controller.setSandbox(false)
+    controller.stop()
     frames.set({ ...emptyBrowserFrame(), loading: true })
     expect(controller.getSnapshot().restoreTarget?.title).toBe('Saved')
     expect(controller.getSnapshot().addressFailure).toBe('protocol')
@@ -220,33 +235,20 @@ describe('BrowserController', () => {
     expect(face.keyedHooks.browserState(TAB)).toBe(replacement)
   })
 
-  it('loads loopback under sandbox and reloads it across sandbox changes', () => {
-    const { store, face, mount, iframe } = harness()
-    const tabLifetime = lifetime()
-    mount(tabLifetime.signal)
+  it('stops a load and keeps the magnification of a tab within its limits', () => {
+    const { face, mount, iframe } = harness()
+    mount(lifetime().signal)
     const state = face.keyedHooks.browserState(TAB)!
-
-    face.loadUrl(TAB, 'http://localhost:5173/app')
-    expect(state.getSnapshot().frame).toMatchObject({
-      sandboxEnabled: true,
-      target: { url: 'http://localhost:5173/app' },
-    })
-    const beforeToggle = store.getSnapshot().byTab[TAB]!.request!.revision
-
-    face.setSandbox(TAB, false)
-    expect(state.getSnapshot().frame.sandboxEnabled).toBe(false)
-    expect(iframe().src).toBe('http://localhost:5173/app')
-    expect(store.getSnapshot().byTab[TAB]?.request?.revision).toBe(beforeToggle + 1)
-
-    face.setSandbox(TAB, true)
-    expect(state.getSnapshot().frame).toMatchObject({
-      sandboxEnabled: true,
-      target: { url: 'http://localhost:5173/app' },
-    })
-    expect(store.getSnapshot().byTab[TAB]?.request?.revision).toBe(beforeToggle + 2)
+    face.loadUrl(TAB, 'localhost:5173/app')
+    expect(state.getSnapshot().frame).toMatchObject({ loading: true, target: { url: 'http://localhost:5173/app' } })
+    face.setZoom(TAB, 9)
+    expect(state.getSnapshot().frame.zoom).toBe(5)
+    expect(iframe().style.zoom).toBe('5')
+    face.stop(TAB)
+    expect(state.getSnapshot().frame.loading).toBe(false)
   })
 
-  it('loads public HTTP without changing the sandbox policy', () => {
+  it('loads public HTTP and keeps the page after a refused address', () => {
     const { face, mount } = harness()
     const tabLifetime = lifetime()
     mount(tabLifetime.signal)
@@ -254,7 +256,6 @@ describe('BrowserController', () => {
     face.loadUrl(TAB, 'http://example.test/path')
     const state = face.keyedHooks.browserState(TAB)!
     expect(state.getSnapshot().frame).toMatchObject({
-      sandboxEnabled: true,
       target: { url: 'http://example.test/path' },
     })
     const beforeFailure = state.getSnapshot().frame

@@ -1,18 +1,27 @@
 /** Unit tests for SpaceRootService (`ctx.spaceRoot`) and bi-directional `space-fs/touched` sync. */
 
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import SpaceRegistry, { mayActInSession, mayRestoreSession, mayStopSession, SpaceRootService, type SpaceFsTouchedEvent } from '../src/index.ts'
+import { isManagedSpaceDirectory, sameHostPath } from '../src/space-root.ts'
 import type { MemberRole } from '../src/public-types.ts'
 
 const disposers: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const dispose of disposers.splice(0).reverse()) await dispose()
 })
+
+async function startRegistry(media: MemoryStorageMedia): Promise<Context> {
+  const ctx = new Context()
+  disposers.push(() => ctx.fiber.dispose())
+  await mountMemoryStorageDomain(ctx, { media })
+  await ctx.plugin(SpaceRegistry)
+  return ctx
+}
 
 describe('SpaceRootService', () => {
   it('auto-provisions and mounts one canonical directory under ORSUS_HOME/workspaces and deduplicates concurrent ensure()', async () => {
@@ -57,8 +66,56 @@ describe('SpaceRootService', () => {
     expect(counter).toBe(1)
     expect((await stat(first.rootDir)).isDirectory()).toBe(true)
     expect(ctx.spaceRegistry.getSpace(space.id)?.mountWorkspaceId).toBe('ws-auto-1')
+    const mount = ctx.spaceRegistry.authorizeProject(space.id, null, 'owner')
+    expect(mount.writerHost).toBe(hostname())
+    expect(() => { ctx.spaceRegistry.assertMountWriter(mount.id, hostname()) }).not.toThrow()
+    expect(() => { ctx.spaceRegistry.assertMountWriter(mount.id, 'other-host') }).toThrow()
     expect(ctx.spaceRoot.peek(space.id)?.rootDir).toBe(first.rootDir)
     expect(ctx.spaceRoot.resolveDirSync(space.id)).toBe(first.rootDir)
+  })
+
+  it('restores the local writer only for an active unclaimed primary directory owned by this installation', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orsus-root-update-'))
+    vi.stubEnv('ORSUS_HOME', home)
+    disposers.push(async () => {
+      vi.unstubAllEnvs()
+      await rm(home, { recursive: true, force: true })
+    })
+    const media = new MemoryStorageMedia()
+    const paths = new Map<string, string>()
+    const first = await startRegistry(media)
+    const create = async (name: string) => {
+      const space = await first.spaceRegistry.createSpace(name, name)
+      const root = join(home, 'workspaces', space.id)
+      paths.set(name, root)
+      return { root, space: space.id }
+    }
+    const local = await create('local')
+    const foreign = await create('foreign')
+    const detached = await create('detached')
+    const outside = await create('outside')
+    const redirected = await create('redirected')
+    const external = join(home, 'external')
+    paths.set('outside', external)
+    for (const root of [external, local.root, foreign.root, detached.root]) await mkdir(root, { recursive: true })
+    await symlink(external, redirected.root, 'junction')
+    await first.spaceRegistry.attachMount(foreign.space, 'foreign', null, null, 'other-host')
+    await first.spaceRegistry.setMount(detached.space, null)
+    await first.fiber.dispose()
+
+    const second = await startRegistry(media)
+    const ledger = second.spaceRegistry
+    const writer = (id: string) => ledger.authorizeProject(id, null, 'owner').writerHost
+    expect(writer(local.space)).toBe('')
+    second.provide('workspaceRegistry' as never, {
+      get: (id: string) => ({ id, path: paths.get(id) }),
+    } as never)
+    await vi.waitFor(() => { expect(writer(local.space)).toBe(hostname()) })
+    expect(writer(foreign.space)).toBe('other-host')
+    expect(writer(outside.space)).toBe('')
+    expect(writer(redirected.space)).toBe('')
+    expect(ledger.listMounts(detached.space)[0]).toMatchObject({ status: 'detached', writerHost: '' })
+    expect(() => ledger.authorizeProject(local.space, null, 'outsider')).toThrow()
   })
 
   it('locates absolute paths and emits debounced space-fs/touched on fs/observed and bash tools/result', async () => {
@@ -92,8 +149,7 @@ describe('SpaceRootService', () => {
     ctx.on('space-fs/touched', (payload) => { touched.push(payload) })
 
     ;(ctx as { emit(event: string, ...args: unknown[]): void }).emit('fs/observed', { path: nested })
-    await new Promise(resolve => setTimeout(resolve, 180))
-    expect(touched.some(ev => ev.spaceId === space.id && ev.source === 'fs-tool' && ev.paths.includes('notes/hello.md'))).toBe(true)
+    await vi.waitFor(() => { expect(touched.some(ev => ev.spaceId === space.id && ev.source === 'fs-tool' && ev.paths.includes('notes/hello.md'))).toBe(true) }, { timeout: 5000 })
 
     const beforeBash = touched.length
     ;(ctx as { emit(event: string, ...args: unknown[]): void }).emit(
@@ -101,8 +157,7 @@ describe('SpaceRootService', () => {
       { toolName: 'bash', agent: { session: { header: { cwd: rootDir! } } } },
       { isError: false },
     )
-    await new Promise(resolve => setTimeout(resolve, 180))
-    expect(touched.slice(beforeBash).some(ev => ev.spaceId === space.id && ev.source === 'bash' && ev.paths.length === 0)).toBe(true)
+    await vi.waitFor(() => { expect(touched.slice(beforeBash).some(ev => ev.spaceId === space.id && ev.source === 'bash' && ev.paths.length === 0)).toBe(true) }, { timeout: 5000 })
 
     await writeFile(join(rootDir!, 'manual.txt'), 'hi', 'utf8')
     ctx.spaceRoot.notifyTouched(space.id, ['manual.txt'], 'manual')
@@ -233,14 +288,7 @@ describe('the person at this computer while signed in', () => {
 describe('who started a Session', () => {
   it('keeps the first record, hands it to child Sessions, and reads it back after a restart', async () => {
     const media = new MemoryStorageMedia()
-    const boot = async () => {
-      const ctx = new Context()
-      disposers.push(() => ctx.fiber.dispose())
-      await mountMemoryStorageDomain(ctx, { media })
-      await ctx.plugin(SpaceRegistry)
-      return ctx
-    }
-    const first = await boot()
+    const first = await startRegistry(media)
     const space = await first.spaceRegistry.createSpace('Starters')
     await first.spaceRoot.noteSessionStarter(space.id, 'ses-a', 'ada')
     await first.spaceRoot.noteSessionStarter(space.id, 'ses-a', 'bo')
@@ -250,12 +298,85 @@ describe('who started a Session', () => {
     await first.spaceRoot.noteSessionStarter(space.id, 'ses-b', 'bo')
     ;(first as { emit(event: string, ...args: unknown[]): void }).emit('session/created', { id: 'ses-child', header: { parentSession: 'ses-a' } })
     expect(first.spaceRoot.starterOfSession('ses-child')).toBe('ada')
+    ;(first as { emit(event: string, ...args: unknown[]): void }).emit('session/created', { id: 'ses-forked', header: { parentSession: 'ses-a' } })
+    await first.spaceRoot.noteSessionStarter(space.id, 'ses-forked', 'bo')
+    await first.spaceRoot.noteSessionStarter(space.id, 'ses-forked', 'cara')
+    expect(first.spaceRoot.starterOfSession('ses-forked')).toBe('bo')
     await first.fiber.dispose()
 
-    const second = await boot()
+    const second = await startRegistry(media)
     await vi.waitFor(() => { expect(second.spaceRoot.starterOfSession('ses-a')).toBe('ada') })
     expect(second.spaceRoot.starterOfSession('ses-b')).toBe('bo')
+    expect(second.spaceRoot.starterOfSession('ses-forked')).toBe('bo')
     expect(second.spaceRoot.starterOfSession('ses-unclaimed')).toBeUndefined()
     expect(second.spaceRoot.spaceOfSession('ses-unclaimed')).toBe(space.id)
+  })
+})
+
+describe('SpaceRootService.locatePath', () => {
+  it('finds the Space of a folder that was added beside its primary one and preserves ..-prefixed entry names', () => {
+    const ctx = new Context()
+    disposers.push(() => ctx.fiber.dispose())
+    const folders = new Map([['main', join(tmpdir(), 'orsus-main')], ['extra', join(tmpdir(), 'orsus-extra')]])
+    ctx.provide('workspaceRegistry' as never, { get: (id: string) => ({ id, path: folders.get(id) }) } as never)
+    const space = { id: 'space-1', title: 'One', mountWorkspaceId: 'main' }
+    const roots = new SpaceRootService(ctx, {
+      getSpace: () => space,
+      listSpaces: () => [space],
+      setMount: () => Promise.resolve(),
+      listMounts: () => [{ directoryWorkspaceId: 'extra', status: 'active' }, { directoryWorkspaceId: 'main', status: 'detached' }],
+    })
+    expect(roots.locatePath(join(folders.get('extra')!, 'src'))).toMatchObject({ spaceId: 'space-1', relativePath: 'src' })
+    expect(roots.locatePath(join(folders.get('extra')!, '..env'))).toMatchObject({ spaceId: 'space-1', relativePath: '..env' })
+    expect(roots.locatePath(`${folders.get('extra')!}-sibling`)).toBeUndefined()
+  })
+
+  it('matches managed Windows Space directories across drive-letter case and trailing separators', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'Orsus-WinHome-'))
+    vi.stubEnv('ORSUS_HOME', home)
+    disposers.push(async () => {
+      vi.unstubAllEnvs()
+      await rm(home, { recursive: true, force: true })
+    })
+    const managed = join(home, 'workspaces', 'space-win')
+    await mkdir(managed, { recursive: true })
+    const ctx = new Context()
+    disposers.push(() => ctx.fiber.dispose())
+    ctx.provide('workspaceRegistry' as never, {
+      get: (id: string) => id === 'ws-win' ? { id, path: `${managed.toLowerCase()}/` } : undefined,
+    } as never)
+    expect(await isManagedSpaceDirectory(ctx, 'space-win', 'ws-win', 'win32')).toBe(true)
+  })
+
+  it('locates Windows Space paths across drive-letter case, UNC shares, \\\\?\\ extended prefixes, and >260-character paths', () => {
+    const ctx = new Context()
+    disposers.push(() => ctx.fiber.dispose())
+    const longDir = `C:\\Users\\Alice\\${'deep-segment-'.repeat(22)}Workspace`
+    const uncDir = '\\\\fileserver\\TeamShare\\SpaceRoot'
+    const folders = new Map([
+      ['ws-long', longDir],
+      ['ws-unc', uncDir],
+    ])
+    ctx.provide('workspaceRegistry' as never, { get: (id: string) => ({ id, path: folders.get(id) }) } as never)
+    const spaces = [
+      { id: 'space-long', title: 'Long', mountWorkspaceId: 'ws-long' },
+      { id: 'space-unc', title: 'UNC', mountWorkspaceId: 'ws-unc' },
+    ]
+    const roots = new SpaceRootService(ctx, {
+      getSpace: id => spaces.find(s => s.id === id),
+      listSpaces: () => spaces,
+      setMount: () => Promise.resolve(),
+      listMounts: id => id === 'space-long'
+        ? [{ directoryWorkspaceId: 'ws-long', status: 'active' }]
+        : [{ directoryWorkspaceId: 'ws-unc', status: 'active' }],
+    })
+
+    expect(longDir.length).toBeGreaterThan(260)
+    expect(roots.locatePath(`\\\\?\\${longDir.toLowerCase()}\\src\\main.ts`, 'win32'))
+      .toMatchObject({ spaceId: 'space-long', relativePath: 'src/main.ts' })
+    expect(roots.locatePath('\\\\?\\UNC\\FILESERVER\\teamshare\\spaceroot\\notes\\plan.md', 'win32'))
+      .toMatchObject({ spaceId: 'space-unc', relativePath: 'notes/plan.md' })
+    expect(sameHostPath(`\\\\?\\${longDir}`, `${longDir.toLowerCase()}\\`, 'win32')).toBe(true)
+    expect(sameHostPath('\\\\?\\UNC\\fileserver\\TeamShare\\SpaceRoot', `${uncDir}\\`, 'win32')).toBe(true)
   })
 })

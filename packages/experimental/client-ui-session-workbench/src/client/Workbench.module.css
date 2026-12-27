@@ -290,6 +290,35 @@
   border-inline-start: 1px solid var(--dsw-border-subtle);
 }
 
+.treePane:has(.folderEmpty) {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.filesBody[data-has-file='false']:has(.folderEmpty) .treePane {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+
+.filesBody[data-has-file='false']:has(.folderEmpty) .editorPane {
+  display: none;
+}
+
+.folderEmpty {
+  margin-block: auto;
+  display: grid;
+  justify-items: center;
+}
+
+.folderEmpty > div,
+.folderEmpty > div > div {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
 .searchRow {
   display: flex;
   align-items: center;
@@ -501,17 +530,15 @@
 .sideChatContext {
   display: flex;
   flex: none;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  padding: 16px 16px 0;
+  padding: 12px 16px;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
-.sideChatContext p {
+.sideChatHistory {
   flex: 1;
-  margin: 0;
-  color: var(--dsw-text-3);
-  font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-12);
+  min-width: 0;
 }
 
 .sideChatMove {
@@ -565,7 +592,16 @@
   opacity: 1;
 }
 
+/* Explains an unused side chat above its question field; clicks reach the page below. */
+.sideChatHint {
+  position: absolute;
+  inset: 0 0 56px;
+  display: flex;
+  pointer-events: none;
+}
+
 .sideChatBody {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -590,6 +626,14 @@
   text-align: center;
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-13);
+}
+
+.errorBanner[role='alert'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
 
 .errorBanner {
@@ -651,13 +695,6 @@
 .promote {
   flex: none;
   margin-block: -3px;
-}
-
-/* A pointer device shows the control while the note has the pointer or focus. */
-@media (hover: hover) {
-  .sideChatContext:not(:hover, :focus-within) .promote {
-    opacity: 0;
-  }
 }
 
 /* A pointer device lays row actions over the row end on hover or focus; a touch screen keeps them in the row. */

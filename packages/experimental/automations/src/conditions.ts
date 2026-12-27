@@ -5,6 +5,7 @@
  */
 
 import { assertNever } from '@moonweaveai/orsus-util-values'
+import { REPLY_DRAFT_CHANNEL } from './types.ts'
 import type { AutomationCondition, AutomationEvent, AutomationTrigger, RecordSnapshot } from './types.ts'
 
 const MINUTE_MS = 60_000
@@ -120,6 +121,13 @@ export function triggerMatches(trigger: AutomationTrigger, event: AutomationEven
     case 'record.due':
       return event.data.leadMinutes === trigger.leadMinutes
     case 'chat.message':
+      if (trigger.channel?.startsWith(REPLY_DRAFT_CHANNEL) === true) {
+        const group = trigger.channel.slice(REPLY_DRAFT_CHANNEL.length)
+        const message = event.data['messageId']
+        return group.trim() !== '' && event.trust === 'internal' && event.data['source'] === 'orsus'
+          && event.data['group'] === group && typeof message === 'string' && message.trim() !== ''
+          && event.id === `message:${message}`
+      }
       return trigger.channel === undefined || event.data.channel === trigger.channel
     case 'form.submitted':
       return trigger.formPageId === undefined || event.data.formPageId === trigger.formPageId

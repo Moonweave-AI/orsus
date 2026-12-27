@@ -3,26 +3,41 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /orsus:
-  en: 531a23da91b884e7
-  zh: 95f7410d65fbb1e8
+  en: 41f23d88f3d7d433
+  zh: d6780cb0cb08e118
 /orsus/what-orsus-does:
-  en: 83d3552a8ac7f7e9
-  zh: efda9836efd84129
+  en: 0db1d39d02c9c411
+  zh: f4890f3fc4404515
+/orsus/works-with:
+  en: c38ff38be29c721c
+  zh: 441e0ab8409b7695
+/orsus/models-and-command-line-agents:
+  en: b74ca42a9010e3cb
+  zh: 42ba2c5458354543
 /orsus/download:
-  en: feb8f7fc2a8a565b
-  zh: 165d14c6ab4e03e2
+  en: f4ca44a4bbcfac48
+  zh: 82cd39395fd369cb
+/orsus/quick-start:
+  en: df0286f6231358d7
+  zh: 9029026bf82af896
 /orsus/how-orsus-works:
-  en: ab4244a4c7f86a9d
-  zh: bf41a4c86deb9237
-/orsus/build-on-orsus:
-  en: 4fcf5f739e17a357
-  zh: 30d4bafcde3f270c
-/orsus/community-and-support:
-  en: 1a6e9782530f93b0
-  zh: 9c0a652039d63ee2
+  en: 52c104108b15b4b6
+  zh: 8cc2de20d6950b72
+/orsus/build-from-source:
+  en: 8ead59356f947463
+  zh: 402d266b819c7593
+/orsus/packages:
+  en: f57b1c4060598f4b
+  zh: aae9827832f591dd
+/orsus/privacy-and-safety:
+  en: 5229304ab9c5eefd
+  zh: 4b066e6fd745f353
+/orsus/contributing-and-community:
+  en: 0f69ac4c6793b75a
+  zh: 1cff72423108cf84
 /orsus/references-and-upstream-attribution:
   en: b8df437d75d26079
-  zh: ae62d6ee7e09e68e
+  zh: d771017685dc3e3b
 /orsus/license:
-  en: 12011d8671b263b9
-  zh: f6f3042ee9b40071
+  en: 27ce690c9c61b374
+  zh: c1c07c727f6870be

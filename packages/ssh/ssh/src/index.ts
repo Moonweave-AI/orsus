@@ -42,7 +42,9 @@ export {
 export {
   buildProbeCommand,
   execSshCommand,
+  classifySshFailure,
   probeHost,
+  type SshProblem,
   type SshCommandExecutor,
   type SshCommandOutput,
   type SshHostProbeResult,
@@ -79,6 +81,8 @@ export interface Config {
   port?: number
   /** Optional private key path (`-i`). */
   identityFile?: string
+  /** Absolute deployment-owned known_hosts file for strict verification without OpenSSH config or jump hosts. */
+  knownHostsFile?: string
   /** Optional ProxyJump bastion specification (`-J`). */
   proxyJump?: string
   /** Host key verification policy (`'yes'` or `'accept-new'`); defaults to `'yes'`. */
@@ -141,6 +145,7 @@ const configValidationSchema = z.object({
   username: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/).optional(),
   port: z.number().int().min(1).max(65535).optional(),
   identityFile: z.string().min(1).refine(v => !v.startsWith('-') && !/[\r\n\0]/u.test(v)).optional(),
+  knownHostsFile: z.string().min(1).optional(),
   proxyJump: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.:@,-]*$/).optional(),
   strictHostKeyChecking: z.enum(['yes', 'accept-new']).optional(),
   forwardAgent: z.boolean().optional(),
@@ -182,6 +187,7 @@ export class SshConnection extends Service implements RemoteHelperConnection {
     username: schema.string(),
     port: schema.number(),
     identityFile: schema.string(),
+    knownHostsFile: schema.string(),
     proxyJump: schema.string(),
     strictHostKeyChecking: schema.union([schema.const('yes'), schema.const('accept-new')]),
     forwardAgent: schema.boolean(),
@@ -234,6 +240,7 @@ export class SshConnection extends Service implements RemoteHelperConnection {
         username: validated.username,
         port: validated.port,
         identityFile: validated.identityFile,
+        knownHostsFile: validated.knownHostsFile,
         proxyJump: validated.proxyJump,
         strictHostKeyChecking: validated.strictHostKeyChecking,
         forwardAgent: validated.forwardAgent,
@@ -347,6 +354,7 @@ export class SshConnection extends Service implements RemoteHelperConnection {
 
   /**
    * Forward one authenticated stream through an independent SSH channel.
+   * POSIX stream resets stop establishment without retry. The caller owns reservation cleanup.
    * @param endpoint - private coordinates issued by this connection's helper.
    * @param signal - cancellation of allocation and the resulting socket.
    * @returns a paused socket; attach a consumer before resuming it.

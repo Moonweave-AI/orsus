@@ -158,18 +158,50 @@ export function goalPaceOf(
   const ahead = deltaPoints > 2
   const needsHelp = behind || h === 'risk' || h === 'off'
   const dot: GoalPace['dot'] = h === 'off' ? 'bad' : needsHelp ? 'warn' : 'ok'
+  const healthPrefix = h !== undefined ? `${t(`health.${h}`)} · ` : ''
   if (behind) {
     const points = Math.abs(deltaPoints)
-    return { expectedShare, deltaPoints, needsHelp: true, dot, fullText: t('pace.behindPlan', { points }) }
+    return { expectedShare, deltaPoints, needsHelp: true, dot, fullText: `${healthPrefix}${t('pace.behindPlan', { points })}` }
   }
   if (h === 'off' || h === 'risk') {
-    const text = t(`health.${h}`)
-    return { expectedShare, deltaPoints, needsHelp: true, dot, fullText: text }
+    const paceSuffix = ahead ? ` · ${t('pace.aheadPlan', { points: deltaPoints })}` : ` · ${t('pace.onPlan')}`
+    return { expectedShare, deltaPoints, needsHelp: true, dot, fullText: `${t(`health.${h}`)}${paceSuffix}` }
   }
   if (ahead) {
-    return { expectedShare, deltaPoints, needsHelp: false, dot: 'ok', fullText: t('pace.aheadPlan', { points: deltaPoints }) }
+    return { expectedShare, deltaPoints, needsHelp: false, dot: 'ok', fullText: `${healthPrefix}${t('pace.aheadPlan', { points: deltaPoints })}` }
   }
-  return { expectedShare, deltaPoints, needsHelp: false, dot: 'ok', fullText: t('pace.onPlan') }
+  return { expectedShare, deltaPoints, needsHelp: false, dot: 'ok', fullText: `${healthPrefix}${t('pace.onPlan')}` }
+}
+
+/**
+ * Compute the single-line next step summary shared between the Goals Overview card and the Goal detail page.
+ * @param goal - goal fields.
+ * @param options - linked tasks, projects, approvals, and translator.
+ * @returns one concise localized line naming the immediate next step with consistent numbers and names.
+ */
+export function goalNextStepOf(
+  goal: Pick<GoalFields, 'state' | 'krs' | 'projects' | 'checkins'> & { readonly id: string },
+  options: {
+    readonly tasks?: readonly { readonly project: string; readonly title: string; readonly status: string }[] | undefined
+    readonly projectMap?: ReadonlyMap<string, { readonly name: string }> | undefined
+    readonly approvals?: readonly { readonly goalId?: string | undefined; readonly title: string }[] | undefined
+    readonly t: GoalsTranslate
+  },
+): string {
+  const { tasks = [], projectMap, approvals = [], t } = options
+  const pendingApproval = approvals.find(item => item.goalId === goal.id)
+  if (pendingApproval !== undefined) return `${t('hero.reviewApproval')} · ${pendingApproval.title}`
+  if (goal.checkins.some(ci => ci.draft === true)) return t('hero.publishDraft')
+  const nextKr = [...goal.krs].filter(kr => kr.progress < 1).sort((a, b) => a.progress - b.progress)[0]
+  if (nextKr !== undefined) {
+    return t('card.nextKr', { name: nextKr.name, metric: formatKeyResultMetric(nextKr) })
+  }
+  const nextTask = tasks.find(task => goal.projects.includes(task.project) && task.status !== 'done')
+  if (nextTask !== undefined) return t('card.nextTask', { title: nextTask.title })
+  const linkedProjectName = goal.projects.map(id => projectMap?.get(id)?.name).find(Boolean)
+  if (linkedProjectName !== undefined) return t('card.nextProject', { name: linkedProjectName })
+  if (goal.krs.length > 0 && goal.state === 'achieved') return t('card.allDone')
+  return goal.krs.length > 0 ? t('card.allDone') : t('kr.noneShort')
 }
 
 /**

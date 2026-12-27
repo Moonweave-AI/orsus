@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { findExecutable, launchArgv, type HarnessPlatform } from '../src/harness-detect.ts'
+
+function windows(files: Readonly<Record<string, string>>, env: Record<string, string> = {}): HarnessPlatform {
+  return {
+    platform: 'win32',
+    home: 'C:\\Users\\li',
+    env: { Path: 'C:\\tools', PATHEXT: '.EXE;.CMD', ...env },
+    isExecutable: path => path in files,
+    readText: path => files[path],
+  }
+}
+
+describe('CLI detection', () => {
+  it('finds a Windows shim by PATHEXT and in the npm global folder, ignoring the case of the variable name', () => {
+    expect(findExecutable(['codex'], windows({ 'C:\\tools\\codex.exe': '' }))).toBe('C:\\tools\\codex.exe')
+    const npm = 'C:\\Users\\li\\AppData\\Roaming\\npm\\gemini.cmd'
+    expect(findExecutable(['gemini'], windows({ [npm]: '', 'C:\\Users\\li\\AppData\\Roaming\\npm\\gemini': '' }))).toBe(npm)
+  })
+
+  it('searches the install folders after PATH on POSIX', () => {
+    const at: HarnessPlatform = {
+      platform: 'darwin', home: '/Users/li', env: { PATH: '/usr/bin' }, isExecutable: path => path === '/Users/li/.local/bin/agy',
+    }
+    expect(findExecutable(['agy'], at)).toBe('/Users/li/.local/bin/agy')
+    expect(findExecutable(['amp'], at)).toBeUndefined()
+  })
+
+  it('starts the script of an npm shim with Node and any other batch file through cmd.exe', () => {
+    const shim = 'C:\\npm\\gemini.cmd'
+    const extensionlessShim = 'C:\\npm\\amp.cmd'
+    const at = windows({
+      [shim]: '@ECHO off\r\n"%_prog%"  "%dp0%\\node_modules\\gemini\\index.js" %*\r\n',
+      [extensionlessShim]: '@ECHO off\r\n"%_prog%"  "%dp0%\\node_modules\\@sourcegraph\\amp\\bin\\amp" %*\r\n',
+      'C:\\npm\\gemini': '#!/bin/sh\n',
+      'C:\\x\\a.bat': 'echo',
+    })
+    expect(findExecutable(['C:\\npm\\gemini'], at)).toBe(shim)
+    expect(launchArgv(shim, ['--acp'], at)).toEqual([process.execPath, 'C:\\npm\\node_modules\\gemini\\index.js', '--acp'])
+    expect(launchArgv(extensionlessShim, ['-x', 'line 1\n"line 2" & 100%'], at)).toEqual([
+      process.execPath, 'C:\\npm\\node_modules\\@sourcegraph\\amp\\bin\\amp', '-x', 'line 1\n"line 2" & 100%',
+    ])
+    expect(launchArgv('C:\\x\\a.bat', ['run'], at)).toEqual(['cmd.exe', '/d', '/c', 'call', 'C:\\x\\a.bat', 'run'])
+    expect(() => launchArgv('C:\\x\\a.bat', ['say "hi"'], at)).toThrow(/batch file/u)
+    expect(() => launchArgv('C:\\x\\a.bat', ['fn(1)'], at)).toThrow(/batch file/u)
+  })
+
+  it('starts the program an npm shim names and refuses what cmd.exe would read as syntax', () => {
+    const shim = 'C:\\npm\\claude.cmd'
+    const at = windows({
+      [shim]: 'IF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n)\r\n"%dp0%\\node_modules\\c\\bin\\claude.exe"   %*\r\n',
+      'C:\\x\\a.bat': 'echo',
+    })
+    expect(launchArgv(shim, ['a & calc'], at)).toEqual(['C:\\npm\\node_modules\\c\\bin\\claude.exe', 'a & calc'])
+    for (const argument of ['a&calc', 'a|b', '50%', 'x^y', 'two\nlines']) {
+      expect(() => launchArgv('C:\\x\\a.bat', [argument], at)).toThrow(/batch file/u)
+    }
+    expect(launchArgv('C:\\x\\a.bat', ['R&D report'], at).at(-1)).toBe('R&D report')
+  })
+
+  it.each([
+    ['win32', 'C:\\Users\\li', 'C:\\Users\\li\\AppData\\Local\\Microsoft\\WinGet\\Links\\agy.EXE'],
+    ['darwin', '/Users/li', '/Users/li/Library/pnpm/agy'],
+    ['linux', '/home/li', '/home/linuxbrew/.linuxbrew/bin/agy'],
+  ] as const)('finds a program outside a short PATH on %s', (platform, home, file) => {
+    const at: HarnessPlatform = { platform, home, env: { PATH: '', PATHEXT: '.EXE' }, listDir: () => [], isExecutable: path => path.toLowerCase() === file.toLowerCase() }
+    expect(findExecutable(['agy'], at)?.toLowerCase()).toBe(file.toLowerCase())
+  })
+
+  it('takes the newest nvm Node and skips Windows folders inside WSL', () => {
+    const at: HarnessPlatform = {
+      platform: 'linux', home: '/home/li', env: { PATH: '/mnt/c/Users/li/npm', WSL_DISTRO_NAME: 'Ubuntu' },
+      listDir: () => ['v9.0.0', 'v22.1.0'],
+      isExecutable: path => path === '/mnt/c/Users/li/npm/codex' || path === '/home/li/.nvm/versions/node/v22.1.0/bin/codex',
+    }
+    expect(findExecutable(['codex'], at)).toBe('/home/li/.nvm/versions/node/v22.1.0/bin/codex')
+  })
+})

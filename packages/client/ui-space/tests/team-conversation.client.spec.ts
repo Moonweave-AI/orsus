@@ -50,6 +50,8 @@ it('discovers members without dispatch and reuses every recipient request id aft
   const first = createTeamConversation(options)
   const candidates = await first.source.candidates({ sessionId: brandString<SessionId>('draft') }, { query: '', position: 'inline', drilled: false, signal: new AbortController().signal })
   expect(candidates.map(candidate => candidate.name)).toEqual(['Ada', 'Analyst'])
+  const other = await first.source.candidates({ sessionId: brandString<SessionId>('draft') }, { query: 'gemini', position: 'inline', drilled: false, signal: new AbortController().signal })
+  expect(other).toEqual([])
   first.source.onPick({ candidate: candidates[0]!, session: { sessionId: brandString<SessionId>('draft') }, position: 'inline', via: 'menu', action: 'pick', span: { start: 0, end: 0, draftRev: 0 } })
   expect(requests).toEqual([])
   const request = { sessionId: null, text: 'Please @Ada review and @Analyst analyze.', attachmentCount: 0, serializeAttachments: async () => [], mode: 'queue' as const, signal: undefined }

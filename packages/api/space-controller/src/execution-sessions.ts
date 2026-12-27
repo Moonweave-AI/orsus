@@ -199,23 +199,28 @@ export class ExecutionSessions extends DisposableOwner {
     return this.serial(`anchor:${request.actorId}:${request.projectId}`, async () => {
       const store = await this.ready
       const key = JSON.stringify(request.plannerId === undefined ? [request.actorId, request.projectId] : [request.actorId, request.projectId, 'planning'])
-      let record = store.table('anchors').get(key)
-      if (record === undefined) {
-        record = {
-          sessionId: randomUUID(), projectId: request.projectId, actorId: request.actorId,
-          ...(request.plannerId === undefined ? {} : { plannerId: request.plannerId }),
-        }
-        await store.table('anchors').put(key, record)
+      const record = store.table('anchors').get(key)
+      if (record !== undefined && request.plannerId !== record.plannerId) {
+        throw new SpaceStateError('page/revision-conflict', 'Another agent owns this project planning Session.')
       }
+      const { agents, sessionPersistence, sessionController } = this.requireRuntime()
+      const kept = record === undefined ? undefined : SessionId(record.sessionId)
+      const usable = kept !== undefined && this.ctx.get('workspaceRegistry')?.deletedSessionIds.includes(kept) !== true
+        && (agents.get(kept) !== undefined || await sessionPersistence.stat(kept) !== undefined)
+      const work = { kind: 'project' as const, ref: key }
+      const id = usable ? kept : sessionController.workSessionIdFor(work)
+      // The record precedes creation: 'agent/created' listeners read it to recognize the coordinator.
+      await store.table('anchors').put(key, {
+        sessionId: id, projectId: request.projectId, actorId: request.actorId,
+        ...(request.plannerId === undefined ? {} : { plannerId: request.plannerId }),
+      })
       this.authorize(request)
-      if (request.plannerId !== record.plannerId) throw new SpaceStateError('page/revision-conflict', 'Another agent owns this project planning Session.')
-      const id = SessionId(record.sessionId)
-      if (this.requireRuntime().agents.get(id) === undefined && await this.requireRuntime().sessionPersistence.stat(id) === undefined) {
-        const created = await this.requireRuntime().sessionController.create({ sessionId: id,
-          ...(request.cwd === null ? {} : { cwd: request.cwd }) })
-        if (created.sessionId !== id) throw new SpaceStateError('forbidden', 'The project conversation identity changed during creation.')
-        const project = this.ctx.spaceRegistry.getPage(request.projectId)
-        await this.requireRuntime().sessionController.rename({ sessionId: id, title: project?.title ?? request.label })
+      const project = this.ctx.spaceRegistry.getPage(request.projectId)
+      const found = await sessionController.forWork({ ...work, keep: id, title: project?.title ?? request.label,
+        ...(request.cwd === null ? {} : { cwd: request.cwd }) })
+      if (found.sessionId !== id) throw new SpaceStateError('forbidden', 'The project conversation identity changed during creation.')
+      if (found.created && request.actorId !== 'owner' && project !== undefined) {
+        await this.ctx.get('spaceRoot')?.noteSessionStarter(project.spaceId, id, request.actorId)
       }
       return this.restore(id)
     })

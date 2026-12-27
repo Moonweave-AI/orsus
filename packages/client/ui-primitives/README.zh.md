@@ -27,6 +27,10 @@ kind: "package-library"
 <a id="use-this-package"></a>
 ## 使用本包
 
+在组件库菜单中，背景色表示键盘焦点，对勾标识当前选项。
+
+即使目录不完整，指定会话 ID 仍会打开原记录。只有创建会话时才会绑定智能体。重新打开会话时，调用方可设置 `continueExisting` 发送新消息。
+
 在应用框架中，采用默认页头的对话框和抽屉以标题作为导航路径的最后一级。返回上层时会调用对话框的关闭操作，保留待处理编辑或确认的保护。
 
 `Sheet` 是贴右边缘的直角面板，遮罩较浅且不模糊。应用可以提供两个可选的 context。在 `RightPanelContext` 下，顶层抽屉占用唯一的右侧面板：位置空闲时立即渲染；否则先请求当前持有者关闭，持有者拒绝时该抽屉不渲染，并执行它自己的 `onClose`。嵌套在其他对话框中的抽屉不申请位置。在 `SidePeekContext` 内，抽屉渲染为覆盖预览内容的区域，以 `closeLabel` 命名的返回控件取代第二个对话框；它沿用共享的焦点陷阱与 Escape 顺序，并向预览登记，预览在替换内容前请求其关闭。抽屉在 `onClose` 返回后仍处于挂载状态即视为拒绝关闭。
@@ -72,7 +76,7 @@ kind: "package-library"
 | `GlyphPicker` | 用于选择图标、表情或图片的弹出面板：下划线标签页、着色色块、搜索、支持方向键与 Home、End 的 12 列网格、常用表情与肤色。图标集、表情分组和文字由调用方提供，保存值也由调用方编码。 |
 | `Figure`、`ChangeChip` | `Figure` 以三种尺寸显示一个或多个数字，单位使用弱化文字。`ChangeChip` 用箭头、数值和好坏倾向显示与之前时段相比的变化；`label` 用一句话说明变化。 |
 | `Spark` | 已记录数值的小图：每天的数量用柱形，持续的水平用折线，并标出首尾日期。指针和方向键可读取准确数值。少于两个数值时不绘制。 |
-| `StatCard`、`StatRow`、`TrayCard` | `StatCard` 包含一个带标签的数字、可选的变化量和一张图，并可打开页面。`StatRow` 将这些卡片并排放置。`TrayCard` 在内嵌正文上方放置标题、提示和操作。 |
+| `StatCard`、`StatRow`、`TrayCard` | `StatCard` 包含一个带标签的数字、可选的变化量和一张图，并可打开页面。`StatRow` 将这些卡片并排放置。`TrayCard` 在内嵌正文上方放置标题、提示和操作。卡片宽度不足 560px 时，原本位于数字旁的图会移到数字下方。 |
 | `WeekCard`、`weekFigure` | `weekFigure` 按本地日期汇总已记录的事件，并将最近七天与之前七天比较；近期没有记录时不返回任何数据。`WeekCard` 用 `StatCard` 显示该数量及其变化和 `Spark`；`countWriting` 与 `durationWriting` 负责数量的书写。 |
 | `SplitBar`、`StrokeMeter`、`RankBars`、`HourGrid` | 显示整体构成的图：分段条、竖线计量、带条形的排名行，以及按小时或按天的方格。名称和数量始终以文字显示在图旁。 |
 | `IconTile`、`categoryHueOf`、`hueStyle` | 类别图标背后的彩色圆角方块，取自固定的类别色相；`variant` 选择柔和底色或实色填充。 |
@@ -84,7 +88,7 @@ kind: "package-library"
 | `TreeRow`、`useTreeKeys` | 32px 的树行，含深度缩进、箭头、图标、标签与说明，供所有树和文件夹列表共用。`useTreeKeys()` 返回容器的 `onKeyDown`：方向键、Home、End，左右键折叠、展开或回到父级，以及按名称前缀的输入跳转。行暴露 `data-tree-*` 属性；`onOpen` 激活行，`onToggle` 激活箭头。 |
 | `TaskStatusIcon` | 任务的状态圆标，尺寸由调用方决定；项目页面和数据库行的关联任务共用。 |
 | `EmptyState`、`Skeleton`、`SkeletonRows`、`Avatar` | `EmptyState` 是位于所在区域中央、左对齐的一列：线稿（`illustration`）或用于卡片的 `icon`、`title`、说明用途的 `body`、可选的 `hint`（另一种做法及其按键）、一个 `action` 和一个较轻的 `secondary`；页面形式占满页头下方的高度，`compact` 用于面板、对话框或分区；`ErrorState` 是对应的失败视图，带重试；`filtered` 增加一行，说明筛选隐藏的内容并可将其显示；`Skeleton` 保持最终尺寸，在 `SKELETON_DELAY_MS`（300ms）后才绘制，可用 `delayMs` 调整；智能体 `Avatar` 为圆角方形，带 `state` 状态环（`idle`、`thinking`、`working`、`waiting`、`blocked`、`done`）和供调用方传入 SVG 的 `artwork` 插槽。 |
-| `kit.AnimeAvatar`、`kit.AgentAvatarPicker` | 选择器按 AV01 至 AV40 排列 40 张分层角色头像，支持按原名、中文译名、英文名、作品或编号搜索。方向键按显示行移动。动态预览跟随指针，显示 12 种活动表情。开启减弱动态效果后保留静止表情。此前保存的原创头像按摘要匹配，重新选择后才会更换。 |
+| `kit.AnimeAvatar`、`kit.AgentAvatarPicker` | 选择器按 AV01 至 AV40 排列 40 张分层角色头像。只有几何头像提供主题配色。方向键按显示行移动。动态预览跟随指针，显示 12 种活动表情。开启减弱动态效果后保留静止表情。此前保存的原创头像按摘要匹配，重新选择后才会更换。 |
 | `kit.AgentAvatar` | 经典智能体头像带底板，底板用头像颜色着色，在所有页面上一致。40 张角色头像没有底板。 |
 | `SegmentedTabs` | 受控的等宽分段标签，支持滑动指示条及左／右方向键、Home、End 导航。`appearance="line"` 在无填充的标签行中显示下划线。调用方提供文案、标签与面板 id，以及面板内容。 |
 | `Tag` | 只读胶囊；`outline` 与 `neutral` 使用平面控件填充，`solid` 使用选中填充，`quiet` 无填充；`success`、`info`、`warning` 在中性文字前加彩色圆点，`danger` 为胶囊着色。 |
@@ -98,7 +102,7 @@ kind: "package-library"
 | `Tooltip` | 锚定在克隆子元素上的悬停与键盘聚焦提示；可选的 `delayMs` 控制悬停延迟，`focusDelayMs` 控制键盘聚焦延迟，均默认为 0 毫秒。可通过 `portal` 渲染到外层，避免被容器裁剪，或受祖先层叠上下文限制其 z-index。 |
 | `HoverCard`、`HoverCardGroup` | 可阅读、可选带复制按钮的悬停预览；物理列表可选择让卡片共享首次显示等待，并互斥显示。 |
 | `ImageLightbox` | 共享图片浮层，支持焦点恢复与 Esc 关闭。 |
-| `Toast` | 顶部居中的瞬时横幅，保持时长由所有者的 `holdMs` 决定。 |
+| `Toast` | 通知可手动关闭，也会在停留和淡出后自动关闭。关闭不会执行通知中的操作。 |
 | `SettingsForm`、`SettingsValueField`、`SettingsSecretField` | 插件设置页的框架与控件：框架以 `labels` 接收文案，只在按钮点击时保存，卸载即丢弃，其命名空间未提供时显示空状态视图；值字段显示暂存文本以及已覆盖标签和重置；密文字段每次为空，请求浏览器不要自动填入已保存的密码，只报告是否已配置。 |
 | `SettingsFormModel`、`settingsNumberField`、`settingsTextField` | 这类页面背后基于设置 scope 的暂存编辑模型：草稿先暂存、保存时写入，字段是否被覆盖看用户层是否含有它，未落地的保存保留草稿。 |
 | `JsonTree`、`JsonBlock` | 只读 JSON 查看。 |
@@ -126,6 +130,8 @@ kind: "package-library"
 需求确实特殊时，在自己的包里写自己的组件没有问题。不可以的是复制这里已有的控件——而当第二个包需要同一个控件时，它就该住进本包。
 
 ### 控件与图标
+
+应用列表、详情和连接对话框通过 `AppMark` 显示同一枚本地图标。它按应用或目录中的 `mark` 选择随包提供的 Simple Icons 标志。没有对应标志时，使用已配置的通用图标或名称首字母。
 
 向 `BrandWordmark` 传入已本地化的 `label`。字标用于装饰；当独立的 slot 提供图标时，设置 `includeMark={false}` 只显示名称。
 

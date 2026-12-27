@@ -57,14 +57,18 @@ export interface ChannelScope {
 }
 
 /** Every chat reference kind. */
-export const CHAT_REF_KINDS = ['task', 'page', 'signal', 'message', 'agent'] as const
+export const CHAT_REF_KINDS = ['task', 'page', 'signal', 'message', 'agent', 'session', 'person', 'file'] as const
 
 /**
- * A task, page, signal, message, or agent a chat message points at. An `agent` reference names a resident id.
+ * A chat or workspace entity linked from a message. An `agent` reference names a resident id.
  * Nothing creates `signal` references; stored messages and bus threads that hold one stay readable, and the
  * reference opens nothing.
  */
 export interface ChatRef {
+  /** A bounded, author-visible workspace excerpt shared with the recipients at send time. */
+  readonly excerpt?: string | undefined
+  /** UTF-16 starts of host-written user and assistant labels in a session excerpt, absent on older references. */
+  readonly excerptRoleOffsets?: readonly number[] | undefined
   readonly kind: (typeof CHAT_REF_KINDS)[number]
   readonly id: string
 }
@@ -155,6 +159,10 @@ export interface ChatSessionLink {
 
 /** One member's own list preferences for a channel. */
 export interface ChatPreference {
+  /** Last message hidden from this member's conversation view. */
+  readonly clearedThrough?: { readonly at: number; readonly id: string } | undefined
+  /** Messages this member deleted from their own view. */
+  readonly removed?: readonly string[] | undefined
   /** Shown in the Pinned section. */
   readonly pinned: boolean
   /** Moved under the Hidden toggle. */
@@ -666,6 +674,15 @@ export interface SpaceChatService {
    * @throws SpaceChatError `not-member` when the actor is not in the conversation.
    */
   sessionLinks(channelId: ChannelId, actor: MemberRef): readonly ChatSessionLink[]
+
+  /**
+   * Whether a Session belongs to a group conversation of `member`: one linked to it, or the thread in which one of
+   * its agents answers. Permission checks use it to keep a shared conversation usable for everyone in it.
+   * @param sessionId - Session to look for.
+   * @param member - person who must be in the group.
+   * @returns whether such a group exists.
+   */
+  groupHoldsSession(sessionId: string, member: Extract<MemberRef, { kind: 'human' }>): boolean
 
   /**
    * Read the actor's list preferences for every channel they changed.

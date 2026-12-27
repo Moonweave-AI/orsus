@@ -5083,13 +5083,13 @@
     },
     {
       "name": "schedule_create",
-      "description": "Create a reminder in the current session that delivers prompt when it becomes due. Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron. Local times that do not exist in the zone are skipped; repeated local times fire once, at the earlier instant. After downtime, a recurring reminder delivers only its latest missed occurrence. Delivery can repeat after a crash.",
+      "description": "Create a scheduled task in the current session that delivers prompt when it becomes due. Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron. Local times that do not exist in the zone are skipped; repeated local times fire once, at the earlier instant. After downtime, a recurring scheduled task delivers only its latest missed occurrence. Delivery can repeat after a crash.",
       "parameters": {
         "type": "object",
         "properties": {
           "prompt": {
             "type": "string",
-            "description": "Reminder content to present when the target becomes due."
+            "description": "Content to present when the target becomes due."
           },
           "title": {
             "type": "string",
@@ -5101,7 +5101,7 @@
           },
           "review_required": {
             "type": "boolean",
-            "description": "Set true when proposing a reminder for user review. It stays paused until the user enables it. Omit for an immediately active reminder."
+            "description": "Set true when proposing a scheduled task for user review. It stays paused until the user enables it. Omit for an immediately active scheduled task."
           },
           "every_seconds": {
             "type": "number",
@@ -5209,7 +5209,7 @@
     },
     {
       "name": "schedule_delete",
-      "description": "Delete a reminder in the current session, active or inactive. Deletion does not retract a reminder message that is already queued.",
+      "description": "Delete a scheduled task in the current session, active or inactive. Deletion does not retract a message that is already queued.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -5225,7 +5225,7 @@
     },
     {
       "name": "schedule_list",
-      "description": "List the active reminders in the current session.",
+      "description": "List the active scheduled tasks in the current session.",
       "parameters": {
         "type": "object",
         "properties": {}
@@ -5233,7 +5233,7 @@
     },
     {
       "name": "schedule_update",
-      "description": "Change a reminder in place, keeping its id. Supply a new title, prompt, or at most one timing parameter; omitted fields keep their stored values. To change a relative delay, create a new reminder.",
+      "description": "Change a scheduled task in place, keeping its id. Supply a new title, prompt, or at most one timing parameter; omitted fields keep their stored values. To change a relative delay, create a new scheduled task.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -5247,7 +5247,7 @@
           },
           "prompt": {
             "type": "string",
-            "description": "New reminder content."
+            "description": "New content."
           },
           "every_seconds": {
             "type": "number",

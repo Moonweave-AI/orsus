@@ -21,7 +21,7 @@ interface FakeEnvRecord {
   id: EnvironmentId
   provider: string
   isolation: string
-  state: 'running' | 'suspended' | 'provisioning' | 'failed' | 'destroyed'
+  state: 'running' | 'suspended' | 'provisioning' | 'failed' | 'destroyed' | 'stopped'
   workspacePath: string
   owner?: { kind: 'resident' | 'session'; id: string }
 }
@@ -152,15 +152,13 @@ function createHostHarness(options: {
       charter: { name: 'Analyst', role: 'Data' },
     },
   ]
+  const currentResidents = (): readonly Record<string, unknown>[] => residents.map((found) => {
+    const written = writtenEnvironments.get(String(found['id']))
+    return written === undefined ? found : { ...found, charter: { ...found['charter'] as object, environment: written } }
+  })
   ctx.provide('residents' as never, {
-    list: () => residents,
-    get: (id: string) => {
-      const found = residents.find(r => r.id === id)
-      const written = writtenEnvironments.get(id)
-      return found === undefined || written === undefined
-        ? found
-        : { ...found, charter: { ...found['charter'] as object, environment: written } }
-    },
+    list: currentResidents,
+    get: (id: string) => currentResidents().find(r => r['id'] === id),
     amendCharter,
   } as never)
 
@@ -389,6 +387,46 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
     await h.ctx.fiber.dispose()
   })
 
+  it('opens the live desktop when a prior race left an older stopped record for the same resident', async () => {
+    const h = createHostHarness()
+    const running = h.records[0]!
+    h.records.unshift({ ...running, id: brandString<EnvironmentId>('old'), state: 'stopped' })
+    const coordinator = new DeskCoordinator(h.ctx, Config({}), systemClock)
+    const snapshot = await coordinator.executeLifecycle(h.agent, {
+      action: 'give', residentId: 'res-scout', sizePreset: 'medium', source: 'local-docker',
+    }, new AbortController().signal)
+    expect(h.provision).not.toHaveBeenCalled()
+    expect(h.ensureGui).toHaveBeenCalledWith(running.id, expect.any(AbortSignal))
+    expect(snapshot.desks.find(item => item.residentId === 'res-scout')).toMatchObject({ environmentId: running.id })
+    expect(snapshot.desks.some(item => item.environmentId === 'old')).toBe(false)
+    const settings = new ComputerUseSettingsCoordinator(h.ctx, h.config)
+    const status = await settings.snapshot(h.agent, new AbortController().signal)
+    expect(status.agentsComputers.agents[0]).toMatchObject({ environmentId: running.id, status: 'running' })
+    expect(h.destroy).not.toHaveBeenCalled()
+    coordinator.dispose()
+    await h.ctx.fiber.dispose()
+  })
+
+  it('joins repeated first-use requests while the packaged engine is offline', async () => {
+    const h = createHostHarness({ containerRuntimeStatus: {
+      localContainer: { status: 'unavailable' }, canProvisionLocalContainer: false, canBootstrapLocalContainer: true,
+      hasAlternativeIsolatedProvider: false, otherProviders: [], defaultSizePreset: 'medium',
+    } })
+    const coordinator = new DeskCoordinator(h.ctx, Config({}), systemClock)
+    h.writeCharterEnvironment('res-analyst', { mode: 'own', profile: 'gui', request: { provider: 'docker' } })
+    const give = () => coordinator.executeLifecycle(h.agent, {
+      action: 'give', residentId: 'res-analyst', sizePreset: 'small', source: 'local-docker',
+    }, new AbortController().signal)
+    h.ensureGui.mockRejectedValueOnce(new Error('desktop starting failed'))
+    const attempts = await Promise.allSettled([give(), give()])
+    expect(attempts.map(result => result.status)).toEqual(['rejected', 'rejected'])
+    await give()
+    expect(h.ensureGui).toHaveBeenCalledTimes(2)
+    expect(h.provision).toHaveBeenCalledTimes(1)
+    coordinator.dispose()
+    await h.ctx.fiber.dispose()
+  })
+
   it('creates a computer with the provider alone, and creates nothing when the one to reset or remove is gone', async () => {
     const h = createHostHarness()
     const coordinator = new DeskCoordinator(h.ctx, Config({}), systemClock)
@@ -397,7 +435,13 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
     await coordinator.executeLifecycle(h.agent, {
       action: 'give', residentId: 'res-analyst', sizePreset: 'small', source: 'local-docker',
     }, signal)
-    expect(h.resolveSpec).toHaveBeenLastCalledWith({ provider: 'docker', desktopProfile: 'gui' }, signal)
+    expect(h.resolveSpec).toHaveBeenLastCalledWith({
+      provider: 'docker', profile: 'isolated', desktopProfile: 'gui',
+      volumes: [
+        { name: 'workspace', scope: 'owner', mountPath: '/workspace', readOnly: false },
+        { name: 'chromium-profile', scope: 'owner', mountPath: '/workspace/.chromium-profile', readOnly: false },
+      ],
+    }, expect.any(AbortSignal))
 
     h.provision.mockClear()
     await coordinator.executeLifecycle(h.agent, { action: 'reset', environmentId: 'env-gone', confirmed: true }, signal)
@@ -406,6 +450,19 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
     expect(h.destroy).toHaveBeenLastCalledWith('env-writer-1', { kind: 'human', id: 'session-1' }, { keepVolumes: false }, signal)
     coordinator.dispose()
     await h.ctx.fiber.dispose()
+  })
+
+  it('stores the VPN permission only through the member action', async () => {
+    const h = createHostHarness({})
+    const setVpnConsent = vi.fn(async () => {})
+    const get = h.ctx.get.bind(h.ctx)
+    vi.spyOn(h.ctx, 'get').mockImplementation((name: string): unknown => name === 'egress'
+      ? { setVpnConsent, networkStatus: async () => ({ route: 'vpn', vpnConsent: true }) }
+      : get(name))
+    const coordinator = new DeskCoordinator(h.ctx, Config({}), systemClock)
+    const listed = await coordinator.executeLifecycle(h.agent, { action: 'vpn-access', allowed: true }, new AbortController().signal)
+    expect(setVpnConsent).toHaveBeenCalledWith(true)
+    expect(listed.containerRuntime.network).toEqual({ route: 'vpn', vpnConsent: true })
   })
 
   it('saves the registry mirror a new computer names, and reports a charter refusal as invalid input', async () => {
@@ -787,6 +844,25 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
     await h.ctx.fiber.dispose()
   })
 
+  it('offers wizard-created residents for assignment until a provider is saved', async () => {
+    const h = createHostHarness({ residents: ['olive', 'pine'].map(id => ({
+      id, name: id, state: 'active', charterRevision: 2,
+      charter: { environment: { mode: 'own', profile: 'gui', persistentVolumes: true, autoFallbackToHost: true } },
+    })) })
+    const coordinator = new DeskCoordinator(h.ctx, Config({}), systemClock)
+    const settings = new ComputerUseSettingsCoordinator(h.ctx, h.config)
+    const signal = new AbortController().signal
+    const desks = await coordinator.listDesks(h.agent, signal)
+    expect(desks.agentsWithoutComputer.map(item => item.residentId)).toEqual(['olive', 'pine'])
+    expect((await settings.snapshot(h.agent, signal)).agentsComputers.agents.every(agent => !agent.hasComputer)).toBe(true)
+    h.writeCharterEnvironment('olive', { mode: 'own', profile: 'gui', request: { provider: 'docker' } })
+    const updated = await coordinator.listDesks(h.agent, signal)
+    expect(updated.agentsWithoutComputer.map(item => item.residentId)).toEqual(['pine'])
+    expect(updated.desks.find(item => item.residentId === 'olive')).toMatchObject({ provider: 'docker' })
+    coordinator.dispose()
+    await h.ctx.fiber.dispose()
+  })
+
   it('normalizes DK-4 ContainerRuntimeStatusSnapshot runtime objects, top-level resident names, and archived residents', async () => {
     const h = createHostHarness({
       containerRuntimeStatus: {
@@ -822,7 +898,7 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
           name: 'test role A',
           state: 'active',
           charterRevision: 1,
-          charter: { environment: { mode: 'own' } },
+          charter: { environment: { mode: 'own', request: { provider: 'docker' } } },
         },
         {
           id: 'archived-res-1',

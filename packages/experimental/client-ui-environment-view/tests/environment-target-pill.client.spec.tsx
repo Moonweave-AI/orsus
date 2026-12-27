@@ -35,7 +35,6 @@ const tabDesk = (agentName?: string) => ({
   ...agentName === undefined ? {} : { agentName },
 }) as DeskListSnapshot['desks'][number]
 
-const alias = en['targetPill.alias']
 const menuitem = (name: string | RegExp) => ({ name })
 
 function setup(
@@ -58,7 +57,7 @@ function setup(
 }
 
 const sshProfiles = (patch: Partial<SshProfilesRemote> = {}): SshProfilesRemote => Object.assign(Object.create(null) as SshProfilesRemote, {
-  list: vi.fn(async () => []), save: vi.fn(async () => ({ id: 'p9' })), remove: vi.fn(), test: vi.fn(), importConfig: vi.fn(),
+  list: vi.fn(async () => []), save: vi.fn(async () => ({ id: 'p9' })), remove: vi.fn(), test: vi.fn(async () => ({ ok: true })), importConfig: vi.fn(),
 }, patch)
 
 describe('saved SSH hosts', () => {
@@ -94,55 +93,41 @@ describe('saved SSH hosts', () => {
     elsewhere.remove()
   })
 
-  it('binds a typed alias through the target switch and states the reason when that fails', async () => {
-    const save = vi.fn(async () => ({ id: 'p9', name: 'box', host: 'box', port: 22, username: 'ana' }))
-    const t = setup({ controlPlane: hosts }, { sshProfiles: sshProfiles({ save }) })
+  it('checks the selected host and binds the saved profile ID to this Session', async () => {
+    const importAlias = vi.fn(async () => ({ id: 'p8', name: 'b', host: 'build.local', port: 2200, username: 'dev' }))
+    const bindSession = vi.fn(async () => {})
+    const test = vi.fn(async () => ({ ok: true }))
+    const t = setup({ controlPlane: hosts }, { sshProfiles: sshProfiles({ importAlias, bindSession, test }) })
     t.open()
     t.pick('SSH')
-    t.pick(en['targetPill.connectSsh'])
-    const field = () => t.view.getByRole('textbox', { name: alias })
-    const form = () => field().closest('form') as HTMLFormElement
-    fireEvent.change(field(), { target: { value: 'not valid' } })
-    await act(async () => { fireEvent.submit(form()) })
-    expect(save).not.toHaveBeenCalled()
-
-    // Arrow keys stay in the field.
-    fireEvent.change(field(), { target: { value: 'studio' } })
-    field().focus()
-    fireEvent.keyDown(field(), { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(field())
-
-    t.switchTarget.mockResolvedValueOnce('no route')
-    await act(async () => { fireEvent.submit(form()) })
-    expect(t.switchTarget).toHaveBeenLastCalledWith('ssh:p9')
-    expect(t.view.getByRole('alert').textContent).toBe('no route')
-    await act(async () => { fireEvent.submit(form()) })
-    expect(save).toHaveBeenCalledOnce()
-    expect(t.view.queryByRole('menu')).toBeNull()
+    await act(async () => { t.pick('build-box') })
+    expect(importAlias).toHaveBeenCalledWith('b')
+    expect(test).toHaveBeenCalledWith('p8')
+    expect(bindSession).toHaveBeenCalledWith(SESSION, 'p8')
+    expect(t.switchTarget).not.toHaveBeenCalled()
   })
 
-  it('shows a thrown value as text, and keeps a closed menu closed when a slow save finishes', async () => {
-    let finish: () => void = () => {}
+  it('imports one alias, preserves the host settings and stops when verification fails', async () => {
+    const importAlias = vi.fn(async () => ({ id: 'p8', name: 'studio', host: 'studio.local', port: 2200, username: 'dev' }))
     const save = vi.fn()
-      .mockRejectedValueOnce('quota')
-      .mockImplementationOnce(() => new Promise((resolve) => { finish = () => { resolve({ id: 'p9' }) } }))
-    const t = setup({ controlPlane: hosts }, { sshProfiles: sshProfiles({ save }) })
-    const openForm = () => { t.open(); t.pick('SSH'); t.pick(en['targetPill.connectSsh']) }
-    openForm()
-    const form = () => t.view.getByRole('textbox', { name: alias }).closest('form') as HTMLFormElement
-    fireEvent.change(t.view.getByRole('textbox', { name: alias }), { target: { value: 'studio' } })
-    await act(async () => { fireEvent.submit(form()) })
+    const test = vi.fn(async () => ({ ok: false, problem: 'auth' as const }))
+    const t = setup({ controlPlane: hosts }, { sshProfiles: sshProfiles({ importAlias, save, test }) })
+    t.open()
+    t.pick('SSH')
+    await act(async () => { t.pick('build-box') })
+    expect(test).toHaveBeenCalledWith('p8')
+    expect(save).not.toHaveBeenCalled()
+    expect(t.switchTarget).not.toHaveBeenCalled()
+    expect(t.view.getByRole('alert').textContent).toBe(en['ssh.problem.auth'])
+  })
+
+  it('shows a thrown value as text', async () => {
+    const importAlias = vi.fn().mockRejectedValue('quota')
+    const t = setup({ controlPlane: hosts }, { sshProfiles: sshProfiles({ importAlias }) })
+    t.open()
+    t.pick('SSH')
+    await act(async () => { t.pick('build-box') })
     expect(t.view.getByRole('alert').textContent).toBe('quota')
-    // Escape steps back from the form to the SSH list, unless it belongs to an input method.
-    fireEvent.keyDown(t.view.getByRole('textbox', { name: alias }), { key: 'Escape', keyCode: 229 })
-    expect(t.view.getByRole('textbox', { name: alias })).toBeTruthy()
-    fireEvent.keyDown(t.view.getByRole('textbox', { name: alias }), { key: 'Escape' })
-    expect(t.view.getByRole('menuitem', menuitem('build-box'))).toBeTruthy()
-    t.pick(en['targetPill.connectSsh'])
-    fireEvent.submit(form())
-    fireEvent.pointerDown(document.body)
-    await act(async () => { finish() })
-    expect(t.view.queryByRole('menu')).toBeNull()
   })
 
   it('opens the SSH host dialog where no profile service is mounted, and binds through the target switch', () => {
@@ -157,6 +142,46 @@ describe('saved SSH hosts', () => {
 
 describe('agent computers', () => {
   const give = en['targetPill.newContainer']
+
+  it('offers setup instead of assigning an SSH host when the local runtime is missing', async () => {
+    const snapshot = desks([], { agentsWithoutComputer: [{ residentId: 'r1', name: 'Scout', role: '' }] })
+    const t = setup({ controlPlane: plane(), desks: {
+      ...snapshot, containerRuntime: { ...snapshot.containerRuntime, canProvisionLocalContainer: false,
+        installOptions: [{ id: 'docker', label: 'Docker', url: 'https://www.docker.com/' },
+          { id: 'darwin-colima', label: 'Colima', canStart: true }] },
+    } })
+    const retry = vi.spyOn(t.model, 'reprobeContainerRuntime').mockResolvedValue(undefined)
+    t.open()
+    t.pick(en['targetPill.container'])
+    await act(async () => { t.pick(give) })
+    expect(t.view.queryByRole('menuitem', menuitem('Scout'))).toBeNull()
+    expect(t.view.getByRole('link', { name: 'Docker' })).toBeTruthy()
+    const start = vi.spyOn(t.model, 'runDeskLifecycle').mockResolvedValue(true)
+    fireEvent.click(t.view.getByRole('button', { name: 'Start Colima' }))
+    expect(start).toHaveBeenCalledWith({ action: 'start-runtime', runtimeId: 'darwin-colima' })
+    fireEvent.click(t.view.getByRole('button', { name: en['lifecycle.runtimeReprobe'] }))
+    expect(retry).toHaveBeenCalledOnce()
+    expect(t.switchTarget).not.toHaveBeenCalled()
+  })
+
+  it('offers automatic setup, asks about a VPN and needs a manual runtime install', async () => {
+    const snapshot = desks([], { agentsWithoutComputer: [{ residentId: 'r1', name: 'Scout', role: '' }] })
+    const t = setup({ controlPlane: plane(), desks: {
+      ...snapshot, containerRuntime: { ...snapshot.containerRuntime, canProvisionLocalContainer: false,
+        canBootstrapLocalContainer: true,
+        network: { route: 'none', cause: 'vpn-consent', vpnConsent: false } },
+    } })
+    t.open()
+    t.pick(en['targetPill.container'])
+    await act(async () => { t.pick(give) })
+    expect(t.view.getByText(en['lifecycle.bootstrap'])).toBeTruthy()
+    expect(t.view.getByText(en['network.cause.vpn-consent'])).toBeTruthy()
+    const allow = vi.spyOn(t.model, 'runDeskLifecycle').mockResolvedValue(true)
+    fireEvent.click(t.view.getByRole('button', { name: en['network.vpnAllow'] }))
+    expect(allow).toHaveBeenCalledWith({ action: 'vpn-access', allowed: true })
+    expect(t.view.getByRole('menuitem', menuitem('Scout'))).toBeTruthy()
+    expect(t.view.queryByText(en['lifecycle.runtimeMissingBody'])).toBeNull()
+  })
 
   it('reads the desk list before offering which Agent gets the computer', async () => {
     const t = setup({ controlPlane: plane() })
@@ -255,6 +280,13 @@ describe('the agent browser tab and the bound computer', () => {
     t.open()
     t.pick(en['targetPill.container'])
     expect(t.view.getByRole('menuitem', menuitem(en['surface.browser']))).toBeTruthy()
+  })
+
+  it('names the recorded device before the Host has listed the devices', () => {
+    const recorded = (kind: 'container' | 'ssh' | null) => ({ subscribe: () => () => {}, getSnapshot: () => kind })
+    const kindOf = (kind: 'container' | 'ssh' | null) =>
+      setup({ status: undefined }, { recordedDevice: recorded(kind) }).trigger().getAttribute('data-target-kind')
+    expect(['container', 'ssh', null].map(kind => kindOf(kind as 'container' | 'ssh' | null))).toEqual(['container', 'ssh', 'host'])
   })
 
   it('leaves the browser place when only this computer is previewed', () => {

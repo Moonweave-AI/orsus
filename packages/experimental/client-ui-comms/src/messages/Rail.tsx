@@ -1,8 +1,9 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
-import { BellOff, PinOff } from 'lucide-react'
+/** The global Messages sidebar's conversation list and group controls. */
+import { useState, type KeyboardEvent , type ReactNode } from 'react'
+import { BellOff, Eraser, Pin, PinOff, Trash2 } from 'lucide-react'
 import { stripEntityRefLinksToText } from '@moonweaveai/orsus-entity-ref/types'
-import {
-  IconChevronDownOutlineMedium, IconNewChatOutlineRegular, IconPanelLeftOutlineRegular, IconPinOutlineRegular,
+import { ErrorBar,
+  IconChevronDownOutlineMedium, IconNewChatOutlineRegular, IconPinOutlineRegular, kit,
   IconSearchOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, Count, IconButton } from './ui.ts'
@@ -54,34 +55,31 @@ export interface RailProps {
   readonly onSelect: (id: string) => void
   /** Starts a conversation; absent for a member who cannot. */
   readonly onNew?: (() => void) | undefined
-  /** Pin or unpin a conversation for the viewer. */
+  /** Failure of the last pin or unpin request. */
+  readonly pinError?: string
+  readonly onDismissPinError?: (() => void) | undefined
   readonly onTogglePin?: ((group: GroupEntity) => void) | undefined
+  /** Clear a conversation from the reader's view; absent when the reader may only read. */
+  readonly onClear?: ((group: GroupEntity) => void) | undefined
+  /** Delete a conversation. */
+  readonly onDelete?: ((group: GroupEntity) => void) | undefined
+  /** Marks of one conversation, shown beside its name. */
+  readonly badge?: ((channelId: string) => ReactNode) | undefined
   readonly query: string
   readonly onQuery: (query: string) => void
-  readonly collapsed: boolean
-  readonly onToggle: () => void
-  /** Hide the collapse toggle, used when the page is too narrow to expand. */
-  readonly hideToggle?: boolean
-  /** Whether the narrow-viewport slide-over rail drawer is open. */
-  readonly drawerOpen?: boolean
-  /** Render flush inside `ui-sidebar`'s level-2 panel view (drops fixed width and right border). */
-  readonly embedded?: boolean
-  /** Ref for focusing the rail search input. */
-  readonly searchRef?: React.RefObject<HTMLInputElement>
 }
 
 /**
  * Conversation rail: search, sections by `group.sec`, one row per conversation with a pin control, and the New button.
- * @param props - conversations, selection, search and collapse state with their callbacks.
+ * @param props - conversations, selection, search and actions available to this member.
  * @returns the rail.
  */
 export function Rail(props: RailProps) {
   const {
-    t, dir, self, groups, lastByConv, needTitles, selected, onSelect, onNew, onTogglePin, query, onQuery,
-    collapsed, onToggle, hideToggle, drawerOpen, embedded, searchRef,
+    t, dir, self, groups, lastByConv, needTitles, selected, onSelect, onNew, onTogglePin, onClear, onDelete,
+    pinError, onDismissPinError, query, onQuery, badge,
   } = props
   const [open, setOpen] = useState<Record<GroupSection, boolean>>({ needs: true, pinned: true, groups: true, direct: true, hidden: false })
-  const list = useRef<HTMLDivElement>(null)
   const needle = query.trim().toLowerCase()
   const rows = groups.filter(group => needle === ''
     || [group.name, ...group.members.map(dir.name)].some(name => name.toLowerCase().includes(needle)))
@@ -92,23 +90,33 @@ export function Rail(props: RailProps) {
     event.preventDefault()
     items[Math.max(0, Math.min(items.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus()
   }
+  const menuFor = (target: HTMLElement): kit.MenuEntry[] => {
+    const id = target.closest<HTMLElement>('[data-group]')?.dataset['group']
+    const group = groups.find(item => item.id === id)
+    if (group === undefined) return []
+    const pinned = group.sec === 'pinned'
+    return [
+      ...(onTogglePin === undefined ? [] : [{
+        id: 'pin', label: pinned ? t('unpin') : t('pinConversation'), icon: pinned ? PinOff : Pin,
+        onSelect: () => { onTogglePin(group) },
+      }]),
+      ...(onClear === undefined || !lastByConv.has(group.id) ? [] : [{ id: 'clear', label: t('clearHistory'), icon: Eraser, onSelect: () => { onClear(group) } }]),
+      ...(onDelete === undefined ? [] : [{ id: 'delete', label: t('deleteConversation'), icon: Trash2, danger: true, onSelect: () => { onDelete(group) } }]),
+    ]
+  }
   return (
-    <aside className={css.rail} data-collapsed={collapsed} data-open={drawerOpen === true ? 'true' : undefined}
-      data-embedded={embedded === true ? 'true' : undefined} aria-label={t('conversations')}>
+    <aside className={css.rail} data-embedded="true" aria-label={t('conversations')}>
       <div className={css.railHead} data-window-drag>
-        {hideToggle !== true && (
-          <IconButton icon={IconPanelLeftOutlineRegular} label={collapsed ? t('expandConversations') : t('collapseConversations')}
-            aria-expanded={!collapsed} onClick={onToggle} />
-        )}
         <h1>{t('messages')}</h1>
         {onNew !== undefined && <IconButton icon={IconNewChatOutlineRegular} label={t('newMessage')} onClick={onNew} />}
       </div>
       <div className={`${css.field} ${css.search}`}>
         <IconSearchOutlineRegular size={16} />
-        <input ref={searchRef} placeholder={t('searchAgentsAndChats')} value={query} aria-label={t('search')}
+        <input placeholder={t('searchAgentsAndChats')} value={query} aria-label={t('search')}
           onChange={(event) => { onQuery(event.target.value) }} />
       </div>
-      <div className={css.list} ref={list} onKeyDown={walk}>
+      {pinError && <ErrorBar onDismiss={onDismissPinError}>{pinError}</ErrorBar>}
+      <div className={css.list} onKeyDown={walk}>
         {SECTIONS.map((section) => {
           const items = inSection(rows, section, lastByConv)
           if (items.length === 0) return null
@@ -119,9 +127,9 @@ export function Rail(props: RailProps) {
                 onClick={() => { setOpen({ ...open, [section]: !open[section] }) }}>
                 <IconChevronDownOutlineMedium size={12} className={css.chev} />{sectionLabel(t, section)}<span className={`${css.secN}`}>{items.length}</span>
               </button>
-              {expanded && items.map(group => (
-                <div className={css.rowWrap} key={group.id}>
-                  <RailRow t={t} dir={dir} self={self} group={group} last={lastByConv.get(group.id)}
+              <kit.ContextMenu items={menuFor}>{expanded && items.map(group => (
+                <div className={css.rowWrap} key={group.id} data-group={group.id}>
+                  <RailRow t={t} badge={badge?.(group.id)} dir={dir} self={self} group={group} last={lastByConv.get(group.id)}
                     needTitle={group.attn === undefined ? undefined : needTitles?.get(group.attn)}
                     current={selected === group.id} onClick={() => { onSelect(group.id) }} />
                   {onTogglePin !== undefined && (
@@ -131,7 +139,7 @@ export function Rail(props: RailProps) {
                     </span>
                   )}
                 </div>
-              ))}
+              ))}</kit.ContextMenu>
             </div>
           )
         })}
@@ -158,10 +166,11 @@ interface RailRowProps {
   readonly last: MessageEntity | undefined
   readonly needTitle: string | undefined
   readonly current: boolean
+  readonly badge?: ReactNode
   readonly onClick: () => void
 }
 
-function RailRow({ t, dir, self, group, last, needTitle, current, onClick }: RailRowProps) {
+function RailRow({ t, dir, self, group, last, needTitle, current, badge, onClick }: RailRowProps) {
   const peer = dmPeer(group, self)
   const name = peer !== undefined ? dir.name(peer) : group.name
   return (
@@ -170,13 +179,13 @@ function RailRow({ t, dir, self, group, last, needTitle, current, onClick }: Rai
       data-warn={group.needs} onClick={onClick} style={group.sec === 'hidden' ? { opacity: 0.7 } : undefined}>
       <span className={css.face}>
         <ConvFace group={group} dir={dir} self={self} />
-        {(group.needs || group.unread > 0) ? <span className={css.mark} data-v={group.needs ? 'need' : 'unread'} aria-hidden /> : null}
       </span>
       <span className={`${css.grow} ${css.col} ${css.txt}`}>
         <span className={`${css.row} ${css.gap1}`}>
           <span className={`${css.name} ${css.trunc}`}>{name}</span>
           {group.muted && <BellOff aria-hidden size={12} className={`${css.c3} ${css.pinMarkRail}`} />}
           {group.sec === 'pinned' && <IconPinOutlineRegular size={12} className={`${css.c4} ${css.pinMarkRail}`} />}
+          {badge}
         </span>
         <span className={`${css.prev} ${css.trunc}`}>{preview(t, group, dir, self, last, needTitle)}</span>
       </span>

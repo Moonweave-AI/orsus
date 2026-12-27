@@ -1,16 +1,17 @@
 /** The runs of one rule: time, duration, result in words, steps, why a run was skipped or refused, and links to what it made. */
 import type { ReactNode } from 'react'
 import { Button, EmptyState, kit } from '@moonweaveai/orsus-client-ui-primitives'
-import type { AutomationHistoryEntry } from '../controller.ts'
+import type { ActionReceiptView, AutomationHistoryEntry } from '../controller.ts'
+import type { OutcomeNotice } from '../outcome-notice.ts'
 import type { CustomizeKey, CustomizeT } from '../locales.ts'
 import { formatShortTime } from './format.ts'
-import { detailWords, stepWords, toneOf } from './summary.tsx'
+import { detailWords, NOTHING_NEW, stepWords, toneOf } from './summary.tsx'
 import css from '../Automations.module.css'
 
 const { Disclosure } = kit
 
 const OUTCOMES = ['running', 'succeeded', 'partial', 'failed', 'skipped', 'denied', 'pending-approval', 'cancelled'] as const
-const STATUSES = ['done', 'failed', 'skipped', 'denied', 'pending-approval', 'delivered', 'deferred', 'dropped'] as const
+const STATUSES = ['done', 'failed', 'skipped', 'denied', 'pending-approval', 'delivered', 'deferred', 'dropped', 'working'] as const
 
 /**
  * A run result in words.
@@ -19,9 +20,38 @@ const STATUSES = ['done', 'failed', 'skipped', 'denied', 'pending-approval', 'de
  * @returns the result.
  */
 export function outcomeWords(t: CustomizeT, run: AutomationHistoryEntry): string {
+  if (run.outcome === 'succeeded' && run.receipts?.some(
+    receipt => receipt.detail === 'already-there' || receipt.detail?.startsWith(NOTHING_NEW) === true,
+  ) === true) {
+    return t('au.outcome.nothing-new')
+  }
   const known = OUTCOMES.find(outcome => outcome === run.outcome)
   if (known !== undefined) return t(`au.outcome.${known}`)
   return t(run.status === 'ok' ? 'succeeded' : 'failed')
+}
+
+/** Report only a newly observed manual run. Scheduled or old runs do not confirm this request.
+ * @param t - Translator.
+ * @param result - Updated rule from the workspace action.
+ * @param before - Runs visible before requesting execution.
+ * @returns Status and optional Inbox shortcut.
+ */
+export function manualRunNotice(t: CustomizeT, result: unknown, before: readonly AutomationHistoryEntry[]): OutcomeNotice {
+  if (typeof result === 'object' && result !== null && 'history' in result && Array.isArray(result.history)) {
+    const history: readonly unknown[] = result.history
+    for (const row of history) {
+      if (typeof row !== 'object' || row === null || !('manual' in row) || row.manual !== true) continue
+      if (!('id' in row) || typeof row.id !== 'string' || before.some(run => run.id === row.id) || !('outcome' in row)) continue
+      const outcome = OUTCOMES.find(value => value === row.outcome)
+      if (outcome === undefined) continue
+      return {
+        text: t(`au.outcome.${outcome}`),
+        tone: outcome === 'succeeded' || outcome === 'running' ? 'success' : 'danger',
+        openInbox: outcome === 'pending-approval',
+      }
+    }
+  }
+  return { text: t('au.runRequested') }
 }
 
 /**
@@ -46,6 +76,12 @@ export function durationWords(t: CustomizeT, ms: number): string {
 function statusWords(t: CustomizeT, status: string): string {
   const known = STATUSES.find(candidate => candidate === status)
   return known === undefined ? status : t(`au.status.${known}` satisfies CustomizeKey)
+}
+
+function receiptDetail(t: CustomizeT, receipt: ActionReceiptView): ReactNode {
+  // Notification and page creation receipts store internal references in the legacy detail field.
+  if (receipt.status === 'done' && (receipt.kind === 'notify' || receipt.kind === 'create-record')) return null
+  return receipt.detail ? <span className={css.help}>{detailWords(t, receipt.detail)}</span> : null
 }
 
 /**
@@ -75,17 +111,15 @@ export function RunHistory({ t, runs, timeZone, onOpenSession }: {
               <span className={css.runTime}>{formatShortTime(run.at, timeZone)}</span>
             </span>
           )}>
-            {run.reason !== undefined && run.reason !== '' && <p className={css.note}>{t('au.why', { reason: run.reason })}</p>}
+            {run.reason !== undefined && run.reason !== '' && <p className={css.note}>{t('au.why', { reason: detailWords(t, run.reason) })}</p>}
             {(run.receipts ?? []).length === 0 ? <p className={css.note}>{t('autoNoReceipts')}</p> : (
               <ol className={css.receipts}>
                 {(run.receipts ?? []).map(receipt => (
                   <li key={receipt.index} className={css.receipt}>
                     <span className={css.dot} data-tone={toneOf(receipt.status)} />
                     <span className={css.grow}>
-                      <span>{t('au.step', { n: receipt.index + 1 })} · {stepWords(t, receipt.kind)} · {statusWords(t, receipt.status)}</span>
-                      {receipt.detail !== undefined && receipt.detail !== '' && (
-                        <span className={css.help}>{detailWords(t, receipt.detail)}</span>
-                      )}
+                      <span>{t('au.step', { n: receipt.index + 1 })} · {stepWords(t, receipt.kind)} · {statusWords(t, run.outcome === 'running' && receipt.status === 'delivered' ? 'working' : receipt.status)}</span>
+                      {receiptDetail(t, receipt)}
                     </span>
                     {receipt.durationMs !== undefined && (
                       <span className={css.meta}>{durationWords(t, receipt.durationMs)}</span>
@@ -93,6 +127,11 @@ export function RunHistory({ t, runs, timeZone, onOpenSession }: {
                     {receipt.sessionId !== undefined && onOpenSession !== undefined && (
                       <Button variant="ghost" size="xs" onClick={() => { onOpenSession(receipt.sessionId ?? '') }}>
                         {t('au.seeSession')}
+                      </Button>
+                    )}
+                    {receipt.kind === 'notify' && receipt.status === 'done' && (
+                      <Button variant="ghost" size="xs" onClick={() => { window.location.hash = '#/inbox' }}>
+                        {t('openInboxAction')}
                       </Button>
                     )}
                     {receipt.inboxItem !== undefined && receipt.status === 'pending-approval' && (

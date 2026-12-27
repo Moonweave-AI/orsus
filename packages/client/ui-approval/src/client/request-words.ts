@@ -4,7 +4,7 @@
  * Tools of Orsus whose approval text starts with one line written by Orsus that names the action. The text of any other
  * tool can hold words of the agent, so it never becomes the title of a request.
  */
-const SELF_DESCRIBING_TOOLS: ReadonlySet<string> = new Set(['connector_call', 'review_comment', 'review_submit', 'review_merge'])
+const SELF_DESCRIBING_TOOLS: ReadonlySet<string> = new Set(['automation_create', 'connector_call', 'review_comment', 'review_submit', 'review_merge'])
 
 /** What the card shows of a request before its details are opened. */
 export interface RequestWords {

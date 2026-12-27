@@ -203,7 +203,7 @@ describe('ListView', () => {
     choose(/Change Stage of Empty$/, 'Open')
     expect(onCell).toHaveBeenCalledWith('x', 'stage', 'Open', null)
     expect((await screen.findByRole('alert')).textContent).toContain('The change was not saved')
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }))
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

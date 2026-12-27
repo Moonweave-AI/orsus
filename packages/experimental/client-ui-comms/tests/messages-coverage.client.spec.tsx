@@ -10,10 +10,12 @@ import { countText, createDirectory, dmPeer, leadOf, reactionsOf, repliesOf } fr
 import { ConvFace } from '../src/messages/Faces.tsx'
 import { Details } from '../src/messages/Details.tsx'
 import { Rail } from '../src/messages/Rail.tsx'
-import { DeleteDialog, EditBox, MsgActions, MsgMarks, ReactPicker, Reactions, ThreadPanel } from '../src/messages/Msgx.tsx'
+import { EditBox, MsgActions, MsgMarks, ReactPicker, Reactions, ThreadPanel } from '../src/messages/Msgx.tsx'
 import { AddMember, GroupSettings, LeadDialog, RemoveDialog, SearchBar } from '../src/messages/Flows.tsx'
 import { NewSheet } from '../src/messages/NewSheet.tsx'
-import { ThreadBody, ThreadComposer, ThreadHeader, failureText } from '../src/messages/Thread.tsx'
+import { ThreadBody, ThreadComposer, ThreadHeader, conversationScope, failureText } from '../src/messages/Thread.tsx'
+import type { ThreadComposerProps } from '../src/messages/Thread.tsx'
+import { OutboxList, useOutbox } from '../src/messages/outbox.tsx'
 import { MessagesPage } from '../src/messages/MessagesPage.tsx'
 import type { ActFn, ActOutcome, UseKindView } from '../src/messages/types.ts'
 
@@ -26,6 +28,16 @@ afterEach(cleanup)
 
 const t = makeTranslate(en)
 const NOW = 1_700_000_000_000
+
+function Composer(props: Omit<ThreadComposerProps, 'outbox'>) {
+  const outbox = useOutbox([], props.self)
+  return (
+    <>
+      <OutboxList t={t} outbox={outbox} conv={props.group.id} scope={conversationScope(props.self, props.group)} disabled={false} />
+      <ThreadComposer {...props} outbox={outbox} />
+    </>
+  )
+}
 
 it('words one agent or member in the singular', () => {
   expect([0, 1, 2].map(count => countText(t, 'count.agents', count))).toEqual(['0 agents', '1 agent', '2 agents'])
@@ -90,7 +102,7 @@ describe('messages model and faces', () => {
 })
 
 describe('presence dot of a direct message', () => {
-  it('shows reported waiting, thinking, and paused states without inventing online presence', () => {
+  it('keeps reported activity in the conversation list and leaves the header avatar static', () => {
     const people: PersonEntity[] = [
       { id: EntityId('active'), rev: 1, kind: 'agent', name: 'active', status: 'active', self: false },
       { id: EntityId('held'), rev: 1, kind: 'agent', name: 'held', status: 'active', self: false, paused: true },
@@ -105,6 +117,12 @@ describe('presence dot of a direct message', () => {
         <div id="thinking">
           <ConvFace group={group('dm-thinking', { kind: 'dm', members: ['me', 'active'], typingAgents: ['active'] })} dir={testDir} self="me" />
         </div>
+        <div id="waiting">
+          <ConvFace group={group('dm-waiting', { kind: 'dm', members: ['me', 'active'], needs: true, attn: 'active' })} dir={testDir} self="me" />
+        </div>
+        <div id="header">
+          <ConvFace large group={group('dm-active', { kind: 'dm', members: ['me', 'active'], typingAgents: ['active'], needs: true, attn: 'active' })} dir={testDir} self="me" />
+        </div>
         <div id="held">
           <ConvFace group={group('dm-held', { kind: 'dm', members: ['me', 'held'] })} dir={testDir} self="me" />
         </div>
@@ -115,8 +133,12 @@ describe('presence dot of a direct message', () => {
     )
     expect(container.querySelector('#active [data-k="agent"]')?.getAttribute('data-online') ?? null).toBeNull()
     expect(container.querySelector('#active [role="img"]')).toBeNull()
-    expect(container.querySelector('#thinking [data-k="agent"]')?.getAttribute('data-act')).toBe('thinking')
-    expect(container.querySelector('#held [data-k="agent"]')?.getAttribute('data-act')).toBe('paused')
+    // Faces read the Host's shared state, never fields of the conversation.
+    expect(container.querySelector('#thinking [data-k="agent"]')?.getAttribute('data-act')).toBe('idle')
+    expect(container.querySelector('#waiting [data-k="agent"]')?.getAttribute('data-act')).toBe('idle')
+    expect(container.querySelector('#header [data-k="agent"]')?.getAttribute('data-act')).toBe('idle')
+    expect(container.querySelector('#header [role="img"]')).toBeNull()
+    expect(container.querySelector('#held [data-k="agent"]')?.getAttribute('data-act')).toBe('idle')
     expect(container.querySelector('#retired [data-k="agent"]')?.getAttribute('data-online') ?? null).toBeNull()
     expect(container.querySelector('#retired [role="img"]')).toBeNull()
   })
@@ -158,7 +180,7 @@ describe('Details, Rail, and Msgx', () => {
     fireEvent.click(actionsBtn)
   })
 
-  it('covers Rail sections, collapsed state, previews, section toggle, and keyboard walk', () => {
+  it('covers Rail sections, previews, section toggle, and keyboard walk', () => {
     const groups: GroupEntity[] = [
       group('n1', { sec: 'needs', needs: true, attn: 'a1' }),
       group('p1', { sec: 'pinned', readOnly: true }),
@@ -166,9 +188,9 @@ describe('Details, Rail, and Msgx', () => {
       group('d1', { kind: 'dm', sec: 'direct', members: ['me', 'a1'] }),
       group('h1', { sec: 'hidden' }),
     ]
-    const { rerender } = render(
+    render(
       <Rail t={t} dir={dir} self="me" groups={groups} lastByConv={new Map()} selected="n1"
-        onSelect={vi.fn()} onNew={vi.fn()} query="" onQuery={vi.fn()} collapsed={false} onToggle={vi.fn()} onTogglePin={vi.fn()} />,
+        onSelect={vi.fn()} onNew={vi.fn()} query="" onQuery={vi.fn()} onTogglePin={vi.fn()} />,
     )
     expect(screen.getByText('Read-only history')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Hidden/ }))
@@ -179,14 +201,10 @@ describe('Details, Rail, and Msgx', () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowUp' })
     fireEvent.keyDown(firstRow, { key: 'a' })
 
-    rerender(
-      <Rail t={t} dir={dir} self="me" groups={groups} lastByConv={new Map()} selected="n1"
-        onSelect={vi.fn()} onNew={vi.fn()} query="" onQuery={vi.fn()} collapsed onToggle={vi.fn()} onTogglePin={vi.fn()} />,
-    )
-    expect(screen.getByRole('button', { name: 'Expand conversations' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Hidden/ }).getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('covers Msgx reactions, picker Escape, card actions, edited marks, EditBox, DeleteDialog, and ThreadPanel', () => {
+  it('covers Msgx reactions, picker Escape, card actions, edited marks, EditBox, and ThreadPanel', () => {
     const onToggle = vi.fn()
     const onClose = vi.fn()
     const onSave = vi.fn()
@@ -203,7 +221,6 @@ describe('Details, Rail, and Msgx', () => {
           onPin={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />
         <MsgMarks t={t} dir={dir} message={msg('m4', 'g1', { edited: true })} />
         <EditBox t={t} initial="Hello" onSave={onSave} onCancel={onCancel} />
-        <DeleteDialog t={t} who="Atlas" replyCount={2} pinned onConfirm={vi.fn()} onClose={vi.fn()} />
         <ThreadPanel t={t} dir={dir} parent={undefined} replies={[]} onReply={onReply} onClose={vi.fn()} />
       </>,
     )
@@ -408,7 +425,8 @@ describe('Thread components and MessagesPage interactions', () => {
           onCancelEdit={vi.fn()} onDelete={vi.fn()} onRestore={vi.fn()} onThread={vi.fn()} />
       </>,
     )
-    expect(screen.getByText(/No messages yet/)).toBeTruthy()
+    const emptyTitle = screen.getByRole('heading', { name: 'No messages yet' })
+    expect(emptyTitle.closest('[role="status"]')?.textContent).toBe('No messages yet')
     fireEvent.click(screen.getByRole('button', { name: /Atlas needs you/ }))
     expect(onOpenConv).toHaveBeenCalledWith('a1')
     onOpenConv.mockClear()
@@ -438,17 +456,17 @@ describe('Thread components and MessagesPage interactions', () => {
     expect(onReact).toHaveBeenCalledWith('m1', '✅')
 
     const onSend = vi.fn((): Promise<ActOutcome> => Promise.resolve({ ok: true, value: undefined }))
-    rerender(<ThreadComposer t={t} dir={dir} self="me" group={group('dm-empty', { kind: 'dm', members: [], readOnly: true })} onSend={onSend} />)
+    rerender(<Composer t={t} dir={dir} self="me" group={group('dm-empty', { kind: 'dm', members: [], readOnly: true })} onSend={onSend} />)
     const lockedBox = screen.getByRole('textbox', { name: 'Message' })
     fireEvent.keyDown(lockedBox, { key: 'Enter' })
     expect(onSend).not.toHaveBeenCalled()
 
-    rerender(<ThreadComposer t={t} dir={dir} self="me" viewer group={group('g1', { members: ['me', 'a1', 'a2'] })} onSend={onSend} />)
+    rerender(<Composer t={t} dir={dir} self="me" viewer group={group('g1', { members: ['me', 'a1', 'a2'] })} onSend={onSend} />)
     const viewerBox = screen.getByRole('textbox', { name: 'Message' })
     expect(viewerBox.getAttribute('contenteditable')).toBe('false')
     expect(viewerBox.getAttribute('data-placeholder')).toBe('You are a viewer: you can read but not send.')
 
-    rerender(<ThreadComposer t={t} dir={dir} self="me" group={group('g1', { members: ['me', 'a1', 'a2'] })} onSend={onSend} />)
+    rerender(<Composer t={t} dir={dir} self="me" group={group('g1', { members: ['me', 'a1', 'a2'] })} onSend={onSend} />)
     const box = screen.getByRole('textbox', { name: 'Message' })
     const setEditorText = (el: HTMLElement, text: string): void => {
       el.textContent = text
@@ -484,7 +502,7 @@ describe('Thread components and MessagesPage interactions', () => {
     // A typed mention of someone outside the group offers to invite them.
     cleanup()
     const onInvite = vi.fn((): Promise<ActOutcome> => Promise.resolve({ ok: true, value: undefined }))
-    render(<ThreadComposer t={t} dir={dir} self="me" group={group('g1', { members: ['me'] })} onSend={vi.fn()} onInvite={onInvite} />)
+    render(<Composer t={t} dir={dir} self="me" group={group('g1', { members: ['me'] })} onSend={vi.fn()} onInvite={onInvite} />)
     const outsiderBox = screen.getByRole('textbox', { name: 'Message' })
     outsiderBox.textContent = `Hey @${dir.name('a1')}`
     fireEvent.input(outsiderBox)
@@ -526,7 +544,7 @@ describe('Thread components and MessagesPage interactions', () => {
     cleanup()
     const onSend = vi.fn((): Promise<ActOutcome> => Promise.resolve({ ok: true, value: undefined }))
     const rendered = render(
-      <ThreadComposer t={t} dir={prefixDir} self="me" group={group('g1', { members: ['me', 'r1', 'r2', 'r3'], lead: 'r1' })} onSend={onSend} />,
+      <Composer t={t} dir={prefixDir} self="me" group={group('g1', { members: ['me', 'r1', 'r2', 'r3'], lead: 'r1' })} onSend={onSend} />,
     )
     const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLDivElement
     expect(box.getAttribute('aria-multiline')).toBe('true')
@@ -674,7 +692,7 @@ describe('Thread components and MessagesPage interactions', () => {
     expect(screen.getByText('$49')).toBeTruthy()
   })
 
-  it('covers MessagesPage resize drag/keys, rail toggle, search bar, edit failure, settings changes, and delete fallback', async () => {
+  it('covers MessagesPage resize drag/keys, search bar, edit failure, settings changes, and delete fallback', async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
       unobserve() {}
@@ -698,13 +716,10 @@ describe('Thread components and MessagesPage interactions', () => {
           usePeople={hookOf(PEOPLE)} act={actFn} reload={vi.fn()} />,
       )
 
-      // Toggle rail collapse
-      fireEvent.click(screen.getByRole('button', { name: en.collapseConversations }))
-
       // Open NewSheet and cancel, then create DM with failed outcome to hit created(outcome) false branch
-      fireEvent.click(screen.getByRole('button', { name: 'New message' }))
+      fireEvent.keyDown(window, { key: 'n', code: 'KeyN', ctrlKey: true })
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-      fireEvent.click(screen.getByRole('button', { name: 'New message' }))
+      fireEvent.keyDown(window, { key: 'n', code: 'KeyN', ctrlKey: true })
       fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Alex/ }))
       fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Atlas/ }))
       fireEvent.click(screen.getByRole('button', { name: 'Remove Atlas' }))
@@ -767,19 +782,6 @@ describe('Thread components and MessagesPage interactions', () => {
       fireEvent.click(screen.getAllByRole('button', { name: 'Reply in thread' })[0] as HTMLElement)
       fireEvent.click(screen.getByRole('button', { name: 'Close' }))
 
-      // Open delete dialog, then rerender with messages=[] so target === undefined, then confirm with failure (doneThen false)
-      fireEvent.click(screen.getAllByRole('button', { name: 'More' })[1] as HTMLElement)
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
-      rerender(
-        <MessagesPage t={t} self="me" useGroups={hookOf([g1, g2, dm1])} useMessages={hookOf([])}
-          usePeople={hookOf(PEOPLE)} act={actFn} reload={vi.fn()} />,
-      )
-      failNext = true
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-      await waitFor(() => { expect(actFn).toHaveBeenCalledWith('deleteMessage', { id: 'm2' }) })
-      failNext = false
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-
       // Send to the agent chosen in the reply menu
       const box = screen.getByRole('textbox', { name: 'Message' })
       fireEvent.click(screen.getByRole('button', { name: /^Reply · / }))
@@ -796,7 +798,7 @@ describe('Thread components and MessagesPage interactions', () => {
         <MessagesPage t={t} self="me" useGroups={hookOf([g1])} useMessages={hookOf([])}
           usePeople={hookOf(twoHumans)} act={actFn} reload={vi.fn()} />,
       )
-      fireEvent.click(screen.getByRole('button', { name: 'New message' }))
+      fireEvent.keyDown(window, { key: 'n', code: 'KeyN', ctrlKey: true })
       fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Alex/ }))
       fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Sam/ }))
       fireEvent.change(screen.getByRole('textbox', { name: 'Shared goal' }), { target: { value: 'Plan' } })
@@ -905,7 +907,7 @@ describe('Thread components and MessagesPage interactions', () => {
             onThread={vi.fn()}
             onRespondCollabStep={onRespondCollabStep}
           />
-          <ThreadComposer t={t} dir={dir} self="me" group={waveGroup} onSend={onSend} />
+          <Composer t={t} dir={dir} self="me" group={waveGroup} onSend={onSend} />
         </>,
       )
 
@@ -915,7 +917,7 @@ describe('Thread components and MessagesPage interactions', () => {
       expect(bubbles[0]?.textContent).toContain('Atlas')
       expect(bubbles[0]?.textContent).toContain('Drafting live response')
       expect(bubbles[1]?.textContent).toContain('Nova')
-      expect(bubbles[1]?.textContent).toContain('Calling web_search')
+      expect(bubbles[1]?.textContent).toContain('Calling Search')
 
       // Inline elicitation gate card renders target human, prompt, note input, and 3 verdict buttons.
       const card = screen.getByRole('region', { name: /Approve final budget/ })
@@ -949,19 +951,6 @@ describe('Thread components and MessagesPage interactions', () => {
           verdict: 'abort',
         })
       })
-
-      // Collapsible wave capsule expands step rows and dispatches orsus:open-swarm-wave.
-      const capsuleBtn = screen.getByRole('button', { name: en['wave.expandAria'] })
-      expect(capsuleBtn.getAttribute('aria-expanded')).toBe('false')
-      expect(capsuleBtn.textContent).toContain(en['wave.capsuleTitle'])
-      fireEvent.click(capsuleBtn)
-      expect(capsuleBtn.getAttribute('aria-expanded')).toBe('true')
-      const panel = screen.getByTestId('wave-activity-panel')
-      expect(panel.textContent).toContain('Research pricing')
-      expect(panel.textContent).toContain('Approve final budget')
-      fireEvent.click(screen.getByRole('button', { name: en['wave.openSwarmLane'] }))
-      expect(swarmEvents).toHaveLength(1)
-      expect(swarmEvents[0]?.detail).toEqual({ waveId: 'wave-42', groupId: 'g-wave' })
 
       // One reply-target control names who answers.
       expect(screen.getByRole('button', { name: 'Reply · Atlas' })).toBeTruthy()
@@ -1019,6 +1008,11 @@ describe('MessagesPage keyboard shortcuts and self resolution', () => {
   it('opens the new-conversation sheet with Ctrl+N and opens conversation SearchBar with Cmd/Ctrl+F', () => {
     renderPage()
     expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.keyDown(window, { key: 'n', ctrlKey: true, keyCode: 229 })
+    fireEvent.keyDown(window, { key: 'n', ctrlKey: true, altKey: true })
+    fireEvent.keyDown(window, { key: 'f', ctrlKey: true, altKey: true })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByPlaceholderText(en.searchThisConversation)).toBeNull()
     fireEvent.keyDown(window, { key: 'n', ctrlKey: true })
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -1026,15 +1020,12 @@ describe('MessagesPage keyboard shortcuts and self resolution', () => {
     expect(document.activeElement).toBe(screen.getByPlaceholderText(en.searchThisConversation))
   })
 
-  it('toggles the conversation rail with Ctrl+Shift+\\ and ignores keys without a modifier', () => {
+  it('leaves Ctrl+Shift+Backslash to the shell and ignores keys without a modifier', () => {
     renderPage()
     fireEvent.keyDown(window, { key: 'n' })
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByRole('button', { name: en.collapseConversations })).toBeTruthy()
-    fireEvent.keyDown(window, { key: '\\', ctrlKey: true, shiftKey: true })
-    expect(screen.queryByRole('button', { name: en.collapseConversations })).toBeNull()
-    fireEvent.keyDown(window, { key: '\\', ctrlKey: true, shiftKey: true })
-    expect(screen.getByRole('button', { name: en.collapseConversations })).toBeTruthy()
+    expect(fireEvent.keyDown(window, { key: '\\', code: 'Backslash', ctrlKey: true, shiftKey: true })).toBe(true)
+    expect(screen.queryByLabelText(en.conversations)).toBeNull()
     fireEvent.keyDown(window, { key: 'x', ctrlKey: true })
   })
 
@@ -1049,6 +1040,10 @@ describe('MessagesPage keyboard shortcuts and self resolution', () => {
     await waitFor(() => { expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-working' }) })
     expect(actFn).toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-asking' })
     expect(actFn).not.toHaveBeenCalledWith('stopHandoff', { id: 'g1', threadId: 'th-done' })
+    expect((await screen.findByRole('alert')).textContent).toContain('Handoff already finished')
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.keyDown(window, { key: '.', ctrlKey: true })
     expect((await screen.findByRole('alert')).textContent).toContain('Handoff already finished')
   })
 
@@ -1138,7 +1133,7 @@ describe('Thread body and composer edge content', () => {
   })
 
   it('clears a leftover line break once the composer text is emptied', () => {
-    render(<ThreadComposer t={t} dir={dir} self="me" group={group('g1')} onSend={vi.fn()} />)
+    render(<Composer t={t} dir={dir} self="me" group={group('g1')} onSend={vi.fn()} />)
     const box = screen.getByRole('textbox', { name: 'Message' })
     box.textContent = 'draft'
     fireEvent.input(box)

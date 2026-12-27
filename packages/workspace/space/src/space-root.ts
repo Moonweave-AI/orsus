@@ -5,9 +5,9 @@
  */
 
 import { mkdirSync, realpathSync } from 'node:fs'
-import { mkdir, realpath } from 'node:fs/promises'
+import { mkdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { defineDomain, domainTable, type Domain } from '@moonweaveai/orsus-storage-domain'
 import { z } from 'zod'
@@ -64,6 +64,8 @@ export interface SpaceRootSpacePort {
     readonly deleted?: unknown
   }[]
   setMount(spaceId: string, mountWorkspaceId: string | null): Promise<unknown>
+  /** Every folder added to a Space, the primary one included. */
+  listMounts?(spaceId: string): readonly { readonly directoryWorkspaceId: string; readonly status: string }[]
 }
 
 interface OptionalWorkspaceRegistry {
@@ -157,6 +159,64 @@ function readWorkspaceRegistry(ctx: Context): OptionalWorkspaceRegistry | undefi
   return typeof raw === 'object' && raw !== null ? raw : undefined
 }
 
+/**
+ * Strip Windows Win32 extended-length (`\\?\`, `\\?\UNC\`) device namespace prefixes before path comparison.
+ * @param rawPath - Windows path that may begin with `\\?\` or `\\?\UNC\`.
+ * @returns standard drive or UNC path string.
+ */
+export function stripWin32NamespacePrefix(rawPath: string): string {
+  const unc = /^(?:\\\\\?\\|\/\/\?\/)UNC[\\/](.+)$/iu.exec(rawPath)
+  if (unc?.[1] !== undefined) return `\\\\${unc[1].replace(/\//gu, '\\')}`
+  const drive = /^(?:\\\\\?\\|\/\/\?\/)([A-Za-z]:[\\/].*)$/u.exec(rawPath)
+  if (drive?.[1] !== undefined) return drive[1].replace(/\//gu, '\\')
+  return rawPath
+}
+
+/**
+ * Compare two resolved host directory paths using platform-appropriate normalization.
+ * Handles Windows drive-letter and segment casing, `/` vs `\`, trailing separators, and `\\?\` / `\\?\UNC\` prefixes.
+ * @param left - first directory path.
+ * @param right - second directory path.
+ * @param platform - target OS (`'win32'`, `'darwin'`, `'linux'`, ...).
+ * @returns true when both name the same normalized directory path on `platform`.
+ */
+export function sameHostPath(left: string, right: string, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform === 'win32') {
+    return win32.resolve(stripWin32NamespacePrefix(left)).toLowerCase()
+      === win32.resolve(stripWin32NamespacePrefix(right)).toLowerCase()
+  }
+  return posix.resolve(left) === posix.resolve(right)
+}
+
+/**
+ * Check the local directory reserved for this Space before assigning an unclaimed writer.
+ * @param ctx - Host with the directory registry.
+ * @param spaceId - Space whose default directory must match.
+ * @param workspaceId - Registered primary workspace.
+ * @param platform - Operating system whose path comparison applies; defaults to `process.platform`.
+ * @returns Whether this installation owns the exact directory, without redirection beneath its home.
+ */
+export async function isManagedSpaceDirectory(
+  ctx: Context,
+  spaceId: string,
+  workspaceId: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<boolean> {
+  const path = workspaceRecordPath(readWorkspaceRegistry(ctx)?.get?.(workspaceId))
+  if (path === undefined || sanitizeSpaceRootSegment(spaceId) !== spaceId) return false
+  try {
+    const home = defaultOrsusHome()
+    const expected = join(await realpath(home), 'workspaces', spaceId)
+    if (!sameHostPath(path, expected, platform) && !sameHostPath(path, join(home, 'workspaces', spaceId), platform)) {
+      return false
+    }
+    return sameHostPath(await realpath(path), expected, platform) && (await stat(path)).isDirectory()
+  } catch (error) {
+    if (error instanceof Error && 'code' in error) return false
+    throw error
+  }
+}
+
 function readFsService(ctx: Context): OptionalFsService | undefined {
   const raw = readContextService(ctx, 'fs')
   return typeof raw === 'object' && raw !== null ? raw : undefined
@@ -181,7 +241,7 @@ function canonicalSyncBestEffort(dir: string): string {
 }
 
 function toPosixRelative(raw: string): string {
-  return raw.split(sep).join('/').replace(/^\/+|\/+$/gu, '')
+  return raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '')
 }
 
 function extractTargetPath(ctx: Context, target: unknown): string | undefined {
@@ -217,6 +277,7 @@ export class SpaceRootService {
   private readonly debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly sessionSpaces = new Map<string, string>()
   private readonly sessionStarters = new Map<string, string>()
+  private readonly inheritedStarters = new Set<string>()
   private sessionScopeDomain: SpaceSessionScopeDomain | undefined
   private sessionScopeOpening: Promise<SpaceSessionScopeDomain | undefined> | undefined
   private disposed = false
@@ -356,12 +417,14 @@ export class SpaceRootService {
    * @returns resolves once any durable write finishes.
    */
   async noteSessionStarter(spaceId: string, sessionId: string, principalId: string): Promise<void> {
-    if (this.sessionStarters.has(sessionId)) return
+    const overridingInherited = this.inheritedStarters.delete(sessionId)
+    if (this.sessionStarters.has(sessionId) && !overridingInherited) return
     this.sessionStarters.set(sessionId, principalId)
     await this.bindSession(spaceId, sessionId)
     const domain = await this.openSessionScopeDomain()
     const existing = domain?.table('session_space').get(sessionId)
-    if (domain === undefined || this.disposed || existing === undefined || existing.startedBy !== undefined) return
+    if (domain === undefined || this.disposed || existing === undefined
+      || (existing.startedBy !== undefined && !overridingInherited)) return
     await domain.table('session_space').put(sessionId, { ...existing, startedBy: principalId })
   }
 
@@ -515,11 +578,16 @@ export class SpaceRootService {
   /**
    * Map an absolute host filesystem path back to its owning Space root, if any Space mounts or owns a parent directory.
    * @param absPath - absolute host path.
+   * @param platform - host platform rules to apply; defaults to `process.platform`.
    * @returns Space match with posix-normalized relative path, or undefined if outside all Space roots.
    */
-  locatePath(absPath: string): SpaceRootPathMatch | undefined {
-    if (!isAbsolute(absPath)) return undefined
-    const target = canonicalSyncBestEffort(absPath)
+  locatePath(absPath: string, platform: NodeJS.Platform = process.platform): SpaceRootPathMatch | undefined {
+    const isWin = platform === 'win32'
+    const normalizedInput = isWin ? stripWin32NamespacePrefix(absPath) : absPath
+    if (!(isWin ? win32.isAbsolute(normalizedInput) : isAbsolute(normalizedInput))) return undefined
+    const target = isWin
+      ? win32.resolve(process.platform === 'win32' ? stripWin32NamespacePrefix(canonicalSyncBestEffort(absPath)) : normalizedInput)
+      : canonicalSyncBestEffort(absPath)
     const candidates = new Map<string, string>()
     for (const space of this.spaces.listSpaces()) {
       if (space.deleted !== undefined && space.deleted !== null && space.deleted !== false) continue
@@ -529,16 +597,41 @@ export class SpaceRootService {
     for (const [spaceId, root] of this.ensuredRoots.entries()) {
       if (!candidates.has(spaceId)) candidates.set(spaceId, root.rootDir)
     }
-    let best: SpaceRootPathMatch | undefined
-    for (const [spaceId, rootDir] of candidates.entries()) {
-      const rel = relative(rootDir, target)
-      if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
-        if (best === undefined || rootDir.length > best.rootDir.length) {
-          best = { spaceId, rootDir, relativePath: toPosixRelative(rel) }
+    let best: { readonly match: SpaceRootPathMatch; readonly depthLen: number } | undefined
+    for (const [spaceId, rootDir] of [...candidates.entries(), ...this.addedFolders(platform)]) {
+      const cleanRoot = isWin ? win32.resolve(stripWin32NamespacePrefix(rootDir)) : rootDir
+      const rel = isWin ? win32.relative(cleanRoot, target) : relative(cleanRoot, target)
+      const sepChar = isWin ? win32.sep : sep
+      const absRel = isWin ? win32.isAbsolute(rel) : isAbsolute(rel)
+      if (rel === '' || (rel !== '..' && !rel.startsWith(`..${sepChar}`) && !absRel)) {
+        if (best === undefined || cleanRoot.length > best.depthLen) {
+          best = {
+            match: { spaceId, rootDir, relativePath: toPosixRelative(rel) },
+            depthLen: cleanRoot.length,
+          }
         }
       }
     }
-    return best
+    return best?.match
+  }
+
+  /** Folders of each Space beside its primary one, so work started in one belongs to that Space. */
+  private addedFolders(platform: NodeJS.Platform = process.platform): (readonly [spaceId: string, rootDir: string])[] {
+    const registry = readWorkspaceRegistry(this.ctx)
+    const isWin = platform === 'win32'
+    return this.spaces.listSpaces().flatMap((space) => {
+      if (space.deleted !== undefined && space.deleted !== null && space.deleted !== false) return []
+      return (this.spaces.listMounts?.(space.id) ?? []).flatMap((mount) => {
+        if (mount.status !== 'active') return []
+        const id = mount.directoryWorkspaceId
+        const path = workspaceRecordPath(registry?.get?.(id) ?? registry?.list?.().find(item => workspaceRecordId(item) === id))
+        if (path === undefined) return []
+        const resolved = isWin && process.platform !== 'win32'
+          ? win32.resolve(stripWin32NamespacePrefix(path))
+          : canonicalSyncBestEffort(path)
+        return [[space.id, resolved] as const]
+      })
+    })
   }
 
   private async ensureInner(spaceId: string): Promise<ResolvedSpaceRoot> {
@@ -718,9 +811,12 @@ export class SpaceRootService {
       ? record.header.parentSession
       : undefined
     if (parentSession !== undefined) {
-      // A child Session belongs to whoever its parent belongs to.
+      // A child Session belongs to whoever its parent belongs to unless an explicit starter overrides inheritance.
       const starter = this.sessionStarters.get(parentSession)
-      if (starter !== undefined) this.sessionStarters.set(sessionId, starter)
+      if (starter !== undefined && !this.sessionStarters.has(sessionId)) {
+        this.sessionStarters.set(sessionId, starter)
+        this.inheritedStarters.add(sessionId)
+      }
       const parentSpaceId = this.spaceOfSession(parentSession)
       if (parentSpaceId !== undefined) {
         void this.bindSession(parentSpaceId, sessionId).catch((_bindError: unknown) => {

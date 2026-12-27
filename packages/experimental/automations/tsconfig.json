@@ -30,6 +30,12 @@
       "path": "../../core/tools"
     },
     {
+      "path": "../../session/session-projection"
+    },
+    {
+      "path": "../../interaction/user-approval"
+    },
+    {
       "path": "../../credentials/credentials"
     },
     {

@@ -3,6 +3,7 @@
  * @module orsus-api-space-controller/native-conversation-context
  */
 
+import { sessionLedgerActor } from './session-member.ts'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { createUserMessage } from '@moonweaveai/orsus-llm'
@@ -181,9 +182,10 @@ export function installNativeConversationContext(ctx: Context, registry: SpaceRe
       if (run.revision <= link.notifiedRevision || run.phase === link.notifiedPhase
         || run.sessionId !== link.sessionId || run.spaceId !== link.spaceId
         || run.taskPageId !== link.taskId || !['submitted', 'failed', 'cancelled', 'paused', 'waiting'].includes(run.phase)) continue
-      if (registry.getRunWorkSet(run.id).authorizedBy !== 'owner') continue
-      registry.assertPageAction(run.taskPageId, 'owner', 'read')
-      for (const pin of run.inputPins) registry.assertPageAction(pin.pageId, 'owner', 'read', pin.revisionId)
+      const actorId = sessionLedgerActor(ctx, registry, agent, run.spaceId)
+      if (registry.getRunWorkSet(run.id).authorizedBy !== actorId) continue
+      registry.assertPageAction(run.taskPageId, actorId, 'read')
+      for (const pin of run.inputPins) registry.assertPageAction(pin.pageId, actorId, 'read', pin.revisionId)
       const summary = `Native attempt ${run.id} is ${run.phase}.`
       const text = `${summary} ${JSON.stringify({ attemptId: run.id, taskId: run.taskPageId, spaceId: run.spaceId,
         sessionId: run.sessionId, revision: run.revision, phase: run.phase, failure: run.failure,

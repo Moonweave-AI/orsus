@@ -103,12 +103,12 @@ it('describes active members with the facts and rights of the signed-in viewer',
   expect(snapshot.members[0]!.can).toMatchObject({ setRole: false, remove: false, resetPassword: true })
 })
 
-it('treats a viewer without sign-in as the local owner and names an unknown principal by id', () => {
+it('treats a viewer without sign-in as the local owner and never names an unknown principal by id', () => {
   const { directory } = scripted({ actorId: null, snapshot: { space: { id: 'space' }, principals: [], credentials: [],
     members: [{ principalId: 'owner', role: 'owner', status: 'active', roleDescription: '' },
       { principalId: 'second', role: 'owner', status: 'active', roleDescription: '' }] } })
   expect(directory.getSnapshot().members.map(row => [row.name, row.self, row.can.setRole]))
-    .toEqual([['owner', true, true], ['second', false, true]])
+    .toEqual([['Unnamed member', true, true], ['Unnamed member', false, true]])
   expect(directory.getSnapshot().canInvite).toBe(true)
 })
 

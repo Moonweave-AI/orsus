@@ -1,25 +1,35 @@
 /** Iframe navigation provider with bounded application-known history. */
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { IframePresentation } from '../view/IframePresentation.ts'
-import { emptyBrowserFrame, type BrowserFrame, type BrowserFrameState, type BrowserLoadError, type BrowserSandboxControl } from './BrowserFrame.ts'
+import { emptyBrowserFrame, type BrowserFrame, type BrowserFrameState, type BrowserLoadError } from './BrowserFrame.ts'
 import type { BrowserPageOptions } from './BrowserPage.ts'
 import { BrowserNavigation } from './BrowserNavigation.ts'
+import type { BrowserInspect, BrowserPreview } from './preview.ts'
 import type { BrowserTarget } from './url.ts'
+import { isLoopbackHostname } from '../../types.ts'
 
 /** Owns iframe navigation; the view reports loads without reading cross-origin content. */
 export class IframeImpl implements BrowserFrame {
-  readonly sandbox: BrowserSandboxControl = { setEnabled: (enabled) => { this.setSandbox(enabled) } }
   private readonly navigation: BrowserNavigation
   private readonly store: SnapshotStore<BrowserFrameState>
-  private sandboxed = true
+  private stopped = false
+  private zoom = 1
+  private preview: BrowserPreview | undefined
   private error: BrowserLoadError | undefined
   private disposed = false
   private disposal: Promise<void> | undefined
 
-  /** @param options - initial checkpoint and persistence writer. @param presentation - iframe DOM adapter. */
-  constructor(private readonly options: BrowserPageOptions, private readonly presentation: IframePresentation) {
+  /**
+   * @param options - initial checkpoint and persistence writer.
+   * @param presentation - iframe DOM adapter.
+   * @param inspect - asks the Host whether a page allows embedding; absent embeds every page.
+   * @param secure - whether the application is HTTPS, which cannot embed an HTTP page.
+   */
+  constructor(private readonly options: BrowserPageOptions, private readonly presentation: IframePresentation,
+    private readonly inspect?: BrowserInspect,
+    private readonly secure: boolean = globalThis.location.protocol === 'https:') {
     this.navigation = new BrowserNavigation(options.initial)
-    this.store = createSnapshotStore({ ...emptyBrowserFrame(), sandboxEnabled: this.sandboxed })
+    this.store = createSnapshotStore(emptyBrowserFrame())
   }
 
   /**
@@ -62,6 +72,22 @@ export class IframeImpl implements BrowserFrame {
   /** Reload the last application-known address. */
   reload(): void { if (!this.disposed) this.load(this.navigation.reload()) }
 
+  /** Abandon the current load and remove the partly loaded document. */
+  stop(): void {
+    if (this.disposed || !this.store.getSnapshot().loading) return
+    this.stopped = true
+    this.presentation.clear()
+    this.publish()
+  }
+
+  /** @param factor - page magnification. */
+  setZoom(factor: number): void {
+    if (this.disposed) return
+    this.zoom = factor
+    this.presentation.zoom(factor)
+    this.store.set({ ...this.store.getSnapshot(), zoom: factor })
+  }
+
   /** @returns after the presentation has been removed; repeated calls join disposal. */
   dispose(): Promise<void> {
     if (this.disposal !== undefined) return this.disposal
@@ -71,30 +97,48 @@ export class IframeImpl implements BrowserFrame {
     return this.disposal
   }
 
-  private setSandbox(enabled: boolean): void {
-    if (this.disposed || enabled === this.sandboxed) return
-    this.sandboxed = enabled
-    if (this.store.getSnapshot().target === undefined) {
-      this.store.set({ ...this.store.getSnapshot(), sandboxEnabled: enabled })
-      return
-    }
-    this.load(this.navigation.reload())
-  }
-
   private load(request: ReturnType<BrowserNavigation['navigate']> | undefined): void {
     if (request === undefined) return
     this.error = undefined
+    this.stopped = false
+    this.preview = undefined
     this.publish()
-    this.presentation.show({ target: request.target, revision: request.revision, sandboxed: this.sandboxed })
+    // Loopback HTTP is exempt from mixed-content blocking.
+    if (this.secure && request.target.kind === 'http' && !isLoopbackHostname(new URL(request.target.url).hostname)) {
+      this.showPreview(request.revision, { reason: 'insecure', title: '', description: '', text: [] })
+    } else this.presentation.show({ target: request.target, revision: request.revision })
+    void this.checkEmbedding(request)
+  }
+
+  // The frame cannot report a refusal itself: a refused page fires `load` over an empty document.
+  private async checkEmbedding(request: NonNullable<ReturnType<BrowserNavigation['navigate']>>): Promise<void> {
+    if (this.inspect === undefined) return
+    const preview = await this.inspect(request.target.url, this.secure)
+    if (preview === undefined || this.disposed || this.navigation.snapshot.request?.revision !== request.revision) return
+    if (preview.reason !== 'unchecked') { this.showPreview(request.revision, preview); return }
+    // A mixed-content page stays text even when the Host could not fetch it.
+    if (this.preview !== undefined) return
+    this.preview = preview
+    this.publish()
+  }
+
+  private showPreview(revision: number, preview: BrowserPreview): void {
+    const shown = this.preview !== undefined
+    this.preview = preview
+    this.presentation.clear()
+    // A second report for the same document must not count as a second load.
+    if (!shown) this.navigation.frameLoaded(revision)
+    this.publish()
   }
 
   private snapshot(): BrowserFrameState {
     const state = this.navigation.snapshot
     const target = BrowserNavigation.current(state)
     return { target, address: target === undefined ? 'empty' : state.navigation.status === 'unknown' ? 'unknown' : 'requested',
-      loading: state.navigation.status === 'loading' && this.error === undefined,
+      loading: state.navigation.status === 'loading' && this.error === undefined && !this.stopped,
       canGoBack: this.navigation.canGoBack, canGoForward: this.navigation.canGoForward,
-      error: this.error, sandboxEnabled: this.sandboxed }
+      error: this.error, ...this.zoom === 1 ? {} : { zoom: this.zoom },
+      ...this.preview === undefined ? {} : { preview: this.preview } }
   }
 
   private publish(): void {

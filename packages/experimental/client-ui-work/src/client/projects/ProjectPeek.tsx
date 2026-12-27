@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import { CircleAlert, Diamond, ListChecks, Pencil, Share2, TrendingUp, Users } from 'lucide-react'
+import { CircleAlert, Diamond, ListChecks, Pencil, Play, Share2, TrendingUp, Users } from 'lucide-react'
 import {
   Button,
   ChangeChip,
@@ -21,7 +21,7 @@ import {
   hueStyle,
   kit,
   type RankRow,
-  type SharePart,
+  type SharePart, formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { useDueText } from './cells.tsx'
 import { G } from './icons.tsx'
@@ -42,8 +42,10 @@ import {
   computeProjectProgressCurve,
   projectWeekChange,
   rankProjectFinishers,
+  startedRunIds,
   summarizeProject,
 } from './project-helpers.ts'
+import { ActorName } from './Activity.tsx'
 import { ProjectSidebar } from './ProjectSidebar.tsx'
 import { ProjectToolbar, useProjectWorkspace } from './Workspace.tsx'
 import css from './projects.module.css'
@@ -187,7 +189,7 @@ export function ProjectPeek({
       .map(entry => ({
         id: entry.personId,
         mark: <Who id={entry.personId} size={18} />,
-        name: name(personOf(entry.personId)) || entry.personId,
+        name: name(personOf(entry.personId)) || formatUiPrimitiveText('gone.person'),
         value: entry.count,
         text: amountFmt.format(entry.count),
       }))
@@ -236,7 +238,84 @@ export function ProjectPeek({
     void d.act(() => actions.updateProject({ id: project.id, patch }), { ok: t('projectUpdated') })
   }
 
+  const projectAgent = useMemo(() => {
+    const lead = personOf(project.lead)
+    if (lead?.kind === 'agent' && lead.status === 'active') return lead
+    for (const memberId of project.members) {
+      const member = personOf(memberId)
+      if (member?.kind === 'agent' && member.status === 'active') return member
+    }
+    return work.people.find(person => person.kind === 'agent' && person.status === 'active')
+  }, [project.lead, project.members, personOf, work.people])
+
+  const projectLevelRuns = useMemo(
+    () => work.runs
+      .filter(run => run.project === project.id && run.task === undefined)
+      .toSorted((a, b) => b.startedAt - a.startedAt),
+    [work.runs, project.id],
+  )
+  const activeProjectRun = projectLevelRuns.find(run => run.status === 'running')
+  const latestProjectRun = projectLevelRuns[0]
+  const projectSessionId = activeProjectRun?.session ?? latestProjectRun?.session
+  const shownProjectRunId = activeProjectRun?.id ?? latestProjectRun?.id
+
+  const openProjectSession = (): void => {
+    if (projectSessionId === undefined || work.openTaskSession === undefined) return
+    void work.openTaskSession({
+      ...(projectAgent === undefined ? {} : { agent: projectAgent.id }),
+      task: '',
+      project: project.id,
+      title: project.name[0],
+      ...(shownProjectRunId === undefined ? {} : { runId: shownProjectRunId }),
+      sessionId: projectSessionId,
+      createIfMissing: false,
+    })
+  }
+
+  const advanceProjectWithAgent = (): void => {
+    if (ro || projectAgent === undefined) return
+    if (activeProjectRun !== undefined) {
+      openProjectSession()
+      return
+    }
+    void d.act(
+      () => actions.startRun({
+        agent: projectAgent.id,
+        project: project.id,
+        title: project.name[0],
+      }),
+      {
+        ok: t('runStarted'),
+        onOk: (result) => {
+          const { sessionId, runId } = startedRunIds(result.value)
+          void work.openTaskSession?.({
+            agent: projectAgent.id,
+            task: '',
+            project: project.id,
+            title: project.name[0],
+            ...(runId === undefined ? {} : { runId }),
+            ...(sessionId === undefined ? {} : { sessionId }),
+            createIfMissing: true,
+          })
+        },
+      },
+    )
+  }
+
   const menuItems: kit.MenuEntry[] = [
+    ...(projectAgent !== undefined && !archived && (!ro || projectSessionId !== undefined) ? [{
+      id: 'agent',
+      label: activeProjectRun !== undefined
+        ? t('openSession')
+        : projectSessionId !== undefined
+          ? t('proj.continueWith', { name: name(projectAgent) })
+          : t('proj.advanceWith', { name: name(projectAgent) }),
+      icon: Play,
+      onSelect: () => {
+        if (ro || activeProjectRun !== undefined) openProjectSession()
+        else advanceProjectWithAgent()
+      },
+    }] : []),
     { id: 'tasks', label: t('viewTasks'), icon: G.external, onSelect: () => { onViewTasks(project) } },
     { id: 'ms', label: t('milestones'), icon: Diamond, disabled: ro, onSelect: () => { onMilestones(project) } },
     { id: 'edit', label: t('editProject'), icon: Pencil, disabled: ro, onSelect: () => { onEdit(project) } },
@@ -274,6 +353,14 @@ export function ProjectPeek({
               <Icon size={28} />
             </span>
             {archived && <StatusChip status="archived" label={t('archived')} />}
+            {(project.by !== undefined || project.byAgent === true) && (
+              <>
+                <span className={css['grow']} />
+                <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])}>
+                  {t('createdBy2')} <ActorName id={project.by} agentAuthored={project.byAgent} forMember={project.forMember} />
+                </span>
+              </>
+            )}
           </div>
 
           <kit.InlineText
@@ -435,7 +522,7 @@ export function ProjectPeek({
             {orderedTasks.length === 0 ? (
               <div className={css['pj-emptyLine']}>
                 <p className={cx(css['t-ui-reg'], css['c3'])}>{t('noTasksInProject')}</p>
-                {!ro && onNewTask !== undefined && (
+                {!isFullPage && !ro && onNewTask !== undefined && (
                   <Button size="xs" variant="secondary" icon={<G.plus size={14} />} onClick={() => { onNewTask(project) }}>
                     {t('newTask')}
                   </Button>
@@ -492,6 +579,17 @@ export function ProjectPeek({
           onOpenTask={onOpenTask}
           openDoc={openDoc}
           ro={ro}
+          agentAction={projectAgent !== undefined && !archived && (!ro || projectSessionId !== undefined) ? {
+            agentId: projectAgent.id,
+            agentName: name(projectAgent),
+            running: activeProjectRun !== undefined,
+            hasSession: projectSessionId !== undefined,
+            onRun: advanceProjectWithAgent,
+            ...(projectSessionId === undefined ? {} : { onOpenSession: openProjectSession }),
+            ...(activeProjectRun === undefined || ro ? {} : {
+              onStop: () => { void d.act(() => actions.stopRun({ id: activeProjectRun.id }), { ok: t('runStoppedToast') }) },
+            }),
+          } : undefined}
         />
       </div>
     </div>

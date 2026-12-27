@@ -1,5 +1,5 @@
-/** Pure TrendChart series builder for goals: recorded history curve, linear plan, 3-point pace forecast, marks, and ticks. */
-import { trendValueAt, type TrendMark, type TrendPoint, type TrendTick } from '@moonweaveai/orsus-client-ui-primitives'
+/** Pure TrendChart series builder for goals: recorded history curve, linear plan, 3-point pace forecast and ticks. */
+import { trendValueAt, type TrendPoint, type TrendTick } from '@moonweaveai/orsus-client-ui-primitives'
 import type { GoalFields, GoalKeyResultEntity } from './entity.ts'
 import { goalDate, type GoalsTranslate } from './model.ts'
 
@@ -17,8 +17,6 @@ export interface GoalTrendSeries {
   readonly forecastAt?: number | undefined
   /** Number of actual recorded key-result history points backing this goal. */
   readonly recordedCount: number
-  /** Notable check-in or key-result note callout marks along the curve. */
-  readonly marks: readonly TrendMark[]
   /** Date ticks along the horizontal axis. */
   readonly ticks: readonly TrendTick[]
   /** Percentage points gained in the last seven days; omitted for a goal that is younger or has no recorded history. */
@@ -27,7 +25,7 @@ export interface GoalTrendSeries {
 
 /** Options controlling chart detail between compact cards and full charts. */
 export interface GoalTrendOptions {
-  readonly maxMarks?: number | undefined
+  readonly readCheckIns?: boolean | undefined
   readonly detailedTicks?: boolean | undefined
 }
 
@@ -36,9 +34,6 @@ const WEEK_MS = 7 * DAY_MS
 const MIN_FORECAST_POINTS = 3
 /** Values recorded closer together than this share of the period count as one step of the curve. */
 const SAME_STEP = 0.012
-/** Least distance between two marks as a share of the period. */
-const MARK_DISTANCE = 0.2
-
 function clamp01(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
 }
@@ -96,13 +91,13 @@ function linearSlope(points: readonly { readonly x: number; readonly y: number }
 }
 
 /**
- * Build the `TrendChart` curve, plan line, pace forecast, event marks, and date ticks for a goal.
+ * Build the `TrendChart` curve, plan line, pace forecast, event readings, and date ticks for a goal.
  * The plan line runs from start to end (`(0, 0)` to `(1, 1)`).
  * The forecast continues at the linear pace of the recorded history points and is omitted when fewer than 3 separate steps were recorded.
  * @param goal - goal record with key results and check-ins.
  * @param now - current epoch milliseconds.
  * @param t - translator for hover tooltips and axis labels.
- * @param options - mark count and tick density options.
+ * @param options - check-in readings and tick density options.
  * @returns complete chart data ready for `<TrendChart>`.
  */
 export function buildGoalTrend(
@@ -202,27 +197,18 @@ export function buildGoalTrend(
     }
   }
 
-  const maxMarks = options.maxMarks ?? 0
-  const marks: TrendMark[] = []
-  if (maxMarks > 0) {
-    const candidates: { readonly at: number; readonly label: string }[] = []
+  // Only recorded values determine the forecast. A check-in can be read at its place on that curve.
+  if (options.readCheckIns === true && points.length > 0) {
+    const byPosition = new Map(points.map(point => [point.x, point]))
     for (const ci of goal.checkins) {
       if (ci.draft === true || (ci.health !== 'risk' && ci.health !== 'off')) continue
-      if (ci.at >= goal.startsAt && ci.at <= goal.endsAt) {
-        candidates.push({ at: ci.at, label: trimCallout(ci.text) })
-      }
+      if (ci.at < goal.startsAt || ci.at > Math.min(now, goal.endsAt)) continue
+      const x = xOf(ci.at)
+      if (byPosition.has(x)) continue
+      const y = trendValueAt(points, x)
+      byPosition.set(x, { x, y, text: pointText(ci.at, y, ci.text) })
     }
-    for (const sample of [...recordedSamples].reverse()) {
-      if (sample.note !== undefined && sample.at >= goal.startsAt && sample.at <= goal.endsAt) {
-        candidates.push({ at: sample.at, label: trimCallout(sample.note) })
-      }
-    }
-    for (const item of candidates) {
-      const mx = xOf(item.at)
-      // Two texts closer than this would cover each other; the more urgent one comes first and stays.
-      if (marks.length >= maxMarks || marks.some(mark => Math.abs(mark.x - mx) < MARK_DISTANCE)) continue
-      marks.push({ x: mx, y: trendValueAt(points, mx), label: item.label })
-    }
+    points.splice(0, points.length, ...[...byPosition.values()].sort((a, b) => a.x - b.x))
   }
 
   const ticks: TrendTick[] = [{ at: 0, label: goalDate(t, goal.startsAt) }]
@@ -251,7 +237,6 @@ export function buildGoalTrend(
     weekPoints,
     ...(forecast === undefined ? {} : { forecast, forecastPct, forecastAt }),
     recordedCount: totalHistoryEntries,
-    marks,
     ticks,
   }
 }

@@ -262,6 +262,8 @@ export interface ToolApprovalDetail {
   readonly arguments: string
   /** When true, no standing allowance answers the approval and its decision stores none: the call needs a human decision of its own. */
   readonly freshApproval?: boolean
+  /** An allowance "for this session" ends with the job that asked. */
+  readonly jobScoped?: boolean
 }
 
 /** What made the requesting policy ask for a human decision, recorded when it asked. */
@@ -355,6 +357,8 @@ export interface InboxToolCall {
   readonly arguments?: string | undefined
   /** True when the call needed a decision of its own: its approval stores no allowance or charter grant, even when decided late. */
   readonly freshApproval?: boolean | undefined
+  /** An allowance "for this session" ends with the job that asked. */
+  readonly jobScoped?: boolean | undefined
 }
 
 /** What a human decided about the item of one described call; the autonomy gate stores the allowance this names. */
@@ -391,6 +395,7 @@ export const INBOX_ACTIVITY_VERBS = [
   'goalCreated', 'goalUpdated', 'keyResultUpdated', 'goalCheckIn', 'agentChange',
   'waveGate', 'waveReview', 'waveRequest',
   'accessRequested', 'accessApproved', 'accessDeclined',
+  'docMentioned', 'commentMentioned',
 ] as const
 
 /** Verb of an {@link InboxActivity}. */
@@ -477,7 +482,7 @@ export interface HumanInboxItem {
   readonly toolCall?: InboxToolCall | undefined
   /** Epoch milliseconds after which an open item becomes `expired`. */
   readonly expiresAt?: number | undefined
-  /** Recipients who have read the item. Everyone else sees it unread. */
+  /** Explicit read marks for open items. Closed items always count as read. */
   readonly readBy?: readonly PrincipalId[] | undefined
   /** The verdict, once a human decided or the mirrored Session call settled. */
   readonly decision?: InboxDecisionRecord | undefined
@@ -545,6 +550,16 @@ export function isPersonalAcknowledgement(item: HumanInboxItem, principal: Princ
   return item.state === 'done' && !DECISION_KINDS.includes(item.kind) && item.kind !== 'question'
     && item.to.every(recipient => recipient === principal)
     && (item.expiresAt === undefined || item.expiresAt > now)
+}
+
+/**
+ * Check the recipient's effective unread state, including items closed before read marks were recorded.
+ * @param item - Item visible to the recipient.
+ * @param principal - Recipient whose listing is being read.
+ * @returns Whether this open item lacks a read mark.
+ */
+export function isInboxUnread(item: HumanInboxItem, principal: PrincipalId): boolean {
+  return item.state === 'open' && item.readBy?.includes(principal) !== true
 }
 
 /** Fields the poster supplies; the inbox assigns `id`, `state`, and `createdAt`. */
@@ -654,7 +669,7 @@ export interface InboxPage {
   readonly limit: number
   /** Restrict to these states; all states when absent. */
   readonly states?: readonly InboxItemState[] | undefined
-  /** Keep only items the listing principal has not read (`true`) or has read (`false`); all when absent. */
+  /** Filter by effective unread state. Closed items count as read. Omit for all items. */
   readonly unread?: boolean | undefined
 }
 
@@ -805,6 +820,25 @@ export interface HumanInboxService {
   ): Promise<HumanInboxItem>
 
   /**
+   * Deliver the answer of a question item in process instead of through the Host's Session bridge: for a question
+   * no Session call waits on, such as an MCP task input or the question of an agent that works on its own.
+   * @param id - the question item the delivery answers.
+   * @param deliver - receives the validated answer; returns false when nothing waits for it any more.
+   * @returns disposer that detaches the delivery.
+   */
+  bindQuestionContinuation(id: InboxItemId, deliver: (answer: AskUserQuestionAnswer) => boolean): () => void
+
+  /**
+   * Close an open question without an answer, at a recipient's choice, and mark it read for them. Only a question that
+   * no Session call waits on can be closed this way: not a mirrored one and not one of a tool call.
+   * @param id - the question item.
+   * @param actor - human recipient.
+   * @returns the closed item.
+   * @throws InboxDecisionInvalid when the item is not such a question.
+   */
+  closeQuestion(id: InboxItemId, actor: MemberRef): Promise<HumanInboxItem>
+
+  /**
    * Answer an open `question` item through the Host's bridge to `userQuestions.answer`, then settle it as `done`.
    * The bridge accepts only a question the Session continued after its wait ended; an answer for a live wait is given
    * by the Session's own answer UI, and the mirror settles the item when that wait ends. A question that the provider bound to an
@@ -842,7 +876,7 @@ export interface HumanInboxService {
   ): Promise<HumanInboxItem>
 
   /**
-   * Set or clear the actor's read flag of an item. It touches no other recipient's flag and writes no audit entry.
+   * Set only the actor's read flag on an open item without writing an audit entry. Closed items remain read.
    * @param id - existing inbox item.
    * @param read - whether the actor has read it.
    * @param actor - human recipient.

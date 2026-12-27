@@ -16,6 +16,8 @@ export function failureText(t: MessagesT, outcome: Extract<ActOutcome, { ok: fal
       ? reason.params['message'].trim()
       : undefined
   switch (reason.key) {
+    case 'chat.refs-invalid':
+    case 'session.not-found': return t('referenceUnavailable')
     case 'group.dm-self': return t('err.dmSelf')
     case 'group.not-a-group': return t('err.notAGroup')
     case 'group.inactive-person': return t('err.inactivePerson')

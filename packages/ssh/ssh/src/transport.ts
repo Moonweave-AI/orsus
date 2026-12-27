@@ -7,7 +7,7 @@
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { createConnection, createServer, type AddressInfo, type Socket } from 'node:net'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { PendingOperations, STREAM_BRIDGE_COMMAND, awaitConnected } from '@moonweaveai/orsus-remote-helper'
@@ -27,6 +27,8 @@ export interface SshConnectionOptions {
   readonly port?: number | undefined
   /** Optional private key path (`-i`, paired with `IdentitiesOnly=yes`). */
   readonly identityFile?: string | undefined
+  /** Absolute deployment-owned host key file. Isolates OpenSSH configuration and requires strict direct connections. */
+  readonly knownHostsFile?: string | undefined
   /** Optional ProxyJump bastion specification (`-J`). */
   readonly proxyJump?: string | undefined
   /** Host key verification policy; defaults to `'yes'`. */
@@ -118,6 +120,16 @@ export function validateSshConnectionOptions(options: SshConnectionOptions): voi
       throw new Error('Invalid SSH identityFile path')
     }
   }
+  if (options.knownHostsFile !== undefined) {
+    const windows = (options.platform ?? process.platform) === 'win32'
+    const path = options.knownHostsFile
+    if (!(windows ? win32 : posix).isAbsolute(path) || /[\r\n\0"\t%$]/u.test(path) || (!windows && path.includes('\\'))) {
+      throw new Error('Invalid SSH knownHostsFile. Supply one absolute path without expansions.')
+    }
+    if (options.strictHostKeyChecking === 'accept-new' || options.proxyJump !== undefined) {
+      throw new Error('SSH knownHostsFile requires strict host verification and a direct connection.')
+    }
+  }
   if (options.proxyJump !== undefined && !PROXY_JUMP_SAFE.test(options.proxyJump)) {
     throw new Error(`Invalid SSH ProxyJump "${options.proxyJump}"`)
   }
@@ -167,6 +179,15 @@ export function buildSshArgs(options: SshArgOptions): string[] {
   const platform = options.platform ?? process.platform
   const isWindows = platform === 'win32'
   const args: string[] = []
+  if (options.knownHostsFile !== undefined) {
+    const path = isWindows ? options.knownHostsFile.replaceAll('\\', '/') : options.knownHostsFile
+    args.push(
+      '-F', 'none',
+      '-o', `UserKnownHostsFile="${path}"`,
+      '-o', 'GlobalKnownHostsFile=none',
+      '-o', 'UpdateHostKeys=no',
+    )
+  }
   if (options.disableTty !== false) args.push('-T')
   if (!isWindows && options.controlPath !== undefined) {
     args.push('-M', '-S', options.controlPath, '-o', 'ControlPersist=no')
@@ -221,6 +242,7 @@ export class SshTransport implements HelperTransport {
   private readonly operations = new PendingOperations()
   private readonly rawSockets = new Set<Socket>()
   private readonly bridgeProcesses = new Set<ChildProcessWithoutNullStreams>()
+  private readonly bridgeExits = new Map<ChildProcessWithoutNullStreams, Promise<void>>()
   private nextSocket = 0
   private channelClosing: Promise<void> | undefined
   private transportClosing: Promise<void> | undefined
@@ -287,6 +309,7 @@ export class SshTransport implements HelperTransport {
     const spawnEnv = this.askpass === undefined ? undefined : { ...process.env, ...this.askpass.env }
     const child = spawn(this.sshBinary, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
       ...(spawnEnv === undefined ? {} : { env: spawnEnv }),
     })
     this.childProcess = child
@@ -305,6 +328,9 @@ export class SshTransport implements HelperTransport {
     child.once('error', (error) => { notifyClose(error) })
     child.once('close', () => { notifyClose(new Error('SSH helper disconnected; remote outcomes and cleanup are unknown')) })
     return {
+      // OpenSSH can confirm the local listener before sshd decides whether to admit the stream.
+      streamResetHint: isWindows ? undefined
+        : 'Check helper availability and ask the server administrator to verify Unix socket forwarding for this account (AllowStreamLocalForwarding, DisableForwarding and key restrictions).',
       input: child.stdout,
       output: child.stdin,
       openStream: (endpoint, streamSignal) => this.track(this.openForwardedStream(endpoint, streamSignal)),
@@ -332,13 +358,14 @@ export class SshTransport implements HelperTransport {
       this.detachOpenAbort?.()
       this.detachOpenAbort = undefined
       for (const socket of [...this.rawSockets].reverse()) socket.destroy()
+      const exits = [...this.bridgeExits.values(), ...(this.childClosed === undefined ? [] : [this.childClosed])]
       for (const bridge of [...this.bridgeProcesses]) bridge.kill('SIGTERM')
       this.childProcess?.kill('SIGTERM')
       const force = setTimeout(() => {
         this.childProcess?.kill('SIGKILL')
         for (const bridge of [...this.bridgeProcesses]) bridge.kill('SIGKILL')
       }, this.config.requestTimeoutMs)
-      try { await this.childClosed } finally { clearTimeout(force) }
+      try { await Promise.all(exits) } finally { clearTimeout(force) }
     })()
     return this.channelClosing
   }
@@ -400,6 +427,7 @@ export class SshTransport implements HelperTransport {
     const spawnEnv = this.askpass === undefined ? undefined : { ...process.env, ...this.askpass.env }
     const bridge = spawn(this.sshBinary, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
       ...(spawnEnv === undefined ? {} : { env: spawnEnv }),
     })
     // A bridge that cannot start or loses a pipe also closes, and its close ends the stream.
@@ -410,10 +438,14 @@ export class SshTransport implements HelperTransport {
     bridge.stderr.resume()
     this.bridgeProcesses.add(bridge)
     let bridgeClosed = false
-    bridge.once('close', () => {
-      bridgeClosed = true
-      this.bridgeProcesses.delete(bridge)
-    })
+    this.bridgeExits.set(bridge, new Promise<void>((resolve) => {
+      bridge.once('close', () => {
+        bridgeClosed = true
+        this.bridgeProcesses.delete(bridge)
+        this.bridgeExits.delete(bridge)
+        resolve()
+      })
+    }))
 
     const server = createServer({ allowHalfOpen: true }, (peer) => {
       server.close()
@@ -479,8 +511,9 @@ export class SshTransport implements HelperTransport {
     const combined = AbortSignal.any(signals)
     combined.throwIfAborted()
     const result = Promise.withResolvers<undefined>()
-    const command = execFile(this.sshBinary, ['-S', this.controlPath(), ...args, this.config.host], {
-      signal: combined, maxBuffer: 64 * 1024,
+    const configArgs = this.config.knownHostsFile === undefined ? [] : ['-F', 'none']
+    const command = execFile(this.sshBinary, [...configArgs, '-S', this.controlPath(), ...args, this.config.host], {
+      signal: combined, maxBuffer: 64 * 1024, windowsHide: true,
     }, (error) => { if (error === null) result.resolve(undefined); else result.reject(error) })
     const closed = new Promise<void>((resolve) => { command.once('close', () => { resolve() }) })
     let force: NodeJS.Timeout | undefined

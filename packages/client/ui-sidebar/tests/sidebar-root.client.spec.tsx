@@ -37,13 +37,12 @@ type AttentionSnapshot = Parameters<Parameters<SidebarRootComponentProps['useSes
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: SidebarRootComponentProps['useSessionStatus'] = selector => selector(noAttention)
 
-function mountShell({ collapsed = false, width = 300, shortcuts = [], drawer, onNavigate, sessionTarget, openSearch = () => {} }: {
+function mountShell({ collapsed = false, width = 300, shortcuts = [], drawer, onNavigate, openSearch = () => {} }: {
   collapsed?: boolean
   width?: number
   shortcuts?: readonly ShortcutCatalogEntry[]
   drawer?: boolean
   onNavigate?: () => void
-  sessionTarget?: { readonly label: string; readonly path: string }
   openSearch?: () => void
 } = {}) {
   const startSession = vi.fn()
@@ -64,7 +63,7 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], drawer, on
       {...(onNavigate === undefined ? {} : { onNavigate })}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useSessionTarget={select => select(sessionTarget)}
+      useNavIds={selector => selector([])}
       useSearchEntry={select => select({ label: () => 'Find sessions', tooltip: () => 'Search' })}
       useSearchRequested={select => select(false)} openSearch={openSearch} useShortcuts={selector => selector(shortcuts)}
       useResource={useResource} useWorkspaces={neverHook}
@@ -173,7 +172,7 @@ describe('SidebarRoot shell', () => {
       useSessionRetainInfo={neverHook} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       usePanels={select => select([])}
-      useNavIds={select => select([])} useSessionTarget={select => select(undefined)}
+      useNavIds={select => select([])}
       useSearchEntry={select => select(undefined)}
       useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={select => select([shortcut])} />)
     const button = screen.getByRole('button', { name: 'New session' })
@@ -194,14 +193,15 @@ describe('SidebarRoot shell', () => {
     expect(b.toggleSidebar).toHaveBeenCalledOnce()
   })
 
-  it('names the workspace a new session starts in, and only in the wide column', () => {
-    mountShell({ sessionTarget: { label: 'billing', path: '/projects/billing' } })
+  it('keeps folder names and paths out of the new session action', () => {
+    mountShell()
     const action = document.querySelector('[data-sidebar-actions]')!.firstElementChild!
-    expect(within(action as HTMLElement).getByText('billing').getAttribute('title')).toBe('/projects/billing')
+    expect(action.textContent).toBe('New session')
+    expect(action.querySelector('[title]')).toBeNull()
     expect(action.getAttribute('aria-label')).toBe('New session')
     cleanup()
-    mountShell({ collapsed: true, width: 56, sessionTarget: { label: 'billing', path: '/projects/billing' } })
-    expect(screen.queryByText('billing')).toBeNull()
+    mountShell({ collapsed: true, width: 56 })
+    expect(document.querySelector('[data-sidebar-actions]')!.firstElementChild!.textContent).toBe('')
   })
 
   it('seats the getting-started entry in the account row and its checklist above the footer', () => {
@@ -221,7 +221,7 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+      useNavIds={selector => selector([])}
       useSearchEntry={select => select(undefined)}
       useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
@@ -245,7 +245,7 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+      useNavIds={selector => selector([])}
       useSearchEntry={select => select(undefined)}
       useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
@@ -264,7 +264,7 @@ describe('SidebarRoot shell', () => {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+      useNavIds={selector => selector([])}
       useSearchEntry={select => select(undefined)}
       useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
@@ -319,7 +319,7 @@ describe('SidebarRoot shell', () => {
       collapsed width={56}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+      useNavIds={selector => selector([])}
       useSearchEntry={select => select(undefined)}
       useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
@@ -472,7 +472,7 @@ describe('Design Lab v7 sidebar structure', () => {
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={selectPanel}
       usePanels={selector => selector(panels)}
-      useNavIds={selector => selector(['favorites', 'docs-spaces', 'spaces', 'space-files'])} useSessionTarget={select => select(undefined)}
+      useNavIds={selector => selector(['favorites', 'docs-spaces', 'spaces', 'space-files'])}
       useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
       useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
@@ -510,6 +510,7 @@ describe('Design Lab v7 sidebar structure', () => {
     fireEvent.click(more)
     expect(document.querySelector('[data-sidebar-view="more"]')).not.toBeNull()
     expect(screen.queryByTestId('nav-favorites')).toBeNull()
+    expect(document.querySelector('[data-sidebar-actions], [data-sidebar-nav], [data-sidebar-sections]')).toBeNull()
     const org = screen.getByRole('button', { name: 'Org' })
     // An open menu or dialog takes Escape before the sidebar goes back.
     const popup = document.createElement('div')
@@ -521,15 +522,15 @@ describe('Design Lab v7 sidebar structure', () => {
     fireEvent.keyDown(org, { key: 'Escape' })
     expect(document.querySelector('[data-sidebar-view="more"]')).toBeNull()
 
-    fireEvent.click(more)
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(screen.getByRole('button', { name: 'Org' }))
     expect(selectPanel).toHaveBeenCalledWith('org-chart')
     expect(document.querySelector('[data-sidebar-view="more"]')).toBeNull()
     expect(renderedSlots).toContain('sidebar.navigation:favorites')
   })
 
-  it('opens a hasView panel in-place without changing main, auto-opens on deep link, suppresses reopen after Back, and expands from rail', () => {
-    const selectPanel = vi.fn()
+  it('shows the level of the open address, lets Back step up until the address changes, and expands from the rail', () => {
+    const selectPanel = vi.fn((id: SidebarPanelMetadata['id']) => { activePanelId = id })
     const onNavigate = vi.fn()
     const toggleSidebar = vi.fn()
     const panelId = (id: string): SidebarPanelMetadata['id'] => id as SidebarPanelMetadata['id']
@@ -538,13 +539,18 @@ describe('Design Lab v7 sidebar structure', () => {
       { id: panelId('comms-messages'), order: 15, label: 'Messages', hasView: true },
     ]
     let activePanelId: SidebarPanelMetadata['id'] | null = panelId('home')
+    let reveal: ((id: SidebarPanelMetadata['id']) => void) | undefined
+    const attachViewOpener: NonNullable<SidebarRootComponentProps['attachViewOpener']> = (show) => {
+      reveal = show
+      return () => { reveal = undefined }
+    }
     const renderTree = (collapsed: boolean) => (
       <SidebarRoot
-        collapsed={collapsed} width={284} onNavigate={onNavigate}
+        attachViewOpener={attachViewOpener} collapsed={collapsed} width={284} onNavigate={onNavigate}
         useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
         usePanelInfo={selector => selector({ activePanelId })} selectPanel={selectPanel}
         usePanels={selector => selector(panels)}
-        useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+        useNavIds={selector => selector([])}
         useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
         useShortcuts={selector => selector([])}
         useResource={useResource} useWorkspaces={neverHook}
@@ -564,10 +570,11 @@ describe('Design Lab v7 sidebar structure', () => {
     const messagesBtn = screen.getByRole('button', { name: 'Messages' })
     fireEvent.scroll(view.container.querySelector('[data-sidebar-body]')!, { target: { scrollTop: 120 } })
     fireEvent.click(messagesBtn)
-    expect(selectPanel).not.toHaveBeenCalled()
-    expect(onNavigate).not.toHaveBeenCalled()
-    expect(screen.getByTestId('panel-view-comms-messages').getAttribute('data-active')).toBe('home')
+    expect(selectPanel).toHaveBeenCalledWith('comms-messages')
+    view.rerender(renderTree(false))
+    expect(screen.getByTestId('panel-view-comms-messages').getAttribute('data-active')).toBe('comms-messages')
 
+    expect(document.querySelector('[data-sidebar-actions], [data-sidebar-nav], [data-sidebar-sections]')).toBeNull()
     // Escape returns to level 1.
     fireEvent.keyDown(screen.getByRole('button', { name: en['nav.back'] }), { key: 'Escape' })
     expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
@@ -575,6 +582,8 @@ describe('Design Lab v7 sidebar structure', () => {
     expect(view.container.querySelector('[data-sidebar-body]')!.scrollTop).toBe(120)
 
     // Deep link onto comms-messages auto-opens level-2 view; Back suppresses reopen until leaving.
+    activePanelId = panelId('home')
+    view.rerender(renderTree(false))
     activePanelId = panelId('comms-messages')
     view.rerender(renderTree(false))
     expect(screen.getByTestId('panel-view-comms-messages').getAttribute('data-active')).toBe('comms-messages')
@@ -582,6 +591,12 @@ describe('Design Lab v7 sidebar structure', () => {
     expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
     view.rerender(renderTree(false))
     expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
+
+    selectPanel.mockClear()
+    act(() => { reveal!(panelId('comms-messages')) })
+    expect(screen.getByTestId('panel-view-comms-messages')).toBeTruthy()
+    expect(selectPanel).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: en['nav.back'] }))
 
     // Leaving and re-entering resets the level-2 view and re-enables auto-open.
     activePanelId = panelId('home')
@@ -595,6 +610,7 @@ describe('Design Lab v7 sidebar structure', () => {
     activePanelId = panelId('home')
     view.rerender(renderTree(false))
     fireEvent.click(screen.getByRole('button', { name: 'Messages' }))
+    view.rerender(renderTree(false))
     expect(screen.getByTestId('panel-view-comms-messages')).toBeTruthy()
     activePanelId = panelId('work-projects')
     view.rerender(renderTree(false))
@@ -603,6 +619,7 @@ describe('Design Lab v7 sidebar structure', () => {
     // Mouse-clicking Back (detail: 1) closes the panel view without forcing keyboard focus back onto Messages.
     const messagesRow = screen.getByRole('button', { name: 'Messages' })
     fireEvent.click(messagesRow)
+    view.rerender(renderTree(false))
     expect(screen.getByTestId('panel-view-comms-messages')).toBeTruthy()
     messagesRow.blur()
     fireEvent.click(screen.getByRole('button', { name: en['nav.back'] }), { detail: 1 })
@@ -630,7 +647,7 @@ describe('Design Lab v7 sidebar structure', () => {
         useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
         usePanelInfo={selector => selector({ activePanelId: panelId('home') })} selectPanel={selectPanel}
         usePanels={selector => selector(morePanels)}
-        useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+        useNavIds={selector => selector([])}
         useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
         useShortcuts={selector => selector([])}
         useResource={useResource} useWorkspaces={neverHook}
@@ -653,7 +670,7 @@ describe('collapsed rail sections', () => {
         collapsed={collapsed} width={collapsed ? 56 : 284}
         useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
         usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-        useNavIds={selector => selector(['docs-spaces', 'space-files'])} useSessionTarget={select => select(undefined)}
+        useNavIds={selector => selector(['docs-spaces', 'space-files'])}
         useSearchEntry={select => select(searchEntry)} useSearchRequested={select => select(false)} openSearch={openSearch}
         useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
         {...allowAllAccess}
@@ -669,6 +686,7 @@ describe('collapsed rail sections', () => {
     expect(screen.getAllByRole('button', { name: 'Search or jump to' })).toHaveLength(1)
     const rail = view.container.querySelector<HTMLElement>('[data-sidebar-sections]')!
     expect(within(rail).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Sessions', 'Pages', 'Files'])
+    expect(within(rail).getByRole('button', { current: true }).getAttribute('aria-label')).toBe('Sessions')
     fireEvent.click(within(rail).getByRole('button', { name: 'Files' }))
     expect(toggleSidebar).toHaveBeenCalledOnce()
     view.rerender(root(false))
@@ -688,7 +706,7 @@ describe('collapsed rail sections', () => {
         collapsed={false} width={284}
         useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
         usePanelInfo={selector => selector({ activePanelId })} selectPanel={() => {}} usePanels={selector => selector([])}
-        useNavIds={selector => selector(['space-files'])} useSessionTarget={select => select(undefined)}
+        useNavIds={selector => selector(['space-files'])}
         useSearchEntry={select => select(undefined)} useSearchRequested={select => select(searchRequested)} openSearch={() => {}}
         useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
         {...allowAllAccess}
@@ -742,7 +760,7 @@ describe('sidebar scroll persistence and restoration', () => {
         collapsed={collapsed} width={collapsed ? 56 : 284}
         useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
         usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-        useNavIds={selector => selector(['docs-spaces', 'space-files'])} useSessionTarget={select => select(undefined)}
+        useNavIds={selector => selector(['docs-spaces', 'space-files'])}
         useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
         useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
         {...allowAllAccess}
@@ -786,7 +804,7 @@ describe('sidebar scroll persistence and restoration', () => {
         collapsed={false} width={284}
         useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
         usePanelInfo={selector => selector({ activePanelId })} selectPanel={() => {}} usePanels={selector => selector([])}
-        useNavIds={selector => selector(['docs-spaces', 'space-files'])} useSessionTarget={select => select(undefined)}
+        useNavIds={selector => selector(['docs-spaces', 'space-files'])}
         useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
         useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
         {...allowAllAccess}
@@ -857,7 +875,7 @@ describe('sidebar scroll persistence and restoration', () => {
         collapsed={false} width={284}
         useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
         usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-        useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+        useNavIds={selector => selector([])}
         useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
         useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
         {...allowAllAccess}
@@ -911,7 +929,7 @@ describe('sidebar scroll persistence and restoration', () => {
           collapsed={false} width={284}
           useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
           usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-          useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+          useNavIds={selector => selector([])}
           useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
           useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
           {...allowAllAccess}
@@ -955,7 +973,7 @@ describe('sidebar scroll persistence and restoration', () => {
           collapsed={false} width={284}
           useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
           usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-          useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+          useNavIds={selector => selector([])}
           useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
           useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
           {...allowAllAccess}
@@ -983,6 +1001,43 @@ describe('sidebar scroll persistence and restoration', () => {
     } finally {
       clientSpy.mockRestore()
       scrollSpy.mockRestore()
+    }
+  })
+
+  it('keeps one stable window keydown listener across expanded re-renders and ignores Windows AltGr+Shift+Backslash', () => {
+    const addSpy = vi.spyOn(window, 'addEventListener')
+    const selectPanel = vi.fn()
+    const panel: SidebarPanelMetadata = { id: 'messages' as SidebarPanelMetadata['id'], label: 'Messages', order: 1, hasView: true }
+    const tree = (width: number) => (
+      <SidebarRoot
+        collapsed={false} width={width}
+        useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+        usePanelInfo={selector => selector({ activePanelId: panel.id })}
+        selectPanel={selectPanel}
+        usePanels={selector => selector([panel])}
+        useNavIds={selector => selector([])}
+        useSearchEntry={select => select(undefined)} useSearchRequested={select => select(false)} openSearch={() => {}}
+        useShortcuts={selector => selector([])} useResource={useResource} useWorkspaces={neverHook}
+        {...allowAllAccess}
+        startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
+        renderSlot={((key: string) => key === 'sidebar.panel.view' ? <div data-testid="messages-view" /> : null) as SidebarRootComponentProps['renderSlot']}
+      />
+    )
+    try {
+      const view = render(tree(284))
+      const keyCallsAfterMount = addSpy.mock.calls.filter(([type]) => type === 'keydown').length
+      expect(keyCallsAfterMount).toBe(1)
+      view.rerender(tree(310))
+      expect(addSpy.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
+      expect(screen.getByTestId('messages-view')).toBeTruthy()
+
+      fireEvent.keyDown(window, { ctrlKey: true, altKey: true, shiftKey: true, code: 'Backslash' })
+      expect(screen.getByTestId('messages-view')).toBeTruthy()
+
+      fireEvent.keyDown(window, { ctrlKey: true, shiftKey: true, code: 'Backslash' })
+      expect(screen.queryByTestId('messages-view')).toBeNull()
+    } finally {
+      addSpy.mockRestore()
     }
   })
 })

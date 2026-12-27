@@ -177,9 +177,3 @@
   justify-content: flex-end;
   gap: 8px;
 }
-
-.proposalError {
-  margin: 0;
-  font-size: var(--dsw-font-size-13);
-  color: var(--dsw-alias-label-secondary);
-}

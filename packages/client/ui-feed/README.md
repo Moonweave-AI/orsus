@@ -25,7 +25,9 @@ The Feed panel lists sources and the current status of each flow. Choose a sourc
 <a id="use-the-feed-panel"></a>
 ## Use the Feed panel
 
-Open **Plugins** and choose the **Feed** card. Existing Feed panel links remain available.
+Open **Plugins** and choose **Feed**. **Public access** filters the catalog to sources with a public stream. A platform can also offer streams that require sign-in.
+
+Choose **Subscribe to news & RSS** to browse official feeds by topic. Filter by name or domain and review the publisher’s address. Topics include standards, investor news and international mail. You can also enter an HTTPS RSS or Atom address. **Subscribe & read** checks that the reader can load the address before saving a subscription. Choose a saved subscription to see its collection status or stop collecting.
 
 Filter the source catalog by name, category or connection status, then open a source’s **Read**, **Search**, **Collection schedule** or **Details** panel. Browser-session status and verified-account status are separate; browser checks apply to the selected flow and resource.
 

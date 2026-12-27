@@ -215,7 +215,7 @@ export function createElectronBuilderConfig(
       entitlements: fileURLToPath(new URL('./macos-entitlements.plist', import.meta.url)),
       entitlementsInherit: fileURLToPath(new URL('./macos-entitlements.plist', import.meta.url)),
       // Prepared runtime files retain their signatures; PAK resources are sealed by their enclosing bundle.
-      signIgnore: ['/Contents/Resources/app\\.asar\\.unpacked/orsus(?:/|$)', '/Contents/Resources/runtime/(?:primary-runtime|messages)(?:/|$)', '\\.pak$'],
+      signIgnore: ['/Contents/Resources/app\\.asar\\.unpacked/orsus(?:/|$)', '/Contents/Resources/runtime/(?:primary-runtime|messages|managed-engine)(?:/|$)', '\\.pak$'],
       notarize: !unsigned && !skipNotarization,
       target: ['dmg', 'zip'],
     },

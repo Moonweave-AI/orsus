@@ -18,8 +18,6 @@ const baseZh = {
   'tab.calendar': '日历',
   'goals.unavailable': '目标是团队想达成的结果，用关键结果和检查点跟踪。当前没有加载目标页面，所以这里无法显示。',
   'proj.notFoundTitle': '找不到这个项目',
-  'proj.noMatchDesc': '没有项目符合当前的搜索和筛选条件。',
-  'tasks.noMatchDesc': '没有任务符合当前的搜索和筛选条件。',
   'entity.taskNotFoundTitle': '找不到这个任务',
   'entity.openProjects': '打开项目',
   'entity.taskLoadFailed': '无法加载这个任务',
@@ -61,10 +59,7 @@ const baseZh = {
   'status.review': '待评审',
   'status.done': '已完成',
   'status.canceled': '已取消',
-  'empty.tasks.title': '还没有任务',
-  'empty.tasks.desc': '创建一个任务开始规划。',
   'empty.projects.title': '还没有项目',
-  'empty.projects.desc': '项目把相关任务归在一起，带有团队、里程碑和进度。新建一个项目，就能看到这项工作做到哪了。',
   'error.title': '无法加载工作内容',
   'error.desc': '无法读取工作空间，请重试。',
   'error.retry': '重试',
@@ -117,8 +112,6 @@ const baseEn: Record<keyof typeof baseZh, string> = {
   'tab.calendar': 'Calendar',
   'goals.unavailable': 'Goals are results your team wants to reach, tracked with key results and check-ins. The Goals page is not loaded, so it cannot be shown here.',
   'proj.notFoundTitle': 'Project not found',
-  'proj.noMatchDesc': 'No project fits the current search and filters.',
-  'tasks.noMatchDesc': 'No task fits the current search and filters.',
   'entity.taskNotFoundTitle': 'Task not found',
   'entity.openProjects': 'Open projects',
   'entity.taskLoadFailed': 'Could not load this task',
@@ -160,10 +153,7 @@ const baseEn: Record<keyof typeof baseZh, string> = {
   'status.review': 'In review',
   'status.done': 'Done',
   'status.canceled': 'Canceled',
-  'empty.tasks.title': 'No tasks yet',
-  'empty.tasks.desc': 'Create a task to start planning.',
   'empty.projects.title': 'No projects yet',
-  'empty.projects.desc': 'A project groups related tasks with a team, milestones and progress. Create one to see how the work is going.',
   'error.title': 'Could not load work',
   'error.desc': 'The workspace could not be read. Try again.',
   'error.retry': 'Try again',
@@ -302,6 +292,8 @@ const extraZh = {
   'projectProgress': '任务进度',
   'projectArchived': '项目已归档',
   'projectRestored': '项目已恢复',
+  'forMember': '代 {name}',
+  'continueRun': '继续推进',
 } as const
 
 const extraEn: Record<keyof typeof extraZh, string> = {
@@ -399,6 +391,8 @@ const extraEn: Record<keyof typeof extraZh, string> = {
   'projectProgress': 'Task progress',
   'projectArchived': 'Project archived',
   'projectRestored': 'Project restored',
+  'forMember': 'for {name}',
+  'continueRun': 'Continue',
 }
 
 /** Simplified Chinese dictionary and key source. */

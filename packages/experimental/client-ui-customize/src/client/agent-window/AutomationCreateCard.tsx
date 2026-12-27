@@ -1,16 +1,17 @@
 /**
  * Keyed `tool.call.toolview` card for `automation_create`: always reflects the rule's present state from the workspace
- * store, draws its 3-part trigger -> condition/source -> action flow, and offers Turn on/off (with standing approval
- * for external steps), Try once (dry run), Change, and Delete.
+ * store, draws its trigger, condition and action flow, and offers Turn on/off (with standing approval
+ * for external steps), with Change and Delete in its menu.
  * @module @moonweaveai/orsus-experimental-client-ui-customize/agent-window/AutomationCreateCard
  */
-import { Fragment, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ArrowRight, ListFilter, Ellipsis, Trash2, Zap } from 'lucide-react'
-import {
+import { ErrorBar,
   AppMark, Button, ConfirmDialog, IconButton, Menu, TextShimmer,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ToolCallOwnerProps } from '@moonweaveai/orsus-client-ui-tool/client'
 import { openEditor } from '../automations/index.ts'
+import { HoldsNotice, aloneDraft } from '../automations/HoldsNotice.tsx'
 import { actionSpecOf, conditionsOf, triggerSpecOf, type Names } from '../automations/model.ts'
 import { markOf } from '../automations/summary.tsx'
 import { useOutcomeNotice } from '../outcome-notice.ts'
@@ -20,7 +21,6 @@ import {
   canEditRule,
   connectionsOfDirectory,
   deriveAutomationCardModel,
-  formatDryRunResult,
   type FlowPart,
 } from './model.ts'
 import type { AgentWindowBridge } from './services.ts'
@@ -66,12 +66,11 @@ export function AutomationCreateCardView({
     bridge.appsSource.getSnapshot,
     bridge.appsSource.getSnapshot,
   )
-  const { notice, setNotice, report, run } = useOutcomeNotice(customizeT)
-  const [busy, setBusy] = useState<'toggle' | 'try' | 'delete' | null>(null)
+  const { notice, setNotice, run } = useOutcomeNotice(customizeT)
+  const [busy, setBusy] = useState<'toggle' | 'delete' | null>(null)
   const [approving, setApproving] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [drySummary, setDrySummary] = useState<string | null>(null)
 
   const card = deriveAutomationCardModel({
     props: toolProps,
@@ -80,28 +79,40 @@ export function AutomationCreateCardView({
     t,
     customizeT,
   })
+  // A rule created by this call can be missing from a list read before it: only a rule seen once, or still
+  // missing after a fresh read, is shown as deleted.
+  const seen = useRef(false)
+  const [confirmedGone, setConfirmedGone] = useState(false)
+  if (card.liveRule !== undefined) seen.current = true
+  const unsure = card.phase === 'deleted' && !seen.current && !confirmedGone
+  const commands = bridge.commands
+  useEffect(() => {
+    if (unsure) void commands.refreshRules().then(() => { setConfirmedGone(true) })
+  }, [unsure, commands])
+  const phase = unsure ? 'setting-up' : card.phase
   const connections = connectionsOfDirectory(apps.data)
   const agents = model.agents.map(item => ({ id: item.id, name: item.name }))
   const names: Names = { t: customizeT, connections, agents }
 
   const liveRule = card.liveRule
+  const instruction = card.form.actions.find(action => action.kind === 'ask-resident')?.instruction
   const editable = liveRule !== undefined
     ? canEditRule(liveRule, model)
     : model.viewer !== true
   const canMutate = editable && model.online && liveRule !== undefined && busy === null
 
-  const stateTone = card.phase === 'error'
+  const stateTone = phase === 'error'
     ? 'danger'
-    : card.phase === 'ready' && card.running
+    : phase === 'ready' && card.running
       ? 'success'
       : 'neutral'
-  const stateLabel = card.phase === 'setting-up'
+  const stateLabel = phase === 'setting-up'
     ? t('card.state.settingUp')
-    : card.phase === 'stopped'
+    : phase === 'stopped'
       ? t('card.state.stopped')
-      : card.phase === 'error'
+      : phase === 'error'
         ? t('card.state.failed')
-        : card.phase === 'deleted'
+        : phase === 'deleted'
           ? t('card.state.deleted')
           : card.running
             ? t('card.state.running')
@@ -155,21 +166,6 @@ export function AutomationCreateCardView({
     })
   }
 
-  const handleTryOnce = (): void => {
-    const id = liveRule?.id ?? card.ruleId
-    if (id === undefined || id === '') return
-    setBusy('try')
-    void bridge.commands.testAutomation(id).then((outcome) => {
-      if (outcome.ok) {
-        setDrySummary(formatDryRunResult(customizeT, outcome.value))
-      } else {
-        report(outcome, '')
-      }
-    }).finally(() => {
-      setBusy(null)
-    })
-  }
-
   const handleConfirmDelete = (): void => {
     setConfirmDelete(false)
     if (liveRule === undefined) return
@@ -183,7 +179,7 @@ export function AutomationCreateCardView({
   }
 
   return (
-    <div className={css.chatCard} data-tool="automation_create" data-phase={card.phase}>
+    <div className={css.chatCard} data-tool="automation_create" data-phase={phase}>
       <div className={css.chatHead}>
         <div className={css.chatTitleWrap}>
           <span className={css.chatGlyph} aria-hidden="true"><Zap size={16} /></span>
@@ -196,7 +192,7 @@ export function AutomationCreateCardView({
           )}
         </div>
         <div className={css.chatStatusRow}>
-          {card.phase === 'setting-up' ? (
+          {phase === 'setting-up' ? (
             <TextShimmer active>{stateLabel}</TextShimmer>
           ) : (
             <span className={css.statePill}>
@@ -204,13 +200,10 @@ export function AutomationCreateCardView({
               <span>{stateLabel}</span>
             </span>
           )}
-          {card.phase === 'ready' && !card.running && card.outsideCount > 0 && (
-            <span>{t('card.asksOnce')}</span>
-          )}
         </div>
       </div>
 
-      <div className={css.flowRow}>
+      {phase !== 'setting-up' && <div className={css.flowRow}>
         {card.flow.map((part, index) => (
           <Fragment key={`${part.kind}:${String(index)}`}>
             {index > 0 && <ArrowRight size={12} className={css.flowArrow} aria-hidden="true" />}
@@ -220,17 +213,27 @@ export function AutomationCreateCardView({
             </span>
           </Fragment>
         ))}
-      </div>
+      </div>}
 
-      {card.phase === 'error' && card.errorText !== undefined && (
-        <div className={`${css.banner} ${css.bannerDanger}`} role="alert">{card.errorText}</div>
+      {phase === 'ready' && instruction !== undefined && <p className={css.dryNotice}>{instruction}</p>}
+
+      {phase === 'ready' && liveRule?.holds !== undefined && (
+        <HoldsNotice
+          t={customizeT}
+          holds={liveRule.holds}
+          agent={agents.find(agent => agent.id === liveRule.actions?.find(action => action['kind'] === 'ask-resident')?.['resident'])?.name
+            ?? t('card.theAgent')}
+          onAllow={canMutate ? () => {
+            void run(bridge.commands.saveAutomation(aloneDraft(liveRule), liveRule), customizeT('automationSaved'))
+          } : undefined}
+        />
       )}
 
-      {drySummary !== null && card.phase === 'ready' && (
-        <p className={css.dryNotice} role="status">{drySummary}</p>
+      {phase === 'error' && card.errorText !== undefined && (
+        <ErrorBar>{card.errorText}</ErrorBar>
       )}
 
-      {card.phase === 'ready' && (
+      {phase === 'ready' && (
         <div className={css.chatFoot}>
           <Button
             size="xs"
@@ -240,22 +243,6 @@ export function AutomationCreateCardView({
           >
             {card.running ? t('card.turnOff') : t('card.turnOn')}
           </Button>
-          <Button
-            size="xs"
-            variant="secondary"
-            disabled={!model.online || busy !== null || (liveRule === undefined && card.ruleId === undefined)}
-            onClick={handleTryOnce}
-          >
-            {busy === 'try' ? t('card.trying') : t('card.tryOnce')}
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost"
-            disabled={model.viewer === true && liveRule === undefined}
-            onClick={handleOpenChange}
-          >
-            {t('card.change')}
-          </Button>
           <span className={css.chatSpacer} />
           <Menu
             open={menuOpen}
@@ -264,6 +251,7 @@ export function AutomationCreateCardView({
             align="end"
             onClose={() => { setMenuOpen(false) }}
             items={[
+              { id: 'change', label: t('card.change'), disabled: model.viewer === true && liveRule === undefined },
               {
                 id: 'delete',
                 label: t('card.delete'),
@@ -274,7 +262,8 @@ export function AutomationCreateCardView({
             ]}
             onSelect={(id) => {
               setMenuOpen(false)
-              if (id === 'delete') setConfirmDelete(true)
+              if (id === 'change') handleOpenChange()
+              else if (id === 'delete') setConfirmDelete(true)
             }}
             anchor={(
               <IconButton

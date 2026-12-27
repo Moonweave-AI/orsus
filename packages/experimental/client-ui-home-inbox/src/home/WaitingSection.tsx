@@ -5,10 +5,10 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import {
+import { ErrorBar,
   Button, EntityRichText, IconAlarmClockOutlineRegular, IconCheckOutlineRegular,
   IconCordisPluginOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular,
-  IconRefreshOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular,
+  IconUsersOutlineRegular,
   IconTile, Skeleton, SkeletonRows, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxDecisionAction } from '../inbox/ApprovalDialog.tsx'
@@ -153,13 +153,9 @@ export function WaitingSection({
       )}
 
       {status === 'error' && (
-        <div className={css.banner} role="alert">
-          <IconWarningTriangleOutlineRegular size={16} />
-          <span className={css.grow}>{t('needs.error')}</span>
-          <Button size="xs" variant="ghost" icon={<IconRefreshOutlineRegular size={14} />} onClick={reload}>
-            {t('retry')}
-          </Button>
-        </div>
+        <ErrorBar action={{ label: t('retry'), onClick: reload }}>
+          {t('needs.error')}
+        </ErrorBar>
       )}
 
       {home !== undefined && home.needs.length === 0 && (

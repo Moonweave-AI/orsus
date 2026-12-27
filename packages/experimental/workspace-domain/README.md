@@ -25,6 +25,8 @@ Product areas register entity kinds and actions here. The package runs every act
 <a id="use-this-package"></a>
 ## Use this package
 
+For tool writes in a session without a bound resident, the principal retains its authority and the tool supplies `agentAuthored`. Activity records the agent source and the principal id.
+
 Mount the package with `ctx.storageDomain`, `ctx.spaceRegistry`, `ctx.residents`, and `ctx.humanInbox`. `ctx.autonomyCaps` is optional. The organization profile mounts it.
 
 ```yaml
@@ -49,6 +51,8 @@ Mount the package with `ctx.storageDomain`, `ctx.spaceRegistry`, `ctx.residents`
 - `watch(listener)` observes the change stream, `announce(spaceId, patches)` publishes patches of a change the owning service made outside an action, `onSettled(listener)` observes a settled approval before the action replays, and `flush()` resolves when approval replays in flight have finished.
 
 An actor is `{ kind: 'human' | 'agent', id, spaceId }`. The Remote builds it from the authenticated transport Peer; no request field names who acts.
+
+`ctx.executionEnvelope` resolves who acts. An agent without a profile acts with the rights of the member who started its Session; an agent with a profile is refused when that member has left the Space, and its actor carries `forMember`.
 
 ### Remote
 

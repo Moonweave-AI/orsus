@@ -92,6 +92,16 @@ describe('parts', () => {
 })
 
 describe('Editor', () => {
+  it('keeps Windows line ends when a line is edited and jumps to the right place in such a file', () => {
+    const onChange = vi.fn()
+    const f = { id: 'crlf', kind: 'text' as const, name: 'a.ts' }
+    render(<CodeEditor file={f} text={'one\r\ntwo\r\nthree'} jumpLine={{ line: 3, seq: 1 }} onChange={onChange} onCursor={vi.fn()} label="Edit a.ts" />)
+    const area = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit a.ts' })
+    expect(area.value.slice(area.selectionStart)).toBe('three')
+    fireEvent.change(area, { target: { value: 'one\ntwo!\nthree' } })
+    expect(onChange).toHaveBeenCalledWith('one\r\ntwo!\r\nthree')
+  })
+
   it('handles multiline editing, Tab/Shift+Tab indentation, line jump, cursor reporting, scrolling and readOnly', () => {
     setup()
     const onChange = vi.fn()

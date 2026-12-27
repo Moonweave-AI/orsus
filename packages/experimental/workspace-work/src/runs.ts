@@ -3,6 +3,7 @@
  * @module @moonweaveai/orsus-experimental-workspace-work/runs
  */
 
+import { createHash } from 'node:crypto'
 import {
   EntityId, WorkspaceActionInvalid,
   type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
@@ -13,7 +14,7 @@ import { localDayOf } from '@moonweaveai/orsus-util-time'
 import { opaqueId } from './ids.ts'
 import { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { RUN_STATUS, type BlockRecord, type ProjectRecord, type RunRecord, type RunResultRecord, type TaskRecord } from './schema.ts'
-import type { ResolveCallerOriginPort, ResolvePersonIdPort } from './tasks.ts'
+import { signedTask, type ResolveCallerOriginPort, type ResolvePersonIdPort } from './tasks.ts'
 
 /** Kind name of agent runs. */
 export const RUN_KIND = 'run'
@@ -26,6 +27,10 @@ export interface TaskSessionLaunchRequest {
   readonly title: string
   readonly actor?: WorkspaceActor | undefined
   readonly sessionId?: string | undefined
+  /** The Host must actually resume this Session before continuing a previously linked run. */
+  readonly continuing?: boolean
+  /** Sessions of this task or project under another agent, folder, or member; they are not continued here. */
+  readonly otherAgents?: readonly string[]
   readonly task?: TaskRecord | undefined
   readonly project?: ProjectRecord | undefined
   /** What a member asked the agent to change, sent with the task prompt. */
@@ -193,6 +198,12 @@ export function buildTaskRunPrompt(request: TaskSessionLaunchRequest): string {
 
 /** Optional extra host ports for {@link registerRuns}. */
 export interface RegisterRunsOptions {
+  /** Workspace identity and directory currently mounted for a Space. */
+  readonly sessionLocation?: (spaceId: string) => string
+  /** Exclude archived, detached and reassigned Sessions. */
+  readonly canContinue?: (session: string, agent: string, spaceId: string, actor?: WorkspaceActor) => boolean
+  /** Whether the acting member may bind or send a work run into an explicitly named Session. */
+  readonly canUseSession?: (session: string, actor: WorkspaceActor) => boolean
   /** Resolve the caller's active session or Comms origin when `startRun` omits `session`. */
   readonly resolveCallerOrigin?: ResolveCallerOriginPort | undefined
   /** Resolve a person/resident display name in `agent` to its canonical id. */
@@ -277,7 +288,12 @@ export function registerRuns(
       kind: RUN_KIND,
       area: 'work',
       summary: 'Start an agent run for a task, project, or ad-hoc goal.',
-      lockKeys: (input, actor) => input.block === undefined ? [] : [`block:${actor.spaceId}:${input.block}`],
+      lockKeys: (input, actor) => [
+        ...(input.block === undefined ? [] : [`block:${actor.spaceId}:${input.block}`]),
+        ...((input.task ?? input.project ?? input.block) === undefined ? [] : [
+          `work-session:${JSON.stringify([actor.spaceId, actor.kind, actor.id, input.task, input.task === undefined ? input.project : undefined])}`,
+        ]),
+      ],
       input: startRunInput,
       plan(request, actor) {
         const planned = request.block === undefined ? undefined : ownRow(domain, ACCESS.block, request.block, actor, 'block.not-found')
@@ -294,11 +310,20 @@ export function registerRuns(
           ...(request.session !== undefined || planned.session === undefined ? {} : { session: planned.session }),
         }
         const task = input.task === undefined ? undefined : ownRow(domain, ACCESS.task, input.task, actor, 'task.not-found')
+        if (input.session !== undefined && options?.canUseSession?.(input.session, actor) === false) {
+          throw new WorkspaceActionInvalid({
+            key: 'run.agent-unavailable',
+            params: { detail: 'This conversation belongs to another member.' },
+          })
+        }
         const rawAgent = input.agent ?? task?.assignee ?? actor.id
         const resolvedAgent = resolvePersonId?.(actor.spaceId, rawAgent)?.trim()
         const agent = resolvedAgent !== undefined && resolvedAgent !== '' ? resolvedAgent : rawAgent
         const project = input.project ?? task?.project
-        const inferredOrigin = resolveCallerOrigin?.(actor)
+        const rawOrigin = resolveCallerOrigin?.(actor)
+        const inferredOrigin = rawOrigin?.sessionId !== undefined && options?.canUseSession?.(rawOrigin.sessionId, actor) === false
+          ? undefined
+          : rawOrigin
         const hasExplicitTitle = input.title !== undefined
           && !isOpaqueId(input.title)
           && parseUuidPrefixedTitle(input.title) === undefined
@@ -315,7 +340,31 @@ export function registerRuns(
             let finalTitle = title
             let launched: TaskSessionLaunchResult | undefined
             const launcher = getLaunchTaskSession?.()
+            // Only Host-created links qualify. An explicit or later edited session id cannot redirect future work.
+            const scoped = launcher !== undefined && sessionId === undefined && (task !== undefined || projectRow !== undefined)
+            const fingerprint = (id: string, location: string | undefined): string => createHash('sha256').update(JSON.stringify([
+              actor.spaceId, actor.kind, actor.id, agent, project, task?.id, location, id,
+            ])).digest('hex')
+            if (scoped) {
+              const location = options?.sessionLocation?.(actor.spaceId)
+              const previous = spaceRows(domain, ACCESS.run, actor)
+                .filter(row => row.agent === agent && row.task === task?.id && row.project === project
+                  && row.sessionScope !== undefined && row.session !== undefined)
+                .sort((a, b) => b.startedAt - a.startedAt)
+                .find(row => row.session !== undefined && row.sessionScope === fingerprint(row.session, location))
+              if (previous?.session !== undefined && options?.canContinue?.(previous.session, agent, actor.spaceId, actor) !== false) {
+                sessionId = previous.session
+              }
+            }
             if (launcher !== undefined) {
+              const location = options?.sessionLocation?.(actor.spaceId)
+              const itemRuns = spaceRows(domain, ACCESS.run, actor)
+                .filter(row => row.task === task?.id && row.project === project)
+              // Besides other agents' Sessions, one linked in another folder or for another member is not continued.
+              const current = new Set(itemRuns.filter(row => row.agent === agent && row.session !== undefined
+                && row.sessionScope === fingerprint(row.session, location)).map(row => row.session))
+              const otherAgents = itemRuns.flatMap(row => row.session !== undefined && (row.agent !== agent
+                || scoped && row.sessionScope !== undefined && !current.has(row.session)) ? [row.session] : [])
               launched = await launcher({
                 spaceId: actor.spaceId,
                 runId,
@@ -323,11 +372,14 @@ export function registerRuns(
                 title,
                 actor,
                 ...(sessionId === undefined ? {} : { sessionId }),
+                ...(scoped && sessionId !== undefined ? { continuing: true } : {}),
+                ...(otherAgents.length === 0 ? {} : { otherAgents }),
                 ...(task === undefined ? {} : { task }),
                 ...(projectRow === undefined ? {} : { project: projectRow }),
                 ...(input.note === undefined ? {} : { note: input.note }),
               })
-              if (sessionId === undefined && launched?.sessionId !== undefined && launched.sessionId.trim() !== '') {
+              // A Host-chosen Session that was deleted comes back under a new identity.
+              if ((sessionId === undefined || scoped) && launched?.sessionId !== undefined && launched.sessionId.trim() !== '') {
                 sessionId = launched.sessionId.trim()
               }
               const launchedTitle = cleanHumanTitle(launched?.title)
@@ -350,6 +402,9 @@ export function registerRuns(
               launched.dispatch()
             }
             const run: RunRecord = {
+              ...(scoped && sessionId !== undefined && launched?.sessionId === sessionId
+                ? { sessionScope: fingerprint(sessionId, options?.sessionLocation?.(actor.spaceId)) }
+                : {}),
               id: runId,
               spaceId: actor.spaceId,
               agent,
@@ -399,15 +454,14 @@ export function registerRuns(
                   || nextOriginChannelId !== latestTask.originChannelId
                   || nextOriginMessageId !== latestTask.originMessageId
                 if (taskChanged) {
-                  changes.put('task', ACCESS.task, latestTask, {
+                  changes.put('task', ACCESS.task, latestTask, signedTask({
                     ...latestTask,
                     ...(nextSessionId === undefined ? {} : { sessionId: nextSessionId }),
                     ...(nextTurnSeq === undefined ? {} : { sessionTurnSeq: nextTurnSeq }),
                     ...(nextOriginChannelId === undefined ? {} : { originChannelId: nextOriginChannelId }),
                     ...(nextOriginMessageId === undefined ? {} : { originMessageId: nextOriginMessageId }),
-                    lastBy: actor.id,
                     rev: latestTask.rev + 1,
-                  })
+                  }, actor))
                 }
               }
             }
@@ -434,6 +488,12 @@ export function registerRuns(
       input: updateRunInput,
       plan(input, actor) {
         const before = ownRow(domain, ACCESS.run, input.id, actor, 'run.not-found')
+        if (typeof input.patch.session === 'string' && options?.canUseSession?.(input.patch.session, actor) === false) {
+          throw new WorkspaceActionInvalid({
+            key: 'run.agent-unavailable',
+            params: { detail: 'This conversation belongs to another member.' },
+          })
+        }
         const taskRow = before.task === undefined ? undefined : ACCESS.task.get(domain, actor.spaceId, before.task)
         const rawPatchTitle = input.patch.title
         const nextSession = input.patch.session !== undefined
@@ -474,7 +534,7 @@ export function registerRuns(
               const nextTask = patch.session === null
                 ? applyPatch(taskRow, { sessionId: null })
                 : { ...taskRow, sessionId: patch.session }
-              changes.put('task', ACCESS.task, taskRow, { ...nextTask, lastBy: actor.id, rev: taskRow.rev + 1 })
+              changes.put('task', ACCESS.task, taskRow, signedTask({ ...nextTask, rev: taskRow.rev + 1 }, actor))
             }
             return changes.apply(entityOf(after))
           },

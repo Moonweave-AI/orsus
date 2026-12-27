@@ -32,7 +32,7 @@ Desktop 在原生应用中运行 Harness 工作区。本参考文档说明应用
 
 浮条及其权限面板跟随桌面端语言设置。切换语言时保留当前会话。屏幕快捷键重新绑定发生冲突时，桌面端保留原快捷键。浮条提示 Host 断开，并且只接受与当前审批编号匹配的审核操作。支持进程排除的截屏方式会排除 Electron 进程。Windows 保护浮条和覆盖层窗口，并在屏幕任务活动期间保护主窗口。检查系统权限时，工作区保持可见，全屏覆盖层保持隐藏。即使旧版本已完成设置，缺少必要权限时仍会重新打开权限面板。
 
-智能体浏览器标签页使用独立的持久分区。清除某个智能体的浏览数据前须先关闭它的标签页。清理完成前，Electron 拒绝为该分区新开标签页。在打开过程中关闭标签页会阻止后续导航。
+智能体浏览器标签页使用独立的持久分区。清除某个智能体的浏览数据前须先关闭它的标签页。清理完成前，Electron 拒绝为该分区新开标签页。在打开过程中关闭标签页会阻止后续导航。用户共享侧边栏浏览器标签页后，没有自己标签页的智能体会操作它；正在工作的智能体在本轮结束前保留自己的标签页。
 
 [信息流面板](../../packages/client/ui-feed/README.zh.md)内置了部分 OpenCLI 适配器，使用相互隔离、保留登录状态的平台窗口。窗口不具有 Node 或应用预加载脚本访问权限；读取使用可终止的工作线程和私有页面连接，无需安装浏览器扩展。 来源有独立的登录页面时，信息流会打开并验证所选流程的官方页面；另一个流程已验证的会话不会使当前流程显示为已登录。各来源的选择参数与正文范围见[采集器参考](../../packages/workspace/feed-collector/README.zh.md#use-this-package)。 原生账号控件用于验证受支持的平台账号，并单独获取本机数据访问授权。
 
@@ -84,7 +84,7 @@ Desktop Host 的 Platform API 请求与更新策略请求用相同的 Platform �
 
 只有应用持有的 `orsus-app://app` 和 `orsus-app://screen-bar` 窗口的主框架能请求麦克风音频。隔离的控制栏通过同一个二进制进程间通道发送 20 毫秒 PCM 帧和流结束标记。 macOS 使用系统麦克风授权、随包用途说明，以及主应用与 Helper 签名中的 `com.apple.security.device.audio-input` 权限。点击“打开对话”会立即恢复工作区，收到主机返回的会话标识后选中对应屏幕任务。智能体工作、暂停、等待审核或讲解期间，显示、隐藏、最小化或关闭主窗口都不会隐藏控制栏；主窗口隐藏时会把已隐藏的控制栏重新显示出来。在 macOS 上，控制栏和覆盖层是面板窗口，会停留在其他应用全屏空间的最前面，且不会激活 Orsus。主窗口通过 `orsusDesktop.screen.status()` 与状态变化事件获得屏幕阶段、控制栏状态与最新进展，并可通过 `orsusDesktop.screen.stop()` 停止任务。
 
-智能体工作或暂停期间，以及任务结束后，只要指针不在控制栏上，控制栏就停在顶部位置，显示为 56×56 的图标。图标显示智能体，并以角标标出暂停或结果；其无障碍标签说明当前状态和最新操作。指针在图标上停留 150 毫秒后展开为完整控制栏；指针离开后 900 毫秒收回为图标，但用户正在输入、输入框有焦点、拖动把手或说话时不会收回。点击图标、切换快捷键、托盘命令或在 Orsus 侧栏中显示任务会立即展开，这样展开的控制栏在指针进入过之前保持展开。智能体执行指针操作后的 1.2 秒内，悬停不会展开图标。仅在控制栏可以收成图标时，主进程每 100 毫秒读取一次指针位置。审核、设置、就绪和讲解状态不会因悬停收成图标；显示图标时，`orsusDesktop.screen.status().barExpanded` 为 false。Electron 无法报告指针位置时（例如部分 Wayland 会话），请点击图标展开控制栏。
+展开的进度和完成结果保持可见，直至手动关闭或最小化。工作或暂停期间收起进度后，指针离开控制栏时会显示 56×56 的图标。图标显示最近操作或智能体，并以角标标出暂停或结果；其无障碍标签说明当前状态和最新操作。指针在图标上停留 150 毫秒后展开为完整控制栏；指针离开后 900 毫秒收回为图标，但用户正在输入、输入框有焦点、拖动把手或说话时不会收回。点击图标、切换快捷键、托盘命令或在 Orsus 侧栏中显示任务会立即展开，这样展开的控制栏在指针进入过之前保持展开。智能体执行指针操作后的 1.2 秒内，悬停不会展开图标。仅在控制栏可以收成图标时，主进程每 100 毫秒读取一次指针位置。审核、设置、就绪和讲解状态不会因悬停收成图标；显示图标时，`orsusDesktop.screen.status().barExpanded` 为 false。Electron 无法报告指针位置时（例如部分 Wayland 会话），请点击图标展开控制栏。
 
 按 F12（多媒体功能键键盘上为 Fn+F12）、macOS 的 Command+Option+I 或 Windows 的 Ctrl+Shift+I，可切换当前获得焦点的应用页面的 DevTools，打包版本同样支持。这些原生快捷键通过隐藏的应用菜单项注册。更新遮罩和打包版本的内嵌浏览器禁用 DevTools。
 
@@ -142,7 +142,7 @@ Windows 签名打包按 PE 文件内容扫描第一方运行时和应用生产�
 
 Desktop 携带独立的 Python、Node.js 和 pnpm 分发包。Python 包含 numpy、pandas、python-docx、python-pptx、openpyxl、Pillow、lxml、XlsxWriter 及其完整依赖。`load_workspace_dependencies` 工具首次使用时，将该产物离线安装到 `$ORSUS_HOME/orsus-runtimes/orsus-primary-runtime`（通常为 `~/.orsus/orsus-runtimes/orsus-primary-runtime`），并返回解释器、pnpm 脚本和库目录的绝对路径，以及记录内置分发包名称与版本的 `pythonDistributions`。版本报告不包含用户自行安装的包。Office 任务默认使用这些库，用户或工作区指令指定其他环境时遵循其要求。pnpm 脚本通过返回的 Node 可执行文件运行。返回的 Node 库目录为随包交付的库预留，不是 pnpm 的全局安装目录。
 
-网页搜索使用 `resources/runtime/searxng` 中的 SearXNG。准备运行时时，若目标平台和架构与正在准备的机器一致，会把该目录安装到 primary-runtime 旁边，打包时随 `runtime` 的其余内容一起复制。其 Python 依赖取自 [`searxng-requirements.txt`](scripts/searxng-requirements.txt)，其中每个包都按版本和校验和锁定。应用启动时在应用数据目录写入已启用 JSON 的配置，改写各 profile patch 中保存的 `orsus-official` 或 `orsus-search-api` 搜索提供方，并用随包的 Python 解释器启动 `http://127.0.0.1:8080`。该端口上已有实例时保持其运行。`ORSUS_DESKTOP_SEARXNG=0` 会跳过这次启动。
+网页搜索使用 `resources/runtime/searxng` 中的 SearXNG。准备运行时时，若目标平台和架构与正在准备的机器一致，会把该目录安装到 primary-runtime 旁边，打包时随 `runtime` 的其余内容一起复制。其 Python 依赖取自 [`searxng-requirements.txt`](scripts/searxng-requirements.txt)，其中每个包都按版本和校验和锁定。应用启动时在应用数据目录写入已启用 JSON 的配置，改写各 profile patch 中保存的 `orsus-official` 或 `orsus-search-api` 搜索提供方，并用随包的 Python 解释器启动 `http://127.0.0.1:8080`。该端口上已有实例时保持其运行。`ORSUS_DESKTOP_SEARXNG=0` 会跳过这次启动。桌面配置在启动时排除不可用的 ahmia 和 torch 搜索引擎。
 
 Desktop 展示精简的 `office` 路由及可具名调用的创作／操作子技能。创作使用内置 Python 库；操作技能调用配置的 Node 和 CLI 路径。技能位于 ASAR 外的 `runtime/office-skills`。渐进加载与限制见 [Office 技能包](../../packages/skill/skill-office/README.zh.md)。
 
@@ -186,7 +186,7 @@ Electron 拥有 `$ORSUS_HOME/profiles/desktop`。其 `dependencies` 包含 pnpm 
 
 应用 preload 只向 `orsus-app://app` 文档暴露启动就绪、致命启动失败上报、原生目录选择、用于 composer 路径引用的 `__ORSUS_HOST_PATHS__` 桥接和租约范围内的 Browser 桥接。同一个 preload 通过 `orsusDesktop.deviceInfo()` 转发主进程采集的机器描述，按 `name=value` 字段以 `; ` 分隔：`platform`、`os`、`app_arch`（应用二进制实际运行的架构，模拟运行时与硬件架构不同）、`cpu` 和 `memory_gib`（物理内存总量，GiB，保留一位小数）。取值不可用时省略对应字段。该描述不包含主机名、用户名或序列号。产品页面还获得 Desktop 标记、更新展示数据和打开原生确认的操作，不能选择安装产物或授权安装。插件管理使用 Web 应用经过认证的 HTTP API；Electron 在 `orsus-app://shell/` 本地提供更新弹窗文档和资源，不依赖 Host 就绪。Electron 不提供插件管理 IPC 或独立管理页面。任何渲染进程都不会获得文件系统访问、原始 Electron IPC、shell 或任意 pnpm 参数。
 
-只有主应用窗口启用 `<webview>`。guest 挂载必须匹配主进程签发的租约和分区；guest 保持 sandbox、context isolation 和 Web security，不启用 Node integration 或 guest preload。Browser IPC 监听只为应用文档创建。[Sidebar Browser](../../packages/client/ui-sidebar-browser/README.zh.md) 说明存储分组和 guest 限制；Host 鉴权仍独立于 URL 过滤而必需。
+只有主应用窗口启用 `<webview>`。guest 挂载必须匹配主进程签发的租约和分区；guest 保持 sandbox、context isolation 和 Web security，不启用 Node integration 或 guest preload。Browser IPC 监听只为应用文档创建。[Sidebar Browser](../../packages/client/ui-sidebar-browser/README.zh.md) 说明存储分组和 guest 限制；Host 鉴权仍独立于 URL 过滤而必需。guest 无法以任何 loopback 名称请求 Host。摄像头、麦克风、位置、通知、剪贴板和全屏请求会询问用户，其他权限一律拒绝，下载保存到系统下载文件夹。
 
 `orsus-app://shell/` 无需联系 Host 即可提供打包的更新文档、脚本和样式。静态请求保留 GET/HEAD、路径范围和 MIME 处理；每个更新文档继续使用隔离 preload 和所属窗口的 IPC 校验。
 

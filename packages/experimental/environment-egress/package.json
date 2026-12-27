@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-environment-egress",
   "description": "Credential reverse-proxy gateway, credentialed git remotes through the gateway, SNI/DNS forward proxy, egress policy, and audit stream for isolated agent environments",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
   },
@@ -27,6 +27,8 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@moonweaveai/orsus-http-proxy": "workspace:*",
+    "@moonweaveai/orsus-launch-environment": "workspace:*",
     "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",

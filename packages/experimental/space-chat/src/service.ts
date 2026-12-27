@@ -13,6 +13,7 @@ import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweavea
 import { createUserMessage, type UserMessage } from '@moonweaveai/orsus-llm'
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import type { Clock } from '@moonweaveai/orsus-util-time'
+import type { LoggedChatMessage } from './deliveries.ts'
 import { SpaceChatError } from './errors.ts'
 import {
   chatSource, frameChatMessage,
@@ -360,6 +361,16 @@ export class SpaceChat implements SpaceChatService {
       .filter(link => link.channelId === channelId).sort((left, right) => left.linkedAt - right.linkedAt)
   }
 
+  groupHoldsSession(sessionId: string, member: Extract<MemberRef, { kind: 'human' }>): boolean {
+    return this.channels(member).some((channel) => {
+      if (channel.scope.kind !== 'group') return false
+      if (this.sessionLinks(channel.id, member).some(link => link.sessionId === sessionId)) return true
+      const topic = TopicKey(`chat:${channel.id}`)
+      return channel.members.some(participant => participant.kind === 'agent'
+        && this.residents.threads(participant.resident).some(thread => thread.topicKey === topic && thread.sessionId === sessionId))
+    })
+  }
+
   preferences(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, ChatPreference> {
     this.assertRunning()
     const found = new Map<ChannelId, ChatPreference>()
@@ -375,11 +386,76 @@ export class SpaceChat implements SpaceChatService {
   ): Promise<ChatPreference> {
     this.assertRunning()
     this.assertMember(this.requireChannel(channelId), actor)
-    const table = this.requirePreferences().table('preference')
     const key = readPositionKey(channelId, actor.principal)
-    const next: ChatPreference = { pinned: false, hidden: false, ...table.get(key), ...patch }
-    await table.put(key, next)
-    return next
+    return this.requirePreferences().transaction((tx) => {
+      this.assertRunning()
+      this.assertMember(this.requireChannel(channelId), actor)
+      const table = tx.table('preference')
+      const previous = table.get(key)
+      const cutoff = previous?.clearedThrough
+      const requested = patch.clearedThrough
+      const retain = cutoff !== undefined && requested !== undefined
+        && (cutoff.at > requested.at || (cutoff.at === requested.at && cutoff.id.localeCompare(requested.id) > 0))
+      const next: ChatPreference = {
+        pinned: false, hidden: false, ...previous, ...patch,
+        ...(patch.pinned === true && patch.hidden === undefined ? { hidden: false } : {}),
+        ...(retain ? { clearedThrough: cutoff } : {}),
+      }
+      table.put(key, next)
+      return next
+    })
+  }
+
+  /**
+   * Take deleted messages out of what one Session sends to its model from now on. A delivery that carried a deleted
+   * message is replaced, and a later delivery that quoted one in its room history loses that line. The replacement is
+   * a Session event, so the request is still rebuilt from the log.
+   * @param session - the Session about to start a model step.
+   * @param deliveries - chat messages in its log.
+   */
+  redactDeleted(session: Agent['session'], deliveries: readonly LoggedChatMessage[]): void {
+    if (deliveries.length === 0) return
+    const table = this.messageDomain.table('message')
+    let removed: ReadonlyMap<ChannelId, readonly ChatMessage[]> | undefined
+    const messageAt = new Map(deliveries.map(delivery => [delivery.seq, delivery.message]))
+    const messages = new Map(session.deriveMessages().map(message => [message.id as string, message]))
+    for (const seq of [...session.surface.nodes]) {
+      const delivered = messages.get(messageAt.get(seq) ?? '')
+      if (delivered?.role !== 'user' || delivered.source.kind !== 'chat') continue
+      const source = delivered.source
+      const channelId = source.channelId as ChannelId
+      removed ??= this.removedMessages()
+      const gone = removed.get(channelId) ?? []
+      const text = delivered.content.map(block => block.type === 'text' ? block.text : '').join('')
+      if (text === DELETED_DELIVERY) continue
+      const own = gone.some(message => message.id === source.messageId) || table.get(ChatMessageId(source.messageId)) === undefined
+      const kept = own ? DELETED_DELIVERY : withoutQuoted(text, gone.map(message => message.content))
+      if (kept === text) continue
+      session.append('user/message', createUserMessage({ content: [{ type: 'text', text: kept }], source }), {
+        surfaceOp: { op: 'replace', startSeq: seq, endSeq: seq }, sourceEventSeqs: [seq],
+      })
+    }
+  }
+
+  /** Messages that agents must no longer read: deleted ones, and those a person cleared from their direct message. */
+  private removedMessages(): ReadonlyMap<ChannelId, readonly ChatMessage[]> {
+    const out = new Map<ChannelId, ChatMessage[]>()
+    const preferences = this.requirePreferences().table('preference')
+    for (const [, message] of this.messageDomain.table('message').entries()) {
+      const channel = this.channelDomain.table('channel').get(message.channelId)
+      const cleared = channel !== undefined && channel.group === undefined && channel.members.some((member) => {
+        if (member.kind !== 'human') return false
+        const preference = preferences.get(readPositionKey(channel.id, member.principal))
+        const cut = preference?.clearedThrough
+        return preference?.removed?.includes(message.id) === true
+          || (cut !== undefined && (message.createdAt < cut.at || (message.createdAt === cut.at && message.id.localeCompare(cut.id) <= 0)))
+      })
+      if (message.deleted === undefined && !cleared) continue
+      const list = out.get(message.channelId)
+      if (list === undefined) out.set(message.channelId, [message])
+      else list.push(message)
+    }
+    return out
   }
 
   handoffs(channelId: ChannelId, actor: MemberRef): readonly ChatHandoff[] {
@@ -1819,6 +1895,27 @@ function directRecipient(channel: ChatChannel, author: MemberRef): ResidentId | 
 }
 
 /** The logged user message a resident thread receives for one chat message. */
+/** What a model reads in place of a delivery whose message was deleted. */
+const DELETED_DELIVERY = '[CHAT MESSAGE]\n(This message was deleted.)'
+
+/**
+ * Drop the room-history lines that quote a deleted message.
+ * @param text - one delivered frame.
+ * @param quoted - contents of deleted messages of the channel.
+ * @returns the frame without those lines.
+ */
+function withoutQuoted(text: string, quoted: readonly string[]): string {
+  const endings = quoted.map(content => ` ${content.replace(/\s+/gu, ' ').trim()}`).filter(ending => ending.length > 1)
+  if (endings.length === 0) return text
+  let inside = false
+  return text.split('\n').filter((line) => {
+    if (line === '<room_blackboard>') inside = true
+    else if (line === '</room_blackboard>') inside = false
+    else if (inside) return !endings.some(ending => line.endsWith(ending))
+    return true
+  }).join('\n')
+}
+
 function chatUserMessage(
   message: ChatMessage, group: ChatGroupFrame | undefined, wave: ChatWaveContext | undefined, trust: TriggerTrust,
 ): UserMessage {

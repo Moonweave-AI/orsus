@@ -1,10 +1,9 @@
 /** Controls the organization page, its dialogs, and the side peek share. */
 import type { ReactNode } from 'react'
-import { ConfirmDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, ConfirmDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PeopleT } from './locales.ts'
 import { teamDisplayName } from './team-name.ts'
 import type { PersonEntity, TeamEntity } from './types.ts'
-import css from './Org.module.css'
 
 const { SelectMenu, SettingRow } = kit
 
@@ -68,7 +67,7 @@ export function TeamDeleteDialog({ t, name, roleCount, otherTeams, mergeInto, on
         />
       )}
       {blocked && (
-        <p className={css.err} role="alert">{t('teams.delete.hasRolesBlocked', { count: roleCount })}</p>
+        <ErrorBar>{t('teams.delete.hasRolesBlocked', { count: roleCount })}</ErrorBar>
       )}
     </ConfirmDialog>
   )

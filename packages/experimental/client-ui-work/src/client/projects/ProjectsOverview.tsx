@@ -5,12 +5,14 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ListFilter, Search, TriangleAlert, X } from 'lucide-react'
-import {
+import { ListFilter, Search, X } from 'lucide-react'
+import { ErrorBar,
   Button,
   EmptyState,
   ErrorState,
+  isComposingKey,
   kit,
+  modalSelector,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { G } from './icons.tsx'
 import { useFmtDate, useName, usePersonOf, useT, useWork, type Project, type Task } from './model.tsx'
@@ -40,8 +42,6 @@ export interface ProjectsOverviewProps {
   readonly onMilestones: (project: Project) => void
   /** Opens a task detail peek. */
   readonly onOpenTask: (taskId: string) => void
-  /** Opens the New Project dialog. */
-  readonly onNewProject: () => void
   /** Workspace More menu node rendered at the trailing end of the view bar. */
   readonly moreMenu: ReactNode
 }
@@ -60,7 +60,6 @@ export function ProjectsOverview({
   onEditProject,
   onMilestones,
   onOpenTask,
-  onNewProject,
   moreMenu,
 }: ProjectsOverviewProps) {
   const t = useT()
@@ -89,12 +88,16 @@ export function ProjectsOverview({
       const el = event.target instanceof Element ? event.target : null
       const htmlEl = event.target instanceof HTMLElement ? event.target : null
       if (
-        event.key !== '/'
+        event.defaultPrevented
+        || isComposingKey(event)
+        || event.repeat
+        || event.key !== '/'
         || event.metaKey
         || event.ctrlKey
         || event.altKey
+        || document.querySelector(modalSelector) !== null
         || (htmlEl !== null && htmlEl.isContentEditable)
-        || (el !== null && el.closest('input,textarea,select,[contenteditable]') !== null)
+        || (el !== null && el.closest('input,textarea,select,[contenteditable],[role="dialog"]') !== null)
       ) return
       event.preventDefault()
       setSearchOpen(true)
@@ -244,7 +247,7 @@ export function ProjectsOverview({
           )}
         />
 
-        {activeFilterCount > 0 && (
+        {activeFilterCount > 0 && filteredSummaries.length > 0 && (
           <Button variant="ghost" size="xs" onClick={clearFilters}>
             <X size={12} />
             {t('clearFilters')}
@@ -301,21 +304,11 @@ export function ProjectsOverview({
       ) : state === 'error' && allProjects.length === 0 ? (
         <ErrorState title={t('proj.loadFailed')} desc={t('error.safeDesc')} retryLabel={t('retry')} onRetry={onRetry} />
       ) : allProjects.length === 0 ? (
-        <EmptyState
-          illustration="folder"
-          title={t('empty.projects.title')}
-          body={t('empty.projects.desc')}
-          action={work.readOnly ? undefined : (
-            <Button variant="primary" size="md" icon={<G.plus size={16} />} onClick={onNewProject}>
-              {t('newProject')}
-            </Button>
-          )}
-        />
+        <EmptyState compact title={t('empty.projects.title')} />
       ) : filteredSummaries.length === 0 && hasFilters ? (
         <EmptyState
           illustration="search-none"
           title={t('proj.noMatch')}
-          body={t('proj.noMatchDesc')}
           filtered={{
             count: t(allProjects.length === 1 ? 'proj.count.one' : 'proj.count', { n: allProjects.length }),
             text: t('hiddenByFiltersText'),
@@ -350,7 +343,6 @@ export function ProjectsOverview({
           onViewTasks={onViewTasks}
           onEdit={onEditProject}
           onMilestones={onMilestones}
-          onNewProject={onNewProject}
           ro={work.readOnly}
         />
       )}
@@ -362,12 +354,9 @@ function ProjectsErrorBanner({ onRetry }: { readonly onRetry: () => void }) {
   const t = useT()
   return (
     <div className={css['pj-pad']}>
-      <div className={css['banner']} data-v="danger" role="alert">
-        <TriangleAlert size={16} />
+      <ErrorBar action={{ label: t('retry'), onClick: onRetry }}>
         {t('proj.didNotLoad')}
-        <span className={css['grow']} />
-        <Button size="xs" variant="ghost" icon={<G.refresh size={14} />} onClick={onRetry}>{t('retry')}</Button>
-      </div>
+      </ErrorBar>
     </div>
   )
 }

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { RemoteResult } from '@moonweaveai/orsus-api-remotes/client'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
-import {
+import { ErrorBar,
   Button, EmptyState, ErrorState,
   IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconClockOutlineRegular, IconInfoOutlineRegular,
   StateDot, Tooltip,
@@ -135,7 +135,7 @@ export function DeliveryHistory({ id, sessionId, latestMessageId, timeZone, load
           nothing loaded centers itself in the panel. */}
       {failure !== undefined && (hasRecords
         ? <div className={css.notice}>
-          <p role="alert">{t(failure.key)}</p>
+          <ErrorBar>{t(failure.key)}</ErrorBar>
           <Button variant="secondary" size="sm" onClick={() => { void load(failure.before) }}>{t(retryKey(failure.key))}</Button>
         </div>
         : <ErrorState

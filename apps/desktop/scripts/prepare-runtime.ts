@@ -14,6 +14,8 @@ import { packagingStep } from './packaging-step.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
 import { prepareDesktopCli } from './prepare-cli.ts'
 import { prepareCommandLink } from './prepare-command-link.ts'
+import { stageComputerImage } from './computer-image.mjs'
+import { prepareManagedEngine } from './prepare-managed-engine.ts'
 import { prepareMessageRuntime } from './message-runtime-payload.ts'
 
 const BUILD_PATHS = resolveDesktopTargetBuildPaths()
@@ -65,11 +67,19 @@ async function main(): Promise<void> {
   if (pnpm === undefined) throw new Error('desktop runtime: primary-runtime manifest has no pnpm version')
   await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'prepare:cli', async () => { prepareCli(target) })
   if (target.platform === 'darwin') {
+    if (process.env.ORSUS_EMBED_MANAGED_ENGINE === '1') {
+      await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'prepare:managed-engine', () => prepareManagedEngine(
+        RUNTIME_ROOT, BUILD_PATHS.downloads, resolveDesktopAppId(process.env),
+        process.env.ORSUS_DESKTOP_UNSIGNED === '1' ? undefined : resolveMacOSSigningEnvironment(process.env), target.arch,
+      ))
+    }
     await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'prepare:messages', () => prepareMessageRuntime(
       RUNTIME_ROOT, join(BUILD_PATHS.root, 'messages-cargo'), target.arch, resolveDesktopAppId(process.env),
       process.env.ORSUS_DESKTOP_UNSIGNED === '1' ? undefined : resolveMacOSSigningEnvironment(process.env),
     ))
   }
+  // Every system gets the same pin of the release's computer image.
+  await packagingStep(process.env.ORSUS_DESKTOP_PACKAGING_RUN_DIR, 'prepare:computer-image', () => stageComputerImage(RUNTIME_ROOT, target.arch))
   writeFileSync(join(RUNTIME_ROOT, 'versions.json'), `${JSON.stringify({
     schemaVersion: 1,
     node: nodeVersion,

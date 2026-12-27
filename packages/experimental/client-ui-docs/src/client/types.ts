@@ -20,8 +20,9 @@ export type DbRowRisk = 'low' | 'medium' | 'high'
 /** Supported database column property types. */
 export type DbPropertyType =
   | 'text' | 'number' | 'select' | 'multi' | 'multi_select' | 'status'
-  | 'date' | 'person' | 'checkbox' | 'url' | 'relation'
+  | 'date' | 'person' | 'checkbox' | 'url' | 'email' | 'phone' | 'relation'
   | 'files' | 'rollup' | 'formula' | 'created_time' | 'last_edited_time'
+  | 'created_by' | 'last_edited_by' | 'unique_id' | 'button'
 
 /** Supported database view filter operators matching `workspace-knowledge/schema`. */
 export type DbFilterOp =
@@ -61,6 +62,23 @@ export interface DbChartConfigEntity {
   readonly showValues?: boolean
 }
 
+/** One nested filter group combined via AND or OR inside a database view. */
+export interface DbViewFilterGroupEntity {
+  readonly logic: 'and' | 'or'
+  readonly filters: readonly DbViewFilterEntity[]
+}
+
+/** Supported bottom summary calculation modes for database columns. */
+export type DbColCalcMode =
+  | 'count'
+  | 'count_values'
+  | 'count_empty'
+  | 'sum'
+  | 'avg'
+  | 'min'
+  | 'max'
+  | 'percent_checked'
+
 /** One saved view tab of a database doc with per-view persisted query/layout configuration. */
 export interface DbViewEntity {
   readonly id: string
@@ -68,12 +86,13 @@ export interface DbViewEntity {
   readonly kind: DbViewKind
   readonly filters?: readonly DbViewFilterEntity[]
   readonly filterLogic?: 'and' | 'or'
+  readonly filterGroups?: readonly DbViewFilterGroupEntity[]
   readonly sorts?: readonly DbViewSortEntity[]
   readonly groupBy?: string | null
   readonly hiddenProperties?: readonly string[]
   readonly chartConfig?: DbChartConfigEntity
   readonly colWidths?: Readonly<Record<string, number>>
-  readonly colCalcs?: Readonly<Record<string, 'count' | 'sum' | 'avg' | 'percent_checked'>>
+  readonly colCalcs?: Readonly<Record<string, DbColCalcMode>>
 }
 
 /** One column definition of a database doc. */
@@ -84,6 +103,18 @@ export interface DbPropertyEntity {
   readonly show: boolean
   readonly locked?: boolean
   readonly options?: readonly string[]
+  readonly optionColors?: Readonly<Record<string, string>>
+  readonly format?: string
+}
+
+/** Reusable row template stored on a database doc. */
+export interface DbRowTemplateEntity {
+  readonly id: string
+  readonly name: string
+  readonly title: string
+  readonly icon?: string
+  readonly body?: string
+  readonly values?: Readonly<Record<string, DbCellValue>>
 }
 
 /** Value stored for one custom property cell inside a database row. */
@@ -105,6 +136,11 @@ export interface DbRowEntity {
   readonly cover?: string
   readonly icon?: string
   readonly rowPageId?: string
+  readonly createdAt?: number
+  readonly createdBy?: string
+  readonly editedAt?: number
+  readonly editedBy?: string
+  readonly uid?: number
   readonly values?: Readonly<Record<string, DbCellValue>>
 }
 
@@ -113,6 +149,7 @@ export interface DocDbEntity {
   readonly views: readonly DbViewEntity[]
   readonly schema: readonly DbPropertyEntity[]
   readonly rows: readonly DbRowEntity[]
+  readonly templates?: readonly DbRowTemplateEntity[]
 }
 
 /** One historical revision returned by `listDocRevisions`. */
@@ -263,6 +300,7 @@ export interface UnfurlMetadata {
   readonly title: string
   readonly description: string
   readonly image?: string
+  readonly frameBlocked?: boolean
   readonly favicon?: string
   readonly siteName?: string
   readonly ok: boolean
@@ -341,8 +379,8 @@ export interface DocsUi {
   readonly dialog: DocsDialog
   /** Text selected in the editor that the next comment attaches to. */
   readonly anchor: CommentAnchor | null
-  /** `saving` while an edit waits for the Host, `saved` after it, `conflict` when the Host refused a stale revision. */
-  readonly save: 'idle' | 'saving' | 'saved' | 'conflict'
+  /** `saving` while an edit waits for the Host, `saved` after it, `conflict` on a stale revision, `error` on a failed write. */
+  readonly save: 'idle' | 'saving' | 'saved' | 'conflict' | 'error'
 }
 
 /** Result of an action the page ran; `undo` is present when the Host offered one. */

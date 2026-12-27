@@ -1,8 +1,8 @@
 /** Board layout: one column per status; cards drag between columns where the status transition is legal. */
 
 import { useState } from 'react'
-import { CalendarDays, ListChecks, Plus, ShieldAlert } from 'lucide-react'
-import { Button, kit, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { CalendarDays, ListChecks, ShieldAlert } from 'lucide-react'
+import { kit, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import { canMove, doneByAgent, dueTone, statusLabel, useDueText } from './cells.tsx'
 import type { Ops } from './ListView.tsx'
 import { LabelDot, PrioIcon, StatusIcon, Who } from './parts.tsx'
@@ -84,14 +84,9 @@ BoardView({ tasks, ops, peekId, composing, setComposing }:
                   </button>
                 )
               })}
-              {list.length === 0 && composing !== status && (
+              {list.length === 0 && composing !== status && !work.readOnly && (
                 <div className={css['pj-emptyLine']}>
                   <span className={cx(css['t-caption'], css['c3'])}>{t('dropTasksHere')}</span>
-                  {!work.readOnly && (
-                    <Button variant="ghost" size="xs" icon={<Plus size={12} />} onClick={() => { setComposing(status) }}>
-                      {t('add')}
-                    </Button>
-                  )}
                 </div>
               )}
             </div>

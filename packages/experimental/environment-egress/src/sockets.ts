@@ -5,8 +5,8 @@
  */
 
 import { createHash } from 'node:crypto'
-import { chmod, lstat, mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { chmod, lstat, mkdir, rm } from 'node:fs/promises'
+import { join, posix } from 'node:path'
 import { EgressError } from './errors.ts'
 
 const GATEWAY_SOCKET_FILE = 'g.sock'
@@ -39,10 +39,12 @@ export interface EnvironmentSocketPaths extends SocketFiles {
  * @returns the three socket paths in `directory`.
  */
 export function socketFilesIn(directory: string): SocketFiles {
+  // Environment paths are POSIX on every Host.
+  const within = (name: string): string => directory.startsWith('/') ? posix.join(directory, name) : join(directory, name)
   return {
-    gateway: join(directory, GATEWAY_SOCKET_FILE),
-    proxy: join(directory, PROXY_SOCKET_FILE),
-    dns: join(directory, DNS_SOCKET_FILE),
+    gateway: within(GATEWAY_SOCKET_FILE),
+    proxy: within(PROXY_SOCKET_FILE),
+    dns: within(DNS_SOCKET_FILE),
   }
 }
 
@@ -51,12 +53,18 @@ export function socketFilesIn(directory: string): SocketFiles {
  * path length does not depend on the id length.
  * @param socketRoot - Host directory holding per-environment socket directories.
  * @param environmentId - environment identifier.
+ * @param platform - Host platform; Windows listens on named pipes because Node binds no socket files there.
  * @returns the environment's directory and socket paths.
  */
-export function environmentSocketPaths(socketRoot: string, environmentId: string): EnvironmentSocketPaths {
+export function environmentSocketPaths(
+  socketRoot: string, environmentId: string, platform: NodeJS.Platform = process.platform,
+): EnvironmentSocketPaths {
   const key = createHash('sha256').update(environmentId).digest('hex').slice(0, SOCKET_DIRECTORY_KEY_BYTES)
   const directory = join(socketRoot, key)
-  return { directory, ...socketFilesIn(directory) }
+  if (platform !== 'win32') return { directory, ...socketFilesIn(directory) }
+  const pipeKey = createHash('sha256').update(socketRoot).update('\0').update(environmentId).digest('hex').slice(0, SOCKET_DIRECTORY_KEY_BYTES)
+  const pipe = `\\\\.\\pipe\\orsus-egress-${pipeKey}`
+  return { directory, gateway: `${pipe}-gateway`, proxy: `${pipe}-proxy`, dns: `${pipe}-dns` }
 }
 
 /**
@@ -68,6 +76,7 @@ export function environmentSocketPaths(socketRoot: string, environmentId: string
  * @param socketRoot - Host directory holding per-environment socket directories.
  * @param directory - the environment's directory under `socketRoot`.
  * @param expectedUid - effective POSIX user id expected to own both directories; defaults to `process.geteuid?.()`.
+ * @param platform - Host platform; Windows directory access follows the profile's ACL, which POSIX modes do not report.
  * @returns resolution once the directory exists with its mode.
  * @throws EgressError `EGRESS_UPSTREAM_ERROR` when either path is a symlink, owned by another user, or not a private root.
  */
@@ -75,10 +84,11 @@ export async function prepareSocketDirectory(
   socketRoot: string,
   directory: string,
   expectedUid: number | undefined = process.geteuid?.(),
+  platform: NodeJS.Platform = process.platform,
 ): Promise<void> {
   await mkdir(socketRoot, { recursive: true, mode: 0o700 })
   const root = await lstat(socketRoot)
-  if (!root.isDirectory() || (root.mode & 0o077) !== 0 || (expectedUid !== undefined && root.uid !== expectedUid)) {
+  if (!root.isDirectory() || (platform !== 'win32' && (root.mode & 0o077) !== 0) || (expectedUid !== undefined && root.uid !== expectedUid)) {
     throw new EgressError(
       'The egress `socketRoot` must be a directory owned by and accessible only to the Host user.',
       'EGRESS_UPSTREAM_ERROR',
@@ -104,6 +114,8 @@ export async function prepareSocketDirectory(
  * @throws EgressError `EGRESS_UPSTREAM_ERROR` when `socketPath` is not a Unix domain socket.
  */
 export async function chmodUnixSocket(socketPath: string, mode: number = 0o666): Promise<void> {
+  // A Windows named pipe has no file mode.
+  if (socketPath.startsWith('\\\\.\\pipe\\')) return
   const info = await lstat(socketPath)
   if (!info.isSocket()) {
     throw new EgressError(
@@ -112,4 +124,14 @@ export async function chmodUnixSocket(socketPath: string, mode: number = 0o666):
     )
   }
   await chmod(socketPath, mode)
+}
+
+/**
+ * Unlink a Unix domain socket file while leaving Windows kernel named pipes untouched.
+ * @param socketPath - absolute Host socket path or Windows named pipe path.
+ * @returns resolution once any Unix socket file has been removed.
+ */
+export async function removeUnixSocket(socketPath: string): Promise<void> {
+  if (socketPath.startsWith('\\\\.\\pipe\\')) return
+  await rm(socketPath, { force: true })
 }

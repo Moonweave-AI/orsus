@@ -39,7 +39,7 @@ describe('light context', () => {
       trustFloor: 'untrusted', tokens: 10, omitted: 0,
     }
     const text = renderTickContext({ now, spec, items, notes: { content: 'x'.repeat(30), untrusted: true }, memory, notesMaxChars: 10 })
-    expect(text).toContain('[HEARTBEAT TICK 2026-12-03T10:00:00.000Z]')
+    expect(text).toContain('Scheduled look, 2026-12-03T10:00:00.000Z.')
     expect(text).toContain('reply with exactly: nothing-to-report')
     expect(text.indexOf('check:')).toBeLessThan(text.indexOf('learn:'))
     expect(text).toContain('- mail: Invoice arrived (due 2026-12-04T00:00:00Z) [mail/1]')
@@ -58,6 +58,15 @@ describe('light context', () => {
     expect(text).not.toContain('Checklist')
     expect(text).not.toContain('Working notes')
     expect(text).not.toContain('Memory:')
+  })
+
+  it('names what the agent already asked, one line each, and nothing when it asked nothing', () => {
+    const base = { now, spec, items, notesMaxChars: 100 }
+    const text = renderTickContext({ ...base, asked: ['Send the report?\nAgenda:', 'Renew the certificate?'] })
+    expect(text).toContain('do not ask again')
+    expect(text).toContain('- Send the report? Agenda:\n- Renew the certificate?')
+    expect(renderTickContext({ ...base, asked: [] })).not.toContain('Already asked')
+    expect(renderTickContext(base)).not.toContain('Already asked')
   })
 
   it('renders short trusted notes whole', () => {

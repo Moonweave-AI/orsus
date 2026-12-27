@@ -44,6 +44,8 @@ export interface SummaryFiguresProps {
   readonly t: KnowledgeTranslate
   readonly now?: number | undefined
   readonly facts: readonly MemoryExplorerFact[]
+  /** Older memories are not loaded yet, so the kept count is a lower bound. */
+  readonly more?: boolean | undefined
   readonly history: readonly MemoryExplorerFact[]
   readonly episodes: readonly MemoryExplorerEpisode[]
   /** Pending check items when the review queue has loaded; `undefined` when details failed. */
@@ -63,6 +65,7 @@ export function SummaryFigures({
   t,
   now = Date.now(),
   facts,
+  more = false,
   history,
   episodes,
   waitingCount,
@@ -154,7 +157,7 @@ export function SummaryFigures({
         icon={<MemoryIcon name="layers" size={16} />}
         label={label}
         parts={[{
-          value: amount.format(facts.length),
+          value: `${amount.format(facts.length)}${more ? '+' : ''}`,
           unit: t(facts.length === 1 ? 'memory.figure.unitMemory' : 'memory.figure.unitMemories'),
         }]}
         change={keptChange}

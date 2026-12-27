@@ -365,11 +365,11 @@ describe('failures on the Changes page', () => {
   it('reports a restore or an availability check whose call is lost', async () => {
     const { toasts } = open({ checkpoints: list, act: () => Promise.reject(new Error('offline')) })
     await restore()
-    await waitFor(() => { expect(toasts).toEqual([{ v: 'error', title: en.actionFailed }]) })
+    await waitFor(() => { expect(toasts).toEqual([{ v: 'error', title: en.changesFailed, desc: 'offline' }]) })
     cleanup()
     const second = open({ start: { available: () => Promise.reject(new Error('offline')) } })
     fireEvent.click(screen.getByRole('button', { name: 'Revert all' }))
-    await waitFor(() => { expect(second.toasts).toEqual([{ v: 'error', title: en.actionFailed }]) })
+    await waitFor(() => { expect(second.toasts).toEqual([{ v: 'error', title: en.changesFailed, desc: 'offline' }]) })
   })
 
   it('reverts nothing when saving is refused without a reason, or the dialog is closed', async () => {
@@ -386,7 +386,7 @@ describe('failures on the Changes page', () => {
   it.each([
     [{ reason: 'no-start', detail: '' }, { v: 'info', title: en.revertAllUnavailable, desc: en.revertAllUnavailableHint }],
     [{ reason: 'busy', detail: '' }, { v: 'error', title: en.checkpointRunning }],
-    [{ reason: 'failed', detail: 'disk full' }, { v: 'error', title: en.actionFailed, desc: 'disk full' }],
+    [{ reason: 'failed', detail: 'disk full' }, { v: 'error', title: en.changesFailed, desc: 'disk full' }],
   ] as const)('explains a revert that stops with %o', async (failure, toast) => {
     const { toasts } = open({ start: { revert: () => Promise.resolve({ ok: false, ...failure }) } })
     fireEvent.click(screen.getByRole('button', { name: 'Revert all' }))
@@ -402,7 +402,7 @@ describe('failures on the Changes page', () => {
     confirm('Revert changes')
     await waitFor(() => { expect(toasts).toHaveLength(1) })
     await settle(async () => { toasts[0]!.onAction!() })
-    expect(toasts.at(-1)).toEqual({ v: 'error', title: en.actionFailed })
+    expect(toasts.at(-1)).toEqual({ v: 'error', title: en.changesFailed })
   })
 
   it('offers the newest checkpoint for restoring only after the files are compared', async () => {

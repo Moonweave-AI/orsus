@@ -1757,4 +1757,46 @@ describe('DirectoryBrowser', () => {
     expect(columns()).toHaveLength(1)
     expect(b.listDirectory).toHaveBeenLastCalledWith(undefined, expect.any(AbortSignal))
   })
+
+  it('collapses a typed lowercase Windows home path to Home and ignores IME Escape and keyCode 229 Enter', async () => {
+    const WIN_HOME = 'C:\\Users\\Alice'
+    const TYPED_HOME = 'c:\\users\\alice'
+    const winHomeListing = (spelled: string): DirectoryListing => ({
+      path: spelled,
+      home: WIN_HOME,
+      crumbs: [
+        { name: 'C:\\', path: 'C:\\', hidden: false },
+        { name: 'Users', path: spelled.startsWith('c:') ? 'c:\\users' : 'C:\\Users', hidden: false },
+        { name: 'Alice', path: spelled, hidden: false },
+      ],
+      entries: [{ name: 'Projects', path: `${WIN_HOME}\\Projects`, hidden: false }],
+      truncated: false,
+    })
+    const b = mount({
+      listDirectory: vi.fn(async (path?: string) => winHomeListing(path === TYPED_HOME ? TYPED_HOME : WIN_HOME)),
+    })
+    await waitFor(() => { expect(screen.getByRole('listitem').textContent).toBe('Projects') })
+    fireEvent.click(screen.getByRole('button', { name: 'browser.editPath' }))
+    const pathInput = screen.getByLabelText<HTMLInputElement>('browser.editPath')
+    fireEvent.change(pathInput, { target: { value: TYPED_HOME } })
+    const callsBefore = b.listDirectory.mock.calls.length
+    // Escape and keyCode 229 Enter during IME composition keep the path draft open without submitting.
+    fireEvent.keyDown(pathInput, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(pathInput, { key: 'Enter', keyCode: 229 })
+    expect(screen.getByLabelText('browser.editPath', { selector: 'input' })).toBeTruthy()
+    expect(b.listDirectory.mock.calls).toHaveLength(callsBefore)
+
+    fireEvent.keyDown(pathInput, { key: 'Enter' })
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'browser.home' })).toBeTruthy() })
+    expect(columns()).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'C:\\' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'browser.newFolder' }))
+    const nameInput = screen.getByLabelText('browser.folderName')
+    fireEvent.change(nameInput, { target: { value: '中文目录' } })
+    fireEvent.keyDown(nameInput, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(nameInput, { key: 'Enter', keyCode: 229 })
+    expect(screen.getByLabelText('browser.folderName')).toBeTruthy()
+    expect(b.createDirectory).not.toHaveBeenCalled()
+  })
 })

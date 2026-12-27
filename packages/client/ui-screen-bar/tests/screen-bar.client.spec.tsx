@@ -158,7 +158,7 @@ describe('ScreenBar states and accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
     expect(onDismissTeaching).toHaveBeenCalledOnce()
 
-    const pause = screen.getByRole<HTMLButtonElement>('button', { name: 'Pause task' })
+    const pause = screen.getByRole<HTMLButtonElement>('button', { name: 'Take over' })
     expect(pause.disabled).toBe(true)
     expect(pause.title).toBe('Nothing is running while Orsus explains')
     expect(onPin).not.toHaveBeenCalled()
@@ -209,10 +209,13 @@ describe('ScreenBar states and accessibility', () => {
     const live = { task: 'Email Yuki the deck', thought: 'Send is at the top right.', operation: { kind: 'click', target: 'Send' } } as const
     const view = render(<ScreenBar {...buildProps({ state: working, live })} />)
     expect(screen.getByPlaceholderText('Email Yuki the deck')).toBeTruthy()
+    expect(view.container.querySelector('[data-activity="click"]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))
+    expect(screen.queryByRole('group', { name: 'Latest progress' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show task progress' }))
     const group = screen.getByRole('group', { name: 'Latest progress' })
     expect(group.querySelector('[data-live="thought"]')?.textContent).toBe('ThinkingSend is at the top right.')
-    expect(group.querySelector('[data-live="operation"]')?.textContent).toBe('DoingClick “Send”')
+    expect(group.querySelector('[data-live="operation"]')?.textContent).toBe('DoingClicking “Send”')
 
     view.rerender(<ScreenBar {...buildProps({ state: working })} />)
     expect(screen.getByPlaceholderText('Send')).toBeTruthy()
@@ -226,6 +229,8 @@ describe('ScreenBar states and accessibility', () => {
     const paused: ScreenBarState = { kind: 'paused', by: 'mouse', pinned: true, since: 0 }
     view.rerender(<ScreenBar {...buildProps({ state: paused, live: { operation: { kind: 'look' } }, t: createScreenBarTranslator('zh') })} />)
     const zh = screen.getByRole('group', { name: '最新进展' })
+    // Nothing runs while paused, so the last operation's icon holds still.
+    expect(zh.querySelector('[data-live="operation"] [data-activity]')?.hasAttribute('data-still')).toBe(true)
     expect(zh.querySelector('[data-live="operation"]')?.textContent).toBe('操作查看屏幕')
   })
 
@@ -245,7 +250,7 @@ describe('ScreenBar states and accessibility', () => {
     expect(onSubmit.mock.calls).toEqual([['Use the blue template'], ['Skip the last slide'], ['Add Sam in copy'], ['And as a PDF?']])
     expect(onPin).not.toHaveBeenCalled()
     render(<ScreenBar {...buildProps({ state: { kind: 'working' }, onPin })} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Pause task' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Take over' }))
     expect(onPin).toHaveBeenCalledExactlyOnceWith(true)
   })
 
@@ -282,7 +287,13 @@ describe('ScreenBar states and accessibility', () => {
     const onApprove = vi.fn()
     const onDeny = vi.fn()
     const review = { approvalId: 'a1', question: 'Send to Yuki?', whatGoesOut: { summary: 'The deck' }, canDecide: true }
-    render(<ScreenBar {...buildProps({ state: { kind: 'review', approval: 'a1', review }, onApprove, onDeny })} />)
+    const onOpenConversation = vi.fn()
+    const view = render(<ScreenBar {...buildProps({ state: { kind: 'review', approval: 'a1' }, onApprove, onDeny, onOpenConversation })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open conversation' }))
+    expect(onOpenConversation).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: /Allow/u })).toBeNull()
+    view.rerender(<ScreenBar {...buildProps({ state: { kind: 'review', approval: 'a1', review }, onApprove, onDeny })} />)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Allow/u }).disabled).toBe(false)
     const decisions = () => screen.queryByRole('button', { name: /Deny/u })
     expect(decisions()).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Hide approval' }))
@@ -363,7 +374,7 @@ describe('ScreenBar states and accessibility', () => {
       />,
     )
     expect(screen.getByText("You're in control · Ledger paused")).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Resume task' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Give back' }))
     expect(onPin).toHaveBeenCalledWith(false)
 
     // Reduced-motion mode replaces animated ring with explicit text countdown.
@@ -421,7 +432,7 @@ describe('ScreenBar states and accessibility', () => {
     )
 
     expect(screen.getByRole('button', { name: 'Hide approval' }).textContent).toBe('Review')
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pause task' }).title).toBe('Allow or deny the pending step first')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Take over' }).title).toBe('Allow or deny the pending step first')
     expect(screen.getByText('Send to Yuki, cc Sam?')).toBeTruthy()
     expect(screen.getByAltText('Zoomed preview of Send')).toBeTruthy()
     expect(screen.getByText('Revenue grew 18% in Q4, led by APAC.')).toBeTruthy()
@@ -486,7 +497,7 @@ describe('ScreenBar states and accessibility', () => {
     expect(screen.getByText('“文稿”中有 Q4 Review.pdf · 412 KB')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '打开对话' }))
     expect(onOpenConversation).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: '新任务' }))
+    fireEvent.click(screen.getByRole('button', { name: '继续' }))
     expect(onNewTask).toHaveBeenCalledOnce()
 
     // Grip drag snaps to left / right via pointer coordinates without layout thrash.
@@ -554,11 +565,28 @@ describe('ScreenBar states and accessibility', () => {
     expect(label()).toBe('Ledger · Point at or click to open (⌃⌥Space)')
   })
 
+  it('stops from the collapsed icon with one click, or one Escape on the focused icon', () => {
+    const onStop = vi.fn()
+    const onExpandOrb = vi.fn()
+    const view = render(<ScreenBar {...buildProps({ state: { kind: 'working' }, orbMode: true, onStop, onExpandOrb })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Stop task' }))
+    expect(onStop).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(screen.getByRole('button', { name: /Point at or click to open/ }), { key: 'Escape' })
+    expect(onStop).toHaveBeenCalledTimes(2)
+    expect(onExpandOrb).not.toHaveBeenCalled()
+    view.rerender(<ScreenBar {...buildProps({ state: { kind: 'finished', outcome: 'done' }, orbMode: true, onStop })} />)
+    expect(screen.queryByRole('button', { name: 'Stop task' })).toBeNull()
+  })
+
   it('reports focus in the teaching and typed steering inputs as a dock hold', () => {
     const onHoldChange = vi.fn()
     const view = render(<ScreenBar {...buildProps({ state: { kind: 'teaching', marks: [] }, onHoldChange })} />)
     for (const state of [{ kind: 'teaching', marks: [] }, { kind: 'working' }] as const) {
       view.rerender(<ScreenBar {...buildProps({ state, inputMode: 'text', onHoldChange })} />)
+      if (state.kind === 'working') {
+        expect(onHoldChange).toHaveBeenLastCalledWith(true)
+        fireEvent.click(screen.getByRole('button', { name: 'Hide task details' }))
+      }
       const input = screen.getByRole('textbox')
       fireEvent.focus(input)
       expect(onHoldChange).toHaveBeenLastCalledWith(true)
@@ -654,6 +682,8 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
     const allowBtn = screen.getByRole('button', { name: /Allow/ }) as HTMLButtonElement
     expect(allowBtn.disabled).toBe(false)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Hide approval' }))
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
     // Mutating recipients or targetDigest under the same approvalId immediately marks review stale and blocks approval.
     view.rerender(
       <ScreenBar
@@ -679,6 +709,7 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
       />,
     )
 
+    fireEvent.click(screen.getByRole('button', { name: 'Review request' }))
     expect(view.container.querySelector('[data-review-stale="true"]')).toBeTruthy()
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /Allow/ }).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: /Allow/ }))
@@ -751,5 +782,39 @@ describe('ScreenBar keys that do not command', () => {
     expect(onStop).not.toHaveBeenCalled()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onStop).toHaveBeenCalledOnce()
+  })
+
+  it('ignores IME 229 and Windows AltGr+Enter inside ReviewCard', () => {
+    const onApprove = vi.fn()
+    const onDeny = vi.fn()
+    render(<ScreenBar {...buildProps({
+      state: {
+        kind: 'review',
+        approval: 'apv-1',
+        review: {
+          approvalId: 'apv-1',
+          question: 'Send mail?',
+          canDecide: true,
+          whatGoesOut: { summary: 'Hello' },
+        },
+      },
+      onApprove,
+      onDeny,
+    })} />)
+    fireEvent.keyDown(window, { key: 'd', keyCode: 229 })
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true, altKey: true })
+    expect(onApprove).not.toHaveBeenCalled()
+    expect(onDeny).not.toHaveBeenCalled()
+  })
+})
+
+describe('ScreenBar motion and a finished result', () => {
+  it('holds every activity icon still under reduced motion and keeps the finished bar open', () => {
+    const onHoldChange = vi.fn()
+    const working = render(<ScreenBar {...buildProps({ state: { kind: 'working' }, reducedMotion: true })} />)
+    for (const glyph of working.container.querySelectorAll('[data-activity]')) expect(glyph.hasAttribute('data-still')).toBe(true)
+    working.rerender(<ScreenBar {...buildProps({ state: { kind: 'finished', outcome: 'failed' }, onHoldChange })} />)
+    expect(onHoldChange).toHaveBeenLastCalledWith(true)
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy()
   })
 })

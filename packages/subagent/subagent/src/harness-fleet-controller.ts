@@ -27,6 +27,8 @@ import type {
   HarnessRemoveResult,
   HarnessResolveApprovalResult,
   HarnessRunRecord,
+  HarnessSettings,
+  HarnessTranscriptItem,
   HarnessRunWorktreeActionResult,
   HarnessSteerResult,
 } from './harness-types.ts'
@@ -56,6 +58,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'harnessFleet/resume-failed': Record<string, never>
     'harnessFleet/cancel-failed': Record<string, never>
     'harnessFleet/diff-failed': Record<string, never>
+    'harnessFleet/settings-failed': Record<string, never>
     'harnessFleet/accept-winner-failed': Record<string, never>
     'harnessFleet/worktree-failed': Record<string, never>
     'harnessFleet/approval-failed': Record<string, never>
@@ -73,6 +76,7 @@ type HarnessFleetErrorCode =
   | 'harnessFleet/resume-failed'
   | 'harnessFleet/cancel-failed'
   | 'harnessFleet/diff-failed'
+  | 'harnessFleet/settings-failed'
   | 'harnessFleet/accept-winner-failed'
   | 'harnessFleet/worktree-failed'
   | 'harnessFleet/approval-failed'
@@ -253,6 +257,90 @@ export class HarnessFleetController extends TypertRemoteService {
   }
 
   /**
+   * Send a message to a worker: steer it while it works, or start its next turn when it has finished.
+   * @param runId - target worker.
+   * @param message - the member's message.
+   * @param signal - request cancellation signal.
+   * @returns acceptance receipt.
+   */
+  @Remote
+  async sendToRun(runId: string, message: string, signal: AbortSignal): Promise<HarnessSteerResult> {
+    signal.throwIfAborted()
+    this.assertWritable('sendToRun')
+    try {
+      return { accepted: await this.requireScheduler().sendToRun(runId, message) }
+    } catch (error: unknown) {
+      rethrowAsRemoteError(error, 'harnessFleet/steer-failed')
+    }
+  }
+
+  /**
+   * Choose one worker's model; `null` is the CLI's own default.
+   * @param runId - target worker.
+   * @param model - model id or `null`.
+   * @param signal - request cancellation signal.
+   * @returns the updated record.
+   */
+  @Remote
+  async setRunModel(runId: string, model: string | null, signal: AbortSignal): Promise<HarnessRunRecord> {
+    signal.throwIfAborted()
+    this.assertWritable('setRunModel')
+    try {
+      return await this.requireScheduler().setRunModel(runId, model)
+    } catch (error: unknown) {
+      rethrowAsRemoteError(error, 'harnessFleet/settings-failed')
+    }
+  }
+
+  /**
+   * The member lets one worker read the conversation it belongs to, or stops that.
+   * @param runId - target worker.
+   * @param allowed - the member's choice.
+   * @param signal - request cancellation signal.
+   * @returns the updated record.
+   */
+  @Remote
+  async setConversationAccess(runId: string, allowed: boolean, signal: AbortSignal): Promise<HarnessRunRecord> {
+    signal.throwIfAborted()
+    this.assertWritable('setConversationAccess')
+    try {
+      return await Promise.resolve(this.requireScheduler().setConversationAccess(runId, allowed))
+    } catch (error: unknown) {
+      rethrowAsRemoteError(error, 'harnessFleet/settings-failed')
+    }
+  }
+
+  /**
+   * One worker's conversation so far.
+   * @param runId - target worker.
+   * @param signal - request cancellation signal.
+   * @returns transcript entries in order.
+   */
+  @Remote
+  runTranscript(runId: string, signal: AbortSignal): Promise<readonly HarnessTranscriptItem[]> {
+    signal.throwIfAborted()
+    return Promise.resolve(this.requireScheduler().transcript(runId))
+  }
+
+  /**
+   * Store the member's choices for one CLI agent.
+   * @param harnessId - target CLI agent.
+   * @param settings - fields to change.
+   * @param signal - request cancellation signal.
+   * @returns the updated descriptor.
+   */
+  @Remote
+  async updateHarnessSettings(harnessId: string, settings: HarnessSettings, signal: AbortSignal): Promise<HarnessDescriptor> {
+    signal.throwIfAborted()
+    this.assertWritable('updateHarnessSettings')
+    try {
+      return await this.requireRegistry().updateSettings(harnessId, settings)
+    } catch (error: unknown) {
+      rethrowAsRemoteError(error, 'harnessFleet/settings-failed')
+    }
+  }
+
+  /**
    * Deliver a mid-run steering instruction to an active or queued run.
    * @param runId - Target run identifier.
    * @param message - Steering instruction text.
@@ -334,7 +422,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal.throwIfAborted()
     this.assertWritable('cancelRun')
     try {
-      const cancelled = await this.requireScheduler().cancelRun(runId)
+      const cancelled = await this.requireScheduler().cancelRun(runId, 'person')
       return { cancelled }
     } catch (error: unknown) {
       signal.throwIfAborted()

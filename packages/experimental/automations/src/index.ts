@@ -8,6 +8,8 @@ import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context, Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import type {} from '@moonweaveai/orsus-experimental-duty'
@@ -16,12 +18,16 @@ import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-credentials'
 import type {} from '@moonweaveai/orsus-experimental-autonomy'
 import type {} from '@moonweaveai/orsus-experimental-resident'
+import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type {} from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-schedule'
 import type {} from '@moonweaveai/orsus-experimental-integrations'
 import { createA2aCallExecutor } from './a2a-call.ts'
 import { createAutomationAutonomy } from './autonomy-gate.ts'
-import { automationCaller } from './caller.ts'
+import { agentWorkProjection } from './follow.ts'
+import { automationCaller, residentSpaceOf } from './caller.ts'
+import { AutomationInvalid } from './errors.ts'
 import { registerAutomationTools } from './tools.ts'
 import { createHookSecrets, type HookSecrets } from './hook-secret.ts'
 import { createHttpExecutor, resolveConfiguredCredential } from './http-call.ts'
@@ -29,10 +35,11 @@ import { createMcpCallExecutor } from './mcp-call.ts'
 import { isTimeZone } from './next-fire.ts'
 import { openRuleDomain, openRunDomain } from './schema.ts'
 import { AutomationsEngine } from './service.ts'
-import { fromGroupMessage, fromMention, fromRecordEvent } from './space-events.ts'
+import { fromMention, fromRecordEvent } from './space-events.ts'
 import { scheduleReminderItem } from './schedule-reminders.ts'
 import { createSpacePort } from './space-port.ts'
-import type { AutomationEvent, AutomationId, AutomationsService, EventData } from './types.ts'
+import { automationWorkProjection } from './work-projection.ts'
+import type { AutomationEvent, AutomationsService, EventData } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
@@ -52,6 +59,7 @@ export * from './schedule-reminders.ts'
 export * from './app-call.ts'
 export * from './tools.ts'
 export * from './caller.ts'
+export * from './work-projection.ts'
 export { nextFireInTimeZone, nextFiresInTimeZone } from './next-fire.ts'
 export { AutomationsEngine, runCursor } from './service.ts'
 export type { AutomationsEngineOptions, RuleDomain, RunDomain } from './service.ts'
@@ -387,6 +395,12 @@ function isPerson(ctx: Context, principal: string): boolean {
   return kind === 'local-user' || kind === 'account'
 }
 
+/** Lowest level at which a resident reads and writes on its own. */
+function agentLevelOf(ctx: Context, resident: ResidentId): number | undefined {
+  const autonomy = ctx.get('residents')?.list().find(entry => entry.id === resident)?.charter.autonomy
+  return autonomy === undefined ? undefined : Math.min(autonomy.read, autonomy['write-domain'])
+}
+
 /** Whether a principal is a resident agent. */
 function isResident(residents: unknown, principal: string): boolean {
   if (typeof residents !== 'object' || residents === null || !('get' in residents) || typeof residents.get !== 'function') return false
@@ -398,21 +412,31 @@ function isResident(residents: unknown, principal: string): boolean {
   }
 }
 
-/** Space that owns an active resident agent, `null` when missing or inactive, or `undefined` without a resident registry. */
-function residentSpaceOf(residents: unknown, principal: string): string | null | undefined {
-  if (typeof residents !== 'object' || residents === null || !('get' in residents) || typeof residents.get !== 'function') {
-    return undefined
-  }
+/** The Session title reads and writes used here, without depending on the title package. */
+interface SessionTitles {
+  get(session: Agent['session']): { readonly title: string } | undefined
+  rename(session: Agent['session'], title: string): unknown
+}
+
+/** Put the member on a rule's work Session and give the Session the rule's name; a failure does not undo the run. */
+async function ownRuleSession(
+  ctx: Context, sessionId: string,
+  owner: { readonly ruleId: string; readonly spaceId: string; readonly member: string; readonly title: string },
+): Promise<void> {
   try {
-    const view: unknown = Reflect.apply(residents.get, residents, [principal])
-    if (typeof view !== 'object' || view === null) return null
-    const record = view as { readonly state?: unknown; readonly charter?: { readonly personaPage?: { readonly spaceId?: unknown } } }
-    if (record.state !== undefined && record.state !== 'active') return null
-    const spaceId = record.charter?.personaPage?.spaceId
-    return typeof spaceId === 'string' && spaceId !== '' ? spaceId : null
-  } catch (_error: unknown) {
-    // A missing or invalid resident id has no owning Space.
-    return null
+    await ctx.get('spaceRoot')?.noteSessionStarter(owner.spaceId, sessionId, owner.member)
+    const agent = ctx.get('agents')?.get(brandString<Agent['id']>(sessionId))
+    const host: { get(key: 'sessionTitle'): SessionTitles | undefined } = ctx
+    const titles = host.get('sessionTitle')
+    const sessions: {
+      get(key: 'sessionController'): { markWork(session: Agent['session'], work: { kind: 'automation'; ref: string }): void } | undefined
+    } = ctx
+    if (agent !== undefined) sessions.get('sessionController')?.markWork(agent.session, { kind: 'automation', ref: owner.ruleId })
+    if (agent !== undefined && titles !== undefined && titles.get(agent.session)?.title !== owner.title) {
+      titles.rename(agent.session, owner.title)
+    }
+  } catch (error: unknown) {
+    ctx.logger.warn('automations: the work Session of a rule could not be named: %o', error)
   }
 }
 
@@ -478,7 +502,10 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
       principal => isPerson(ctx, principal),
     ),
     isAgent: principal => isResident(optionalService(ctx, 'residents'), principal),
-    residentSpace: resident => residentSpaceOf(optionalService(ctx, 'residents'), resident),
+    residentSpace: resident => residentSpaceOf(ctx, resident),
+    ownSession: (sessionId, owner) => ownRuleSession(ctx, sessionId, owner),
+    sessionWorking: sessionId => ctx.get('agents')?.get(brandString<Agent['id']>(sessionId))?.status === 'running',
+    agentLevel: resident => agentLevelOf(ctx, resident),
   })
   engine.registerExecutor('a2a-call', createA2aCallExecutor(() => ctx.get('a2aPeers')))
   engine.registerExecutor('mcp-call', createMcpCallExecutor(() => optionalService(ctx, 'tools')))
@@ -579,7 +606,31 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     const triggered = await engine.ingest({ ...event, scopePage: event.scopePage ?? space })
     sendJson(res, 200, { ok: true, runs: triggered.length, runIds: triggered.map(run => run.id) })
   }
-  ctx.inject(['tools'], (scope) => { registerAutomationTools(scope, engine, agent => automationCaller(scope, agent)) })
+  ctx.inject(['tools'], (scope) => {
+    registerAutomationTools(scope, engine, agent => automationCaller(scope, agent), spaceId => (scope.get('residents')?.list() ?? [])
+      .filter(resident => resident.state === 'active' && residentSpaceOf(scope, resident.id) === spaceId)
+      .map(resident => ({ id: resident.id, name: resident.name })))
+    scope.on('agent/created', ({ agent }) => {
+      if (agent.session.header.agentPreset !== 'automation-rule') return
+      const tools = agent.ctx.get('tools')
+      if (tools === undefined) throw new AutomationInvalid('Automation drafts require tool isolation.')
+      agent.ctx.effect(function* () {
+        yield tools.guard(() => 'Automation drafts cannot execute tools.')
+        yield tools.restrict({ allow: [] }, { includeLocal: true })
+        yield tools.presentAs('native')
+      }, 'automations: draft isolation')
+    })
+  })
+  ctx.inject(['sessionProjections'], (scope) => {
+    scope.effect(() => scope.sessionProjections.register(automationWorkProjection), 'automations.work-projection')
+    scope.effect(() => scope.sessionProjections.register(agentWorkProjection), 'automations.agent-work-projection')
+    scope.effect(() => engine.attachAgentLog((sessionId) => {
+      const agent = scope.get('agents')?.get(brandString<Agent['id']>(sessionId))
+      if (agent === undefined) return undefined
+      const works = scope.sessionProjections.stateOf(agent.session, 'automationAgentWork') ?? []
+      return { working: agent.status === 'running', works }
+    }), 'automations.follow-runs')
+  })
   ctx.inject(['integrations'], (appsCtx) => {
     appsCtx.effect(() => engine.attachApps(appsCtx.integrations), 'automations.apps')
   })
@@ -598,11 +649,17 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
       await ruleDomain.close()
     }
     engine.arm()
+    yield ctx.on('session/event', (session, event) => {
+      const type: string = event.type
+      if (event.type === 'user/message' && event.data.source.kind === 'duty-trigger' && event.data.source.eventId !== undefined) {
+        engine.delivered(session.id, event.data.source.eventId)
+      }
+      if (type === 'turn/end' || type === 'approval/asked' || type === 'approval/decided') engine.observe(session.id)
+    })
     yield ctx.on('space/record-event', (event) => { forward(fromRecordEvent(event, ids(), options.clock.now().getTime())) })
     yield ctx.on('space/comment-mentioned', (mention) => { forward(fromMention(mention, ids(), options.clock.now().getTime())) })
     yield ctx.on('space/group-message', (posted) => {
-      const mayRead = (id: AutomationId): boolean => posted.memberIds.includes(engine.get(id)?.authorizer ?? '')
-      engine.ingest(fromGroupMessage(posted), undefined, mayRead).catch((error: unknown) => { ctx.logger.error(error) })
+      engine.ingestGroupMessage(posted).catch((error: unknown) => { ctx.logger.error(error) })
     })
     yield ctx.on('schedule/reminder-delivered', (delivery) => {
       ctx.humanInbox.post(scheduleReminderItem(delivery)).catch((error: unknown) => { ctx.logger.error(error) })

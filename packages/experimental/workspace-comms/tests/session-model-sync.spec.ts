@@ -454,6 +454,28 @@ describe('workspace-comms session model sync', () => {
     expect(setAutonomyCalls).toHaveLength(2)
   })
 
+  it('lists the Session of a rule or of an agent working on its own under that agent, once', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const session = Session.create(SessionId('own-work-session'))
+    host.ctx.provide('residentBindings' as never, { boundResidentId: (id: string) => id === session.id ? 'scout' : undefined } as never)
+    host.ctx.provide('sessionTitle' as never, { get: () => ({ title: 'Scout · works on its own' }) } as never)
+    const mark = (target: Session, kind: string): void => {
+      host.ctx.emit('session/event', target, { seq: 1, time: 1, type: 'session/work', data: { kind, ref: 'scout' } } as never)
+    }
+    const rows = () => host.domain.query('session', {}, actor).items.filter(row => row['sessionId'] === session.id)
+
+    mark(session, 'task')
+    await host.settle()
+    expect(rows()).toHaveLength(0)
+    mark(session, 'automation')
+    mark(session, 'automation')
+    mark(Session.create(SessionId('unbound-session')), 'automation')
+    await host.settle()
+    expect(rows()).toMatchObject([{ agent: 'scout', title: 'Scout · works on its own' }])
+    expect(host.changes.at(-1)?.patches).toMatchObject([{ kind: 'session', op: 'put' }])
+  })
+
   it('syncs Session titles bidirectionally between renameSession and session/title events without echoing', async () => {
     const host = await setup()
     const actor = host.human(host.owner)
@@ -614,5 +636,113 @@ describe('workspace-comms session model sync', () => {
       else prevInbox.audit = previousAudit
       residents.amendCharter = previousAmend
     }
+  })
+})
+
+describe('a Session preset change of another member', () => {
+  it('changes the agent only when the member of the Session may, never with the owner in their place', async () => {
+    const host = await setup()
+    const sessionId = SessionId('member-preset-session')
+    const session = Session.create(sessionId)
+    vi.spyOn(host.ctx.agents, 'get').mockImplementation(id => (id === sessionId ? { id, status: 'idle', session } as never : undefined))
+    const set: unknown[] = []
+    host.domain.registerAction('setAutonomy', {
+      authority: 'routine',
+      input: z.object({ agent: z.string(), autonomy: z.enum(['ask', 'auto', 'full']) }),
+      plan: (input, actor) => ({
+        target: { kind: 'person', id: EntityId(input.agent) }, text: { key: 'people.autonomy-set' },
+        apply: () => { set.push(actor.id); return Promise.resolve({ value: input.agent, patches: [] }) },
+      }),
+    })
+    await host.act(host.human(host.owner), 'bindSessionAgent', { sessionId, agent: 'scout' })
+    await host.settle()
+    let starter: string | undefined
+    vi.spyOn(host.ctx.get('spaceRoot')!, 'starterOfSession').mockImplementation(() => starter)
+    let seq = 0
+    const choose = async (preset: string): Promise<void> => {
+      host.ctx.emit('session/event', session, { seq: ++seq, time: seq, type: 'permission/preset', data: { preset } } as never)
+      await host.settle()
+    }
+
+    starter = host.member
+    await choose('danger-full-access')
+    expect(set).toEqual([])
+    await host.registry.removeMember(host.space.id, host.owner, host.member)
+    await choose('danger-full-access')
+    expect(set).toEqual([])
+    starter = host.owner
+    await choose('danger-full-access')
+    expect(set).toEqual([host.owner])
+  })
+
+  it('never counts another member, guest, or departed member changing a preset in the owner Session as the owner', async () => {
+    const host = await setup()
+    const adminId = (await host.registry.inviteMember(host.space.id, host.owner, 'Admin', 'admin', 'pw-admin')).principalId
+    const guestId = (await host.registry.inviteMember(host.space.id, host.owner, 'Guest', 'guest', 'pw-guest')).principalId
+    const formerId = (await host.registry.inviteMember(host.space.id, host.owner, 'Former', 'member', 'pw-former')).principalId
+    await host.registry.removeMember(host.space.id, host.owner, formerId)
+
+    const sessionId = SessionId('owner-preset-session')
+    const session = Session.create(sessionId)
+    vi.spyOn(host.ctx.agents, 'get').mockImplementation(id => (id === sessionId ? { id, status: 'idle', session } as never : undefined))
+    const actors: string[] = []
+    host.domain.registerAction('setAutonomy', {
+      authority: 'routine',
+      input: z.object({ agent: z.string(), autonomy: z.enum(['ask', 'auto', 'full']) }),
+      plan: (input, actor) => ({
+        target: { kind: 'person', id: EntityId(input.agent) }, text: { key: 'people.autonomy-set' },
+        apply: () => { actors.push(actor.id); return Promise.resolve({ value: input.agent, patches: [] }) },
+      }),
+    })
+    await host.act(host.human(host.owner), 'bindSessionAgent', { sessionId, agent: 'scout' })
+    await host.settle()
+    await host.ctx.get('spaceRoot')!.noteSessionStarter(host.space.id, sessionId, host.owner)
+
+    type AdmitBus = {
+      waterfall(
+        name: 'remote/admit-call',
+        call: { endpoint: string; args: Record<string, unknown>; peer: unknown },
+        tail: () => Promise<Record<string, never>>,
+      ): Promise<unknown>
+    }
+    let seq = 0
+    const changePresetAs = async (principalId: string, preset: string): Promise<void> => {
+      const admitBus: AdmitBus = host.ctx as never
+      await admitBus.waterfall('remote/admit-call', {
+        endpoint: 'commands/execute',
+        args: { agentId: sessionId, line: `/permission ${preset}` },
+        peer: { member: { principalId, spaceId: host.space.id }, principal: { kind: 'member', principalId } },
+      }, () => Promise.resolve({}))
+      host.ctx.emit('session/event', session, {
+        seq: ++seq, time: seq, type: 'command/run',
+        data: { commandId: `cmd-${seq}`, name: 'permission', args: ` ${preset}`, source: { kind: 'user' } },
+      } as never)
+      host.ctx.emit('session/event', session, {
+        seq: ++seq, time: seq, type: 'permission/preset', data: { preset },
+      } as never)
+      host.ctx.emit('session/event', session, {
+        seq: ++seq, time: seq, type: 'command/done', data: { commandId: `cmd-${seq}`, kind: 'success' },
+      } as never)
+      await host.settle()
+    }
+
+    await changePresetAs(host.member, 'danger-full-access')
+    await changePresetAs(guestId, 'danger-full-access')
+    await changePresetAs(formerId, 'danger-full-access')
+    expect(actors).toEqual([])
+
+    // While a non-owner member is signed in at the Host account scope, even a direct preset event
+    // in the owner's Session does not count as the owner.
+    host.registry.setAccountScope({ mode: 'account', principalId: host.member })
+    host.ctx.emit('session/event', session, {
+      seq: ++seq, time: seq, type: 'permission/preset', data: { preset: 'danger-full-access' },
+    } as never)
+    await host.settle()
+    expect(actors).toEqual([])
+    host.registry.setAccountScope({ mode: 'unrestricted' })
+
+    // An admin's preset change acts as that admin, never as the Space owner.
+    await changePresetAs(adminId, 'danger-full-access')
+    expect(actors).toEqual([adminId])
   })
 })

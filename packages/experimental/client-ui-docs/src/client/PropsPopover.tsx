@@ -4,7 +4,7 @@
  */
 
 import { Fragment, useRef, useState, type ReactNode } from 'react'
-import { Check, Eye, EyeOff, Plus, Trash2, type LucideIcon } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, Plus, Trash2, type LucideIcon } from 'lucide-react'
 import { Button, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsT } from './locales.ts'
 import type { DbPropertyEntity, DbPropertyType } from './types.ts'
@@ -29,16 +29,17 @@ export interface PropsPopoverProps {
   readonly onRename: (col: DbPropertyEntity, name: string) => void
   readonly onType: (col: DbPropertyEntity, type: DbPropertyType) => void
   readonly onDelete: (col: DbPropertyEntity) => void
+  readonly onDuplicate?: (col: DbPropertyEntity) => void
   /** Add a column of the chosen type under a numbered name. */
   readonly onAdd: (type: DbPropertyType) => void
 }
 
 /**
- * Render the Properties button and its popover.
+ * Render the Properties button and its popover. Nothing is locked: every column can be renamed, retyped, hidden, duplicated, or deleted.
  * @param props - columns, types and the column commands.
  * @returns the trigger and, while open, the list.
  */
-export function PropsPopover({ t, rows, types, onToggle, onRename, onType, onDelete, onAdd }: PropsPopoverProps): ReactNode {
+export function PropsPopover({ t, rows, types, onToggle, onRename, onType, onDelete, onDuplicate, onAdd }: PropsPopoverProps): ReactNode {
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [typeFor, setTypeFor] = useState<string | null>(null)
@@ -58,32 +59,47 @@ export function PropsPopover({ t, rows, types, onToggle, onRename, onType, onDel
           <div className={css.propsList} role="dialog" aria-label={t('db.properties')}>
             <div className={css.propsLabel}>{t('db.properties')}<span>{rows.length}</span></div>
             {rows.map(({ col, name, icon, visible }) => {
+              const isPrimaryName = col.id === 'name'
               const locked = col.locked === true
-              const type = types.find(item => item.id === col.type)
+              const canDelete = !isPrimaryName && !locked && rows.length > 1
+              const canHide = !locked && (rows.filter(r => r.visible).length > 1 || !visible)
+              const currentType = col.type === 'multi' ? 'multi_select' : col.type
+              const type = types.find(item => item.id === currentType)
               return (
                 <Fragment key={col.id}>
                   <div className={css.propsRow}>
                     <span className={css.propsIcon}><I icon={icon} size={14} /></span>
                     <span className={css.grow}>
-                      {locked ? name : <InlineText
-                        value={draft?.id === col.id ? draft.name : name}
-                        onChange={(next) => { setDraft({ id: col.id, name: next }) }}
-                        onCommit={(next) => { setDraft(null); if (next.trim() !== '' && next.trim() !== name) onRename(col, next.trim()) }}
-                        onCancel={() => { setDraft(null) }}
-                        ariaLabel={`${t('db.propName')} ${name}`}
-                      />}
+                      {locked ? (
+                        <span>{name}</span>
+                      ) : (
+                        <InlineText
+                          value={draft?.id === col.id ? draft.name : name}
+                          onChange={(next) => { setDraft({ id: col.id, name: next }) }}
+                          onCommit={(next) => { setDraft(null); if (next.trim() !== '' && next.trim() !== name) onRename(col, next.trim()) }}
+                          onCancel={() => { setDraft(null) }}
+                          ariaLabel={`${t('db.propName')} ${name}`}
+                        />
+                      )}
                     </span>
-                    {locked ? null : <Button variant="ghost" size="xs" className={css.propsTypeName} aria-expanded={typeFor === col.id} onClick={() => { setTypeFor(typeFor === col.id ? null : col.id) }}>{type?.label ?? col.type}</Button>}
-                    {locked ? null : <IconButton icon={Trash2} size="xs" label={`${t('db.propDelete')} ${name}`} onClick={() => { setTypeFor(null); setDeleting(col.id) }} />}
-                    <IconButton icon={visible ? Eye : EyeOff} size="xs" disabled={locked} label={`${t(visible ? 'db.propHide' : 'db.propShow')} ${name}`} onClick={() => { onToggle(col) }} />
+                    {isPrimaryName || locked ? null : (
+                      <Button variant="ghost" size="xs" className={css.propsTypeName} aria-expanded={typeFor === col.id} onClick={() => { setTypeFor(typeFor === col.id ? null : col.id) }}>
+                        {type?.label ?? col.type}
+                      </Button>
+                    )}
+                    {onDuplicate && !isPrimaryName && !locked && (
+                      <IconButton icon={Copy} size="xs" label={`${t('db.propDuplicate')} ${name}`} onClick={() => { onDuplicate(col) }} />
+                    )}
+                    {canDelete ? <IconButton icon={Trash2} size="xs" label={`${t('db.propDelete')} ${name}`} onClick={() => { setTypeFor(null); setDeleting(col.id) }} /> : null}
+                    <IconButton icon={visible ? Eye : EyeOff} size="xs" disabled={!canHide} label={`${t(visible ? 'db.propHide' : 'db.propShow')} ${name}`} onClick={() => { onToggle(col) }} />
                   </div>
                   {typeFor === col.id ? (
                     <div role="group" aria-label={t('db.propType')}>
                       {types.map(item => (
-                        <button key={item.id} type="button" aria-pressed={item.id === col.type} className={css.propsType}
-                          onClick={() => { setTypeFor(null); if (item.id !== col.type) onType(col, item.id) }}>
+                        <button key={item.id} type="button" aria-pressed={item.id === currentType} className={css.propsType}
+                          onClick={() => { setTypeFor(null); if (item.id !== currentType) onType(col, item.id) }}>
                           <I icon={item.icon} size={16} /><span className={css.grow}>{item.label}</span>
-                          {item.id === col.type ? <I icon={Check} size={14} /> : null}
+                          {item.id === currentType ? <I icon={Check} size={14} /> : null}
                         </button>
                       ))}
                       <p className={css.caption}>{t('db.propTypeHint')}</p>

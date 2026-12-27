@@ -6,6 +6,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import { hydrateProviderRecords } from '@moonweaveai/orsus-experimental-environment'
+import { validateSshConnectionOptions } from '@moonweaveai/orsus-ssh'
 import z from '@moonweaveai/schemastery'
 import { z as zod } from 'zod'
 import { SSH_ALIAS_PATTERN, type SshAliasConfig } from './alias.ts'
@@ -44,6 +45,8 @@ export interface Config {
   aliases: Record<string, SshAliasConfig> | SshAliasEntry[]
   /** Optional explicit JSON fallback path for {@link SshProfileStore} when `ctx.storageDomain` is absent. */
   profilesJsonPath?: string | undefined
+  /** Trusted Host file containing verified OpenSSH keys for direct connections. */
+  knownHostsFile?: string | undefined
   /** Optional override path to `~/.ssh/config` used by `sshProfiles.importSshConfig`. */
   sshConfigPath?: string | undefined
 }
@@ -81,6 +84,7 @@ const aliasEntryConfig: z<SshAliasEntry> = z.object({
 /** Validated loader configuration schema. Defaults `aliases` to `{}` so empty deployments load cleanly. */
 export const Config: z<ConfigInput, Config> = z.object({
   aliases: z.union([z.dict(aliasConfig), z.array(aliasEntryConfig)]).default({}),
+  knownHostsFile: z.union([z.string().min(1), z.const(undefined)]),
   profilesJsonPath: z.union([z.string().min(1), z.const(undefined)]),
   sshConfigPath: z.union([z.string().min(1), z.const(undefined)]),
 })
@@ -113,7 +117,7 @@ export interface EnvironmentSshPlugin {
 }
 
 const HEX_64 = /^[0-9a-f]{64}$/
-const KNOWN_CONFIG_KEYS = new Set(['aliases', 'profilesJsonPath', 'sshConfigPath'])
+const KNOWN_CONFIG_KEYS = new Set(['aliases', 'profilesJsonPath', 'sshConfigPath', 'knownHostsFile'])
 
 /*
  * Mirrors the field checks `SshConnection` applies when it constructs, so an alias that would fail on
@@ -163,7 +167,7 @@ function validateAlias(alias: string, config: SshAliasConfig): void {
   }
 }
 
-function validateConfigAtLoad(config: ConfigInput): ReadonlyMap<string, SshAliasConfig> {
+function validateConfigAtLoad(config: ConfigInput, platform?: NodeJS.Platform): ReadonlyMap<string, SshAliasConfig> {
   const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.has(key))
   if (unknownKey !== undefined) throw new Error(`environment-ssh: unknown config key "${unknownKey}"`)
   const rawAliases = config.aliases ?? {}
@@ -171,6 +175,12 @@ function validateConfigAtLoad(config: ConfigInput): ReadonlyMap<string, SshAlias
     ? rawAliases.map(({ alias, ...rest }) => [alias, rest])
     : Object.entries(rawAliases)
   for (const [alias, aliasEntry] of entries) validateAlias(alias, aliasEntry)
+  if (new Map(entries).size !== entries.length) throw new Error('environment-ssh: duplicate static alias')
+  const { knownHostsFile } = config
+  if (knownHostsFile !== undefined) {
+    validateSshConnectionOptions({ host: 'localhost', knownHostsFile, platform })
+    return new Map(entries.map(([alias, entry]) => [alias, { ...entry, knownHostsFile }] as const))
+  }
   return new Map(entries)
 }
 
@@ -205,12 +215,20 @@ export function apply(ctx: Context, config: ConfigInput = {}): void {
 /* jscpd:ignore-end */
 
 function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginOptions): void {
-  const aliases = validateConfigAtLoad(config)
-  const profileLinks = options.profileLinks ?? createProfileSshLinkFactory({ hostCtx: ctx })
-  const provider = new SshEnvironmentProvider({
+  const platform = options.profiles?.platform
+  const aliases = validateConfigAtLoad(config, platform)
+  const profileLinks = options.profileLinks ?? createProfileSshLinkFactory({
+    hostCtx: ctx,
+    knownHostsFile: config.knownHostsFile,
+    platform,
+    executor: options.profiles?.executor,
+  })
+  const provider: SshEnvironmentProvider = new SshEnvironmentProvider({
     aliases,
     links: options.links,
+    loadProfiles: (): Promise<void> => profilesService.ensureLoaded(),
     profileLinks,
+    platform,
   })
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
@@ -219,9 +237,10 @@ function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginO
     storageDomain: config.profilesJsonPath !== undefined ? undefined : ctx.get('storageDomain'),
     jsonPath: config.profilesJsonPath,
   })
-  const profilesService = new SshProfilesService(ctx, {
+  const profilesService: SshProfilesService = new SshProfilesService(ctx, {
     store,
     provider,
+    knownHostsFile: config.knownHostsFile,
     defaultSshConfigPath: config.sshConfigPath ?? options.profiles?.defaultSshConfigPath,
     homeDir: options.profiles?.homeDir,
     probe: options.profiles?.probe,

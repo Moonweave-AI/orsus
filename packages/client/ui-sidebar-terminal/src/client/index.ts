@@ -1,4 +1,5 @@
 /** Register interactive terminal tabs and explicit process cleanup with the sidebar. */
+export type {} from './face.ts'
 import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { Context } from '@moonweaveai/cordis'
 import type { WebTerminalId } from '@moonweaveai/orsus-api-terminal-controller/types'
@@ -45,8 +46,39 @@ export function apply(ctx: Context): void {
   const view = (sessionId: SessionId, key: string) => {
     const params = target(sessionId, key)
     const contentId = ctx.sidebarRight.tabDomain.occurrence(sessionId, { id: key as TabId }).navigation.getSnapshot().address
-    return ctx.webTerminals.view(sessionId, key, contentId, terminalId(sessionId, key),
+    const opened = ctx.webTerminals.view(sessionId, key, contentId, terminalId(sessionId, key),
       params !== undefined && 'shellPath' in params ? params.shellPath : undefined)
+    if (params !== undefined && 'input' in params) prefill(opened, params.input)
+    return opened
+  }
+  // A command another page asks for is typed once and left for the member to run.
+  const prefilled = new WeakSet<ReturnType<typeof ctx.webTerminals.view>>()
+  const prefill = (opened: ReturnType<typeof ctx.webTerminals.view>, input: string): void => {
+    if (prefilled.has(opened)) return
+    prefilled.add(opened)
+    let stop: (() => void) | undefined
+    const dispose = ctx.effect(() => {
+      let settled = false
+      const finish = (): void => {
+        settled = true
+        stop?.()
+        stop = undefined
+        queueMicrotask(() => { void dispose() })
+      }
+      const type = (): void => {
+        if (settled) return
+        const snapshot = opened.state.getSnapshot()
+        if (snapshot.writable) {
+          finish()
+          opened.write(input)
+        } else if (snapshot.phase === 'closed' || snapshot.issue === 'missingTerminal') {
+          finish()
+        }
+      }
+      stop = opened.state.subscribe(type)
+      type()
+      return () => { stop?.(); stop = undefined }
+    }, 'ui-sidebar-terminal.prefill')
   }
   const namespace = 'sidebarTerminal'
   const id = '@moonweaveai/orsus-client-ui-sidebar-terminal'

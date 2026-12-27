@@ -22,6 +22,19 @@ import type {
 /** Node child-process IPC channel accepted by {@link DesktopScreenHostBridge}. */
 export type HostScreenIpcChannel = ParentIpcChannel
 
+/** The live Session, as far as the bar marks a new job in it. */
+interface BarSession {
+  append(type: 'session/grants-ended', data: Record<string, never>, options: { readonly ignorable: true }): unknown
+}
+
+interface BarSessions {
+  get(id: string): BarSession | undefined
+}
+
+interface BarProjections {
+  stateOf(session: BarSession, key: 'sessionWork'): { readonly kind: string } | null | undefined
+}
+
 /** Options for {@link DesktopScreenHostBridge}. */
 export interface DesktopScreenHostBridgeOptions {
   /** Optional injectable IPC channel; defaults to Node's `process` when running as a forked Desktop Host. */
@@ -61,6 +74,8 @@ interface ScreenSessionServiceLike {
 
 interface SessionControllerLike {
   create(request: { sessionId: string }): Promise<{ sessionId: string }>
+  forWork?(request: { kind: 'computer'; ref: string }): Promise<{ sessionId: string }>
+  resolveAgent?(sessionId: string): Promise<unknown>
   prompt(request: {
     requestId: string
     sessionId: string
@@ -102,12 +117,54 @@ const OPERATION_KIND_BY_METHOD: Readonly<Record<string, ScreenBarOperationKind>>
   getapp: 'open',
   activate: 'focus',
   show: 'focus',
-  screenshot: 'look',
+  screenshot: 'capture',
+  wait: 'wait',
+  sleep: 'wait',
+  navigate: 'page',
+  goto: 'page',
   getstate: 'look',
   listwindows: 'look',
   listapps: 'look',
   findapps: 'look',
   selecttext: 'select',
+}
+
+const COMMAND_TOOLS = /^(?:bash|shell|pwsh|powershell|exec_command|run_command|execute_command)$/u
+const PAGE_TOOLS = /^(?:web_fetch|open_url)$/u
+const ASK_TOOL = 'ask_user_question'
+/** Small copy of a screenshot sent with a step; large enough to read when opened in the bar. */
+const STEP_PICTURE = { width: 640, height: 640, maxBytes: 150_000 }
+
+/** Describe a tool call that is not a computer operation, or `undefined` when the bar has no step for it. */
+function operationFromToolCall(data: Record<string, unknown>, maxChars: number): ScreenBarOperation | undefined {
+  if (typeof data.name !== 'string') return undefined
+  if (COMMAND_TOOLS.test(data.name)) return { kind: 'command' }
+  if (PAGE_TOOLS.test(data.name)) return { kind: 'page' }
+  if (data.name !== ASK_TOOL || typeof data.arguments !== 'string') return undefined
+  let args: unknown
+  try { args = JSON.parse(data.arguments) } catch (_error) {
+    // SyntaxError from a malformed model call: the bar still says that an answer is needed.
+    return { kind: 'ask' }
+  }
+  const first: unknown = isRecord(args) && Array.isArray(args.questions) ? args.questions[0] : undefined
+  const question = isRecord(first) && typeof first.question === 'string' ? clipTail(first.question, maxChars) : undefined
+  return question === undefined ? { kind: 'ask' } : { kind: 'ask', target: question }
+}
+
+/** The first image reference of one tool result message. */
+function imageOfToolResult(message: unknown): Record<string, unknown> | undefined {
+  if (!isRecord(message) || !Array.isArray(message.content)) return undefined
+  for (const part of message.content as readonly unknown[]) {
+    if (isRecord(part) && part.type === 'image' && isRecord(part.attachment)
+      && typeof part.attachment.attachmentId === 'string') return part.attachment
+  }
+  return undefined
+}
+
+/** The part of the attachment store that derives a smaller copy of a stored image. */
+interface StepPictureStore {
+  readImageRequest(ref: Record<string, unknown>, target: typeof STEP_PICTURE):
+  Promise<{ readonly data: Uint8Array; readonly mediaType: string }>
 }
 
 /**
@@ -124,7 +181,7 @@ function clipTail(text: string, maxChars: number): string | undefined {
 }
 
 /**
- * Read the latest thought from one `assistant/message` payload: its reasoning, else its visible text.
+ * Read user-visible progress from one `assistant/message` payload.
  * @param message - `assistant/message` event `message` field from the root bus.
  * @param maxChars - Most characters kept.
  * @returns Clipped thought, or `undefined` when the step carried no text.
@@ -134,12 +191,12 @@ function thoughtFromAssistantMessage(message: unknown, maxChars: number): string
   const content = message.content
   if (typeof content === 'string') return clipTail(content, maxChars)
   if (!Array.isArray(content)) return undefined
-  const joined = (type: 'reasoning' | 'text'): string => content
+  const joined = content
     .filter((block): block is { readonly type: string; readonly text: string } =>
-      isRecord(block) && block.type === type && typeof block.text === 'string')
+      isRecord(block) && block.type === 'text' && typeof block.text === 'string')
     .map(block => block.text)
     .join('\n')
-  return clipTail(joined('reasoning'), maxChars) ?? clipTail(joined('text'), maxChars)
+  return clipTail(joined, maxChars)
 }
 
 /**
@@ -158,16 +215,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function overlayKindFromMethod(method: unknown): 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate' | 'idle' {
+function overlayKindFromMethod(method: unknown): 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate' | 'capture' | 'read' | 'idle' {
   if (typeof method !== 'string') return 'idle'
   const lower = method.toLowerCase()
-  if (lower.includes('click')) return 'click'
-  if (lower.includes('type') || lower.includes('key') || lower.includes('paste')) return 'type'
+  if (lower.includes('screenshot')) return 'capture'
+  if (lower.includes('click') || lower.includes('secondaryaction')) return 'click'
+  if (lower.includes('type') || lower.includes('key') || lower.includes('paste') || lower.includes('setvalue')) return 'type'
   if (lower.includes('drag')) return 'drag'
   if (lower.includes('scroll')) return 'scroll'
   if (lower.includes('annotate') || lower.includes('teach')) return 'annotate'
   if (lower.includes('move') || lower.includes('hover')) return 'move'
-  return 'idle'
+  return OPERATION_KIND_BY_METHOD[lower] === 'look' ? 'read' : 'idle'
 }
 
 /**
@@ -181,6 +239,8 @@ export class DesktopScreenHostBridge {
   private readonly onMessageBound: (message: unknown) => void
   private readonly cleanups: Array<() => void> = []
   private readonly closingSessionIds = new Set<string>()
+  /** Tool call id of the question each Session is waiting on. */
+  private readonly askingBySession = new Map<string, string>()
   private readonly liveTextMaxChars: number
   private readonly speechProviderId: string | undefined
   /** Latest progress per work Session with an open screen session; entries end with the screen session. */
@@ -189,6 +249,7 @@ export class DesktopScreenHostBridge {
   private opening: Promise<ScreenSessionSnapshotLike | undefined> | undefined
   private openingController: AbortController | undefined
   private ownedSession: string | undefined
+  private ownedWork: WeakRef<object> | undefined
   private admission: AbortController | undefined
   private review: ScreenBarReviewCardData | undefined
   private disposed = false
@@ -232,6 +293,7 @@ export class DesktopScreenHostBridge {
     for (const cleanup of this.cleanups.reverse()) cleanup()
     this.cleanups.length = 0
     this.liveBySession.clear()
+    this.askingBySession.clear()
     this.admission?.abort()
     this.openingController?.abort()
     await this.opening?.catch(() => undefined)
@@ -251,10 +313,12 @@ export class DesktopScreenHostBridge {
       if (typeof kind !== 'string') return
       if (kind !== 'review' || this.review?.approvalId !== raw.state.approval) this.review = undefined
       const sessionId = typeof raw.session === 'string' ? raw.session : undefined
-      if (sessionId !== undefined && (kind === 'finished' || kind === 'idle')) this.liveBySession.delete(sessionId)
+      const summary = sessionId !== undefined && kind === 'finished' && raw.state.outcome === 'done'
+        && raw.state.summary === undefined ? this.liveBySession.get(sessionId)?.thought : undefined
+      if (sessionId !== undefined && (kind === 'finished' || kind === 'idle' || kind === 'ready')) this.liveBySession.delete(sessionId)
       this.publishState({
         ...(sessionId === undefined ? {} : { sessionId }),
-        state: { ...raw.state, kind },
+        state: { ...raw.state, kind, ...(summary === undefined ? {} : { summary }) },
         hidden: raw.hidden === true,
         stopHint: raw.stopHint === true,
       })
@@ -263,14 +327,37 @@ export class DesktopScreenHostBridge {
     this.cleanups.push(rootBus.on('session/event', (session, event) => {
       if (this.disposed) return
       if (event.type === 'turn/start') {
+        this.showThinking(session.id)
         const live = this.liveBySession.get(session.id)
-        if (live !== undefined) this.liveBySession.set(session.id, live.task === undefined ? {} : { task: live.task })
+        if (live?.thought !== undefined || live?.operation !== undefined) {
+          this.updateLive(session.id, () => live.task === undefined ? {} : { task: live.task })
+        }
         return
       }
       if (event.type === 'assistant/message') {
         if (!isRecord(event.data)) return
         const thought = thoughtFromAssistantMessage(event.data.message, this.liveTextMaxChars)
         if (thought !== undefined) this.updateLive(session.id, live => ({ ...live, thought }))
+        return
+      }
+      if (event.type === 'tool/call') {
+        if (!isRecord(event.data)) return
+        const operation = operationFromToolCall(event.data, this.liveTextMaxChars)
+        if (operation === undefined) return
+        if (operation.kind === 'ask' && typeof event.data.callId === 'string') this.askingBySession.set(session.id, event.data.callId)
+        this.updateLive(session.id, ({ picture: _picture, ...live }) => ({ ...live, operation }))
+        return
+      }
+      if (event.type === 'tool/result') {
+        if (!isRecord(event.data) || !isRecord(event.data.message)) return
+        const asked = this.askingBySession.get(session.id)
+        if (asked !== undefined && event.data.message.toolCallId === asked) {
+          this.askingBySession.delete(session.id)
+          this.updateLive(session.id, ({ operation: _operation, ...live }) => live)
+          return
+        }
+        this.showThinking(session.id)
+        this.publishStepPicture(session.id, event.data.message)
         return
       }
       if (event.type !== 'turn/end') return
@@ -314,12 +401,23 @@ export class DesktopScreenHostBridge {
 
     this.cleanups.push(rootBus.on('cua/activity', (raw) => {
       if (this.disposed || !isRecord(raw)) return
+      const screenSession = this.resolveScreenSession()
+      const active = typeof raw.sessionId === 'string'
+        ? screenSession?.list().find(item => item.spec.session === raw.sessionId)
+        : screenSession?.list()[0]
+      if (active === undefined || active.state.kind === 'finished') return
       const kind = overlayKindFromMethod(raw.method)
       const hasPoint = typeof raw.x === 'number' && Number.isFinite(raw.x)
         && typeof raw.y === 'number' && Number.isFinite(raw.y)
-      const label = typeof raw.targetLabel === 'string' && raw.targetLabel.trim() !== ''
+      // Only the target's own name is drawn on screen; a method name is not words for the person.
+      const targetName = typeof raw.targetLabel === 'string' && raw.targetLabel.trim() !== ''
         ? raw.targetLabel.trim()
-        : typeof raw.method === 'string' ? raw.method : undefined
+        : undefined
+      const label = targetName ?? (typeof raw.method === 'string' ? raw.method : undefined)
+      const origin = isRecord(raw.displayOrigin) && typeof raw.displayOrigin.x === 'number'
+        && typeof raw.displayOrigin.y === 'number'
+        ? { x: raw.displayOrigin.x, y: raw.displayOrigin.y }
+        : undefined
       const agentName = typeof raw.agentName === 'string' && raw.agentName.trim() !== ''
         ? raw.agentName.trim()
         : undefined
@@ -344,19 +442,17 @@ export class DesktopScreenHostBridge {
           kind,
           ...(hasPoint ? { point: { x: raw.x as number, y: raw.y as number } } : {}),
           ...(bounds === undefined ? {} : { bounds }),
-          ...(label === undefined ? {} : { label }),
+          ...(origin === undefined ? {} : { displayOrigin: origin }),
+          ...(targetName === undefined ? {} : { label: targetName }),
           ...(agentName === undefined ? {} : { agentName }),
           ...(agentColor === undefined ? {} : { agentColor }),
         },
       })
-      const screenSession = this.resolveScreenSession()
-      const sessionOf = typeof raw.sessionId === 'string' ? screenSession?.findBySession?.(raw.sessionId) : undefined
-      const active = sessionOf ?? screenSession?.list()[0]
-      if (active === undefined) return
       const operation = operationFromActivity(raw)
       const stepLabel = active.state.kind === 'working' && screenSession?.updateStep !== undefined ? label : undefined
       if (operation !== undefined) {
-        this.updateLive(active.spec.session, live => ({ ...live, operation }), { publish: stepLabel === undefined })
+        this.updateLive(active.spec.session, ({ picture: _picture, ...live }) => ({ ...live, operation }),
+          { publish: stepLabel === undefined })
       }
       // updateStep emits screen/state, which publishes the operation recorded above.
       if (stepLabel !== undefined) screenSession?.updateStep?.(active.id, { label: stepLabel })
@@ -512,15 +608,16 @@ export class DesktopScreenHostBridge {
           return
         }
         const controller = this.resolveController()
-        if (!target || !controller || this.admission || this.disposed
-          || !['working', 'ready', 'teaching'].includes(target.state.kind)) {
+        // The person may steer at any time, also while they have control or a step waits for review.
+        if (!target || !controller || this.admission || this.disposed || target.state.kind === 'finished') {
           this.report('prompt-failed', text)
           return
         }
         const admission = new AbortController()
         this.admission = admission
-        const working = target.state.kind === 'working'
+        const working = RUNNING_KINDS.has(target.state.kind) && target.state.kind !== 'teaching'
         if (!working) {
+          this.startComputerJob(target.spec.session)
           const task = clipTail(text, this.liveTextMaxChars)
           this.liveBySession.set(target.spec.session, task === undefined ? {} : { task })
         }
@@ -563,7 +660,8 @@ export class DesktopScreenHostBridge {
           return
         }
         if (active.state.kind !== 'ready' && active.state.kind !== 'finished') this.cancelTurn(active)
-        if (active.state.kind === 'ready' || active.hidden) {
+        // A hidden running bar stops like a shown one: its result stays until the person closes it.
+        if (active.state.kind === 'ready') {
           await this.closeSessionQuietly(screenSession, active.id)
           this.send({
             type: 'screen.state',
@@ -583,7 +681,7 @@ export class DesktopScreenHostBridge {
             screenSession.clearTeachingMarks?.(active.id)
             return
           }
-          await this.closeSessionQuietly(screenSession, active.id)
+          if (active.state.kind !== 'finished') return
         }
         await this.openOrReuseSession(screenSession, undefined)
         return
@@ -596,8 +694,8 @@ export class DesktopScreenHostBridge {
       }
       case 'openConversation': {
         const sessionId = typeof command.sessionId === 'string' ? command.sessionId : active?.spec.session
-        // A running session keeps its bar on screen in front of the Orsus window.
-        if (active !== undefined && (active.state.kind === 'ready' || active.state.kind === 'finished')) {
+        // A running or finished session keeps its bar on screen in front of the Orsus window.
+        if (active !== undefined && active.state.kind === 'ready') {
           await this.closeSessionQuietly(screenSession, active.id)
           this.send({
             type: 'screen.state',
@@ -709,7 +807,12 @@ export class DesktopScreenHostBridge {
       this.report('screen-unavailable')
       return undefined
     }
-    const session = preferredSessionId ?? (await controller.create({ sessionId: randomUUID() })).sessionId
+    // A reopened bar may resume only its own still-live work in this Host.
+    const store = this.ctx.get('sessions' as string) as { get(id: string): object | undefined } | undefined
+    const owned = this.ownedSession === undefined ? undefined : store?.get(this.ownedSession)
+    const resume = owned !== undefined && owned === this.ownedWork?.deref() ? this.ownedSession : undefined
+    const session = preferredSessionId ?? existing?.spec.session ?? resume
+      ?? await this.computerSession(controller)
     if (!this.connected) return undefined
     signal.throwIfAborted()
     const spec = await screenSession.resolveWithModelCheck({ session }, signal)
@@ -719,8 +822,32 @@ export class DesktopScreenHostBridge {
       await this.closeSessionQuietly(screenSession, opened.id)
       return undefined
     }
-    this.ownedSession = preferredSessionId === undefined ? session : undefined
+    this.ownedSession = preferredSessionId === undefined && (existing === undefined || session === this.ownedSession)
+      ? session : undefined
+    const work = this.ownedSession === undefined ? undefined : store?.get(this.ownedSession)
+    this.ownedWork = work === undefined ? undefined : new WeakRef(work)
     return screenSession.list().find(item => item.id === opened.id)
+  }
+
+  /**
+   * A new job from the bar in the Session of this computer: what was allowed "for this session" ended with the last
+   * job. A conversation the person opened the bar on keeps its permissions.
+   */
+  private startComputerJob(sessionId: string): void {
+    const host: { get(name: 'sessions' | 'sessionProjections'): unknown } = this.ctx
+    const session = (host.get('sessions') as BarSessions | undefined)?.get(sessionId)
+    const projections = host.get('sessionProjections') as BarProjections | undefined
+    if (session === undefined || projections?.stateOf(session, 'sessionWork')?.kind !== 'computer') return
+    session.append('session/grants-ended', {}, { ignorable: true })
+  }
+
+  /** Computer work started from the bar continues the one Session of this computer. */
+  private async computerSession(controller: SessionControllerLike): Promise<string> {
+    if (controller.forWork === undefined) return (await controller.create({ sessionId: randomUUID() })).sessionId
+    const { sessionId } = await controller.forWork({ kind: 'computer', ref: 'this-computer' })
+    // The screen service binds live Sessions only, and a continued one may be at rest.
+    await controller.resolveAgent?.(sessionId)
+    return sessionId
   }
 
   private report(
@@ -799,6 +926,28 @@ export class DesktopScreenHostBridge {
       state: active.state,
       hidden: active.hidden,
       stopHint: active.stopHint === true,
+    })
+  }
+
+  /** Between a result and the next action the overlay shows that the agent is thinking. */
+  private showThinking(sessionId: string): void {
+    const active = this.resolveScreenSession()?.list().find(item => item.spec.session === sessionId)
+    if (active?.state.kind !== 'working') return
+    this.send({ type: 'screen.overlay', activity: { kind: 'think' } })
+  }
+
+  /** Attach a small copy of a screenshot result to the latest step; the step stays without one when that fails. */
+  private publishStepPicture(sessionId: string, message: unknown): void {
+    const ref = imageOfToolResult(message)
+    const store = this.ctx.get('attachments' as string) as Partial<StepPictureStore> | undefined
+    if (ref === undefined || store?.readImageRequest === undefined
+      || this.resolveScreenSession()?.findBySession?.(sessionId) === undefined) return
+    void store.readImageRequest(ref, STEP_PICTURE).then((image) => {
+      if (this.disposed) return
+      const picture = { id: String(ref.attachmentId), url: `data:${image.mediaType};base64,${Buffer.from(image.data).toString('base64')}` }
+      this.updateLive(sessionId, live => ({ ...live, picture }))
+    }).catch((error: unknown) => {
+      this.ctx.logger.warn('screen host bridge: step picture unavailable', error)
     })
   }
 

@@ -1,6 +1,6 @@
 /** Account sign-out confirmation with the current task impact. */
 import { useState } from 'react'
-import { Button, IconButton, IconCloseOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconButton, IconCloseOutlineRegular, Modal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import css from './SignInDialog.module.css'
 
@@ -28,7 +28,7 @@ export function SignOutDialog({ running, signOut, close, t }: {
         <IconButton icon={IconCloseOutlineRegular} label={t('close')} disabled={busy} onClick={dismiss} />
       </div>
       <p className={css.description}>{t(running === 'unknown' ? 'signOutUnknownDescription' : running ? 'signOutRunningDescription' : 'signOutDescription')}</p>
-      {failed && <p className={css.description} role="alert">{t('failed')}</p>}
+      {failed && <ErrorBar>{t('failed')}</ErrorBar>}
     </div>
     <div className={css.actions}>
       <Button variant="ghost" className={css.secondaryButton} disabled={busy} onClick={dismiss}>{t('cancel')}</Button>

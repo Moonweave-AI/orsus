@@ -51,6 +51,80 @@ async function fixture(
 }
 
 describe('mountEnvironmentView', () => {
+  it('prepares a resident computer on first use and opens only the verified desktop', async () => {
+    const b = await fixture(true)
+    const act = vi.fn(async () => ({ ok: true, id: 'change' }))
+    b.ctx.provide('workspaceStore' as never, { act, undo: vi.fn() } as never)
+    const desk = { residentId: 'atlas', place: 'own', provider: 'docker', environmentId: 'vm1' }
+    const snapshot = {
+      desks: [] as (typeof desk)[], containerRuntime: { canBootstrapLocalContainer: true, otherProviders: [] },
+      agentsWithoutComputer: [{ residentId: 'atlas' }], newComputer: { sizePreset: 'small' },
+    }
+    const deskLifecycle = vi.fn(async () => {
+      snapshot.desks.push(desk)
+      return { ok: true, value: snapshot }
+    })
+    const switchTarget = vi.fn(async () => ({ ok: true, value: { activeTargetId: 'vm1' } }))
+      .mockResolvedValueOnce({ ok: true, value: { activeTargetId: 'host' } })
+    const listDesks = async () => {
+      const value = act.mock.calls.length && snapshot.desks.length === 0
+        ? { ...snapshot, desks: [{ residentId: 'atlas', place: 'own', provider: 'docker' }], agentsWithoutComputer: [] }
+        : snapshot
+      return { ok: true, value }
+    }
+    Object.assign(b.remote, { listDesks, deskLifecycle, switchTarget })
+    const entry = b.ctx.environmentViewTab
+    expect(await entry.openAgentComputer(SESSION, 'other')).toBeTruthy()
+    expect(act).not.toHaveBeenCalled()
+    expect(await entry.openAgentComputer(SESSION, 'atlas')).toBeTruthy()
+    expect(b.sidebar.openSessionTab).not.toHaveBeenCalled()
+    expect(await entry.openAgentComputer(SESSION, 'atlas')).toBeUndefined()
+    expect(act).toHaveBeenCalledTimes(1)
+    expect(deskLifecycle).toHaveBeenCalledExactlyOnceWith(SESSION, {
+      action: 'give', residentId: 'atlas', source: 'local-docker', sizePreset: 'small',
+    }, expect.any(AbortSignal))
+    expect(switchTarget).toHaveBeenLastCalledWith(SESSION, 'vm1', expect.any(AbortSignal))
+    expect(b.sidebar.openSessionTab).toHaveBeenCalledTimes(1)
+    await b.dispose()
+  })
+
+  it('opens an agent computer from where the agent is shown, through its main Session', async () => {
+    const b = await fixture(true)
+    const entry = b.ctx.environmentViewTab
+    expect(await entry.openResidentComputer('atlas', 'terminal')).toBeTruthy()
+    const openThread = vi.fn(async (): Promise<unknown> => ({ ok: true, value: { sessionId: SESSION } }))
+    b.ctx.provide('remote.residentProfile' as never, { openThread } as never)
+    b.ctx.provide('workspaceStore' as never, { act: vi.fn(), undo: vi.fn() } as never)
+    const desk = { residentId: 'atlas', place: 'own', provider: 'docker', environmentId: 'vm1' }
+    Object.assign(b.remote, {
+      listDesks: async () => ({ ok: true, value: { desks: [desk] } }),
+      deskLifecycle: vi.fn(),
+      switchTarget: vi.fn(async () => ({ ok: true, value: { activeTargetId: 'vm1' } })),
+    })
+    expect(await entry.openResidentComputer('atlas', 'terminal')).toBeUndefined()
+    expect(openThread).toHaveBeenCalledWith({ residentId: 'atlas' })
+    expect(b.sidebar.openSessionTab).toHaveBeenLastCalledWith(SESSION, 'terminal')
+    openThread.mockResolvedValueOnce({ ok: false, error: { message: 'No such agent.' } })
+    expect(await entry.openResidentComputer('atlas', 'files')).toBe('No such agent.')
+    await b.dispose()
+  })
+
+  it('restores an already assigned computer from the charter without replacing its resource settings', async () => {
+    const b = await fixture(true)
+    const desk = { residentId: 'atlas', place: 'own', provider: 'docker', sizePreset: 'large' }
+    const deskLifecycle = vi.fn(async () => ({ ok: true, value: { desks: [{ ...desk, environmentId: 'vm1' }] } }))
+    Object.assign(b.remote, {
+      listDesks: async () => ({ ok: true, value: { desks: [desk], agentsWithoutComputer: [] } }),
+      deskLifecycle, switchTarget: async () => ({ ok: true, value: { activeTargetId: 'vm1' } }),
+    })
+    expect(await b.ctx.environmentViewTab.openAgentComputer(SESSION, 'atlas')).toBeUndefined()
+    expect(deskLifecycle).toHaveBeenCalledExactlyOnceWith(SESSION, {
+      action: 'give', residentId: 'atlas', source: 'local-docker', sizePreset: 'large',
+    }, expect.any(AbortSignal))
+    expect(b.sidebar.openSessionTab).toHaveBeenCalledOnce()
+    await b.dispose()
+  })
+
   it('reveals the requested screen task once and ignores visibility changes and late events', async () => {
     type Update = { readonly active: boolean; readonly openSessionId?: string }
     let notify: (value: Update) => void = () => {}
@@ -404,6 +478,11 @@ describe('mountEnvironmentView', () => {
       })),
     })
     await expect(b.ctx.screenSessionEntry.open()).rejects.toThrow('No screen shell')
+    // A take-over that fails outside the view opens it instead of staying silent.
+    Object.assign(b.remote, { setPaused: vi.fn(async () => { throw new Error('offline') }) })
+    b.sidebar.openSessionTab.mockClear()
+    await b.ctx.screenSessionEntry.pauseForTakeover(SESSION)
+    expect(b.sidebar.openSessionTab).toHaveBeenCalledWith(SESSION, ENVIRONMENT_KIND)
     expect(b.ctx.get('computerDock')).toBeDefined()
 
     // Focus a recorded step frame via computerDock service -> opens Environment tab and sets focusedStepFrame.

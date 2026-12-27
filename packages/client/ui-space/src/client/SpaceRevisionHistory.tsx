@@ -1,6 +1,6 @@
 /** Paged revision metadata with full document bodies acquired only for expanded rows. */
 import { useState } from 'react'
-import { EmptyState, ErrorState, Button, MarkdownText, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, EmptyState, ErrorState, Button, MarkdownText, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PageRevisionSummary } from '@moonweaveai/orsus-api-space-controller/types'
 import type { SpaceActions, SpaceRevisionHistory as HistoryState } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -49,8 +49,8 @@ function RevisionRow({ item, detail, actions, t }: {
   }}>
     <summary>{t('revision.inspect', { sequence: item.sequence })}<time dateTime={item.createdAt}>{item.createdAt}</time></summary>
     {!open ? null : <div className={css.body}>
-      {detail?.error == null ? null : <p className={css.error} role="alert">{detail.error}
-        <Button size="sm" variant="ghost" onClick={() => { void actions.loadRevisionDetail(item.pageId, item.id) }}>{t('editor.retry')}</Button></p>}
+      {detail?.error == null ? null : <ErrorBar>{detail.error}
+        <Button size="sm" variant="ghost" onClick={() => { void actions.loadRevisionDetail(item.pageId, item.id) }}>{t('editor.retry')}</Button></ErrorBar>}
       {detail?.loading === false ? detail.revision?.text == null ? <p>{item.mediaType} {item.byteSize ?? ''}</p>
         : <MarkdownText text={detail.revision.text} labels={{
           code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') }, footnotes: t('markdown.footnotes'),

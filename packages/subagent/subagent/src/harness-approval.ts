@@ -107,6 +107,7 @@ interface HarnessAutonomy {
 }
 
 interface DuckFleetApprovalQueue {
+  getRun?(runId: string): unknown
   requestFleetApproval?(request: {
     readonly runId: string
     readonly harnessId: string
@@ -193,7 +194,9 @@ export async function forwardHarnessApproval(
     }
   }
 
-  if (parent === undefined && request.permissionMode === 'full') {
+  const queued = request.runId !== undefined
+    && (ctx.get('harnessScheduler' as string) as DuckFleetApprovalQueue | undefined)?.getRun?.(request.runId) !== undefined
+  if ((parent === undefined || (queued && approval?.effectivePolicy(parent.session) !== 'never')) && request.permissionMode === 'full') {
     return {
       decision: 'allowed',
       mode: 'full',
@@ -210,8 +213,14 @@ export async function forwardHarnessApproval(
     : assessment.riskLevel
   const autoSafe = assessment === undefined ? declared === 'low' : declared !== 'high' && assessment.tier <= 1
 
-  if (parent === undefined) {
-    const fleetMode = request.permissionMode
+  // A worker asks in its own tab, so the question also reaches the person when the parent's turn has ended.
+  // A run id the scheduler does not know has no tab to ask in; its parent answers.
+  const workerQueue = queued
+  if (workerQueue && parent !== undefined && approval?.effectivePolicy(parent.session) === 'never') {
+    return { decision: 'denied', mode: 'never', reason: 'Denied deterministically under approval policy "never"' }
+  }
+  if (parent === undefined || workerQueue) {
+    const fleetMode = request.permissionMode ?? (workerQueue ? 'ask' : undefined)
     if (fleetMode === 'auto' && autoSafe) {
       return {
         decision: 'allowed',

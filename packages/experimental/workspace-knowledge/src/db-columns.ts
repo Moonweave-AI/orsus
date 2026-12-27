@@ -12,12 +12,7 @@ export interface DbDefaultColumn {
   readonly locked?: boolean
 }
 
-/** Schema columns of a database that stores none of its own. */
+/** Schema columns of a database that stores none of its own. A new database starts with `Name` only and nothing locked. */
 export const DEFAULT_DB_SCHEMA: readonly DbDefaultColumn[] = [
-  { id: 'name', name: 'Name', type: 'text', show: true, locked: true },
-  { id: 'status', name: 'Status', type: 'select', show: true },
-  { id: 'owner', name: 'Owner', type: 'person', show: true },
-  { id: 'date', name: 'Target', type: 'date', show: true },
-  { id: 'area', name: 'Area', type: 'multi', show: true },
-  { id: 'risk', name: 'Risk', type: 'select', show: true },
+  { id: 'name', name: 'Name', type: 'text', show: true },
 ]

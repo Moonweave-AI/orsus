@@ -3,11 +3,12 @@
  * `schedule` occurrences as true time spans with agent avatar, title, recorded start–end time, and session jump.
  */
 
+import type { MutableRefObject } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { IconButton } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconButton, hueStyle } from '@moonweaveai/orsus-client-ui-primitives'
 import { Who } from '../projects/parts.tsx'
 import { displayBlockTitle, useT, useWork, type Block, type Id, type Task } from '../projects/model.tsx'
-import { effectiveBlockRunState, type PlannedScheduleRun } from './schedules.ts'
+import { LAYER_HUE, effectiveBlockRunState, type PlannedScheduleRun } from './schedules.ts'
 import { fmtHour, isEditableBlock } from './slots.ts'
 import type { PopoverSelection } from './TimeGridView.tsx'
 import css from './calendar.module.css'
@@ -23,10 +24,15 @@ export interface AgentLaneColumnProps {
   readonly spanHours: number
   readonly selectedKey: string | null
   readonly resizeDraft: { readonly id: Id; readonly day: number; readonly to: number } | null
+  readonly movingBlockId?: Id | null | undefined
+  readonly suppressClickRef?: MutableRefObject<boolean> | undefined
   readonly laneStyle: (id: string) => { readonly left: string; readonly width: string }
   /** Whether a span is drawn as a narrow strip that shows only the agent's picture. */
   readonly isStrip: (id: string) => boolean
   readonly onSelectItem: (selection: PopoverSelection) => void
+  readonly onBeginMove?: ((e: React.PointerEvent<HTMLButtonElement>, block: Block) => void) | undefined
+  readonly onBeginResize?: ((e: React.PointerEvent<HTMLButtonElement>, block: Block) => void) | undefined
+  readonly onKeyboardResize?: ((block: Block, nextTo: number) => void) | undefined
 }
 
 /**
@@ -44,9 +50,14 @@ export function AgentLaneColumn({
   spanHours,
   selectedKey,
   resizeDraft,
+  movingBlockId = null,
+  suppressClickRef,
   laneStyle,
   isStrip,
   onSelectItem,
+  onBeginMove,
+  onBeginResize,
+  onKeyboardResize,
 }: AgentLaneColumnProps) {
   const t = useT()
   const work = useWork()
@@ -80,21 +91,25 @@ export function AgentLaneColumn({
           <div
             key={itemKey}
             className={css['agentSpanWrap']}
+            data-dragging={movingBlockId === b.id || undefined}
             style={{ top: yPct(b.from), height: `calc(${hPct(dur)} - 2px)`, ...laneStyle(`run:${b.id}`) }}
           >
             <button
               type="button"
-              className={css['agentSpan']}
+              className={css['agentSpan']} style={hueStyle(LAYER_HUE.run)}
               data-mode={mode}
               data-short={dur < 0.85 || undefined}
               data-outline={isOutline || undefined}
               data-strip={isStrip(`run:${b.id}`) || undefined}
               data-selected={selectedKey === itemKey || undefined}
-              draggable={editable && b.repeat === undefined}
-              onDragStart={(e) => { e.dataTransfer.setData('text/block', b.id) }}
+              data-editable={(editable && b.repeat === undefined) || undefined}
+              onPointerDown={(e) => { onBeginMove?.(e, b) }}
               aria-label={`${label} · ${timeRange}${statusDetail === undefined ? '' : ` · ${statusDetail}`}`}
               title={`${label} · ${timeRange}${isOutline ? '' : ` · ${t('cal.runRecord')}`}`}
-              onClick={(e) => { onSelectItem({ kind: 'block', block: b, dayOff, anchor: e.currentTarget }) }}
+              onClick={(e) => {
+                if (suppressClickRef?.current === true) return
+                onSelectItem({ kind: 'block', block: b, dayOff, anchor: e.currentTarget })
+              }}
             >
               <span className={css['agentFig']}>
                 <Who id={b.who} size={dur < 0.85 ? 15 : 18} />
@@ -131,6 +146,23 @@ export function AgentLaneColumn({
                 />
               </span>
             )}
+            {editable && b.repeat === undefined && onBeginResize !== undefined && (
+              <button
+                type="button"
+                className={css['resizeGrip']}
+                data-testid={`cal-resize-${b.id}`}
+                aria-label={`${label} · ${t('cal.resizeEnd')}`}
+                onPointerDown={(e) => { onBeginResize(e, b) }}
+                onClick={(e) => { e.stopPropagation() }}
+                onKeyDown={(e) => {
+                  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && onKeyboardResize !== undefined) {
+                    e.preventDefault(); e.stopPropagation()
+                    const nextTo = Math.max(b.from + 0.5, Math.min(24, b.to + (e.key === 'ArrowDown' ? 0.5 : -0.5)))
+                    if (nextTo !== b.to) onKeyboardResize(b, nextTo)
+                  }
+                }}
+              />
+            )}
           </div>
         )
       })}
@@ -147,7 +179,7 @@ export function AgentLaneColumn({
           >
             <button
               type="button"
-              className={css['agentSpan']}
+              className={css['agentSpan']} style={hueStyle(LAYER_HUE.run)}
               data-mode={mode}
               data-short={dur < 0.85 || undefined}
               data-outline="true"

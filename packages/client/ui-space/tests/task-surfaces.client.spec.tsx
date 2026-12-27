@@ -66,7 +66,10 @@ it('lists reviewed page access and a command, and holds confirmation while it wo
   expect(within(dialog).getByRole('button', { name: en['confirm.working'] }).hasAttribute('disabled')).toBe(true)
   view.rerender(<SpaceTaskExecution screen={screenWith({ error: 'The Host refused this run', issue: 'unsaved' })} actions={actions} t={t} />)
   expect(within(dialog).getAllByRole('alert').map(item => item.textContent)).toEqual(['The Host refused this run', en['record.unsaved']])
+  expect(within(dialog).getAllByRole('alert').every(item => item.querySelector('button') === null)).toBe(true)
   expect(within(dialog).getByRole('button', { name: en['confirm.apply'] }).hasAttribute('disabled')).toBe(true)
+  view.rerender(<SpaceTaskExecution screen={screenWith({ error: "run '11111111-1111-4111-8111-111111111111' failed" })} actions={actions} t={t} />)
+  expect(within(dialog).getByRole('alert').textContent).toBe(en['space.actionError'])
   view.rerender(<SpaceTaskExecution screen={screenWith({ issue: 'record.unsaved', review: { ...review, pageAccess: undefined, inputs: [],
     agentId: 'unknown', command: null } })} actions={actions} t={t} />)
   expect(within(dialog).getByText(en['execution.rootTask'])).toBeTruthy()

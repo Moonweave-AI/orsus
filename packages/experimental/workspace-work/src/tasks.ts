@@ -138,6 +138,36 @@ export function assertNoTaskDependencyCycle(
   }
 }
 
+function actorForMember(actor: WorkspaceActor): string | undefined {
+  if (actor.kind === 'agent') return actor.forMember !== undefined && actor.forMember !== actor.id ? actor.forMember : undefined
+  if (actor.agentAuthored === true) return actor.forMember
+  return undefined
+}
+
+function lastActorStamp(
+  actor: WorkspaceActor,
+  resolvePersonId?: ResolvePersonIdPort,
+): Pick<TaskRecord, 'lastBy' | 'lastByAgent' | 'lastForMember'> {
+  const lastBy = normalizePersonRef(resolvePersonId, actor.spaceId, actor.id)
+  const forMember = actorForMember(actor)
+  return {
+    lastBy,
+    ...(actor.agentAuthored === true ? { lastByAgent: true } : {}),
+    ...(forMember === undefined ? {} : { lastForMember: normalizePersonRef(resolvePersonId, actor.spaceId, forMember) }),
+  }
+}
+
+/**
+ * The row signed by this write. An earlier agent mark is dropped, so a person's own edit is never shown as an agent's.
+ * @param row - task before the write.
+ * @param actor - who writes it.
+ * @returns the row with its last-editor fields replaced.
+ */
+export function signedTask<T extends TaskRecord>(row: T, actor: WorkspaceActor): T {
+  const { lastByAgent: _agent, lastForMember: _for, ...rest } = row
+  return { ...rest, ...lastActorStamp(actor) } as T
+}
+
 function normalizePersonRef(
   resolvePersonId: ResolvePersonIdPort | undefined,
   spaceId: string,
@@ -422,10 +452,13 @@ export function registerTasks(
         dependent, !isTerminalTaskStatus(before.status), !isTerminalTaskStatus(after.status), lookupWithAfter,
       )
       if ((dependent.blocked === true) === blocked) continue
+      const { lastByAgent: _agent, lastForMember: _for, ...clean } = dependent
       changes.put(TASK_KIND, ACCESS.task, dependent, {
-        ...dependent,
+        ...clean,
         blocked,
-        lastBy: after.lastBy,
+        ... (after.lastBy === undefined ? {} : { lastBy: after.lastBy }),
+        ... (after.lastByAgent === true ? { lastByAgent: true } : {}),
+        ... (after.lastForMember === undefined ? {} : { lastForMember: after.lastForMember }),
         rev: dependent.rev + 1,
       })
     }
@@ -514,7 +547,14 @@ export function registerTasks(
         const normalizedAssignee = typeof input.assignee === 'string'
           ? normalizePersonRef(resolvePersonId, actor.spaceId, input.assignee)
           : (input.assignee ?? null)
-        const normalizedBy = normalizePersonRef(resolvePersonId, actor.spaceId, input.by ?? actor.id)
+        // An agent signs as itself; only a person's own write may name another creator.
+        const namedBy = actor.kind === 'agent' || actor.agentAuthored === true ? undefined : input.by
+        const normalizedBy = normalizePersonRef(resolvePersonId, actor.spaceId, namedBy ?? actor.id)
+        const byAgent = namedBy === undefined && actor.agentAuthored === true ? true : undefined
+        const rawForMember = namedBy === undefined ? actorForMember(actor) : undefined
+        const normalizedForMember = rawForMember === undefined
+          ? undefined
+          : normalizePersonRef(resolvePersonId, actor.spaceId, rawForMember)
         const inferredOrigin = resolveCallerOrigin?.(actor)
         const effectiveSessionId = input.sessionId ?? inferredOrigin?.sessionId
         const effectiveSessionTurnSeq = input.sessionTurnSeq
@@ -542,6 +582,8 @@ export function registerTasks(
           created: Math.floor(clock() / 86_400_000), createdAt: Math.max(clock(), latestCreatedAt + 1),
           ...taskStatus === 'done' ? { completedAt: clock() } : {},
           by: normalizedBy, lastBy: normalizedBy, rev: input.rev ?? 1,
+          ...(byAgent === true ? { byAgent: true, lastByAgent: true } : {}),
+          ...(normalizedForMember === undefined ? {} : { forMember: normalizedForMember, lastForMember: normalizedForMember }),
           ...input.est === undefined ? {} : { est: input.est },
           ...effectiveBlocked === undefined ? {} : { blocked: effectiveBlocked },
           ...input.blockedBy === undefined ? {} : { blockedBy: input.blockedBy },
@@ -608,10 +650,11 @@ export function registerTasks(
         } else if (normalizedPatch.blocked === undefined && isTerminalTaskStatus(before.status) && (patched.blockedBy?.length ?? 0) > 0) {
           recomputedBlocked = computeTaskBlocked(patched, lookupWithPatched)
         }
+        const { lastByAgent: _prevAgent, lastForMember: _prevFor, ...patchedClean } = patched
         const after = withCompletion(before, {
-          ...patched,
+          ...patchedClean,
           ...(recomputedBlocked === undefined ? {} : { blocked: recomputedBlocked }),
-          lastBy: normalizePersonRef(resolvePersonId, actor.spaceId, actor.id),
+          ...lastActorStamp(actor, resolvePersonId),
           rev: before.rev + 1,
         }, clock())
         const fields = Object.keys(input.patch)
@@ -647,7 +690,8 @@ export function registerTasks(
         const before = ownTask(input.id, actor)
         const prevSubs = before.subs ?? []
         const nextSubs = [...prevSubs, { title: input.title, done: input.done === true }]
-        const after: TaskRecord = { ...before, subs: nextSubs, lastBy: actor.id, rev: before.rev + 1 }
+        const { lastByAgent: _prevA, lastForMember: _prevF, ...cleanBefore } = before
+        const after: TaskRecord = { ...cleanBefore, subs: nextSubs, ...lastActorStamp(actor, resolvePersonId), rev: before.rev + 1 }
         return {
           target: target(before),
           text: { key: 'task.updated', params: { id: before.id, fields: 'subs' } },
@@ -671,7 +715,8 @@ export function registerTasks(
         if (current === undefined) throw new WorkspaceActionInvalid({ key: 'task.subtask-not-found' })
         const nextDone = input.done ?? !current.done
         const nextSubs = prevSubs.map((sub, idx) => (idx === input.index ? { ...sub, done: nextDone } : sub))
-        const after: TaskRecord = { ...before, subs: nextSubs, lastBy: actor.id, rev: before.rev + 1 }
+        const { lastByAgent: _prevA, lastForMember: _prevF, ...cleanBefore } = before
+        const after: TaskRecord = { ...cleanBefore, subs: nextSubs, ...lastActorStamp(actor, resolvePersonId), rev: before.rev + 1 }
         return {
           target: target(before),
           text: { key: 'task.updated', params: { id: before.id, fields: 'subs' } },
@@ -695,11 +740,11 @@ export function registerTasks(
           target: target(before),
           text: { key: 'task.moved', params: { id: before.id, project: project.name } },
           apply: () => {
-            const { milestone: _milestone, ...rest } = before
+            const { milestone: _milestone, lastByAgent: _prevA, lastForMember: _prevF, ...rest } = before
             const after: TaskRecord = {
               ...rest,
               project: input.project,
-              lastBy: actor.id,
+              ...lastActorStamp(actor, resolvePersonId),
               rev: before.rev + 1,
               ...input.milestone === undefined ? {} : { milestone: input.milestone },
             }
@@ -730,7 +775,7 @@ export function registerTasks(
           ask: { key: 'task.delete-ask', params: { id: before.id } },
           bindings: taskBindings(before, actor),
           apply: () => {
-            const trashed = { ...before, trashed: true, trashedAt: clock(), trashedBy: actor.id, lastBy: actor.id, rev: before.rev + 1 }
+            const trashed = signedTask({ ...before, trashed: true, trashedAt: clock(), trashedBy: actor.id, rev: before.rev + 1 }, actor)
             const changes = new Changes(domain).put(TASK_KIND, ACCESS.task, before, trashed)
             for (const block of spaceRows(domain, ACCESS.block, actor)) {
               if (block.task !== before.id || block.kind === 'run') continue
@@ -745,13 +790,12 @@ export function registerTasks(
               const nextBlocked = blockedAfterBlockerChange(
                 { ...task, blockedBy }, !isTerminalTaskStatus(before.status), false, lookupWithoutBefore,
               )
-              changes.put(TASK_KIND, ACCESS.task, task, {
+              changes.put(TASK_KIND, ACCESS.task, task, signedTask({
                 ...task,
                 blockedBy,
                 blocked: nextBlocked,
-                lastBy: actor.id,
                 rev: task.rev + 1,
-              })
+              }, actor))
             }
             return changes.apply(null)
           },
@@ -776,7 +820,7 @@ export function registerTasks(
           apply: () => {
             const { trashedWith: _with, trashedAt: _at, trashedBy: _by, ...rest } = before
             return new Changes(domain)
-              .put(TASK_KIND, ACCESS.task, before, { ...rest, trashed: false, lastBy: actor.id, rev: before.rev + 1 })
+              .put(TASK_KIND, ACCESS.task, before, signedTask({ ...rest, trashed: false, rev: before.rev + 1 }, actor))
               .apply(null)
           },
           inverse: () => ({ action: 'deleteTask', input: { id: before.id } }),
@@ -793,14 +837,13 @@ export function registerTasks(
       input: cancelInput,
       plan(input, actor) {
         const before = ownTask(input.id, actor)
-        const after = withCompletion(before, {
+        const after = withCompletion(before, signedTask({
           ...before,
           status: 'canceled',
           ...(before.blocked !== undefined || (before.blockedBy?.length ?? 0) > 0 ? { blocked: false } : {}),
-          lastBy: actor.id,
           rev: before.rev + 1,
           ...input.reason === undefined ? {} : { canceledReason: input.reason },
-        }, clock())
+        }, actor), clock())
         return {
           target: target(before),
           text: { key: 'task.canceled', params: { id: before.id } },
@@ -835,9 +878,9 @@ export function registerTasks(
             const changes = new Changes(domain)
             for (const { before, rank } of moved) {
               const { queueRank: _placed, ...rest } = before
-              changes.put(TASK_KIND, ACCESS.task, before, {
-                ...rest, ...(rank === null ? {} : { queueRank: rank }), lastBy: actor.id, rev: before.rev + 1,
-              })
+              changes.put(TASK_KIND, ACCESS.task, before, signedTask({
+                ...rest, ...(rank === null ? {} : { queueRank: rank }), rev: before.rev + 1,
+              }, actor))
             }
             return changes.apply(null)
           },
@@ -860,7 +903,7 @@ export function registerTasks(
           target: target(before),
           text: { key: archived ? 'task.archived' : 'task.unarchived', params: { id: before.id } },
           apply: () => new Changes(domain)
-            .put(TASK_KIND, ACCESS.task, before, { ...before, archived, lastBy: actor.id, rev: before.rev + 1 })
+            .put(TASK_KIND, ACCESS.task, before, signedTask({ ...before, archived, rev: before.rev + 1 }, actor))
             .apply(null),
           inverse: () => ({ action: 'archiveTask', input: { id: before.id, archived: before.archived === true } }),
         }
@@ -888,26 +931,25 @@ export function registerTasks(
           target: target(into),
           text: { key: 'task.merged', params: { from: from.id, into: into.id } },
           apply: () => {
-            const merged: TaskRecord = {
-              ...into, lastBy: actor.id, rev: into.rev + 1, labels: unique([...into.labels, ...from.labels]),
+            const merged: TaskRecord = signedTask({
+              ...into, rev: into.rev + 1, labels: unique([...into.labels, ...from.labels]),
               subs: [...into.subs ?? [], ...from.subs ?? []],
               relates: unique([...into.relates ?? [], ...from.relates ?? []]).filter(other => other !== into.id && other !== from.id),
-            }
+            }, actor)
             const changes = new Changes(domain)
               .put(TASK_KIND, ACCESS.task, into, merged)
-              .put(TASK_KIND, ACCESS.task, from, {
-                ...from, trashed: true, trashedAt: clock(), trashedBy: actor.id, lastBy: actor.id, rev: from.rev + 1,
-              })
+              .put(TASK_KIND, ACCESS.task, from, signedTask({
+                ...from, trashed: true, trashedAt: clock(), trashedBy: actor.id, rev: from.rev + 1,
+              }, actor))
             const relink = (items: readonly string[] | undefined, self: string) =>
               unique((items ?? []).map(other => other === from.id ? into.id : other)).filter(other => other !== self)
             for (const task of relinked) {
-              changes.put(TASK_KIND, ACCESS.task, task, {
+              changes.put(TASK_KIND, ACCESS.task, task, signedTask({
                 ...task,
-                lastBy: actor.id,
                 rev: task.rev + 1,
                 blockedBy: relink(task.blockedBy, task.id),
                 relates: relink(task.relates, task.id),
-              })
+              }, actor))
             }
             for (const block of movedBlocks) {
               changes.put('block', ACCESS.block, block, { ...block, task: into.id, rev: block.rev + 1 })
@@ -941,26 +983,23 @@ export function registerTasks(
           target: target(into),
           text: { key: 'task.unmerged', params: { from: from.id, into: into.id } },
           apply: () => {
-            const restoredInto: TaskRecord = {
+            const restoredInto: TaskRecord = signedTask({
               ...applyPatch(into, { labels: input.into.labels, subs: input.into.subs, relates: input.into.relates }),
-              lastBy: actor.id,
               rev: into.rev + 1,
-            }
-            const restoredFrom: TaskRecord = {
+            }, actor)
+            const restoredFrom: TaskRecord = signedTask({
               ...applyPatch(from, { trashed: input.from.trashed, trashedAt: input.from.trashedAt, trashedBy: input.from.trashedBy }),
-              lastBy: actor.id,
               rev: from.rev + 1,
-            }
+            }, actor)
             const changes = new Changes(domain)
               .put(TASK_KIND, ACCESS.task, into, restoredInto)
               .put(TASK_KIND, ACCESS.task, from, restoredFrom)
             for (const entry of input.relinked) {
               const current = ownTask(entry.id, actor)
-              const restored: TaskRecord = {
+              const restored: TaskRecord = signedTask({
                 ...applyPatch(current, { blockedBy: entry.blockedBy, relates: entry.relates }),
-                lastBy: actor.id,
                 rev: current.rev + 1,
-              }
+              }, actor)
               changes.put(TASK_KIND, ACCESS.task, current, restored)
             }
             for (const blockId of input.blocks) {

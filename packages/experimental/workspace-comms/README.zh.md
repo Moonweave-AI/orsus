@@ -25,6 +25,12 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+消息按发送者所在空间解析成员、文件和工作会话 ID。打开会话选项卡时，`listSessionReferences` 会合并未关闭的工作会话及会话控制器中可见的首页和聊天会话，去重后返回列表，不返回对话内容。仅发起人可分享产品会话的对话内容。未记录发起人时，仅空间所有者可分享。`previewSessionReference` 返回所选摘录和当前接收人。仅预览返回历史窗口之前的事件数以及是否因长度限制省略了对话正文。事件数包含非消息事件。主机在拼接对话时记录角色标记的位置，计入标题和空行。正文中引用的角色名仍属于正文。发送时会重新计算标记位置，并将位置、发送人、对话、成员和摘录与预览核对。只有能读取摘录的查看者才能获得这些位置。摘录仅包含最近的用户与助手文本，不包含工具和推理内容。`sessionExcerptChars` 默认将每个关联会话的文本总量限制为 8192 个字符。清空记录会为当前成员保存显示截止位置并推进已读位置。
+
+对于已绑定的工作会话，空间时间线记录轮次和步骤的时间、可见的会话标题、工具名称与执行状态，不记录工具参数、返回内容或私有推理。智能体自行发起的会话会以该智能体的名义写入空间记录，因此工作列表会显示真正的发起者。
+
+成员可在 `bindSessionAgent` 中指定 `goal`。仅该成员能在未关闭且仍绑定原智能体的会话上看到目标关联。
+
 在 [workspace-domain](../workspace-domain/README.zh.md) 之后挂载本包，并提供 `ctx.spaceChat`、`ctx.humanInbox`、`ctx.autonomyAllowances`、`ctx.residents`、`ctx.spaceRegistry` 和 `ctx.storageDomain`。组织配置文件会挂载它。
 
 ```yaml
@@ -58,6 +64,9 @@ kind: "package-reference"
 - 会话：`createSession`、`renameSession`、`closeSession`、`reopenSession`、`createCheckpoint`、`deleteCheckpoint`、`requestRevert`、`reopenCheckpoint`。
 - 收件箱：`allowRequest`、`denyRequest`、`answerInbox`、`markInboxRead`、`snoozeInbox`、`dismissInbox`、`restoreInboxItem`。`answerInbox` 对单个问题接受 `text` 或 `choice`；对多个问题接受 `answers`，每个问题一项。
 - 许可：`grantAllowance`、`revokeAllowance`、`useCapability`。
+- 智能体集群读取（仅成员，不写入任何内容）：`querySwarmWork`、`querySwarmTrace`、`searchSwarmWork`。
+
+工作集合包含本空间最近 `swarmWorkDays` 天（14）内的会话、任务和运行，最多 `swarmWorkSessions` 条（500），以及尚无工作记录的进行中目标、项目和自动化。一次读取最多载入 `swarmWorkReadBatch` 份（40）尚未读过的会话日志，从最新的开始，并把答复标为 `pending`，页面随后再次读取。有工作在运行或等待时，页面每隔 `swarmWorkRefreshMs` 毫秒（4000）重新读取。`searchSwarmWork` 读取时间范围内的全部日志，每步返回 `swarmSearchLimit` 条（50）匹配。
 
 `createCheckpoint` 通过 `ctx.sessionSnapshots` 保存所绑定产品 Session 的工作区文件，并把快照标识存入记录的 `snapshot` 字段；`branch: true` 只记录分支的起点。`requestRevert` 恢复这些文件，并把被替换的文件保存为备份检查点；`reopenCheckpoint` 恢复备份，若回退之后文件又有改动，则把它们保存为另一个检查点。无论调用给出什么标识，它只重新打开同一 Session 中被回退丢弃的检查点，也只删除所撤销那次回退产生的备份。检查点动作对属于其他空间的 Session 返回 `session.not-found`，对非管理者操作未归属空间的 Session 返回 `checkpoint.managers-only`。对带有已保存文件的记录执行 `deleteCheckpoint` 需要与恢复相同的权限，智能体还必须正在该会话中运行；撤销创建操作始终对创建者开放。所有者回退时先取消该 Session 正在运行的轮次并保留其排队输入；轮次运行中智能体的调用会被拒绝。当同一工作区目录上还有其他存活 Session 时，除非共享目录处于空闲且调用方显式允许，否则恢复以 `checkpoint.folder-busy` 被拒绝。被拒绝或恢复失败时不写任何记录，并以 `checkpoint.*` 键应答。两种恢复之后，该 Session 的智能体以及共享同一工作区目录的其他存活 Session 都会在日志中收到一条 `checkpoint-restored` 通知，由它自己发起的调用除外；通知不会启动轮次。保存被替换文件的检查点带有 `replacedBy`，其 `title` 是所恢复检查点的名称；若恢复的是自动保存的起始检查点，则改为设置 `ofStart`。
 
@@ -72,7 +81,7 @@ space-chat、human-inbox 和 autonomy 不保存修订号，也不发布实体补
 
 `allowRequest` 接受范围 `once`、`session`、`hour` 和 `always`；高风险调用和非智能体撰写的草稿只接受 `once`，未指明 Session 的草稿不接受 `session`。实体以 `onceOnly` 和 `sessionless` 报告这两点，以 `storedAllowance` 报告由已存许可给出的决定。当所请求操作的 `session` 审批找不到该智能体的打开会话时，操作照常执行，不存储许可，实体带有 `allowanceNotStored`。`useCapability` 是 sensitive 的并指明其能力。智能体的调用在已存许可下立即执行（`preapproval` 调用 `allowances.use`）；等待审批的调用在审批结清时授予成员所选的会话或一小时许可。结束会话会撤销其会话范围的许可。
 
-已读标记和稍后处理属于成员。`group.unread` 来自查看者的聊天已读位置，`needs` 群组有来自其智能体的未处理收件箱条目。连接应用和代码评审的批准请求使用这些包写出的文字作为标题和说明；其他工具的批准请求保留写明工具名称的标题，因为其文字可能包含智能体的话。
+已读标记和稍后处理属于成员。已处理的收件箱事项对所有收件人均显示为已读。`group.unread` 来自查看者的聊天已读位置，`needs` 群组有来自其智能体的未处理收件箱条目。连接应用和代码评审的批准请求使用这些包写出的文字作为标题和说明；其他工具的批准请求保留写明工具名称的标题，因为其文字可能包含智能体的话。
 
 存储是 `workspace_comms` 存储域（版本 1），含 `rev`、`session`、`checkpoint` 和 `allowance_unstored` 表。
 

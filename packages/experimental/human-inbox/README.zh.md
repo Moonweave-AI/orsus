@@ -69,7 +69,7 @@ kind: "package-reference"
 | `onChange(listener)` | 观察 `posted`、`decided`、`expired`、`reopened`、`rerouted`、`read`、`answered`、`acted`、`deferred`、`restored` 变更；返回注销函数。 |
 | `answerQuestion(id, answer, actor, bridge)` | 经 Host 通往 `userQuestions.answer` 的桥回答未决 `question` 条目，再把它处理为 `done`。桥只接受等待结束后由会话延续的问题。 |
 | `performAction(id, index, actor, perform)` | 经 Host 的 `perform` 回调执行未决 `alert` 的一个动作（重试调度或自动化运行的 `retry`，或 `reauth`），并把这次尝试审计为 `acted`。条目保持未决。 |
-| `setRead(id, read, actor)` / `markAllRead(principal, section?)` | 设置某个人类的已读标记，或把其整个列表标为已读。标记按主体保存，不写审计记录；`list` 用 `unread` 过滤。 |
+| `setRead(id, read, actor)` / `markAllRead(principal, section?)` | 只设置未处理事项的已读标记。已处理事项对所有收件人均视为已读，包括缺少标记的历史记录。标记按主体保存，不写审计记录；`list` 用 `unread` 过滤。 |
 | `registerApproverPolicy(policy)` | 添加每个 `approval` 决定者都必须通过的检查。没有策略时，任何收件人都可以决定。 |
 
 答复器发布的 `approval` 事项带有 `toolCall`：`sessionId`、`callId`、`toolName`，以及当请求方策略用 `describeToolApproval` 描述过该调用时的 `pluginId` 和 `arguments`（完整的参数 JSON 文本）。审批界面展示这些字段，并用 `decide(id, 'approved' | 'rejected', { kind: 'human', principal })` 结束事项；决定只适用于这一次调用。紧迫措辞检查不扫描 `arguments`。

@@ -1,0 +1,34 @@
+/** Compact source status above the independently scrolling reviews. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40%;
+  margin: 0 12px;
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+}
+.line, .actions, .toggle { display: flex; align-items: center; gap: 4px; }
+.line { justify-content: space-between; padding: 2px 0; }
+.toggle {
+  min-width: 0;
+  gap: 6px;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--dsw-radius-6);
+  font: inherit;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.toggle:hover { background: var(--dsw-state-hover); }
+.toggle:focus-visible { outline: 2px solid var(--dsw-text-2); outline-offset: -2px; }
+.toggle svg:first-child { color: var(--dsw-warn-fg); }
+.details { overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 6px; overflow-wrap: anywhere; }
+.actions { flex-wrap: wrap; padding: 4px 0; }
+.details p { margin: 0 0 6px; }
+.source { border-top: var(--dsw-border-width) solid var(--dsw-border-subtle); padding: 4px 0; }
+.source h2 { margin: 0; min-width: 0; font: inherit; color: var(--dsw-text-1); font-weight: var(--dsw-font-weight-medium); }

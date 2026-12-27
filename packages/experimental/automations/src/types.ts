@@ -45,6 +45,9 @@ export function AutomationRunId(value: string): AutomationRunId {
 /** Most characters of any single identifier or short name in a rule. */
 export const MAX_NAME_CHARS = 200
 
+/** A draft-only Orsus group trigger stores this prefix and the stable group id in its channel. */
+export const REPLY_DRAFT_CHANNEL = 'orsus:reply-draft:'
+
 /** Every trigger kind. */
 export const TRIGGER_KINDS = [
   'record.created', 'record.status.changed', 'record.property.changed', 'record.due', 'record.button',
@@ -165,6 +168,8 @@ export type AutomationAction =
     readonly kind: 'ask-resident'
     readonly resident: ResidentId
     readonly instruction: string
+    /** Title of the page the agent writes its result to. Items the page already holds are not added again. */
+    readonly page?: string | undefined
     readonly autonomyCap: AutonomyLevel
     readonly budgetCap: number
   }
@@ -308,6 +313,13 @@ export interface AutomationRuleView extends Omit<AutomationRule, 'origin'> {
   readonly spaceId?: string | undefined
   /** Why a rule that uses a connected app cannot run now; absent when nothing prevents it. */
   readonly unavailable?: string | undefined
+  /** The agent step asks the person first: because of the rule's own limit, or because of the agent's level. */
+  readonly holds?: 'rule' | 'agent' | undefined
+  /**
+   * Automation runs the agent of the step took today, and the most it takes in a day. `own` marks the limit of the
+   * agent's own duty.
+   */
+  readonly today?: { readonly used: number; readonly limit: number; readonly own?: true | undefined } | undefined
 }
 
 /** Fields a caller supplies to create a rule. */
@@ -356,7 +368,7 @@ export interface AutomationEditor {
   readonly principal: PrincipalId
   /** Records the authorizer's approval of the rule's current external actions. */
   readonly approveExternal?: boolean | undefined
-  /** An agent makes the change for the principal: a change of what the rule does drops a stored approval. */
+  /** Agents can save, edit or remove disabled rules. Only members can activate rules or approve external actions. */
   readonly byAgent?: boolean | undefined
   /** Space the caller is confined to, when acting from a Space-bound window. */
   readonly spaceId?: string | undefined
@@ -525,6 +537,11 @@ export interface AutomationSpacePort {
    */
   record(pageId: string): RecordSnapshot | undefined
   /**
+   * Whether `author` wrote new content to the page since `sinceMs`. A rename, an empty page, and another
+   * author's edit do not count. `page` is its id or title.
+   */
+  pageChanged?(scopePage: string, page: string, sinceMs: number, author: string): boolean
+  /**
    * Whether the principal may read or write the record now.
    * @param principal - the rule's authorizer.
    * @param pageId - record page id.
@@ -631,6 +648,8 @@ export interface ExternalContext {
   readonly idempotencyKey?: string | undefined
   /** True when a member approved exactly this action, by saving the rule or in the Inbox. */
   readonly approved?: boolean | undefined
+  /** Digest checked against a one-time Inbox decision for an operation requiring fresh confirmation. */
+  readonly freshAppDigest?: string | undefined
 }
 
 /** Notice that a rule's run list changed. */
@@ -659,6 +678,8 @@ export interface RunQuery {
 
 /** Facts about one rule that stay correct after old runs are removed. */
 export interface AutomationRuleStats {
+  /** Number of committed run updates since tracking began, including settlement of existing runs. */
+  readonly runRevision: number
   /** The run that started last. */
   readonly lastRun?: { readonly id: AutomationRunId; readonly at: number; readonly outcome: RunOutcome } | undefined
   /** Runs started in the last 30 days, counted by local calendar day. */

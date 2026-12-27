@@ -9,6 +9,7 @@ import type {} from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
+import type { KindView } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { CUSTOMIZE_PANEL_ID } from '@moonweaveai/orsus-client-ui-slots'
@@ -17,6 +18,7 @@ import codeReviewRemote from '@moonweaveai/orsus-experimental-code-review/remote
 import { CodeReviewPage } from './CodeReviewPage.tsx'
 import { CodeReviewController } from './controller.ts'
 import { en, zh } from './locales.ts'
+import { mcpCodeAccounts } from './mcp-accounts.ts'
 import { CodeReviewBadge, CodeReviewIcon } from './nav.tsx'
 
 /** Main panel id of the page. */
@@ -26,6 +28,13 @@ export const CODE_REVIEW_PANEL_ID = 'code-review' as MainPanelId
 export const NS = 'codeReview'
 
 /** Services the page needs before it can register. */
+/** The shared store read by a kind another package declares. */
+interface PluginStore {
+  view(kind: string): KindView
+  load(kind: string): Promise<void>
+  subscribe(listener: () => void): () => void
+}
+
 export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'remote', 'uiSpaceMemberAccess']
 
 function register(ctx: Context): void {
@@ -40,7 +49,10 @@ function register(ctx: Context): void {
     },
   })
   const access = ctx.uiSpaceMemberAccess
-  const connect = (): void => { ctx.layout.selectPanel(CUSTOMIZE_PANEL_ID) }
+  const connect = (app?: string): void => {
+    window.location.hash = app === undefined ? '#/plugins?purpose=code-devtools' : `#/plugins/${app}`
+    ctx.layout.selectPanel(CUSTOMIZE_PANEL_ID)
+  }
 
   ctx.effect(() => {
     let lease = access.getSnapshot().signal
@@ -68,6 +80,18 @@ function register(ctx: Context): void {
       controller.dispose()
     }
   }, 'client-ui-code-review: member and network')
+
+  ctx.inject(['workspaceStore'], (scope) => {
+    scope.effect(() => {
+      // The Plugins page declares this kind; only the fields `mcpCodeAccounts` checks are read.
+      const store = scope.workspaceStore as PluginStore
+      const read = (): void => { controller.setLinked(mcpCodeAccounts(store.view('plugin').items)) }
+      const stop = store.subscribe(read)
+      void store.load('plugin')
+      read()
+      return stop
+    }, 'client-ui-code-review: MCP code servers')
+  })
 
   const Page = kit.memberPage(access, CodeReviewPage, () => t('error.unauthenticated'))
   ctx.slots.inject('main', () => ctx.slots.register({

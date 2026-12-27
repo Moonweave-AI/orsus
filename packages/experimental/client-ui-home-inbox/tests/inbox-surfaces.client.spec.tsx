@@ -45,16 +45,12 @@ function setup(items: readonly InboxEntity[], patch: Partial<InboxPageProps> = {
 }
 
 describe('bulk selection', () => {
-  it('selects all rows, marks them read or done, and clears', async () => {
+  it('selects all rows, marks them done, and clears', async () => {
     const calls = setup([item('a'), item('b')])
     fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Select all 2' }))
     expect(screen.getByText('2 selected')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Mark read' }))
-    await waitFor(() => { expect(calls.onRead).toHaveBeenCalledWith('b', true) })
-    expect(screen.queryByRole('toolbar')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Select all 2' }))
+    expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Mark done' }))
     await waitFor(() => { expect(calls.onDismiss).toHaveBeenCalledTimes(2) })
     expect((await screen.findByRole('alert')).textContent).toBe('Marked 2 done')
@@ -284,7 +280,7 @@ describe('host-written text', () => {
     expect(notice.body).toContain('P1')
     const toolCall = { sessionId: 's', callId: 'c', toolName: 'bash' } as InboxEntity['toolCall']
     const approval = item('b', { kind: 'approval', toolCall, title: 'Approve bash', body: "Tool 'bash' needs approval." })
-    expect(localizedItem(approval, t)).toMatchObject({ title: 'Approve bash', body: 'The tool bash needs approval.' })
+    expect(localizedItem(approval, t)).toMatchObject({ title: 'Approve Bash', body: 'The tool Bash needs approval.' })
     const own = item('c', { title: 'Old title', body: 'Old body' })
     expect(localizedItem(own, t)).toBe(own)
   })
@@ -298,7 +294,7 @@ describe('host-written text', () => {
         body: { key: 'automation.mcp-call.body', params: { tool: 'send', server: 'mail', input: '{"to":"{name}"}' } },
       },
     })
-    expect(localizedItem(call, chinese)).toMatchObject({ title: '“Report”想使用一个工具', body: '调用 MCP 服务器“mail”上的工具“send”，内容：{"to":"{name}"}' })
+    expect(localizedItem(call, chinese)).toMatchObject({ title: '“Report”想使用一个工具', body: '调用 MCP 服务器“mail”上的工具“Send”，内容：{"to":"{name}"}' })
     expect(localizedItem(call, t).title).toBe('“Report” wants to use a tool')
     const request = item('e', { title: 'English', body: 'GET https://example.com/', wording: { title: { key: 'automation.http', params: { name: 'Report' } } } })
     expect(localizedItem(request, chinese)).toMatchObject({ title: '“Report”想发送一个网络请求', body: 'GET https://example.com/' })
@@ -342,7 +338,7 @@ describe('approval decision source and allowance', () => {
     const allowance: InboxAllowance = { id: 'g1', item: 'a', label: 'bash', scope: 'hour', status: 'active', expiresAt: NOW + 90_000 }
     const onRevoke = vi.fn()
     const onManage = vi.fn()
-    const view = render(<AllowanceNote allowance={allowance} now={NOW} t={t} onRevoke={onRevoke} onManage={onManage} />)
+    const view = render(<AllowanceNote allowance={allowance} jobScoped={false} now={NOW} t={t} onRevoke={onRevoke} onManage={onManage} />)
     expect(view.container.textContent).toContain(t('allowance.minutesLeft', { n: 2 }))
     fireEvent.click(screen.getByRole('button', { name: en['allowance.revoke'] }))
     expect(onRevoke).toHaveBeenCalledWith('g1')
@@ -352,9 +348,13 @@ describe('approval decision source and allowance', () => {
       [{ status: 'revoked' }, 'allowance.revoked'], [{ status: 'expired' }, 'allowance.ended'],
       [{ expiresAt: undefined, scope: 'always' }, 'allowance.always'], [{ expiresAt: undefined }, 'allowance.thisSession'],
     ] as const) {
-      view.rerender(<AllowanceNote allowance={{ ...allowance, ...patch }} now={NOW} t={t} onRevoke={onRevoke} />)
+      view.rerender(<AllowanceNote allowance={{ ...allowance, ...patch }} jobScoped={false} now={NOW} t={t} onRevoke={onRevoke} />)
       expect(view.container.textContent).toContain(en[key])
     }
+    view.rerender(<AllowanceNote allowance={{ ...allowance, scope: 'session', expiresAt: undefined }} jobScoped now={NOW} t={t} onRevoke={onRevoke} />)
+    expect(view.container.textContent).toContain(en['allowance.scope.job'])
+    expect(view.container.textContent).toContain(en['allowance.thisJob'])
+    expect(view.container.textContent).not.toContain(en['allowance.scope.session'])
     expect(screen.queryByRole('button', { name: en['allowance.manage'] })).toBeNull()
   })
 })
@@ -437,7 +437,7 @@ describe('the connected Inbox sends each action to the workspace', () => {
   const open = (title: string) => { fireEvent.click(screen.getByText(title)) }
   const press = async (name: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })) }) }
 
-  it('allows, denies and marks unread', async () => {
+  it('allows, denies and reads an item by opening it', async () => {
     const toolCall = { sessionId: 's', toolName: 'bash', arguments: '{}' }
     const { actFn } = host([item('p', { kind: 'approval', title: 'Push', toolCall })])
     open('Push')
@@ -446,8 +446,7 @@ describe('the connected Inbox sends each action to the workspace', () => {
     cleanup()
     const denied = host([item('p', { kind: 'approval', title: 'Push', toolCall })])
     open('Push')
-    await press('Mark unread')
-    expect(denied.actFn).toHaveBeenCalledWith('markInboxRead', { id: 'p', read: false })
+    expect(screen.queryByRole('button', { name: 'Mark unread' })).toBeNull()
     await press(/Deny$/)
     expect(denied.actFn).toHaveBeenCalledWith('denyRequest', { id: 'p' })
   })

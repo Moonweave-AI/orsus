@@ -3,7 +3,6 @@ import { homeFigures } from '../src/home/figures.ts'
 import { deriveHomeLiveSnapshot } from '../src/home/workspace-data.ts'
 import { EMPTY_HOME_SLICES } from '../src/home/workspace-types.ts'
 import type { InboxEntity } from '../src/inbox/kinds.ts'
-import type { ProactiveSnapshot } from '../src/proactive/types.ts'
 import { home, t } from './home.support.client.ts'
 
 const HOUR = 3_600_000
@@ -58,18 +57,8 @@ describe('figures of the last seven days', () => {
   })
 })
 
-const QUIET: ProactiveSnapshot = {
-  now: NOW, phase: 'idle', paused: false, silentTickCount: 0, foldedTicks: [],
-  presence: {
-    state: 'active', idleSeconds: 0, windowVisible: true, windowFocused: true, typing: false, withinActiveHours: true,
-    environmentBusy: false, busyReasons: [], canInterrupt: true, gateReason: 'ready', idleOnly: false,
-  },
-  digests: [], thoughts: [], dreamStatus: { dreaming: false, totalCycles: 0, unconsumedNotes: 0 }, dreamNotes: [],
-  asyncTasks: [], environments: [], circuitBreakers: [],
-}
-
 describe('agents on Home', () => {
-  it('counts only a running run as work and an open question as waiting', () => {
+  it('lists exactly the agents the shared state reports busy, and an open question as waiting', () => {
     const agents = ['atlas', 'scout', 'sage', 'relay'].map(id => ({ id, name: id }))
     const live = deriveHomeLiveSnapshot(home({
       choices: { projects: [], agents, people: [] },
@@ -81,23 +70,32 @@ describe('agents on Home', () => {
       ...EMPTY_HOME_SLICES,
       runs: [{ id: 'r1', agent: 'scout', title: 'Compare vendors', status: 'running', startedAt: NOW - HOUR }],
       inbox: [{ id: 'q', kind: 'approval', status: 'open', agent: 'sage', at: NOW }, { id: 'i', kind: 'info', status: 'open', agent: 'relay', at: NOW }] as InboxEntity[],
-    }, [], 'en', t)
+    }, [], 'en', t, ['scout'])
     expect(live.workingAgents.map(agent => agent.id)).toEqual(['scout'])
     expect(live.freeAgents.map(agent => agent.id)).toEqual(['atlas', 'relay'])
   })
 
-  it('counts an open turn in the own Session of an Agent as work, and a started container not', () => {
-    const agent = (id: string) => ({
-      id, name: id, role: 'Writer', running: false, containerState: 'running' as const, activeSessionId: `resident-${id}`, channels: [],
-    })
+  it('counts an open turn in the own Session of an Agent as work, and links that Session', () => {
+    const agents = ['atlas', 'scout', 'sage'].map(id => ({ id, name: id, role: 'Writer' }))
     const session = (id: string, running: boolean) => ({ id: `resident-${id}`, displayTitle: '', blank: false, running, updatedAt: NOW })
-    const live = deriveHomeLiveSnapshot(home({ choices: { projects: [], agents: [], people: [] } }), {
+    const live = deriveHomeLiveSnapshot(home({ choices: { projects: [], agents, people: [] } }), {
       ...EMPTY_HOME_SLICES,
-      proactive: { ...QUIET, agents: ['atlas', 'scout', 'sage'].map(agent) },
+      workSessions: ['atlas', 'scout'].map(id => ({ id: `resident-${id}`, agent: id })),
       sessions: [session('atlas', false), session('scout', true)],
-    }, [], 'en', t)
+    }, [], 'en', t, ['scout'])
     expect(live.workingAgents).toMatchObject([{ id: 'scout', what: 'Writer', sessionId: 'resident-scout' }])
     expect(live.freeAgents.map(free => free.id)).toEqual(['atlas', 'sage'])
+  })
+})
+
+describe('a stored run that no live Session stands behind', () => {
+  it('does not list its agent as working', () => {
+    const live = deriveHomeLiveSnapshot(home({ choices: { projects: [], agents: [{ id: 'scout', name: 'Scout' }], people: [] } }), {
+      ...EMPTY_HOME_SLICES,
+      runs: [{ id: 'r1', agent: 'scout', title: 'Compare vendors', status: 'running', startedAt: NOW - HOUR }],
+    }, [], 'en', t, [])
+    expect(live.workingAgents).toEqual([])
+    expect(live.freeAgents.map(agent => agent.id)).toEqual(['scout'])
   })
 })
 
@@ -118,7 +116,7 @@ describe('today timeline', () => {
         block('planned', { day: today - 7, repeat: 'weekly' }),
         block('plan-run', { plan: 'planned' }),
       ],
-    }, [], 'en', t)
+    }, [], 'en', t, [])
     expect(live.dayRibbon.events.map(event => event.id).sort()).toEqual(['once', 'plan-run', 'weekdays', 'weekly'])
   })
 })
@@ -130,7 +128,7 @@ describe('project card dates', () => {
       const due = Date.UTC(2027, 0, 8) / 86_400_000
       const project = { id: 'p1', name: 'Alpha', status: 'active', due }
       const label = (milestones: readonly Record<string, unknown>[]) => deriveHomeLiveSnapshot(
-        home({}), { ...EMPTY_HOME_SLICES, projects: [project], milestones }, [], 'en', t,
+        home({}), { ...EMPTY_HOME_SLICES, projects: [project], milestones }, [], 'en', t, [],
       ).projectCards[0]?.nextLabel
       expect(label([])).toContain('Jan 8')
       expect(label([{ project: 'p1', title: 'Beta', at: due - 1 }])).toBe('Beta, Jan 7')

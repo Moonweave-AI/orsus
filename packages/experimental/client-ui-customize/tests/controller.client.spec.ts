@@ -48,6 +48,7 @@ describe('CustomizeController', () => {
     person: view('ready', [{ id: 'a1', kind: 'agent', status: 'active', name: 'Atlas', avatar: 'crown:coral', perms: { p: 'write' } }, { id: 'a2', kind: 'agent', status: 'retired', name: 'Gone' }, { id: 'h', kind: 'human', status: 'active', name: 'Me' }]),
     schedule: view('ready', [{ id: 'sc-1', rev: 1, title: 'Daily brief', owner: 'a1', every: 'Daily 09:00', paused: false }]),
     automation: view('ready', [{ id: 'au-1', rev: 1, title: 'Triage alerts', owner: 'a1', trigger: 'On alert', on: true }]),
+    group: view('ready'),
     project: view('ready', [{ id: 'proj-1', rev: 1, name: 'Launch', status: 'active' }]),
   })
   it.each(['idle', 'connecting', 'live'])('does not call a %s stream offline', (link) => {
@@ -86,8 +87,8 @@ describe('CustomizeController', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     controller.start()
     controller.reload()
-    expect(store.load).toHaveBeenCalledTimes(6)
-    expect(store.refetch).toHaveBeenCalledTimes(6)
+    expect(store.load).toHaveBeenCalledTimes(7)
+    expect(store.refetch).toHaveBeenCalledTimes(7)
   })
   it('sends each command as its workspace action', async () => {
     const { store, act } = fakeStore(ready())
@@ -245,11 +246,18 @@ describe('CustomizeController payloads', () => {
     const schedule = (id: string, createdAt?: number) => ({ id, title: id, owner: 'a1', every: 'daily', paused: false, ...createdAt === undefined ? {} : { createdAt } })
     const { store } = fakeStore({
       plugin: view('ready'), skill: view('ready'), project: view('ready'), automation: view('ready'),
+      group: view('ready', [
+        { id: 'g', name: 'Launch', kind: 'group', members: ['u', 'a1'] },
+        { id: 'dm', name: 'Private', kind: 'dm', members: ['u', 'a1'] },
+        { id: 'left', name: 'Old', kind: 'group', members: ['a1'] },
+        { id: 'deleted', name: 'Gone', kind: 'group', members: ['u'], trashed: true },
+      ]),
       schedule: view('ready', [schedule('b', 2), schedule('c'), schedule('a', 1)]),
       person: view('ready', [{ id: 'u', kind: 'human', status: 'active', name: 'Guest', self: true, spaceRole: 'guest' }]),
     })
     const model = new CustomizeController(store as never).source.getSnapshot()
     expect(model.automations.map(item => item.id)).toEqual(['c', 'a', 'b'])
+    expect(model.replyGroups).toEqual([{ id: 'g', name: 'Launch', members: ['u', 'a1'] }])
     expect(model.viewer).toBe(true)
   })
 

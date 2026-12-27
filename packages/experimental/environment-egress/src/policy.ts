@@ -142,6 +142,95 @@ export function normalizeDomainList(patterns: readonly string[]): readonly strin
   return Object.freeze(result)
 }
 
+/** The range a VPN in "fake IP" mode answers every name from; it is not a public Internet range. */
+const VPN_FAKE_ADDRESSES = new BlockList()
+VPN_FAKE_ADDRESSES.addSubnet('198.18.0.0', 15, 'ipv4')
+
+/**
+ * Whether an address literal is one a VPN in "fake IP" mode hands out in place of a website's address.
+ * @param ip - IPv4 or IPv6 address literal without brackets.
+ * @returns `true` inside `198.18.0.0/15`, including its IPv4-mapped IPv6 spelling.
+ */
+export function isVpnFakeAddress(ip: string): boolean {
+  const version = isIP(ip)
+  return version !== 0 && VPN_FAKE_ADDRESSES.check(ip, version === 4 ? 'ipv4' : 'ipv6')
+}
+
+/**
+ * What a resolver answered for one name: public addresses, only VPN stand-ins, anything refused, or nothing at all
+ * while a proxy could look the name up.
+ */
+export type ResolvedAnswers = 'public' | 'vpn' | 'private' | 'unresolved'
+
+/** Name endings that only mean something inside a home or company network. */
+const LOCAL_SUFFIXES = ['.localhost', '.local', '.internal', '.lan', '.home.arpa']
+
+/**
+ * Whether a name may be sent to a proxy that looks it up. Address literals, single labels and local endings may not.
+ * @param host - normalized lowercase hostname.
+ * @returns `true` for a name that can be a public website.
+ */
+export function isPublicName(host: string): boolean {
+  return isIP(host) === 0 && host.includes('.') && !LOCAL_SUFFIXES.some(suffix => host.endsWith(suffix))
+}
+
+/**
+ * Classify every address a name resolved to. A mix of stand-ins and other addresses counts as `private`.
+ * @param addresses - resolver answers for one name.
+ * @returns `vpn` only when every answer lies in `198.18.0.0/15`.
+ */
+export function classifyAnswers(addresses: readonly string[]): 'public' | 'vpn' | 'private' {
+  if (!addresses.some(isNonPublicIpAddress)) return 'public'
+  return addresses.every(isVpnFakeAddress) ? 'vpn' : 'private'
+}
+
+/** The person's permission to use a VPN's stand-in addresses, and where lookups report what they saw. */
+export interface VpnAccess {
+  /** Whether the person allowed it on this PC. */
+  allowed(): boolean
+  /** Record the class of one admitted or refused set of answers. */
+  seen(answers: ResolvedAnswers): void
+}
+
+/**
+ * Admit or refuse the addresses of one approved name. Without permission every non-public answer is refused.
+ * @param host - normalized name the addresses belong to.
+ * @param addresses - resolver answers.
+ * @param vpn - permission to use VPN stand-ins; absent refuses them.
+ * @returns `public`, or `vpn` when the connection relies on the person's permission.
+ * @throws EgressError `EGRESS_VPN_CONSENT_REQUIRED` for unpermitted stand-ins, `EGRESS_DENIED` for private answers.
+ */
+export function admitAnswers(host: string, addresses: readonly string[], vpn?: VpnAccess): 'public' | 'vpn' {
+  const classified = classifyAnswers(addresses)
+  const answers = classified === 'vpn' && !isPublicName(host) ? 'private' : classified
+  vpn?.seen(answers)
+  if (answers === 'public') return answers
+  if (answers === 'private') {
+    throw new EgressError(`Egress denied for '${host}': the name resolves to a private or internal address.`, 'EGRESS_DENIED', { domain: host })
+  }
+  if (vpn?.allowed() === true) return answers
+  throw new EgressError(
+    `Egress denied for '${host}': a VPN on this computer hides website addresses. The person can allow it in the computer's panel.`,
+    'EGRESS_VPN_CONSENT_REQUIRED', { domain: host },
+  )
+}
+
+/**
+ * Admit a name this PC could not look up, to be sent to the proxy by name. The proxy's own lookup cannot be checked,
+ * so it needs the same permission as a VPN that hides addresses.
+ * @param host - normalized public name.
+ * @param vpn - the person's permission; absent refuses.
+ * @throws EgressError `EGRESS_VPN_CONSENT_REQUIRED` without permission.
+ */
+export function admitProxyName(host: string, vpn?: VpnAccess): void {
+  vpn?.seen('unresolved')
+  if (vpn?.allowed() === true) return
+  throw new EgressError(
+    `Egress denied for '${host}': this computer could not look up the name and only the proxy might. The person can allow it in the computer's panel.`,
+    'EGRESS_VPN_CONSENT_REQUIRED', { domain: host },
+  )
+}
+
 /**
  * Whether a normalized hostname matches a normalized domain pattern.
  * `*.example.com` matches `a.example.com` and `a.b.example.com`, never `example.com` or `evilexample.com`.

@@ -25,6 +25,13 @@ export interface AgentRef {
   readonly perms?: Readonly<Record<string, PluginAccessLevel>> | undefined
 }
 
+/** A visible group that can supply a human message to a reply draft. */
+export interface ReplyGroup {
+  readonly id: string
+  readonly name: string
+  readonly members: readonly string[]
+}
+
 /** A project reference shown on automations. */
 export interface ProjectRef {
   readonly id: string
@@ -88,6 +95,10 @@ export interface AutomationItem {
   readonly origin?: { readonly sessionId?: string | undefined; readonly residentId?: string | undefined } | undefined
   /** Why a rule that uses a connected app cannot run now. */
   readonly unavailable?: string | undefined
+  /** The agent step asks first, because of the rule's limit or the agent's permissions. */
+  readonly holds?: 'rule' | 'agent' | undefined
+  /** Runs the agent took today and its daily limit; `own` marks the limit of the agent's own duty. */
+  readonly today?: { readonly used: number; readonly limit: number; readonly own?: true | undefined } | undefined
 }
 
 /** Fields written by the automation editor. */
@@ -122,6 +133,7 @@ export interface CustomizeModel {
   readonly trashed: readonly SkillEntity[]
   readonly automations: readonly AutomationItem[]
   readonly projects: readonly ProjectRef[]
+  readonly replyGroups?: readonly ReplyGroup[]
   readonly agents: readonly AgentRef[]
   /** False while the change stream is down; the page shows its offline notice. */
   readonly online: boolean
@@ -234,6 +246,7 @@ type Views = readonly [
   KindView<ScheduleEntity>,
   KindView<AutomationEntity>,
   KindView<ProjectEntity>,
+  KindView<EntityOf<'group'>>,
 ]
 
 type RichScheduleEntity = ScheduleEntity & {
@@ -249,7 +262,7 @@ type RichAutomationEntity = AutomationEntity & {
 } & RuleFacts
 
 type RuleFacts = Pick<
-  AutomationItem, 'conditions' | 'authorizer' | 'lastRun' | 'runs30d' | 'runDays' | 'team' | 'origin' | 'unavailable'
+  AutomationItem, 'conditions' | 'authorizer' | 'lastRun' | 'runs30d' | 'runDays' | 'team' | 'origin' | 'unavailable' | 'holds' | 'today'
 >
 
 function createdAtOf(item: object): number {
@@ -281,6 +294,8 @@ function mapAutomationBase(
     ...(item.team === undefined ? {} : { team: item.team }),
     ...(item.origin === undefined ? {} : { origin: item.origin }),
     ...(item.unavailable === undefined ? {} : { unavailable: item.unavailable }),
+    ...(item.holds === undefined ? {} : { holds: item.holds }),
+    ...(item.today === undefined ? {} : { today: item.today }),
     createdAt: createdAtOf(item),
   }
 }
@@ -375,13 +390,14 @@ export class CustomizeController {
       this.store.view('schedule'),
       this.store.view('automation'),
       this.store.view('project'),
+      this.store.view('group'),
     ]
     // The first connection is not an outage: only a lost or closed stream is offline.
     const link = this.store.getSnapshot().link
     const online = link !== 'reconnecting' && link !== 'closed'
     const last = this.last
     if (last !== undefined && last.online === online && last.views.every((view, index) => view === views[index])) return last.value
-    const [plugins, skills, people, schedules, automations, projects] = views
+    const [plugins, skills, people, schedules, automations, projects, groups] = views
     const pending = (view: KindView<EntityOf<'plugin'>> | KindView<EntityOf<'skill'>>): boolean => view.status === 'idle' || (view.status === 'loading' && view.items.length === 0)
     const failed = (view: KindView<EntityOf<'plugin'>> | KindView<EntityOf<'skill'>>): boolean => view.status === 'error' && view.items.length === 0
     // People, schedules, automations, and projects are optional enrichment; the page stays ready once plugins and skills load.
@@ -394,6 +410,9 @@ export class CustomizeController {
       trashed: skills.items.filter(item => item.trashed === true),
       // The store lists rules by id; the page shows each kind in the order the rules were made.
       automations: [...schedules.items.toSorted(byCreation).map(mapSchedule), ...automations.items.toSorted(byCreation).map(mapAutomation)],
+      replyGroups: groups.status === 'ready' ? groups.items
+        .filter(group => group.kind === 'group' && !group.trashed && group.members.some(id => people.byId.get(id)?.self === true))
+        .map(({ id, name, members }) => ({ id, name, members })) : [],
       projects: projects.items.filter(item => item.status === 'active').map(item => ({ id: item.id, name: item.name })),
       agents: people.items
         .filter(item => item.kind === 'agent' && item.status === 'active')
@@ -415,12 +434,20 @@ export class CustomizeController {
 
   /** Load the kinds. */
   start(): void {
-    for (const kind of ['plugin', 'skill', 'person', 'schedule', 'automation', 'project'] as const) void this.store.load(kind)
+    for (const kind of ['plugin', 'skill', 'person', 'schedule', 'automation', 'project', 'group'] as const) void this.store.load(kind)
+  }
+
+  /**
+   * Read the schedule and automation rules again, for a card that names a rule the loaded list does not hold.
+   * @returns resolves once both reads settled; a failed read is recorded in the store.
+   */
+  async refreshRules(): Promise<void> {
+    await Promise.all([this.store.refetch('schedule'), this.store.refetch('automation')])
   }
 
   /** Reload the kinds after a failed read. */
   reload(): void {
-    for (const kind of ['plugin', 'skill', 'person', 'schedule', 'automation', 'project'] as const) void this.store.refetch(kind)
+    for (const kind of ['plugin', 'skill', 'person', 'schedule', 'automation', 'project', 'group'] as const) void this.store.refetch(kind)
   }
 
   /**
@@ -533,6 +560,27 @@ export class CustomizeController {
    */
   async setSkillOn(id: string, on: boolean): Promise<Outcome> {
     return outcomeOf(await this.store.act('updateSkill', { id, on }))
+  }
+
+  /**
+   * Assign or unassign one active agent on a skill.
+   * @param id - skill id.
+   * @param agent - agent id.
+   * @param assign - true to enable for this agent, false to disable.
+   * @returns the outcome.
+   */
+  async assignSkill(id: string, agent: string, assign: boolean): Promise<Outcome> {
+    return outcomeOf(await this.store.act('assignSkill', { id, agent, assign }))
+  }
+
+  /**
+   * Read `SKILL.md` or a companion text file belonging to a skill.
+   * @param id - skill id.
+   * @param path - relative file path inside the skill directory.
+   * @returns outcome carrying the UTF-8 file text.
+   */
+  async readSkillFile(id: string, path: string): Promise<Outcome> {
+    return outcomeOf(await this.store.act('readSkillFile', { id, path }))
   }
 
   /**

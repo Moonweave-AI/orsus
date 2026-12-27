@@ -144,7 +144,9 @@ describe('ListView', () => {
     expect(ops.open).toHaveBeenCalledWith('CAN-1', true)
     const row1More = () => document.querySelector('[data-row="CAN-1"] [class*="pj-acts"] > button:last-of-type') as HTMLElement
     fireEvent.click(row1More())
+    expect(row1More().getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }))
+    expect(row1More().getAttribute('aria-expanded')).toBe('false')
     expect(writeText).toHaveBeenCalledWith('#/projects/CAN-1')
     fireEvent.click(row1More())
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }))
@@ -597,7 +599,7 @@ describe('Projects page guards and drawer entries', () => {
         agent: 'atlas',
         task: 'CAN-1',
         project: 'launch',
-        title: 'CAN-1: Investigate bug',
+        title: 'Investigate bug',
       }, undefined)
     })
     expect(props.act).toHaveBeenCalledWith('updateTask', { id: 'CAN-1', patch: { status: 'progress' } }, undefined)
@@ -620,7 +622,7 @@ describe('Projects page guards and drawer entries', () => {
         agent: 'atlas',
         task: 'CAN-2',
         project: 'launch',
-        title: 'CAN-2: Draft changelog',
+        title: 'Draft changelog',
       }, undefined)
     })
     expect(openTaskSession).toHaveBeenCalledWith(expect.objectContaining({

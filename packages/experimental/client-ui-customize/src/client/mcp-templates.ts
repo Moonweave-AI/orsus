@@ -186,18 +186,13 @@ const ALIAS_MAP: Readonly<Record<string, ConnectorBrand>> = {
 }
 
 /**
- * Match a connector id or display name to a curated brand slug when known.
+ * Match a complete connector id or display name to a curated alias. Related products keep their own identities.
  * @param idOrName - connector id (e.g. `mcp:github` or `mcp:gh`) or display name.
  * @returns matching curated brand slug, or undefined.
  */
 export function matchConnectorBrand(idOrName: string): ConnectorBrand | undefined {
   const normalized = idOrName.trim().toLowerCase().replace(/^mcp:/, '').replace(/[\s_]+/g, '-')
-  const direct = ALIAS_MAP[normalized]
-  if (direct !== undefined) return direct
-  for (const [alias, brand] of Object.entries(ALIAS_MAP)) {
-    if (alias.length >= 4 && normalized.includes(alias)) return brand
-  }
-  return undefined
+  return Object.hasOwn(ALIAS_MAP, normalized) ? ALIAS_MAP[normalized] : undefined
 }
 
 /**

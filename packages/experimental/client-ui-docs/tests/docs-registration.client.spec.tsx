@@ -313,6 +313,16 @@ describe('Docs browser plugin', () => {
     expect(sidebar.view.queryByRole('button', { name: en['sidebar.newPage'] })).toBeNull()
   })
 
+  it('opens a task whose address names it as a page, in the view of tasks', async () => {
+    const { runtime, fake } = await setup()
+    const open = vi.fn()
+    runtime.ctx.provide('entityRouter', { open } as never)
+    act(() => { fake.offer('task', [{ id: 'task-7' }]) })
+    runtime.renderSlot('main', {}, { entryKey: DOCS_PANEL })
+    act(() => { window.location.hash = '#/docs/task-7'; window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    await waitFor(() => { expect(open).toHaveBeenCalledWith({ kind: 'task', id: 'task-7' }, 'main') })
+  })
+
   it('leaves a queued page behind when the address returns to the Docs root', async () => {
     const { runtime } = await setup()
     const page = runtime.renderSlot('main', {}, { entryKey: DOCS_PANEL })

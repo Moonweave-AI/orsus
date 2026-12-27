@@ -35,6 +35,8 @@ export interface LaunchEnvironmentEntry {
  * values a consumer resolved at boot.
  */
 export interface LaunchEnvironmentSnapshot {
+  /** Whether the launcher selected OS proxy settings for lack of explicit proxy variables. */
+  readonly systemProxy?: boolean
   /**
    * Resolve one name across every layer, most trusted first.
    * @param name - the variable name.
@@ -55,11 +57,11 @@ export interface LaunchEnvironmentSnapshot {
  * The map key one variable name resolves under. Windows treats environment
  * names case-insensitively; every other platform does not.
  * @param name - the variable name as written.
+ * @param platform - operating system whose variable-name comparison applies.
  * @returns the key to store and look up by.
  */
-function lookupKey(name: string): string {
-  /* v8 ignore next -- native Windows coverage exercises the folding arm; POSIX covers the exact one */
-  return process.platform === 'win32' ? name.toUpperCase() : name
+function lookupKey(name: string, platform: NodeJS.Platform): string {
+  return platform === 'win32' ? name.toUpperCase() : name
 }
 
 /** One layer's raw contents, as {@link createLaunchEnvironmentSnapshot} receives them. */
@@ -73,20 +75,24 @@ export interface LaunchEnvironmentLayerInput {
 /**
  * Build the snapshot from each layer's contents.
  * @param layers - the layers in any order; the result searches them by canonical trust order.
+ * @param platform - operating system whose variable-name comparison applies; defaults to `process.platform`.
  * @returns the immutable snapshot.
  */
-export function createLaunchEnvironmentSnapshot(layers: readonly LaunchEnvironmentLayerInput[]): LaunchEnvironmentSnapshot {
+export function createLaunchEnvironmentSnapshot(
+  layers: readonly LaunchEnvironmentLayerInput[],
+  platform: NodeJS.Platform = process.platform,
+): LaunchEnvironmentSnapshot {
   // Copy every layer so later mutations cannot change the snapshot. Fold names
   // on Windows so case variants cannot split precedence; POSIX remains exact.
   const bySource = new Map<LaunchEnvironmentSource, { path?: string; values: Map<string, string> }>()
   for (const layer of layers) {
     bySource.set(layer.source, {
       ...layer.path === undefined ? {} : { path: layer.path },
-      values: new Map(Object.entries(layer.values).map(([name, value]) => [lookupKey(name), value])),
+      values: new Map(Object.entries(layer.values).map(([name, value]) => [lookupKey(name, platform), value])),
     })
   }
   const getFrom = (name: string, sources: readonly LaunchEnvironmentSource[]): LaunchEnvironmentEntry | undefined => {
-    const key = lookupKey(name)
+    const key = lookupKey(name, platform)
     for (const source of SOURCE_ORDER) {
       if (!sources.includes(source)) continue
       const layer = bySource.get(source)

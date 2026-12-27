@@ -26,6 +26,11 @@ interface UserMessage extends MessageBase {
  */
 interface SessionEventMap {
   /**
+   * A new job starts in this Session without a message that says so, so permissions given "for this session" end
+   * here. Log-only; see `endsSessionGrants`.
+   */
+  'session/grants-ended': Record<string, never>
+  /**
    * Opens turn `turn` before the loop claims queued input or runs pre-step.
    * Rejection, empty input, cancellation, or failure may close it with no
    * step; otherwise the following identified `user/message` event or batch
@@ -917,12 +922,34 @@ inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspectio
 @Remote('create') create(request: SessionCreateRequest): Promise<SessionCreateValue>
 
 /**
+ * The one work session of a task, goal, automation, computer job, side chat or CLI worker.
+ * @param request - kind, item identity, and what a newly created session starts with.
+ * @returns the session identity and whether it was created now.
+ */
+@Remote('forWork') forWork(request: SessionForWorkRequest): Promise<SessionForWorkValue>
+
+/**
+ * The identity `forWork` would give an item without a kept link, for Host starters that record it first.
+ * @param work - kind and item identity.
+ * @returns the derived Session identity.
+ */
+workSessionIdFor(work: SessionWork): SessionId
+
+/**
+ * Record what a live Session works on, for Host starters that build the Agent themselves.
+ * @param session - the live Session.
+ * @param work - kind and item identity.
+ */
+markWork(session: Session, work: SessionWork): void
+
+/**
  * Create a fresh Session with the ordinary defaults for a Host caller that manages its Agent's lifetime.
  * @param owner - Host Context that owns the Agent.
  * @param signal - cancellation during creation.
+ * @param sessionId - identity of an item's work Session, from `workSessionIdFor`; a fresh one when omitted.
  * @returns the caller-owned Agent and disposer.
  */
-createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle>
+createOwnedSession(owner: Context, signal: AbortSignal, sessionId?: SessionId): Promise<AgentHandle>
 
 /**
  * Select one Session-local model after explicitly resuming the Session; save the default in the background.
@@ -951,6 +978,21 @@ createOwnedSession(owner: Context, signal: AbortSignal): Promise<AgentHandle>
  * @returns the canonical folder recorded in the Session log.
  */
 @Remote('allowFolder') allowFolder(request: SessionAllowFolderRequest): Promise<SessionAllowFolderValue>
+
+/**
+ * Say what a stored Session lacks to continue, without resuming it.
+ * @param request - Session identity.
+ * @returns the missing folder, agent, or model, or null.
+ */
+@Remote('openIssue') async openIssue(request: SessionOpenIssueRequest): Promise<SessionOpenIssueValue>
+
+/**
+ * Replace the missing agent or folder of one Session with the one a person chose.
+ * @param request - Session identity and the replacement.
+ * @param signal - cancellation before the folder is recorded.
+ * @returns what the Session still lacks.
+ */
+@Remote('repair') async repair(request: SessionRepairRequest, signal: AbortSignal): Promise<SessionRepairValue>
 
 /**
  * Select the first available account model after login when no provider API key is configured.
@@ -1088,7 +1130,7 @@ async openAuthorizedWorkspacePath( request: SessionOpenWorkspacePathRequest, sig
  * @param request - Session, queue item, and requested mutation.
  * @returns acknowledgement that the queue mutation was applied.
  */
-@Remote('updateQueue') updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue>
+@Remote('updateQueue') async updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue>
 
 /**
  * Cancel one active Agent turn without dropping its pending inbox.

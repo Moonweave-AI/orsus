@@ -226,6 +226,26 @@ export class AutonomyAllowances implements AutonomyAllowanceService {
       .sort((left, right) => right.createdAt - left.createdAt)
   }
 
+  /**
+   * Expire the allowances given "for this session", when another job starts in it. Allowances for one hour or for
+   * good stay. Runs in order with `grant` and `use`, so a call of the new job cannot spend one.
+   * @param sessionId - the Session.
+   * @returns the allowances that ended.
+   */
+  endSession(sessionId: SessionId): Promise<readonly AllowanceRecord[]> {
+    return this.serial(async () => {
+      const ended: AllowanceRecord[] = []
+      for (const record of this.records()) {
+        if (record.scope !== 'session' || record.sessionId !== sessionId || this.statusOf(record) !== 'active') continue
+        const marked: AllowanceRecord = { ...record, expiredAt: this.now() }
+        await this.table.put(marked.id, marked)
+        this.options.notify({ kind: 'expired', allowance: marked })
+        ended.push(marked)
+      }
+      return ended
+    })
+  }
+
   /** @inheritdoc */
   get(id: AllowanceId): AllowanceRecord | undefined {
     return this.table.get(id)

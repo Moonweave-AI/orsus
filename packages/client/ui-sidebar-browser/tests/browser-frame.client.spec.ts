@@ -39,7 +39,7 @@ describe('a browser tab that moves to another window', () => {
 })
 
 describe('IframeImpl', () => {
-  it('owns transient sandbox mode and revision-scoped load state', async () => {
+  it('keeps magnification and revision-scoped load state', async () => {
     const persist = vi.fn()
     const presentation = new IframePresentation({ loaded: vi.fn(), failed: vi.fn(), remounted: vi.fn() })
     const frame = new IframeImpl({ initial: undefined, persist, openRequested: vi.fn() }, presentation)
@@ -49,9 +49,8 @@ describe('IframeImpl', () => {
     try {
       frame.handleLoaded(0)
       expect(frame.getSnapshot().address).toBe('empty')
-      frame.sandbox.setEnabled(false)
-      frame.sandbox.setEnabled(false)
-      expect(frame.getSnapshot().sandboxEnabled).toBe(false)
+      frame.setZoom(2)
+      expect(frame.getSnapshot().zoom).toBe(2)
       expect(frame.getSnapshot().target).toBeUndefined()
 
       const target = { kind: 'https' as const, url: 'https://example.test/', title: 'example.test' }
@@ -79,10 +78,35 @@ describe('IframeImpl', () => {
       frame.loadUrl(target)
       frame.goBack()
       frame.goForward()
-      frame.sandbox.setEnabled(true)
+      frame.setZoom(1)
+      frame.stop()
       expect(frame.getSnapshot()).toBe(stopped)
     } finally {
       unsubscribe()
     }
   })
+})
+
+it('never embeds an HTTP page in an HTTPS application, and keeps a page it could not check', async () => {
+  const viewport = document.body.appendChild(document.createElement('div'))
+  viewport.id = 'mixed-viewport'
+  const presentation = new IframePresentation({ loaded: vi.fn(), failed: vi.fn(), remounted: vi.fn() })
+  const unchecked = { reason: 'unchecked' as const, title: '', description: '', text: [] }
+  const inspect = vi.fn(async () => unchecked)
+  const frame = new IframeImpl({ initial: undefined, persist: vi.fn(), openRequested: vi.fn() }, presentation, inspect, true)
+  frames.push(frame)
+  presentation.mount('mixed-viewport')
+  frame.loadUrl({ kind: 'http', url: 'http://old.example/', title: 'old.example' })
+  expect(viewport.querySelector('iframe')).toBeNull()
+  await vi.waitFor(() => { expect(inspect).toHaveBeenCalledWith('http://old.example/', true) })
+  expect(frame.getSnapshot()).toMatchObject({ preview: { reason: 'insecure' }, loading: false })
+
+  frame.loadUrl({ kind: 'https', url: 'https://intranet.example/', title: 'intranet.example' })
+  await vi.waitFor(() => { expect(frame.getSnapshot().preview?.reason).toBe('unchecked') })
+  expect(viewport.querySelector('iframe')?.src).toBe('https://intranet.example/')
+
+  // Loopback HTTP is not mixed content.
+  frame.loadUrl({ kind: 'http', url: 'http://localhost:3000/', title: 'localhost' })
+  expect(viewport.querySelector('iframe')?.src).toBe('http://localhost:3000/')
+  document.body.replaceChildren()
 })

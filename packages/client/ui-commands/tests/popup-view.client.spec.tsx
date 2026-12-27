@@ -353,4 +353,25 @@ describe('PopupSelectView', () => {
     expect(view.container.childElementCount).toBe(0)
     expect(focusComposer).not.toHaveBeenCalled()
   })
+
+  it('ignores Enter, arrows, and Escape during Chinese IME composition and lets Enter activate focused error buttons', async () => {
+    const onSelect = vi.fn()
+    const { search, focusComposer } = await mountOpen({ onSelect })
+    expect(fireEvent.keyDown(search, { key: 'ArrowDown', isComposing: true })).toBe(true)
+    expect(fireEvent.keyDown(search, { key: 'Enter', isComposing: true })).toBe(true)
+    expect(fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 })).toBe(true)
+    expect(fireEvent.keyDown(search, { key: 'Escape', isComposing: true })).toBe(true)
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(focusComposer).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('option')[1]!.getAttribute('aria-selected')).toBe('true')
+    cleanup()
+
+    let attempts = 0
+    await mountOpen({
+      options: () => (++attempts === 1 ? Promise.reject(new Error('offline')) : Promise.resolve(OPTIONS)),
+    })
+    const retry = screen.getByRole('button', { name: '重试' })
+    retry.focus()
+    expect(fireEvent.keyDown(retry, { key: 'Enter' })).toBe(true)
+  })
 })

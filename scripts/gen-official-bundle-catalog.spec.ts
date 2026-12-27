@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ON_DEMAND_BUNDLES } from '../packages/boot/app-boot/src/official-bundles.ts'
+import { WORKSPACE_BUNDLES } from '../packages/boot/app-boot/src/profile.ts'
 import { generateOfficialBundleCatalog, renderOfficialBundleCatalog, syncOfficialBundleCatalog } from './gen-official-bundle-catalog.ts'
 
 const roots: string[] = []
@@ -71,6 +72,14 @@ describe('Official bundle catalog generation', () => {
     write(root, 'apps/cli/package.json', { name: '@moonweaveai/orsus', dependencies: { [indirect ? '@moonweaveai/orsus-layer' : name]: '*' } })
     if (indirect) write(root, 'packages/bundle/layer/package.json', { name: '@moonweaveai/orsus-layer', dependencies: { [name]: '*' } })
     expect(() => generateOfficialBundleCatalog(root)).toThrow('must not be installed by the Orsus distribution')
+  })
+
+  it('accepts a provider that only the workspace layer installs and replaces', () => {
+    const root = fixture()
+    const layer = WORKSPACE_BUNDLES[0]!
+    write(root, 'apps/cli/package.json', { name: '@moonweaveai/orsus', dependencies: { [layer]: '*' } })
+    write(root, 'packages/bundle/layer/package.json', { name: layer, dependencies: { [ON_DEMAND_BUNDLES[0]!]: '*' } })
+    expect(generateOfficialBundleCatalog(root).map(entry => entry.packageName)).toEqual(ON_DEMAND_BUNDLES)
   })
 
   it('requires distinct nonempty catalog admission', () => {

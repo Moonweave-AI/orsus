@@ -17,6 +17,7 @@ import {
   chatChannelDomainSpec, chatChannelMigration, chatLinkDomainSpec, chatMessageDomainSpec, chatMessageMigration, chatPreferenceDomainSpec,
   chatReadDomainSpec,
 } from './schema.ts'
+import { chatDeliveriesProjectionDefinition } from './deliveries.ts'
 import { SpaceChat } from './service.ts'
 import { spaceRegistryTaskStore } from './task-store.ts'
 import type { ChatTaskStore, SpaceChatService } from './types.ts'
@@ -371,6 +372,14 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     },
   )
   ctx.effect(() => ctx.agentBus.registerHopLimit(thread => chat.chosenHopLimit(thread)), 'space-chat.hop-limit')
+  // Deleted messages leave what a model is sent before its next step, whichever route delivered them.
+  ctx.inject(['sessionProjections'], (scope) => {
+    scope.sessionProjections.register(chatDeliveriesProjectionDefinition)
+    scope.on('agent/pre-step', ({ agent }, next) => {
+      chat.redactDeleted(agent.session, scope.sessionProjections.stateOf(agent.session, 'chatDeliveries') ?? [])
+      return next()
+    })
+  })
   await chat.purgeExpiredGroups()
   await chat.retireArchivedAgents()
   const projectionWatcher = createOrderedProjectionWatcher(

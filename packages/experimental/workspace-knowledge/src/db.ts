@@ -13,13 +13,15 @@ import {
   type WorkspaceActor, type WorkspaceDomainService,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { SpaceStateError } from '@moonweaveai/orsus-space'
+import { fitAgentRows } from './db-agent-columns.ts'
 import { DEFAULT_DB_SCHEMA } from './db-columns.ts'
 import { guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import {
   DB_CHART_AGGREGATIONS, DB_CHART_TYPES, DB_FILTER_OPS, DB_PROP_TYPES, DB_ROW_RISKS, DB_ROW_STATUSES, DB_VIEW_KINDS,
   DOC_STATUSES,
-  type DbCellValue, type DbChartConfigRecord, type DbPropertyRecord, type DbRowRecord, type DbViewFilterRecord,
-  type DbViewFilterValue, type DbViewRecord, type DbViewSortRecord, type DocDbRow, type DocMetaRow, type DocTrashRow,
+  type DbCellValue, type DbChartConfigRecord, type DbPropertyRecord, type DbRowRecord, type DbRowTemplateRecord,
+  type DbViewFilterGroupRecord, type DbViewFilterRecord, type DbViewFilterValue, type DbViewRecord, type DbViewSortRecord,
+  type DocDbRow, type DocMetaRow, type DocTrashRow,
 } from './schema.ts'
 
 const DOC_KIND = 'doc'
@@ -39,6 +41,7 @@ export interface DocDbPayload {
   readonly views: readonly DbViewRecord[]
   readonly schema: readonly DbPropertyRecord[]
   readonly rows: readonly DbRowRecord[]
+  readonly templates?: readonly DbRowTemplateRecord[] | undefined
 }
 
 /** Snapshot of page lifecycle fields captured before mutating or trashing pages. */
@@ -67,7 +70,7 @@ export function capturePageLifecycleSnapshot(page: Page): PageLifecycleSnapshot 
 
 function readLatestDb(stored: DocDbRow | undefined): DocDbPayload {
   return stored !== undefined
-    ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+    ? { views: stored.views, schema: stored.schema, rows: stored.rows, ...(stored.templates === undefined ? {} : { templates: stored.templates }) }
     : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] }
 }
 
@@ -122,16 +125,25 @@ function cleanViewSort(sort: DbViewSortRecord): DbViewSortRecord {
   return { property: sort.property, dir: sort.dir }
 }
 
+function cleanViewFilterGroup(group: DbViewFilterGroupRecord): DbViewFilterGroupRecord {
+  return {
+    logic: group.logic,
+    filters: group.filters.map(cleanViewFilter),
+  }
+}
+
 function cleanDbView(view: DbViewRecord): DbViewRecord {
   const chartConfig = cleanChartConfig(view.chartConfig)
   const colWidths = view.colWidths === undefined ? undefined : Object.fromEntries(Object.entries(view.colWidths).filter(([, w]) => typeof w === 'number' && Number.isFinite(w)))
   const colCalcs = view.colCalcs === undefined ? undefined : { ...view.colCalcs }
+  const filterGroups = view.filterGroups === undefined ? undefined : view.filterGroups.map(cleanViewFilterGroup)
   return {
     id: view.id,
     name: view.name,
     kind: view.kind,
     ...(view.filters === undefined ? {} : { filters: view.filters.map(cleanViewFilter) }),
     ...(view.filterLogic === undefined ? {} : { filterLogic: view.filterLogic }),
+    ...(filterGroups === undefined || filterGroups.length === 0 ? {} : { filterGroups }),
     ...(view.sorts === undefined ? {} : { sorts: view.sorts.map(cleanViewSort) }),
     ...(view.groupBy === undefined ? {} : { groupBy: view.groupBy }),
     ...(view.hiddenProperties === undefined ? {} : { hiddenProperties: [...view.hiddenProperties] }),
@@ -152,6 +164,16 @@ function toJsonDbView(view: DbViewRecord): JsonRecord {
     }))
   }
   if (cleaned.filterLogic !== undefined) out['filterLogic'] = cleaned.filterLogic
+  if (cleaned.filterGroups !== undefined) {
+    out['filterGroups'] = cleaned.filterGroups.map((group): JsonRecord => ({
+      logic: group.logic,
+      filters: group.filters.map((filter): JsonRecord => ({
+        property: filter.property,
+        op: filter.op,
+        ...(filter.value === undefined ? {} : { value: Array.isArray(filter.value) ? [...filter.value] : filter.value }),
+      })),
+    }))
+  }
   if (cleaned.sorts !== undefined) {
     out['sorts'] = cleaned.sorts.map((sort): JsonRecord => ({ property: sort.property, dir: sort.dir }))
   }
@@ -174,6 +196,9 @@ function toJsonDbView(view: DbViewRecord): JsonRecord {
 }
 
 function cleanSchemaCol(col: DbPropertyRecord): DbPropertyRecord {
+  const optionColors = col.optionColors === undefined ? undefined : Object.fromEntries(
+    Object.entries(col.optionColors).filter(([k, v]) => k.trim() !== '' && typeof v === 'string' && v.trim() !== ''),
+  )
   return {
     id: col.id,
     name: col.name,
@@ -181,6 +206,8 @@ function cleanSchemaCol(col: DbPropertyRecord): DbPropertyRecord {
     show: col.show,
     ...(col.locked === undefined ? {} : { locked: col.locked }),
     ...(col.options === undefined ? {} : { options: [...col.options] }),
+    ...(optionColors === undefined || Object.keys(optionColors).length === 0 ? {} : { optionColors }),
+    ...(col.format === undefined ? {} : { format: col.format }),
   }
 }
 
@@ -189,10 +216,48 @@ function toJsonSchemaCol(col: DbPropertyRecord): JsonRecord {
   const out: JsonRecord = { id: cleaned.id, name: cleaned.name, type: cleaned.type, show: cleaned.show }
   if (cleaned.locked !== undefined) out['locked'] = cleaned.locked
   if (cleaned.options !== undefined) out['options'] = cleaned.options
+  if (cleaned.optionColors !== undefined) out['optionColors'] = { ...cleaned.optionColors }
+  if (cleaned.format !== undefined) out['format'] = cleaned.format
   return out
 }
 
-type OptionalRowField = 'note' | 'task' | 'hue' | 'cover' | 'icon' | 'rowPageId'
+function cleanRowTemplate(tpl: DbRowTemplateRecord): DbRowTemplateRecord {
+  const values = cloneDbValues(tpl.values)
+  return {
+    id: tpl.id,
+    name: tpl.name,
+    title: tpl.title,
+    ...(tpl.icon === undefined ? {} : { icon: tpl.icon }),
+    ...(tpl.body === undefined ? {} : { body: tpl.body }),
+    ...(values === undefined ? {} : { values }),
+  }
+}
+
+function toJsonRowTemplate(tpl: DbRowTemplateRecord): JsonRecord {
+  const cleaned = cleanRowTemplate(tpl)
+  const out: JsonRecord = { id: cleaned.id, name: cleaned.name, title: cleaned.title }
+  if (cleaned.icon !== undefined) out['icon'] = cleaned.icon
+  if (cleaned.body !== undefined) out['body'] = cleaned.body
+  if (cleaned.values !== undefined) {
+    const vals: JsonRecord = {}
+    for (const [k, v] of Object.entries(cleaned.values)) {
+      vals[k] = Array.isArray(v) ? [...v] : v
+    }
+    out['values'] = vals
+  }
+  return out
+}
+
+function nextUniqueRowSeq(rows: readonly DbRowRecord[]): number {
+  let max = 0
+  for (const r of rows) {
+    const v = r.uid ?? r.values?.['__uid']
+    if (typeof v === 'number' && Number.isFinite(v) && v > max) max = v
+  }
+  return Math.max(max + 1, rows.length + 1)
+}
+
+type OptionalRowField = 'note' | 'task' | 'hue' | 'cover' | 'icon' | 'rowPageId' | 'createdAt' | 'createdBy' | 'editedAt' | 'editedBy' | 'uid'
 
 /** The row fields that are stored only when present, plus the custom cell values. */
 function optionalRowFields(
@@ -206,6 +271,11 @@ function optionalRowFields(
     ...(row.cover === undefined ? {} : { cover: row.cover }),
     ...(row.icon === undefined ? {} : { icon: row.icon }),
     ...(row.rowPageId === undefined ? {} : { rowPageId: row.rowPageId }),
+    ...(row.createdAt === undefined ? {} : { createdAt: row.createdAt }),
+    ...(row.createdBy === undefined ? {} : { createdBy: row.createdBy }),
+    ...(row.editedAt === undefined ? {} : { editedAt: row.editedAt }),
+    ...(row.editedBy === undefined ? {} : { editedBy: row.editedBy }),
+    ...(row.uid === undefined ? {} : { uid: row.uid }),
     ...(values === undefined ? {} : { values }),
   }
 }
@@ -268,6 +338,9 @@ export function readDocDbJson(ports: KnowledgePorts, pageId: string): JsonRecord
     views: payload.views.map(toJsonDbView),
     schema: payload.schema.map(toJsonSchemaCol),
     rows: payload.rows.map(toJsonDbRow),
+    ...(payload.templates === undefined || payload.templates.length === 0
+      ? {}
+      : { templates: payload.templates.map(toJsonRowTemplate) }),
   }
 }
 
@@ -280,7 +353,14 @@ export function readDocDbJson(ports: KnowledgePorts, pageId: string): JsonRecord
  */
 export function readStoredDocDb(ports: KnowledgePorts, pageId: string): DocDbPayload {
   const stored = ports.domain.table('doc_db').get(pageId)
-  if (stored !== undefined) return { views: stored.views, schema: stored.schema, rows: stored.rows }
+  if (stored !== undefined) {
+    return {
+      views: stored.views,
+      schema: stored.schema,
+      rows: stored.rows,
+      ...(stored.templates === undefined ? {} : { templates: stored.templates }),
+    }
+  }
   return { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] }
 }
 
@@ -539,8 +619,8 @@ function takeMatchingChild(children: Page[], title: string): Page | undefined {
  */
 export function readDocDb(ports: KnowledgePorts, pageId: string): DocDbPayload {
   const stored = ports.domain.table('doc_db').get(pageId)
-  const payload = stored !== undefined
-    ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+  const payload: DocDbPayload = stored !== undefined
+    ? { views: stored.views, schema: stored.schema, rows: stored.rows, ...(stored.templates === undefined ? {} : { templates: stored.templates }) }
     : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
   const dbPage = ports.space.getPage(pageId)
   const orphanChildren = unclaimedActiveChildren(ports, dbPage, payload.rows, stored?.unlinkedPageIds)
@@ -559,7 +639,12 @@ export function readDocDb(ports: KnowledgePorts, pageId: string): DocDbPayload {
     if (linked.lifecycle !== 'active') continue
     rows.push(projectRowWithLinkedPage(ports, row, linked))
   }
-  return { views: payload.views, schema: payload.schema, rows }
+  return {
+    views: payload.views,
+    schema: payload.schema,
+    rows,
+    ...(payload.templates === undefined ? {} : { templates: payload.templates }),
+  }
 }
 
 function ownDbDoc(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Page {
@@ -840,11 +925,13 @@ async function saveDocDb(
     readonly views: readonly DbViewRecord[]
     readonly schema: readonly DbPropertyRecord[]
     readonly rows: readonly DbRowRecord[]
+    readonly templates?: readonly DbRowTemplateRecord[] | undefined
     readonly unlinkedPageIds?: readonly string[] | undefined
   },
 ): Promise<number> {
   const stored = ports.domain.table('doc_db').get(page.id)
   const unlinkedPageIds = 'unlinkedPageIds' in next ? next.unlinkedPageIds : stored?.unlinkedPageIds
+  const templates = 'templates' in next ? next.templates : stored?.templates
   const rev = nextDbRev(ports, page, next.rows)
   await ports.domain.transaction((tx) => {
     const record: DocDbRow = {
@@ -853,6 +940,7 @@ async function saveDocDb(
       views: [...next.views],
       schema: [...next.schema],
       rows: [...next.rows],
+      ...(templates === undefined || templates.length === 0 ? {} : { templates: [...templates] }),
       ...(unlinkedPageIds === undefined || unlinkedPageIds.length === 0 ? {} : { unlinkedPageIds: [...unlinkedPageIds] }),
       rev,
     }
@@ -1164,6 +1252,7 @@ export async function reconcileSpaceDatabasesFromLedger(
         views: [...base.views],
         schema: [...base.schema],
         rows: nextRows,
+        ...(stored?.templates === undefined ? {} : { templates: stored.templates }),
         ...(nextUnlinked === undefined || nextUnlinked.length === 0 ? {} : { unlinkedPageIds: nextUnlinked }),
         rev,
       },
@@ -1243,18 +1332,24 @@ export function buildDbSchemaFields(sk: SchemaKit) {
     showValues: sk.optional(sk.boolean()),
   }, { description: 'Saved chart axis and aggregation configuration.' })
 
+  const dbViewFilterGroupField = sk.struct({
+    logic: sk.enum(['and', 'or'] as const),
+    filters: sk.array(dbViewFilterField),
+  }, { description: 'Nested filter group combined via AND or OR.' })
+
   const dbViewField = sk.struct({
     id: sk.string({ min: 1 }),
     name: sk.string({ min: 1 }),
     kind: sk.enum(DB_VIEW_KINDS),
     filters: sk.optional(sk.array(dbViewFilterField)),
     filterLogic: sk.optional(sk.enum(['and', 'or'] as const)),
+    filterGroups: sk.optional(sk.array(dbViewFilterGroupField)),
     sorts: sk.optional(sk.array(dbViewSortField)),
     groupBy: sk.optional(sk.nullable(sk.string({ min: 1 }))),
     hiddenProperties: sk.optional(sk.array(sk.string({ min: 1 }))),
     chartConfig: sk.optional(dbChartConfigField),
     colWidths: sk.optional(sk.record(sk.number({ min: 48, max: 960 }))),
-    colCalcs: sk.optional(sk.record(sk.enum(['count', 'sum', 'avg', 'percent_checked'] as const))),
+    colCalcs: sk.optional(sk.record(sk.string({ min: 1 }))),
   }, { description: 'Saved database view tab with optional per-view filters, sorts, grouping, hidden properties, column widths/calcs, and chart config.' })
 
   const dbPropertyField = sk.struct({
@@ -1264,7 +1359,18 @@ export function buildDbSchemaFields(sk: SchemaKit) {
     show: sk.boolean(),
     locked: sk.optional(sk.boolean()),
     options: sk.optional(sk.array(sk.string({ min: 1 }))),
+    optionColors: sk.optional(sk.record(sk.string({ min: 1 }))),
+    format: sk.optional(sk.string()),
   }, { description: 'Database property column definition.' })
+
+  const dbRowTemplateField = sk.struct({
+    id: sk.string({ min: 1 }),
+    name: sk.string({ min: 1 }),
+    title: sk.string(),
+    icon: sk.optional(sk.string()),
+    body: sk.optional(sk.string()),
+    values: sk.optional(sk.record(dbCellValueField)),
+  }, { description: 'Reusable database row template.' })
 
   const rowCommonFields = {
     title: sk.optional(sk.string({ aliases: ['name'], description: 'Row title.' })),
@@ -1287,7 +1393,7 @@ export function buildDbSchemaFields(sk: SchemaKit) {
 
   const rowCreateFields = {
     ...rowCommonFields,
-    values: sk.optional(sk.record(dbCellValueField, { description: 'Custom property cell values keyed by column id.' })),
+    values: sk.optional(sk.record(dbCellValueField, { description: 'Custom property cell values keyed by column id or name; a name without a column adds one.' })),
   } as const
 
   const restorePageField = sk.struct({
@@ -1319,7 +1425,7 @@ export function buildDbSchemaFields(sk: SchemaKit) {
     rowPageId: sk.optional(sk.nullable(sk.string({ min: 1, description: 'Linked Space page id; null clears.' }))),
     restorePage: sk.optional(restorePageField),
     values: sk.optional(sk.record(sk.nullable(dbCellValueField), {
-      description: 'Custom property cell value patch keyed by column id (null clears a cell).',
+      description: 'Custom property cell value patch keyed by column id or name (null clears a cell; a name without a column adds one).',
     })),
   } as const
 
@@ -1330,11 +1436,28 @@ export function buildDbSchemaFields(sk: SchemaKit) {
 
   const dbImportRowField = sk.struct({
     id: sk.optional(sk.string({ min: 1 })),
+    at: sk.optional(sk.number({ int: true, min: 0, description: 'Optional 0-based insertion index when restoring deleted rows.' })),
     ...rowCreateFields,
     title: sk.string({ aliases: ['name'], description: 'Row title.' }),
+    createdAt: sk.optional(sk.number()),
+    createdBy: sk.optional(sk.string()),
+    editedAt: sk.optional(sk.number()),
+    editedBy: sk.optional(sk.string()),
+    uid: sk.optional(sk.number({ int: true, min: 1 })),
   }, { description: 'Imported row with required title.' })
 
-  return { dbViewField, dbPropertyField, rowCreateFields, rowPatchFields, dbInitialRowField, dbImportRowField }
+  const dbSchemaRowPatchField = sk.struct({
+    rowId: sk.string({ min: 1 }),
+    status: sk.optional(sk.enum(DB_ROW_STATUSES)),
+    owner: sk.optional(sk.string()),
+    date: sk.optional(sk.string()),
+    endDate: sk.optional(sk.nullable(sk.string())),
+    area: sk.optional(sk.array(sk.string())),
+    risk: sk.optional(sk.enum(DB_ROW_RISKS)),
+    values: sk.optional(sk.record(sk.nullable(dbCellValueField))),
+  }, { description: 'Atomic row value update applied alongside a schema change.' })
+
+  return { dbViewField, dbPropertyField, dbRowTemplateField, rowCreateFields, rowPatchFields, dbInitialRowField, dbImportRowField, dbSchemaRowPatchField }
 }
 
 /**
@@ -1386,7 +1509,7 @@ export async function initializeDocDb(
  */
 export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePorts): () => void {
   const sk = workspace.schemaKit
-  const { dbViewField, dbPropertyField, rowCreateFields, rowPatchFields, dbImportRowField } = buildDbSchemaFields(sk)
+  const { dbViewField, dbPropertyField, dbRowTemplateField, rowCreateFields, rowPatchFields, dbImportRowField, dbSchemaRowPatchField } = buildDbSchemaFields(sk)
   const docIdField = sk.entityRef(DOC_KIND, { aliases: ['id', 'pageId'], description: 'Database doc id.' })
   const dbLockKey = (_input: { readonly docId: string }, actor: WorkspaceActor): readonly string[] => [docSpaceLockKey(actor.spaceId)]
 
@@ -1433,9 +1556,18 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
     docId: docIdField,
     views: sk.optional(sk.array(dbViewField, { min: 1, description: 'Saved database views.' })),
     schema: sk.optional(sk.array(dbPropertyField, { min: 1, description: 'Database property columns.' })),
+    templates: sk.optional(sk.array(dbRowTemplateField, { description: 'Database row templates.' })),
+    rowPatches: sk.optional(sk.array(dbSchemaRowPatchField, { description: 'Optional atomic row cell adjustments paired with a schema change.' })),
   }
-  const saveDbViewsInput = sk.object(saveDbViewsFields, { description: 'Save database views and/or property schema columns.' })
+  const saveDbViewsInput = sk.object(saveDbViewsFields, { description: 'Save database views, property schema columns, and/or row templates.' })
   type SaveDbViewsInput = InferObject<typeof saveDbViewsFields>
+
+  const reorderDbRowsFields = {
+    docId: docIdField,
+    rowIds: sk.array(sk.string({ min: 1 }), { min: 1, description: 'Desired ordered row ids.' }),
+  }
+  const reorderDbRowsInput = sk.object(reorderDbRowsFields, { description: 'Reorder rows of a database doc.' })
+  type ReorderDbRowsInput = InferObject<typeof reorderDbRowsFields>
 
   const importDbCsvFields = {
     docId: docIdField,
@@ -1469,8 +1601,11 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             assertUniqueRowIds(current.rows, [{ id: rowId }])
             assertRowPageAssignable(ports, actor.spaceId, page.id, { id: rowId, rowPageId: input.rowPageId })
-            const today = new Date(ports.now()).toISOString().slice(0, 10)
-            const values = cloneDbValues(input.values)
+            const nowMs = ports.now()
+            const today = new Date(nowMs).toISOString().slice(0, 10)
+            const seq = nextUniqueRowSeq(current.rows)
+            const fit = fitAgentRows(actor, current, [input])
+            const values = cloneDbValues(fit.values[0])
             const row: DbRowRecord = {
               id: rowId,
               title: input.title ?? 'Untitled',
@@ -1486,10 +1621,17 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               ...(input.cover === undefined ? {} : { cover: input.cover }),
               ...(input.icon === undefined ? {} : { icon: input.icon }),
               ...(input.rowPageId === undefined ? {} : { rowPageId: input.rowPageId }),
+              createdAt: nowMs,
+              createdBy: actor.id,
+              editedAt: nowMs,
+              editedBy: actor.id,
+              uid: seq,
               ...(values === undefined ? {} : { values }),
             }
             const nextUnlinked = input.rowPageId === undefined ? stored?.unlinkedPageIds : withoutUnlinkedIds(stored?.unlinkedPageIds, [input.rowPageId])
-            const rev = await saveDocDb(ports, page, actor, { ...current, rows: [...current.rows, row], unlinkedPageIds: nextUnlinked })
+            const rev = await saveDocDb(ports, page, actor, {
+              ...current, schema: [...current.schema, ...fit.added], rows: [...current.rows, row], unlinkedPageIds: nextUnlinked,
+            })
             return { value: { id: rowId }, patches: [dbPatch(page.id, rev)] }
           },
           inverse: outcome => ({ action: 'deleteDbRows', input: { docId: page.id, rowIds: [outcome.value.id] } }),
@@ -1516,10 +1658,11 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
         if (input.patch.rowPageId !== undefined && input.patch.rowPageId !== null) {
           assertRowPageAssignable(ports, actor.spaceId, page.id, { id: input.rowId, rowPageId: input.patch.rowPageId }, { ignoreSameRow: true })
         }
-        const inverseValues: Record<string, DbCellValue | null> | undefined = input.patch.values === undefined
+        const patchValues = fitAgentRows(actor, current, [input.patch]).values[0]
+        const inverseValues: Record<string, DbCellValue | null> | undefined = patchValues === undefined
           ? undefined
           : Object.fromEntries(
-            Object.keys(input.patch.values).map((key) => {
+            Object.keys(patchValues).map((key) => {
               const prev = prior.values?.[key]
               return [key, prev === undefined ? null : Array.isArray(prev) ? [...prev] : prev]
             }),
@@ -1581,8 +1724,10 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'doc.db-row-updated', params: { rowId: prior.id, title: input.patch.title ?? prior.title, ...(input.patch.status === undefined ? {} : { status: input.patch.status }) } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
-            const latest = readLatestDb(stored)
-            const p = input.patch
+            const before = readLatestDb(stored)
+            const fit = fitAgentRows(actor, before, [input.patch])
+            const latest = { ...before, schema: [...before.schema, ...fit.added] }
+            const p = { ...input.patch, values: fit.values[0] }
             const restorePage = isUndo ? p.restorePage : undefined
             if (p.rowPageId !== undefined && p.rowPageId !== null) {
               assertRowPageAssignable(ports, actor.spaceId, page.id, { id: input.rowId, rowPageId: p.rowPageId }, { ignoreSameRow: true })
@@ -1623,6 +1768,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
                       title: p.title!.trim(),
                       parentId: page.id,
                       actorId: spaceActorId(ports, actor),
+                      authorPrincipalId: actor.id,
                       requestId: randomUUID(),
                       kind: 'content',
                       bodyKind: 'prose',
@@ -1658,6 +1804,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
                   ...(nextCover === undefined ? {} : { cover: nextCover }),
                   ...(nextIcon === undefined ? {} : { icon: nextIcon }),
                   ...(resolvedRowPageId === undefined ? {} : { rowPageId: resolvedRowPageId }),
+                  ...(isUndo ? {} : { editedAt: ports.now(), editedBy: actor.id }),
                   ...(nextValues === undefined ? {} : { values: nextValues }),
                 }
                 updatedRow = nextRow
@@ -1909,6 +2056,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
             : row)
         const { deletedRows: removed } = splitRowsById(projectedPlanRows, removeSet)
         if (removed.length === 0) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+        let removedEntries = projectedPlanRows.flatMap((row, at) => removeSet.has(row.id) ? [{ row, at }] : [])
         return {
           target: target(page),
           text: { key: 'doc.db-rows-deleted', params: { count: removed.length } },
@@ -1922,6 +2070,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               row.rowPageId === undefined && removeSet.has(row.id) && projectedLinks.has(idx)
                 ? { ...row, rowPageId: projectedLinks.get(idx)! }
                 : row)
+            removedEntries = projectedRows.flatMap((row, at) => removeSet.has(row.id) ? [{ row, at }] : [])
             const { deletedRows, keptRows: rows } = splitRowsById(projectedRows, removeSet)
             const trashEntries: { readonly id: string; readonly row: DbRowRecord; readonly shouldTrash: boolean; readonly prior: DocTrashRow | undefined }[] = []
             for (const row of deletedRows) {
@@ -1994,10 +2143,11 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
             action: 'importDbCsv',
             input: {
               docId: page.id,
-              rows: removed.map((r) => {
+              rows: removedEntries.map(({ row: r, at }) => {
                 const values = cloneDbValues(r.values)
                 return {
                   id: r.id,
+                  at,
                   title: r.title,
                   status: r.status,
                   owner: r.owner,
@@ -2011,6 +2161,11 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
                   ...(r.cover === undefined ? {} : { cover: r.cover }),
                   ...(r.icon === undefined ? {} : { icon: r.icon }),
                   ...(r.rowPageId === undefined ? {} : { rowPageId: r.rowPageId }),
+                  ...(r.createdAt === undefined ? {} : { createdAt: r.createdAt }),
+                  ...(r.createdBy === undefined ? {} : { createdBy: r.createdBy }),
+                  ...(r.editedAt === undefined ? {} : { editedAt: r.editedAt }),
+                  ...(r.editedBy === undefined ? {} : { editedBy: r.editedBy }),
+                  ...(r.uid === undefined ? {} : { uid: r.uid }),
                   ...(values === undefined ? {} : { values }),
                 }
               }),
@@ -2043,12 +2198,18 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
             const index = latest.rows.findIndex(row => row.id === input.rowId)
             const liveSource = index >= 0 ? latest.rows[index]! : source
             const values = cloneDbValues(liveSource.values)
+            const nowMs = ports.now()
             const { values: _srcValues, rowPageId: _srcPage, ...restSource } = liveSource
             const copy: DbRowRecord = {
               ...restSource,
               id: copyId,
               title: `${liveSource.title}${suffix}`,
               area: [...liveSource.area],
+              createdAt: nowMs,
+              createdBy: actor.id,
+              editedAt: nowMs,
+              editedBy: actor.id,
+              uid: nextUniqueRowSeq(latest.rows),
               ...(values === undefined ? {} : { values }),
             }
             const rows = index < 0
@@ -2067,22 +2228,89 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
       aliases: ['updateDbSchema', 'saveDbSchema'],
       area: 'knowledge',
       kind: DOC_KIND,
-      summary: 'Update views and/or property schema columns of a database doc.',
+      summary: 'Update views, property schema columns, and/or row templates of a database doc.',
       lockKeys: dbLockKey,
       input: saveDbViewsInput,
       plan(input, actor) {
         const page = ownDbDoc(ports, input.docId, actor)
         const prior = readStoredDocDb(ports, page.id)
+        const buildInversePatches = (rows: readonly DbRowRecord[]): JsonRecord[] | undefined => {
+          if (input.rowPatches === undefined || input.rowPatches.length === 0) return undefined
+          const byId = new Map(rows.map(r => [r.id, r]))
+          const out: JsonRecord[] = []
+          for (const patch of input.rowPatches) {
+            const prev = byId.get(patch.rowId)
+            if (prev === undefined) continue
+            const inv: JsonRecord = { rowId: prev.id }
+            if (patch.status !== undefined) inv['status'] = prev.status
+            if (patch.owner !== undefined) inv['owner'] = prev.owner
+            if (patch.date !== undefined) inv['date'] = prev.date
+            if (patch.endDate !== undefined) inv['endDate'] = prev.endDate ?? null
+            if (patch.area !== undefined) inv['area'] = [...prev.area]
+            if (patch.risk !== undefined) inv['risk'] = prev.risk
+            if (patch.values !== undefined) {
+              const vals: JsonRecord = {}
+              for (const key of Object.keys(patch.values)) {
+                const oldVal = prev.values?.[key]
+                vals[key] = oldVal === undefined ? null : Array.isArray(oldVal) ? [...oldVal] : oldVal
+              }
+              inv['values'] = vals
+            }
+            out.push(inv)
+          }
+          return out.length === 0 ? undefined : out
+        }
+        let inverseRowPatches = buildInversePatches(prior.rows)
         return {
           target: target(page),
           text: { key: 'doc.db-views-saved', params: { title: page.title } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
             const latest = readLatestDb(stored)
+            inverseRowPatches = buildInversePatches(latest.rows)
+            let nextRows = latest.rows
+            if (input.rowPatches !== undefined && input.rowPatches.length > 0) {
+              const patchById = new Map(input.rowPatches.map(p => [p.rowId, p]))
+              const nowMs = ports.now()
+              nextRows = latest.rows.map((row) => {
+                const patch = patchById.get(row.id)
+                if (patch === undefined) return row
+                const mergedValues: Record<string, DbCellValue> = {}
+                if (row.values !== undefined) {
+                  for (const [k, v] of Object.entries(row.values)) {
+                    mergedValues[k] = Array.isArray(v) ? [...v] : v
+                  }
+                }
+                if (patch.values !== undefined) {
+                  for (const [k, v] of Object.entries(patch.values)) {
+                    if (v === null) Reflect.deleteProperty(mergedValues, k)
+                    else mergedValues[k] = Array.isArray(v) ? [...v] : v
+                  }
+                }
+                const hasValues = Object.keys(mergedValues).length > 0
+                const nextEndDate = patch.endDate === undefined ? row.endDate : (patch.endDate ?? undefined)
+                const { values: _prevValues, endDate: _prevEndDate, ...restRow } = row
+                return {
+                  ...restRow,
+                  ...(patch.status === undefined ? {} : { status: patch.status }),
+                  ...(patch.owner === undefined ? {} : { owner: patch.owner }),
+                  ...(patch.date === undefined ? {} : { date: patch.date }),
+                  ...(nextEndDate === undefined ? {} : { endDate: nextEndDate }),
+                  ...(patch.area === undefined ? {} : { area: [...patch.area] }),
+                  ...(patch.risk === undefined ? {} : { risk: patch.risk }),
+                  editedAt: nowMs,
+                  editedBy: actor.id,
+                  ...(hasValues ? { values: mergedValues } : {}),
+                }
+              })
+            }
             const rev = await saveDocDb(ports, page, actor, {
               views: input.views === undefined ? latest.views : input.views.map(cleanDbView),
               schema: input.schema === undefined ? latest.schema : input.schema.map(cleanSchemaCol),
-              rows: latest.rows,
+              rows: nextRows,
+              ...(input.templates === undefined
+                ? (latest.templates === undefined ? {} : { templates: latest.templates })
+                : { templates: input.templates.map(cleanRowTemplate) }),
             })
             return { value: null, patches: [dbPatch(page.id, rev)] }
           },
@@ -2092,11 +2320,54 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               docId: page.id,
               views: prior.views.map(toJsonDbView),
               schema: prior.schema.map(toJsonSchemaCol),
+              ...(prior.templates === undefined ? { templates: [] } : { templates: prior.templates.map(toJsonRowTemplate) }),
+              ...(inverseRowPatches === undefined ? {} : { rowPatches: inverseRowPatches }),
             },
           }),
         }
       },
     } satisfies ActionDefinition<SaveDbViewsInput, null>),
+
+    workspace.registerAction('reorderDbRows', {
+      authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Reorder rows of a database doc while preserving every stored row.',
+      lockKeys: dbLockKey,
+      input: reorderDbRowsInput,
+      plan(input, actor) {
+        const page = ownDbDoc(ports, input.docId, actor)
+        const prior = readStoredDocDb(ports, page.id)
+        const priorOrder = prior.rows.map(r => r.id)
+        return {
+          target: target(page),
+          text: { key: 'doc.db-rows-reordered', params: { title: page.title } },
+          async apply() {
+            const stored = ports.domain.table('doc_db').get(page.id)
+            const latest = readLatestDb(stored)
+            const byId = new Map(latest.rows.map(r => [r.id, r]))
+            const placed = new Set<string>()
+            const ordered: DbRowRecord[] = []
+            for (const id of input.rowIds) {
+              const found = byId.get(id)
+              if (found !== undefined && !placed.has(id)) {
+                placed.add(id)
+                ordered.push(found)
+              }
+            }
+            for (const row of latest.rows) {
+              if (!placed.has(row.id)) ordered.push(row)
+            }
+            const rev = await saveDocDb(ports, page, actor, { ...latest, rows: ordered })
+            return { value: null, patches: [dbPatch(page.id, rev)] }
+          },
+          inverse: () => ({
+            action: 'reorderDbRows',
+            input: { docId: page.id, rowIds: priorOrder },
+          }),
+        }
+      },
+    } satisfies ActionDefinition<ReorderDbRowsInput, null>),
 
     workspace.registerAction('importDbCsv', {
       authority: 'routine',
@@ -2108,9 +2379,23 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
       plan(input, actor, context) {
         const isUndo = context?.isUndo === true
         const page = ownDbDoc(ports, input.docId, actor)
-        const today = new Date(ports.now()).toISOString().slice(0, 10)
-        const added: DbRowRecord[] = input.rows.map((row) => {
-          const values = cloneDbValues(row.values)
+        const nowMs = ports.now()
+        const today = new Date(nowMs).toISOString().slice(0, 10)
+        const existingRows = readStoredDocDb(ports, page.id).rows
+        let nextSeq = nextUniqueRowSeq(existingRows)
+        const fit = fitAgentRows(actor, readStoredDocDb(ports, page.id), input.rows)
+        const added: DbRowRecord[] = input.rows.map((row, index) => {
+          const values = cloneDbValues(fit.values[index])
+          const rowMeta = isUndo
+            ? row
+            : {
+              ...row,
+              createdAt: row.createdAt ?? nowMs,
+              createdBy: row.createdBy ?? actor.id,
+              editedAt: row.editedAt ?? nowMs,
+              editedBy: row.editedBy ?? actor.id,
+              uid: row.uid ?? nextSeq++,
+            }
           return {
             id: row.id ?? `r-${randomUUID().slice(0, 8)}`,
             title: row.title,
@@ -2120,10 +2405,10 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
             ...(row.endDate === undefined ? {} : { endDate: row.endDate }),
             area: row.area ?? [],
             risk: row.risk ?? 'low',
-            ...optionalRowFields(row, values),
+            ...optionalRowFields(rowMeta, values),
           }
         })
-        assertUniqueRowIds(readStoredDocDb(ports, page.id).rows, added)
+        assertUniqueRowIds(existingRows, added)
         resolveCsvUntrashIds(ports, page.id, actor.spaceId, added, isUndo)
         return {
           target: target(page),
@@ -2131,12 +2416,32 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
             const priorStored = stored === undefined ? undefined : structuredClone(stored)
-            const latest = readLatestDb(stored)
+            const before = readLatestDb(stored)
+            const latest = { ...before, schema: [...before.schema, ...fit.added] }
             assertUniqueRowIds(latest.rows, added)
             const { untrashIds, stripDetachedOnlyIds } = resolveCsvUntrashIds(ports, page.id, actor.spaceId, added, isUndo)
             const importedPageIds = added.flatMap(row => row.rowPageId === undefined ? [] : [row.rowPageId])
             const nextUnlinked = withoutUnlinkedIds(stored?.unlinkedPageIds, importedPageIds)
-            const nextRows = [...latest.rows, ...added]
+            const hasPositions = input.rows.some(row => row.at !== undefined)
+            let nextRows: DbRowRecord[]
+            if (!hasPositions) {
+              nextRows = [...latest.rows, ...added]
+            } else {
+              nextRows = [...latest.rows]
+              const positioned: { readonly row: DbRowRecord; readonly at: number; readonly seq: number }[] = []
+              const appended: DbRowRecord[] = []
+              input.rows.forEach((raw, seq) => {
+                const built = added[seq]!
+                if (raw.at !== undefined) positioned.push({ row: built, at: raw.at, seq })
+                else appended.push(built)
+              })
+              positioned.sort((a, b) => a.at - b.at || a.seq - b.seq)
+              for (const item of positioned) {
+                const idx = Math.max(0, Math.min(item.at, nextRows.length))
+                nextRows.splice(idx, 0, item.row)
+              }
+              if (appended.length > 0) nextRows.push(...appended)
+            }
             const priorPageSnapshots = new Map<string, PageLifecycleSnapshot>()
             for (const id of untrashIds) {
               const priorPage = ports.space.getPage(id)
@@ -2159,6 +2464,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
                   views: [...latest.views],
                   schema: [...latest.schema],
                   rows: nextRows,
+                  ...(latest.templates === undefined || latest.templates.length === 0 ? {} : { templates: [...latest.templates] }),
                   ...(nextUnlinked === undefined || nextUnlinked.length === 0 ? {} : { unlinkedPageIds: [...nextUnlinked] }),
                   rev,
                 }
@@ -2242,6 +2548,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
                 title: row.title.trim() || 'Untitled',
                 parentId: page.id,
                 actorId: spaceActorId(ports, actor),
+                authorPrincipalId: actor.id,
                 requestId: randomUUID(),
                 kind: 'content',
                 bodyKind: 'prose',

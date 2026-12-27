@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -142,7 +143,7 @@ describe('scheduleCreateCardModel', () => {
   it('names a still-preparing call by the tool until its arguments arrive', () => {
     expect(scheduleCreateCardModel({
       phase: 'preparing', args: PartialArguments.EMPTY, callId: CALL, name: TOOL, turn: 1, step: 1, time: 0, subCalls: [],
-    }, TOOL)).toEqual({ task: undefined, title: TOOL, output: null })
+    }, TOOL)).toEqual({ task: undefined, title: toolDisplayName(TOOL), output: null })
   })
 
   it('narrows the created task out of the settled result JSON', () => {
@@ -162,10 +163,10 @@ describe('scheduleCreateCardModel', () => {
     expect(scheduleCreateCardModel(settled(dailyTask, { call: false }), TOOL).title).toBe('Check the deployment')
   })
 
-  it('falls back to the wire tool name for a running call without a usable prompt', () => {
-    expect(scheduleCreateCardModel(running('not json'), TOOL).title).toBe(TOOL)
-    expect(scheduleCreateCardModel(running({ after_seconds: 60 }), TOOL).title).toBe(TOOL)
-    expect(scheduleCreateCardModel(running({ prompt: '   ' }), TOOL).title).toBe(TOOL)
+  it('falls back to the title of the tool for a running call without a usable prompt', () => {
+    expect(scheduleCreateCardModel(running('not json'), TOOL).title).toBe(toolDisplayName(TOOL))
+    expect(scheduleCreateCardModel(running({ after_seconds: 60 }), TOOL).title).toBe(toolDisplayName(TOOL))
+    expect(scheduleCreateCardModel(running({ prompt: '   ' }), TOOL).title).toBe(toolDisplayName(TOOL))
   })
 
   it('reports no result text when the result is not exactly one non-empty text block', () => {
@@ -268,9 +269,10 @@ describe('ScheduleCreateCard', () => {
     expect(screen.getByText('Check the deployment')).toBeDefined()
   })
 
-  it('falls back to the wire tool name when the call arguments are unreadable', () => {
+  it('falls back to the title of the tool when the call arguments are unreadable', () => {
     render(<ScheduleCreateCard {...props(settled(undefined, { args: 'not json', text: 'failed' }))} />)
-    expect(screen.getByText(TOOL)).toBeDefined()
+    expect(screen.getByText(toolDisplayName(TOOL))).toBeDefined()
+    expect(screen.queryByText(TOOL)).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
   })
 

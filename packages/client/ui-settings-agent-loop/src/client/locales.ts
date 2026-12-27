@@ -27,7 +27,7 @@ export const en: Record<AgentLoopSettingsLocaleKey, string> = {
 
 /** Simplified Chinese copy. */
 export const zh: Record<AgentLoopSettingsLocaleKey, string> = {
-  title: 'Agent 循环',
+  title: '智能体循环',
   description: '控制 Agent 派发工具调用的方式。',
   maxParallel: '同时运行的工具数',
   maxParallelHint: '一步里最多同时运行几个工具调用。',

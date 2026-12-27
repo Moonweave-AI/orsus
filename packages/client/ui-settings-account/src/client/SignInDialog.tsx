@@ -1,6 +1,6 @@
 /** Account authorization dialog; errors allow retry after cancelling any active attempt. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconButton, IconCloseOutlineRegular, IconLinkOutlineRegular, IconLoadingOutlineRegular, Modal, ProviderMark } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconButton, IconCloseOutlineRegular, IconLinkOutlineRegular, IconLoadingOutlineRegular, Modal, ProviderMark } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountSnapshot } from './AccountSection.tsx'
 import type { AccountOAuthProvider, ConfigureOAuthClientInput, SignInAttemptId } from '@moonweaveai/orsus-account/types'
 import type { AccountKey } from './locales.ts'
@@ -352,7 +352,7 @@ export function SignInDialog({
             <input type="password" autoComplete="new-password" value={confirm} disabled={busy} onChange={(event) => { setConfirm(event.target.value); setFormError(null) }} />
           </label>}
           {passwordRetry > 0 && <p className={css.description} role="status">{t('passwordLimited').replace('{seconds}', String(passwordRetry))}</p>}
-          {formError !== null && <p className={css.description} role="alert">{t(formError)}</p>}
+          {formError !== null && <ErrorBar onDismiss={() => { setFormError(null) }}>{t(formError)}</ErrorBar>}
           <div className={css.providers}>
             {visibleProviders.map(provider => <Button key={provider} variant="secondary" className={`${css.secondaryButton} ${css.providerButton}`}
               icon={<ProviderMark provider={provider} />} disabled={busy}
@@ -414,7 +414,7 @@ export function SignInDialog({
               {t('oauthVerifyTokenAction')}
             </Button>
           </div>
-          {setupError !== null && <p className={css.description} role="alert">{t(setupError)}</p>}
+          {setupError !== null && <ErrorBar onDismiss={() => { setSetupError(null) }}>{t(setupError)}</ErrorBar>}
         </div>}
         {setupProvider === null && <p className={css.switchRow}>
           <span>{t(intent === 'register' ? 'haveAccountLead' : 'needAccountLead')}</span>

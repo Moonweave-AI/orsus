@@ -185,6 +185,8 @@ export interface ApprovalDetails {
    * standing grant. The Host also sets it on the dispatched copy of every high-risk request.
    */
   readonly freshApproval?: boolean
+  /** Set by the Host: the Session is started again for other jobs, so an allowance "for this session" ends with this one. */
+  readonly jobScoped?: boolean
   /** Four-tier risk classification explaining why smart auto-approval paused for confirmation. */
   readonly riskTier?: ApprovalRiskTier
   /** Structured risk severity explaining why smart auto-approval paused for confirmation. */

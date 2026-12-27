@@ -5,7 +5,6 @@
 
 import type { CategoryHue, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../inbox/kinds.ts'
-import type { ProactiveSnapshot } from '../proactive/types.ts'
 
 /** Minimal session summary read from `ctx.sessions.list`. */
 export interface HomeClientSession {
@@ -33,7 +32,6 @@ export interface HomeWorkspaceSlices {
   readonly inbox: readonly InboxEntity[]
   readonly groups: readonly Record<string, unknown>[]
   readonly workSessions: readonly Record<string, unknown>[]
-  readonly proactive?: ProactiveSnapshot | undefined
   readonly sessions: readonly HomeClientSession[]
 }
 

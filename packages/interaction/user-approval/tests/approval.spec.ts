@@ -51,6 +51,20 @@ function requestOf(agent: Agent, overrides: Partial<ApprovalRequest> = {}): Appr
 }
 
 describe('ApprovalService.request', () => {
+  it('says "for this job" only in a Session in which a machine started a job', async () => {
+    const ctx = await mounted()
+    const seen: Array<boolean | undefined> = []
+    ctx.on('approval/request', (request) => {
+      seen.push(request.jobScoped)
+      return Promise.resolve('allowed-once')
+    })
+    await ctx.approval.request(requestOf(fakeAgent().agent))
+    const job = fakeAgent()
+    job.agent.session.append('session/grants-ended', {}, { ignorable: true })
+    await ctx.approval.request(requestOf(job.agent))
+    expect(seen).toEqual([undefined, true])
+  })
+
   it('throws before appending anything when no turn has ever opened (idle ask)', async () => {
     const ctx = await mounted()
     const { agent, appended } = fakeAgent('idle')

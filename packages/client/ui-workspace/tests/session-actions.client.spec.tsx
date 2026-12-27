@@ -446,7 +446,7 @@ describe('SessionArchiveConfirmDialog', () => {
     const lines = [...screen.getByRole('list', { name: '将被停止的工作' }).querySelectorAll('li')].map(li => li.textContent)
     expect(lines).toEqual([
       '进行中的回合',
-      '2 个运行中的子智能体：reviewer、child-2',
+      '2 个运行中的子智能体：reviewer、未命名内容',
       '1 个后台任务：pnpm run build',
       '1 条定时提醒：check the build',
     ])
@@ -507,7 +507,7 @@ describe('SessionArchiveConfirmDialog', () => {
     const lines = [...screen.getByRole('list', { name: 'Work that will be stopped' }).querySelectorAll('li')].map(li => li.textContent)
     expect(lines).toEqual([
       '1 running subagent: reviewer',
-      '2 background jobs: bash-1, bash-2',
+      '2 background jobs: Untitled item, Untitled item',
       '2 scheduled reminders: check the build, stand-up',
       '1 other item of work (probe)',
     ])
@@ -659,15 +659,16 @@ describe('RowActionToast', () => {
       notify({ kind: 'shortcutForkFailed', reason: 'unavailable' })
       const first = screen.getByRole('alert')
       expect(first.textContent).toBe(translate('shortcut.noCompletedTurn'))
-      expect(first.querySelector('svg')).toBeNull()
-      expect(first.querySelector('button')).toBeNull()
+      expect(first.querySelector('span svg')).toBeNull()
+      expect(first.querySelectorAll('button')).toHaveLength(1)
+      expect(first.querySelector('button[aria-label]')).toBeTruthy()
       act(() => { vi.advanceTimersByTime(3000) })
       expect(screen.getByRole('alert')).toBe(first)
       notify({ kind: 'shortcutForkFailed', reason: 'failed' })
       const retry = screen.getByRole('alert')
       expect(retry).not.toBe(first)
       expect(retry.textContent).toBe(translate('shortcut.forkFailed'))
-      expect(retry.querySelector('svg')).toBeNull()
+      expect(retry.querySelector('span svg')).toBeNull()
       act(() => { vi.advanceTimersByTime(3999) })
       expect(screen.getAllByRole('alert')).toEqual([retry])
       expect(dismissToast).not.toHaveBeenCalled()
@@ -752,7 +753,8 @@ describe('RowActionToast', () => {
       notify({ kind })
       const alert = screen.getByRole('alert')
       expect(alert.textContent).toBe(text)
-      expect(alert.querySelector('button')).toBeNull()
+      expect(alert.querySelectorAll('button')).toHaveLength(1)
+      expect(alert.querySelector('button[aria-label]')).toBeTruthy()
       act(() => { vi.advanceTimersByTime(4000) })
       expect(dismissToast).toHaveBeenCalledOnce()
       expect(screen.queryByRole('alert')).toBeNull()
@@ -768,7 +770,8 @@ describe('RowActionToast', () => {
       notify({ kind: 'createFailed', message: 'agent-preset/invalid: agent-presets: preset "broken" failed to mount' })
       const alert = screen.getByRole('alert')
       expect(alert.textContent).toBe('新建会话失败：agent-preset/invalid: agent-presets: preset "broken" failed to mount')
-      expect(alert.querySelector('button')).toBeNull()
+      expect(alert.querySelectorAll('button')).toHaveLength(1)
+      expect(alert.querySelector('button[aria-label]')).toBeTruthy()
       act(() => { vi.advanceTimersByTime(4000) })
       expect(dismissToast).not.toHaveBeenCalled()
       act(() => { vi.advanceTimersByTime(3000) })

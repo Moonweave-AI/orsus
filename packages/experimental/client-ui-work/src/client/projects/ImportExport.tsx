@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { Copy, Download, FileUp, TriangleAlert } from 'lucide-react'
-import { Dialog, PropertyPill, QuietArea, kit, Button, fromSpreadsheetText, toSpreadsheetText } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Dialog, PropertyPill, QuietArea, kit, Button, fromSpreadsheetText, toSpreadsheetText } from '@moonweaveai/orsus-client-ui-primitives'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import { discardLabels } from './Flows.tsx'
 import { STATUSES } from './parts.tsx'
@@ -106,7 +106,7 @@ export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () =>
         <span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
         <Button variant="primary" icon={<Download size={16} />} disabled={cols.size === 0 || tasks.length === 0} onClick={save}>{t('download')}</Button>
       </>}>
-      {exportErr !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{exportErr}</p>}
+      {exportErr !== '' && <ErrorBar onDismiss={() => { setExportErr('') }}>{exportErr}</ErrorBar>}
       <kit.SettingRow label={t('format')} control={<kit.Segmented aria-label={t('format')} value={fmt} onChange={setFmt} items={FORMATS.map(id => ({ id, label: id.toUpperCase() }))} />} />
       <kit.SettingRow layout="stacked" label={t('columns')} control={
         <div className={cx(css['row'], css['pj-wrap'], css['gap2'])} role="group" aria-label={t('columns')}>
@@ -221,13 +221,13 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
           if (f === undefined) return
           if (f.size > 2_000_000) { setFileErr(t('theFileIsOverMb')); return }
           setFileErr('')
-          void f.text().then(setSrc)
+          void f.text().then(setSrc, () => { setFileErr(t('attachmentReadFailed')) })
         }} />
         <span className={cx(css['t-caption'], css['c3'])}>{t('orPasteBelow')}</span>
       </div>
-      {fileErr !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{fileErr}</p>}
+      {fileErr !== '' && <ErrorBar onDismiss={() => { setFileErr('') }}>{fileErr}</ErrorBar>}
       <QuietArea autoFocus value={src} onChange={setSrc} rows={6} maxRows={12} label={t('csvContent')} placeholder={SAMPLE_CSV} />
-      {parsed !== null && 'fatal' in parsed && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{parsed.fatal}</p>}
+      {parsed !== null && 'fatal' in parsed && <ErrorBar>{parsed.fatal}</ErrorBar>}
       {tooMany && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{t('atMostRowsPerImport', { MAX_IMPORT, length: list.length })}</p>}
       {list.some(r => r.errors.length > 0) && (
         <ul className={cx(css['pj-errlist'], css['t-caption'])} aria-label={t('errors')}>

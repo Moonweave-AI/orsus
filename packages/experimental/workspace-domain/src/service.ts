@@ -205,7 +205,6 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   private readonly epoch = randomUUID()
   /** Full inputs of waiting requests whose stored input lacks its secret values, by request id. */
   private readonly heldInputs = new Map<string, unknown>()
-
   /** @param ports - services and limits the engine reads. */
   constructor(private readonly ports: WorkspaceDomainPorts) {}
 
@@ -432,9 +431,10 @@ export class WorkspaceDomain implements WorkspaceDomainService {
             action: 'workspace_batch',
             pageId: null,
             detail: 'batch.applied',
+            ...batchActor.forMember === undefined ? {} : { forMember: batchActor.forMember },
             kind: 'routine',
             result: 'applied',
-            source: batchActor.kind === 'agent' ? 'agent' : 'ui',
+            source: batchActor.kind === 'agent' || batchActor.agentAuthored === true ? 'agent' : 'ui',
             entity: { kind: firstTarget.kind, id: firstTarget.id },
             text: reason('batch.applied', { count }),
             ...(inversePayload === undefined ? {} : {
@@ -585,7 +585,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
   async undo(activityId: string, actor: WorkspaceActor, requestId: string = randomUUID()): Promise<ActResult<null>> {
     try {
       const done = await this.ports.space.undoActivity({
-        spaceId: actor.spaceId, actorId: actor.id, activityId, requestId, source: actor.kind === 'agent' ? 'agent' : 'ui',
+        spaceId: actor.spaceId, actorId: actor.id, activityId, requestId, source: actor.kind === 'agent' || actor.agentAuthored === true ? 'agent' : 'ui',
       })
       return { ok: true, value: null, id: ActivityId(done.undoActivityId), patches: [] }
     } catch (caught) {
@@ -641,7 +641,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       for (const row of page.items) {
         scanned += 1
         if (row.entity !== undefined && matches(row, row.entity, filter)) {
-          items.push(entryOf(row, row.entity))
+          items.push(entryOf(row, row.entity, id => this.ports.space.listMembers(actor.spaceId).some(member => member.principalId === id)))
         }
         if (items.length === limit || scanned >= activityScanLimit) {
           const last = row === page.items.at(-1) && page.nextCursor === null
@@ -1107,9 +1107,10 @@ export class WorkspaceDomain implements WorkspaceDomainService {
     const itemId = row.itemId ?? options.itemId
     const id = await this.ports.space.recordActivity({
       spaceId: actor.spaceId, actorId: actor.id, action: name, pageId: null, detail: row.text.key,
-      kind: row.kind, result: row.result, source: actor.kind === 'agent' ? 'agent' : 'ui',
+      kind: row.kind, result: row.result, source: actor.kind === 'agent' || actor.agentAuthored === true ? 'agent' : 'ui',
       entity: plan.target.label === undefined ? { kind: plan.target.kind, id: plan.target.id } : { ...plan.target },
       text: row.text,
+      ...actor.forMember === undefined ? {} : { forMember: actor.forMember },
       ...row.allowedBy === undefined ? {} : { allowedBy: row.allowedBy },
       ...itemId === undefined ? {} : { itemId },
       ...row.inverse === undefined ? {} : {
@@ -1156,12 +1157,25 @@ function matches(row: TeamActivity, entity: { readonly kind: string; readonly id
     && (filter.actorId === undefined || row.actorId === filter.actorId)
 }
 
-function entryOf(row: TeamActivity, entity: { readonly kind: string; readonly id: string; readonly label?: string }): ActivityEntry {
+function entryOf(
+  row: TeamActivity,
+  entity: { readonly kind: string; readonly id: string; readonly label?: string },
+  isMember: (id: string) => boolean,
+): ActivityEntry {
   const source = row.source
+  const actorKind = source === 'agent' ? 'agent' : source === 'system' ? 'system' : 'human'
+  // `allowedBy` can also name an allowance, so it counts only when it is a member.
+  const forMember = actorKind === 'agent'
+    ? row.forMember ?? (row.allowedBy !== undefined && isMember(row.allowedBy) ? row.allowedBy : undefined)
+    : undefined
   return {
     id: ActivityId(row.id),
     at: Date.parse(row.at),
-    actor: { kind: source === 'agent' ? 'agent' : source === 'system' ? 'system' : 'human', id: row.actorId },
+    actor: {
+      kind: actorKind,
+      id: row.actorId,
+      ...(forMember === undefined ? {} : { forMember }),
+    },
     op: row.action,
     kind: row.kind ?? 'routine',
     result: row.result,

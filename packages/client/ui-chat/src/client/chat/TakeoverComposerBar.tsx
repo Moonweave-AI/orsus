@@ -38,41 +38,46 @@ export function TakeoverComposerBar({ handBack, setStayPaused, useTakeover, t }:
   // A sign-in handoff is asked by the Environment view's card.
   if (takeover === null || takeover.reason === 'signin') return null
 
-  const hint = takeover.pinned ? t('takeover.hint.pinned') : t('takeover.hint.default')
+  const failed = takeover.handBack === 'failed'
+  const hint = failed ? t('takeover.handBackFailed')
+    : takeover.pinned ? t('takeover.hint.pinned') : t('takeover.hint.default')
 
   return (
-    <div
-      className={css.bar}
-      role="status"
-      aria-label={t('takeover.aria')}
-      data-computer-takeover-bar
-      data-takeover-target={takeover.target}
-      data-takeover-pinned={takeover.pinned ? 'true' : 'false'}
-    >
-      <div className={css.lead}>
-        <span className={css.icon} aria-hidden="true">
-          <IconUserOutlineRegular size={14} />
-        </span>
-        <div className={css.copy}>
-          <span className={css.title}>{t('takeover.inControl')}</span>
-          <span className={css.hint}>{hint}</span>
+    <div className={css.inset}>
+      <div
+        className={css.bar}
+        role="status"
+        aria-label={t('takeover.aria')}
+        data-computer-takeover-bar
+        data-takeover-target={takeover.target}
+        data-takeover-pinned={takeover.pinned ? 'true' : 'false'}
+      >
+        <div className={css.lead}>
+          <span className={css.icon} aria-hidden="true">
+            <IconUserOutlineRegular size={14} />
+          </span>
+          <div className={css.copy}>
+            <span className={css.title}>{t('takeover.inControl')}</span>
+            <span className={css.hint} role={failed ? 'alert' : undefined} data-failed={failed || undefined}>{hint}</span>
+          </div>
         </div>
-      </div>
 
-      <div className={css.actions}>
-        <Button variant="secondary" size="sm" icon={<IconPlayOutlineRegular size={14} aria-hidden="true" />}
-          data-takeover-hand-back
-          onClick={handBack}
-        >
-          <span>{t('takeover.action.handBack')}</span>
-        </Button>
-        <Button variant="ghost" size="sm" icon={<IconPauseOutlineRegular size={14} aria-hidden="true" />}
-          aria-pressed={takeover.pinned}
-          data-takeover-stay-paused
-          onClick={() => { setStayPaused(!takeover.pinned) }}
-        >
-          <span>{takeover.pinned ? t('takeover.action.autoResume') : t('takeover.action.stayPaused')}</span>
-        </Button>
+        <div className={css.actions}>
+          <Button variant="secondary" size="sm" icon={<IconPlayOutlineRegular size={14} aria-hidden="true" />}
+            data-takeover-hand-back
+            disabled={takeover.handBack === 'pending'}
+            onClick={handBack}
+          >
+            <span>{t('takeover.action.handBack')}</span>
+          </Button>
+          <Button variant="ghost" size="sm" icon={<IconPauseOutlineRegular size={14} aria-hidden="true" />}
+            aria-pressed={takeover.pinned}
+            data-takeover-stay-paused
+            onClick={() => { setStayPaused(!takeover.pinned) }}
+          >
+            <span>{takeover.pinned ? t('takeover.action.autoResume') : t('takeover.action.stayPaused')}</span>
+          </Button>
+        </div>
       </div>
     </div>
   )

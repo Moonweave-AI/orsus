@@ -2,6 +2,7 @@
 /** Focused tests for People figures, Chart StatRow & Sparks, and Member/Agent detail cards. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import {
   agentRunSparksByAgent, memberFigures, memberFiles, memberRecentWork, orgFinishedRunsFigure,
 } from '../src/client/figures.ts'
@@ -20,6 +21,7 @@ function localMidnight(ms: number): number {
 }
 
 afterEach(() => {
+  kit.clearAgentActivity('scout')
   cleanup()
   window.location.hash = ''
 })
@@ -127,6 +129,7 @@ describe('Chart StatRow, deduplicated waiting tray, and member detail page', () 
       ],
     }
 
+    kit.setAgentActivity('scout', 'approval')
     render(
       <Org
         t={t}
@@ -207,7 +210,7 @@ describe('Chart StatRow, deduplicated waiting tray, and member detail page', () 
       <PersonPeek
         t={t}
         id="ming"
-        commands={controller()}
+        commands={controller()} worksAlone={undefined}
         useModel={useModelOf(model)}
       />,
     )

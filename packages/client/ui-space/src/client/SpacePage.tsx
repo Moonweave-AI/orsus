@@ -1,3 +1,5 @@
+import { formatReadableWorkspaceName } from '@moonweaveai/orsus-api-session-controller/readable-names'
+import { SpaceErrorBanner, spaceErrorText, spaceFailureText } from './SpaceErrorBanner.tsx'
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { appLocale } from './format-locale.ts'
 import { SpaceBacklinks } from './SpaceBacklinks.tsx'
@@ -14,7 +16,7 @@ import { SpaceAiReview } from './SpaceNativeWork.tsx'
 /** The workspace page: a page tree and the open page, board, or table. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CompositionEvent, type FocusEvent, type ReactNode } from 'react'
-import { EmptyState, ErrorState, IconButton, PropertyPill,
+import { ErrorBar, EmptyState, ErrorState, IconButton, PropertyPill,
   Button,
   FileTypeIcon,
   IconFolderOpenOutlineRegular,
@@ -41,7 +43,7 @@ import { EmptyState, ErrorState, IconButton, PropertyPill,
   IconRefreshOutlineRegular,
   IconChevronDownOutlineRegular,
   IconCheckOutlineRegular,
-  IconPlusOutlineRegular, isComposingKey,
+  IconPlusOutlineRegular, isComposingKey, formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime, PropsRenderFactories, PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
@@ -152,7 +154,7 @@ export function SpacePage({
     const request = Promise.resolve().then(loadModels).then((catalog) => {
       if (modelCatalogMounted.current) setModels(catalog)
     }, (error: unknown) => {
-      if (modelCatalogMounted.current) setModelError(error instanceof Error ? error.message : String(error))
+      if (modelCatalogMounted.current) setModelError(spaceFailureText(error, t))
     }).finally(() => {
       modelRequest.current = undefined
       if (modelCatalogMounted.current) setModelLoading(false)
@@ -399,12 +401,12 @@ export function SpacePage({
     return <><div className={css.loading} aria-busy="true" />{notice}</>
   }
   if (!creatingInitialSpace && screen.spaces.length === 0 && screen.error !== null) return <>
-    <ErrorState title={t('space.loadFailed')} desc={screen.error} retryLabel={t('editor.retry')} onRetry={() => { void store.refresh() }} />
+    <ErrorState title={t('space.loadFailed')} desc={spaceErrorText(screen.error, t, screen)} retryLabel={t('editor.retry')} onRetry={() => { void store.refresh() }} />
     {notice}
   </>
   if (screen.spaces.length === 0 || creatingInitialSpace) {
     return <section className={css.welcome}>
-      <SpaceCreationWizard t={t} createSpace={(name) => {
+      <SpaceCreationWizard t={t} takenNames={screen.spaces.map(space => space.title)} createSpace={(name) => {
         setCreatingInitialSpace(true)
         return store.createSpaceRecord(name)
       }} saveIdentity={store.saveSpaceIdentity} onFinish={(destination) => { setCreatingInitialSpace(false); navigate(destination) }} />
@@ -494,9 +496,7 @@ export function SpacePage({
             </div>
           </header>}
         {screen.error === null ? null : (
-          <p role="alert" className={css.errorBanner}>
-            {screen.error}
-          </p>
+          <SpaceErrorBanner screen={screen} error={screen.error} t={t} dismiss={store.dismissError} />
         )}
         <div className={css.viewport} data-comments={panel === 'comments' && readingPage}>
           {destination === 'reference' && screen.contentReference != null ? <SpaceContentReference key={screen.contentReference.url} resolved={screen.contentReference} t={t} onOpen={openContentReference} /> : null}
@@ -508,7 +508,7 @@ export function SpacePage({
             <HomeTasks key={screen.spaceId} screen={screen} actions={store} t={t} onOpen={openPage} onOpenSession={openSession}
               requestNativeReview={requestNativeReview} useResource={useResource} />
           </section>}
-          {destination === 'create' && <SpaceCreationWizard t={t} createSpace={store.createSpaceRecord} saveIdentity={store.saveSpaceIdentity} onCancel={() => { navigate('home') }}
+          {destination === 'create' && <SpaceCreationWizard t={t} takenNames={screen.spaces.map(space => space.title)} createSpace={store.createSpaceRecord} saveIdentity={store.saveSpaceIdentity} onCancel={() => { navigate('home') }}
             onFinish={navigate} />}
           {searchOpen ? <SpaceSearch screen={screen} actions={store} t={t}
             onClose={() => { setSearchOpen(false) }} onOpen={openPage} /> : null}
@@ -539,21 +539,23 @@ export function SpacePage({
             onSettings={(id) => { void store.selectSpace(id).then(() => { navigate('settings') }) }} />}
           {settingsOpen && <section className={landingCss.content}>
             <SpaceLandingHeading title={t('settings.heading')} subtitle={snapshot?.space.title} />
-            <SpaceSettings key={`${screen.spaceId}:${destination}`} initialTab={destination === 'settings-folders' ? 'folders' : 'general'}
-              folderCount={activeMounts.length} space={snapshot?.space} actions={store} t={t} canManage={canManageSpace}
-              onOpenMembers={() => { navigate('members') }} onBrowseFiles={() => { openFiles?.() }}
-              onLifecycleStart={() => { setWorkspaceNotice(undefined) }}
-              onExit={(undo, message) => {
-                setWorkspaceNotice({ id: ++workspaceNoticeId.current, message, undo })
-                store.show('all')
-              }} folders={<MountForm load={loadDirectories} pick={pickDirectory} store={store} t={t} canManage={canManageSpace}
-                mounts={activeMounts} />} />
+            {snapshot === null && screen.status === 'loading'
+              ? <div role="status" aria-busy="true">{t('space.loading')}</div>
+              : <SpaceSettings key={`${screen.spaceId}:${destination}`} initialTab={destination === 'settings-folders' ? 'folders' : 'general'}
+                folderCount={activeMounts.length} space={snapshot?.space} actions={store} t={t} canManage={canManageSpace}
+                onOpenMembers={() => { navigate('members') }} onBrowseFiles={() => { openFiles?.() }}
+                onLifecycleStart={() => { setWorkspaceNotice(undefined) }}
+                onExit={(undo, message) => {
+                  setWorkspaceNotice({ id: ++workspaceNoticeId.current, message, undo })
+                  store.show('all')
+                }} folders={<MountForm load={loadDirectories} pick={pickDirectory} store={store} t={t} canManage={canManageSpace}
+                  mounts={activeMounts} />} />}
           </section>}
           {destination === 'members' && docs !== undefined && canManageSpace && screen.spaceId !== null
             && <AccessRequests port={docs} spaceId={screen.spaceId} actorId={viewerId ?? 'owner'} t={t}
               nameOf={id => snapshot?.principals.find(person => person.id === id)?.displayName ?? id} />}
           {(destination === 'members' || destination === 'members-invite') && <SpaceMembers key={`${screen.spaceId}:${destination}`}
-            onBack={() => { navigate('home') }} initialInvite={destination === 'members-invite'} store={store} t={t} name={screen.memberName} error={screen.error}
+            onBack={() => { navigate('home') }} initialInvite={destination === 'members-invite'} store={store} t={t} name={screen.memberName} error={screen.error === null ? null : spaceErrorText(screen.error, t, screen)}
             spaceId={screen.spaceId} startSso={startSso} useResource={useResource} saveDescription={saveMemberDescription}
             spaceTitle={screen.spaces.find(space => space.id === screen.spaceId)?.title ?? t('space.label')}
             viewerRole={viewerRole} viewerId={viewerId} credentialIds={(snapshot?.credentials ?? []).map(item => item.principalId)}
@@ -561,7 +563,7 @@ export function SpacePage({
               const credential = snapshot?.credentials.find(item => item.principalId === member.principalId)
               const principal = snapshot?.principals.find(person => person.id === member.principalId)
               return { ...member,
-                name: principal?.displayName ?? member.principalId,
+                name: principal?.displayName ?? formatUiPrimitiveText('unnamed.member', undefined, t('space.label')),
                 human: principal?.kind === 'account' || principal?.kind === 'local-user',
                 ...(credential?.email === undefined ? {} : { email: credential.email }),
                 ...(credential?.pendingInvitation === undefined ? {} : { pendingInvitation: credential.pendingInvitation }),
@@ -1473,13 +1475,13 @@ export function AgentModelPicker({ models, error, loading, value, t, onChange, o
           : matches.every(group => group.models.length === 0) ? <p>{t('agent.noModels')}</p> : null}
       </div>
     </Menu>
-    {error === null && failures.length === 0 ? null : <div className={css.modelError} role="alert">
+    {error === null && failures.length === 0 ? null : <ErrorBar>
       {error === null ? null : <span>{error}</span>}
       {failures.map(failure => <span key={failure.id}>{failure.name}: {failure.message}</span>)}
       <Button size="sm" variant="ghost" disabled={loading} onClick={() => { void onRetry() }}>
         <IconRefreshOutlineRegular size={14} />{t('editor.retry')}
       </Button>
-    </div>}
+    </ErrorBar>}
   </div>
 }
 
@@ -1510,7 +1512,7 @@ export function AgentPresetPicker({ value, t, load, onChange }: {
     } catch (failure) {
       if (epoch === request.current) {
         setCatalog(null)
-        setError(failure instanceof Error ? failure.message : String(failure))
+        setError(spaceFailureText(failure, t))
       }
     } finally {
       if (epoch === request.current) setLoading(false)
@@ -1538,11 +1540,11 @@ export function AgentPresetPicker({ value, t, load, onChange }: {
         {loading ? <StateDot state="ongoing" /> : choices.length === 0 ? <p>{t('property.noOptions')}</p> : null}
       </div>
     </Menu>
-    {error === null ? null : <div className={css.modelError} role="alert">
+    {error === null ? null : <ErrorBar>
       <span>{error}</span><Button size="sm" variant="ghost" disabled={loading} onClick={() => { void reload() }}>
         <IconRefreshOutlineRegular size={14} />{t('editor.retry')}
       </Button>
-    </div>}
+    </ErrorBar>}
   </div>
 }
 
@@ -1573,9 +1575,9 @@ function FileBody(props: FileBodyProps) {
         data={props.preview?.data ?? props.data}
       />
       {props.previewError === undefined ? null : (
-        <p className={css.error} role="alert">
+        <ErrorBar>
           {props.previewError}
-        </p>
+        </ErrorBar>
       )}
     </div>
   )
@@ -1772,9 +1774,9 @@ function MarkdownFile(props: SpaceSourceEditorProps & { readonly onOpenReference
     const url = anchor?.getAttribute('href') ?? ''
     if (parseContentReferenceLink(url) === null) return
     event.preventDefault(); event.stopPropagation()
-    void props.onOpenReference(url).catch((error: unknown) => { setReferenceError(error instanceof Error ? error.message : String(error)) })
+    void props.onOpenReference(url).catch((error: unknown) => { setReferenceError(spaceFailureText(error, props.t)) })
   }}>
-    {referenceError === null ? null : <p role="alert">{referenceError}</p>}
+    {referenceError === null ? null : <ErrorBar>{referenceError}</ErrorBar>}
     <Button size="sm" variant="ghost" onClick={() => { setSource(value => !value) }}>
       <IconDeliverDocRegular size={16} />{props.t(source ? 'file.preview' : 'file.source')}
     </Button>
@@ -2071,8 +2073,8 @@ function ShareForm({
               id: item.id, label: String(item.sequence), icon: <IconClockOutlineRegular />,
             }))]} onSelect={setPin} />
         {revisionHistory?.loading === true ? <StateDot state="ongoing" /> : null}
-        {revisionHistory?.error == null ? null : <p role="alert">{revisionHistory.error}
-          <Button size="sm" variant="ghost" onClick={onLoadRevisions}>{t('editor.retry')}</Button></p>}
+        {revisionHistory?.error == null ? null : <ErrorBar>{revisionHistory.error}
+          <Button size="sm" variant="ghost" onClick={onLoadRevisions}>{t('editor.retry')}</Button></ErrorBar>}
         {revisionHistory?.nextBeforeSequence == null ? null : <Button size="sm" variant="ghost"
           disabled={revisionHistory.loading} onClick={onLoadRevisions}>{t('history.more')}</Button>}
       </ManagementField>
@@ -2335,11 +2337,11 @@ function AgentNameField({ agent, actorId, drafts, editable, actions, t }: {
           if (event.key === 'Enter' && !isComposingKey(event)) event.currentTarget.blur()
         }} />
     </ManagementField>
-    {failed && <div className={css.managementActions} role="alert">
+    {failed && <ErrorBar>
       <span>{draft.error}</span>
       <Button size="sm" variant="ghost" disabled={!editable || pending || value.trim() === ''}
         onClick={() => { save(value) }}>{t('editor.retry')}</Button>
-    </div>}
+    </ErrorBar>}
   </>
 }
 
@@ -2608,31 +2610,52 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
   const [path, setPath] = useState('')
   const [syncResult, setSyncResult] = useState<boolean>()
   const [choices, setChoices] = useState<Awaited<ReturnType<typeof load>>>([])
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; detail?: string; catalog?: boolean } | null>(null)
+  const form = useRef<HTMLElement>(null)
   const [busy, setBusy] = useState(false)
   const [detachId, setDetachId] = useState<string>()
   const detach = mounts.find(mount => mount.id === detachId)
+  const folderName = (mount: typeof mounts[number]) =>
+    formatReadableWorkspaceName(mount.label ?? undefined, {
+      spaceTitle: choices.find(item => item.id === mount.directoryWorkspaceId)?.title,
+      fallback: t('project.root'),
+    })
+  const folderPath = (path: string | undefined) => path !== undefined
+    && /(?:^|[\\/])\.orsus[\\/]workspaces[\\/][^\\/]+[\\/]?$/iu.test(path) ? t('mount.managed') : path
   const unlinked = choices.filter(item => !mounts.some(mount => mount.directoryWorkspaceId === item.id))
   const [reload, setReload] = useState(0)
   useEffect(() => {
     let active = true
-    void load().then((value) => { if (active) { setChoices(value); setError(null) } }, (reason: unknown) => {
-      if (active) setError(reason instanceof Error ? reason.message : String(reason))
+    void load().then((value) => {
+      if (!active) return
+      setChoices(value)
+      setError(current => current?.catalog === true ? null : current)
+    }, (reason: unknown) => {
+      if (active) setError({ message: reason instanceof Error ? reason.message : String(reason), catalog: true })
     })
     return () => { active = false }
   }, [load, reload])
   const browse = async (enteredPath?: string): Promise<void> => {
     setBusy(true)
+    setError(null)
     try {
       const selected = await pick(enteredPath)
-      if (selected !== null && await store.mountDirectory(selected.id, selected.title)) {
+      if (selected === null || form.current === null) return
+      const existing = mounts.find(mount => mount.directoryWorkspaceId === selected.id)
+      if (existing !== undefined) {
+        setError({ message: t('mount.alreadyLinked', { name: folderName(existing) }) })
+        return
+      }
+      if (await store.mountDirectory(selected.id, selected.title)) {
         setPath('')
         setReload(value => value + 1)
       }
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) }
-    finally { setBusy(false) }
+    } catch (reason) {
+      setError({ message: reason instanceof Error ? reason.message : String(reason),
+        ...reason instanceof Error && reason.cause instanceof Error ? { detail: reason.cause.message } : {} })
+    } finally { setBusy(false) }
   }
-  return <section className={css.managementSection}>
+  return <section ref={form} className={css.managementSection}>
     <div className={css.memberList}>
       {mounts.length === 0 && <EmptyState compact illustration="folder" title={t('space.noFolders')} body={t('mount.description')}
         {...canManage ? { hint: t('space.noFoldersHint'), action: <Button size="md" variant="primary" icon={<IconFolderOpenOutlineRegular size={16} />} disabled={busy}
@@ -2640,11 +2663,11 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
       {mounts.map(mount => <div key={mount.id} className={css.memberRow}>
         <IconFolderOpenOutlineRegular size={20} />
         <div className={css.memberName}><span>
-          {mount.label ?? choices.find(item => item.id === mount.directoryWorkspaceId)?.title ?? mount.directoryWorkspaceId}
+          {folderName(mount)}
         </span>
-        <small className={css.directoryPath}>{choices.find(item => item.id === mount.directoryWorkspaceId)?.path}</small>
+        <small className={css.directoryPath}>{folderPath(choices.find(item => item.id === mount.directoryWorkspaceId)?.path)}</small>
         </div>
-        <Button size="sm" variant="ghost" disabled={!canManage || busy} aria-label={`${t('mount.detach')} ${mount.label ?? mount.directoryWorkspaceId}`}
+        <Button size="sm" variant="ghost" disabled={!canManage || busy} aria-label={`${t('mount.detach')} ${folderName(mount)}`}
           onClick={() => { setDetachId(mount.id) }}>{t('mount.detach')}</Button>
       </div>)}
     </div>
@@ -2661,12 +2684,15 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
         disabled={!canManage || busy} onClick={() => { void browse() }}>{t('mount.browse')}</Button>}
       {unlinked.length === 0 ? null : <div className={landingCss.mountExisting}>
         <SpaceValuePicker label={t('mount.existing')} value="" locked={busy || !canManage} t={t}
-          options={unlinked.map(item => ({ id: item.id, label: `${item.title} · ${item.path}`, icon: <IconFolderOpenOutlineRegular /> }))}
+          options={unlinked.map(item => ({ id: item.id, label: `${formatReadableWorkspaceName(item.title, { fallback: t('project.root') })} · ${folderPath(item.path)}`, icon: <IconFolderOpenOutlineRegular /> }))}
           onSelect={(id) => {
             // The picker offers only these directories, so the filter always yields the chosen one.
             unlinked.filter(item => item.id === id).forEach((item) => {
               setBusy(true)
-              void store.mountDirectory(item.id, item.title).finally(() => { setBusy(false) })
+              setError(null)
+              void store.mountDirectory(item.id, item.title)
+                .catch((reason: unknown) => { setError({ message: reason instanceof Error ? reason.message : String(reason) }) })
+                .finally(() => { setBusy(false) })
             })
           }} />
       </div>}
@@ -2683,20 +2709,23 @@ function MountForm({ store, t, mounts, load, pick, canManage }: {
       </form>
     </details>
     {detach !== undefined && <Modal open onClose={() => { if (!busy) setDetachId(undefined) }}
-      title={t('space.detachConfirm', { name: detach.label
-        ?? choices.find(item => item.id === detach.directoryWorkspaceId)?.title ?? detach.directoryWorkspaceId })}
+      title={t('space.detachConfirm', { name: folderName(detach) })}
       closeLabel={t('confirm.cancel')} description={t('space.detachBody')}
       footer={<><Button disabled={busy} onClick={() => { setDetachId(undefined) }}>{t('confirm.cancel')}</Button>
         <Button disabled={busy} variant="danger-solid" onClick={() => {
           setBusy(true)
           void store.unmount(detach.id).then(() => { setDetachId(undefined) }, () => {
-            setError(t('space.actionError'))
+            setError({ message: t('space.actionError') })
             setDetachId(undefined)
           }).finally(() => { setBusy(false) })
         }}>{t('mount.detach')}</Button></>} />}
-    {error === null ? null : <div className={css.error} role="alert">{error}
-      <Button size="sm" variant="ghost" onClick={() => { setReload(value => value + 1) }}>{t('editor.retry')}</Button>
-    </div>}
+    {error === null ? null : <ErrorBar resetKey={error.message} onDismiss={() => { setError(null) }}>
+      <div>
+        {spaceErrorText(error.message, t)}
+        {error.detail !== undefined && <details><summary>{t('mount.details')}</summary>{error.detail}</details>}
+      </div>
+      {error.catalog === true && <Button size="sm" variant="ghost" onClick={() => { setReload(value => value + 1) }}>{t('editor.retry')}</Button>}
+    </ErrorBar>}
   </section>
 }
 

@@ -84,9 +84,10 @@ describe('the lead of a team', () => {
     tokenIn: 0, tokenOut: 0, ...(sessionId === undefined ? {} : { sessionId }),
   })
   const view = (runs: object[] = []) => deriveClusterView({
+    work: [],
     model: { waves: [], tasks: [], agents: [agentNode('atlas', 's-1'), agentNode('sage')], handoffs: [], owners: [], spans: [] },
     org: { ...EMPTY_ORG_SNAPSHOT, workSessions: [{ sessionId: 's-9', agent: 'sage', status: 'idle' }] },
-    fleet: { runs, fanOuts: [], harnesses: [], pendingApprovals: [] }, zoomWindow: '1h', statusFilter: 'all', selectedAgentId: null, selectedMissionId: null, queueOrder: [],
+    fleet: { runs, fanOuts: [], harnesses: [], pendingApprovals: [] }, zoomWindow: '1h', statusFilter: 'all', selectedAgentId: null, queueOrder: [],
     sessionScoped: false, activeLeadSessionId: 's-lead', readOnly: false, nowMs: 1_000_000, t: ((key: string) => key) as never,
     sessionProjections: {}, statusRunningById: {}, roster: null, activities: [],
   } as never).allAgents
@@ -96,8 +97,11 @@ describe('the lead of a team', () => {
   })
 
   it('names the background run that goes on, not one that ended', () => {
-    const run = (runId: string, status: string) => ({ runId, label: 'atlas', status, telemetry: {} })
+    const run = (runId: string, status: string) => ({
+      runId, harnessId: 'worker', sessionId: 's-1', label: 'Build', status, telemetry: { totalTokens: 0 },
+    })
     expect(view([run('old', 'completed'), run('now', 'running')])[0]?.fleetRunId).toBe('now')
     expect(view([run('old', 'completed')])[0]?.fleetRunId).toBeUndefined()
+    expect(view([{ ...run('other', 'running'), sessionId: 's-9', label: 'atlas' }])[0]?.fleetRunId).toBeUndefined()
   })
 })

@@ -1,9 +1,10 @@
 /** Source-grouped backlinks and separately disclosed system usage. */
 import { useState, type ReactNode } from 'react'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, StateDot, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, StateDot, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceSnapshot } from '@moonweaveai/orsus-space/types'
 import { contentReferenceLink } from '@moonweaveai/orsus-space/references'
+import { spaceErrorText } from './SpaceErrorBanner.tsx'
 import type { SpaceInjected } from './index.ts'
 import { teamAddress, teamResourceDenied } from './team-resource.ts'
 import { relationTargetLink } from './relation-navigation.ts'
@@ -35,8 +36,8 @@ function HistoricalBacklinks(props: BacklinkProps & { controls: ReactNode }) {
   const resource = props.useResource<'team'>(teamAddress(props.spaceId, props.actorId, 'reference-sources', { pageId: props.pageId }))
   const groups = !teamResourceDenied(resource) && resource.value?.kind === 'reference-sources' ? resource.value.value : undefined
   return <>
-    {resource.status !== 'failed' ? null : <p className={css.error} role="alert">{resource.failure?.message ?? props.t('teams.loadFailed')}
-      <Button variant="ghost" size="sm" onClick={props.onRetry}>{props.t('reference.retry')}</Button></p>}
+    {resource.status !== 'failed' ? null : <ErrorBar>{resource.failure?.message ?? props.t('teams.loadFailed')}
+      <Button variant="ghost" size="sm" onClick={props.onRetry}>{props.t('reference.retry')}</Button></ErrorBar>}
     {groups === undefined ? <>{props.controls}{resource.status !== 'failed' ? <StateDot state="ongoing" /> : null}</>
       : <BacklinkBody {...props} groups={groups} />}
   </>
@@ -62,7 +63,7 @@ function BacklinkBody({ groups, t, openContentReference, controls }: Pick<SpaceI
       </Button>
       {controls}
     </div>
-    {error === null ? null : <p role="alert" className={css.error}>{error}</p>}
+    {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     {visible.length === 0 ? <p className={css.empty}>{t('page.noReferences')}</p> : visible.slice(0, limit).map((group) => {
       const key = JSON.stringify([group.fromSpaceId, group.fromPageId])
       return <section key={key} className={css.source}>
@@ -70,7 +71,7 @@ function BacklinkBody({ groups, t, openContentReference, controls }: Pick<SpaceI
           <Button variant="ghost" size="sm" onClick={() => {
             setError(null)
             void openContentReference(contentReferenceLink({ type: 'page', spaceId: group.fromSpaceId, pageId: group.fromPageId }))
-              .catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : t('reference.openFailed')) })
+              .catch((failure: unknown) => { setError(failure instanceof Error ? spaceErrorText(failure.message, t) : t('reference.openFailed')) })
           }}>{group.title}</Button>
           <Button variant="ghost" size="sm" aria-expanded={expanded === key} onClick={() => { setExpanded(value => value === key ? null : key); setRelationLimit(5) }}>
             {t(group.relations.length === 1 ? 'page.referenceCount.one' : 'page.referenceCount',
@@ -83,7 +84,7 @@ function BacklinkBody({ groups, t, openContentReference, controls }: Pick<SpaceI
           size="sm" variant="ghost" onClick={() => {
             setError(null)
             void Promise.resolve().then(() => openContentReference(relationTargetLink(relation)))
-              .catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : t('reference.openFailed')) })
+              .catch((failure: unknown) => { setError(failure instanceof Error ? spaceErrorText(failure.message, t) : t('reference.openFailed')) })
           }}>{t(`page.relation.${relation.kind}`)} · {relation.pin === 'head' ? t('page.followHead')
             : t('outputs.version', { version: relation.pin.slice(0, 8) })}
           {' · '}{t(relation.claims.length === 1 ? 'page.registrationCount.one' : 'page.registrationCount',

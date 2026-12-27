@@ -344,7 +344,7 @@ export function MemoryInspector({
                     />
                     <Input
                       type="text"
-                      className={css.fieldFull as string}
+                      className={css.fieldFull}
                       value={tagsDraft}
                       placeholder={t('memory.create.tagsPlaceholder')}
                       aria-label={t('memory.create.tags')}
@@ -526,7 +526,7 @@ export function MemoryInspector({
                       <Input
                         id="mem-insp-asof"
                         type="datetime-local"
-                        className={css.fieldFull as string}
+                        className={css.fieldFull}
                         aria-label={t('memory.inspector.asOfLabel')}
                         value={toLocalDateTimeInput(inspectAsOf)}
                         onChange={(e) => {
@@ -692,7 +692,7 @@ export function MemoryInspector({
                     <form className={css.inlineFormRow} onSubmit={(e) => { void handleMergeSubmit(e) }}>
                       <Input
                         type="text"
-                        className={css.fieldFull as string}
+                        className={css.fieldFull}
                         value={mergeAliasDraft}
                         maxLength={160}
                         disabled={submittingEntityOp}
@@ -739,7 +739,7 @@ export function MemoryInspector({
                       <div className={css.inlineFormRow}>
                         <Input
                           type="text"
-                          className={css.fieldFull as string}
+                          className={css.fieldFull}
                           value={newEdgeRel}
                           maxLength={128}
                           disabled={submittingEntityOp}
@@ -749,7 +749,7 @@ export function MemoryInspector({
                         />
                         <Input
                           type="text"
-                          className={css.fieldFull as string}
+                          className={css.fieldFull}
                           value={newEdgeTarget}
                           maxLength={160}
                           disabled={submittingEntityOp}

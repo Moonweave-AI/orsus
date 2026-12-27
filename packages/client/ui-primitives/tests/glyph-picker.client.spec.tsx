@@ -212,4 +212,29 @@ describe('GlyphPicker actions and upload', () => {
     mount({ defaultTab: 'upload', upload: { tab: 'Upload', link: { label: 'Image URL', apply: 'Apply', invalid: 'Bad', initial: 'https://x.test/a.png', onLink: () => {} } } })
     expect(screen.getByLabelText<HTMLInputElement>('Image URL').value).toBe('https://x.test/a.png')
   })
+
+  it('refuses unsafe schemes in IconValue icon:img: values while allowing https and data:image', async () => {
+    const { IconValue } = await import('../src/IconPicker.tsx')
+    const bad = render(<IconValue value="icon:img:javascript:alert(1)" fallback={<span>safe-fallback</span>} />)
+    expect(bad.container.querySelector('img')).toBeNull()
+    expect(bad.container.textContent).toBe('safe-fallback')
+    bad.unmount()
+    const good = render(<IconValue value="icon:img:https://x.test/a.png" />)
+    expect(good.container.querySelector('img')?.getAttribute('src')).toBe('https://x.test/a.png')
+  })
+
+  it('honors an explicit document.documentElement.lang over navigator.language in formatUiPrimitiveText', async () => {
+    const { formatUiPrimitiveText } = await import('../src/locales.ts')
+    const prevDocLang = document.documentElement.lang
+    const langSpy = vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('zh-CN')
+    try {
+      document.documentElement.lang = 'en'
+      expect(formatUiPrimitiveText('unnamed.item')).toBe('Untitled item')
+      document.documentElement.lang = 'zh-CN'
+      expect(formatUiPrimitiveText('unnamed.item')).toBe('未命名内容')
+    } finally {
+      document.documentElement.lang = prevDocLang
+      langSpy.mockRestore()
+    }
+  })
 })

@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { stripEntityRefLinksToText } from '@moonweaveai/orsus-entity-ref/types'
 import {
   IconGoalOutlineRegular, IconPersonalizationOutlineRegular, Skeleton, kit,
+  formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { SenderMark } from '../sender.tsx'
 import type { HomeFields } from './entity.ts'
@@ -135,11 +136,11 @@ export function HomeHeroSummary({
         )
       }
     } else if (firstAway !== undefined && firstAway.who !== undefined) {
-      const avatar = <kit.PersonAvatar id={firstAway.who.id} kind={firstAway.who.kind} name={firstAway.who.name} size={16} />
+      const avatar = <kit.PersonAvatar id={firstAway.who.id} kind={firstAway.who.kind} name={firstAway.who.name || formatUiPrimitiveText(firstAway.who.kind === 'agent' ? 'gone.agent' : 'gone.person')} size={16} />
       sentences.push(
         <span key="s1">
           {t('summary.awayOne.pre')}
-          <InlineEntityLink icon={avatar} label={firstAway.who.name}
+          <InlineEntityLink icon={avatar} label={firstAway.who.name || formatUiPrimitiveText(firstAway.who.kind === 'agent' ? 'gone.agent' : 'gone.person')}
             onClick={onOpenAgent === undefined ? undefined : () => { onOpenAgent(firstAway.who?.id ?? '') }} />
           {t('summary.awayOne.mid', { title: firstAway.title })}
         </span>,

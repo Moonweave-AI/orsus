@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-ui-agent-team",
   "description": "Web Agent Teams roster, task board, and teammate navigation",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
   },
@@ -29,10 +29,12 @@
   "orsus": {
     "client": {
       "external": [
-        "@moonweaveai/orsus-api-session-controller/client"
+        "@moonweaveai/orsus-api-session-controller/client",
+        "@moonweaveai/orsus-api-gateway/client"
       ],
       "inject": [
         "@moonweaveai/orsus-api-remotes",
+        "@moonweaveai/orsus-api-gateway",
         "@moonweaveai/orsus-api-session-controller",
         "@moonweaveai/orsus-client-locale",
         "@moonweaveai/orsus-client-ui-conversation",
@@ -76,11 +78,13 @@
     "@moonweaveai/orsus-experimental-workspace-comms": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-subagent": "workspace:*",
+    "@moonweaveai/orsus-util-crypto": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "lucide-react": "1.76.0",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "@moonweaveai/orsus-api-gateway": "workspace:*"
   },
   "files": [
     "locale/*.json",

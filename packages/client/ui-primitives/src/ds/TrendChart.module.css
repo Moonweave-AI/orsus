@@ -125,7 +125,11 @@
   box-shadow: var(--dsw-shadow-popover);
   color: var(--dsw-text-1);
   font: var(--dsw-type-caption);
+  max-width: min(260px, 84vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
   transform: translateX(-50%);
 }
 

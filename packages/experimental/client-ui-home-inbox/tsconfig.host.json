@@ -16,8 +16,7 @@
     "src/inbox/priority.ts",
     "src/member-aggregate.ts",
     "src/member-domain.ts",
-    "src/proactive/domain.ts",
-    "src/proactive/types.ts"
+    "src/home/presence-action.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

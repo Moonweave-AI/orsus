@@ -2,7 +2,7 @@
  * Comments column of the open doc: Open/Resolved tabs, threads with anchors, replies, inline edit,
  * canonical PersonAvatar, `orsus://` EntityRichText rendering, and `@` mention autocomplete.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Ellipsis } from 'lucide-react'
 import {
   EntityRichText, IconCloseOutlineRegular, QuietField, kit, EmptyState, isComposingKey, useUnmountSave,
@@ -25,6 +25,25 @@ export interface CommentsPanelProps {
   readonly people: readonly Person[]
   readonly anchor: CommentAnchor | null
   readonly report: (outcome: Outcome, done?: string) => void
+}
+
+const PERSON_LINK = /\[([^\]]*)\]\((orsus:\/\/(?:person|agent)\/[^)\s]+)\)/g
+
+/** A comment as its author types it: names in place of links, with the link each name stands for. */
+function toDraft(text: string): { readonly draft: string; readonly links: ReadonlyMap<string, string> } {
+  const links = new Map<string, string>()
+  const draft = text.replace(PERSON_LINK, (_all, name: string, uri: string) => {
+    links.set(name, uri)
+    return `@${name}`
+  })
+  return { draft, links }
+}
+
+/** Put the links back for every picked name still in the text; the longest name goes first. */
+function toStored(draft: string, links: ReadonlyMap<string, string>): string {
+  if (links.size === 0) return draft
+  const names = [...links.keys()].sort((a, b) => b.length - a.length).map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return draft.replace(new RegExp(`@(${names.join('|')})`, 'g'), (_all, name: string) => `[${name}](${links.get(name)})`)
 }
 
 /**
@@ -56,10 +75,12 @@ export function CommentComposer({
   const [text, setText] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
   const [dismissedAt, setDismissedAt] = useState<string | null>(null)
+  const links = useRef(new Map<string, string>())
   const send = async (): Promise<void> => {
-    const value = text.trim()
+    const value = toStored(text.trim(), links.current)
     if (value === '') return
     if (await onSend(value)) {
+      links.current.clear()
       setText('')
       setDismissedAt(null)
     }
@@ -79,7 +100,8 @@ export function CommentComposer({
 
   const pickMention = (person: Person): void => {
     const uriKind = person.kind === 'agent' ? 'agent' : 'person'
-    setText(prev => prev.replace(/@[^\s@]*$/, `[${person.name}](orsus://${uriKind}/${encodeURIComponent(person.id)}) `))
+    links.current.set(person.name, `orsus://${uriKind}/${encodeURIComponent(person.id)}`)
+    setText(prev => prev.replace(/@[^\s@]*$/, () => `@${person.name} `))
     setActiveIdx(0)
     setDismissedAt(null)
   }
@@ -203,7 +225,7 @@ export function CommentThreads({
   const commitEdit = async (comment: CommentEntity, next: string): Promise<void> => {
     owed.drop()
     setEditing(null)
-    const trimmed = next.trim()
+    const trimmed = toStored(next.trim(), toDraft(comment.text).links)
     if (trimmed === '' || trimmed === comment.text) return
     report(await commands.run('editComment', { id: comment.id, text: trimmed }))
   }
@@ -257,7 +279,7 @@ export function CommentThreads({
             items={[
               ...(visitor ? [] : thread && comment.resolved !== true ? [{ id: 'reply', label: t('comments.reply'), onSelect: () => { setReplyingTo(comment.id) } }] : []),
               ...(thread && !visitor ? [{ id: 'resolve', label: t(comment.resolved === true ? 'comments.reopen' : 'comments.resolve'), onSelect: () => { void commands.run('resolveComment', { id: comment.id, resolved: comment.resolved !== true }).then(report) } }] : []),
-              ...(who.self ? [{ id: 'edit', label: t('comments.edit'), onSelect: () => { setEditing({ id: comment.id, value: comment.text }) } }] : []),
+              ...(who.self ? [{ id: 'edit', label: t('comments.edit'), onSelect: () => { setEditing({ id: comment.id, value: toDraft(comment.text).draft }) } }] : []),
               ...(visitor ? [] : [{ type: 'sep' as const }]),
               { id: 'delete', label: t('comments.delete'), danger: true, onSelect: () => { void commands.run('deleteComment', { id: comment.id }).then(report) } },
             ]} />

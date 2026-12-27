@@ -18,6 +18,12 @@
       "path": "../../../vendor/schemastery"
     },
     {
+      "path": "../../util/http-proxy"
+    },
+    {
+      "path": "../../util/launch-environment"
+    },
+    {
       "path": "../../util/time"
     },
     {

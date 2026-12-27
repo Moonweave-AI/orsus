@@ -131,6 +131,7 @@ export class SpaceScreenStore {
   /** The page carried to another person, until a refresh shows whether they can read it. */
   private heldPageId: string | null = null
   private contentNavigationGeneration = 0
+  private bindingSelection: Promise<void> | undefined
   private readonly actorDrafts = new Map<string, Pick<SpaceScreen,
     'documentDrafts' | 'titleDrafts' | 'cellDrafts' | 'agreementDrafts'>>()
   private readonly listeners = new Set<() => void>()
@@ -244,6 +245,8 @@ export class SpaceScreenStore {
 
   /** Reload spaces, the open snapshot, and session bindings. */
   async refresh(): Promise<void> {
+    // The final selection refreshes after the Host has bound the requested Space.
+    if (this.bindingSelection !== undefined) return
     const generation = ++this.refreshGeneration
     let catalogLoaded = false
     try {
@@ -281,6 +284,7 @@ export class SpaceScreenStore {
         return
       }
       await this.api.watchMount({ spaceId })
+      if (generation !== this.refreshGeneration) return
       const snapshot = await this.api.snapshot({ spaceId, actorId: this.screen.actorId })
       if (generation !== this.refreshGeneration) return
       if (!snapshot.ok) {
@@ -389,9 +393,7 @@ export class SpaceScreenStore {
       return null
     }
     this.clearMemberSignIn()
-    this.replace({ ...this.screen, spaceId: created.value.space.id, pageId: null })
-    await this.memberPeer?.onSelectSpace?.(created.value.space.id)
-    await this.refresh()
+    await this.loadReferenceSelectSpace(created.value.space.id)
     return created.value.space
   }
 
@@ -422,9 +424,26 @@ export class SpaceScreenStore {
   }
 
   private async loadReferenceSelectSpace(spaceId: string): Promise<void> {
-    if (spaceId !== this.screen.spaceId) this.clearMemberSignIn()
-    this.replace({ ...this.screen, spaceId, pageId: null, hits: null, resources: {} })
-    await this.memberPeer?.onSelectSpace?.(spaceId)
+    const changed = spaceId !== this.screen.spaceId
+    if (changed) this.clearMemberSignIn()
+    ++this.refreshGeneration
+    // A return to the still-leased Space must follow the outstanding Host switch.
+    const bind = async (): Promise<void> => { await this.memberPeer?.onSelectSpace?.(spaceId) }
+    const selection = this.bindingSelection?.then(bind, bind) ?? bind()
+    this.bindingSelection = selection
+    this.replace({ ...this.screen, spaceId, pageId: null, hits: null, resources: {},
+      ...changed ? { snapshot: null, body: null, status: 'loading' as const, error: null } : {} })
+    try {
+      await selection
+    } catch (error) {
+      if (this.bindingSelection === selection) {
+        this.bindingSelection = undefined
+        this.fail(error instanceof Error ? error.message : String(error))
+      }
+      return
+    }
+    if (this.bindingSelection !== selection) return
+    this.bindingSelection = undefined
     await this.refresh()
   }
 
@@ -3647,6 +3666,11 @@ export class SpaceScreenStore {
   private failRefresh(error: { readonly code: string; readonly message: string }): void {
     if (error.code === 'space/forbidden') this.screen = { ...this.screen, accessStale: true }
     this.fail(error.message)
+  }
+
+  /** Clear only the reported operation failure, preserving drafts and the last snapshot. */
+  dismissError(): void {
+    if (this.screen.error !== null) this.replace({ ...this.screen, error: null })
   }
 
   private fail(message: string): void {

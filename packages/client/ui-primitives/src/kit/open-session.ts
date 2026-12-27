@@ -3,7 +3,7 @@
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 
 /** Name of a client service {@link openSessionWithPrompt} reads. */
-export type SessionOpenServiceName = 'uiWorkspace' | 'workspaces' | 'workspaceRegistry' | 'sessions' | 'remote.session' | 'sessionController' | 'conversation'
+export type SessionOpenServiceName = 'uiWorkspace' | 'workspaces' | 'workspaceRegistry' | 'sessions' | 'remote.session' | 'sessionController' | 'conversation' | 'workspaceStore'
 
 interface WorkspaceItem {
   readonly workspaceId?: string
@@ -38,7 +38,22 @@ interface RemotePromptPayload {
 
 interface SessionOpenServices {
   readonly uiWorkspace: {
-    openSession?: (id: string) => void
+    readonly spaceScope?: {
+      isSessionAdmitted?: (
+        id: string,
+        list: { readonly byId: Readonly<Record<string, SessionListEntry>> },
+        workspaces: readonly WorkspaceItem[],
+        includeResident: boolean,
+      ) => boolean
+      getSnapshot(): {
+        readonly activeSpaceId: string | null
+        readonly defaultWorkspaceId: string | null
+        readonly allowedWorkspaceIds: ReadonlySet<string>
+        readonly foreignWorkspaceIds: ReadonlySet<string>
+        readonly foreignSessionIds: ReadonlySet<string>
+      }
+    }
+    openSession?: (id: string, anchor?: OpenSessionRequest['anchor']) => void
     openWorkspace?: (workspaceId: string, beforeOpen?: (sessionId: string) => void) => Promise<void>
   } | undefined
   readonly workspaces: {
@@ -49,6 +64,14 @@ interface SessionOpenServices {
   readonly workspaceRegistry: { list?: () => readonly WorkspaceItem[] } | undefined
   readonly sessions: {
     create?: (options?: { readonly workspaceId?: string; readonly cwd?: string }) => Promise<string>
+    forWork?: (request: {
+      readonly kind: 'task' | 'project' | 'goal' | 'message'
+      readonly ref: string
+      readonly title?: string
+      readonly workspaceId?: string
+      readonly cwd?: string
+      readonly keep?: string
+    }) => Promise<{ readonly sessionId: string; readonly created: boolean }>
     selectSession?: (id: string) => void
     refresh?: () => Promise<void>
     binding?: (id: string) => { readonly session?: SessionFace } | undefined
@@ -83,13 +106,33 @@ interface SessionOpenServices {
 export interface OpenSessionRequest {
   /** Reads a client service by name; an absent or incomplete service skips the step that needs it. */
   readonly get: (name: SessionOpenServiceName) => unknown
-  /** Existing session to open; a session missing from a ready catalog is replaced by a new one. */
+  /** Existing product Session to open even when absent from a partial or stale catalog. */
   readonly sessionId?: string | undefined
+  /** Optional turn or search text to reveal in linked history. */
+  readonly anchor?: { readonly turnSeq?: number; readonly highlightText?: string }
+  /**
+   * The task, project, goal, or conversation this is work on. The item has one work Session: it is created on first use and
+   * continued after that, with `sessionId` as the Session the item already links, if any.
+   */
+  readonly work?: {
+    readonly kind: 'task' | 'project' | 'goal' | 'message'
+    readonly ref: string
+    /** The item's Space, when it is not the active one. Item ids repeat between Spaces. */
+    readonly spaceId?: string | undefined
+    /** Whether an unlinked Session found for the item fits this start; a refused one is kept and another is used. */
+    readonly accepts?: ((sessionId: string) => boolean) | undefined
+    /** Tells the refused Session and the one asked for instead apart, such as the chosen agent. */
+    readonly variant?: string | undefined
+  } | undefined
+  /** Queue the prompt on an existing Session. Omit for history navigation. */
+  readonly continueExisting?: boolean
+  /** Stop pending navigation and prompt delivery when member access changes. */
+  readonly signal?: AbortSignal | undefined
   /** Title given to a newly created session. */
   readonly title: string
   /** Prompt dispatched to a new session; the composer draft is seeded with it when dispatch fails. */
   readonly prompt: string
-  /** Binds the session to the page's agent; called for an existing and for a new session. Omitted without an agent. */
+  /** Binds the session to the page's agent; called only on creation. Omitted without an agent. */
   readonly bindAgent?: ((sessionId: string) => Promise<void>) | undefined
   /** Creates a session through the Host store when no client controller can; resolves to the raw value. Omitted without an agent. */
   readonly createViaStore?: ((cwd: string | undefined) => Promise<unknown>) | undefined
@@ -139,6 +182,7 @@ interface ResolvedWorkspace {
 
 async function resolveWorkspace(services: SessionOpenServices): Promise<ResolvedWorkspace | undefined> {
   const { workspaces, workspaceRegistry } = services
+  const scope = services.uiWorkspace?.spaceScope?.getSnapshot()
   let items: readonly WorkspaceItem[] = workspaces?.list?.getSnapshot?.().items ?? []
   if (items.length === 0) items = workspaces?.getSnapshot?.().items ?? []
   if (items.length === 0) items = workspaceRegistry?.list?.() ?? []
@@ -149,6 +193,15 @@ async function resolveWorkspace(services: SessionOpenServices): Promise<Resolved
     } catch (_error: unknown) {
       // Default workspace initialization may be ineligible or fail offline.
     }
+  }
+  if (scope?.activeSpaceId != null) {
+    const workspaceId = [scope.defaultWorkspaceId, ...scope.allowedWorkspaceIds].find(
+      id => id !== null && scope.allowedWorkspaceIds.has(id) && !scope.foreignWorkspaceIds.has(id),
+    )
+    if (workspaceId == null) return undefined
+    const item = items.find(row => (row.workspaceId ?? row.id) === workspaceId)
+    const cwd = readField(item?.path ?? item?.cwd)
+    return { workspaceId, ...(cwd === undefined ? {} : { cwd }) }
   }
   const picked = items.find(item => readField(item.path ?? item.cwd) !== undefined) ?? items[0]
   if (picked === undefined) return undefined
@@ -204,29 +257,30 @@ async function dispatchPrompt(services: SessionOpenServices, sessionId: string, 
   return false
 }
 
-function seedDraft(services: SessionOpenServices, sessionId: string, prompt: string): void {
+function seedDraft(services: SessionOpenServices, sessionId: string, prompt: string): boolean {
   const input = services.conversation?.input
-  if (input?.shell === undefined || prompt === '') return
+  if (input?.shell === undefined || prompt === '') return false
   try {
     const shell = input.shell(sessionId)
-    if ((shell.draftSnapshot?.text ?? '').trim() === '') shell.setDraft?.(prompt)
+    if ((shell.draftSnapshot?.text ?? '').trim() !== '' || shell.setDraft === undefined) return false
+    shell.setDraft(prompt)
+    return true
   } catch (_error: unknown) {
-    // The session input shell may not be materialized yet in headless or mock environments.
+    // A missing input shell cannot preserve the prompt.
+    return false
   }
 }
 
-async function catalogLacks(services: SessionOpenServices, sessionId: string): Promise<boolean> {
+async function refreshMissing(services: SessionOpenServices, sessionId: string): Promise<void> {
   const { sessions } = services
-  let snapshot = sessions?.list?.getSnapshot?.()
+  const snapshot = sessions?.list?.getSnapshot?.()
   if (snapshot !== undefined && snapshot.byId[sessionId] === undefined && typeof sessions?.refresh === 'function') {
     try {
       await sessions.refresh()
     } catch (_error: unknown) {
       // Refresh may fail offline or in mock environments; use the latest snapshot.
     }
-    snapshot = sessions.list?.getSnapshot?.()
   }
-  return snapshot !== undefined && snapshot.phase === 'ready' && snapshot.byId[sessionId] === undefined
 }
 
 async function createSessionId(
@@ -255,7 +309,18 @@ async function createSessionId(
     await uiWorkspace.openWorkspace(workspace.workspaceId, (nextId) => { opened = nextId })
     return opened
   }
-  if (request.createViaStore !== undefined) return extractId(await request.createViaStore(workspace?.cwd))
+  if (request.createViaStore !== undefined) {
+    const created = await request.createViaStore(workspace?.cwd)
+    const id = extractId(created)
+    if (id === undefined || typeof created !== 'string') return id
+    // The workspace createSession action returns its entity id. Only its sessionId addresses a transcript.
+    const store = request.get('workspaceStore') as {
+      read?: (kind: 'session', id: string) => Promise<{ ok: boolean; value?: { sessionId?: string } | null }>
+    } | undefined
+    if (store?.read === undefined) return id
+    const row = await store.read('session', id)
+    return row.ok ? readField(row.value?.sessionId) : undefined
+  }
   return undefined
 }
 
@@ -263,39 +328,95 @@ async function createSessionId(
  * Open a session for a page action: reopen an existing session, or create one, bind its agent, title it and hand it the prompt.
  * Every step that needs a client service the Host did not provide is skipped; the prompt falls back to the composer draft.
  * @param request - services, target session, title, prompt and the page's store callbacks.
- * @returns the shown session, or undefined when no session could be created.
+ * @returns the shown Session, or undefined when creation, permission or continuation delivery failed.
  */
 export async function openSessionWithPrompt(request: OpenSessionRequest): Promise<OpenedSession | undefined> {
   const services = serviceFaces(request.get)
   const { sessions, uiWorkspace } = services
   const select = (sessionId: string): void => {
     sessions?.selectSession?.(sessionId)
-    uiWorkspace?.openSession?.(sessionId)
+    if (request.anchor === undefined) uiWorkspace?.openSession?.(sessionId)
+    else uiWorkspace?.openSession?.(sessionId, request.anchor)
     request.closePanel()
   }
 
-  const existing = readField(request.sessionId)
-  if (existing !== undefined && !await catalogLacks(services, existing)) {
-    await request.bindAgent?.(existing)
+  const scope = uiWorkspace?.spaceScope?.getSnapshot()
+  const expired = (): boolean => request.signal?.aborted === true
+    || scope?.activeSpaceId !== uiWorkspace?.spaceScope?.getSnapshot().activeSpaceId
+  const deliver = async (id: string): Promise<boolean> => {
+    const prompt = request.prompt.trim()
+    if (expired()) return false
+    const sent = await dispatchPrompt(services, id, prompt)
+    return !expired() && (sent || seedDraft(services, id, prompt))
+  }
+  if (expired()) return undefined
+  const linked = readField(request.sessionId)
+  const forWork = request.work === undefined ? undefined : sessions?.forWork?.bind(sessions)
+  let existing = linked
+  let workCreated: string | undefined
+  let workspace: ResolvedWorkspace | undefined
+  if (forWork !== undefined && request.work !== undefined) {
+    workspace = await resolveWorkspace(services)
+    // A Space without a usable folder can still continue a linked Session, but cannot start one.
+    if (expired() || (linked === undefined && scope?.activeSpaceId != null && workspace === undefined)) return undefined
+    const { kind, ref, accepts, variant } = request.work
+    const spaceId = request.work.spaceId ?? scope?.activeSpaceId
+    const itemRef = spaceId == null ? ref : JSON.stringify([spaceId, ref])
+    const open = (workRef: string, keep: string | undefined) => forWork({
+      kind,
+      ref: workRef,
+      ...(request.title.trim() === '' ? {} : { title: request.title.trim() }),
+      ...(workspace?.workspaceId !== undefined ? { workspaceId: workspace.workspaceId }
+        : workspace?.cwd !== undefined ? { cwd: workspace.cwd } : {}),
+      ...(keep === undefined ? {} : { keep }),
+    })
+    let found = await open(itemRef, linked)
+    if (!found.created && found.sessionId !== linked && accepts?.(found.sessionId) === false) {
+      found = await open(JSON.stringify([itemRef, variant ?? '']), undefined)
+    }
+    if (expired()) return undefined
+    existing = found.created ? undefined : found.sessionId
+    workCreated = found.created ? found.sessionId : undefined
+  }
+  if (existing !== undefined) {
+    await refreshMissing(services, existing)
+    if (uiWorkspace?.spaceScope?.getSnapshot().foreignSessionIds.has(existing) === true) return undefined
+    const catalog = sessions?.list?.getSnapshot?.()
+    const items = services.workspaces?.list?.getSnapshot?.().items
+    if (catalog !== undefined && items !== undefined
+      && uiWorkspace?.spaceScope?.isSessionAdmitted?.(existing, catalog, items, true) === false) return undefined
+    // Starting an item again queues its prompt on the work Session; one that never got a prompt gets it now.
+    const send = request.continueExisting ?? (forWork !== undefined && linked === undefined && request.prompt.trim() !== '')
+    const unsent = forWork !== undefined && request.prompt.trim() !== '' && sessions?.list?.getSnapshot?.().byId[existing]?.blank === true
+    if (expired() || ((send || unsent) && !await deliver(existing))) return undefined
     select(existing)
     return { id: existing, created: false }
   }
 
-  const createdId = await createSessionId(services, request, await resolveWorkspace(services))
+  if (forWork === undefined) {
+    workspace = await resolveWorkspace(services)
+    if (expired() || (scope?.activeSpaceId != null && workspace === undefined)) return undefined
+  }
+  const createdId = workCreated ?? await createSessionId(services, request, workspace)
+  if (expired()) return undefined
   if (createdId === undefined) {
-    request.closePanel()
+    if (request.continueExisting !== true) request.closePanel()
     return undefined
   }
   await request.bindAgent?.(createdId)
-  select(createdId)
+  if (expired()) return undefined
+  if (request.continueExisting !== true) select(createdId)
   await renameSession(services, createdId, request.title)
+  if (expired()) return undefined
 
-  const entry = sessions?.list?.getSnapshot?.().byId[createdId]
-  const bound = sessions?.binding?.(createdId)?.session?.getSnapshot?.()
-  const alreadyActive = entry?.running === true || entry?.blank === false || bound?.running === true || bound?.blank === false
-  if (!alreadyActive) {
-    const prompt = request.prompt.trim()
-    if (!await dispatchPrompt(services, createdId, prompt)) seedDraft(services, createdId, prompt)
+  if (request.continueExisting === true) {
+    if (!await deliver(createdId)) return undefined
+    select(createdId)
+  } else {
+    const entry = sessions?.list?.getSnapshot?.().byId[createdId]
+    const bound = sessions?.binding?.(createdId)?.session?.getSnapshot?.()
+    const alreadyActive = entry?.running === true || entry?.blank === false || bound?.running === true || bound?.blank === false
+    if (!alreadyActive) await deliver(createdId)
   }
   return { id: createdId, created: true }
 }

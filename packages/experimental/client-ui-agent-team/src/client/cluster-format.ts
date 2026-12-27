@@ -30,7 +30,17 @@ export function shallowEqualMaybe(a: ClusterSessionProjectionSlice, b: ClusterSe
     && a.contextFillRatio === b.contextFillRatio
     && a.turns === b.turns
     && a.steps === b.steps
+    && a.projectedTokens === b.projectedTokens
+    && a.contextWindow === b.contextWindow
+    && a.inputTokens === b.inputTokens
+    && a.outputTokens === b.outputTokens
+    && a.llmMs === b.llmMs
+    && a.toolMs === b.toolMs
     && a.todos.length === b.todos.length
+    && a.todos.every((todo, index) => {
+      const other = b.todos[index]
+      return todo.status === other?.status && todo.content === other.content
+    })
     && a.activeQuestions.length === b.activeQuestions.length
     && a.activeQuestions.every(({ callId, state }, at) => {
       const other = b.activeQuestions[at]
@@ -254,10 +264,8 @@ export function resolveInlinePrompt(
       ...(deleted > 0 ? { deletedLines: deleted } : {}),
     }
   }
-  const agentFleetRun = fleet.runs.find(
-    r => (agent.sessionId !== undefined && r.sessionId === agent.sessionId) || r.label === agent.displayName,
-  )
-  const fleetApproval = fleet.pendingApprovals.find(a => agentFleetRun !== undefined && a.runId === agentFleetRun.runId)
+  const fleetApproval = fleet.pendingApprovals.find(a => fleet.runs.some(r => a.runId === r.runId
+    && (r.sessionId === undefined ? r.harnessId === agent.id : r.sessionId === agent.sessionId || r.sessionId === proj?.sessionId)))
   if (fleetApproval !== undefined) {
     return {
       id: fleetApproval.approvalId,
@@ -289,7 +297,7 @@ export function buildFinishedTodayItems(
     .filter(({ run, endAt }) => endAt !== undefined && endAt >= dayStartMs && (run.status === 'done' || run.status === 'succeeded'))
     .toSorted((a, b) => (b.endAt ?? 0) - (a.endAt ?? 0))
     .map(({ run }) => {
-      const agent = allAgents.find(a => a.residentId === run.agent)
+      const agent = allAgents.find(a => a.residentId === run.agent || a.id === run.agent)
       const files = run.result?.files ?? []
       const tests = run.result?.tests
       const summary = run.result?.summary?.trim() ?? ''
@@ -303,7 +311,7 @@ export function buildFinishedTodayItems(
         id: `run:${run.id}`,
         title: run.title,
         subtitle: parts.length > 0 ? parts.join(' · ') : t('cluster.completed'),
-        agentName: agent?.name ?? run.agent,
+        agentName: agent?.name ?? t('work.builtinAgent'),
         avatarSeed: agent?.avatarSeed ?? run.agent,
         ...(run.session === undefined ? {} : { sessionId: run.session as SessionId }),
         ...(files.length === 0 ? {} : {

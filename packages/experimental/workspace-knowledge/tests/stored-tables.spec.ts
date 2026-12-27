@@ -17,7 +17,9 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
 })
 
-const { doc_template: templates, doc_revision_name: names, agent_write: marks, ...earlierTables } = workspaceKnowledgeSpec.tables
+const {
+  doc_template: templates, doc_revision_name: names, agent_write: marks, comment_signer: _signers, ...earlierTables
+} = workspaceKnowledgeSpec.tables
 const earlierSpec = defineDomain({ name: workspaceKnowledgeSpec.name, version: 1, tables: earlierTables })
 
 const space = { spaceId: 's1' }

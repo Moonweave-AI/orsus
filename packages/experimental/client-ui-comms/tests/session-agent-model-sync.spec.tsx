@@ -557,10 +557,11 @@ describe('syncActivity live session gating', () => {
     return <span data-testid={`activity-${agentId}`}>{snap.activity}</span>
   }
 
-  it('keeps avatar idle despite stale running work-session DB rows and animates thinking only when live session status is running', () => {
-    const people: readonly PersonEntity[] = [
+  it('never writes private agent activity from person, work-session, or local session status records', () => {
+    kit.clearAgentActivity('test-role-2')
+    const people: readonly (PersonEntity & { readonly state?: 'thinking' })[] = [
       { id: EntityId('me'), rev: 1, kind: 'human', name: 'Chika', status: 'active', self: true },
-      { id: EntityId('test-role-2'), rev: 1, kind: 'agent', name: 'test role 2', status: 'active', self: false },
+      { id: EntityId('test-role-2'), rev: 1, kind: 'agent', name: 'test role 2', status: 'active', state: 'thinking', self: false },
     ]
     const staleWorkSessions: readonly SessionEntity[] = [
       { id: EntityId('ses_zombie_1'), rev: 1, title: 'Zombie run', agent: 'test-role-2', status: 'running', created: 1, sessionId: 'prod-zombie' },
@@ -579,20 +580,22 @@ describe('syncActivity live session gating', () => {
     })
 
     render(<ActivityProbe agentId="test-role-2" />)
-    // Stale work.status === 'running' rows must NOT animate bouncing thinking dots on an idle session.
     expect(screen.getByTestId('activity-test-role-2').textContent).toBe('idle')
 
-    // When the live session actually starts running, the avatar animates to 'thinking'.
     reactAct(() => {
       env.setLiveStatus('prod-blank', { running: true })
     })
+    expect(screen.getByTestId('activity-test-role-2').textContent).toBe('idle')
+
+    reactAct(() => {
+      kit.setAgentActivity('test-role-2', 'thinking')
+    })
     expect(screen.getByTestId('activity-test-role-2').textContent).toBe('thinking')
 
-    // When the live session stops running, the avatar leaves 'thinking' (transitions to 'done' then settles).
     reactAct(() => {
-      env.setLiveStatus('prod-blank', { running: false })
+      kit.clearAgentActivity('test-role-2')
     })
-    expect(screen.getByTestId('activity-test-role-2').textContent).toBe('done')
+    expect(screen.getByTestId('activity-test-role-2').textContent).toBe('idle')
 
     env.dispose()
   })

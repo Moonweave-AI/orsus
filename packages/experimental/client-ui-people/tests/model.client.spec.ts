@@ -117,8 +117,8 @@ describe('OrgController', () => {
     store.act.mockResolvedValue({ ok: true, value: null, id: 'a', patches: [] })
     ;(store as never as { activity: unknown }).activity = vi.fn(async (request: { cursor?: string }) => (request.cursor === 'bad' ? { ok: false } : { ok: true, value: { items: [{ id: 'x' }], nextCursor: 'n' } }))
     const controller = new OrgController(store as never as WorkspaceStore)
-    await controller.createAgent({ name: 'A', model: 'p/m', about: '', duties: [] })
-    await controller.createAgent({ name: 'A', model: 'p/m', about: 'Hi', roleId: 'r', autonomy: 'full', duties: [{ id: 'd', text: 'x', cadence: 'daily', on: true }] })
+    await controller.createAgent({ name: 'A', model: 'p/m', about: '' })
+    await controller.createAgent({ name: 'A', model: 'p/m', about: 'Hi', roleId: 'r', autonomy: 'full' })
     await controller.retire('a', null)
     await controller.retire('a', 'p', true)
     await controller.restore('a')
@@ -126,7 +126,7 @@ describe('OrgController', () => {
     await controller.setAutonomy('a', 'ask')
     await controller.setAccess('a', 'web', 'read')
     await controller.updateAgent('a', { about: 'x' })
-    await controller.updateAgent('a', { model: 'm', duties: [{ id: 'd', text: 'x', cadence: 'daily', on: false }] })
+    await controller.updateAgent('a', { model: 'm' })
     await controller.revokeAllowance('al')
     expect(store.act.mock.calls.map((call: readonly unknown[]) => call[0])).toEqual(['createAgent', 'createAgent', 'retireAgent', 'retireAgent', 'restoreAgent', 'purge', 'setAutonomy', 'setAccess', 'updateAgent', 'updateAgent', 'revokeAllowance'])
     expect(store.act.mock.calls[3]).toEqual(['retireAgent', { id: 'a', reassignTo: 'p' }, { force: true }])
@@ -139,24 +139,22 @@ describe('OrgController', () => {
     store.act.mockResolvedValue({ ok: true, value: null, id: 'a', patches: [] })
     const controller = new OrgController(store as never as WorkspaceStore)
     const environment = { mode: 'own' as const, profile: 'core' as const }
-    const duties = [{ id: 'd', text: 'x', cadence: 'daily' as const, on: true }]
     const skills = ['search']
     expect(await controller.setAgentEnvironment('a', environment)).toMatchObject({ ok: true })
     await controller.setAgentEnvironment('a', null)
-    await controller.saveAgentProfile({ id: 'a', name: 'A', duties, skills, environment })
+    await controller.saveAgentProfile({ id: 'a', name: 'A', skills, environment })
     await controller.saveAgentProfile({ id: 'a', environment: null })
     await controller.saveAgentProfile({ id: 'a', about: 'x' })
     expect(store.act.mock.calls.map((call: readonly unknown[]) => call.slice(0, 2))).toEqual([
       ['setAgentEnvironment', { agent: 'a', environment }],
       ['setAgentEnvironment', { agent: 'a', environment: null }],
-      ['saveAgentProfile', { id: 'a', name: 'A', duties, skills, environment }],
+      ['saveAgentProfile', { id: 'a', name: 'A', skills, environment }],
       ['saveAgentProfile', { id: 'a', environment: null }],
       ['saveAgentProfile', { id: 'a', about: 'x' }],
     ])
-    const sent = store.act.mock.calls.map(call => call[1] as { environment?: unknown; duties?: readonly unknown[]; skills?: unknown })
+    const sent = store.act.mock.calls.map(call => call[1] as { environment?: unknown; skills?: unknown })
     expect(sent[0]?.environment).not.toBe(environment)
     expect(sent[2]?.environment).not.toBe(environment)
-    expect(sent[2]?.duties?.[0]).not.toBe(duties[0])
     expect(sent[2]?.skills).not.toBe(skills)
   })
   it('reconciles approvals and person.waiting live when inbox items close, and reads space.defaultAutonomy', () => {
@@ -187,7 +185,7 @@ describe('OrgController', () => {
   })
 
   it('maps an in-use refusal to the bindings that block it and maps undo failure reasons', () => {
-    expect(outcomeOf({ ok: false, status: 'in-use', reason: { key: 'k' }, bindings: [{ id: 'b1', label: 'Task A' }, { id: 'b2' }] } as never)).toEqual({ ok: false, key: 'reason.in-use', bindings: ['Task A', 'b2'] })
+    expect(outcomeOf({ ok: false, status: 'in-use', reason: { key: 'k' }, bindings: [{ id: 'b1', label: 'Task A' }, { id: 'b2' }] } as never)).toEqual({ ok: false, key: 'reason.in-use', bindings: ['Task A', 'Untitled item'] })
     for (const code of [
       'undo.changed-since', 'undo.not-undoable', 'undo.not-found', 'undo.forbidden', 'undo.blocked', 'file.changed-outside', 'file.not-utf8',
       'file.folder-not-empty', 'file.undo-unverifiable', 'file.exists', 'file.missing', 'file.not-found', 'file.not-trash-root', 'file.parent-trashed',

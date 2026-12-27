@@ -1,0 +1,17 @@
+# Official statistics, policies and legislation
+
+[中文](public-statistics.zh.md)
+
+Connect a provider in Plugins → Apps. The overview verifies that the source returns a readable response. Data Commons requires a key. The other five sources use public HTTPS endpoints. Observe each provider’s usage limits and redistribution terms. Use the returned source, unit and date when citing an observation.
+
+## Economic statistics
+
+- [OECD Data Explorer](https://www.oecd.org/en/data/insights/data-explainers/2024/09/api.html) — `datasets.list` and `datasets.search` cover national accounts from OECD.SDD.NAD. Search the catalogue by ID or English keyword. `gdp.read` takes one economy and year, for example `{"economy":"USA","year":2023}`. It reads annual B1GQ observations from DF_TABLE1 version 2.0. Compare only matching price bases, currencies, units and transformations. Each raw value has a power-of-ten scale in UNIT_MULT. The result limit can truncate variants. Follow the [OECD API recommendations](https://www.oecd.org/en/data/insights/data-explainers/2024/11/Api-best-practices-and-recommendations.html).
+- [National Bureau of Statistics of China](https://www.stats.gov.cn/sj/zxfb/) — `releases.latest` reads the first public release page. `releases.search` filters its Chinese titles locally, for example `{"query":"居民消费价格"}`. The date comes from the release URL. Open the original announcement for statistical tables. The title search does not include older pages or article bodies.
+- [UN SDG Global Database](https://unstats.un.org/SDGAPI/swagger/) — `goals.list` shows goals and `indicators.search` filters indicator codes and English descriptions. `indicators.read` takes an indicator and numeric M49 area, with optional year and page. For example, `{"indicator":"1.1.1","areaCode":1,"page":1}` reads world estimates. The first page is 1. Keep the associated dimensions and attributes when comparing subgroups and units. This connection covers the SDG database.
+- [Data Commons](https://docs.datacommons.org/api/rest/v2/) — supply your own API key for the hosted service. The overview reads the latest world population observations. `observations.read` accepts entity and variable DCIDs and an optional year, ISO date or `LATEST`. For example, `{"entity":"country/CAN","variable":"Count_Person","date":"2020"}`. The [observation query](https://docs.datacommons.org/api/rest/v2/observation) uses a read-only POST with the key in an HTTP header. Distinct datasets can publish different estimates and dates. Preserve the facet ID and dataset when comparing them.
+
+## Policy and legislation
+
+- [State Council policy library](https://sousuo.www.gov.cn/zcwjk/) — `policies.list` reads the initial results. `policies.search` accepts Chinese keywords and a page starting at 1, for example `{"query":"养老","page":1}`. Follow the original government links to check the text and its status. A full page indicates that another page may be available. The policy library and statistics release page depend on the sites’ published layouts. Access restrictions or layout changes can prevent a read.
+- [EUR-Lex](https://eur-lex.europa.eu/) — the overview shows the GDPR as a sample. `documents.read` queries the [EU Publications Office CELLAR database](https://op.europa.eu/en/web/cellar) by uppercase CELEX number, for example `{"celex":"32016R0679"}`. It returns the English title, document date and an EUR-Lex link when that language record exists. Check the original publication for legal effect, amendments and current applicability.

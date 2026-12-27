@@ -4,6 +4,7 @@
  * @module @moonweaveai/orsus-experimental-workspace-comms/swarm-history
  */
 
+import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import { z } from 'zod'
 import { defineDomain, domainTable, scopedTable, scopedTxTable, type Domain } from '@moonweaveai/orsus-storage-domain'
 import type { BusEnvelope } from '@moonweaveai/orsus-experimental-agent-bus'
@@ -934,6 +935,41 @@ export class SwarmHistoryStore implements SwarmHistoryService {
     this.indexWave(record)
     this.pendingWaves.set(`${record.spaceId}\0${record.id}`, record)
     this.scheduleFlush()
+  }
+
+  /**
+   * Record timing and public tool names only for an agent's work session.
+   * @param work - Space, session, agent and visible session title at the event.
+   * @param event - Committed turn, step or tool lifecycle event.
+   */
+  recordSessionActivity(
+    work: { spaceId: string; sessionId: string; agentId: string; agentName: string; title: string },
+    event: SessionEvent<'turn/start' | 'turn/end' | 'step/start' | 'step/end' | 'tool/call' | 'tool/result'>,
+  ): void {
+    if (this.closed) return
+    const { spaceId, sessionId, agentId, agentName } = work
+    const turn = `turn:${sessionId}:${event.data.turn}`
+    const step = 'step' in event.data ? `${turn}:step:${event.data.step}` : turn
+    const id = event.type === 'tool/call' ? `${step}:tool:${event.data.callId}`
+      : event.type === 'tool/result' ? `${step}:tool:${event.data.message.toolCallId}` : step
+    const previous = this.partitions.get(spaceId)?.spans.get(id)
+    if (event.type === 'turn/end' || event.type === 'step/end' || event.type === 'tool/result') {
+      if (previous === undefined || previous.endMs !== undefined) return
+      const status = event.type === 'turn/end'
+        ? event.data.reason.kind === 'completed' ? 'ok' : event.data.reason.kind === 'aborted' ? 'stopped' : 'error'
+        : event.type === 'tool/result' && event.data.message.isError ? 'error' : 'ok'
+      const endMs = Math.max(previous.startMs, event.time)
+      this.putSpan({ ...previous, status, endMs, durationMs: endMs - previous.startMs })
+      return
+    }
+    if (previous !== undefined) return
+    this.putSpan({
+      id, spaceId, sessionId, agentId, agentName, source: 'work-run', startMs: event.time,
+      tokenIn: 0, tokenOut: 0, status: 'running',
+      ...(event.type === 'tool/call' ? { kind: 'tool', depth: 2, parentSpanId: step, label: event.data.name }
+        : event.type === 'step/start' ? { kind: 'synthesis', depth: 1, parentSpanId: turn, label: String(event.data.step) }
+          : { kind: 'run', depth: 0, label: work.title }),
+    })
   }
 
   private putSpan(record: SwarmSpanRecord): void {

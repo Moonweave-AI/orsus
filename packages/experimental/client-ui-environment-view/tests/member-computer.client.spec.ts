@@ -6,19 +6,24 @@ import type { DeskLifecycleRequest } from '../src/types.ts'
 
 const SESSION = 'session-1' as SessionId
 const GIVE: DeskLifecycleRequest = { action: 'give', residentId: 'res-analyst', sizePreset: 'medium', source: 'local-docker' }
-const DESKS = { containerRuntime: { canProvisionLocalContainer: true, runtime: 'Docker Desktop', otherProviders: [] } }
+const DESKS = { agentsWithoutComputer: [{ residentId: 'res-analyst' }], containerRuntime: { canProvisionLocalContainer: true, runtime: 'Docker Desktop', otherProviders: [] } }
 
 function harness(acted: MemberActResult = { ok: true, id: 'activity-1' }) {
-  const act = vi.fn<MemberWorkspace['act']>().mockResolvedValue(acted)
-  const undo = vi.fn<MemberWorkspace['undo']>().mockResolvedValue(undefined)
+  let assigned: string | undefined
+  const act = vi.fn<MemberWorkspace['act']>(async (_, input) => {
+    if (acted.ok) assigned = input.environment.mode === 'own' ? input.environment.request.provider : undefined
+    return acted
+  })
+  const undo = vi.fn<MemberWorkspace['undo']>(async () => { assigned = undefined })
   const deskLifecycle = vi.fn().mockResolvedValue({ ok: true, value: DESKS as never })
-  const host = {
-    listDesks: vi.fn().mockResolvedValue({ ok: true, value: DESKS }),
-    deskLifecycle,
-  } as Partial<EnvironmentViewRemote> as EnvironmentViewRemote
+  const listDesks = vi.fn<NonNullable<EnvironmentViewRemote['listDesks']>>(async () => ({ ok: true, value: {
+    ...DESKS, agentsWithoutComputer: assigned ? [] : DESKS.agentsWithoutComputer,
+    desks: assigned ? [{ place: 'own', residentId: 'res-analyst', provider: assigned }] : [],
+  } as never }))
+  const host = { listDesks, deskLifecycle } as Partial<EnvironmentViewRemote> as EnvironmentViewRemote
   const remote = withMemberComputer(host, () => ({ act, undo }), key => key)
   const run = (request: DeskLifecycleRequest) => remote.deskLifecycle?.(SESSION, request, new AbortController().signal)
-  return { act, undo, deskLifecycle, run }
+  return { act, undo, deskLifecycle, run, listDesks }
 }
 
 describe('adding and removing an Agent computer as the signed-in member', () => {
@@ -38,6 +43,35 @@ describe('adding and removing an Agent computer as the signed-in member', () => 
     await h.run({ action: 'remove', residentId: 'res-analyst', environmentId: 'env-1', confirmed: true })
     expect(h.act).toHaveBeenLastCalledWith('setAgentEnvironment', { agent: 'res-analyst', environment: { mode: 'host' } })
     expect(h.deskLifecycle).toHaveBeenCalledTimes(2)
+  })
+
+  it('updates the charter for a managed first start even if only SSH is currently running', async () => {
+    const h = harness()
+    h.listDesks.mockResolvedValueOnce({ ok: true, value: {
+      ...DESKS, containerRuntime: { canProvisionLocalContainer: false, canBootstrapLocalContainer: true, otherProviders: ['ssh'] },
+    } as never })
+    await h.run(GIVE)
+    expect(h.act.mock.lastCall?.[1].environment).toMatchObject({ mode: 'own', request: { provider: 'docker' } })
+  })
+
+  it('never replaces an SSH assignment made after the picker opened', async () => {
+    const h = harness()
+    h.listDesks.mockResolvedValueOnce({ ok: true, value: {
+      ...DESKS, agentsWithoutComputer: [], desks: [{ residentId: 'res-analyst', place: 'own', provider: 'ssh' }],
+    } as never })
+    await expect(h.run(GIVE)).rejects.toThrow('computer.member.changed')
+    expect(h.act).not.toHaveBeenCalled()
+    expect(h.deskLifecycle).not.toHaveBeenCalled()
+  })
+
+  it('requires the Host to confirm the requested provider for the selected resident', async () => {
+    const h = harness()
+    h.listDesks.mockResolvedValue({ ok: true, value: {
+      ...DESKS, desks: [{ residentId: 'other', place: 'own', provider: 'docker' }],
+    } as never })
+    await expect(h.run(GIVE)).rejects.toThrow('computer.member.changed')
+    expect(h.undo).toHaveBeenCalledWith('activity-1')
+    expect(h.deskLifecycle).not.toHaveBeenCalled()
   })
 
   it('names the SSH host of a remote computer in the charter', async () => {
@@ -108,8 +142,8 @@ describe('a computer change that cannot go through the charter', () => {
     const noRuntime = host({ listDesks: vi.fn().mockResolvedValue({
       ok: true, value: { containerRuntime: { canProvisionLocalContainer: false, otherProviders: [] } },
     }) })
-    await run(withMemberComputer(noRuntime, workspace, key => key), GIVE)
-    expect(noRuntime.lifecycle).toHaveBeenCalledWith(SESSION, GIVE, expect.anything())
+    await expect(run(withMemberComputer(noRuntime, workspace, key => key), GIVE)).rejects.toThrow('computer.member.refused')
+    expect(noRuntime.lifecycle).not.toHaveBeenCalled()
     expect(act).not.toHaveBeenCalled()
   })
 })

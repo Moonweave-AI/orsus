@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.4/one-run-cli-programs-off/guide.md
+/:
+  en: 86ea3d74eefa3fb3
+  zh: 8988794b9b31298a
+/switch-one-run-cli-programs-on-again:
+  en: 701c92e62e8a07a6
+  zh: ebe7a82794398526
+/switch-one-run-cli-programs-on-again/change:
+  en: 20d0e0132a970df4
+  zh: 043412c61fcb4188
+/switch-one-run-cli-programs-on-again/migration:
+  en: 12d3578530b8dccb
+  zh: d6159c315b1f0592

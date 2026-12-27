@@ -58,7 +58,7 @@ describe('SessionAgentSeat', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'What should Atlas work on?' })).toBeTruthy()
-    expect(screen.getByText(/Atlas reads code, edits files and runs commands in acme\/web/)).toBeTruthy()
+    expect(screen.queryByText(/Atlas reads code, edits files and runs commands in acme\/web/)).toBeNull()
 
     const triggers = screen.getAllByRole('button', { name: 'Choose agent' })
     expect(triggers).toHaveLength(1)
@@ -71,7 +71,7 @@ describe('SessionAgentSeat', () => {
 
     expect(act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'prod-1', agent: 'scout' })
     expect(screen.getByRole('heading', { name: 'What should Scout work on?' })).toBeTruthy()
-    expect(screen.getByText(/Scout reads code, edits files and runs commands in acme\/web/)).toBeTruthy()
+    expect(screen.queryByText(/Scout reads code, edits files and runs commands in acme\/web/)).toBeNull()
     expect(document.querySelector('[data-header-agent]')?.textContent).toBe('Scout')
     expect(document.querySelector('[data-header-agent]')?.getAttribute('data-header-agent')).toBe('scout')
   })
@@ -226,6 +226,8 @@ describe('SessionAgentSeat', () => {
       </div>,
     )
 
+    // The label follows the shared activity store, which the Host state writes.
+    reactAct(() => { kit.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'tool') })
     expect(screen.getAllByText('Orsus')).toHaveLength(1)
     expect(screen.getByText('Using a tool')).toBeTruthy()
 
@@ -236,6 +238,7 @@ describe('SessionAgentSeat', () => {
           usePeople={usePeople} selection={selection} t={t} />
       </div>,
     )
+    reactAct(() => { kit.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'reading') })
     expect(screen.getByText('Reading')).toBeTruthy()
 
     rerender(
@@ -245,6 +248,7 @@ describe('SessionAgentSeat', () => {
           usePeople={usePeople} selection={selection} t={t} />
       </div>,
     )
+    reactAct(() => { kit.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'idle') })
     expect(screen.queryByText('Reading')).toBeNull()
     reactAct(() => { kit.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'idle') })
   })
@@ -513,22 +517,26 @@ describe('session agent selection store persistence', () => {
 describe('runWithActionErrorToast', () => {
   const flush = async (): Promise<void> => { await new Promise(resolve => setTimeout(resolve, 0)) }
 
-  it('pushes the failure message, the fallback title, or nothing depending on the outcome', async () => {
-    const push = vi.fn<(toast: { v: 'error'; title: string }) => void>()
+  it('says what failed and why, or nothing when the action succeeded', async () => {
+    const push = vi.fn<(toast: { v: 'error'; title: string; desc?: string }) => void>()
     runWithActionErrorToast({ ok: false, reason: { params: { message: '  Agent is busy  ' } } }, push, 'Fallback')
     runWithActionErrorToast({ ok: false, reason: { params: { message: '   ' } } }, push, 'Fallback')
     runWithActionErrorToast({ ok: false }, push, 'Fallback')
     runWithActionErrorToast(Promise.resolve({ ok: true }), push, 'Fallback')
     runWithActionErrorToast(undefined, push, 'Fallback')
     await flush()
-    expect(push.mock.calls.map(([toast]) => toast.title)).toEqual(['  Agent is busy  ', 'Fallback', 'Fallback'])
+    runWithActionErrorToast({ ok: false, status: 'forbidden' }, push, 'Fallback', status => `why ${status}`)
+    await flush()
+    expect(push.mock.calls.map(([toast]) => [toast.title, toast.desc])).toEqual([
+      ['Fallback', 'Agent is busy'], ['Fallback', undefined], ['Fallback', undefined], ['Fallback', 'why forbidden'],
+    ])
   })
 
-  it('pushes the fallback title when the action rejects', async () => {
+  it('reports a rejected action with the error as its reason', async () => {
     const push = vi.fn()
     runWithActionErrorToast(Promise.reject(new Error('offline')), push, 'Fallback')
     await flush()
-    expect(push).toHaveBeenCalledWith({ v: 'error', title: 'Fallback' })
+    expect(push).toHaveBeenCalledWith({ v: 'error', title: 'Fallback', desc: 'offline' })
   })
 })
 

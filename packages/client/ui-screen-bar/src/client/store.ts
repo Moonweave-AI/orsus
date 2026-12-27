@@ -10,6 +10,8 @@ import type { ScreenBarFirstUseState, ScreenBarSnapPosition } from '../types.ts'
 export interface ScreenBarPreferencesSnapshot {
   readonly firstUse: ScreenBarFirstUseState
   readonly snapPosition: ScreenBarSnapPosition
+  /** The person folded the step list. */
+  readonly stepsFolded: boolean
 }
 
 /** Injectable persistence adapter (for example `window.localStorage` or an in-memory test map). */
@@ -32,6 +34,7 @@ export interface ScreenBarPreferencesStoreOptions {
 
 const FIRST_USE_STORAGE_KEY = 'orsus.screenBar.firstUseCompleted'
 const SNAP_STORAGE_KEY = 'orsus.screenBar.snapPosition'
+const STEPS_STORAGE_KEY = 'orsus.screenBar.stepsFolded'
 
 function readStoredSnap(storage: ScreenBarStorageLike | undefined): ScreenBarSnapPosition | undefined {
   if (storage === undefined) return undefined
@@ -68,6 +71,8 @@ export interface ScreenBarPreferencesStore {
   syncFirstUse(next: ScreenBarFirstUseState): void
   /** Persist a newly snapped horizontal position (`left`, `center`, or `right`). */
   setSnapPosition(position: ScreenBarSnapPosition): void
+  /** Remember whether the step list is folded. */
+  setStepsFolded(folded: boolean): void
 }
 
 /**
@@ -86,6 +91,7 @@ export function createScreenBarPreferencesStore(
   let snapshot: ScreenBarPreferencesSnapshot = {
     firstUse: { completed, show: !completed },
     snapPosition: initialSnap,
+    stepsFolded: storage?.getItem(STEPS_STORAGE_KEY) === '1',
   }
   const listeners = new Set<() => void>()
 
@@ -123,6 +129,16 @@ export function createScreenBarPreferencesStore(
     syncFirstUse: (next) => {
       if (snapshot.firstUse.completed === next.completed && snapshot.firstUse.show === next.show) return
       snapshot = { ...snapshot, firstUse: next }
+      notify()
+    },
+    setStepsFolded: (folded) => {
+      if (snapshot.stepsFolded === folded) return
+      snapshot = { ...snapshot, stepsFolded: folded }
+      if (storage !== undefined) {
+        try { storage.setItem(STEPS_STORAGE_KEY, folded ? '1' : '0') } catch (_error) {
+          // Storage write errors must not block folding the list.
+        }
+      }
       notify()
     },
     setSnapPosition: (position) => {

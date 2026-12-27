@@ -60,3 +60,14 @@ it('interpolates the member count in the Chinese preview card', () => {
   expect(screen.getByText('1 位成员')).toBeTruthy()
   expect(screen.queryByText(/\{count\}/)).toBeNull()
 })
+
+it('stops a name that another Space already has before asking the Host', () => {
+  const createSpace = vi.fn(async () => null)
+  render(<SpaceCreationWizard t={t} takenNames={['Operations']} createSpace={createSpace}
+    saveIdentity={vi.fn(async () => true)} onFinish={vi.fn()} />)
+  fireEvent.change(screen.getByRole('textbox', { name: en['space.name'] }), { target: { value: ' operations ' } })
+  expect(screen.getByText(t('space.duplicateName', { name: 'operations' }))).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['create.wizard.next'] }))
+  expect(screen.getByRole('textbox', { name: en['space.name'] })).toBeTruthy()
+  expect(createSpace).not.toHaveBeenCalled()
+})

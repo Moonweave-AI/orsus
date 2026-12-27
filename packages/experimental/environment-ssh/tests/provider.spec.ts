@@ -25,7 +25,9 @@ import {
   sshImageRef,
   type SshAliasConfig,
 } from '../src/index.ts'
-import { createFakeLinks, GPU_ALIAS, GPU_CONFIG, type FakeLinks } from './support.ts'
+import { createFakeLinks, GPU_ALIAS, GPU_CONFIG, isolateSshHome, type FakeLinks } from './support.ts'
+
+isolateSshHome()
 
 const OWNER: EnvironmentOwner = { kind: 'resident', id: 'res-1' }
 const ACTOR: EnvironmentActor = { kind: 'human', id: 'alice' }
@@ -181,9 +183,9 @@ describe('ssh environment provider through ctx.environments', () => {
   it('rejects an image that names no configured alias', async () => {
     const spec = await ctx.environments.resolve({ provider: 'ssh', image: sshImageRef('other-box') })
     const error = await expectCode(ctx.environments.provision(spec, OWNER, ACTOR), 'ENVIRONMENT_INPUT_INVALID')
-    expect(error.message).toContain(GPU_ALIAS)
-    const hostSpec = await ctx.environments.resolve({ provider: 'ssh', image: HOST_IMAGE_REF })
-    await expectCode(ctx.environments.provision(hostSpec, OWNER, ACTOR), 'ENVIRONMENT_INPUT_INVALID')
+    expect(error.message).not.toContain(GPU_ALIAS)
+    await expectCode(ctx.environments.resolve({ provider: 'ssh', image: HOST_IMAGE_REF }), 'ENVIRONMENT_INPUT_INVALID')
+    await expectCode(ctx.environments.resolve({ provider: 'ssh', desktopProfile: 'gui' }), 'ENVIRONMENT_INPUT_INVALID')
   })
 
   it('releases links and unregisters the provider when the plugin is disposed', async () => {
@@ -263,12 +265,28 @@ describe('ssh environment provider options and configuration', () => {
     expect(ctx.sshProfiles).toBeDefined()
   })
 
+  it('validates Windows knownHostsFile paths against the configured platform', () => {
+    createEnvironmentSshPlugin({
+      links: links.factory,
+      profiles: { platform: 'win32' },
+    }).apply(ctx, { aliases: [], knownHostsFile: 'C:\\ProgramData\\ssh\\ssh_known_hosts' })
+    expect(ctx.environments.listProviders()).toEqual(['host', 'ssh'])
+  })
+
+  it('refuses a saved profile shadowing a static alias', async () => {
+    load({ server: GPU_CONFIG })
+    await expect(ctx.sshProfiles.upsertProfile({ alias: 'server', host: 'new.example' })).rejects.toThrow('already in use')
+  })
+
   it('registers through the default module entry over the SSH connection links', () => {
     apply(ctx, { aliases: { a: GPU_CONFIG } })
     expect(ctx.environments.listProviders()).toEqual(['host', 'ssh'])
   })
 
   it('fails at load for misconfiguration', () => {
+    expect(() => { apply(ctx, { knownHostsFile: 'relative' }) }).toThrow('knownHostsFile')
+    const repeated = { alias: 'server', ...GPU_CONFIG }
+    expect(() => { apply(ctx, { aliases: [repeated, repeated] }) }).toThrow('duplicate static alias')
     const cases: [Record<string, SshAliasConfig>, string][] = [
       [{ 'bad@alias': GPU_CONFIG }, 'must start with a letter or digit'],
       [{ a: { ...GPU_CONFIG, helper: 'relative/helper' } }, '`helper` must be an absolute'],

@@ -162,6 +162,14 @@ getSizePresets(): readonly ContainerSizePresetMetadata[]
  * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the value is not a registry address.
  */
 useRegistryMirror(mirror: string): void
+
+/**
+ * Set up the engine Orsus manages itself and start it, at the person's explicit request. Absent where no
+ * managed engine exists. May start an installer that asks for consent.
+ * @param signal - cancels the setup.
+ * @throws EnvironmentError when a step fails.
+ */
+bootstrap?(signal: AbortSignal): Promise<void>
 ```
 
 Source: [`packages/experimental/environment-docker/src/types.ts`](../../packages/experimental/environment-docker/src/types.ts)
@@ -173,6 +181,28 @@ Source: [`packages/experimental/environment-docker/src/types.ts`](../../packages
 Service interface mounted on `ctx.egress`. Satisfies `@moonweaveai/orsus-experimental-environment-docker`'s `EgressSeam` directly.
 
 ```ts cordis-catalog
+/**
+ * Read the Host's current proxy settings and describe the route, without contacting an external service.
+ * @returns the route, the cause when there is none, and the stored VPN permission.
+ */
+networkStatus(): Promise<EgressNetworkStatus>
+
+/**
+ * Store or withdraw the person's permission to use a VPN's stand-in addresses (`198.18.0.0/15`). Call only for the
+ * person's own action; no model tool may reach it. Withdrawal closes the connections that relied on it.
+ * @param allowed - the person's choice.
+ * @returns resolution once the choice is stored.
+ */
+setVpnConsent(allowed: boolean): Promise<void>
+
+/**
+ * The proxy the Host uses for one URL, for Host-side installation steps that run outside this process.
+ * @param url - requested URL.
+ * @returns the proxy URL with any credentials, or undefined for a direct connection.
+ * @throws EgressError `EGRESS_UPSTREAM_ERROR` when the configured route cannot be used.
+ */
+hostProxy(url: URL): Promise<string | undefined>
+
 /**
  * Resolve a caller policy request into normalized, explicit policy fields using validated plugin config.
  * @param request - optional posture and domain overrides.
@@ -496,16 +526,18 @@ setIdleSuspendDefault(minutes: number): void
 /**
  * Provision a new environment record and allocate its instance on the resolved provider.
  * Transitions `'provisioning'` to `'stopped'` on success, or `'failed'` if creation fails.
+ * Concurrent Docker requests with the same resident and spec share one creation.
  * @param spec - fully specified spec returned by {@link resolve}.
  * @param owner - owning principal.
  * @param actor - initiating actor.
- * @param signal - cancels provider creation.
+ * @param signal - cancels provider creation for the initiator or stops a duplicate caller waiting.
  * @returns the persisted environment record.
  */
 provision( spec: EnvironmentSpec, owner: EnvironmentOwner, actor: EnvironmentActor, signal?: AbortSignal, ): Promise<EnvironmentRecord>
 
 /**
  * Acquire a reference-counted lease on an environment.
+ * Leases wait for an in-flight resident Docker creation before entering the capacity queue.
  * The first lease starts or resumes the environment subject to host capacity limits;
  * waiting leases queue with `'work'` prioritized over `'heartbeat'` and time out after `leaseWaitSeconds`.
  * @param id - target environment id.
@@ -1120,6 +1152,17 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
 @Remote startTakeover(agent: Agent, surface: ViewSurface, viewId: ViewId, signal: AbortSignal): TakeoverView
 
 /**
+ * Change only the requesting desktop stream's grant, independently of any Agent approvals.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param viewId - attached desktop stream.
+ * @param takeoverId - takeover for which the user confirmed the change.
+ * @param enabled - true only after explicit confirmation.
+ * @param signal - cancels a pending request.
+ * @returns whether this takeover holds a browsing grant.
+ */
+@Remote setTakeoverBrowsing(agent: Agent, viewId: ViewId, takeoverId: TakeoverId, enabled: boolean, signal: AbortSignal): boolean
+
+/**
  * Hand control back to the Agent.
  * @param agent - Session owner supplied by the Gateway.
  * @param signal - cancels this caller's wait; the return itself still completes.
@@ -1155,7 +1198,7 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
 @Remote async captureDeskThumbnails(agent: Agent, deskIds: readonly string[], signal: AbortSignal): Promise<DeskThumbnailBatch>
 
 /**
- * Execute one DK-3 agent computer lifecycle action (`give`, `wake`, `sleep`, `restart`, `reset`, `remove`).
+ * Execute one DK-3 agent computer lifecycle action (`start-runtime`, `give`, `wake`, `sleep`, `restart`, `reset`, `remove`).
  * @param agent - Session owner supplied by the Gateway.
  * @param request - Lifecycle command.
  * @param signal - cancels execution.

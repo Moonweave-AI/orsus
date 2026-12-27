@@ -8,6 +8,7 @@ import type { EntityBase, KindView } from '@moonweaveai/orsus-experimental-clien
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { GroupEntity, InboxEntity, MessageEntity, PersonEntity, SessionEntity } from '../src/kinds.ts'
 import { MessagesPage, needTitlesOf, type MessagesPageProps } from '../src/messages/MessagesPage.tsx'
+import { MessagesSurfaces } from './messages-surfaces.client.tsx'
 import { createMessagesRailState } from '../src/messages/rail-state.ts'
 import type { ActFn, ActOutcome } from '../src/messages/types.ts'
 import { en } from '../src/messages/locales.ts'
@@ -55,15 +56,17 @@ interface Options extends Partial<MessagesPageProps> {
   readonly groups?: readonly GroupEntity[]
   readonly messages?: readonly MessageEntity[]
   readonly people?: readonly PersonEntity[]
+  readonly sidebar?: boolean
   readonly answer?: Answer
 }
 
-function mount({ groups = [group('g1')], messages = [message('m1')], people = PEOPLE, answer, ...props }: Options = {}) {
+function mount({ groups = [group('g1')], messages = [message('m1')], people = PEOPLE, answer, sidebar, ...props }: Options = {}) {
   const run = vi.fn<ActFn>(async (name, input) => answer?.(name, input) ?? { ok: true, value: undefined })
   const groupSource = source(view(groups))
   const messageSource = source(view(messages))
+  const Page = sidebar ? MessagesSurfaces : MessagesPage
   const rendered = render(
-    <MessagesPage t={makeTranslate(en)} self="me" useGroups={groupSource.use} useMessages={messageSource.use}
+    <Page t={makeTranslate(en)} self="me" useGroups={groupSource.use} useMessages={messageSource.use}
       usePeople={source(view(people)).use} act={run} reload={vi.fn()} {...props} />,
   )
   return { ...rendered, run, groupSource, messageSource }
@@ -113,14 +116,16 @@ describe('addresses under #/messages', () => {
     mount({ groups: [group('g1'), group('a b', { name: 'Spaced' })], useHash: select => select('#/messages/open/a%20b?x=1') })
     expect(screen.getByRole('region', { name: 'Spaced' })).toBeTruthy()
     cleanup()
-    mount({ useHash: select => select('#/messages/open/%E0%A4') })
+    const onOpenConversations = vi.fn()
+    mount({ onOpenConversations, useHash: select => select('#/messages/open/%E0%A4') })
     fireEvent.click(screen.getByRole('button', { name: en.backToMessages }))
+    expect(onOpenConversations).toHaveBeenCalledOnce()
     expect(window.location.hash).toBe('#/messages')
   })
 
   it('writes the chosen conversation into the address', () => {
     window.location.hash = '#/messages'
-    mount({ groups: [group('g1'), group('g2')] })
+    mount({ sidebar: true, groups: [group('g1'), group('g2')] })
     fireEvent.click(screen.getByRole('button', { name: 'Room g2' }))
     expect(window.location.hash).toBe('#/messages/open/g2')
     fireEvent.click(screen.getByRole('button', { name: 'Room g2' }))
@@ -159,33 +164,25 @@ describe('forwarded and Host-written messages', () => {
 })
 
 describe('work sessions from a conversation', () => {
-  it('opens the new work session once its Session id arrives', async () => {
-    const sessions = source(view<SessionEntity>([]))
-    const onOpenWorkSession = vi.fn()
-    const { run } = mount({
-      useWorkSessions: sessions.use, onOpenWorkSession,
-      messages: [message('m1', { text: 'Audit the books\nsecond line' })],
-      answer: name => name === 'createSession' ? { ok: true, value: 's1' } : { ok: true, value: undefined },
-    })
+  it('starts the work session of the conversation, and a new one from the message menu', async () => {
+    const startWorkSession = vi.fn(async () => true)
+    mount({ startWorkSession, messages: [message('m1', { text: 'Audit the books\nsecond line' })] })
     fireEvent.click(screen.getByRole('button', { name: en.openAsWorkSession }))
-    await waitFor(() => { expect(run).toHaveBeenCalledWith('createSession', { agent: 'atlas', title: 'Room g1' }) })
+    expect(startWorkSession).toHaveBeenCalledWith(
+      expect.objectContaining({ conversation: 'g1', agent: 'atlas', title: 'Room g1' }))
     contextItem('second line', en.startSessionFromHere)
-    expect(run).toHaveBeenCalledWith('createSession', { agent: 'atlas', title: 'Audit the books' })
-    const row = { id: EntityId('s1'), rev: 1, agent: 'atlas', title: 'T', status: 'running' } as SessionEntity
-    sessions.set(view([row]))
-    expect(onOpenWorkSession).not.toHaveBeenCalled()
-    sessions.set(view([{ ...row, sessionId: 'ses-9' } as SessionEntity]))
-    await waitFor(() => { expect(onOpenWorkSession).toHaveBeenCalledExactlyOnceWith('ses-9') })
+    expect(startWorkSession).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Audit the books' }))
+    contextItem('second line', en.startNewSessionFromHere)
+    expect(startWorkSession).toHaveBeenLastCalledWith(expect.objectContaining({ fresh: true }))
   })
 
-  it('stays on the page when the session is refused, and offers none without an agent', async () => {
-    const onOpenWorkSession = vi.fn()
-    const { run } = mount({ onOpenWorkSession, answer: () => refused })
+  it('says when the session could not be opened, and offers none without an agent', async () => {
+    const startWorkSession = vi.fn(async () => false)
+    mount({ startWorkSession })
     fireEvent.click(screen.getByRole('button', { name: en.openAsWorkSession }))
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en.thisActionWasRefused) })
-    expect(run).toHaveBeenCalledWith('createSession', { agent: 'atlas', title: 'Room g1' })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en.workSessionFailed) })
     cleanup()
-    mount({ onOpenWorkSession, groups: [dm('d1', 'me', { members: ['me'] })], messages: [] })
+    mount({ startWorkSession, groups: [dm('d1', 'me', { members: ['me'] })], messages: [] })
     expect(screen.queryByRole('button', { name: en.openAsWorkSession })).toBeNull()
   })
 })
@@ -373,7 +370,7 @@ describe('group management', () => {
   })
 
   it('pins a conversation from the rail', () => {
-    const { run } = mount({ groups: [group('g1'), group('g2', { sec: 'pinned' })] })
+    const { run } = mount({ sidebar: true, groups: [group('g1'), group('g2', { sec: 'pinned' })] })
     fireEvent.click(screen.getByRole('button', { name: en.pinConversation }))
     fireEvent.click(screen.getByRole('button', { name: en.unpin }))
     expect(run).toHaveBeenCalledWith('setGroupPreference', { id: 'g1', pinned: true })
@@ -388,7 +385,7 @@ describe('group management', () => {
 })
 
 describe('the composer on the page', () => {
-  it('offers open work sessions and live files as references', () => {
+  it('loads shareable Home and work sessions only when opening Sessions', async () => {
     const sessions = [
       { id: EntityId('s1'), rev: 1, agent: 'atlas', title: 'Open work', status: 'running' },
       { id: EntityId('s2'), rev: 1, agent: 'atlas', title: 'Closed work', status: 'closed' },
@@ -398,15 +395,38 @@ describe('the composer on the page', () => {
       { id: EntityId('f2'), rev: 1, name: 'folder', kind: 'folder', size: 0 },
       { id: EntityId('f3'), rev: 1, name: 'binned.md', kind: 'doc', size: 10, trashed: true },
     ]
-    mount({ useWorkSessions: source(view(sessions)).use, useFiles: source(view(files)).use })
+    const { run } = mount({
+      useWorkSessions: source(view(sessions)).use, useFiles: source(view(files)).use,
+      answer: name => name === 'listSessionReferences'
+        ? { ok: true, value: [sessions[0], { id: 'product:session-1', title: 'Home-flow-alpha' }] }
+        : { ok: true, value: { preview: 'proof', outsiders: [] } },
+    })
     fireEvent.click(screen.getByRole('button', { name: en.attach }))
     const picker = within(screen.getByRole('dialog', { name: en.addReference }))
     expect(picker.getByText('live.md')).toBeTruthy()
     expect(picker.queryByText('folder')).toBeNull()
     expect(picker.queryByText('binned.md')).toBeNull()
     fireEvent.click(picker.getByRole('button', { name: en.refSessions }))
-    expect(picker.getByText('Open work')).toBeTruthy()
+    expect(await picker.findByText('Open work')).toBeTruthy()
+    expect(run).toHaveBeenCalledWith('listSessionReferences', { conv: 'g1' })
     expect(picker.queryByText('Closed work')).toBeNull()
+    fireEvent.click(picker.getByText('Home-flow-alpha'))
+    expect(await screen.findByRole('button', { name: 'Remove Home-flow-alpha' })).toBeTruthy()
+    expect(run).toHaveBeenCalledWith('previewSessionReference', { conv: 'g1', id: 'product:session-1' })
+    expect(run).not.toHaveBeenCalledWith('sendMessage', expect.anything())
+  })
+
+  it('distinguishes a failed session listing from an empty list and lets the sender retry', async () => {
+    let listed = false
+    mount({ answer: () => ({ ok: true, value: listed ? [] : undefined }) })
+    fireEvent.click(screen.getByRole('button', { name: en.attach }))
+    const picker = within(screen.getByRole('dialog', { name: en.addReference }))
+    fireEvent.click(picker.getByRole('button', { name: en.refSessions }))
+    const retry = await picker.findByRole('button', { name: en.retry })
+    expect(picker.queryByText(en.noMatchingReferences)).toBeNull()
+    listed = true
+    fireEvent.click(retry)
+    expect(await picker.findByText(en.noMatchingReferences)).toBeTruthy()
   })
 
   it('invites a mentioned outsider and stops every agent with its handoffs', async () => {
@@ -471,7 +491,7 @@ describe('scrolling', () => {
 
 describe('smaller page paths', () => {
   it('leaves an address it already opened alone when another conversation is chosen', () => {
-    mount({ groups: [group('g1'), group('g2')], useHash: select => select('#/messages/details') })
+    mount({ sidebar: true, groups: [group('g1'), group('g2')], useHash: select => select('#/messages/details') })
     openDetails()
     fireEvent.click(screen.getByRole('button', { name: 'Room g2' }))
     expect(screen.queryByRole('button', { name: en.searchThisConversation })).toBeNull()
@@ -484,16 +504,18 @@ describe('smaller page paths', () => {
   })
 
   it('offers no work session in a conversation without agents', () => {
-    mount({ onOpenWorkSession: vi.fn(), groups: [group('g1', { members: ['me'], lead: '' })], messages: [message('m1', { from: 'me' })] })
+    mount({ startWorkSession: vi.fn(async () => true), groups: [group('g1', { members: ['me'], lead: '' })],
+      messages: [message('m1', { from: 'me' })] })
     expect(screen.queryByRole('button', { name: en.openAsWorkSession })).toBeNull()
     fireEvent.contextMenu(screen.getAllByText('text m1').at(-1)!)
     expect(screen.queryByRole('menuitem', { name: en.startSessionFromHere })).toBeNull()
   })
 
   it('sends a session about your own message to the lead of the conversation', async () => {
-    const { run } = mount({ onOpenWorkSession: vi.fn(), messages: [message('m1', { from: 'me' })] })
+    const startWorkSession = vi.fn(async () => true)
+    mount({ startWorkSession, messages: [message('m1', { from: 'me' })] })
     contextItem('text m1', en.startSessionFromHere)
-    await waitFor(() => { expect(run).toHaveBeenCalledWith('createSession', { agent: 'atlas', title: 'text m1' }) })
+    expect(startWorkSession).toHaveBeenCalledWith(expect.objectContaining({ agent: 'atlas', title: 'text m1' }))
   })
 
   it('sends a note with the answer to a waiting step', async () => {
@@ -638,10 +660,10 @@ describe('text on its way to a composer', () => {
   const rooms = [group('g1'), group('g2')]
   const box = () => screen.getByRole('textbox', { name: en.message })
   const quoteFirst = () => { contextItem('text m1', en.quoteInComposer) }
-  const goTo = (name: string) => { fireEvent.click(document.querySelector(`[data-row="${name}"]`) ?? screen.getAllByText(name)[0]!) }
+  const goTo = (name: string) => { fireEvent.click(screen.getByRole('button', { name })) }
 
   it('stays in the conversation it was quoted from', () => {
-    mount({ groups: rooms })
+    mount({ sidebar: true, groups: rooms })
     quoteFirst()
     expect(box().textContent).toBe('> text m1')
     goTo('Room g2')
@@ -651,7 +673,7 @@ describe('text on its way to a composer', () => {
   })
 
   it('is dropped when the member switches away before the composer takes it', () => {
-    const { groupSource } = mount({ groups: [group('g1', { readOnly: true }), group('g2')] })
+    const { groupSource } = mount({ sidebar: true, groups: [group('g1', { readOnly: true }), group('g2')] })
     quoteFirst()
     goTo('Room g2')
     expect(box().textContent).toBe('')

@@ -31,7 +31,7 @@ export const INJECTION_PAGE = [
 export const RELAY_PORTS = { proxy: 3128, gateway: 8123, dns: 5353 } as const
 
 /** Credential provider holding one fixed secret and refusing every write. */
-class FixedCredentials extends CredentialProvider {
+export class FixedCredentials extends CredentialProvider {
   protected override async resolveCredential(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
     return ref === 'E2E_VAULT_KEY' ? { value: E2E_SECRET, source: 'e2e' } : undefined
   }

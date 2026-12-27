@@ -9,6 +9,9 @@
   ],
   "references": [
     {
+      "path": "../../session/working-directory"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {

@@ -1,11 +1,10 @@
 /**
- * The profile fields of a person (`about`, `avatar`, `title`, `email`, `duties`) and how an action writes them.
+ * The profile fields of a person (`about`, `avatar`, `title`, `email`) and how an action writes them.
  * @module @moonweaveai/orsus-experimental-workspace-people/profile
  */
 
 import { scopedTable, scopedTxTable } from '@moonweaveai/orsus-storage-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import type { DutyRecord } from './schema.ts'
 import type { PeopleDomain } from './support.ts'
 
 /** Profile fields an action sets; an absent field is unchanged and an empty one is cleared. */
@@ -14,12 +13,11 @@ export interface ProfilePatch {
   readonly avatar?: string | undefined
   readonly title?: string | undefined
   readonly email?: string | undefined
-  readonly duties?: readonly DutyRecord[] | undefined
   readonly reportsTo?: string | undefined
   readonly harnessId?: string | undefined
 }
 
-const KEYS = ['about', 'avatar', 'title', 'email', 'duties', 'reportsTo', 'harnessId'] as const
+const KEYS = ['about', 'avatar', 'title', 'email', 'reportsTo', 'harnessId'] as const
 
 /**
  * Pick the profile fields out of an action input.
@@ -30,7 +28,7 @@ export function profilePatchOf(input: ProfilePatch): ProfilePatch {
   return Object.fromEntries(KEYS.flatMap(key => input[key] === undefined ? [] : [[key, input[key]]]))
 }
 
-const INTERNAL_PROFILE_KEYS: ReadonlySet<string> = new Set(['spaceId', 'autonomy', 'agentsPerm', 'createdBy', 'paused'])
+const INTERNAL_PROFILE_KEYS: ReadonlySet<string> = new Set(['spaceId', 'autonomy', 'agentsPerm', 'createdBy', 'paused', 'duties'])
 
 /**
  * Entity fields the profile adds to a person.
@@ -84,5 +82,5 @@ export function writeProfile(domain: PeopleDomain, spaceId: string, id: string, 
  */
 export function priorProfile(domain: PeopleDomain, spaceId: string, id: string, patch: ProfilePatch): Record<string, JsonValue> {
   const stored: Record<string, JsonValue | undefined> = { ...scopedTable(domain.table('profile'), spaceId).get(id) }
-  return Object.fromEntries(Object.keys(patch).map(key => [key, stored[key] ?? (key === 'duties' ? [] : '')]))
+  return Object.fromEntries(Object.keys(patch).map(key => [key, stored[key] ?? '']))
 }

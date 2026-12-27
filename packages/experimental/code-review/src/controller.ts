@@ -11,6 +11,7 @@ import { CodeReviewError } from './errors.ts'
 import type { CodeReviewService, ReviewActor } from './types.ts'
 import type {
   AskAgentRequest, CommentRequest, LocalText, MergeRequest, MergeResult, ReplyRequest, ResolveRequest, ReviewDetail, ReviewFiles,
+  ReviewDraftResult,
   ReviewKey, ReviewList, ReviewListRequest, SubmitRequest,
 } from './views.ts'
 
@@ -64,6 +65,9 @@ const CODES = {
 export interface CodeReviewControllerPorts {
   /** The service. */
   readonly service: CodeReviewService
+  /** Read a review started by this member. */
+  readonly reviewDraft?: ((actor: ReviewActor, request: { readonly key: ReviewKey; readonly sessionId: string },
+    signal: AbortSignal) => Promise<ReviewDraftResult>) | undefined
   /** Start a Session about a review; absent without a Session controller. */
   readonly askAgent?: ((actor: ReviewActor, request: AskAgentRequest, signal: AbortSignal) => Promise<string>) | undefined
 }
@@ -99,8 +103,8 @@ export class CodeReviewController extends TypertRemoteService {
    * @returns the review it points at, or null.
    */
   @Remote('resolveLink')
-  async resolveLink(request: { readonly url: string }, signal: AbortSignal): Promise<ReviewKey | null> {
-    return this.answer(signal, actor => Promise.resolve(this.ports.service.resolveLink(actor, request.url) ?? null))
+  async resolveLink(request: { readonly url: string; readonly provider?: string }, signal: AbortSignal): Promise<ReviewKey | null> {
+    return this.answer(signal, actor => Promise.resolve(this.ports.service.resolveLink(actor, request.url, request.provider) ?? null))
   }
 
   /**
@@ -225,6 +229,24 @@ export class CodeReviewController extends TypertRemoteService {
         throw new CodeReviewError('CODE_REVIEW_UNAVAILABLE', { en: 'This deployment cannot start Sessions from here.', zh: '当前部署无法从这里启动会话。' })
       }
       return { sessionId: await this.ports.askAgent(actor, request, signal) }
+    })
+  }
+
+  /**
+   * Fetch the private first answer from a review started by the caller.
+   * @param request - review address and Session returned by askAgent.
+   * @param signal - cancels the read.
+   * @returns progress or the completed review draft.
+   */
+  @Remote('reviewDraft')
+  async reviewDraft(request: { readonly key: ReviewKey; readonly sessionId: string }, signal: AbortSignal): Promise<ReviewDraftResult> {
+    return this.answer(signal, async (actor) => {
+      if (this.ports.reviewDraft === undefined) {
+        throw new CodeReviewError('CODE_REVIEW_UNAVAILABLE', {
+          en: 'Review drafts are unavailable here.', zh: '此处无法读取评审草稿。',
+        })
+      }
+      return this.ports.reviewDraft(actor, request, signal)
     })
   }
 

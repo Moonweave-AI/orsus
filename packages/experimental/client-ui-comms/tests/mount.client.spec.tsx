@@ -10,7 +10,7 @@ import { apply as applyHost } from '../src/index.ts'
 import { apply as applyClient, inject, MESSAGES_PANEL } from '../src/client/mount.tsx'
 import { createMessagesContainer } from '../src/messages/container.ts'
 import { createSessionContainer } from '../src/session/container.ts'
-import type { GroupEntity, InboxEntity, PersonEntity } from '../src/kinds.ts'
+import type { GroupEntity, InboxEntity, PersonEntity, SessionEntity } from '../src/kinds.ts'
 import type { SessionAgentNameSource } from '@moonweaveai/orsus-client-ui-conversation/client'
 
 type CommandResult =
@@ -235,6 +235,10 @@ describe('client mount', () => {
 
     expect(env.agentNameSources).toHaveLength(1)
     const source = env.agentNameSources[0]!
+    // No agent is assigned yet, so Orsus answers; the first agent of the Space is not named.
+    expect(source.nameOf('s1' as SessionId)).toBe('Orsus')
+    const session = { id: 'w1', rev: 1, sessionId: 's1', agent: 'p-reviewer' } as SessionEntity
+    vi.spyOn(env.ctx.workspaceStore, 'all').mockImplementation(((kind: string) => kind === 'session' ? [session] : kind === 'person' ? [agent] : []))
     expect(source.nameOf('s1' as SessionId)).toBe('Reviewer')
     const listener = vi.fn()
     const stop = source.subscribe(listener)
@@ -644,6 +648,17 @@ describe('the Messages container', () => {
 })
 
 describe('the sidebar Messages view', () => {
+  it('opens the global conversation list without navigating away from the active thread', () => {
+    const openView = vi.fn()
+    const env = createMockContext({ services: { sidebarNavigation: { openView } } })
+    applyClient(env.ctx)
+    const page = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
+    const props = page?.meta.inject?.() as { onOpenConversations: () => void }
+    props.onOpenConversations()
+    expect(openView).toHaveBeenCalledWith(MESSAGES_PANEL)
+    expect(env.selectPanel).not.toHaveBeenCalled()
+  })
+
   it('reads the conversations, people and Inbox from the stores', () => {
     const env = createMockContext()
     applyClient(env.ctx)

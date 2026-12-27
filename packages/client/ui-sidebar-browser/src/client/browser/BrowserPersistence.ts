@@ -11,8 +11,8 @@ export type BrowserNavigationStatus =
   | { readonly status: 'known'; readonly revision: number }
   | { readonly status: 'unknown'; readonly revision: number }
 
-/** Address refusal carried by existing browser-local records. */
-export type BrowserFailure = { readonly kind: 'address'; readonly reason: BrowserAddressFailure }
+/** Address refusal, or a page whose process crashed, which is not loaded again without being asked. */
+export type BrowserFailure = { readonly kind: 'address'; readonly reason: BrowserAddressFailure } | { readonly kind: 'crash' }
 
 /** Serializable record; providers retain the history they can restore. */
 export interface BrowserTabState {

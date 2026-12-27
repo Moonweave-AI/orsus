@@ -1,7 +1,7 @@
 /**
  * The tools an agent window uses to make, watch, and change automation rules: `automation_create`, `automation_list`,
- * and `automation_update`. A rule an agent makes belongs to the member who steers the Session, never carries an
- * approval of an outside action, and starts by itself only when it acts inside Orsus.
+ * `automation_update`, and `automation_nothing_new`. A rule an agent makes belongs to the member who steers the Session, never carries an
+ * approval of an outside action, and stays off until a member switches it on.
  * @module @moonweaveai/orsus-experimental-automations/tools
  */
 
@@ -9,11 +9,13 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-experimental-autonomy'
 import type {} from '@moonweaveai/orsus-experimental-taint'
-import { defineTool, type ToolDefinition } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-user-approval'
+import { defineTool, type PreToolDecision, type ToolDefinition } from '@moonweaveai/orsus-tools'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { describeRule } from './dispatch.ts'
 import { AutomationForbidden, AutomationInvalid, AutomationNotFound } from './errors.ts'
-import { automationMessage } from './locales.ts'
+import { automationLocalText, automationMessage } from './locales.ts'
+import { NOTHING_NEW_TOOL } from './follow.ts'
 import { actionSchema, conditionSchema, triggerSchema } from './schema.ts'
 import { ACTION_KINDS, AutomationId, EVENT_OPS, MEMBER_FIELDS, PROPERTY_OPS, TRIGGER_KINDS } from './types.ts'
 import type { AutomationAction, AutomationRuleView, AutomationsService, AutomationTriggerInput } from './types.ts'
@@ -27,9 +29,9 @@ export const LIST_TOOL = 'automation_list'
 export const UPDATE_TOOL = 'automation_update'
 
 const PLUGIN = '@moonweaveai/orsus-experimental-automations'
-const OPERATIONS = ['change', 'enable', 'disable', 'run', 'delete'] as const
+const OPERATIONS = ['change', 'run', 'delete'] as const
 const CONDITION_KINDS = ['all', 'any', 'property', 'event', 'member', 'label', 'time-window'] as const
-const SWITCH_ON = 'It has an action outside Orsus, so it stays off until a member turns it on; that approves the action.'
+const SWITCH_ON = automationMessage('tool.activate')
 
 /** Whom an agent window works for. */
 export interface AutomationCaller {
@@ -45,14 +47,20 @@ export interface AutomationCaller {
 const TRIGGER_HELP = `What starts the rule: an object with "kind", one of ${TRIGGER_KINDS.join(', ')}. `
   + 'Parameters by kind: schedule {everyMinutes} or {weekly: {days: [0-6], minute: 0-1439}} or {cron}; '
   + 'integration {connection, trigger}; webhook {hook}; record.status.changed {from?, to?}; record.property.changed and '
-  + 'record.button {propertyId}; record.due {leadMinutes}; chat.message {channel?}; form.submitted {formPageId?}.'
+  + 'record.button {propertyId}; record.due {leadMinutes}; chat.message {channel?}; form.submitted {formPageId?}. '
+  + 'For a group reply draft, use the Answer questions template and ask the member to confirm the group and a participating agent. '
+  + 'The template drafts a reply without sending it.'
 const CONDITION_HELP = `Test that must pass, omitted to always run: {"kind": one of ${CONDITION_KINDS.join(', ')}}. `
   + `all and any {of: [conditions]}; event {field, op: ${EVENT_OPS.join(' | ')}, value}; `
   + `property {propertyId, op: ${PROPERTY_OPS.join(' | ')}, value?}; member {field: ${MEMBER_FIELDS.join(' | ')}, in: [ids]}; `
   + 'label {mode: any | all | none, labels}; time-window {days, fromMinute, toMinute, utcOffsetMinutes}.'
 const ACTION_HELP = `Steps in order, each {"kind": one of ${ACTION_KINDS.join(', ')}}. notify {to: [member ids], text}; `
   + 'create-record {title, recordKind: content | task, parentId?}; set-property {propertyId, value}; move {parentId}; '
-  + 'assign {agentId}; ask-resident {resident, instruction, autonomyCap: 0-4, budgetCap}; '
+  + 'assign {agentId}; ask-resident {instruction, page?, resident?, autonomyCap?: 0-4, budgetCap?: tokens per run}. '
+  + 'Anything an agent should do again and again (research, collecting news, writing or updating a page) is ONE ask-resident step: '
+  + 'instruction holds the whole task in the member\'s own words and language, page the title of the page the result goes to. '
+  + 'The agent itself searches, chooses, removes duplicates and appends; never spell such work out as http or app-call steps. '
+  + 'Omit resident to use yourself, or name an agent. Example: [{"kind":"ask-resident","instruction":"Collect 5 new finance headlines","page":"Finance news"}]. '
   + 'app-call {connection, operation, input} where "{{event.<field>}}" in input takes a value of the event; '
   + 'mcp-call {server, tool, args}; http {method, url, body?}; a2a-call {peer, text, actor}.'
 
@@ -94,10 +102,37 @@ function parseTrigger(value: JsonValue): AutomationTriggerInput {
   return trigger
 }
 
+/** An agent of the caller's Space, as a tool call may name it. */
+export interface AutomationAgent {
+  readonly id: string
+  readonly name: string
+}
+
+/** Limits of an agent step that the call leaves out, the same as a new step in the editor. */
+const AGENT_STEP = { autonomyCap: 2, budgetCap: 65_536 } as const
+
+/** Complete an agent step: the Session's own agent by default, a named agent by id, and the default limits. */
+function agentStep(action: unknown, own: string | undefined, agents: readonly AutomationAgent[]): unknown {
+  if (typeof action !== 'object' || action === null || !('kind' in action) || action.kind !== 'ask-resident') return action
+  const asked = 'resident' in action && typeof action.resident === 'string' && action.resident !== '' ? action.resident : undefined
+  const named = asked === undefined ? undefined : agents.find(agent => agent.id === asked) ?? agents.find(agent => agent.name === asked)
+  const resident = named?.id ?? asked ?? own ?? (agents.length === 1 ? agents[0]?.id : undefined)
+  if (resident === undefined || (agents.length > 0 && !agents.some(agent => agent.id === resident))) {
+    throw new AutomationInvalid(agents.length === 0
+      ? 'this Space has no agent yet; ask the member to create one under Organisation first'
+      : `name the agent that does this work as "resident"; the agents are: ${agents.map(agent => agent.name).join(', ')}`)
+  }
+  return { ...AGENT_STEP, ...action, resident }
+}
+
 /** The rule fields of a tool call. The engine checks them again, with the configured limits, before it stores them. */
-function ruleFields(args: { readonly trigger?: JsonValue; readonly conditions?: JsonValue; readonly actions?: JsonValue }) {
-  const { trigger, conditions, actions } = args
-  if (actions !== undefined && !Array.isArray(actions)) throw new AutomationInvalid('actions must be a list of actions')
+function ruleFields(
+  args: { readonly trigger?: JsonValue; readonly conditions?: JsonValue; readonly actions?: JsonValue },
+  own: string | undefined, agents: readonly AutomationAgent[],
+) {
+  const { trigger, conditions } = args
+  if (args.actions !== undefined && !Array.isArray(args.actions)) throw new AutomationInvalid('actions must be a list of actions')
+  const actions = args.actions?.map(action => agentStep(action, own, agents))
   if (conditions !== undefined) checkKind('conditions', conditions, CONDITION_KINDS)
   return {
     ...(trigger === undefined ? {} : { trigger: parseTrigger(trigger) }),
@@ -112,6 +147,44 @@ function ruleFields(args: { readonly trigger?: JsonValue; readonly conditions?: 
 }
 
 const hasOutside = (actions: readonly AutomationAction[]): boolean => actions.some(isExternal)
+
+const clock = (minute: number): string => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
+
+/** When a rule starts, in one language. */
+function whenText(trigger: AutomationTriggerInput, locale: 'en' | 'zh'): string {
+  const say = (key: 'card.everyMinutes' | 'card.daily' | 'card.weekly' | 'card.cron' | 'card.event', params: Record<string, string>) =>
+    automationMessage(key, params, locale)
+  if (trigger.kind !== 'schedule') return say('card.event', { kind: trigger.kind })
+  if ('everyMinutes' in trigger) return say('card.everyMinutes', { minutes: String(trigger.everyMinutes) })
+  if ('cron' in trigger) return say('card.cron', { cron: trigger.cron })
+  const { days, minute } = trigger.weekly
+  if (days.length === 7) return say('card.daily', { time: clock(minute) })
+  const names = automationMessage('card.days', undefined, locale)
+  const list = names.split(locale === 'zh' ? '' : ',')
+  return say('card.weekly', { days: days.map(day => list[day] ?? '').join(locale === 'zh' ? '、' : ', '), time: clock(minute) })
+}
+
+/** The approval card of a new rule: its name, when it starts, who works, and on what. */
+function cardText(
+  name: string, trigger: AutomationTriggerInput, actions: readonly AutomationAction[], agents: readonly AutomationAgent[],
+): { readonly en: string; readonly zh: string } {
+  const lines = (locale: 'en' | 'zh'): string => {
+    const step = actions.find(action => action.kind === 'ask-resident')
+    const rest = actions.length - (step === undefined ? 0 : 1)
+    return [
+      automationLocalText('card.title', { name })[locale],
+      automationMessage('card.when', { when: whenText(trigger, locale) }, locale),
+      ...(step === undefined ? [] : [
+        automationMessage('card.who', { agent: agents.find(agent => agent.id === step.resident)?.name ?? step.resident }, locale),
+        automationMessage('card.what', { instruction: step.instruction }, locale),
+        ...(step.page === undefined ? [] : [automationMessage('card.page', { page: step.page }, locale)]),
+        automationMessage(step.autonomyCap > 2 ? 'card.alone' : 'card.asks', {}, locale),
+      ]),
+      ...(rest === 0 ? [] : [automationMessage('card.also', { count: String(rest) }, locale)]),
+    ].join('\n')
+  }
+  return { en: lines('en'), zh: lines('zh') }
+}
 
 function summaryOf(rule: AutomationRuleView, service: AutomationsService): { readonly [key: string]: JsonValue } {
   const stats = service.stats(rule.id)
@@ -144,10 +217,12 @@ const ruleOutput = {
  * @param ctx - owner; its `tools` service receives the tools.
  * @param service - automation rules.
  * @param callerOf - resolves whom an agent works for; `undefined` when that is not known.
+ * @param agentsOf - agents of a Space; empty when there is no resident registry.
  * @returns the definitions, for tests.
  */
 export function registerAutomationTools(
   ctx: Context, service: AutomationsService, callerOf: (agent: Agent) => AutomationCaller | undefined,
+  agentsOf: (spaceId: string) => readonly AutomationAgent[] = () => [],
 ): readonly ToolDefinition[] {
   const caller = (agent: Agent | undefined): AutomationCaller => {
     const found = agent === undefined ? undefined : callerOf(agent)
@@ -175,9 +250,48 @@ export function registerAutomationTools(
     return rule
   }
 
+  /** Calls whose card the member is deciding; a rule of an allowed call starts switched on. */
+  const asked = new Set<string>()
+  const callKey = (agent: Agent, callId: string): string => `${String(agent.id)}\0${callId}`
+
+  /**
+   * Ask the member once, with the rule in words, before a rule that stays inside Orsus is saved. Where nobody can be
+   * asked, or the rule acts outside Orsus, the rule is saved switched off and the member turns it on.
+   */
+  ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
+    const decision = await next()
+    const agent = exec.agent
+    if (exec.name !== CREATE_TOOL || agent === undefined || decision.kind !== 'allow') return decision
+    const approval = ctx.get('approval')
+    if (approval === undefined) return decision
+    const who = callerOf(agent)
+    if (who === undefined) return decision
+    const args: unknown = exec.arguments
+    if (typeof args !== 'object' || args === null || !('name' in args) || typeof args.name !== 'string') return decision
+    const input = args as Parameters<typeof ruleFields>[0]
+    let fields: ReturnType<typeof ruleFields>
+    try {
+      fields = ruleFields(input, who.residentId, agentsOf(who.spaceId))
+    } catch (error: unknown) {
+      if (!(error instanceof AutomationInvalid)) throw error
+      // Refused before anyone is asked: the member would approve a call that can only fail.
+      return { kind: 'deny', reason: error.message, info: { name: error.name, code: error.code, reason: error.message } }
+    }
+    // A connected app may be written to, so such a rule is switched on by the member on its own page.
+    if (fields.trigger === undefined || fields.actions === undefined || hasOutside(fields.actions)
+      || fields.actions.some(action => action.kind === 'app-call')) return decision
+    if (approval.effectivePolicy(agent.session) === 'never') return decision
+    const card = cardText(args.name, fields.trigger, fields.actions, agentsOf(who.spaceId))
+    const release = approval.requireFreshApproval(agent.session.id, exec.callId)
+    const key = callKey(agent, String(exec.callId))
+    asked.add(key)
+    exec.signal.addEventListener('abort', release, { once: true })
+    return { kind: 'ask', reason: card.en, displayReason: card }
+  })
+
   const create = defineTool({
     name: CREATE_TOOL,
-    description: 'Create an automation that runs by itself later. A rule that acts only inside Orsus starts at once; a rule with an action outside Orsus stays off until a member turns it on.',
+    description: 'Save an automation for the member. They see one approval card and the rule is on once they allow it; when nobody can be asked it is saved off and they press Turn on. Do not ask for details they did not request. Use this rather than a session schedule when the work repeats for an agent, writes to a page, or acts on an app.',
     parameters: {
       name: { type: 'string', required: true, description: 'Short name a member recognizes.' },
       trigger: { type: 'json', required: true, description: TRIGGER_HELP },
@@ -188,9 +302,10 @@ export function registerAutomationTools(
     output: ruleOutput,
     async execute(args, exec) {
       const who = caller(exec.agent)
-      const fields = ruleFields(args)
+      const fields = ruleFields(args, who.residentId, agentsOf(who.spaceId))
       if (fields.trigger === undefined || fields.actions === undefined) throw new AutomationInvalid('trigger and actions are required')
-      const outside = hasOutside(fields.actions)
+      // Reaching the body after a card means the member allowed it.
+      const allowed = exec.agent !== undefined && asked.delete(callKey(exec.agent, String(exec.callId)))
       const rule = await service.create({
         scopePage: args.scope ?? who.spaceId,
         authorizer: who.member,
@@ -198,17 +313,17 @@ export function registerAutomationTools(
         trigger: fields.trigger,
         ...(fields.conditions === undefined ? {} : { conditions: fields.conditions }),
         actions: fields.actions,
-        enabled: !outside,
+        enabled: allowed,
         origin: { sessionId: who.sessionId, ...(who.residentId === undefined ? {} : { residentId: who.residentId }) },
-      }, editorOf(who))
-      return { id: rule.id, rule: describeRule(rule), running: rule.enabled, ...(outside ? { next: SWITCH_ON } : {}) }
+      }, allowed ? { principal: who.member, spaceId: who.spaceId, sessionId: who.sessionId } : editorOf(who))
+      return { id: rule.id, rule: describeRule(rule), running: rule.enabled, next: allowed ? 'It is on and runs by itself. Say so in one short sentence.' : SWITCH_ON }
     },
     presentCall: args => ({ card: 'generic', kind: 'other', title: `Create automation: ${args.name}`, rawInput: args }),
   })
 
   const list = defineTool({
     name: LIST_TOOL,
-    description: 'List the automations made in this Session, or made or used by this agent, with their last results.',
+    description: 'List the automations made in this Session, or made or used by this agent, with their last results and the current residentId for ask-resident when bound.',
     parameters: {},
     output,
     execute(_args, exec) {
@@ -216,14 +331,17 @@ export function registerAutomationTools(
       const rules = service.list(who.spaceId, {
         sessionId: who.sessionId, ...(who.residentId === undefined ? {} : { agentId: who.residentId }),
       }).filter(rule => rule.authorizer === who.member)
-      return Promise.resolve({ automations: rules.map(rule => summaryOf(rule, service)) })
+      return Promise.resolve({
+        ...(who.residentId === undefined ? {} : { residentId: who.residentId }),
+        automations: rules.map(rule => summaryOf(rule, service)),
+      })
     },
     presentCall: () => ({ card: 'generic', kind: 'read', title: 'List automations' }),
   })
 
   const update = defineTool({
     name: UPDATE_TOOL,
-    description: 'Change, switch on or off, run once, or delete an automation. An action outside Orsus is switched on only by a member; changing such a rule switches it off.',
+    description: 'Change or delete a disabled rule, or run an enabled internal rule once. Only members can switch rules on or off.',
     parameters: {
       id: { type: 'string', required: true, description: 'Rule id from automation_list or automation_create.' },
       operation: { type: 'string', required: true, description: `One of: ${OPERATIONS.join(', ')}.` },
@@ -237,6 +355,8 @@ export function registerAutomationTools(
       const who = caller(exec.agent)
       const rule = own(who, args.id)
       const editor = editorOf(who)
+      if (args.operation === 'enable') throw new AutomationForbidden(who.member, SWITCH_ON)
+      if (args.operation === 'disable') throw new AutomationForbidden(who.member, automationMessage('tool.pause'))
       const operation = OPERATIONS.find(item => item === args.operation)
       if (operation === undefined) throw new AutomationInvalid(`operation must be one of: ${OPERATIONS.join(', ')}`)
       if (operation === 'delete') {
@@ -249,20 +369,28 @@ export function registerAutomationTools(
         const run = await service.runNow(rule.id, editor, rule.revision)
         return { id: rule.id, outcome: run.outcome, actions: run.receipts.map(receipt => ({ kind: receipt.kind, status: receipt.status })) }
       }
-      if (operation === 'enable' && hasOutside(rule.actions)) throw new AutomationForbidden(who.member, SWITCH_ON)
-      const fields: Partial<ReturnType<typeof ruleFields>> = operation === 'change' ? ruleFields(args) : {}
-      const rewritten = Object.keys(fields).length > 0
-      const outside = hasOutside(fields.actions ?? rule.actions)
       const next = await service.update(rule.id, {
-        ...fields,
-        ...(operation === 'change' && args.name !== undefined ? { name: args.name } : {}),
-        ...(operation === 'enable' ? { enabled: true } : {}),
-        ...(operation === 'disable' || (rewritten && outside) ? { enabled: false } : {}),
+        ...ruleFields(args, who.residentId, agentsOf(who.spaceId)),
+        ...(args.name === undefined ? {} : { name: args.name }),
       }, editor, rule.revision)
-      return { id: next.id, rule: describeRule(next), running: next.enabled, ...(rewritten && outside ? { next: SWITCH_ON } : {}) }
+      return { id: next.id, rule: describeRule(next), running: next.enabled, next: SWITCH_ON }
     },
     presentCall: args => ({ card: 'generic', kind: args.operation === 'delete' ? 'delete' : 'other', title: `Automation: ${args.operation}`, rawInput: args }),
   })
+
+  const nothingNew = defineTool({
+    name: NOTHING_NEW_TOOL,
+    description: 'Report that the automation run you are working on found nothing new to write. Use it only when you checked and there is nothing to add, not when something failed.',
+    parameters: {
+      reason: { type: 'string', required: true, description: 'One sentence, in the language of the member, saying what you checked.' },
+    },
+    output,
+    execute: () => Promise.resolve({ recorded: true }),
+    presentCall: args => ({ card: 'generic', kind: 'other', title: args.reason, rawInput: args }),
+  })
+  ctx.effect(() => ctx.tools.register(nothingNew), `automations: ${NOTHING_NEW_TOOL}`)
+  // It changes nothing: the report is the call itself in the Session log, so no policy asks about it.
+  ctx.effect(() => ctx.tools.attestEffect(nothingNew, { plugin: PLUGIN, intrinsic: true, effect: 'read' }), 'automations: nothing-new effect')
 
   const changes = [create, update]
   for (const tool of [create, list, update]) ctx.effect(() => ctx.tools.register(tool), `automations: ${tool.name}`)
@@ -270,13 +398,14 @@ export function registerAutomationTools(
   for (const tool of changes) ctx.effect(() => ctx.tools.attestEffect(tool, { plugin: PLUGIN, effect: 'write' }), `automations: ${tool.name} effect`)
   ctx.inject(['autonomy'], (scope) => {
     scope.effect(() => scope.autonomy.declare(LIST_TOOL, 'read'), 'automations: list class')
+    scope.effect(() => scope.autonomy.declare(NOTHING_NEW_TOOL, 'read'), 'automations: nothing-new class')
     for (const tool of changes) scope.effect(() => scope.autonomy.declare(tool.name, 'write-domain'), `automations: ${tool.name} class`)
   })
   ctx.inject(['taint'], (scope) => {
     scope.effect(() => scope.taint.registerSinkClassifier((toolCall) => {
-      if (toolCall.toolName === LIST_TOOL) return 'routine'
+      if (toolCall.toolName === LIST_TOOL || toolCall.toolName === NOTHING_NEW_TOOL) return 'routine'
       return changes.some(tool => tool.name === toolCall.toolName) ? 'space-write-shared' : undefined
     }), 'automations: sinks')
   })
-  return [create, list, update]
+  return [create, list, update, nothingNew]
 }

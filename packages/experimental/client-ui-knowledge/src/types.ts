@@ -381,6 +381,8 @@ export interface MemoryExplorerClientAcl {
 
 /** Complete Memory Explorer payload for the authenticated Space member. */
 export interface MemoryExplorerSnapshot {
+  /** Stored summaries, on a first page; absent when they could not be read with the list. */
+  readonly mentalModels?: readonly MemoryExplorerMentalModel[] | undefined
   /** Cursor for the next fact page; absent after the last page. */
   readonly next?: Branded<'FactId'> | undefined
   readonly spaceId: Branded<'SpaceId'>

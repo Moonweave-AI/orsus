@@ -251,7 +251,7 @@ describe('BoardView', () => {
     expect(screen.getByRole('alert').textContent).toContain('The change was not saved. The previous value is kept.')
 
     // Dismiss
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }))
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

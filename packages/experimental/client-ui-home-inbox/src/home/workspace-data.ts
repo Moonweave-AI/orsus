@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/workspace-data
  */
 
-import { CATEGORY_HUES, categoryHueOf, localDayOf, type CategoryHue, type kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { CATEGORY_HUES, categoryHueOf, localDayOf, type CategoryHue, type kit, toolDisplayName, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../inbox/kinds.ts'
 import type { HomeFields } from './entity.ts'
 import type { HomeTranslate } from './model.ts'
@@ -67,10 +67,12 @@ export function elapsedWorkText(t: HomeTranslate, startedAt: number | undefined,
  * @param recents - browser-persisted recently opened page routes for this member.
  * @param locale - active BCP 47 locale tag.
  * @param t - Home translator for localized meta strings.
+ * @param busy - agents the shared agent state reports as working; only they are listed as working.
  * @returns derived snapshot for Home sections.
  */
 export function deriveHomeLiveSnapshot(
   home: HomeFields | undefined, slices: HomeWorkspaceSlices, recents: readonly HomeRecent[], locale: string | undefined, t: HomeTranslate,
+  busy: readonly string[],
 ): HomeLiveSnapshot {
   const now = home?.now && home.now > 0 ? home.now : Date.now()
   const todayDay = localDayOf(now)
@@ -98,15 +100,6 @@ export function deriveHomeLiveSnapshot(
       ...(avatar === undefined ? {} : { avatar }),
     })
   }
-  for (const pa of slices.proactive?.agents ?? []) {
-    const prev = agentMap.get(pa.id)
-    const role = prev?.role ?? pa.role, avatar = prev?.avatar ?? pa.avatar
-    agentMap.set(pa.id, {
-      id: pa.id, name: prev?.name ?? pa.name,
-      ...(role === undefined ? {} : { role }),
-      ...(avatar === undefined ? {} : { avatar }),
-    })
-  }
   for (const choice of home?.choices.agents ?? []) {
     const prev = agentMap.get(choice.id)
     const role = prev?.role ?? choice.role
@@ -130,8 +123,9 @@ export function deriveHomeLiveSnapshot(
       const agentId = asString(rec['agentId'])
       if (agentId === undefined) continue
       const meta = agentMap.get(agentId)
-      const name = meta?.name ?? asString(rec['agentName']) ?? agentId
-      const what = asString(rec['stepTitle']) ?? asString(rec['currentToolLabel']) ?? meta?.role ?? name
+      const name = meta?.name ?? asString(rec['agentName']) ?? formatUiPrimitiveText('gone.agent')
+      const tool = asString(rec['currentToolLabel'])
+      const what = asString(rec['stepTitle']) ?? (tool === undefined ? meta?.role ?? name : toolDisplayName(tool))
       setWorking({
         id: agentId, name, avatar: meta?.avatar, what, ...(groupName === undefined ? {} : { where: `#${groupName}` }),
         startedAt: asNumber(rec['startedAt']),
@@ -147,32 +141,30 @@ export function deriveHomeLiveSnapshot(
     const where = (projId === undefined ? undefined : projectNames.get(projId)) ?? asString(run['sessionTitle']) ?? asString(run['task'])
     const what = (sessionId === undefined ? undefined : sessionsById.get(sessionId)?.stepHint) ?? title
     setWorking({
-      id: agentId, name: meta?.name ?? agentId, avatar: meta?.avatar, what, ...(where === undefined ? {} : { where }),
+      id: agentId, name: meta?.name ?? formatUiPrimitiveText('gone.agent'), avatar: meta?.avatar, what, ...(where === undefined ? {} : { where }),
       startedAt: asNumber(run['startedAt']),
       ...(sessionId === undefined ? {} : { sessionId }),
     })
   }
-  for (const asyncTask of slices.proactive?.asyncTasks ?? []) {
-    if (asyncTask.state !== 'running') continue
-    const meta = agentMap.get(asyncTask.residentId)
-    const what = asyncTask.checkpointSummary.trim() !== '' ? asyncTask.checkpointSummary : asyncTask.title
-    setWorking({
-      id: asyncTask.residentId, name: meta?.name ?? asyncTask.residentId, avatar: meta?.avatar, what,
-      where: asyncTask.title !== what ? asyncTask.title : undefined, sessionId: asyncTask.subSessionId,
-    })
-  }
   // An Agent that answers in its own Session has neither a run nor a background task.
-  for (const pa of slices.proactive?.agents ?? []) {
-    const sessionId = pa.activeSessionId ?? pa.residentSessionId
+  for (const row of slices.workSessions) {
+    const agentId = asString(row['agent']), sessionId = asString(row['sessionId']) ?? asString(row['id'])
+    const meta = agentId === undefined ? undefined : agentMap.get(agentId)
     const sess = sessionId === undefined ? undefined : sessionsById.get(sessionId)
-    if (sess?.running !== true) continue
-    const what = [sess.stepHint, sess.displayTitle, pa.role].find(text => text !== undefined && text !== '') ?? pa.name
-    setWorking({ id: pa.id, name: pa.name, avatar: pa.avatar, what, startedAt: pa.lastActiveAt, sessionId: sess.id })
+    if (meta === undefined || sess?.running !== true) continue
+    const what = [sess.stepHint, sess.displayTitle, meta.role].find(text => text !== undefined && text !== '') ?? meta.name
+    setWorking({ id: meta.id, name: meta.name, avatar: meta.avatar, what, startedAt: sess.updatedAt, sessionId: sess.id })
   }
 
-  const workingAgents = [...workingMap.values()]
+  // The shared agent state decides who is working; the records above only say on what.
+  for (const id of busy) {
+    const meta = agentMap.get(id)
+    if (meta !== undefined) setWorking({ id, name: meta.name, avatar: meta.avatar, what: meta.role ?? meta.name })
+  }
+  const busyIds = new Set(busy)
+  const workingAgents = [...workingMap.values()].filter(row => busyIds.has(row.id))
   const waiting = new Set(slices.inbox.flatMap(item => item.status === 'open' && item.kind !== 'info' && item.kind !== 'mention' ? [item.agent] : []))
-  const freeAgents = [...agentMap.values()].filter(agent => !workingMap.has(agent.id) && !waiting.has(agent.id))
+  const freeAgents = [...agentMap.values()].filter(agent => !busyIds.has(agent.id) && !waiting.has(agent.id))
 
   const events: DayEventBar[] = []
   const runs: DayRunBar[] = []
@@ -205,7 +197,7 @@ export function deriveHomeLiveSnapshot(
         const state = asString(block['state'])
         runs.push({
           id, title: title.replace(/^[A-Za-z]+\s+run:\s*/u, ''), agentId: whoId ?? 'agent',
-          agentName: agent?.name ?? person?.name ?? whoId ?? 'Agent', agentAvatar: agent?.avatar,
+          agentName: agent?.name ?? person?.name ?? formatUiPrimitiveText('gone.agent'), agentAvatar: agent?.avatar,
           fromHour, toHour, state: runStateOf(state), sessionId: asString(block['session']),
         })
       } else {
@@ -223,7 +215,7 @@ export function deriveHomeLiveSnapshot(
       const toHour = Math.max(fromHour + 0.5, (row.endsAt - dayStartMs) / 3_600_000)
       if (row.who?.kind === 'agent') {
         runs.push({
-          id: row.id, title: row.title, agentId: row.who.id, agentName: row.who.name,
+          id: row.id, title: row.title, agentId: row.who.id, agentName: row.who.name || formatUiPrimitiveText('gone.agent'),
           agentAvatar: agentMap.get(row.who.id)?.avatar,
           fromHour, toHour, state: row.done ? 'done' : row.running ? 'running' : 'planned',
         })
@@ -252,7 +244,7 @@ export function deriveHomeLiveSnapshot(
     const agent = agentMap.get(agentId)
     runs.push({
       id, title: title.replace(/^[A-Za-z]+\s+run:\s*/u, ''), agentId,
-      agentName: agent?.name ?? agentId, agentAvatar: agent?.avatar,
+      agentName: agent?.name ?? formatUiPrimitiveText('gone.agent'), agentAvatar: agent?.avatar,
       fromHour, toHour, state: runStateOf(status), sessionId: asString(run['session']),
     })
   }

@@ -15,6 +15,7 @@ import type {} from '@moonweaveai/orsus-client-ui-session/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import { en, NS, zh, type SubagentKey } from './locales.ts'
+import { registerWorkers } from './workers/index.ts'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -54,6 +55,7 @@ function selectReadOnlySubagent(owner: ComposerChainProps): SubagentReadOnlyMatc
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-subagent: dictionaries')
+  registerWorkers(ctx, ctx.locale.bind(NS))
   ctx.inject(['resources', 'sidebarRightTabs'], (scope) => {
     registerSidebarChat(scope, ctx.locale.bind(NS))
   })

@@ -18,6 +18,8 @@ export function electronFixture(initial?: BrowserTabState) {
       opens.add(listener)
       return () => { opens.delete(listener) }
     }),
+    control: vi.fn(async () => {}),
+    subscribe: vi.fn(() => () => {}),
   } satisfies DesktopBrowserBridge
   const workspace = vi.fn(async (_signal: AbortSignal) => 'cwd:/workspace')
   const persist = vi.fn<(state: BrowserTabState) => void>()
@@ -34,6 +36,7 @@ export function electronFixture(initial?: BrowserTabState) {
       loadURL: vi.fn(async (_url: string) => {}), getURL: vi.fn(() => state.url), getTitle: vi.fn(() => state.title),
       canGoBack: () => state.back, canGoForward: () => state.forward, clearHistory: vi.fn<() => void>(),
       goBack: vi.fn<() => void>(), goForward: vi.fn<() => void>(), reload: vi.fn<() => void>(), isLoading: () => state.loading,
+      stop: vi.fn<() => void>(), setZoomFactor: vi.fn<(factor: number) => void>(),
     }
     Object.assign(element, methods)
     const emit = (type: string, fields: object = {}): void => { element.dispatchEvent(Object.assign(new Event(type), fields)) }

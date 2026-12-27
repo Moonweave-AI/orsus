@@ -12,10 +12,11 @@ import { scopedTable } from '@moonweaveai/orsus-storage-domain'
 import { ACCESS, Changes, applyPatch, entityOf, isActiveWorkTask, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain, adapterOf, rewriteBySpace } from './kernel.ts'
 import { freshId, slug } from './ids.ts'
 import {
-  AutomationCompensationError, compensateAutomationEnabled,
+  AutomationCompensationError, automationEditor, compensateAutomationEnabled,
   type AutomationToggleEntry, type AutomationsServicePort,
 } from './automations.ts'
 import { PROJECT_HEALTH, type ProjectRecord } from './schema.ts'
+import { signedTask } from './tasks.ts'
 
 /** Kind name of a project. */
 export const PROJECT_KIND = 'project'
@@ -477,10 +478,15 @@ export function registerProjects(
           ? validateGoalReference(workspace, effectiveGoalId, actor, objectives)
           : undefined
         const latest = Math.max(0, ...spaceRows(domain, ACCESS.project, actor).map(row => row.createdAt ?? 0))
+        const forMember = actor.kind === 'agent'
+          ? (actor.forMember !== undefined && actor.forMember !== actor.id ? actor.forMember : undefined)
+          : (actor.agentAuthored === true ? actor.forMember : undefined)
         const project: ProjectRecord = {
           id: projectId, spaceId: actor.spaceId, name: input.name, lead: input.lead === undefined ? actor.id : input.lead,
           members: input.members ?? [actor.id], health: input.health ?? 'on', due: input.due ?? today() + DEFAULT_DUE_DAYS, hue: input.hue ?? DEFAULT_HUE,
           status: 'active', by: actor.id, createdAt: Math.max(now(), latest + 1), rev: input.rev ?? 1,
+          ...(actor.agentAuthored === true ? { byAgent: true } : {}),
+          ...(forMember === undefined ? {} : { forMember }),
           ...effectiveGoalId === undefined ? {} : { goalId: effectiveGoalId },
           ...effectiveGoalLabel === undefined ? {} : { goal: effectiveGoalLabel },
           ...input.kr === undefined ? {} : { kr: input.kr },
@@ -643,7 +649,7 @@ export function registerProjects(
             try {
               if (automationsService !== undefined) {
                 for (const rule of linkedRules) {
-                  const updated = await automationsService.update(rule.id, { enabled: false }, { principal: actor.id }, rule.revision)
+                  const updated = await automationsService.update(rule.id, { enabled: false }, automationEditor(actor), rule.revision)
                   pausedRules.push({ id: rule.id, revision: updated.revision })
                 }
               }
@@ -654,7 +660,7 @@ export function registerProjects(
               const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, trashedProject)
               const now = Date.now()
               for (const task of tasks) {
-                changes.put('task', ACCESS.task, task, { ...task, trashed: true, trashedWith: before.id, trashedAt: now, trashedBy: actor.id, lastBy: actor.id, rev: task.rev + 1 })
+                changes.put('task', ACCESS.task, task, signedTask({ ...task, trashed: true, trashedWith: before.id, trashedAt: now, trashedBy: actor.id, rev: task.rev + 1 }, actor))
               }
               for (const block of spaceRows(domain, ACCESS.block, actor)) {
                 if (block.project === before.id && block.state !== 'done' && block.state !== 'canceled') {
@@ -726,7 +732,7 @@ export function registerProjects(
                     })
                   }
                   if (!live.enabled) {
-                    const updated = await automationsService.update(ruleId, { enabled: true }, { principal: actor.id }, live.revision)
+                    const updated = await automationsService.update(ruleId, { enabled: true }, automationEditor(actor), live.revision)
                     restoredRules.push({ id: ruleId, revision: updated.revision })
                   }
                 }
@@ -735,7 +741,7 @@ export function registerProjects(
               for (const task of spaceRows(domain, ACCESS.task, actor)) {
                 if (task.trashedWith !== before.id) continue
                 const { trashedWith: _with, trashedAt: _at, trashedBy: _by, ...rest } = task
-                changes.put('task', ACCESS.task, task, { ...rest, trashed: false, lastBy: actor.id, rev: task.rev + 1 })
+                changes.put('task', ACCESS.task, task, signedTask({ ...rest, trashed: false, rev: task.rev + 1 }, actor))
               }
               for (const block of spaceRows(domain, ACCESS.block, actor)) {
                 if (block.canceledWith !== before.id) continue

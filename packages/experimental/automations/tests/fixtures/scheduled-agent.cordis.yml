@@ -1,0 +1,8 @@
+- id: duty
+  name: cordis:scheduled-duty
+  config:
+    triageModel: mock/mock
+- id: engine
+  name: cordis:scheduled-automations
+  config:
+    scheduleTimeZone: UTC

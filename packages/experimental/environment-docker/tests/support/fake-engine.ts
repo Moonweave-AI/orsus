@@ -92,6 +92,7 @@ export class FakeEngine {
   info: Record<string, unknown> = { Name: 'host', OperatingSystem: 'Debian', SecurityOptions: ['name=seccomp,profile=builtin'], Runtimes: { runc: {} } }
   /** Lines appended to the pull stream. */
   pullLines: string[] = []
+  loadedImage: string | undefined
   /** Plain execs do not record an exit status, so inspect reports a finished exec with `ExitCode: null`. */
   forgetExitCodes = false
   /** Inspect answers `Running: true` this many times before reporting the exec finished. */
@@ -269,6 +270,10 @@ export class FakeEngine {
     if (method === 'GET' && path === '/info') return reply(200, this.info)
     if (method === 'GET' && (m = /^\/images\/(.+)\/json$/u.exec(path)) !== null) {
       return this.images.has(m[1] as string) ? reply(200, { Id: 'sha256:image' }) : reply(404, { message: 'no such image' })
+    }
+    if (method === 'POST' && path === '/images/load') {
+      if (this.loadedImage !== undefined) this.images.add(this.loadedImage)
+      return reply(200, { stream: 'Loaded image' })
     }
     if (method === 'POST' && path === '/images/create') {
       const ref = request.query.get('fromImage') as string

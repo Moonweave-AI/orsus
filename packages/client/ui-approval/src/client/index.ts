@@ -10,6 +10,7 @@ import type { PendingInteractionPublisher } from '@moonweaveai/orsus-client-ui-s
 import type { TypertClientEventListener } from '@moonweaveai/orsus-typert-protocol'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { ApprovalDecisionCard, ApprovalPanel } from './ApprovalPanel.tsx'
 import { ActiveCards, type ActiveCard } from './active-cards.ts'
 import { ApprovalResolvedRow } from './ApprovalResolvedRow.tsx'
@@ -20,6 +21,7 @@ import {
   type ApprovalDecision,
   type ApprovalGrantScope,
   type ApprovalPresentationRequest,
+  type ApprovalRequester,
   type ComputerActTakeControlDetail,
 } from './contract/slots.ts'
 import { en, zh } from './locales.ts'
@@ -100,6 +102,16 @@ function optionalWorkspaceStoreOf(ctx: ClientContext): OptionalWorkspaceStoreFac
   const candidate = (ctx as { get(service: string): unknown }).get('workspaceStore') as Partial<OptionalWorkspaceStoreFace> | undefined
   if (candidate === undefined || typeof candidate.all !== 'function' || typeof candidate.act !== 'function') return undefined
   return candidate as OptionalWorkspaceStoreFace
+}
+
+/** The agent a request comes from when the request names none: the one its conversation shows, otherwise Orsus itself. */
+function requesterOf(ctx: ClientContext, pending: PendingApproval): ApprovalRequester {
+  const name = pending.actorName?.trim() || ctx.get('conversation')?.agentNames.observe(pending.sessionId).getSnapshot()
+  if (name === undefined || name === kit.ORSUS_AGENT.name) return kit.ORSUS_AGENT
+  const store = optionalWorkspaceStoreOf(ctx)
+  const id = store?.all('session').find(item => item.sessionId === pending.sessionId || item.id === pending.sessionId)?.agent
+    ?? store?.all('person').find(item => item.kind === 'agent' && item.name === name)?.id
+  return { id, name }
 }
 
 async function persistApprovalScopeGrant(
@@ -271,6 +283,7 @@ async function answerApproval(
     ...(request.pluginId === undefined ? {} : { pluginId: request.pluginId }),
     ...(request.capability === undefined ? {} : { capability: request.capability }),
     ...(request.freshApproval === undefined ? {} : { freshApproval: request.freshApproval }),
+    ...(request.jobScoped === undefined ? {} : { jobScoped: request.jobScoped }),
     ...(request.riskTier === undefined ? {} : { riskTier: request.riskTier }),
     ...(request.riskLevel === undefined ? {} : { riskLevel: request.riskLevel }),
     ...(request.riskReason === undefined ? {} : { riskReason: request.riskReason }),
@@ -363,6 +376,7 @@ function syncPendingApprovals(
           ...(item.pluginId === undefined ? {} : { pluginId: item.pluginId }),
           ...(item.capability === undefined ? {} : { capability: item.capability }),
           ...(item.freshApproval === undefined ? {} : { freshApproval: item.freshApproval }),
+          ...(item.jobScoped === undefined ? {} : { jobScoped: item.jobScoped }),
           ...(item.riskTier === undefined ? {} : { riskTier: item.riskTier }),
           ...(item.riskLevel === undefined ? {} : { riskLevel: item.riskLevel }),
           ...(item.riskReason === undefined ? {} : { riskReason: item.riskReason }),
@@ -491,6 +505,7 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: () => ({
       resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => ctx.locale.resolveText(reason),
+      requesterOf: (pending: PendingApproval) => requesterOf(ctx, pending),
       applyScopeGrant: (pending: PendingApproval, scope: 'session' | 'always') => persistApprovalScopeGrant(ctx, pending, scope),
       loadCropImage: (sessionId: SessionId, attachmentId: string) => resolveComputerActCropUrl(ctx, sessionId, attachmentId),
       onTakeControl: (pending: PendingApproval) => dispatchTakeControl(ctx, pending),

@@ -11,6 +11,15 @@ afterEach(cleanup)
 import { OverlayDocumentProvider } from '../src/overlay-document.ts'
 
 describe('Toast', () => {
+  it('closes immediately without triggering the offered action', () => {
+    const onDone = vi.fn()
+    const onClick = vi.fn()
+    const view = render(<Toast text="Saved" actions={[{ label: 'Undo', onClick }]} onDone={onDone} />)
+    fireEvent.click(view.getByRole('button', { name: /dismiss/i }))
+    expect(onDone).toHaveBeenCalledOnce()
+    expect(onClick).not.toHaveBeenCalled()
+  })
+
   it('announces its text and reports done after the hold-and-fade lifetime', () => {
     vi.useFakeTimers()
     try {
@@ -100,7 +109,7 @@ describe('Toast', () => {
       )
       // The success tone brings the circled green check itself; no icon prop.
       const glyph = view.getByRole('alert').querySelector('[aria-hidden]')
-      expect(glyph?.className).toContain('success')
+      expect(glyph?.closest('[data-variant]')?.getAttribute('data-variant')).toBe('success')
       expect(glyph?.querySelector('svg')).toBeTruthy()
       expect(view.getByRole('alert').textContent).toBe('会话已归档，可撤销或筛选已归档会话')
       fireEvent.click(view.getByRole('button', { name: '撤销' }))
@@ -117,7 +126,7 @@ describe('Toast', () => {
     try {
       const onDone = vi.fn()
       const view = render(<Toast text="plain" onDone={onDone} />)
-      expect(view.getByRole('alert').querySelector('[aria-hidden]')).toBeNull()
+      expect(view.getByRole('alert').querySelector(':scope > [aria-hidden]')).toBeNull()
       view.unmount()
       vi.advanceTimersByTime(10_000)
       expect(onDone).not.toHaveBeenCalled()

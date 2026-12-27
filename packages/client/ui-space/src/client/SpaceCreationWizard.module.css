@@ -24,14 +24,10 @@
 .hint, .error { display: block; margin: 0; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); }
 .hint { color: var(--dsw-text-3); }
 .error { color: var(--dsw-danger-fg); }
-.iconChoices { min-width: 0; margin: 0; padding: 0; border: 0; }
-.iconChoices legend { padding: 0; margin-block-end: 8px; font-size: var(--dsw-font-size-13); }
-.icons { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.icons input[type='text'] { width: min(100%, 86px); min-width: 0; }
-.iconChoice { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--dsw-radius-8); cursor: pointer; }
-.iconChoice input { position: absolute; opacity: 0; }
-.iconChoice:has(input:checked) { background: var(--dsw-state-selected); }
-.iconChoice:has(input:focus-visible) { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); }
+.iconRow { display: flex; flex-direction: column; align-items: flex-start; gap: var(--dsw-space-2); font-size: var(--dsw-font-size-13); }
+.iconTile { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: var(--dsw-radius-8); background: var(--dsw-control-fill); color: var(--dsw-text-1); cursor: pointer; }
+.iconTile:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); }
+.iconTile:disabled { cursor: default; }
 .preview { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 10px 12px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-sunken); }
 .preview strong { overflow-wrap: anywhere; }
 .suggestions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); }
@@ -59,8 +55,9 @@
 .footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .setupRow:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); }
 @media (hover: hover) {
-  .setupRow:hover, .iconChoice:hover { background: var(--dsw-state-hover); }
+  .setupRow:hover { background: var(--dsw-state-hover); }
+  .iconTile:not(:disabled):hover { background: var(--dsw-control-fill-hover); }
 }
 @media (pointer: coarse) {
-  .footer button, .setupRow, .iconChoice { min-height: 44px; }
+  .footer button, .setupRow, .iconTile { min-height: 44px; }
 }

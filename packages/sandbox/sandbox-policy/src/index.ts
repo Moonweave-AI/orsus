@@ -29,7 +29,7 @@ import { resolveReadDeny, grantedFolders, writableRoots } from '@moonweaveai/ors
 import type {
   HostSecretProtectionStatus, SandboxExecutionPolicy, SandboxMode, SandboxReadDeny, SandboxReadDenyRequest,
 } from '@moonweaveai/orsus-sandbox'
-import type { Session } from '@moonweaveai/orsus-session'
+import { endsSessionGrants, type Session } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-session-projection'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import { hostSecretReadDeny } from './host-secrets.ts'
@@ -185,10 +185,13 @@ export class SandboxPolicyService extends Service {
     })
     ctx.sessionProjections.register({
       key: 'sandboxWritableFolders',
-      stateVersion: 1,
+      // Increase whenever the fold reads a stored log differently.
+      stateVersion: 2,
       stateSchema: writableFolderStateSchema,
       init: () => ({ folders: [] as string[], elsewhere: false }),
       apply: (state, event) => {
+        // A folder a person added "for this session" ends with the job it was added in.
+        if (endsSessionGrants(event)) return state.folders.length === 0 ? state : { ...state, folders: [] }
         if (event.type === 'sandbox/writable-folder') {
           return state.folders.includes(event.data.path)
             ? state

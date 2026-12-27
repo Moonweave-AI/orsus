@@ -57,6 +57,8 @@ kind: "package-reference"
 
 `allowWritableFolder(session, path)` 应用户请求调用；没有任何工具能触达它。它记录一个 `sandbox/writable-folder` 事件，此后该会话的 `workspace-write` 策略带上这个文件夹。以下路径会被拒绝：不是已存在的目录、包含主目录、位于 `~/Library` 或主目录下的点文件夹中、与某个 `PATH` 目录或受保护路径重叠、已经可写，或会话所在环境不是 Host 的文件系统。记录的文件夹之后若缺失或被链接替换，则不授予任何权限。
 
+当会话中启动另一项任务时（`endsSessionGrants`，包括 `session/grants-ended`），已添加的文件夹会被撤销。
+
 ### 失败与恢复
 
 无效的配置模式会在插件加载时被拒绝，因此拼写错误会导致显式报错，而不是静默改变策略。没有 cwd 的会话与无 agent 调用回退到配置的工作区根目录；带已批准显式模式的调用只在该次调用中使用该模式。

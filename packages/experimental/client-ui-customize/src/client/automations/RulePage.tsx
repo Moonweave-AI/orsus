@@ -2,8 +2,8 @@
  * One page for a draft, an edit, and a running rule: the steps as a quiet vertical flow, runs below, and figures beside them.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { TriangleAlert, ListFilter, Play, Plus, Sparkles, Zap } from 'lucide-react'
-import { Button, Figure, IconTile, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ListFilter, Play, Plus, Sparkles, Zap } from 'lucide-react'
+import { ErrorBar, Button, Figure, IconTile, isComposingKey, kit, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AutomationDraft, AutomationItem, CustomizeModel, Outcome } from '../controller.ts'
 import { DetailBackRow } from '../DetailBackRow.tsx'
 import type { CustomizeKey, CustomizeT } from '../locales.ts'
@@ -11,12 +11,13 @@ import { localText, type AppsModel } from './apps.ts'
 import type { Draft } from './Create.tsx'
 import { ApprovalDialog, ApprovalList, OnlyIf, Row, Step, When } from './fields.tsx'
 import { RunHistory } from './History.tsx'
+import { ALONE_CAP, HoldsNotice, aloneDraft } from './HoldsNotice.tsx'
 import {
-  ACTION_CHOICES, WEEKDAY_WORDS, actionWords, blankAction, conditionWords, draftOf, factsOf, fieldValues, mergeForm, operationOf,
-  outsideActions, problemsOf, triggerWords, withoutUnknown, type ActionForm, type Names, type RuleForm,
+  ACTION_CHOICES, NEW_STEP_TOKENS, WEEKDAY_WORDS, actionWords, blankAction, conditionWords, draftOf, factsOf, fieldValues, mergeForm,
+  operationOf, outsideActions, problemsOf, replyGroupOf, triggerWords, withoutUnknown, type ActionForm, type Names, type RuleForm,
 } from './model.ts'
 import type { ProposalContext, Proposer } from './proposal.ts'
-import { FlowPreview, Spans, markOf, toneOf } from './summary.tsx'
+import { FlowPreview, Spans, detailWords, markOf, toneOf } from './summary.tsx'
 import { RuleMenu, Who, type RowCommands } from './Table.tsx'
 import css from '../Automations.module.css'
 
@@ -24,11 +25,24 @@ const { Chip, Disclosure, I, Menu, SelectMenu, Switch } = kit
 
 type Filling = 'idle' | 'working' | 'done' | 'failed'
 
+/** Editable state retained across panel changes without publishing the rule. */
+export interface EditorDraft {
+  readonly form: RuleForm
+  readonly base: RuleForm
+  readonly filled: ReadonlyMap<string, string>
+  readonly opened: ReadonlySet<string>
+  readonly preview?: string | undefined
+  readonly filling: Filling
+  readonly review?: string | undefined
+}
+
 /** Props of {@link RulePage}. */
 export interface RulePageProps {
   readonly t: CustomizeT
   /** State the page starts from. */
   readonly initial: RuleForm
+  readonly saved?: EditorDraft | undefined
+  readonly remember?: (state: EditorDraft) => void
   /** Stored rule; undefined for a draft. */
   readonly item?: AutomationItem | undefined
   readonly draft?: Draft | undefined
@@ -46,6 +60,7 @@ export interface RulePageProps {
   readonly onHookSecret: (renew: boolean) => Promise<Outcome>
   /** Switch a stored rule on after it was saved. */
   readonly onTurnOn: (item: AutomationItem) => void
+  readonly onDiscard: () => void
   readonly onBack: () => void
 }
 
@@ -99,27 +114,40 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
  * @returns the page.
  */
 export function RulePage({
-  t, initial, item, draft, model, apps, propose, hasModel, openSession, sessionTitle, commands, onSave, onDryRun,
-  onHookSecret, onTurnOn, onBack,
+  t, initial, saved, remember, item, draft, model, apps, propose, hasModel, openSession, sessionTitle, commands, onSave, onDryRun,
+  onHookSecret, onTurnOn, onBack, onDiscard,
 }: RulePageProps): ReactNode {
-  const [form, setForm] = useState(initial)
-  const [base, setBase] = useState(initial)
+  const [form, setForm] = useState(saved?.form ?? initial)
+  const [base, setBase] = useState(saved?.base ?? initial)
   // The stored rule can change while the page is open, for example by a rename from its menu.
   if (JSON.stringify(base) !== JSON.stringify(initial)) {
     setBase(initial)
     setForm(current => mergeForm(base, current, initial))
   }
-  const [filled, setFilled] = useState<ReadonlyMap<string, string>>(draft?.filled ?? new Map())
-  const [preview, setPreview] = useState(draft?.preview)
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const [filled, setFilled] = useState<ReadonlyMap<string, string>>(saved?.filled ?? draft?.filled ?? new Map())
+  const [preview, setPreview] = useState(saved === undefined ? draft?.preview : saved.preview)
+  const [opened, setOpened] = useState<ReadonlySet<string>>(saved?.opened ?? new Set())
   const [busy, setBusy] = useState<'save' | 'try' | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [note, setNote] = useState<string>()
   const [approving, setApproving] = useState<{ readonly then: () => void } | null>(null)
-  const [filling, setFilling] = useState<Filling>('idle')
-  const [checking, setChecking] = useState<{ readonly busy: boolean; readonly text?: string | undefined }>({ busy: false })
+  const [filling, setFilling] = useState<Filling>(saved?.filling ?? 'idle')
+  const [checking, setChecking] = useState<{ readonly busy: boolean; readonly text?: string | undefined }>({
+    busy: false, text: saved?.review,
+  })
   const running = useRef<AbortController | null>(null)
 
+  useEffect(() => {
+    remember?.({ form, base, filled, opened, preview, filling: filling === 'working' ? 'failed' : filling, review: checking.text })
+  }, [form, base, filled, opened, preview, filling, checking.text])
+
+  const oneToken = form.actions.findIndex(action => action.kind === 'ask-resident' && action.raw?.['budgetCap'] === 1)
+  const step = form.actions.find(action => action.kind === 'ask-resident')
+  const stepCap = step === undefined ? undefined : Number(step.raw?.['autonomyCap'] ?? 2)
+  // The Host knows the agent's own permissions; a rule that is not stored yet shows only its own limit.
+  const holds = item?.holds === 'agent'
+    ? 'agent'
+    : stepCap !== undefined && stepCap <= 2 && replyGroupOf(form.trigger) === undefined ? 'rule' : undefined
   const own = draft?.mode === 'own'
   const notYours = item?.authorizer !== undefined && model.selfId !== undefined && item.authorizer !== model.selfId
   const locked = model.viewer === true
@@ -128,31 +156,37 @@ export function RulePage({
       ? t('au.notYours', { name: model.people?.find(person => person.id === item.authorizer)?.name ?? item.authorizer })
       : undefined
   const disabled = locked !== undefined
-  const names: Names = { t, connections: apps.connections, agents: model.agents }
-  const context: ProposalContext = { agents: model.agents, connections: apps.connections, projects: model.projects }
+  const names: Names = { t, connections: apps.connections, agents: model.agents, groups: model.replyGroups }
+  const allowed = draft?.allowed
+  const context: ProposalContext = {
+    agents: model.agents, projects: model.projects,
+    connections: allowed === undefined ? apps.connections : apps.connections.filter(connection => allowed.includes(connection.id)),
+  }
   const change = apps.connections.find(connection => connection.id === form.trigger.connection)
     ?.triggers.find(candidate => candidate.id === form.trigger.trigger)
   const events = form.trigger.type === 'integration' ? change?.fields ?? {} : {}
-  const problems = problemsOf(form, apps.connections)
+  const replyGroup = replyGroupOf(form.trigger)
+  const group = model.replyGroups?.find(candidate => candidate.id === replyGroup)
+  const problems = problemsOf(form, apps.connections, model.replyGroups)
   const outside = outsideActions(form.actions, apps.connections)
   const changed = JSON.stringify(form) !== JSON.stringify(initial)
-  const complete = !disabled && model.online && problems.length === 0 && busy === null
+  const complete = !disabled && filling !== 'working' && model.online && problems.length === 0 && busy === null
   const agentName = model.agents.find(
     agent => form.actions.some(action => action.kind === 'ask-resident' && action.agent === agent.id),
   )?.name ?? model.agents[0]?.name ?? ''
 
   const fill = (): void => {
-    if (propose === undefined || hasModel === false) return
+    if (propose === undefined || hasModel === false || checking.busy) return
     running.current?.abort()
     const controller = new AbortController()
     running.current = controller
     setFilling('working')
     const ask = [form.title, ...form.actions.flatMap(action => action.kind === 'ask-resident' ? [action.instruction] : [])].join('. ')
-    void propose(ask, context, controller.signal).then((result) => {
+    void propose(ask, { ...context, mode: 'template', rule: form }, controller.signal).then((result) => {
       if (running.current !== controller) return
       running.current = null
       if (result.kind !== 'rule') { setFilling(result.kind === 'aborted' ? 'idle' : 'failed'); return }
-      const next = withoutUnknown(result.form, apps.connections, model.agents)
+      const next = withoutUnknown(result.form, context.connections, model.agents)
       setForm(current => ({ ...mergeForm(form, current, next), title: current.title }))
       setFilled(fieldValues(next))
       setPreview(result.preview)
@@ -160,8 +194,8 @@ export function RulePage({
     })
   }
   useEffect(() => {
-    if (draft?.mode === 'template') fill()
-    return () => { running.current?.abort() }
+    if (draft?.mode === 'template' && saved === undefined && replyGroup === undefined) fill()
+    return () => { running.current?.abort(); running.current = null }
   }, [])
 
   const marked = (key: string): boolean => filled.has(key) && filled.get(key) === fieldValues(form).get(key)
@@ -191,6 +225,20 @@ export function RulePage({
     return onSave({ ...next, approveExternal: approve && next.approveExternal === true, ...(on === undefined ? {} : { on }) })
   }
   const fail = (outcome: Outcome): void => { if (!outcome.ok) setFailure(t(outcome.key)) }
+  const allowAlone = (): void => {
+    const next = {
+      ...form,
+      actions: form.actions.map(action => action.kind === 'ask-resident'
+        ? { ...action, raw: { ...action.raw, autonomyCap: ALONE_CAP } }
+        : action),
+    }
+    setForm(next)
+    // A rule that is not stored yet keeps the change in the form until it is turned on.
+    if (item === undefined) return
+    setFailure(null)
+    // Only the stored rule is saved: unsaved edits and approval of outside actions keep their own confirmation.
+    void onSave(aloneDraft(item)).then(fail)
+  }
   const approved = (then: () => void): void => {
     if (outside.length > 0) setApproving({ then })
     else then()
@@ -240,11 +288,13 @@ export function RulePage({
     void run().finally(() => { setBusy(null) })
   }
   const check = (): void => {
-    if (propose === undefined) return
+    if (propose === undefined || running.current !== null) return
     const controller = new AbortController()
     running.current = controller
     setChecking({ busy: true })
-    void propose(t('au.checkPrompt', { rule: sentence }), context, controller.signal).then((result) => {
+    void propose(t('au.checkPrompt', { rule: sentence }), { ...context, mode: 'check', rule: form }, controller.signal).then((result) => {
+      if (running.current !== controller) return
+      running.current = null
       const text = result.kind === 'question' ? result.text : result.kind === 'rule' ? result.text : undefined
       setChecking({ busy: false, text: text ?? t('au.checkFailed') })
     })
@@ -302,6 +352,7 @@ export function RulePage({
           )}
           <div className={css.line}>
             {value(id, `agent:${index}`, model.agents.find(agent => agent.id === action.agent)?.name ?? '', 'au.agent')}
+            {action.page !== undefined && action.page !== '' && value(id, `page:${index}`, t('au.intoPage', { page: action.page }), 'au.page')}
           </div>
         </>
       )
@@ -341,7 +392,7 @@ export function RulePage({
     return action.kind === 'app-call' && operationOf(action, apps.connections).operation?.effect === 'read' ? ['au.alone.read'] : []
   }))]
   const ownerId = item?.authorizer ?? item?.owner ?? model.selfId
-  const owner = model.people?.find(person => person.id === ownerId)?.name ?? ownerId
+  const owner = model.people?.find(person => person.id === ownerId)?.name ?? formatUiPrimitiveText('gone.person', undefined, t('owner'))
   const now = Date.now()
   const lang = document.documentElement.lang || undefined
   const amount = new Intl.NumberFormat(lang)
@@ -359,9 +410,9 @@ export function RulePage({
       <div className={css.ruleBar}>
         <DetailBackRow label={t('au.backToList')} onBack={onBack} />
         <span className={css.grow} />
-        {own && propose !== undefined && hasModel !== false && (
-          <Button variant="ghost" size="sm" icon={<Sparkles size={14} />} loading={checking.busy} onClick={check}>
-            {t('au.check', { agent: agentName })}
+        {!disabled && propose !== undefined && hasModel !== false && (
+          <Button variant="ghost" size="sm" icon={<Sparkles size={14} />} loading={checking.busy} disabled={filling === 'working'} onClick={check}>
+            {t('au.check')}
           </Button>
         )}
         {item !== undefined && (
@@ -377,6 +428,7 @@ export function RulePage({
         )}
         {!disabled && item === undefined && (
           <>
+            <Button variant="ghost" size="sm" disabled={busy !== null} onClick={onDiscard}>{t('au.discardDraft')}</Button>
             <Button variant="secondary" size="sm" icon={<Play size={14} />} loading={busy === 'try'} disabled={!complete} onClick={tryOnce}>
               {t('au.tryOnce')}
             </Button>
@@ -403,7 +455,7 @@ export function RulePage({
           className={css.main}
           data-fields="form"
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            if (!isComposingKey(event) && !event.altKey && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault()
               if (item === undefined) { if (complete) turnOn() }
               else save()
@@ -422,7 +474,24 @@ export function RulePage({
             />
           </div>
           <p className={css.lead}>{sentence}</p>
-          {draft?.mode === 'template' && (
+          {oneToken >= 0 && (
+            <div className={css.notice} role="status">
+              <span className={css.grow}>{t('au.lowBudget', { step: oneToken + 1 })}</span>
+              {!disabled && (
+                <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => {
+                  open(`step:${oneToken}`)
+                  setForm(current => ({ ...current, actions: current.actions.map((action, index) =>
+                    index === oneToken && action.kind === 'ask-resident'
+                      ? { ...action, raw: { ...action.raw, budgetCap: NEW_STEP_TOKENS } } : action) }))
+                }}>{t('au.raiseBudget', { limit: NEW_STEP_TOKENS })}</Button>
+              )}
+            </div>
+          )}
+          {holds !== undefined && step !== undefined && (
+            <HoldsNotice t={t} holds={holds} agent={model.agents.find(agent => agent.id === step.agent)?.name ?? agentName}
+              onAllow={disabled ? undefined : allowAlone} />
+          )}
+          {draft?.mode === 'template' && replyGroup === undefined && (
             <div className={css.filledNote} role="status">
               <Sparkles size={14} aria-hidden="true" />
               <span className={css.grow}>
@@ -430,7 +499,7 @@ export function RulePage({
                   ? t('au.fillNoModel')
                   : filling === 'working'
                     ? t('au.filling', { agent: agentName })
-                    : filling === 'failed'
+                    : filling !== 'done'
                       ? t('au.fillFailed')
                       : t('au.filledNote', { agent: agentName })}
               </span>
@@ -440,25 +509,25 @@ export function RulePage({
             </div>
           )}
           {item?.unavailable !== undefined && (
-            <div className={css.notice} data-v="danger">{t('au.unavailable', { reason: item.unavailable })}</div>
+            <div className={css.notice} data-v="danger">{t('au.unavailable', { reason: detailWords(t, item.unavailable) })}</div>
           )}
           {note !== undefined && <div className={css.notice} role="status">{note}</div>}
           {checking.text !== undefined && <div className={css.notice} role="status"><p className={css.reply}>{checking.text}</p></div>}
           {failure !== null && (
-            <div className={css.notice} data-v="danger" role="alert">
-              <I icon={TriangleAlert} size={14} />
+            <ErrorBar onDismiss={() => { setFailure(null) }}>
               <span>{failure}</span>
-            </div>
+            </ErrorBar>
           )}
           {locked !== undefined && <p className={css.note} role="status">{locked}</p>}
           {locked === undefined && !model.online && <p className={css.note} role="status">{t('au.offline')}</p>}
 
           <div className={css.blocks}>
             <Block label={t('au.startsWhen')} icon={Zap}>
-              {editing('when') ? (
+              {editing('when') || replyGroup !== undefined ? (
                 <When
                   t={t}
                   form={form.trigger}
+                  groups={model.replyGroups}
                   item={item}
                   apps={apps}
                   disabled={disabled}
@@ -510,7 +579,8 @@ export function RulePage({
                     t={t}
                     action={action}
                     index={index}
-                    agents={model.agents}
+                    agents={group === undefined ? model.agents : model.agents.filter(agent => group.members.includes(agent.id))}
+                    draftOnly={replyGroup !== undefined}
                     apps={apps}
                     events={events}
                     disabled={disabled}
@@ -528,7 +598,7 @@ export function RulePage({
                 ) : readableStep(action, index)}
               </Block>
             ))}
-            {!disabled && form.actions.length < 10 && (
+            {!disabled && replyGroup === undefined && form.actions.length < 10 && (
               <div className={css.join}>
                 <Menu
                   items={ACTION_CHOICES.map(kind => ({
@@ -640,7 +710,12 @@ export function RulePage({
             </div>
           )}
           <dl className={css.factList}>
-            {owner !== undefined && <Fact label={t('owner')}><Who id={ownerId ?? owner} name={owner} /></Fact>}
+            {item?.today !== undefined && (
+              <Fact label={t('au.stat.today')}>
+                {t(item.today.own === true ? 'au.today.own' : 'au.today.use', { used: item.today.used, limit: item.today.limit })}
+              </Fact>
+            )}
+            <Fact label={t('owner')}><Who id={ownerId ?? owner} name={owner} /></Fact>
             {agentsAsked.length > 0 && (
               <Fact label={t('au.f.agent')}>
                 {agentsAsked.map(agent => <Who key={agent.id} id={agent.id} name={agent.name} agent avatar={agent.avatar} />)}

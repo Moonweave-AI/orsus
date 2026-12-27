@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { CircleCheck, Plug } from 'lucide-react'
-import { Button, Dialog, IconWarningTriangleOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, AppMark, Button, Dialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { CheckedDialogFooter } from '../CheckedDialogFooter.tsx'
 import type { InstallPluginOptions, Outcome } from '../controller.ts'
 import {
@@ -11,9 +11,11 @@ import {
 import type { CustomizeT } from '../locales.ts'
 import { MCP_CONNECTOR_TEMPLATES, type McpConnectorTemplate } from '../mcp-templates.ts'
 import { SquircleGlyph } from '../SquircleGlyph.tsx'
+import { connectorMark } from './model.ts'
+import dir from './directory.module.css'
 import css from '../Customize.module.css'
 
-const { I, Segmented } = kit
+const { Segmented } = kit
 
 type TestState =
   | { readonly status: 'idle' }
@@ -62,11 +64,12 @@ export function AddConnectorDialog({
     setTestState({ status: 'idle' })
   }
 
+  const showHeaders = auth === 'apikey' || (auth === 'oauth' && initialTemplate === undefined)
   const buildOptions = (): InstallPluginOptions => {
     const transport = auth === 'local' ? 'stdio' as const : 'streamable-http' as const
     const trimmedKey = headerKey.trim()
     const trimmedVal = headerValue.trim()
-    const headers = transport === 'streamable-http' && trimmedKey !== '' && trimmedVal !== ''
+    const headers = showHeaders && trimmedKey !== '' && trimmedVal !== ''
       ? { [trimmedKey]: trimmedVal }
       : undefined
     const env = transport === 'stdio' ? envRowsToRecord(envRows) : undefined
@@ -122,10 +125,20 @@ export function AddConnectorDialog({
     })
   }
 
+  const title = initialTemplate === undefined ? t('addConnector') : t('connect.title', { name: initialTemplate.name })
   return (
     <Dialog
       soft
-      title={t('addConnector')}
+      title={title}
+      head={initialTemplate === undefined ? undefined : (
+        <div className={dir.dialogHead}>
+          <AppMark name={initialTemplate.name} mark={connectorMark(initialTemplate.slug)} />
+          <div>
+            <h2 className={dir.blockTitle}>{title}</h2>
+            <div className={dir.meta}>{t(initialTemplate.descKey)}</div>
+          </div>
+        </div>
+      )}
       size="md"
       closeLabel={t('close')}
       onClose={onClose}
@@ -137,24 +150,26 @@ export function AddConnectorDialog({
       )}
     >
       <div className={css.form} data-fields="form">
-        {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
-        <div className={css.fieldGroup}>
-          <div className={css.fieldLabel}>{t('quickTemplates')}</div>
-          <div className={css.tplPicker} role="group" aria-label={t('quickTemplates')}>
-            {MCP_CONNECTOR_TEMPLATES.map(tpl => (
-              <button
-                key={tpl.slug}
-                type="button"
-                className={css.tplChip}
-                aria-pressed={selectedSlug === tpl.slug}
-                onClick={() => { applyTemplate(tpl) }}
-              >
-                <SquircleGlyph icon={Plug} brand={tpl.slug} tone={tpl.slug} size="sm" />
-                <span>{tpl.name}</span>
-              </button>
-            ))}
+        {submitError !== null && <ErrorBar onDismiss={() => { setSubmitError(null) }}>{submitError}</ErrorBar>}
+        {initialTemplate === undefined && (
+          <div className={css.fieldGroup}>
+            <div className={css.fieldLabel}>{t('quickTemplates')}</div>
+            <div className={css.tplPicker} role="group" aria-label={t('quickTemplates')}>
+              {MCP_CONNECTOR_TEMPLATES.map(tpl => (
+                <button
+                  key={tpl.slug}
+                  type="button"
+                  className={css.tplChip}
+                  aria-pressed={selectedSlug === tpl.slug}
+                  onClick={() => { applyTemplate(tpl) }}
+                >
+                  <SquircleGlyph icon={Plug} brand={tpl.slug} tone={tpl.slug} size="sm" />
+                  <span>{tpl.name}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
         <div className={css.fieldGroup}>
           <div className={css.fieldLabel}>{t('connectorAuth')}</div>
           <Segmented aria-label={t('connectorAuth')} value={auth} onChange={(next) => { setAuth(next); setTestState({ status: 'idle' }) }} items={[
@@ -176,13 +191,13 @@ export function AddConnectorDialog({
             placeholder={auth === 'local' ? t('connectorCommandPlaceholder') : t('connectorUrlPlaceholder')}
           />
         </kit.Field>
-        {auth !== 'local' && (
+        {showHeaders && (
           <div className={css.headerFields}>
             <kit.Field label={t('connectorHeaderName')}>
-              <kit.Input value={headerKey} onChange={(event) => { setHeaderKey(event.target.value) }} placeholder={t('connectorHeaderNamePlaceholder')} />
+              <kit.Input value={headerKey} onChange={(event) => { setHeaderKey(event.target.value); setTestState({ status: 'idle' }) }} placeholder={t('connectorHeaderNamePlaceholder')} />
             </kit.Field>
             <kit.Field label={t('connectorHeaderValue')}>
-              <kit.Input value={headerValue} onChange={(event) => { setHeaderValue(event.target.value) }} placeholder={initialTemplate?.headerPlaceholder ?? t('connectorHeaderValuePlaceholder')} />
+              <kit.Input type="password" value={headerValue} onChange={(event) => { setHeaderValue(event.target.value); setTestState({ status: 'idle' }) }} placeholder={initialTemplate?.headerPlaceholder ?? t('connectorHeaderValuePlaceholder')} />
             </kit.Field>
           </div>
         )}
@@ -205,10 +220,9 @@ export function AddConnectorDialog({
           </div>
         )}
         {testState.status === 'error' && (
-          <div className={css.banner} data-v="danger" role="alert">
-            <I icon={IconWarningTriangleOutlineRegular} size={14} />
+          <ErrorBar onDismiss={() => { setTestState({ status: 'idle' }) }}>
             <span>{testState.message}</span>
-          </div>
+          </ErrorBar>
         )}
       </div>
     </Dialog>
@@ -284,7 +298,7 @@ export function ExchangeDialog({
         {!isExport && <Button variant="primary" kbd="⌘↵" disabled={!canSubmit} onClick={submit}>{t('install')}</Button>}
       </>}>
       <div className={css.form} data-fields="form">
-        {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
+        {submitError !== null && <ErrorBar onDismiss={() => { setSubmitError(null) }}>{submitError}</ErrorBar>}
         <kit.Field
           label={t('importJsonLabel')}
           {...(fieldError !== undefined ? { error: fieldError } : isMcpImport ? { hint: t('mcpImportHint') } : {})}

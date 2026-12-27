@@ -1,6 +1,6 @@
 /** Import dialog: validates a pasted theme string or JSON file and previews it before saving. */
 import { useMemo, useRef, useState } from 'react'
-import { Button, Dialog, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Dialog, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { decodeThemeString, generateTheme, parseThemeSpec, type ThemeSpec } from '../theme-spec.ts'
 import { ThemePreview } from './ThemePreview.tsx'
@@ -63,9 +63,14 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
     return candidate
   }
   const save = async (accepted: { spec: ThemeSpec }): Promise<void> => {
-    const message = await onSave(unique(chosen), accepted.spec)
-    if (message === undefined) onClose()
-    else setFailure(message)
+    setFailure(undefined)
+    try {
+      const message = await onSave(unique(chosen), accepted.spec)
+      if (message === undefined) onClose()
+      else setFailure(message)
+    } catch (error: unknown) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    }
   }
   return (
     <Dialog soft onClose={onClose} title={t('member.import.title')} closeLabel={t('member.builder.cancel')}
@@ -79,7 +84,7 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
           placeholder={t('member.import.placeholder')} aria-invalid={parsed?.ok === false || undefined}
           onChange={(event) => { setText(event.target.value); setFailure(undefined) }} />
         <input ref={file} type="file" accept="application/json,.json" hidden aria-label={t('member.import.file')}
-          onChange={(event) => { void event.target.files?.[0]?.text().then(setText) }} />
+          onChange={(event) => { void event.target.files?.[0]?.text().then(setText, () => { setFailure('unreadable file') }) }} />
         <Button size="sm" onClick={() => { file.current?.click() }}>{t('member.import.file')}</Button>
         {parsed?.ok === false && <p role="alert" className={css.error}>{t('member.import.invalid', { reason: parsed.error })}</p>}
         {ready !== undefined && <>
@@ -89,7 +94,7 @@ export function ImportTheme({ t, takenNames, onSave, onClose }: ImportThemeProps
           </label>
           <ThemePreview tokens={generateTheme(ready.spec).tokens} large />
         </>}
-        {failure !== undefined && <p role="alert" className={css.error}>{t('member.saveFailed', { message: failure })}</p>}
+        {failure !== undefined && <ErrorBar onDismiss={() => { setFailure(undefined) }}>{t('member.saveFailed', { message: failure })}</ErrorBar>}
       </div>
     </Dialog>
   )

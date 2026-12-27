@@ -16,9 +16,10 @@ import {
   relativeTime,
   EmptyState, ErrorState, SkeletonRows, Spark, StatCard, StatRow,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { type ConversationSessionMenuInjected, SessionActionsMenu } from '../session-actions/ConversationNavigation.tsx'
+import { workKind } from '../tree.ts'
 import type { SessionHierarchyState } from '../session-hierarchy.ts'
 import {
   filterSessionsForSpace,
@@ -51,6 +52,7 @@ export interface SessionManagerInjected extends ConversationSessionMenuInjected 
 
 /** Runtime facts consumed by the Session manager. */
 export type SessionManagerProps = PropsRuntime<'main'> & PropsLocale<'workspace'> & InjectFace<SessionManagerInjected>
+  & Partial<PropsRenderSlots<'workspace.manager.related'>>
 
 type Translate = SessionManagerProps['t']
 
@@ -66,7 +68,7 @@ function rowsOf(
   defaultWorkspace: string,
   untitledLabel: string,
 ) {
-  const scopedList = filterSessionsForSpace(list, workspace.items, spaceScope)
+  const scopedList = { ...filterSessionsForSpace(list, workspace.items, spaceScope), hierarchy }
   const scopedWorkspaces = filterWorkspacesForSpace(workspace.items, spaceScope)
   const pinned = new Set(workspace.pinnedSessionIds)
   const archived = new Set(workspace.archivedSessionIds)
@@ -75,13 +77,14 @@ function rowsOf(
   const byPath = new Map(scopedWorkspaces.map(item => [item.path, item.title]))
   return scopedList.ids.flatMap((id) => {
     const item = scopedList.byId[id]
-    if (item === undefined || item.blank || item.origin === 'subagent' || hierarchy.hidden.has(id)
-      || hierarchy.executions.has(id)) return []
+    if (item === undefined || item.blank || hierarchy.hidden.has(id)
+      || (item.origin === 'subagent' && !hierarchy.executions.has(id))) return []
     const status = statuses.get(id)
     const values = item.projectionValues
     const workspaceTitle = group.get(id) ?? (item.cwd === undefined ? undefined : byPath.get(item.cwd))
     return [{
       id,
+      kind: workKind(scopedList, id),
       title: formatSessionDisplayLabel(item.displayTitle) || untitledLabel,
       workspace: workspaceTitle === undefined
         ? undefined
@@ -146,7 +149,7 @@ export function SessionManager(props: SessionManagerProps) {
   const groups = { all: active, pinned, archived, attention }
   const query = filter.query.trim().toLocaleLowerCase()
   const visible = groups[filter.scope].filter(row =>
-    [row.title, row.workspace, row.model].some(value => value?.toLocaleLowerCase().includes(query)),
+    [row.title, row.workspace, row.model, row.kind && t(`work.${row.kind}`)].some(value => value?.toLocaleLowerCase().includes(query)),
   )
   const hasFailure = hierarchy.error !== null || workspace.state === 'error'
   return (
@@ -174,6 +177,8 @@ export function SessionManager(props: SessionManagerProps) {
             parts={[{ value: String(attention.length) }]} note={t('manager.attentionHelp')}
             {...attention.length > 0 ? { openLabel: t('manager.attentionLink'), onOpen: () => { setManagerScope('attention') } } : {}} />
         </StatRow>
+        {spaceScope.activeSpaceId && filter.scope === 'all' && query === ''
+          && props.renderSlot?.('workspace.manager.related', { spaceId: spaceScope.activeSpaceId })}
         <div className={css.toolbar}>
           <Input className={clsx(css.search)} type="search" value={filter.query} placeholder={t('manager.search')}
             aria-label={t('manager.search')} icon={<IconSearchOutlineRegular size={16} />}
@@ -204,6 +209,7 @@ export function SessionManager(props: SessionManagerProps) {
                       {row.pinned && <IconPinOutlineRegular size={12} />}
                       <span>{row.title}</span>
                     </button>}
+                  {row.kind && <span className={css.workspace}>{t(`work.${row.kind}`)}</span>}
                   {row.workspace !== undefined && <div className={css.workspace}>{row.workspace}</div>}
                 </td>
                 <td><span className={css.status} data-status={row.archived ? 'archived' : row.status}>

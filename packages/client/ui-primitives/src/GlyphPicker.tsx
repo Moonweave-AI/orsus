@@ -25,6 +25,8 @@ export interface GlyphPickerIcon {
   readonly keywords: string
   /** 18px glyph drawn in the current text colour. */
   readonly glyph: ReactNode
+  /** Group the icon belongs to when the owner gives `iconGroups`. */
+  readonly group?: string | undefined
 }
 
 /** One emoji offered on the emoji tab. */
@@ -81,6 +83,10 @@ export interface GlyphPickerLabels {
   readonly frequent: string
   /** Remove button. */
   readonly remove: string
+  /** Button that shows every icon group; used with `iconGroups`. */
+  readonly moreIcons?: string | undefined
+  /** Button that goes back to the first group. */
+  readonly fewerIcons?: string | undefined
   /** Names of the default and five skin tones; without them no tone control is shown. */
   readonly tones?: readonly string[] | undefined
 }
@@ -111,10 +117,14 @@ export interface GlyphPickerProps {
   readonly labels: GlyphPickerLabels
   /** Emoji categories. */
   readonly emojiGroups: readonly GlyphPickerEmojiGroup[]
+  /** Leave the emoji tab out. */
+  readonly hideEmoji?: boolean | undefined
   /** Called with the chosen emoji, including its skin tone. */
   readonly onSelectEmoji: (emoji: string) => void
   /** Icons; without them there is no icons tab. */
   readonly icons?: readonly GlyphPickerIcon[] | undefined
+  /** Headed icon groups. Only the first is shown, unheaded, until the person asks for more or searches. */
+  readonly iconGroups?: readonly { readonly id: string; readonly label: string }[] | undefined
   /** Called with the chosen icon and colour name (empty without `colors`). */
   readonly onSelectIcon?: ((id: string, color: string) => void) | undefined
   /** Tint palette and the initially chosen colour. */
@@ -139,7 +149,8 @@ export interface GlyphPickerProps {
 
 const RECENT_KEY = 'orsus.glyphPicker.recentEmoji'
 const RECENT_MAX = 24
-const COLUMNS = 12
+const EMOJI_COLUMNS = 12
+const ICON_COLUMNS = 8
 /** Emoji cells rendered before the list is scrolled further. */
 const PAGE = 360
 const HANDS = ['✋', '✋🏻', '✋🏼', '✋🏽', '✋🏾', '✋🏿']
@@ -169,6 +180,7 @@ function moveInGrid(event: KeyboardEvent<HTMLDivElement>): void {
   if (grid === undefined) return
   const at = cells.indexOf(target)
   const i = grid.indexOf(target)
+  const COLUMNS = Number(event.currentTarget.querySelector('[data-grid]')?.getAttribute('data-columns') ?? EMOJI_COLUMNS)
   const column = i % COLUMNS
   let next: HTMLButtonElement | undefined
   if (event.key === 'ArrowRight') next = cells[at + 1]
@@ -198,7 +210,7 @@ export function GlyphPicker(props: GlyphPickerProps): ReactNode {
   const { labels, icons, emojiGroups, colors, upload, shuffle, onRemove } = props
   const tabs = [
     ...icons === undefined ? [] : [{ id: 'icons', label: labels.icons }],
-    { id: 'emoji', label: labels.emoji },
+    ...props.hideEmoji === true ? [] : [{ id: 'emoji', label: labels.emoji }],
     ...upload === undefined ? [] : [{ id: 'upload', label: upload.tab }],
   ]
   const firstTab = icons === undefined ? 'emoji' : 'icons'
@@ -210,6 +222,9 @@ export function GlyphPicker(props: GlyphPickerProps): ReactNode {
   const [tonesOpen, setTonesOpen] = useState(false)
   const [limit, setLimit] = useState(PAGE)
   const [recent] = useState(readRecent)
+  const [expanded, setExpanded] = useState(() => props.iconGroups !== undefined
+    && props.selectedIcon !== undefined
+    && icons?.find(icon => icon.id === props.selectedIcon)?.group !== props.iconGroups[0]?.id)
   const [url, setUrl] = useState(upload?.link?.initial ?? '')
   const [urlError, setUrlError] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -297,6 +312,24 @@ export function GlyphPicker(props: GlyphPickerProps): ReactNode {
     return sections.length === 0 ? <p className={css.empty}>{labels.noEmoji}</p> : sections
   }
 
+  const iconGroups = props.iconGroups
+  const iconGrid = (id: string, label: string, items: readonly GlyphPickerIcon[], headed: boolean): ReactNode => (
+    <div key={id} className={css.section}>
+      {headed && <div className={css.heading}>{label}</div>}
+      <div className={css.grid} data-grid="" data-columns={iconGroups === undefined ? undefined : ICON_COLUMNS} role="group" aria-label={label}>
+        {items.map(icon => (
+          <button
+            key={icon.id} type="button" className={css.cell} title={icon.label} aria-label={icon.label}
+            aria-pressed={props.selectedIcon === icon.id && (props.selectedColor ?? color) === color}
+            style={{ color: paint }} onClick={() => { props.onSelectIcon?.(icon.id, color) }}
+          >
+            {icon.glyph}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+
   const toneNames = labels.tones
   const hasTones = toneNames !== undefined && emojiGroups.some(group => group.items.some(item => item.tones !== undefined))
   const matches = icons?.filter(icon => icon.keywords.toLowerCase().includes(q)) ?? []
@@ -338,18 +371,16 @@ export function GlyphPicker(props: GlyphPickerProps): ReactNode {
           )}
           {search(labels.searchIcons)}
           <div className={css.scroll} onKeyDown={moveInGrid}>
-            {matches.length === 0 ? <p className={css.empty}>{labels.noIcons}</p> : (
-              <div className={css.grid} data-grid="" role="group" aria-label={labels.icons}>
-                {matches.map(icon => (
-                  <button
-                    key={icon.id} type="button" className={css.cell} title={icon.label} aria-label={icon.label}
-                    aria-pressed={props.selectedIcon === icon.id && (props.selectedColor ?? color) === color}
-                    style={{ color: paint }} onClick={() => { props.onSelectIcon?.(icon.id, color) }}
-                  >
-                    {icon.glyph}
-                  </button>
-                ))}
-              </div>
+            {matches.length === 0 ? <p className={css.empty}>{labels.noIcons}</p> : iconGroups === undefined || q !== ''
+              ? iconGrid('all', labels.icons, matches, false)
+              : iconGroups.slice(0, expanded ? undefined : 1).map(group => iconGrid(
+                group.id, group.label, matches.filter(icon => icon.group === group.id), expanded,
+              ))}
+            {iconGroups !== undefined && q === '' && iconGroups.length > 1 && (
+              <Button size="xs" variant="ghost" className={css.more} aria-expanded={expanded}
+                onClick={() => { setExpanded(value => !value) }}>
+                {expanded ? labels.fewerIcons : labels.moreIcons}
+              </Button>
             )}
           </div>
         </>

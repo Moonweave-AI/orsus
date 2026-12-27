@@ -43,7 +43,7 @@ The panel is a column inside the Conversation card, separated from the Conversat
 | Mode | Beside the Conversation | Under the Conversation |
 |---|---|---|
 | `push` (default) | Its own width, with a drag handle | 40% of the height |
-| `fullscreen` | Everything except a 368px Conversation, without a handle | Up to 58% of the height |
+| `fullscreen` | The entire frame below native controls | The same full frame, with a restore button in the tab strip |
 
 The expand control in the tab strip and a double-click on a tab switch the mode; when the panel is split, a double-click maximizes that tab's pane instead. Escape restores an expanded panel and closes one at its own width, unless a field, menu or dialog inside it takes the key; focus then moves to the toggle in the header.
 
@@ -55,6 +55,8 @@ The panel has no header row: the kit's tab strip is its whole top edge. The stri
 
 <a id="the-expand-button"></a>
 ## The window-corner controls
+
+The docked macOS sidebar extends to the native window edges. Its tab strip aligns with the main column header and the window controls.
 
 The shortcut reference includes right-sidebar toggle, split and panel expand commands. The same effective binding appears on the corresponding controls. Split and expand require focus within a visible dock pane; conversation focus leaves them unavailable. Split remains visible when unavailable; its focusable tooltip shows the current binding and explains the pane limit or width requirement. Files, browser, and terminal providers contribute their own commands. Guide buttons display effective shortcuts as unboxed text inline without duplicate tooltips.
 

@@ -49,5 +49,9 @@ describe('failureMessage', () => {
       expect(failureMessage('raw', code, t)).not.toBe('raw')
     }
     expect(failureMessage('raw', 'OTHER', t)).toBe('raw')
+    expect(failureMessage('400 {"type":"error","error":{"type":"x","message":"Insufficient Balance"}}', 'OTHER', t)).toBe('Insufficient Balance (400)')
+    expect(failureMessage('{"message":"Try later"}', 'OTHER', t)).toBe('Try later')
+    expect(failureMessage('Bad value {x', 'OTHER', t)).toBe('Bad value {x')
+    expect(failureMessage('Answer {"a":1}', 'OTHER', t)).toBe('Answer {"a":1}')
   })
 })

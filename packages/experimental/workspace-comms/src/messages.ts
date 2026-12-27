@@ -4,6 +4,9 @@
  * @module @moonweaveai/orsus-experimental-workspace-comms/messages
  */
 
+import { createHmac, randomBytes } from 'node:crypto'
+import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session/types'
+import { spaceOfProductSession } from './sessions.ts'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { CHAT_REF_KINDS, ChannelId, ChatMessageId, SpaceChat, type ChatDelivery, type ChatMessage, type ChatRef } from '@moonweaveai/orsus-experimental-space-chat'
 import {
@@ -13,8 +16,8 @@ import {
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './mission-scheduler.ts'
 import {
-  bumpPatch, entityHref, entityOf, guard, humanTitle, idOf, isRetired, looksLikeOpaqueId, nameOf, pageOf, plain, putPatch,
-  refOf, refuse, whereText, type CommsContext,
+  bumpPatch, entityHref, entityOf, guard, humanTitle, idOf, isRetired, isSharedGroupSession, looksLikeOpaqueId,
+  mayMemberOwnProductSession, nameOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext,
 } from './core.ts'
 import { addressesEveryone, isStopCommand, maskQuotedAndCode } from './floor-controller.ts'
 import { GROUP_KIND } from './groups.ts'
@@ -88,14 +91,59 @@ function forwardOf(c: CommsContext, message: ChatMessage): { from: string; text:
   return source.deleted === undefined ? { from, text: source.content, gone: false } : { from, text: '', gone: true }
 }
 
-/** Patches of every forwarded copy of one message, so their projected text follows it. */
-function copyPatches(c: CommsContext, id: string): EntityPatch[] {
-  return [...c.domain.table('forward').entries()]
-    .filter(([, from]) => from === id)
-    .map(([copy]) => putPatch(c, MESSAGE_KIND, copy))
+/** Result of a sent message: how its deliveries went, and the message and its conversation to refresh. */
+function postedOutcome(c: CommsContext, conv: string, actor: WorkspaceActor, id: ChatMessageId, deliveries: readonly ChatDelivery[]) {
+  return {
+    value: { id, deliveries: countDeliveries(c, deliveries) },
+    patches: [putPatch(c, MESSAGE_KIND, id, actor.spaceId), putPatch(c, GROUP_KIND, conv, actor.spaceId)],
+  }
 }
 
-function messageEntity(c: CommsContext, message: ChatMessage): WorkspaceEntity {
+/** Plan of an action that changes whether a message is shown, with the action that takes it back. */
+function visibilityPlan(
+  c: CommsContext, id: string, actor: WorkspaceActor,
+  change: { readonly key: 'message.deleted' | 'message.restored'; readonly inverse: 'restoreMessage' | 'deleteMessage'; readonly apply: (id: ChatMessage['id']) => Promise<unknown> },
+) {
+  const message = messageOf(c, id, actor)
+  return {
+    target: target(message.id, excerpt(message.content)),
+    text: { key: change.key, params: { excerpt: excerpt(message.content) } },
+    async apply() {
+      await guard(() => change.apply(message.id))
+      return {
+        value: null,
+        patches: [putPatch(c, MESSAGE_KIND, message.id, actor.spaceId), ...copyPatches(c, message.id, actor.spaceId)],
+      }
+    },
+    inverse: () => ({ action: change.inverse, input: { id: message.id } }),
+  }
+}
+
+/** Patches of every forwarded copy of one message, so their projected text follows it. */
+function copyPatches(c: CommsContext, id: string, spaceId: string): EntityPatch[] {
+  return [...c.domain.table('forward').entries()]
+    .filter(([, from]) => from === id)
+    .map(([copy]) => putPatch(c, MESSAGE_KIND, copy, spaceId))
+}
+
+/** A channel may outlive a membership. Its stored excerpt is visible only in its original active Space. */
+function visibleSessionExcerpt(c: CommsContext, ref: ChatRef, viewer: WorkspaceActor): boolean {
+  if (ref.kind !== 'session' || ref.excerpt === undefined) return false
+  const product = productId(ref.id)
+  if (product !== undefined) {
+    if (spaceOfProductSession(c, product) !== viewer.spaceId) return false
+  } else {
+    const record = c.domain.table('session').get(ref.id)
+    if (record === undefined || record.spaceId !== viewer.spaceId) return false
+    if (record.sessionId !== undefined && spaceOfProductSession(c, record.sessionId) !== viewer.spaceId) return false
+  }
+  if (viewer.kind === 'human') return c.registry.listMembers(viewer.spaceId)
+    .some(member => member.principalId === viewer.id && member.status === 'active')
+  const resident = c.residents.get(ResidentId(viewer.id))
+  return resident?.state === 'active' && resident.charter.personaPage.spaceId === viewer.spaceId
+}
+
+function messageEntity(c: CommsContext, message: ChatMessage, viewer: WorkspaceActor): WorkspaceEntity {
   const forwarded = forwardOf(c, message)
   const rx: Record<string, string[]> = {}
   for (const reaction of message.reactions ?? []) (rx[reaction.emoji] ??= []).push(idOf(reaction.by))
@@ -152,10 +200,16 @@ function messageEntity(c: CommsContext, message: ChatMessage): WorkspaceEntity {
         ...(step.status === undefined ? {} : { status: step.status }),
       }))),
     handoff,
-    refs: plain(message.refs.map(ref => ({ kind: ref.kind, id: ref.id }))),
+    refs: plain(message.refs.map(ref => ({
+      kind: ref.kind, id: ref.id,
+      ...(visibleSessionExcerpt(c, ref, viewer) ? {
+        excerpt: ref.excerpt,
+        ...ref.excerptRoleOffsets === undefined ? {} : { excerptRoleOffsets: [...ref.excerptRoleOffsets] },
+      } : {}),
+    }))),
     referenceUrls: message.referenceUrls === undefined ? undefined : plain([...message.referenceUrls]),
     card: message.envelopeId !== undefined,
-  })
+  }, viewer.spaceId)
 }
 
 function messageOf(c: CommsContext, id: string, actor: WorkspaceActor): ChatMessage {
@@ -370,7 +424,7 @@ interface SendExtra {
     readonly mediaType: string
     readonly data: string
   }[] | undefined
-  readonly refs?: readonly ChatRef[] | undefined
+  readonly refs?: readonly (ChatRef & { readonly preview?: string | undefined })[] | undefined
   readonly referenceUrls?: readonly string[] | undefined
   /** Original of a forwarded copy. */
   readonly forwardedFrom?: ChatMessageId | undefined
@@ -426,6 +480,148 @@ async function withdrawCopies(c: CommsContext, actor: WorkspaceActor, copies: re
   if (causes.length > 1) throw new AggregateError(causes, 'The forward failed and some of its copies could not be removed.')
 }
 
+interface ReferenceReader {
+  stat(id: SessionId): Promise<{ readonly eventCount?: number } | undefined>
+  open(id: SessionId, mode: 'read'): Promise<AsyncDisposable & {
+    read(offset?: number, count?: number): Promise<{ readonly events: readonly SessionEvent[] }>
+  }>
+}
+
+interface ReferenceQuery {
+  observeSession(id: SessionId, options: { projectionMode: 'none' }): Promise<Disposable & { readonly events: readonly SessionEvent[] }>
+}
+
+async function recentDialogueEvents(c: CommsContext, id: SessionId): Promise<{ events: readonly SessionEvent[]; earlierEvents: number }> {
+  const queries: { get(name: 'sessionQuery'): ReferenceQuery | undefined } | undefined = c.ctx
+  const query = queries?.get('sessionQuery')
+  const limit = c.limits.historyWindow
+  if (query !== undefined) {
+    using observation = await query.observeSession(id, { projectionMode: 'none' })
+    return { events: observation.events.slice(-limit), earlierEvents: Math.max(0, observation.events.length - limit) }
+  }
+  const services: { get(name: 'sessionPersistence'): ReferenceReader | undefined } | undefined = c.ctx
+  const reader = services?.get('sessionPersistence')
+  const count = await reader?.stat(id)
+  if (reader === undefined || count === undefined) refuse('session.not-found')
+  await using handle = await reader.open(id, 'read')
+  if (count.eventCount === undefined) {
+    const { events } = await handle.read()
+    return { events: events.slice(-limit), earlierEvents: Math.max(0, events.length - limit) }
+  }
+  const earlierEvents = Math.max(0, count.eventCount - limit)
+  return { events: (await handle.read(earlierEvents, limit)).events, earlierEvents }
+}
+
+function mayShare(c: CommsContext, actor: WorkspaceActor, session: string): boolean {
+  if (actor.kind !== 'human' || spaceOfProductSession(c, session) !== actor.spaceId) return false
+  return mayMemberOwnProductSession(c, actor.spaceId, session, actor.id)
+    || isSharedGroupSession(c, session, actor.id)
+}
+
+function requireSender(c: CommsContext, actor: WorkspaceActor, session: string): void {
+  if (!mayShare(c, actor, session)) refuse('session.not-found')
+}
+
+interface SessionDirectory {
+  list(request: object, signal: AbortSignal): Promise<{ readonly items: readonly {
+    readonly sessionId: string
+    readonly blank: boolean
+    readonly origin?: string
+    readonly formatStatus?: string
+    readonly projections?: { readonly values: Readonly<Record<string, unknown>> }
+  }[] }>
+}
+
+const productPrefix = 'product:'
+const productId = (id: string): string | undefined => id.startsWith(productPrefix) ? id.slice(productPrefix.length) : undefined
+
+/** Include conversations started directly from Home or Chat without creating a workspace work-session record. */
+async function referenceSessions(c: CommsContext, actor: WorkspaceActor) {
+  const services: { get(name: 'sessionController'): SessionDirectory | undefined } | undefined = c.ctx
+  const directory = services?.get('sessionController')
+  const listing = await directory?.list({}, new AbortController().signal)
+  const products = new Map(listing?.items.filter(item => !item.blank && item.origin !== 'subagent'
+    && !item.sessionId.startsWith('resident-') && item.formatStatus !== 'migration-required'
+    && mayShare(c, actor, item.sessionId)).map(item => [item.sessionId, item]))
+  const rows: { id: string; title: string; agent?: string }[] = []
+  for (const [, work] of c.domain.table('session').entries()) {
+    if (work.spaceId !== actor.spaceId) continue
+    if (work.sessionId !== undefined) {
+      const eligible = listing === undefined ? mayShare(c, actor, work.sessionId) : products.delete(work.sessionId)
+      if (!eligible) continue
+    }
+    if (work.closedAt === undefined) rows.push({ id: work.id, title: work.title, agent: work.agent })
+  }
+  for (const [id, item] of products) {
+    rows.push({ id: productPrefix + id, title: humanTitle(item.projections?.values['title'], id, '') })
+  }
+  return rows
+}
+
+function recipients(c: CommsContext, actor: WorkspaceActor, conv: string): string[] {
+  const channel = c.chat.channel(ChannelId(conv), refOf(actor))
+  if (actor.kind !== 'human' || channel === undefined || c.workspace.get(GROUP_KIND, EntityId(conv), actor) === undefined
+    || !channel.members.some(member => member.kind === 'human' && member.principal === actor.id)) refuse('group.not-found')
+  const roster = c.registry.listMembers(actor.spaceId)
+  for (const member of channel.members) {
+    if (member.kind === 'human') {
+      const role = roster.find(item => item.principalId === member.principal && item.status === 'active')?.role
+      if (role === undefined || (member.principal === actor.id && role === 'guest')) refuse('group.not-found')
+    } else if (c.residents.get(member.resident)?.charter.personaPage.spaceId !== actor.spaceId) refuse('group.not-found')
+  }
+  return channel.members.map(idOf).sort()
+}
+
+/** Share only dialogue text from a verified work session. Tool calls, hidden inputs and reasoning stay private. */
+async function resolveReference(c: CommsContext, actor: WorkspaceActor, ref: ChatRef): Promise<{
+  ref: ChatRef
+  range?: { earlierEvents: number; textLimited: boolean }
+}> {
+  if (ref.kind !== 'person' && ref.kind !== 'file' && ref.kind !== 'session') return { ref }
+  const product = ref.kind === 'session' ? productId(ref.id) : undefined
+  const entity: Readonly<Record<string, unknown>> | undefined = product === undefined ? c.workspace.get(ref.kind, EntityId(ref.id), actor)
+    : (await referenceSessions(c, actor)).find(item => item.id === ref.id)
+  if (entity === undefined || entity['trashed'] === true) refuse('chat.refs-invalid')
+  const session = product ?? entity['sessionId']
+  if (ref.kind === 'session' && typeof session === 'string') {
+    requireSender(c, actor, session)
+    const { events, earlierEvents } = await recentDialogueEvents(c, SessionId(session))
+    requireSender(c, actor, session)
+    const dialogue: { role: string; text: string }[] = []
+    let budget = c.limits.sessionExcerptChars
+    let textLimited = false
+    for (const event of [...events].reverse()) {
+      const message = event.type === 'user/message' && event.data.source.kind === 'user' ? event.data
+        : event.type === 'assistant/message' && !event.data.interrupted ? event.data.message : undefined
+      if (message === undefined) continue
+      const body = message.content.filter(part => part.type === 'text').map(part => part.text).join('').trim()
+      if (!body) continue
+      textLimited = body.length > budget
+      const text = body.slice(0, budget).replace(/[\uD800-\uDBFF]$/u, '')
+      if (text) dialogue.unshift({ role: message.role, text })
+      if (textLimited) break
+      budget -= text.length
+    }
+    const title = entity['title']
+    let excerpt = typeof title === 'string' ? title : ''
+    const excerptRoleOffsets: number[] = []
+    for (const item of dialogue) {
+      if (excerpt !== '') excerpt += '\n\n'
+      excerptRoleOffsets.push(excerpt.length)
+      excerpt += item.role + '\n' + item.text
+    }
+    return { ref: { kind: ref.kind, id: ref.id, excerpt, excerptRoleOffsets }, range: { earlierEvents, textLimited } }
+  }
+  const fields = ref.kind === 'session' ? ['title', 'agent', 'status', 'project', 'task']
+    : ref.kind === 'person' ? ['name', 'kind', 'title', 'role', 'status'] : ['name', 'size', 'mediaType']
+  const summary = Object.fromEntries(fields.map(key => [key, entity[key]]))
+  // What the receiving agent reads: the file's text, or how to reach the member.
+  if (ref.kind === 'file' && typeof entity['body'] === 'string') summary['text'] = entity['body'].slice(0, c.limits.sessionExcerptChars)
+  if (ref.kind === 'file') summary['read'] = `workspace_get {"kind":"file","id":"${ref.id}"}`
+  if (ref.kind === 'person') summary['reach'] = `workspace_act {"action":"createDM","input":{"with":"${ref.id}"}}, then sendMessage`
+  return { ref: { kind: ref.kind, id: ref.id, excerpt: JSON.stringify(summary) } }
+}
+
 /**
  * Register the `message` kind and its actions.
  * @param c - communication context.
@@ -433,6 +629,23 @@ async function withdrawCopies(c: CommsContext, actor: WorkspaceActor, copies: re
  * @returns one disposer that removes every registration.
  */
 export function registerMessages(c: CommsContext, workspace: WorkspaceDomainService): () => void {
+  // A consent token binds this host lifetime, sender, conversation, session and the members who cannot open it.
+  const key = randomBytes(32)
+  const previewOf = (actor: WorkspaceActor, conv: string, ref: ChatRef) => {
+    const members = recipients(c, actor, conv)
+    const session = productId(ref.id) ?? c.workspace.get('session', EntityId(ref.id), actor)?.['sessionId']
+    // Members of the conversation who cannot open this session themselves; the sender is asked before they read it.
+    const outsiders = typeof session !== 'string' ? [] : (c.chat.channel(ChannelId(conv), refOf(actor))?.members ?? [])
+      .filter(member => member.kind === 'human' && member.principal !== actor.id
+        && !mayShare(c, { ...actor, id: member.principal }, session))
+      .map(idOf)
+    const preview = createHmac('sha256', key)
+      .update(JSON.stringify([actor.spaceId, actor.id, conv, outsiders, ref.id])).digest('hex')
+    return {
+      preview, members, outsiders, excerpt: ref.excerpt ?? '',
+      ...ref.excerptRoleOffsets === undefined ? {} : { excerptRoleOffsets: ref.excerptRoleOffsets },
+    }
+  }
   const posting = (actor: WorkspaceActor, conv: string, text: string, extra: SendExtra) => ({
     target: target(UNPOSTED, excerpt(text)),
     text: { key: 'message.sent', params: { excerpt: excerpt(text) } },
@@ -451,7 +664,20 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         .filter((item): item is Extract<ActorRef, { kind: 'human' }> => item.kind === 'human')
       const combined = [...new Set([...mentionedAgents, ...explicitRoute])]
       const route = combined.length > 0 ? combined : undefined
-      const refs: ChatRef[] = [...(extra.refs ?? [])]
+      const refs: ChatRef[] = []
+      const linked = extra.refs ?? []
+      if (linked.some(ref => ref.kind === 'session' || ref.kind === 'person' || ref.kind === 'file')
+        && c.workspace.get(GROUP_KIND, EntityId(conv), actor) === undefined) refuse('group.not-found')
+      for (const { kind, id } of linked) {
+        refs.push((await resolveReference(c, actor, { kind, id })).ref)
+      }
+      for (const [index, ref] of refs.entries()) {
+        if (ref.kind !== 'session') continue
+        const consent = previewOf(actor, conv, ref)
+        if (consent.outsiders.length > 0 && consent.preview !== linked[index]?.preview) refuse('chat.refs-invalid')
+        const session = productId(ref.id) ?? c.workspace.get('session', EntityId(ref.id), actor)?.['sessionId']
+        if (typeof session === 'string') requireSender(c, actor, session)
+      }
       if (extra.replyTo !== undefined && !refs.some(ref => ref.kind === 'message' && ref.id === extra.replyTo)) {
         refs.push({ kind: 'message', id: extra.replyTo })
       }
@@ -554,11 +780,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           ? await collab.dispatch(dispatchReq, { sourceMessageId: posted.message.id })
           : await collab.dispatch(dispatchReq)
         const deliveries = isCollabHandle(collab) ? collab.deliveriesForWave(wave.waveId) : posted.deliveries
-        const id = posted.message.id
-        return {
-          value: { id, deliveries: countDeliveries(c, deliveries) },
-          patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
-        }
+        return postedOutcome(c, conv, actor, posted.message.id, deliveries)
       }
 
       // 1. Auto-resume an open human gate step when that human posts a plain reply in the channel.
@@ -577,11 +799,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
             verdict: classifyHumanReplyVerdict(text),
             note: text,
           })
-          const id = posted.message.id
-          return {
-            value: { id, deliveries: countDeliveries(c, posted.deliveries) },
-            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
-          }
+          return postedOutcome(c, conv, actor, posted.message.id, posted.deliveries)
         }
       }
 
@@ -607,7 +825,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           const id = posted.message.id
           return {
             value: { id, deliveries: { delivered: 0, skipped: 0, failed: 0 } },
-            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
+            patches: [putPatch(c, MESSAGE_KIND, id, actor.spaceId), putPatch(c, GROUP_KIND, conv, actor.spaceId)],
           }
         }
 
@@ -618,11 +836,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           c.floorController?.recordHumanTurn(conv)
           const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
-          const id = posted.message.id
-          return {
-            value: { id, deliveries: countDeliveries(c, posted.deliveries) },
-            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
-          }
+          return postedOutcome(c, conv, actor, posted.message.id, posted.deliveries)
         }
 
         // 2c. Explicit mixed @Human + @Agent confirmation gates still use the human-gate coordinator.
@@ -700,11 +914,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
             allowPass: true,
             beforeDeliver: (resident) => { c.syncChatPermissions?.(conv, [resident]) },
           })
-          const id = posted.message.id
-          return {
-            value: { id, deliveries: countDeliveries(c, deliveries) },
-            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
-          }
+          return postedOutcome(c, conv, actor, posted.message.id, deliveries)
         }
 
         // Single-agent direct path (or fallback when floorController is not mounted).
@@ -716,11 +926,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         })
         await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
         notifyDelivered(posted.deliveries)
-        const id = posted.message.id
-        return {
-          value: { id, deliveries: countDeliveries(c, posted.deliveries) },
-          patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
-        }
+        return postedOutcome(c, conv, actor, posted.message.id, posted.deliveries)
       }
 
       // 3. Multi-agent or mixed human-agent mentions in DMs or agent-authored sends.
@@ -745,11 +951,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         collab.observeAgentMessage(conv, actor.id, text)
       }
       notifyDelivered(posted.deliveries)
-      const id = posted.message.id
-      return {
-        value: { id, deliveries: countDeliveries(c, posted.deliveries) },
-        patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
-      }
+      return postedOutcome(c, conv, actor, posted.message.id, posted.deliveries)
     },
   })
   /** Posts one message; the activity row names the id it got, so the row's excerpt can follow a deletion. */
@@ -783,12 +985,12 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         ? c.chat.channels(ref).filter(channel => channel.scope.kind === 'group' || channel.scope.kind === 'dm').map(channel => channel.id)
         : [ChannelId(named)]
       const items = conversations.flatMap(conv => c.chat.messages(conv, ref).slice(-c.limits.historyWindow))
-        .map(message => messageEntity(c, message))
+        .map(message => messageEntity(c, message, viewer))
       return pageOf(items, filter)
     },
     get(id: EntityId, viewer: WorkspaceActor): WorkspaceEntity | undefined {
       const message = c.chat.message(ChatMessageId(id), refOf(viewer))
-      return message === undefined ? undefined : messageEntity(c, message)
+      return message === undefined ? undefined : messageEntity(c, message, viewer)
     },
   })
   const sk = workspace.schemaKit
@@ -822,6 +1024,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
   }
   const refField = sk.struct({
     kind: sk.enum(CHAT_REF_KINDS),
+    preview: sk.optional(sk.string({ min: 1 })),
     id: sk.string({ min: 1 }),
   })
   const forwardInput = sk.object({
@@ -888,6 +1091,47 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         }
       },
     }),
+    workspace.registerAction('listSessionReferences', {
+      authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'List the sender’s shareable conversations without returning their dialogue.',
+      input: sk.object({ conv: sk.entityRef(GROUP_KIND) }),
+      plan(input, actor) {
+        recipients(c, actor, input.conv)
+        return {
+          target: target(UNPOSTED, ''),
+          text: { key: 'message.attachment-read' },
+          silent: true,
+          reads: true,
+          async apply() {
+            const value = await referenceSessions(c, actor)
+            recipients(c, actor, input.conv)
+            return { value, patches: [] }
+          },
+        }
+      },
+    }),
+    workspace.registerAction('previewSessionReference', {
+      authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Preview a work session excerpt for its sender before sharing it in one conversation.',
+      input: sk.object({ conv: sk.entityRef(GROUP_KIND), id: sk.string({ min: 1 }) }),
+      plan(input, actor) {
+        recipients(c, actor, input.conv)
+        return {
+          target: target(UNPOSTED, ''),
+          text: { key: 'message.attachment-read' },
+          silent: true,
+          reads: true,
+          async apply() {
+            const { ref, range } = await resolveReference(c, actor, { kind: 'session', id: input.id })
+            return { value: { ...previewOf(actor, input.conv, ref), range }, patches: [] }
+          },
+        }
+      },
+    }),
     workspace.registerAction('sendMessage', {
       authority: 'routine',
       area: 'comms',
@@ -951,7 +1195,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
                 }).apply()
                 made.push(sent.value.id)
                 await c.domain.table('forward').put(sent.value.id, sourceId)
-                patches.push(...sent.patches, putPatch(c, MESSAGE_KIND, sent.value.id))
+                patches.push(...sent.patches, putPatch(c, MESSAGE_KIND, sent.value.id, actor.spaceId))
               } catch (error) {
                 // A send can fail after its copy was stored, so the failed conversation is searched too.
                 const stored = copiesIn(conv).filter(id => !held.has(id))
@@ -988,7 +1232,10 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
               },
               [input.text],
             )
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id), ...copyPatches(c, message.id)] }
+            return {
+              value: null,
+              patches: [putPatch(c, MESSAGE_KIND, message.id, actor.spaceId), ...copyPatches(c, message.id, actor.spaceId)],
+            }
           },
           inverse: () => ({ action: 'editMessage', input: { id: message.id, text: message.content } }),
         }
@@ -1000,16 +1247,78 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       kind: MESSAGE_KIND,
       summary: 'Soft-delete a message.',
       input: idInput,
+      plan: (input, actor) => visibilityPlan(c, input.id, actor, {
+        key: 'message.deleted', inverse: 'restoreMessage', apply: id => c.chat.deleteMessage(id, refOf(actor)),
+      }),
+    }),
+    workspace.registerAction('removeMessages', {
+      authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Delete messages: your own, or any in a group you own, for everybody; the others from your own view.',
+      input: sk.object({ ids: sk.array(messageIdField, { min: 1 }) }),
       plan(input, actor) {
-        const message = messageOf(c, input.id, actor)
+        const ref = refOf(actor)
+        if (ref.kind !== 'human') refuse('group.human-creator')
+        const rows = input.ids.map(id => messageOf(c, id, actor))
+        const forAll = rows.filter((message) => {
+          const creator = c.chat.channel(message.channelId, ref)?.group?.createdBy
+          return message.deleted === undefined && message.envelopeId === undefined
+            && (idOf(message.author) === actor.id || (creator !== undefined && idOf(creator) === actor.id))
+        })
+        const own = rows.filter(message => !forAll.includes(message))
         return {
-          target: target(message.id, excerpt(message.content)),
-          text: { key: 'message.deleted', params: { excerpt: excerpt(message.content) } },
+          target: target(rows[0]?.id ?? UNPOSTED, ''),
+          text: { key: 'message.deleted', params: { excerpt: '' } },
+          inverse: () => ({
+            action: 'restoreMessages',
+            input: { ids: forAll.map(message => message.id), own: own.map(message => message.id) },
+          }),
           async apply() {
-            await guard(() => c.chat.deleteMessage(message.id, refOf(actor)))
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id), ...copyPatches(c, message.id)] }
+            const patches: EntityPatch[] = []
+            for (const message of forAll) {
+              await guard(() => c.chat.deleteMessage(message.id, ref))
+              patches.push(putPatch(c, MESSAGE_KIND, message.id, actor.spaceId), ...copyPatches(c, message.id, actor.spaceId))
+            }
+            for (const [conv, hidden] of Map.groupBy(own, message => message.channelId)) {
+              const before = c.chat.preferences(ref).get(conv)?.removed ?? []
+              const removed = [...new Set([...before, ...hidden.map(message => message.id)])]
+              await guard(() => c.chat.setPreference(conv, { removed }, ref))
+              patches.push(putPatch(c, GROUP_KIND, conv, actor.spaceId))
+            }
+            return { value: null, patches }
           },
-          inverse: () => ({ action: 'restoreMessage', input: { id: message.id } }),
+        }
+      },
+    }),
+    workspace.registerAction('restoreMessages', {
+      authority: 'routine',
+      area: 'comms',
+      kind: MESSAGE_KIND,
+      summary: 'Undo deleting messages.',
+      input: sk.object({ ids: sk.array(messageIdField), own: sk.array(messageIdField) }),
+      plan(input, actor) {
+        const ref = refOf(actor)
+        if (ref.kind !== 'human') refuse('group.human-creator')
+        const own = input.own.map(id => messageOf(c, id, actor))
+        return {
+          target: target(UNPOSTED, ''),
+          text: { key: 'message.restored', params: { excerpt: '' } },
+          silent: true,
+          async apply() {
+            const patches: EntityPatch[] = []
+            for (const id of input.ids) {
+              await guard(() => c.chat.restoreMessage(ChatMessageId(id), ref))
+              patches.push(putPatch(c, MESSAGE_KIND, id, actor.spaceId), ...copyPatches(c, ChatMessageId(id), actor.spaceId))
+            }
+            for (const [conv, shown] of Map.groupBy(own, message => message.channelId)) {
+              const ids = new Set<string>(shown.map(message => message.id))
+              const removed = (c.chat.preferences(ref).get(conv)?.removed ?? []).filter(id => !ids.has(id))
+              await guard(() => c.chat.setPreference(conv, { removed }, ref))
+              patches.push(putPatch(c, GROUP_KIND, conv, actor.spaceId))
+            }
+            return { value: null, patches }
+          },
         }
       },
     }),
@@ -1019,18 +1328,9 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       kind: MESSAGE_KIND,
       summary: 'Restore a previously deleted message.',
       input: idInput,
-      plan(input, actor) {
-        const message = messageOf(c, input.id, actor)
-        return {
-          target: target(message.id, excerpt(message.content)),
-          text: { key: 'message.restored', params: { excerpt: excerpt(message.content) } },
-          async apply() {
-            await guard(() => c.chat.restoreMessage(message.id, refOf(actor)))
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id), ...copyPatches(c, message.id)] }
-          },
-          inverse: () => ({ action: 'deleteMessage', input: { id: message.id } }),
-        }
-      },
+      plan: (input, actor) => visibilityPlan(c, input.id, actor, {
+        key: 'message.restored', inverse: 'deleteMessage', apply: id => c.chat.restoreMessage(id, refOf(actor)),
+      }),
     }),
     workspace.registerAction('toggleReaction', {
       authority: 'routine',
@@ -1045,7 +1345,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           text: { key: 'message.reacted', params: { emoji: input.emoji } },
           async apply() {
             await guard(() => c.chat.toggleReaction(message.id, input.emoji, refOf(actor)))
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id)] }
+            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id, actor.spaceId)] }
           },
           inverse: () => ({ action: 'toggleReaction', input }),
         }
@@ -1065,7 +1365,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           text: { key: pinned ? 'message.pinned' : 'message.unpinned', params: { excerpt: excerpt(message.content) } },
           async apply() {
             await guard(() => c.chat.setPinned(message.id, pinned, refOf(actor)))
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id)] }
+            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id, actor.spaceId)] }
           },
           inverse: () => ({ action: 'pinMessage', input: { id: message.id, pinned: !pinned } }),
         }

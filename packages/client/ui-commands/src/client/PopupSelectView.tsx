@@ -10,11 +10,11 @@
  * null; the overlay slot stays mounted. The card height clamps to the space
  * above the composer.
  */
-import { Button, MenuGroup, MenuSurface, observeStickyMenuGroups, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, MenuGroup, MenuSurface, observeStickyMenuGroups, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import { IconCheckOutlineRegular, isDomNode, RiskConfirmation, useAnchoredMaxHeight, windowOf } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconCheckOutlineRegular, isComposingKey, isDomNode, RiskConfirmation, useAnchoredMaxHeight, windowOf } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { filterOptions } from './popup.ts'
 import type { SelectOption } from './contract.ts'
@@ -96,6 +96,7 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
     : state.options.length === 0 ? state.searchLabels.empty : state.searchLabels.noResults
 
   const onKeyDown = (ev: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (isComposingKey(ev)) return
     // ArrowLeft/ArrowRight fall through on purpose: the search input keeps
     // its native caret movement.
     switch (ev.key) {
@@ -108,6 +109,7 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
         popup.move(-1)
         return
       case 'Enter':
+        if (ev.target !== searchRef.current) return
         ev.preventDefault()
         void popup.select(state.active)
         return
@@ -172,12 +174,12 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
             onChange={(ev) => { popup.setSearch(ev.currentTarget.value) }}
           />
           {state.error !== null && (
-            <div className={css.error} role="alert">
+            <ErrorBar>
               <span className={css.errorText}>{state.error}</span>
               {state.status === 'failed' && (
                 <Button variant="secondary" size="xs" onClick={() => { popup.retry() }}>{t('retry')}</Button>
               )}
-            </div>
+            </ErrorBar>
           )}
           {state.status === 'pending' && <SkeletonRows rows={3} label={t('status.loading')} />}
           {state.submitting && <div className={css.status}>{t('status.applying')}</div>}

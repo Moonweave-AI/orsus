@@ -41,7 +41,7 @@ export function isOpaqueIdentifier(value: string): boolean {
  */
 export function formatReadableSessionTitle(title: string | undefined, fallback = ''): string {
   if (title === undefined) return fallback
-  const trimmed = title.trim()
+  const trimmed = title.trim().replace(/(?:^|\s*·\s*)automation:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu, '').trim()
   if (trimmed === '' || isOpaqueIdentifier(trimmed)) return fallback
   return trimmed
 }

@@ -1,6 +1,6 @@
 /** Catalog query states shared by the task list, the detail, and the task tab. */
 import type { ReactNode } from 'react'
-import { Button, ErrorState } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, ErrorState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './TaskManagerPage.module.css'
 
@@ -37,7 +37,7 @@ export function CatalogFeedback({ status, populated, onRetry, compact = false, t
     </div>}
     {status === 'error' && (populated
       ? <div className={css.notice}>
-        <p role="alert">{t('list.error')}</p>
+        <ErrorBar>{t('list.error')}</ErrorBar>
         <Button variant="secondary" size="sm" onClick={() => { void onRetry() }}>{t('list.retry')}</Button>
       </div>
       : <ErrorState

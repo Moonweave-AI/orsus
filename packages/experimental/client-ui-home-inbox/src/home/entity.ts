@@ -5,7 +5,6 @@
  */
 
 import type { InboxActivity } from '@moonweaveai/orsus-experimental-human-inbox/types'
-import type { HomeProactiveSummary } from '../proactive/types.ts'
 
 /** Name of the Home aggregate kind on the workspace domain. */
 export const HOME_KIND = 'home'
@@ -167,8 +166,17 @@ export type HomeFields = {
   readonly choices: HomeChoices
   /** Number of active app connections in the Space, saving the client from loading the full plugin catalogue. */
   readonly connectedAppsCount?: number
-  /** Optional proactive digest, check-in card, and top inner thoughts when proactive services are active. */
-  readonly proactive?: HomeProactiveSummary
+  /** Newest result of each agent that works on its own, from the last day. */
+  readonly worksAlone?: HomeWorksAloneRow[]
+}
+
+/** What one agent found while working on its own. */
+export type HomeWorksAloneRow = {
+  readonly id: string
+  readonly name: string
+  readonly summary: string
+  readonly sessionId: string
+  readonly needsYou: boolean
 }
 
 /** Input of `capture`. */
@@ -212,4 +220,4 @@ export type TrashCaptureInput = {
 }
 
 /** Names of the Home actions registered on the workspace domain. */
-export const HOME_ACTIONS = ['capture', 'trashCapture', 'remindLater', 'wakeInbox', 'setHomeLayout', 'dismissOnboarding', 'markAwaySeen'] as const
+export const HOME_ACTIONS = ['capture', 'trashCapture', 'remindLater', 'wakeInbox', 'setHomeLayout', 'dismissOnboarding', 'markAwaySeen', 'reportPresence'] as const

@@ -1,4 +1,4 @@
-/** Rows of the Apps tab: connectable apps, MCP servers and templates, and catalogue products, with grouping and search. */
+/** Rows of the Apps tab: unified native + MCP product rows, purpose groups, featured showcase, and search/filtering. */
 
 import type { AppView, DirectoryView } from '@moonweaveai/orsus-experimental-integrations'
 import type {
@@ -13,6 +13,76 @@ export const FAMILIES: readonly AppFamily[] = [
   'code', 'messages', 'tasks', 'pages', 'files', 'office', 'feeds', 'research', 'design', 'monitoring', 'data', 'ai',
   'search', 'business', 'automation', 'identity',
 ]
+
+/** The 14 purpose groups of the Apps directory, in the exact order of the design brief. */
+export type PurposeGroup =
+  | 'messaging'
+  | 'mail-calendar'
+  | 'documents-knowledge'
+  | 'projects'
+  | 'code-devtools'
+  | 'design-media'
+  | 'data-research'
+  | 'ai-models'
+  | 'networks-devices'
+  | 'home'
+  | 'news-feeds'
+  | 'finance'
+  | 'notifications'
+  | 'automation'
+
+/** Ordered list of all 14 purpose groups. */
+export const PURPOSE_GROUPS: readonly PurposeGroup[] = [
+  'messaging',
+  'mail-calendar',
+  'documents-knowledge',
+  'projects',
+  'code-devtools',
+  'design-media',
+  'data-research',
+  'ai-models',
+  'networks-devices',
+  'home',
+  'news-feeds',
+  'finance',
+  'notifications',
+  'automation',
+]
+
+/** The 11 owner-named apps featured at the top of the Apps directory, in exact priority order. */
+export const FEATURED_APP_IDS = [
+  'qq',
+  'wechat',
+  'feishu',
+  'wecom',
+  'slack',
+  'notion',
+  'obsidian',
+  'netbird',
+  'tailscale',
+  'vscode',
+  'github',
+] as const
+
+const FEATURED_INDEX: ReadonlyMap<string, number> = new Map(
+  FEATURED_APP_IDS.map((id, idx) => [id, idx]),
+)
+
+/**
+ * Return the featured priority rank (`0..10`) for a row when it is one of the 11 featured apps, or `undefined`.
+ * @param row - unified app row.
+ * @returns zero-based featured rank, or undefined.
+ */
+export function featuredRankOf(row: Pick<AppRow, 'id' | 'template'>): number | undefined {
+  const direct = FEATURED_INDEX.get(row.id)
+  if (direct !== undefined) return direct
+  const stripped = row.id.startsWith('mcp:') ? row.id.slice(4) : undefined
+  if (stripped !== undefined) {
+    const byMcp = FEATURED_INDEX.get(stripped)
+    if (byMcp !== undefined) return byMcp
+  }
+  return row.template === undefined ? undefined : FEATURED_INDEX.get(row.template.slug)
+}
 
 /** Connection state of a row. */
 export type RowState = 'connected' | 'signin' | 'unreachable' | 'off' | 'none' | 'unconnectable'
@@ -29,11 +99,12 @@ export interface AppRow {
   readonly name: string
   /** One line in the member's language. */
   readonly summary: string
-  /** Lower-case text searched: name, summary, and family in both languages. */
+  /** Lower-case text searched: name, summary, family, and purpose in both languages. */
   readonly haystack: string
   readonly family: AppFamily
+  readonly purpose: PurposeGroup
   readonly cost: AppCost
-  /** simple-icons slug. */
+  /** simple-icons slug or `generic:*` line glyph. */
   readonly mark?: string | undefined
   readonly state: RowState
   readonly group: RowGroup
@@ -43,10 +114,13 @@ export interface AppRow {
   readonly connections: readonly ConnectionView[]
   readonly connector?: PluginEntity | undefined
   readonly template?: McpConnectorTemplate | undefined
+  /** Further MCP routes for this product, each with its own identity and connection state. */
+  readonly servers?: readonly AppRow[] | undefined
 }
 
-/** Choices of the filter menu; an absent choice filters nothing. */
+/** Choices of the filter menu and purpose sidebar; an absent choice filters nothing. */
 export interface AppFilter {
+  readonly purpose?: PurposeGroup | undefined
   readonly family?: AppFamily | undefined
   readonly cost?: AppCost | undefined
   readonly state?: 'connected' | 'none' | 'attention' | undefined
@@ -76,10 +150,79 @@ const DOMAIN_FAMILY: Readonly<Record<ExtensionDomainCategory, AppFamily>> = {
 }
 
 const FAMILY_OF_BRAND: Readonly<Partial<Record<string, AppFamily>>> = {
-  figma: 'design', sentry: 'monitoring', 'google-drive': 'files', linear: 'tasks', cloudflare: 'automation',
+  figma: 'design', sentry: 'monitoring', 'google-drive': 'files', linear: 'tasks', cloudflare: 'code',
 }
 
-const MARK_OF_BRAND: Readonly<Record<string, string>> = { postgres: 'postgresql', 'google-drive': 'googledrive' }
+const MARK_OF_BRAND: Readonly<Record<string, string>> = {
+  postgres: 'postgresql',
+  'google-drive': 'googledrive',
+  playwright: 'generic:code',
+  slack: 'generic:chat',
+}
+
+/**
+ * Match the directory's icon on detail and setup pages.
+ * @param brand - connector brand when recognized.
+ * @returns the icon slug.
+ */
+export function connectorMark(brand: string | undefined): string | undefined {
+  return brand === undefined ? undefined : MARK_OF_BRAND[brand] ?? brand
+}
+
+const MAIL_CALENDAR_IDS: ReadonlySet<string> = new Set([
+  'calendar', 'google-calendar', 'calendly', 'mail', 'gmail', 'outlook', 'jmap', 'contacts',
+])
+const HOME_IDS: ReadonlySet<string> = new Set([
+  'home-assistant', 'open-meteo', 'openstreetmap', 'rail-12306',
+])
+const NOTIFICATION_IDS: ReadonlySet<string> = new Set([
+  'ntfy', 'gotify', 'apprise', 'web-push', 'websub', 'twilio-sms',
+])
+const NETWORK_DEVICE_IDS: ReadonlySet<string> = new Set([
+  'netbird', 'tailscale', 'headscale', 'syncthing', 'rclone', 'nomad', 'kubernetes', 'docker-engine', 'slurm',
+])
+const FINANCE_IDS: ReadonlySet<string> = new Set([
+  'actual-budget', 'fred', 'imf', 'world-bank', 'oecd', 'sec-edgar', 'cninfo', 'hkexnews', 'ecb-data',
+])
+const DESIGN_MEDIA_IDS: ReadonlySet<string> = new Set([
+  'figma', 'mcp:figma', 'penpot', 'kroki', 'pinterest', 'dribbble', 'artstation', 'deviantart', 'awwwards',
+  'unsplash', 'pexels', 'openverse', 'wikimedia-commons', 'sketchfab', 'youtube', 'bilibili', 'vimeo',
+  'peertube', 'apple-podcasts', 'spotify', 'bangumi', 'anilist', 'myanimelist', 'xigua',
+])
+
+/**
+ * Classify an app or connector into one of the 14 user-facing purpose groups.
+ * @param id - app or connector id.
+ * @param family - underlying product family.
+ * @returns purpose group key.
+ */
+export function purposeOfRow(id: string, family: AppFamily): PurposeGroup {
+  const clean = id.replace(/^mcp:/, '')
+  if (MAIL_CALENDAR_IDS.has(id) || MAIL_CALENDAR_IDS.has(clean)) return 'mail-calendar'
+  if (HOME_IDS.has(id) || HOME_IDS.has(clean)) return 'home'
+  if (NOTIFICATION_IDS.has(id) || NOTIFICATION_IDS.has(clean)) return 'notifications'
+  if (NETWORK_DEVICE_IDS.has(id) || NETWORK_DEVICE_IDS.has(clean)) return 'networks-devices'
+  if (FINANCE_IDS.has(id) || FINANCE_IDS.has(clean)) return 'finance'
+  if (DESIGN_MEDIA_IDS.has(id) || DESIGN_MEDIA_IDS.has(clean)) return 'design-media'
+  switch (family) {
+    case 'messages': return 'messaging'
+    case 'pages':
+    case 'office':
+    case 'files': return 'documents-knowledge'
+    case 'tasks': return 'projects'
+    case 'code': return 'code-devtools'
+    case 'design': return 'design-media'
+    case 'data':
+    case 'research':
+    case 'search': return 'data-research'
+    case 'ai': return 'ai-models'
+    case 'monitoring': return 'networks-devices'
+    case 'feeds': return 'news-feeds'
+    case 'business': return 'finance'
+    case 'automation':
+    case 'identity': return 'automation'
+  }
+}
 
 /** Templates whose server is free software that runs on the member's own machine. */
 const FREE_TEMPLATES: ReadonlySet<string> = new Set(['postgres', 'playwright'])
@@ -91,12 +234,19 @@ const FREE_TEMPLATES: ReadonlySet<string> = new Set(['postgres', 'playwright'])
  */
 export const familyKey = (family: AppFamily): DirectoryKey => `family.${family}`
 
-function familyText(family: AppFamily): string {
-  return `${directoryEn[familyKey(family)]} ${directoryZh[familyKey(family)]}`
+/**
+ * Message key of a purpose group name.
+ * @param purpose - purpose group.
+ * @returns the key.
+ */
+export const purposeKey = (purpose: PurposeGroup): DirectoryKey => `purpose.${purpose}`
+
+function familyText(family: AppFamily, purpose: PurposeGroup): string {
+  return `${directoryEn[familyKey(family)]} ${directoryZh[familyKey(family)]} ${directoryEn[purposeKey(purpose)]} ${directoryZh[purposeKey(purpose)]}`
 }
 
-const haystack = (family: AppFamily, ...texts: readonly (string | undefined)[]): string =>
-  `${texts.filter(text => text !== undefined).join(' ')} ${familyText(family)}`.toLowerCase()
+const haystack = (family: AppFamily, purpose: PurposeGroup, ...texts: readonly (string | undefined)[]): string =>
+  `${texts.filter(text => text !== undefined).join(' ')} ${familyText(family, purpose)}`.toLowerCase()
 
 /** State of an app from its connections: one working account is enough to call it connected. */
 function stateOf(connections: readonly ConnectionView[]): RowState {
@@ -108,6 +258,20 @@ function stateOf(connections: readonly ConnectionView[]): RowState {
 
 const groupOf = (state: RowState, cost: AppCost): RowGroup =>
   state !== 'none' ? 'connected' : cost === 'free' ? 'free' : 'account'
+
+/**
+ * Effective connection state of a merged product row across its native accounts and attached MCP servers.
+ * @param row - merged product row.
+ * @returns combined visual state.
+ */
+export function effectiveRowState(row: AppRow): RowState {
+  const routes = [row, ...(row.servers ?? [])]
+  if (routes.some(route => route.state === 'connected')) return 'connected'
+  if (routes.some(route => route.state === 'signin')) return 'signin'
+  if (routes.some(route => route.state === 'unreachable')) return 'unreachable'
+  if (routes.some(route => route.state === 'off')) return 'off'
+  return row.state
+}
 
 /** Inputs of {@link appRows}. */
 export interface AppRowsInput {
@@ -122,10 +286,10 @@ export interface AppRowsInput {
 }
 
 /**
- * Build every row of the Apps tab. A product with an app definition appears once, under the app; the other catalogue
- * products of the same app only widen its search text.
+ * Build every row of the Apps tab. A product with both a native app definition and MCP templates/servers appears once;
+ * attached MCP routes live under `row.servers` so one detail page and one connect dialog serve the product.
  * @param input - directory, MCP servers, templates, and language.
- * @returns rows in name order within no particular group.
+ * @returns rows sorted by name.
  */
 export function appRows(input: AppRowsInput): readonly AppRow[] {
   const { directory, connectors, templates, zh } = input
@@ -144,67 +308,100 @@ export function appRows(input: AppRowsInput): readonly AppRow[] {
     connections.set(connection.app, list)
   }
   const rows: AppRow[] = []
+  const products = new Map<string, AppRow>()
+  const productOf = (value: string): string => input.brandOf(value) ?? value.trim().toLowerCase()
+  const servers = new Map<AppRow, AppRow[]>()
+  const addServer = (product: string, row: AppRow): void => {
+    const primary = products.get(product)
+    if (primary === undefined) {
+      products.set(product, row)
+      rows.push(row)
+      return
+    }
+    const extra = servers.get(primary) ?? []
+    extra.push(row)
+    servers.set(primary, extra)
+  }
   for (const app of directory?.apps ?? []) {
     const entries = entriesByApp.get(app.id) ?? []
     const own = connections.get(app.id) ?? []
     const state = stateOf(own)
-    rows.push({
+    const purpose = purposeOfRow(app.id, app.family)
+    const row: AppRow = {
       id: app.id,
       kind: 'app',
       name: app.name,
       summary: local(app.summary, zh),
-      haystack: haystack(app.family, app.name, app.summary.en, app.summary.zh, ...entries.map(entry => entry.name)),
+      haystack: haystack(app.family, purpose, app.name, app.summary.en, app.summary.zh, ...entries.map(entry => entry.name)),
       family: app.family,
+      purpose,
       cost: app.cost,
       mark: app.mark ?? entries.find(entry => entry.mark !== undefined)?.mark,
       state,
       group: groupOf(state, app.cost),
       app,
       connections: own,
-    })
+    }
+    rows.push(row)
+    products.set(productOf(app.id), row)
+    products.set(productOf(app.name), row)
   }
   const installed = new Set<string>()
   for (const connector of connectors) {
-    const brand = input.brandOf(connector.id) ?? input.brandOf(connector.name)
-    const template = templates.find(item => item.slug === brand)
+    const target = connector.transport === 'stdio' && connector.command !== undefined
+      ? [connector.command, ...(connector.args ?? [])].join(' ') : connector.url
+    const alias = input.brandOf(connector.id) ?? input.brandOf(connector.name)
+    const template = templates.find(item => item.transport === connector.transport && item.target === target)
+      ?? templates.find(item => item.slug === alias)
+    const brand = template?.slug
     if (brand !== undefined && connector.installed) installed.add(brand)
     const family = template === undefined
       ? DOMAIN_FAMILY[connector.category ?? 'custom']
       : FAMILY_OF_BRAND[template.slug] ?? DOMAIN_FAMILY[template.category]
+    const purpose = purposeOfRow(brand ?? connector.id, family)
     const cost: AppCost = template === undefined || FREE_TEMPLATES.has(template.slug) ? 'free' : 'own-account'
     const state: RowState = !connector.installed ? 'none'
       : !connector.on ? 'off'
         : connector.conn === 'signin' ? 'signin'
           : connector.conn === 'error' ? 'unreachable' : 'connected'
-    rows.push({
+    const serverName = productOf(connector.id.replace(/^mcp:/, ''))
+    const product = brand ?? (products.has(serverName) ? serverName : productOf(connector.name))
+    const serverSummary = connector.desc.trim() !== ''
+      ? connector.desc
+      : (zh ? directoryZh['dir.mcpServer'] : directoryEn['dir.mcpServer'])
+    addServer(product, {
       id: connector.id,
       kind: 'mcp',
       name: connector.name,
-      summary: connector.desc,
-      haystack: haystack(family, connector.name, connector.desc, connector.id, 'mcp'),
+      summary: serverSummary,
+      haystack: haystack(family, purpose, connector.name, connector.desc, connector.id, template?.name, 'mcp'),
       family,
+      purpose,
       cost,
-      mark: brand === undefined ? undefined : MARK_OF_BRAND[brand] ?? brand,
+      mark: connectorMark(brand) ?? 'generic:workflow',
       state,
       group: groupOf(state, cost),
       connections: [],
       connector,
+      ...(template === undefined ? {} : { template }),
     })
   }
   for (const template of templates) {
-    if (installed.has(template.slug) || rows.some(row => row.id === template.id)) continue
+    if (installed.has(template.slug) || connectors.some(connector => connector.id === template.id)) continue
     const family = FAMILY_OF_BRAND[template.slug] ?? DOMAIN_FAMILY[template.category]
+    const purpose = purposeOfRow(template.slug, family)
     const cost: AppCost = FREE_TEMPLATES.has(template.slug) ? 'free' : 'own-account'
     const text = input.templateText(template)
-    rows.push({
+    addServer(template.slug, {
       id: template.id,
       kind: 'template',
       name: template.name,
       summary: local(text, zh),
-      haystack: haystack(family, template.name, text.en, text.zh, template.slug, 'mcp'),
+      haystack: haystack(family, purpose, template.name, text.en, text.zh, template.slug, 'mcp'),
       family,
+      purpose,
       cost,
-      mark: MARK_OF_BRAND[template.slug] ?? template.slug,
+      mark: connectorMark(template.slug),
       state: 'none',
       group: groupOf('none', cost),
       connections: [],
@@ -213,13 +410,15 @@ export function appRows(input: AppRowsInput): readonly AppRow[] {
   }
   for (const entry of catalogue) {
     if (entry.app !== undefined) continue
+    const purpose = purposeOfRow(entry.id, entry.family)
     rows.push({
       id: entry.id,
       kind: 'catalogue',
       name: entry.name,
       summary: local(entry.summary, zh),
-      haystack: haystack(entry.family, entry.name, entry.summary.en, entry.summary.zh),
+      haystack: haystack(entry.family, purpose, entry.name, entry.summary.en, entry.summary.zh),
       family: entry.family,
+      purpose,
       cost: entry.cost,
       mark: entry.mark,
       state: 'unconnectable',
@@ -228,7 +427,17 @@ export function appRows(input: AppRowsInput): readonly AppRow[] {
       connections: [],
     })
   }
-  return rows.sort((a, b) => a.name.localeCompare(b.name))
+  return rows.map((row) => {
+    const extra = servers.get(row)
+    if (extra === undefined) return row
+    const firstTemplate = row.template ?? extra.find(item => item.template !== undefined)?.template
+    return {
+      ...row,
+      ...(firstTemplate === undefined ? {} : { template: firstTemplate }),
+      servers: extra,
+      haystack: [row.haystack, ...extra.map(server => server.haystack)].join(' '),
+    }
+  }).sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /**
@@ -242,7 +451,7 @@ export function matchesQuery(row: AppRow, query: string): boolean {
 }
 
 /**
- * Apply the filter menu. Unconnectable products appear only when asked for, and then alone.
+ * Apply the filter menu and purpose selection. Unconnectable products appear only when asked for, and then alone.
  * @param rows - all rows.
  * @param filter - menu choices.
  * @returns the rows to search.
@@ -250,11 +459,19 @@ export function matchesQuery(row: AppRow, query: string): boolean {
 export function filterRows(rows: readonly AppRow[], filter: AppFilter): readonly AppRow[] {
   return rows.filter((row) => {
     if (filter.unconnectable !== (row.state === 'unconnectable')) return false
+    if (filter.purpose !== undefined && row.purpose !== filter.purpose) return false
     if (filter.family !== undefined && row.family !== filter.family) return false
-    if (filter.cost !== undefined && row.cost !== filter.cost) return false
-    if (filter.state === 'connected') return row.group === 'connected'
-    if (filter.state === 'none') return row.state === 'none'
-    if (filter.state === 'attention') return row.state === 'signin' || row.state === 'unreachable'
-    return true
+    const routes = [row, ...(row.servers ?? [])]
+    if (filter.state === 'none' && routes.some(route => route.group === 'connected')) return false
+    return routes.some((route) => {
+      if (filter.cost !== undefined && route.cost !== filter.cost) return false
+      if (filter.state === 'connected') return route.group === 'connected'
+      if (filter.state === 'none') return route.state === 'none'
+      if (filter.state === 'attention') {
+        return route.state === 'signin' || route.state === 'unreachable'
+          || route.connections.some(connection => connection.status !== 'ready')
+      }
+      return true
+    })
   })
 }

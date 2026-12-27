@@ -343,13 +343,40 @@ export async function submitForgeReview(
   events: Readonly<Record<Verdict, string>>,
   input: Parameters<ForgeProduct['submit']>[1],
 ): Promise<void> {
-  await assertSameForgeHead(scope, apiPrefix, input.key, input.head)
-  await scope.http.send({
-    method: 'POST',
+  const github = apiPrefix === 'repos'
+  if (input.comments !== undefined && (!github || input.verdict !== 'comment')) {
+    throw new CodeReviewError('CODE_REVIEW_UNAVAILABLE', { en: 'Inline review comments are unavailable.', zh: '此操作不支持行内评审建议。' })
+  }
+  const pull = await readForgePull(scope, ForgePullBase, apiPrefix, input.key)
+  if (!input.head || pull.head.sha !== input.head) throw headMoved()
+  if (github) {
+    const own = pull.user?.login.toLowerCase() === scope.account.toLowerCase()
+    const ability = forgeVerdictAbility(pull.state === 'open', own && input.verdict !== 'comment')
+    if (!ability.able && ability.reason) throw new CodeReviewError('CODE_REVIEW_UNAVAILABLE', ability.reason)
+  }
+  const request = {
+    method: 'POST' as const,
     path: `${apiPrefix}/{owner}/{repo}/pulls/{number}/reviews`,
     params: forgeParams(input.key),
-    json: { event: events[input.verdict], commit_id: input.head, body: input.body ?? '' },
-  })
+    json: {
+      event: events[input.verdict], commit_id: input.head, body: input.body ?? '',
+      ...input.comments === undefined ? {} : {
+        comments: input.comments.map(({ path, line, body }) => ({ path, line, body, side: 'RIGHT' })),
+      },
+    },
+  }
+  if (!github) {
+    await scope.http.send(request)
+    return
+  }
+  const state = input.verdict === 'approve' ? 'APPROVED' : input.verdict === 'request-changes' ? 'CHANGES_REQUESTED' : 'COMMENTED'
+  const review = await scope.http.json(ForgeReviewBase, request)
+  if (review.id <= 0 || review.commit_id !== input.head || review.state !== state || !review.submitted_at) {
+    throw new CodeReviewError('CODE_REVIEW_FAILED', {
+      en: 'GitHub did not confirm this review on that commit. Refresh before sending again.',
+      zh: 'GitHub 未确认该提交上的评审。请先刷新，再决定是否重新发送。',
+    })
+  }
 }
 
 /**

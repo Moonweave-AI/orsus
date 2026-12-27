@@ -23,9 +23,19 @@ export type SandboxRefusalProps = PropsLocale<'conversation'> & {
 
 /** Tell whether a recorded canonical path is the folder a command named with `~/` or below a macOS `/private` alias. */
 function namesFolder(path: string, folder: string): boolean {
-  if (path === folder || path === `/private${folder}`) return true
-  const home = /^(?:\/Users\/[^/]+|\/home\/[^/]+|\/root)(?=\/)/.exec(path)?.[0]
-  return folder.startsWith('~/') && home !== undefined && path.slice(home.length) === folder.slice(1)
+  const isWindows = /^[A-Za-z]:[\\/]|^\\\\/.test(path) || /^[A-Za-z]:[\\/]|^\\\\/.test(folder) || path.includes('\\') || folder.includes('\\')
+  const normalize = (raw: string): string => {
+    const slashed = raw.replace(/[/\\]+/g, '/').replace(/\/+$/, '') || '/'
+    return isWindows ? slashed.toLowerCase() : slashed
+  }
+  const canonical = normalize(path)
+  const requested = normalize(folder)
+  if (canonical === requested || (!isWindows && canonical === `/private${requested}`)) return true
+  const home = (isWindows
+    ? /^[a-z]:\/users\/[^/]+(?=\/)/
+    : /^(?:\/Users\/[^/]+|\/home\/[^/]+|\/root)(?=\/)/
+  ).exec(canonical)?.[0]
+  return requested.startsWith('~/') && home !== undefined && canonical.slice(home.length) === requested.slice(1)
 }
 
 /**
@@ -69,7 +79,7 @@ export function SandboxRefusal({ folder, added, allow, t }: SandboxRefusalProps)
         onConfirm={() => {
           close()
           setOutcome('saving')
-          void allow?.(folder).then((refused) => { setOutcome(refused ?? 'added') })
+          void allow?.(folder).then((refused) => { setOutcome(refused ?? 'added') }, () => { setOutcome('failed') })
         }}
       />
     </div>

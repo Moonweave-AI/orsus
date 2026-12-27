@@ -1,8 +1,9 @@
 /** Compact task detail with the authorized agreement, execution history, and outputs. */
+import { spaceErrorText, spaceFailureText } from './SpaceErrorBanner.tsx'
 import { appLocale } from './format-locale.ts'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, IconButton, Input, ProgressTrack, SegmentedTabs, Skeleton, StateDot, IconCloseOutlineRegular,
+import { ErrorBar, Button, IconButton, Input, ProgressTrack, SegmentedTabs, Skeleton, StateDot, IconCloseOutlineRegular,
   IconAgentPresetOutlineRegular, IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular,
   IconChevronDownOutlineRegular, IconClockOutlineRegular,
   isComposingKey,
@@ -120,7 +121,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       if (step !== 'start') setBasis('')
       peekFocus.current?.focus()
     }, (error: unknown) => {
-      setActionError(error instanceof Error ? error.message : String(error))
+      setActionError(spaceFailureText(error, t))
     }).finally(() => { setPending(false) })
   }
   const startComment = async (target: NonNullable<typeof page>): Promise<void> => {
@@ -133,7 +134,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const requestRework = (): void => {
     setPending(true); setActionError(null)
     void actions.transition(taskId, 'rework').catch((cause: unknown) => {
-      setActionError(cause instanceof Error ? cause.message : t('teams.saveFailed'))
+      setActionError(cause instanceof Error ? spaceErrorText(cause.message, t) : t('teams.saveFailed'))
     }).finally(() => { setPending(false) })
   }
   const reviewForm = !showManualReview ? null : <form className={css.peekActions} onSubmit={(event) => {
@@ -181,6 +182,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
     <SpaceAiReview taskId={taskId} screen={screen} t={t} actions={actions} useResource={useResource}
       requestNativeReview={requestNativeReview} openSession={openSession} />
   </div>
+  const shownError = tab === 'overview' ? screen.error : actionError ?? screen.error
   const taskContext = <div className={css.taskContext}>
     {task == null ? null : <dl className={css.properties}>
       <dt>{t('teams.peek.status')}</dt><dd>{canWrite && page !== undefined && !task.human && resource.status === 'live'
@@ -204,7 +206,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
               setPending(true)
               setActionError(null)
               void actions.assignTask(taskId, id || null).catch((cause: unknown) => {
-                setActionError(cause instanceof Error ? cause.message : t('teams.saveFailed'))
+                setActionError(cause instanceof Error ? spaceErrorText(cause.message, t) : t('teams.saveFailed'))
               }).finally(() => { setPending(false) })
             }} />}</dd>
       <dt>{t('teams.peek.due')}</dt><dd>{canWrite && page !== undefined ? workLayout ? <SpaceValuePicker t={t}
@@ -242,13 +244,13 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       {activeSessionId === null ? null : <Button size="sm" variant="ghost" onClick={() => { openSession(activeSessionId) }}>
         {t('teams.peek.openRun')}<IconChevronRightOutlineRegular size={14} /></Button>}
     </div>}
-    {resource.status !== 'failed' ? null : <p className={css.notice} role="alert">{resource.failure?.message ?? t('teams.loadFailed')}
-      <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></p>}
-    {agreementDraft?.status !== 'error' ? null : <p className={css.notice} role="alert">
+    {resource.status !== 'failed' ? null : <ErrorBar>{resource.failure?.message ?? t('teams.loadFailed')}
+      <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></ErrorBar>}
+    {agreementDraft?.status !== 'error' ? null : <ErrorBar>
       {t('editor.saveFailed')}{' · '}{agreementDraft.issue === 'conflict' ? t('task.agreementConflict') : agreementDraft.error ?? t('task.agreementRetry')}
       <Button size="sm" variant="ghost" onClick={() => { void actions.retryAgreement(taskId) }}>{t('editor.retry')}</Button>
-    </p>}
-    {actionError === null ? null : <p className={css.notice} role="alert">{actionError}</p>}
+    </ErrorBar>}
+    {actionError === null ? null : <ErrorBar>{actionError}</ErrorBar>}
     {task?.acceptanceReason == null ? null : <p className={css.notice} role="status">{teamTaskLabel(task, t)}</p>}
     {workLayout ? null : runReview}
   </div>
@@ -279,7 +281,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
             setPending(true)
             setActionError(null)
             void onTrash(taskId).then(onTrashed, (cause: unknown) => {
-              setActionError(cause instanceof Error ? cause.message : String(cause))
+              setActionError(spaceFailureText(cause, t))
             }).finally(() => { setPending(false) })
           }}>{t('work.task.trash')}</Button>}
         {embedded ? null : <IconButton icon={IconCloseOutlineRegular} label={t('teams.closePeek')} onClick={onClose} />}
@@ -303,8 +305,10 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
     <div className={css.peekBody} role="tabpanel" id={`${panelId}-${tab}-panel`} aria-labelledby={`${panelId}-${tab}`}>
       {workLayout && tab === 'overview' ? <div className={css.workTitle}>{titleEditor}</div> : null}
       {workLayout && tab === 'overview' ? taskContext : null}
-      {!workLayout || (tab === 'overview' ? screen.error : actionError ?? screen.error) === null
-        ? null : <p role="alert" className={css.notice}>{tab === 'overview' ? screen.error : actionError ?? screen.error}</p>}
+      {!workLayout || shownError === null
+        ? null : <ErrorBar onDismiss={() => { setActionError(null); actions.dismissError() }}>
+          {spaceErrorText(shownError, t, screen)}
+        </ErrorBar>}
       {tab === 'overview' ? detailsExtra : null}
       {tab !== 'overview' ? null : <ProjectMilestones projects={projects} taskId={taskId} t={t} />}
       {task === undefined ? resource.status === 'failed' ? null : <div className={css.loading} aria-busy="true">
@@ -345,7 +349,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
               {linked.map(reference => <button type="button" key={reference.id} className={css.resource}
                 onClick={() => {
                   void Promise.resolve().then(() => openContentReference(relationTargetLink(reference)))
-                    .catch((error: unknown) => { setActionError(error instanceof Error ? error.message : t('reference.openFailed')) })
+                    .catch((error: unknown) => { setActionError(error instanceof Error ? spaceErrorText(error.message, t) : t('reference.openFailed')) })
                 }}><IconDeliverDocRegular size={16} />
                 <span>{snapshot?.pages.find(item => item.id === reference.toPageId)?.title ?? reference.toPageId}</span>
                 <IconChevronRightOutlineRegular size={14} /></button>)}
@@ -405,10 +409,10 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
                 {!run.stageLabel || run.stageLabel === label || accepted ? null : <p>{run.stageLabel}</p>}
                 {!workLayout || run.submissionNote === null ? null : <p>{run.submissionNote}</p>}
                 {run.failure === null ? null : workLayout && run.failure.code === 'CONTEXT_WINDOW_EXCEEDED'
-                  ? <div><p className={css.failure} role="alert">{t('work.task.contextLimit')}</p>
+                  ? <div><ErrorBar>{t('work.task.contextLimit')}</ErrorBar>
                     <details><summary>{t('native.review.failureDetails')}</summary><p className={css.secondary}>{run.failure.message}</p></details>
-                  </div> : failureKey === undefined ? <p className={css.failure} role="alert">{run.failure.message}</p>
-                    : <div><p className={css.failure} role="alert">{t(failureKey)}</p>
+                  </div> : failureKey === undefined ? <p className={css.failure} role="alert">{spaceErrorText(run.failure.message, t)}</p>
+                    : <div><ErrorBar>{t(failureKey)}</ErrorBar>
                       <details><summary>{t('native.review.failureDetails')}</summary><p className={css.secondary}>{run.failure.message}</p></details>
                     </div>}
                 {!showRetryPreparation || index !== 0 ? null : <Button size="sm" variant="secondary" disabled={pending}

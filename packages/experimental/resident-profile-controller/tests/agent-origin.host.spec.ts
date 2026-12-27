@@ -249,7 +249,11 @@ describe('catalog, presets, activity, and assignment', () => {
         { id: 'run-3', taskPageId: 'missing', sessionId: agent.session.id, phase: 'running', startedAt: new Date(4).toISOString() },
       ],
     } as never)
-    expect(await state()).toEqual({ residentId: id, state: 'working', task: { runId: 'run-1', taskId: task.page.id, title: 'Write report' } })
+    // A stored run alone says nothing about now; the agent's own turn does.
+    expect(await state()).toEqual({ residentId: id, state: 'idle' })
+    vi.spyOn(agent, 'status', 'get').mockReturnValue('running')
+    await host.ctx.parallel('agent/status', { agent, status: 'running' } as never)
+    expect(await state()).toMatchObject({ residentId: id, state: 'working', task: { runId: 'run-1', taskId: task.page.id, title: 'Write report' } })
     vi.restoreAllMocks()
     await host.must('setPaused', { residentId: id, paused: true })
     expect(await state()).toEqual({ residentId: id, state: 'paused' })

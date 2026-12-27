@@ -1,6 +1,6 @@
-/** Agent profile: transactional draft editor for overview, permission mode, duties, and activity. */
+/** Agent profile: draft editor for overview and permission mode, work on its own, and activity. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Dialog, IconTrashOutlineRegular, SettingsDialog, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Dialog, SettingsDialog, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { Activity } from './Activity.tsx'
 import {
   PurgeDialog,
@@ -12,24 +12,25 @@ import {
   stripHarnessDirective,
 } from './Dialogs.tsx'
 import { outcomeErrorText, type ModelOption, type OrgController, type OrgPluginOption, type Outcome } from './controller.ts'
+import { capabilityName } from './capability-names.ts'
 import type { PeopleT } from './locales.ts'
 import { FullAccessFormConfirmation, raisesToFullAccess } from './full-access.tsx'
 import { teamDisplayName } from './team-name.ts'
-import type { AgentEnvironment, AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
+import type { AgentEnvironment, AllowanceEntity, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
+import { WorksAlone, type WorksAloneApi } from './WorksAlone.tsx'
 import css from './Org.module.css'
 
 const {
-  AgentAvatarPicker, IconButton, PersonAvatar, SelectMenu,
-  SettingCard, SettingItem, SettingRow, Switch, TextField,
+  AgentAvatarPicker, PersonAvatar, SelectMenu,
+  SettingCard, SettingItem, SettingRow, TextField,
 } = kit
 
 /** Section tabs available in {@link AgentProfile}. */
-export type AgentProfileTab = 'overview' | 'permissions' | 'duties' | 'activity'
+export type AgentProfileTab = 'overview' | 'permissions' | 'alone' | 'activity'
 type Tab = AgentProfileTab
 type AutonomyMode = 'ask' | 'auto' | 'full'
 type EnvPreset = 'container' | 'host' | 'ssh'
-const PROFILE_SECTIONS: readonly Tab[] = ['overview', 'permissions', 'duties', 'activity']
-const CADENCES = ['daily', 'weekly', 'monthly', 'event'] as const
+const PROFILE_SECTIONS: readonly Tab[] = ['overview', 'permissions', 'alone', 'activity']
 
 interface AgentDraft {
   readonly name: string
@@ -41,7 +42,6 @@ interface AgentDraft {
   readonly roleId: string
   readonly autonomy: AutonomyMode | null
   readonly environment: AgentEnvironment | null
-  readonly duties: readonly Duty[]
 }
 
 function envEqual(left: AgentEnvironment | null, right: AgentEnvironment | null): boolean {
@@ -73,21 +73,6 @@ function allowanceScopeLabel(t: PeopleT, scope: string): string {
   return scope
 }
 
-function cloneDuties(duties: readonly Duty[] | undefined): readonly Duty[] {
-  return (duties ?? []).map(duty => ({ ...duty }))
-}
-
-function dutiesEqual(left: readonly Duty[], right: readonly Duty[]): boolean {
-  if (left.length !== right.length) return false
-  for (let i = 0; i < left.length; i += 1) {
-    const a = left[i]
-    const b = right[i]
-    if (a === undefined || b === undefined) return false
-    if (a.id !== b.id || a.text !== b.text || a.cadence !== b.cadence || a.on !== b.on) return false
-  }
-  return true
-}
-
 function snapshotFromAgent(agent: PersonEntity): AgentDraft {
   const harnessHost = agent as PersonEntity & { readonly harnessId?: string | undefined }
   return {
@@ -100,7 +85,6 @@ function snapshotFromAgent(agent: PersonEntity): AgentDraft {
     roleId: agent.roleId ?? '',
     autonomy: agent.autonomy ?? null,
     environment: agent.environment ?? null,
-    duties: cloneDuties(agent.duties),
   }
 }
 
@@ -132,6 +116,9 @@ export interface AgentProfileProps {
   /** Optional MCP connectors list (kept for caller compatibility; managed in Customize). */
   readonly connectors?: readonly ConnectorOption[]
   readonly locale?: string | undefined
+  /** Host services of the "Works on its own" section. */
+  /** Host calls of "Works on its own"; undefined only where the Host has none, and every opener states it. */
+  readonly worksAlone: WorksAloneApi | undefined
   readonly openInbox?: (() => void) | undefined
   /** Optional parent handler for opening the Retire dialog; falls back to an inline RetireDialog. */
   readonly onRetire?: (() => void) | undefined
@@ -147,14 +134,16 @@ export interface AgentProfileProps {
 }
 
 /**
- * Agent profile dialog with a transactional controlled draft state across Overview, Permission mode, and Duties.
+ * Agent profile dialog with a transactional controlled draft state across Overview, Permission mode, and Works on its own.
  * All edits accumulate locally without blur/change auto-saves, and commit atomically on explicit Save.
  * @param props - copy, the agent, people/roles/teams/allowances, live model catalog, commands, and callbacks.
  * @returns the dialog.
  */
 export function AgentProfile({
   t, agent, people, allowances, roles = [], teams = [], commands, modelOptions = [], defaultModel, defaultAutonomy,
-  locale, openInbox, onRetire, onRestore, onPurge, initialTab, onClose, onDone,
+  locale,
+  plugins,
+  worksAlone, openInbox, onRetire, onRestore, onPurge, initialTab, onClose, onDone,
 }: AgentProfileProps): ReactNode {
   const [tab, setTab] = useState<Tab>(initialTab ?? 'overview')
   const [revokingId, setRevokingId] = useState<string | null>(null)
@@ -203,11 +192,10 @@ export function AgentProfile({
     const roleChangedExternally = prevSnap.roleId !== next.roleId
     const autonomyChangedExternally = prevSnap.autonomy !== next.autonomy
     const envChangedExternally = !envEqual(prevSnap.environment, next.environment)
-    const dutiesChangedExternally = !dutiesEqual(prevSnap.duties, next.duties)
     if (
       nameChangedExternally || avatarChangedExternally || aboutChangedExternally
       || promptChangedExternally || modelChangedExternally || harnessChangedExternally || roleChangedExternally
-      || autonomyChangedExternally || envChangedExternally || dutiesChangedExternally
+      || autonomyChangedExternally || envChangedExternally
     ) {
       setBaseline(current => ({
         name: nameChangedExternally ? next.name : current.name,
@@ -219,7 +207,6 @@ export function AgentProfile({
         roleId: roleChangedExternally ? next.roleId : current.roleId,
         autonomy: autonomyChangedExternally ? next.autonomy : current.autonomy,
         environment: envChangedExternally ? next.environment : current.environment,
-        duties: dutiesChangedExternally ? next.duties : current.duties,
       }))
       setDraft(current => ({
         name: nameChangedExternally && current.name === prevSnap.name ? next.name : current.name,
@@ -231,7 +218,6 @@ export function AgentProfile({
         roleId: roleChangedExternally && current.roleId === prevSnap.roleId ? next.roleId : current.roleId,
         autonomy: autonomyChangedExternally && current.autonomy === prevSnap.autonomy ? next.autonomy : current.autonomy,
         environment: envChangedExternally && envEqual(current.environment, prevSnap.environment) ? next.environment : current.environment,
-        duties: dutiesChangedExternally && dutiesEqual(current.duties, prevSnap.duties) ? next.duties : current.duties,
       }))
       prevServerRef.current = { id: agent.id, snapshot: next }
     }
@@ -247,9 +233,8 @@ export function AgentProfile({
   const roleChanged = draft.roleId !== baseline.roleId
   const autonomyChanged = draft.autonomy !== baseline.autonomy
   const envChanged = !envEqual(draft.environment, baseline.environment)
-  const dutiesChanged = !dutiesEqual(draft.duties, baseline.duties)
   const isDirty = nameChanged || avatarChanged || aboutChanged || promptChanged
-    || modelChanged || harnessChanged || roleChanged || autonomyChanged || envChanged || dutiesChanged
+    || modelChanged || harnessChanged || roleChanged || autonomyChanged || envChanged
 
   const finishOutcome = (outcome: Outcome, doneLabel: string): void => {
     if (outcome.ok) setErrorText(null)
@@ -275,7 +260,6 @@ export function AgentProfile({
         ...(promptChanged || harnessChanged ? { prompt: encodeHarnessDirective(draft.prompt, draft.harnessId) } : {}),
         ...(modelChanged ? { model: draft.model } : {}),
         ...(roleChanged ? { roleId: draft.roleId === '' ? null : draft.roleId } : {}),
-        ...(dutiesChanged ? { duties: cloneDuties(draft.duties) } : {}),
         ...(autonomyChanged ? { autonomy: draft.autonomy } : {}),
         ...(envChanged ? { environment: draft.environment } : {}),
       })
@@ -293,7 +277,6 @@ export function AgentProfile({
         ...(modelChanged ? { model: draft.model } : {}),
         ...(harnessChanged ? { harnessId: draft.harnessId } : {}),
         ...(roleChanged ? { roleId: draft.roleId } : {}),
-        ...(dutiesChanged ? { duties: cloneDuties(draft.duties) } : {}),
         ...(autonomyChanged ? { autonomy: draft.autonomy } : {}),
         ...(envChanged ? { environment: draft.environment } : {}),
       }
@@ -371,7 +354,7 @@ export function AgentProfile({
   if (tab === 'overview') {
     body = (
       <div className={css.form} data-fields="form">
-        {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
+        {errorText !== null && <ErrorBar onDismiss={() => { setErrorText(null) }}>{errorText}</ErrorBar>}
         <AgentAvatarPicker
           name={draft.name || agent.name}
           agentId={agent.id}
@@ -410,17 +393,20 @@ export function AgentProfile({
               />
             )}
           />
-          <SettingItem
-            label={t('peek.harness')}
-            control={(
-              <SelectMenu<string>
-                value={draft.harnessId}
-                ariaLabel={t('peek.harness')}
-                options={[...harnessSelectOptions(t, draft.harnessId)]}
-                onChange={(harnessId) => { setDraft(prev => ({ ...prev, harnessId })); setErrorText(null) }}
-              />
-            )}
-          />
+          {/* Only an agent already bound to an outside engine shows the choice, to switch it back. */}
+          {baseline.harnessId !== 'orsus' && (
+            <SettingItem
+              label={t('peek.harness')}
+              control={(
+                <SelectMenu<string>
+                  value={draft.harnessId}
+                  ariaLabel={t('peek.harness')}
+                  options={[...harnessSelectOptions(t, draft.harnessId)]}
+                  onChange={(harnessId) => { setDraft(prev => ({ ...prev, harnessId })); setErrorText(null) }}
+                />
+              )}
+            />
+          )}
           {roles.length > 0 && (
             <SettingItem
               label={t('peek.role')}
@@ -467,7 +453,7 @@ export function AgentProfile({
     const activeAllowances = allowances.filter(item => item.agent === agent.id && item.status === 'active')
     body = (
       <div className={css.form} data-fields="form">
-        {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
+        {errorText !== null && <ErrorBar onDismiss={() => { setErrorText(null) }}>{errorText}</ErrorBar>}
         <SettingCard>
           {([
             ['ask', t('autonomy.ask'), t('autonomy.hint.ask')],
@@ -529,7 +515,7 @@ export function AgentProfile({
               {activeAllowances.map(item => (
                 <SettingItem
                   key={item.id}
-                  label={item.capability}
+                  label={capabilityName(t, item.capability, plugins, locale)}
                   description={`${allowanceScopeLabel(t, item.scope)} · ${t('allowance.uses', { uses: item.uses })}`}
                   control={(
                     <Button
@@ -555,50 +541,10 @@ export function AgentProfile({
         <p className={css.note}>{t('permissions.customizeHint')}</p>
       </div>
     )
-  } else if (tab === 'duties') {
-    body = (
-      <div className={css.form} data-fields="form">
-        {errorText !== null && <div className={css.errBanner} role="alert">{errorText}</div>}
-        {draft.duties.length === 0
-          ? <p className={css.note}>{t('duties.none')}</p>
-          : (
-            <SettingCard>
-              {draft.duties.map(duty => (
-                <div key={duty.id} className={css.duty}>
-                  <Switch
-                    checked={duty.on}
-                    label={t('duty.on')}
-                    onChange={(on) => {
-                      setDraft(prev => ({ ...prev, duties: prev.duties.map(row => row.id === duty.id ? { ...row, on } : row) }))
-                      setErrorText(null)
-                    }}
-                  />
-                  <span className={`${css.sub} ${css.grow}`}>{duty.text}</span>
-                  <span className={css.caption}>{t(`cadence.${duty.cadence as 'daily'}`)}</span>
-                  <IconButton
-                    icon={IconTrashOutlineRegular}
-                    size="xs"
-                    label={t('duty.remove')}
-                    onClick={() => {
-                      setDraft(prev => ({ ...prev, duties: prev.duties.filter(row => row.id !== duty.id) }))
-                      setErrorText(null)
-                    }}
-                  />
-                </div>
-              ))}
-            </SettingCard>
-          )}
-        <SettingCard>
-          <NewDuty
-            t={t}
-            onAdd={(text, cadence) => {
-              setDraft(prev => ({ ...prev, duties: [...prev.duties, { id: `d${Date.now().toString(36)}`, text, cadence, on: true }] }))
-              setErrorText(null)
-            }}
-          />
-        </SettingCard>
-      </div>
-    )
+  } else if (tab === 'alone') {
+    body = worksAlone === undefined
+      ? <p className={css.note}>{t('alone.unavailable')}</p>
+      : <WorksAlone t={t} agentId={agent.id} api={worksAlone} />
   } else {
     body = (
       <Activity
@@ -614,7 +560,7 @@ export function AgentProfile({
     )
   }
 
-  const showFooter = tab !== 'activity' || isDirty
+  const showFooter = (tab !== 'activity' && tab !== 'alone') || isDirty
   const footer = showFooter ? (
     <div className={css.profileFoot}>
       <span className={css.caption}>
@@ -731,19 +677,5 @@ export function AgentProfile({
         />
       )}
     </>
-  )
-}
-
-function NewDuty({ t, onAdd }: { readonly t: PeopleT; readonly onAdd: (text: string, cadence: string) => void }): ReactNode {
-  const [text, setText] = useState('')
-  const [cadence, setCadence] = useState<(typeof CADENCES)[number]>('daily')
-  return (
-    <div className={css.duty}>
-      <div className={css.grow}>
-        <TextField value={text} onChange={setText} placeholder={t('duty.placeholder')} />
-      </div>
-      <SelectMenu<(typeof CADENCES)[number]> quiet value={cadence} ariaLabel={t('duties')} options={CADENCES.map(id => ({ id, label: t(`cadence.${id}`) }))} onChange={setCadence} />
-      <Button variant="secondary" size="sm" disabled={text.trim() === ''} onClick={() => { onAdd(text.trim(), cadence); setText('') }}>{t('duty.add')}</Button>
-    </div>
   )
 }

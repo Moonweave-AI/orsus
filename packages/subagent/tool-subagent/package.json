@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-tool-subagent",
   "description": "Model-facing subagent delegation tool over the ctx.subagents seam",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
   },
@@ -45,7 +45,8 @@
     "@moonweaveai/orsus-subagent": "workspace:*",
     "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/orsus-tools": "workspace:*",
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-working-directory": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/orsus-agent-preset-registry": {
@@ -70,6 +71,7 @@
     "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "@moonweaveai/orsus-session-projection": "workspace:*"
+    "@moonweaveai/orsus-session-projection": "workspace:*",
+    "@moonweaveai/orsus-working-directory": "workspace:*"
   }
 }

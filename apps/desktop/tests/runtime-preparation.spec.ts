@@ -10,10 +10,11 @@ const state = vi.hoisted(() => ({
   root: '',
   target: 'mac-arm64' as 'mac-arm64' | 'mac-x64' | 'win-x64' | 'win-arm64' | 'linux-x64' | 'linux-arm64',
   pnpm: '11.7.0' as string | undefined,
-  failure: undefined as 'electron' | 'primary' | 'cli' | 'messages' | undefined,
+  failure: undefined as 'electron' | 'primary' | 'cli' | 'messages' | 'engine' | undefined,
   preparePrimary: vi.fn(),
   commandLink: vi.fn(),
   prepareMessages: vi.fn(),
+  prepareEngine: vi.fn(),
 }))
 vi.mock('../scripts/desktop-build-paths.mjs', async importOriginal => ({
   ...await importOriginal<typeof import('../scripts/desktop-build-paths.mjs')>(),
@@ -31,6 +32,7 @@ vi.mock('node:child_process', async importOriginal => ({
   execFileSync: (file: string) => file === '/usr/libexec/PlistBuddy' ? '12.0\n' : '24.18.1\n',
 }))
 vi.mock('../scripts/prepare-command-link.ts', () => ({ prepareCommandLink: state.commandLink }))
+vi.mock('../scripts/prepare-managed-engine.ts', () => ({ prepareManagedEngine: state.prepareEngine }))
 vi.mock('../scripts/message-runtime-payload.ts', () => ({ prepareMessageRuntime: state.prepareMessages }))
 // The compiled command manager is a build input; all source resource copies use real files.
 vi.mock('node:fs', async (importOriginal) => {
@@ -58,6 +60,10 @@ beforeEach(() => {
   vi.stubEnv('ORSUS_DESKTOP_PACKAGING_RUN_DIR', undefined)
   vi.stubEnv('ORSUS_DESKTOP_UNSIGNED', '1')
   vi.stubEnv('ORSUS_DESKTOP_APP_ID', 'com.example.messages-test')
+  vi.stubEnv('ORSUS_EMBED_MANAGED_ENGINE', '1')
+  state.prepareEngine.mockImplementation(async () => {
+    if (state.failure === 'engine') throw new Error('engine preparation failed')
+  })
   state.prepareMessages.mockImplementation(async () => {
     if (state.failure === 'messages') throw new Error('messages preparation failed')
   })
@@ -99,6 +105,9 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64', 'linux-x64', 'linux-arm
     schemaVersion: 1, node: '24.18.1', pnpm: '11.7.0',
   })
   expect(state.preparePrimary).toHaveBeenCalledWith({ deferSmoke: windows })
+  if (darwin) {
+    expect(state.prepareEngine).toHaveBeenCalledWith(runtime, join(state.root, 'downloads'), 'com.example.messages-test', undefined, target.endsWith('-arm64') ? 'arm64' : 'x64')
+  } else expect(state.prepareEngine).not.toHaveBeenCalled()
   if (!darwin) {
     expect(state.commandLink).not.toHaveBeenCalled()
     expect(state.prepareMessages).not.toHaveBeenCalled()
@@ -114,6 +123,7 @@ it.each([
   ['primary', 'primary preparation failed'],
   ['cli', 'command manager copy failed'],
   ['messages', 'messages preparation failed'],
+  ['engine', 'engine preparation failed'],
 ] as const)('does not publish versions when %s preparation fails', async (failure, error) => {
   state.failure = failure
   const runtime = join(state.root, 'runtime')

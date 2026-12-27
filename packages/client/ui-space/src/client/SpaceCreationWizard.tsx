@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import {
+import { ErrorBar,
   Button, Input, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconFolderOpenOutlineRegular, IconInfoOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -19,6 +19,8 @@ interface WizardProps {
   readonly onFinish: (destination: SpaceCreationDestination) => void
   readonly onCancel?: () => void
   readonly onBusyChange?: (busy: boolean) => void
+  /** Names of the Spaces the person can see; a second Space may not reuse one. */
+  readonly takenNames?: readonly string[] | undefined
 }
 
 const stages = ['name', 'purpose', 'confirm'] as const
@@ -29,12 +31,13 @@ const suggestions = ['team', 'solo', 'client'] as const
  * @param props - commands, locale, and navigation after setup.
  * @returns the identity form, purpose, confirmation, or setup actions.
  */
-export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, onCancel, onBusyChange }: WizardProps): ReactNode {
+export function SpaceCreationWizard({
+  t, createSpace, saveIdentity, onFinish, onCancel, onBusyChange, takenNames = [] }: WizardProps): ReactNode {
   const id = useId()
   const stageHeading = useRef<HTMLHeadingElement>(null)
   const [step, setStep] = useState(0)
   const [name, setName] = useState('')
-  const [icon, setIcon] = useState<string | null>('🌙')
+  const [icon, setIcon] = useState<string | null>('icon:lucide:folder:default')
   const [accent, setAccent] = useState<SpaceAccent>('indigo')
   const [purpose, setPurpose] = useState('')
   const [created, setCreated] = useState<{ readonly id: string }>()
@@ -43,7 +46,9 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
   const [failed, setFailed] = useState(false)
   const [touched, setTouched] = useState(false)
   const nameLength = Array.from(name.trim()).length
-  const valid = nameLength >= 2 && nameLength <= 24
+  const folded = (value: string): string => value.normalize('NFKC').trim().toLowerCase()
+  const taken = created === undefined && takenNames.some(other => folded(other) === folded(name))
+  const valid = nameLength >= 2 && nameLength <= 24 && !taken
   useEffect(() => { if (step !== 0) stageHeading.current?.focus() }, [step])
 
   async function advance(): Promise<void> {
@@ -92,9 +97,11 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
         <label className={css.field}>
           <span>{t('space.name')}</span>
           <Input data-modal-autofocus aria-label={t('space.name')} placeholder={t('create.wizard.example')} value={name}
-            aria-invalid={touched && !valid} maxLength={48}
+            aria-invalid={taken || touched && !valid} maxLength={48}
             onChange={(event) => { setName(event.target.value) }} onBlur={() => { setTouched(true) }} />
-          <span className={touched && !valid ? css.error : css.hint}>{t('create.wizard.nameHint')}</span>
+          <span className={taken || touched && !valid ? css.error : css.hint}>
+            {taken ? t('space.duplicateName', { name: name.trim() }) : t('create.wizard.nameHint')}
+          </span>
         </label>
         <SpaceIdentityInputs icon={icon} accent={accent} setIcon={setIcon} setAccent={setAccent} disabled={false} t={t} />
         <div className={css.preview}><SpaceIdentityTile icon={icon} accent={accent} />
@@ -131,7 +138,7 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
           <IconChevronRightOutlineRegular size={14} />
         </button>)}
       </div>}
-      {failed && <p className={css.error} role="alert">{t(created === undefined ? 'create.wizard.failed' : 'space.wizardIdentityFailed')}</p>}
+      {failed && <ErrorBar>{t(created === undefined ? 'create.wizard.failed' : 'space.wizardIdentityFailed')}</ErrorBar>}
     </section>
     <footer className={css.footer}>
       <div>

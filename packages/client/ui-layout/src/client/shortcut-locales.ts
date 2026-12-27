@@ -16,8 +16,9 @@ export const zh = {
   'trail.source': '当前页面',
   'trail.conversation': '会话',
   'connection.offline': '连接已断开，仍可查看已经加载的内容',
-  'connection.reconnecting': '正在重新连接 Host…',
+  'connection.reconnecting': '正在重新连接…',
   'connection.retry': '重新连接',
+  'connection.close': '关闭',
 }
 /** English labels for the same layout commands. */
 export const en: Record<keyof typeof zh, string> = {
@@ -37,6 +38,7 @@ export const en: Record<keyof typeof zh, string> = {
   'trail.source': 'Current page',
   'trail.conversation': 'Conversation',
   'connection.offline': 'Connection lost. You can still view loaded content.',
-  'connection.reconnecting': 'Reconnecting to Host…',
+  'connection.reconnecting': 'Reconnecting…',
   'connection.retry': 'Reconnect',
+  'connection.close': 'Close',
 }

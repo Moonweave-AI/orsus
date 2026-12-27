@@ -31,13 +31,12 @@ export function providerForSource(source: DeskProviderSource, readiness: Contain
 }
 
 /**
- * The place offered first for a new computer: the saved choice, or a remote host while the chosen local runtime is missing.
+ * The detailed setup form keeps the saved source even when its runtime needs installation.
  * @param desks - saved choices and the state of the local runtime.
  * @returns the source to start from.
  */
 export function newComputerSource(desks: Pick<DeskListSnapshot, 'newComputer' | 'containerRuntime'>): DeskProviderSource {
-  const { source } = desks.newComputer
-  return source === 'local-docker' && !desks.containerRuntime.canProvisionLocalContainer ? 'remote-ssh' : source
+  return desks.newComputer.source
 }
 
 /** Charter `environment` section of an Agent with its own computer. */

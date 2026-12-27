@@ -2,7 +2,8 @@
 /** The Automations page: the create column, the grouped table, the rule page for drafts and stored rules, and drafting. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { localDayOf } from '@moonweaveai/orsus-client-ui-primitives'
 import { AutomationsPage, type AutomationsPageProps } from '../src/client/Automations.tsx'
 import { HookSecret } from '../src/client/automations/HookSecret.tsx'
@@ -10,10 +11,11 @@ import type { AutomationItem, CustomizeModel } from '../src/client/controller.ts
 import { connectionsOf, type AppsModel } from '../src/client/automations/apps.ts'
 import { RunBars, RuleSentence } from '../src/client/automations/index.ts'
 import { Spans, runSpans } from '../src/client/automations/summary.tsx'
-import { RunHistory } from '../src/client/automations/History.tsx'
+import { manualRunNotice, RunHistory } from '../src/client/automations/History.tsx'
+import { actionWords, triggerWords, emptyForm } from '../src/client/automations/model.ts'
 import { openEditor } from '../src/client/automations/open.ts'
 import { createProposer, type ProposalSessions } from '../src/client/automations/proposal.ts'
-import { en } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { directory } from './automations-fixtures.client.ts'
 
 const t = makeTranslate(en)
@@ -40,17 +42,25 @@ const model = (patch: Partial<CustomizeModel> = {}): CustomizeModel => ({
 
 interface DryRunAnswer { conditionsPassed: boolean; wouldRun: string[]; needsApproval: boolean; refused?: string }
 
-function page(state: CustomizeModel, props: Partial<AutomationsPageProps> = {}) {
+function page(state: CustomizeModel, { spaceId, ...props }: Partial<AutomationsPageProps> & { spaceId?: string } = {}) {
   const ok = vi.fn(async () => ({ ok: true as const, value: { id: 'new-rule' } }))
   const commands = {
-    reload: vi.fn(), saveAutomation: vi.fn(ok), setAutomationActive: vi.fn(ok), runNow: vi.fn(ok), duplicateAutomationItem: vi.fn(ok),
+    reload: vi.fn(), saveAutomation: vi.fn(ok), setAutomationActive: vi.fn(ok), runNow: vi.fn(() => ok()),
+    duplicateAutomationItem: vi.fn(ok),
     renameAutomation: vi.fn(ok), deleteAutomationItem: vi.fn(ok),
     dryRunDraft: vi.fn(async (): Promise<{ ok: true; value: DryRunAnswer }> => ({
       ok: true, value: { conditionsPassed: true, wouldRun: ['ask-resident'], needsApproval: false },
     })),
   }
   const element = (next: CustomizeModel) => (
-    <AutomationsPage t={t} useModel={select => select(next)} commands={commands as never} useApps={select => select(APPS)} {...props} />
+    <AutomationsPage
+      t={t}
+      useAutomationAccess={select => select({ spaceId })}
+      useModel={select => select(next)}
+      commands={commands as never}
+      useApps={select => select(APPS)}
+      {...props}
+    />
   )
   const view = render(element(state))
   return { view, commands, update: (next: CustomizeModel) => { view.rerender(element(next)) } }
@@ -76,15 +86,26 @@ describe('page states', () => {
 describe('without rules', () => {
   it('shows the three creation ways and the flow of a template, and the empty way opens a draft', async () => {
     page(model())
-    expect(screen.getByRole('heading', { name: en['au.createTitle'] })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: en['au.createTitle'] })).toBeNull()
+    expect(screen.queryByRole('button', { name: en['au.filter'] })).toBeNull()
+    expect(screen.queryByRole('button', { name: en['au.display'] })).toBeNull()
     const ways = screen.getByRole('group', { name: en['au.createTitle'] })
-    expect(within(ways).getAllByRole('button')).toHaveLength(3)
+    expect(within(ways).getAllByRole('button').map(button => button.textContent)).toEqual([
+      en['au.way.ask'], en['au.way.template'], en['au.way.own'],
+    ])
     expect(screen.getByRole('list', { name: en['au.flowPreview'] })).toBeTruthy()
     expect(screen.getByRole('button', { name: en['au.useTemplate'] })).toBeTruthy()
     expect(screen.queryByRole('button', { name: en.newAutomation })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: new RegExp(en['au.way.own']) }))
     await waitFor(() => { expect(screen.getByRole('button', { name: en['au.turnOn'] })).toBeTruthy() })
     expect(window.location.hash).toBe('#/automations/new')
+  })
+
+  it('leaves the page title to the window header and keeps the read-only notice', () => {
+    page(model({ viewer: true }), { setCrumb: vi.fn() })
+    expect(screen.queryByText(en.automations)).toBeNull()
+    expect(screen.getByText(en['au.readOnly'])).toBeTruthy()
+    expect(screen.queryByRole('group', { name: en['au.createTitle'] })).toBeNull()
   })
 
   it('keeps the empty way available and says so when no model is set up', () => {
@@ -227,6 +248,114 @@ describe('with rules', () => {
 })
 
 describe('drafts', () => {
+  it('recovers a report template at the new-rule address when Space access arrives after the page mounts', () => {
+    window.location.hash = '#/automations'
+    const first = page(model(), { spaceId: 'alpha' })
+    fireEvent.click(screen.getByText(en['au.cat.reports']))
+    fireEvent.click(screen.getByText(en['au.useTemplate']))
+    fireEvent.change(screen.getByLabelText(en['au.name']), { target: { value: 'My weekly report' } })
+    first.view.unmount()
+    expect(window.location.hash).toBe('#/automations/new')
+
+    const access = createSnapshotStore<{ readonly spaceId?: string | null | undefined }>({ spaceId: null })
+    const second = page(model(), { useAutomationAccess: bindSnapshotSelector(access) })
+    expect(screen.queryByLabelText(en['au.name'])).toBeNull()
+    act(() => { access.set({ spaceId: 'alpha' }) })
+    expect(screen.getByLabelText(en['au.name'])).toHaveProperty('value', 'My weekly report')
+    act(() => { access.set({ spaceId: 'beta' }) })
+    expect(screen.queryByLabelText(en['au.name'])).toBeNull()
+    expect(second.commands.saveAutomation).not.toHaveBeenCalled()
+  })
+
+  it('restores edited template fields after a fresh client loads without repeating generation, then discards them', async () => {
+    const propose = vi.fn(async () => ({ kind: 'failed' as const }))
+    const props = { spaceId: 's', propose }
+    window.location.hash = '#/automations'
+    const first = page(model(), props)
+    fireEvent.click(screen.getByRole('button', { name: en['au.useTemplate'] }))
+    await screen.findByText(en['au.fillFailed'])
+    fireEvent.change(screen.getByLabelText(en['au.name']), { target: { value: 'Changed template' } })
+    first.view.unmount()
+    window.location.hash = '#/automations'
+    const second = page(model(), props)
+    expect(screen.getByLabelText(en['au.name'])).toHaveProperty('value', 'Changed template')
+    expect(propose).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByText(en['au.discardDraft']))
+    second.view.unmount()
+    page(model(), props)
+    expect(screen.queryByLabelText(en['au.name'])).toBeNull()
+    expect(screen.queryByText(en['au.resumeDraft'])).toBeNull()
+  })
+
+  it('lets the stored rule act alone without saving unsaved edits or approving outside actions', () => {
+    window.location.hash = '#/automations/r1'
+    const h = page(model({ automations: [rule({ actions: [
+      { kind: 'ask-resident', instruction: 'News', resident: 'a1', autonomyCap: 2 },
+      { kind: 'http', method: 'POST', url: 'https://example.com/' },
+    ] })] }))
+    fireEvent.change(screen.getByRole('textbox', { name: en['au.name'] }), { target: { value: 'Not saved yet' } })
+    fireEvent.click(screen.getByRole('button', { name: en['au.holds.allow'] }))
+    fireEvent.click(screen.getAllByRole('button', { name: en['au.holds.allow'] }).at(-1) as HTMLElement)
+    const [draft] = h.commands.saveAutomation.mock.lastCall as never as [{ title: string; approveExternal?: boolean }]
+    expect(draft.title).toBe('Sort new bugs')
+    expect(draft.approveExternal).toBeUndefined()
+    expect(screen.getByRole('textbox', { name: en['au.name'] })).toHaveProperty('value', 'Not saved yet')
+  })
+
+  it('keeps the original one-token budget until the member chooses the change and saves it', () => {
+    window.location.hash = '#/automations/r1'
+    const h = page(model({ automations: [rule({ actions: [{ kind: 'ask-resident', instruction: 'News', resident: 'a1', budgetCap: 1 }] })] }))
+    fireEvent.click(screen.getByText(t('au.raiseBudget', { limit: 65536 })))
+    expect(screen.getByLabelText(en['au.budget'])).toHaveProperty('value', '65536')
+    expect(h.commands.saveAutomation).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText(en['au.save']))
+    expect(h.commands.saveAutomation).toHaveBeenCalledWith(
+      expect.objectContaining({ actions: [expect.objectContaining({ budgetCap: 65536 })] }), expect.anything())
+  })
+
+  it('preserves the description after an explicit stop and reload', () => {
+    window.location.hash = '#/automations'
+    const props = { spaceId: 's', propose: vi.fn(() => new Promise<never>(() => undefined)) }
+    const h = page(model(), props)
+    fireEvent.change(screen.getByLabelText(en['au.describe']), { target: { value: 'watch reports' } })
+    fireEvent.click(screen.getByRole('button', { name: en['au.make'] }))
+    fireEvent.click(screen.getByText(en['au.stop']))
+    h.view.unmount()
+    page(model(), props)
+    expect(screen.getByLabelText(en['au.describe'])).toHaveProperty('value', 'watch reports')
+    expect(props.propose).toHaveBeenCalledTimes(1)
+  })
+
+  it('retains the composer and edited step across navigation only for this member and Space', () => {
+    const drafts = new Map()
+    const props = { drafts, spaceId: 'alpha', propose: vi.fn() }
+    window.location.hash = '#/automations'
+    const first = page(model(), props)
+    fireEvent.change(screen.getByLabelText(en['au.describe']), { target: { value: 'weekly news' } })
+    first.view.unmount()
+    const second = page(model(), props)
+    expect(screen.getByLabelText(en['au.describe'])).toHaveProperty('value', 'weekly news')
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(en['au.way.own']) }))
+    fireEvent.change(screen.getByLabelText(en['au.instruction']), { target: { value: 'read news' } })
+    expect(screen.getByLabelText(en['au.budget'])).toHaveProperty('value', '65536')
+    second.view.unmount()
+    window.location.hash = '#/automations'
+    page(model(), { ...props, spaceId: 'beta' }).view.unmount()
+    expect(window.location.hash).toBe('#/automations')
+    page(model({ selfId: 'another' }), props).view.unmount()
+    expect(window.location.hash).toBe('#/automations')
+    const last = page(model(), props)
+    expect(window.location.hash).toBe('#/automations/new')
+    expect(screen.getByLabelText(en['au.instruction'])).toHaveProperty('value', 'read news')
+    expect(last.commands.saveAutomation).not.toHaveBeenCalled()
+  })
+
+  it('reports the new manual outcome without attributing an earlier failure to a new run', () => {
+    const failed = { id: 'old', at: 0, by: 'me', manual: true, status: 'failed' as const, outcome: 'failed' }
+    expect(manualRunNotice(t, { history: [failed] }, [failed]).text).toBe(en['au.runRequested'])
+    expect(manualRunNotice(t, { history: [failed] }, [])).toMatchObject({ text: en['au.outcome.failed'], tone: 'danger' })
+  })
+
   it('shows the exact message for approval before turning on a rule that sends one', async () => {
     const h = page(model())
     act(() => {
@@ -305,6 +434,30 @@ describe('changes while the rule page is open', () => {
       expect.objectContaining({ title: 'Mine', overlap: 'queue' }), expect.anything())
   })
 
+  it('waits for the member to select a group before saving a draft-only answer rule', async () => {
+    const propose = vi.fn()
+    const h = page(model({ replyGroups: [{ id: 'g1', name: 'Launch', members: ['u1', 'a1'] }] }), { propose })
+    fireEvent.click(screen.getByRole('button', { name: en['au.ex.answers'] }))
+    const picker = await screen.findByRole('button', { name: en['au.replyGroup'] })
+    expect(propose).not.toHaveBeenCalled()
+    expect(screen.getByText(en['au.replyHint'])).toBeTruthy()
+    expect(h.commands.saveAutomation).not.toHaveBeenCalled()
+    const enable = screen.getByRole('button', { name: en['au.turnOn'] })
+    expect(enable).toHaveProperty('disabled', true)
+    fireEvent.click(picker)
+    expect(screen.queryByText(/g1/)).toBeNull()
+    fireEvent.click(await screen.findByText('Launch'))
+    expect(document.body.textContent).not.toContain('g1')
+    expect(enable).toHaveProperty('disabled', false)
+    fireEvent.click(enable)
+    await waitFor(() => { expect(h.commands.saveAutomation).toHaveBeenCalled() })
+    expect(h.commands.saveAutomation.mock.calls[0]).toMatchObject([{
+      triggerSpec: { kind: 'chat.message', channel: 'orsus:reply-draft:g1' },
+      approveExternal: false, actions: [{ kind: 'ask-resident', autonomyCap: 1, resident: 'a1' }],
+    }, undefined])
+    expect(h.commands.runNow).not.toHaveBeenCalled()
+  })
+
   it('keeps what the member changed while a template was being filled', async () => {
     let answer = (_result: unknown): void => undefined
     const propose = vi.fn(() => new Promise((resolve) => { answer = resolve }))
@@ -333,12 +486,20 @@ describe('changes while the rule page is open', () => {
 describe('the secret of a webhook', () => {
   it('is shown once after it was created, and is replaced only after a question', async () => {
     const onCreate = vi.fn(async (renew: boolean) => ({ ok: true as const, value: renew ? { created: true, secret: 'second' } : { created: false } }))
+      .mockResolvedValueOnce({ ok: false as const, key: 'reason.generic' as const } as never)
+      .mockResolvedValueOnce({ ok: false as const, key: 'reason.generic' as const } as never)
     render(<HookSecret t={t} address="http://localhost/api/automations/webhooks/deploy" hint="How to call it" disabled={false} onCreate={onCreate} />)
     expect(screen.getByText('How to call it')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['au.hook.create'] }))
+    expect((await screen.findByRole('alert')).textContent).toContain(en['reason.generic'])
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['au.hook.create'] }))
+    expect((await screen.findByRole('alert')).textContent).toContain(en['reason.generic'])
+    fireEvent.click(screen.getByRole('button', { name: en['au.hook.create'] }))
     expect(await screen.findByText(en['au.hook.exists'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['au.hook.replace'] }))
-    expect(onCreate).toHaveBeenCalledTimes(1)
+    expect(onCreate).toHaveBeenCalledTimes(3)
     fireEvent.click(within(screen.getByRole('dialog', { name: en['au.hook.replaceTitle'] })).getByRole('button', { name: en['au.hook.replace'] }))
     expect(await screen.findByText('second')).toBeTruthy()
     expect(onCreate).toHaveBeenLastCalledWith(true)
@@ -433,6 +594,7 @@ describe('drafting Session', () => {
     const propose = createProposer(h.api, () => 'Draft')
     await expect(propose('post it', { agents: [], connections: [] }, new AbortController().signal))
       .resolves.toEqual({ kind: 'question', text: 'Which channel?', sessionId: 's9' })
+    expect(h.create).toHaveBeenCalledWith({ agentPreset: 'automation-rule' })
     expect(h.released).toHaveBeenCalled()
   })
 
@@ -448,6 +610,31 @@ describe('drafting Session', () => {
 })
 
 describe('display safety', () => {
+  it('opens successful notification and page results without printing internal references, and keeps failure details', () => {
+    render(<RunHistory t={t} runs={[{
+      id: 'run-1', at: 1_700_000_000_000, status: 'ok', outcome: 'partial', by: 'system', receipts: [
+        { index: 0, kind: 'notify', status: 'done', detail: 'internal-item for internal-record' },
+        { index: 1, kind: 'create-record', status: 'done', detail: 'internal-page', createdPageId: 'internal-page' },
+        { index: 2, kind: 'notify', status: 'failed', detail: 'Inbox unavailable' },
+      ],
+    }]} />)
+    expect(document.body.textContent).not.toContain('internal-')
+    expect(screen.getByText('Inbox unavailable')).toBeTruthy()
+    fireEvent.click(screen.getByText(en.openInboxAction))
+    expect(window.location.hash).toBe('#/inbox')
+    fireEvent.click(screen.getByText(en['au.seePage']))
+    expect(window.location.hash).toBe('#/docs/internal-page')
+  })
+
+  it('names missing agents and describes a one-minute rule', () => {
+    const names = { t, agents: [], connections: [] }
+    const action = { kind: 'ask-resident' as const, agent: 'internal-agent', instruction: 'Summarize' }
+    expect(actionWords(action, names)).toContain(en['au.w.unavailableAgent'])
+    expect(actionWords({ ...action, agent: '' }, names)).toContain(en['au.w.unset'])
+    const trigger = { ...emptyForm('').trigger, frequency: 'interval' as const, minutes: '1' }
+    expect(triggerWords(trigger, names)).toBe(en['au.w.everyMinute'])
+  })
+
   it('falls back to the local time zone in RunHistory when a stored rule has an invalid timeZone', () => {
     expect(() => {
       render(
@@ -502,5 +689,60 @@ describe('display safety', () => {
     fireEvent.click(within(allDialog).getByRole('button', { name: en['au.approveTurnOn'] }))
     expect(h.commands.setAutomationActive).toHaveBeenCalledWith('automation', 'rule-ext-1', true, true)
     expect(h.commands.setAutomationActive).toHaveBeenCalledWith('automation', 'rule-ext-2', true, true)
+  })
+
+  it('localizes missing rule owners in Chinese when document.lang is empty, guards 0/0 daily quotas, and ignores IME Ctrl+Enter', () => {
+    const prevLang = document.documentElement.lang
+    document.documentElement.lang = ''
+    try {
+      const tZh = makeTranslate(zh)
+      window.location.hash = '#/automations/r1'
+      const h = render(
+        <AutomationsPage
+          t={tZh}
+          useModel={select => select(model({
+            people: [],
+            automations: [
+              rule({ id: 'r1', owner: 'deleted-user', authorizer: undefined, today: { used: 0, limit: 0 } }),
+              rule({ id: 'r2', owner: 'deleted-user', authorizer: undefined, today: { used: 3, limit: 4 } }),
+            ],
+          }))}
+          commands={{
+            reload: vi.fn(), saveAutomation: vi.fn(async () => ({ ok: true as const, value: { id: 'r1' } })),
+            setAutomationActive: vi.fn(), runNow: vi.fn(), duplicateAutomationItem: vi.fn(),
+            renameAutomation: vi.fn(), deleteAutomationItem: vi.fn(), dryRunDraft: vi.fn(),
+          } as never}
+          useApps={select => select(APPS)}
+        />,
+      )
+      expect(screen.getByText('已离开的成员')).toBeTruthy()
+      const nameInput = screen.getByRole('textbox', { name: zh['au.name'] })
+      fireEvent.change(nameInput, { target: { value: '新标题' } })
+      fireEvent.keyDown(nameInput, { key: 'Enter', ctrlKey: true, keyCode: 229 })
+      expect(screen.getByRole('button', { name: zh['au.save'] })).toBeTruthy()
+      h.unmount()
+
+      window.location.hash = '#/automations'
+      render(
+        <AutomationsPage
+          t={tZh}
+          useModel={select => select(model({
+            automations: [
+              rule({ id: 'r1', today: { used: 0, limit: 0 } }),
+              rule({ id: 'r2', today: { used: 3, limit: 4 } }),
+            ],
+          }))}
+          commands={{
+            reload: vi.fn(), saveAutomation: vi.fn(), setAutomationActive: vi.fn(), runNow: vi.fn(),
+            duplicateAutomationItem: vi.fn(), renameAutomation: vi.fn(), deleteAutomationItem: vi.fn(), dryRunDraft: vi.fn(),
+          } as never}
+          useApps={select => select(APPS)}
+        />,
+      )
+      const overview = screen.getByRole('group', { name: zh['au.statsLabel'] })
+      expect(within(overview).getByRole('region', { name: zh['au.stat.today'] }).textContent).toContain('3')
+    } finally {
+      document.documentElement.lang = prevLang
+    }
   })
 })

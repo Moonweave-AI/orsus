@@ -6,8 +6,9 @@ import { $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isTextNode
 import { createDOMRange } from '@lexical/selection'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { useBasicTypeaheadTriggerMatch } from '@lexical/react/LexicalTypeaheadMenuPlugin'
-import { Button, Menu, IconLinkOutlineRegular, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Menu, IconLinkOutlineRegular, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceReferenceCandidate } from '@moonweaveai/orsus-api-space-controller/types'
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import { SpaceReferenceBrowser, type LoadContentReferences } from './SpaceReferenceBrowser.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceDocumentEditor.module.css'
@@ -121,7 +122,7 @@ export function SpaceSourceReferences({ load, t }: { readonly load: LoadContentR
     let active = true
     setError(null); setOptions([]); setSelected(0)
     void load(text).then((value) => { if (active) setOptions(value.candidates) }, (failure: unknown) => {
-      if (active) setError(failure instanceof Error ? failure.message : String(failure))
+      if (active) setError(spaceFailureText(failure, t))
     })
     return () => { active = false }
   }, [load, text, attempt])
@@ -144,11 +145,11 @@ export function SpaceSourceReferences({ load, t }: { readonly load: LoadContentR
           onMouseEnter={() => { setSelected(index) }} onClick={() => { choose(item) }}>
           <IconLinkOutlineRegular size={16} /><span className={css.commandLabel}>{item.label}</span>
         </button>)}
-        {error === null ? null : <div role="alert">{error}<Button size="xs" variant="secondary" onClick={() => { setAttempt(value => value + 1) }}>{t('reference.retry')}</Button></div>}
+        {error === null ? null : <ErrorBar>{error}<Button size="xs" variant="secondary" onClick={() => { setAttempt(value => value + 1) }}>{t('reference.retry')}</Button></ErrorBar>}
       </div>
     </Menu>}
     {browsing === null ? null : <SpaceReferenceBrowser initial={browsing.item} rect={browsing.query.rect} load={load} t={t}
       onClose={() => { restore(browsing.query) }} onInsert={(item) => { restore(browsing.query, item) }} />}
-    {query !== null || error === null ? null : <p role="alert">{error}</p>}
+    {query !== null || error === null ? null : <ErrorBar>{error}</ErrorBar>}
   </>
 }

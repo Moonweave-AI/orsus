@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   EmptyState, ErrorState,
   HourGrid, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, kit, ProgressTrack, RankBars, SegmentedControl,
-  SkeletonRows, Spark, SplitBar, StatCard, StatRow, TrayCard, type ChangeChipProps, type FigurePart, type SharePart,
+  SkeletonRows, Spark, SplitBar, StatCard, StatRow, TrayCard, type ChangeChipProps, type FigurePart, type SharePart, toolDisplayName,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import { rankedChats, usageHours, usageWindow, type UsageDaily, type UsageReport } from './usage-view.ts'
@@ -108,7 +108,13 @@ function Board({ report, t }: { report: UsageReport; t: UsageTranslate }): React
     }))
   }
   const chats = rankedChats(shown.report).slice(0, ROWS)
-  const tools = shown.tools.slice(0, ROWS)
+  // Several wire names can share one title (two memory tools), so rows add up by what the person reads.
+  const named = new Map<string, number>()
+  for (const tool of shown.tools) {
+    const name = toolDisplayName(tool.key)
+    named.set(name, (named.get(name) ?? 0) + tool.value)
+  }
+  const tools = [...named].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, ROWS)
   const empty = shown.tokens === 0 && shown.answers === 0 && shown.tools.length === 0
   const weekday = new Intl.DateTimeFormat(language, { weekday: 'short' })
   const hours = usageHours(shown.report)
@@ -175,7 +181,7 @@ function Board({ report, t }: { report: UsageReport; t: UsageTranslate }): React
           </TrayCard>
           <TrayCard icon={ICONS.tools} title={t('usageTools')}>
             {tools.length === 0 ? <p className={css.empty}>{t('usageNoTools')}</p> : (
-              <RankBars label={t('usageTools')} rows={tools.map(tool => ({ id: tool.key, name: tool.key, value: tool.value, text: amount.format(tool.value) }))} />
+              <RankBars label={t('usageTools')} rows={tools.map(tool => ({ id: tool.name, name: tool.name, value: tool.value, text: amount.format(tool.value) }))} />
             )}
           </TrayCard>
         </div>

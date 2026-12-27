@@ -4,6 +4,7 @@
  * @module @moonweaveai/orsus-experimental-environment-ssh/types
  */
 
+import type { SshProblem } from '@moonweaveai/orsus-ssh'
 import type {} from '@moonweaveai/orsus-typert-protocol'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 
@@ -40,6 +41,8 @@ export interface SshProfileHealth {
   readonly hasNode?: boolean | undefined
   /** Whether a pre-installed remote helper binary/script was detected. */
   readonly hasHelper?: boolean | undefined
+  /** Cause of a failed connection, for localized guidance. */
+  readonly problem?: SshProblem | undefined
   /** Error diagnostic when `ok` is `false`. */
   readonly error?: string | undefined
 }
@@ -70,7 +73,7 @@ export interface SshProfile {
   readonly helperPath?: string | undefined
   /** Optional SHA-256 hex digest of the pre-installed remote helper. */
   readonly helperHash?: string | undefined
-  /** Optional pinned host key fingerprint displayed to users. */
+  /** Display metadata only. OpenSSH verifies the host key against known_hosts. */
   readonly knownHostFingerprint?: string | undefined
   /** OpenSSH `StrictHostKeyChecking` policy (`'yes'` or `'accept-new'`). */
   readonly strictHostKeyChecking: SshHostKeyPolicy
@@ -167,6 +170,8 @@ export interface ParsedSshConfigEntry {
 
 /** Options accepted by `sshProfiles.importSshConfig`. */
 export interface SshConfigImportOptions {
+  /** Import only this named host when connecting from the device picker. */
+  readonly alias?: string | undefined
   /** Explicit SSH config file path; defaults to `~/.ssh/config`. */
   readonly configPath?: string | undefined
   /** Whether to update existing profiles matching an imported alias; defaults to `false`. */

@@ -13,7 +13,7 @@ import clsx from 'clsx'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { PluginInstallFailureKind, PluginToolInfo, Registry } from '@moonweaveai/orsus-api-remotes/client'
-import {
+import { ErrorBar,
   Button, IconCheckCircleFillRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineMedium,
   IconChevronRightOutlineRegular, IconCloseOutlineMedium,
   IconDownloadOutlineRegular, IconInfoOutlineRegular, IconSearchOutlineRegular, IconPlusOutlineRegular,
@@ -324,7 +324,7 @@ function RowsSection({ rows, t, resolveText, toggle, configure }: {
         ? (
           <Input
             type="search"
-            className={css.partsFilter as string}
+            className={css.partsFilter}
             placeholder={t('partsFilter')}
             aria-label={t('partsFilter')}
             value={filter}
@@ -1709,9 +1709,9 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
   )
 
   const inventoryFailure = state.status === 'error' && !refreshing ? <div className={css.failure}>
-    <p className={css.statusWithDot} role="alert">
+    <ErrorBar>
       <StateDot state="error" />{t(state.refreshStatus === 'failed' ? 'refreshError' : 'error')}
-    </p>
+    </ErrorBar>
     <Button variant="secondary" size="sm" onClick={props.refresh}>{t('retry')}</Button>
   </div> : null
   // A failed read that left no plugin to show takes the panel; beside kept cards it stays a line under them.

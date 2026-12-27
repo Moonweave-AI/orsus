@@ -572,6 +572,13 @@ export async function mountHostScreenProvider(
       )
       agentLastDisplayId.set(agent, capture.displayId)
       lastFrameAttachmentId.set(agent, prepared.attachment.attachmentId)
+      emitActivity({
+        sessionId: agent.id,
+        agentName: agentDisplayName(agent),
+        method: request.method,
+        displayOrigin: { x: capture.bounds.x, y: capture.bounds.y },
+        at: Date.now(),
+      })
 
       const previewEmitter = ctx.root as Context & { emit(name: string, data: unknown): void }
       previewEmitter.emit('cua/preview-frame', {
@@ -703,6 +710,8 @@ export async function mountHostScreenProvider(
       ? converted.toY
       : inspectY
     const resolvedLabel = inspection.title ?? inspection.app.name
+    // Positions are relative to the target display; the overlay needs to know which one that is.
+    const targetDisplayBounds = cachedDisplays.find(display => display.id === targetDisplayId)?.bounds
 
     emitActivity({
       sessionId: agent.id,
@@ -712,6 +721,7 @@ export async function mountHostScreenProvider(
       ...(activityY === undefined ? {} : { y: activityY }),
       ...(resolvedLabel === undefined ? {} : { targetLabel: resolvedLabel }),
       ...(inspection.bounds === undefined ? {} : { targetBounds: inspection.bounds }),
+      ...(targetDisplayBounds === undefined ? {} : { displayOrigin: { x: targetDisplayBounds.x, y: targetDisplayBounds.y } }),
       tier: receipt.tier,
       at: Date.now(),
     })

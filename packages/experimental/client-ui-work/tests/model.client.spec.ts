@@ -165,9 +165,9 @@ describe('work model', () => {
 })
 
 describe('person face', () => {
-  it('shows an unknown person by id as a human, and a known one with its picture', () => {
+  it('shows an unknown person as a former member, and a known one with its picture', () => {
     const name = () => 'Ada'
-    expect(personFace('ghost', undefined, name)).toEqual({ id: 'ghost', name: 'ghost', kind: 'human' })
+    expect(personFace('ghost', undefined, name)).toEqual({ id: 'ghost', name: 'Former member', kind: 'human' })
     expect(personFace('p-ada', { id: 'p-ada', kind: 'agent', name: 'Ada', avatar: 'a.png' } as never, name))
       .toEqual({ id: 'p-ada', name: 'Ada', kind: 'agent', avatar: 'a.png' })
   })

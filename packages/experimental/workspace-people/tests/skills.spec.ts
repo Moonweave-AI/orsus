@@ -1,13 +1,17 @@
 /** The skill kind: stored skills, their assignment to agents, trash and restore, and the skill registry. */
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Context } from '@moonweaveai/cordis'
 import SkillRegistry from '@moonweaveai/orsus-skill'
 import * as SkillFileSystem from '@moonweaveai/orsus-skill-filesystem'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedTxTable } from '@moonweaveai/orsus-storage-domain'
+import {
+  isExpectedStagingRealPath, isSafeSkillRelativePath, isWithinConfinedRoot, normalizeSkillLockKey, slug,
+} from '../src/skills.ts'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -190,14 +194,36 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
     expect(tooLarge).toMatchObject({ ok: false, status: 'invalid' })
   })
 
+  it('links only bundled rows to their live loader module and clears them on unload', async () => {
+    const host = await setup({ beforePlugin: async (ctx) => { await ctx.plugin(SkillRegistry) } })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+    const owner = await host.ctx.plugin({
+      name: 'skill-pack',
+      inject: ['skills'],
+      apply(child: Context) {
+        Object.assign(child.fiber, { entry: { options: { name: '@test/pack' } } })
+        child.skills.register({ name: 'shared', description: 'Shared', source: 'bundled', content: 'Instructions' })
+        child.skills.register({ name: 'local', description: 'Local', source: 'runtime', content: 'Private' })
+      },
+    })
+    const read = (id: string) => host.domain.get('skill', EntityId(id), admin)
+    await vi.waitFor(() => { expect(read('shared')).toMatchObject({ providerModule: '@test/pack', body: 'Instructions' }) })
+    expect(read('local')).toMatchObject({ body: '' })
+    expect(read('local')?.['providerModule']).toBeUndefined()
+    await owner.dispose()
+    await vi.waitFor(() => { expect(read('shared')).toBeUndefined() })
+  })
+
   it('persists canonical $ORSUS_HOME/skills/<slug>/SKILL.md, toggles built-in plugin skills OFF/ON immediately, and removes disk dir on deleteSkill', async () => {
     const tempHome = process.env.ORSUS_HOME!
     const bundledDir = await mkdtemp(join(tmpdir(), 'orsus-bundled-skills-'))
     tempDirs.push(bundledDir)
     await mkdir(join(bundledDir, 'builtin-helper'), { recursive: true })
+    const instructions = 'Always help.\n'.repeat(1700) + 'End of bundled instructions.'
     await writeFile(
       join(bundledDir, 'builtin-helper', 'SKILL.md'),
-      '---\nname: builtin-helper\ndescription: Built-in bundled skill\n---\n\nAlways help.\n',
+      `---\nname: builtin-helper\ndescription: Built-in bundled skill\n---\n\n${instructions}\n`,
       'utf8',
     )
 
@@ -215,6 +241,8 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
     })
     hosts.push(host)
     const admin = host.human(host.owner)
+
+    expect(host.domain.get('skill', EntityId('builtin-helper'), admin)?.['body']).toContain(instructions)
 
     // 1. User-created skill writes canonical $ORSUS_HOME/skills/<slug>/SKILL.md with full frontmatter and >20KB body.
     const bigBody = `# Audit Guide\n${'Check every edge case thoroughly.\n'.repeat(800)}`
@@ -259,6 +287,7 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
     // 5. Toggle built-in skill back ON -> immediately reappears in ctx.skills!
     const toggledBuiltinOn = await host.act('updateSkill', { id: 'builtin-helper', on: true }, admin)
     expect(toggledBuiltinOn).toMatchObject({ ok: true })
+    expect(host.domain.get('skill', EntityId('builtin-helper'), admin)?.['body']).toContain(instructions)
     expect(host.domain.get('skill', EntityId('builtin-helper'), admin)).toMatchObject({ scope: 'plugin', on: true })
     expect((await host.ctx.skills.list()).map(item => item.name)).toContain('builtin-helper')
 
@@ -320,5 +349,133 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
       .rejects.toThrow(/malformed JSON/i)
     expect(await readFile(keptPath, 'utf8')).toBe(keptBefore)
     expect(await readFile(disabledPath, 'utf8')).toBe('{corrupt')
+  })
+
+  it('keeps multiple Chinese-named skills distinct in registry, .disabled.json, and agent charters, and avoids Windows reserved device slugs', async () => {
+    const tempHome = process.env.ORSUS_HOME!
+    const { act, human, owner, registered, residents } = await fixture()
+    const admin = human(owner)
+
+    const first = await act('createSkill', { name: '周报助手', desc: ['周报', 'Weekly'], body: 'first zh' }, admin)
+    const second = await act('createSkill', { name: '代码审查', desc: ['审查', 'Review'], body: 'second zh', agents: ['ask'] }, admin)
+    expect(first).toMatchObject({ ok: true, value: 'x' })
+    expect(second).toMatchObject({ ok: true, value: 'x-2' })
+    expect(registered.get('x')?.content).toBe('first zh')
+    expect(registered.get('x-2')?.content).toBe('second zh')
+    expect(residents.get('ask')?.charter.capabilities?.skills).toContain('x-2')
+    expect(residents.get('ask')?.charter.capabilities?.skills).not.toContain('x')
+
+    // Toggling the second Chinese skill OFF must not disable the first Chinese skill.
+    expect(await act('updateSkill', { id: 'x-2', on: false }, admin)).toMatchObject({ ok: true })
+    expect(registered.has('x')).toBe(true)
+    expect(registered.has('x-2')).toBe(false)
+
+    // Windows reserved DOS device names never produce con/aux/nul/com1/lpt1 directories.
+    const conSkill = await act('createSkill', { name: 'CON', body: 'safe on win32' }, admin)
+    expect(conSkill).toMatchObject({ ok: true, value: 'con-skill' })
+    expect(existsSync(join(tempHome, 'skills', 'con-skill', 'SKILL.md'))).toBe(true)
+  })
+
+  it('confines readSkillFile against symlinks, Windows device segments, and non-shareable runtime skills', async () => {
+    const tempHome = process.env.ORSUS_HOME!
+    const outsideDir = await mkdtemp(join(tmpdir(), 'orsus-skill-outside-'))
+    tempDirs.push(outsideDir)
+    const secretPath = join(outsideDir, 'secret.txt')
+    await writeFile(secretPath, 'top-secret', 'utf8')
+
+    const host = await setup({ beforePlugin: async (ctx) => { await ctx.plugin(SkillRegistry) } })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+
+    await host.act('createSkill', { name: 'reader-skill', body: 'main skill' }, admin)
+    const skillDir = join(tempHome, 'skills', 'reader-skill')
+    await writeFile(join(skillDir, 'notes.md'), 'companion note', 'utf8')
+    try {
+      await symlink(secretPath, join(skillDir, 'linked.md'))
+    } catch (_symlinkErr: unknown) {
+      // Windows without Developer Mode may refuse symlink creation; device/runtime checks still run.
+    }
+
+    expect(await host.act('readSkillFile', { id: 'reader-skill', path: 'notes.md' }, admin))
+      .toMatchObject({ ok: true, value: 'companion note' })
+    if (existsSync(join(skillDir, 'linked.md'))) {
+      expect(await host.act('readSkillFile', { id: 'reader-skill', path: 'linked.md' }, admin))
+        .toMatchObject({ ok: false, reason: { key: 'skill.not-found' } })
+    }
+    for (const badPath of ['CON', 'aux.md', 'notes.md:stream', '../secret.txt', 'sub\\file.md', './SKILL.md']) {
+      expect(await host.act('readSkillFile', { id: 'reader-skill', path: badPath }, admin))
+        .toMatchObject({ ok: false, reason: { key: 'skill.not-found' } })
+    }
+
+    // Runtime / project-cwd skills must not leak companion resources across Spaces through readSkillFile.
+    const runtimeDir = await mkdtemp(join(tmpdir(), 'orsus-runtime-skill-'))
+    tempDirs.push(runtimeDir)
+    await writeFile(join(runtimeDir, 'SKILL.md'), '---\nname: runtime-only\ndescription: local\n---\nPrivate\n', 'utf8')
+    await writeFile(join(runtimeDir, 'private.md'), 'runtime secret', 'utf8')
+    const runtimePlugin = await host.ctx.plugin({
+      name: 'runtime-skill-owner',
+      inject: ['skills'],
+      apply(child: Context) {
+        child.skills.register({
+          name: 'runtime-only',
+          description: 'Runtime only',
+          source: 'runtime',
+          content: 'Private body',
+          resourceBase: { kind: 'directory', path: runtimeDir },
+        })
+      },
+    })
+    await vi.waitFor(() => {
+      expect(host.domain.get('skill', EntityId('runtime-only'), admin)).toBeDefined()
+    })
+    expect(await host.act('readSkillFile', { id: 'runtime-only', path: 'private.md' }, admin))
+      .toMatchObject({ ok: false, reason: { key: 'skill.not-found' } })
+    await runtimePlugin.dispose()
+  })
+
+  it('shows the text of a skill from a folder the installation configures', async () => {
+    const host = await setup({ beforePlugin: async (ctx) => { await ctx.plugin(SkillRegistry) } })
+    hosts.push(host)
+    const shipped = await host.ctx.plugin({
+      name: 'shipped-skill-owner',
+      inject: ['skills'],
+      apply(child: Context) {
+        child.skills.register({ name: 'shipped', description: 'Shipped with a preset', source: 'custom', content: 'Read the exports first.' })
+      },
+    })
+    await vi.waitFor(() => {
+      expect(host.domain.get('skill', EntityId('shipped'), host.human(host.owner))).toMatchObject({ body: 'Read the exports first.' })
+    })
+    await shipped.dispose()
+  })
+
+  it('normalizes Windows skill paths, extended-length prefixes, reserved superscript device names, and trailing dots or spaces', () => {
+    expect(slug('COM1')).toBe('com1-skill')
+    expect(slug('COM\u00b9')).toBe('com')
+    expect(isSafeSkillRelativePath('COM\u00b9.md')).toBe(false)
+    expect(isSafeSkillRelativePath('LPT\u00b3.txt')).toBe(false)
+    expect(isSafeSkillRelativePath('SKILL.md.')).toBe(false)
+    expect(isSafeSkillRelativePath('SKILL.md ')).toBe(false)
+    expect(isSafeSkillRelativePath('dir /notes.md')).toBe(false)
+    expect(isSafeSkillRelativePath('notes?.md')).toBe(false)
+    expect(isSafeSkillRelativePath('extra/guide.md')).toBe(true)
+
+    expect(normalizeSkillLockKey('C:\\Users\\Ada\\.orsus\\skills\\Review', 'win32'))
+      .toBe(normalizeSkillLockKey('\\\\?\\c:\\users\\ada\\.orsus\\skills\\review\\', 'win32'))
+    expect(isExpectedStagingRealPath(
+      'c:\\Users\\Ada\\.orsus',
+      '\\\\?\\C:\\Users\\Ada\\.orsus\\.skills-trash-staging',
+      'win32',
+    )).toBe(true)
+    expect(isWithinConfinedRoot(
+      'C:\\Users\\Ada\\.orsus\\skills\\reader-skill',
+      `\\\\?\\c:\\users\\ada\\.orsus\\skills\\reader-skill\\${'deep\\'.repeat(55)}notes.md`,
+      'win32',
+    )).toBe(true)
+    expect(isWithinConfinedRoot(
+      'C:\\Users\\Ada\\.orsus\\skills\\reader-skill',
+      '\\\\?\\c:\\users\\ada\\.orsus\\skills\\other\\notes.md',
+      'win32',
+    )).toBe(false)
   })
 })

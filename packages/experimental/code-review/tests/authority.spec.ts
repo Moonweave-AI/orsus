@@ -52,10 +52,10 @@ describe('code-review authority and safety boundaries', () => {
     const createdSessions: string[] = []
     let starterDuringPrompt: string | undefined
     world.ctx.provide('sessionController', {
-      create: async () => {
+      forWork: async () => {
         const sessionId = `ask-session-${String(createdSessions.length + 1)}`
         createdSessions.push(sessionId)
-        return { sessionId }
+        return { sessionId, created: true }
       },
       prompt: async ({ sessionId }: { sessionId: string }) => {
         starterDuringPrompt = starters.get(sessionId)

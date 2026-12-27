@@ -11,8 +11,9 @@ afterEach(cleanup)
 
 // Icon components all share the IconProps signature; the barrel also exports
 // non-icon atoms (different props shapes), so filter by prefix BEFORE typing.
+const NON_GLYPH_ICON_EXPORTS = new Set(['IconButton', 'IconTile', 'IconPicker', 'IconValue'])
 const icons = Object.fromEntries(
-  Object.entries(primitives).filter(([name]) => name.startsWith('Icon') && name !== 'IconButton' && name !== 'IconTile'),
+  Object.entries(primitives).filter(([name]) => name.startsWith('Icon') && !NON_GLYPH_ICON_EXPORTS.has(name)),
 ) as Record<string, (p: primitives.IconProps) => React.JSX.Element>
 const iconNames = Object.keys(icons)
 

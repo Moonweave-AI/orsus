@@ -4,8 +4,11 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import { createAppHttp } from '@moonweaveai/orsus-experimental-integrations/http'
 import type { AppContext, AppId, ConnectionId, ConnectionView, IntegrationsService } from '@moonweaveai/orsus-experimental-integrations/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { asReviewError } from '../src/errors.ts'
+import { optional } from '../src/shared.ts'
 import { forgeProvider } from '../src/forge.ts'
-import type { ReviewSource } from '../src/types.ts'
+import { createCodeReview } from '../src/service.ts'
+import type { ReviewProvider, ReviewSource } from '../src/types.ts'
 
 /** A local server that answers like the products for the paths a test names. */
 const routes = new Map<string, unknown>()
@@ -23,7 +26,8 @@ beforeAll(async () => {
       const url = new URL(request.url ?? '/', 'http://x')
       const method = request.method ?? 'GET'
       seen.push({ method, path: `${url.pathname}${url.search}`, body: parsed(text) })
-      const answer = routes.get(`${method} ${url.pathname}`)
+      const path = `${method} ${url.pathname}`
+      const answer = routes.get(`${path} ${url.searchParams.get('q') ?? ''}`) ?? routes.get(path)
       if (answer === undefined) response.writeHead(404).end()
       else if (typeof answer === 'number') response.writeHead(answer).end()
       else if (typeof answer === 'string') response.writeHead(200, { 'content-type': 'text/plain' }).end(answer)
@@ -164,6 +168,219 @@ describe('github', () => {
     routes.set('PUT /repos/o/r/pulls/4/merge', 409)
   })
 
+  it('keeps searches for the connected login when repository discovery is unavailable', async () => {
+    seen.length = 0
+    routes.set('GET /search/issues', { items: [{ ...pull, repository_url: 'https://api.github.com/repos/o/r' }] })
+    routes.set('GET /user/repos', 403)
+    const page = await source('github').list({ state: 'open', limit: 10 }, signal)
+    expect(page.items).toMatchObject([{ key, needsMe: true }])
+    expect(page.notice?.problem).toBe('forbidden')
+    expect(page.notice?.details).toMatchObject([{ step: 'repositories' }])
+    const searches = seen.filter(call => call.path.startsWith('/search/')).map(call => new URL(call.path, baseUrl).searchParams.get('q'))
+    expect(searches.sort()).toEqual(['is:pr is:open author:ada', 'is:pr is:open review-requested:ada'])
+  })
+
+  it('keeps the six authored rows and identifies a single denied repository even when search recovers its rows', async () => {
+    const listed = { ...pull, repository_url: 'https://api.example/repos/o/r' }
+    const owned = Array.from({ length: 6 }, (_, i) => ({ ...listed, user: person('ada'), number: i + 10, html_url: String(i) }))
+    routes.set('GET /search/issues', { items: [] })
+    routes.set('GET /search/issues is:pr is:open author:ada', { items: owned })
+    routes.set('GET /search/issues is:pr is:open repo:o/r', { items: [listed, { ...listed, repository_url: 'https://api.example/repos/o/x' }] })
+    routes.set('GET /user/repos', [{ full_name: 'o/r' }])
+    routes.set('GET /repos/o/r/pulls', 403)
+    const read = () => source('github').list({ state: 'open', limit: 10 }, signal)
+    const page = await read()
+    expect(page.items.filter(row => row.mine)).toHaveLength(6)
+    expect(page.items).toHaveLength(7)
+    expect(page.notice?.details).toMatchObject([{ step: 'pulls', problem: 'forbidden', repository: 'o/r' }])
+    expect(page.notice?.message.en).toContain('o/r')
+    expect(page.notice?.message.zh).toContain('可能不完整')
+    routes.set('GET /repos/o/r/pulls', [pull])
+    seen.length = 0
+    const recovered = await read()
+    expect(recovered.notice).toBeUndefined()
+    expect(recovered.items).toHaveLength(7)
+    expect(seen.filter(call => call.path.startsWith('/search/'))).toHaveLength(2)
+    routes.delete('GET /search/issues is:pr is:open author:ada')
+    routes.delete('GET /search/issues is:pr is:open repo:o/r')
+  })
+
+  it('attributes independent search and repository failures without exposing an unselected repository', async () => {
+    seen.length = 0
+    routes.set('GET /search/issues', 403)
+    routes.set('GET /repos/o/r/pulls', 403)
+    const agent = source('github', { sessionId: 's', scope: ['o/r'] })
+    const page = await agent.list({ state: 'open', limit: 10 }, signal)
+    expect(page.notice?.details?.map(item => [item.step, item.repository])).toEqual([
+      ['requested', undefined], ['authored', undefined], ['pulls', 'o/r'], ['search', 'o/r'],
+    ])
+    expect(seen.some(call => call.path.startsWith('/user/repos'))).toBe(false)
+    const closed = await agent.list({ state: 'closed', limit: 10 }, signal)
+    expect(closed.notice?.details?.map(item => item.step)).toEqual(['authored', 'involved'])
+  })
+
+  it('keeps team pull requests after a search refusal and one malformed repository response', async () => {
+    routes.set('GET /search/issues', 422)
+    routes.set('GET /user/repos', [{ full_name: 'o/bad' }, { full_name: 'o/r' }])
+    routes.set('GET /repos/o/bad/pulls', [{}])
+    routes.set('GET /repos/o/r/pulls', [{ ...pull, requested_reviewers: [person('ada')] }])
+    const page = await source('github').list({ state: 'open', limit: 10 }, signal)
+    expect(page.items).toMatchObject([{ key, needsMe: true }])
+    expect(page.notice?.problem).toBe('rejected')
+    expect(page.notice?.details).toMatchObject([
+      { step: 'requested' }, { step: 'authored' }, { step: 'pulls', repository: 'o/bad', problem: 'bad-answer' },
+    ])
+    routes.set('GET /search/issues', 401)
+    await expect(source('github').list({ state: 'open', limit: 10 }, signal)).rejects.toMatchObject({ problem: 'signed-out' })
+  })
+
+  it('clears a denied team query only when search confirms full coverage', async () => {
+    const result = { ...pull, repository_url: 'https://api.example/repos/o/r' }
+    routes.set('GET /search/issues', { items: [] })
+    routes.set('GET /user/repos', [{ full_name: 'o/r' }])
+    routes.set('GET /repos/o/r/pulls', 403)
+    const query = 'GET /search/issues is:pr is:open repo:o/r'
+    const read = () => source('github').list({ state: 'open', limit: 10 }, signal)
+    for (const missing of [{ total_count: 2 }, { incomplete_results: true }]) {
+      routes.set(query, { items: [result], total_count: 1, incomplete_results: false, ...missing })
+      expect((await read()).notice?.problem).toBe('forbidden')
+    }
+    routes.set(query, { items: [result], total_count: 1, incomplete_results: false })
+    const recovered = await read()
+    expect(recovered.items).toMatchObject([{ key }])
+    expect(recovered.notice).toBeUndefined()
+    routes.delete(query)
+  })
+
+  it('keeps pull details and file changes during secondary failures without claiming merge access', async () => {
+    routes.set('GET /repos/o/r', 403)
+    routes.set('GET /repos/o/r/pulls/4/reviews', 500)
+    routes.set('GET /repos/o/r/pulls/4/comments', 403)
+    try {
+      const detail = await source('github').detail(key, signal)
+      expect(detail.item.title).toBe('Fix')
+      expect(detail.warnings?.some(w => w.en.includes('Review history'))).toBe(true)
+      expect(detail.abilities.merge.able).toBe(false)
+      const files = await source('github').files(key, signal)
+      expect(files.files).toHaveLength(3)
+      expect(files.warnings?.[0]?.en).toContain('Line comments')
+    } finally {
+      routes.set('GET /repos/o/r', { full_name: 'o/r', permissions: { push: false } })
+      routes.set('GET /repos/o/r/pulls/4/reviews', [])
+      routes.set('GET /repos/o/r/pulls/4/comments', [
+        { id: 1, path: 'a.txt', line: 1, side: 'RIGHT', body: 'why', created_at: at },
+        { id: 2, in_reply_to_id: 1, path: 'a.txt', line: 1, body: 'because', created_at: at },
+      ])
+    }
+  })
+
+  it('prevents self-approval and stale reviews, and verifies the submitted verdict and commit', async () => {
+    const input = { key, head: 'h1', verdict: 'approve' as const }
+    const target = source('github')
+    const route = 'POST /repos/o/r/pulls/4/reviews'
+    const answer = { id: 8, state: 'APPROVED', submitted_at: at, commit_id: 'h1' }
+    seen.length = 0
+    routes.set('GET /repos/o/r/pulls/4', { ...pull, user: person('ADA') })
+    try {
+      expect((await target.detail(key, signal)).abilities.approve.able).toBe(false)
+      await expect(target.submit(input, signal)).rejects.toMatchObject({ code: 'CODE_REVIEW_UNAVAILABLE' })
+    } finally {
+      routes.set('GET /repos/o/r/pulls/4', pull)
+    }
+    await expect(target.submit({ ...input, head: 'old' }, signal)).rejects.toMatchObject({ code: 'CODE_REVIEW_HEAD_MOVED' })
+    expect(seen.some(call => call.path.endsWith('/reviews') && call.method === 'POST')).toBe(false)
+    for (const denied of [403, { ...answer, state: 'PENDING' }, { ...answer, commit_id: 'old' }, { ...answer, submitted_at: null }]) {
+      routes.set(route, denied)
+      await expect(target.submit(input, signal)).rejects.toMatchObject({ code: 'CODE_REVIEW_FAILED' })
+    }
+    routes.set(route, answer)
+    await target.submit(input, signal)
+    expect(seen.at(-1)?.body).toEqual({ event: 'APPROVE', body: '', commit_id: 'h1' })
+  })
+
+  it('posts line suggestions only on visible new lines together with one reviewed comment', async () => {
+    const target = source('github')
+    const line = { path: 'a.txt', line: 1, body: 'Suggestion' }
+    const input = { key, head: 'h1', verdict: 'comment' as const, body: 'Read this', comments: [line] }
+    seen.length = 0
+    for (const invalid of [{ line: 2 }, { path: 'big.json' }, { path: 'unrelated' }]) {
+      await expect(target.submit({ ...input, comments: [{ ...line, ...invalid }] }, signal)).rejects.toMatchObject({ code: 'CODE_REVIEW_INVALID' })
+    }
+    await expect(target.submit({ ...input, verdict: 'approve' }, signal)).rejects.toThrow()
+    routes.set('POST /repos/o/r/pulls/4/reviews', { id: 7, state: 'COMMENTED', submitted_at: at, commit_id: 'h1' })
+    await target.submit(input, signal)
+    expect(seen.filter(call => call.method === 'POST' && call.path !== '/graphql')).toEqual([{
+      method: 'POST', path: '/repos/o/r/pulls/4/reviews',
+      body: { event: 'COMMENT', body: input.body, commit_id: 'h1', comments: [{ ...line, side: 'RIGHT' }] },
+    }])
+  })
+
+  it('checks inline fields, verdict, aggregate budget and provider before any network access', async () => {
+    const service = createCodeReview({ cacheMs: 1, pageSize: 10, maxBodyChars: 10, listLimit: 10 }, () => 0)
+    const actor = { kind: 'human' as const, id: 'ada', spaceId: 's' }
+    const register = (app: string) => service.registerProvider({
+      id: 'test' as ReviewProvider['id'], sources: () => [source(app)],
+    })
+    const comment = { path: 'a.txt', line: 1, body: 'ok' }
+    const input = { key, head: 'h1', verdict: 'comment' as const, body: 'Feedback', comments: [comment] }
+    seen.length = 0
+    const remove = register('gitlab')
+    await expect(service.submit(actor, input, signal)).rejects.toMatchObject({ code: 'CODE_REVIEW_INVALID' })
+    remove()
+    register('github')
+    const invalid = [
+      { comments: [] }, { verdict: 'approve' as const }, { comments: [comment, comment] },
+      { comments: [{ ...comment, body: ' ' }] }, { comments: [{ ...comment, line: -1 }] },
+      { comments: [{ ...comment, side: 'LEFT' }] },
+    ]
+    for (const patch of invalid) {
+      await expect(service.submit(actor, { ...input, ...patch }, signal)).rejects.toMatchObject({ code: 'CODE_REVIEW_INVALID' })
+    }
+    expect(seen).toEqual([])
+    routes.set('POST /repos/o/r/pulls/4/reviews', { id: 7, state: 'COMMENTED', submitted_at: at, commit_id: 'h1' })
+    await service.submit(actor, input, signal)
+    expect(seen.map(item => item.method)).toEqual(['GET', 'GET', 'GET', 'POST'])
+  })
+
+  it('keeps issue comments separate from line comments and requires matching commit confirmation', async () => {
+    const target = source('github')
+    const input = { key, head: 'h1', body: 'Thoughts' }
+    routes.set('POST /repos/o/r/issues/4/comments', { id: 42 })
+    await target.comment(input, signal)
+    expect(seen.at(-1)).toMatchObject({ method: 'POST', path: '/repos/o/r/issues/4/comments', body: { body: 'Thoughts' } })
+    const line = { ...input, path: 'a.txt', line: 1 }
+    const route = 'POST /repos/o/r/pulls/4/comments'
+    routes.set(route, { id: 43, commit_id: 'old' })
+    await expect(target.comment(line, signal)).rejects.toMatchObject({ problem: 'bad-answer' })
+    routes.set(route, { id: 44, commit_id: 'h1' })
+    await target.comment(line, signal)
+    expect(seen.at(-1)?.body).toEqual({ body: 'Thoughts', path: 'a.txt', side: 'RIGHT', line: 1, commit_id: 'h1' })
+  })
+
+  it('requires a positive merge result and a commit before reporting success', async () => {
+    const merge = () => source('github').merge({ key, method: 'squash', head: 'h1', message: 'Title\nBody' }, signal)
+    const route = 'PUT /repos/o/r/pulls/4/merge'
+    try {
+      for (const denial of [403, 405, 409, { merged: false, sha: 'bad' }, { merged: true, sha: '' }, 'invalid']) {
+        routes.set(route, denial)
+        await expect(merge()).rejects.toThrow()
+      }
+      routes.set(route, { merged: true, sha: 'merged' })
+      await expect(merge()).resolves.toEqual({ commit: 'merged' })
+      expect(seen.at(-1)?.body).toEqual({ merge_method: 'squash', sha: 'h1', commit_title: 'Title', commit_message: 'Body' })
+    } finally {
+      routes.set(route, 409)
+    }
+  })
+
+  it('recognizes stable error codes across separate integration bundles', async () => {
+    const denied = Object.assign(new Error('private'), { code: 'INTEGRATION_FAILED', problem: 'forbidden' })
+    expect(asReviewError(denied)).toMatchObject({ code: 'CODE_REVIEW_FAILED', problem: 'forbidden' })
+    await expect(optional(Promise.reject(denied), [])).resolves.toEqual([])
+    const other = Object.assign(new Error('other'), { code: 'OTHER', problem: 'forbidden' })
+    await expect(optional(Promise.reject(other), [])).rejects.toBe(other)
+  })
+
   it('says why merging is off and reads checks', async () => {
     const detail = await source('github').detail(key, signal)
     expect(detail.abilities.merge).toMatchObject({ able: false })
@@ -228,5 +445,20 @@ describe('gitlab', () => {
 
   it('reads a nested project address', () => {
     expect(source('gitlab').parseLink(new URL(`${baseUrl}/g/s/p/-/merge_requests/4`))).toEqual({ repository: 'g/s/p', number: '4' })
+  })
+})
+
+describe('an unreachable code server', () => {
+  const failed = (cause: unknown): unknown => asReviewError(Object.assign(new Error('unreachable'), {
+    code: 'INTEGRATION_FAILED', problem: 'unreachable', cause,
+  }), 'https://api.github.com')
+
+  it('names the host and the real reason', () => {
+    const dns = new TypeError('fetch failed', { cause: Object.assign(new Error('dns'), { code: 'ENOTFOUND' }) })
+    expect(failed(dns)).toMatchObject({ text: { en: expect.stringContaining('api.github.com could not be resolved') as never } })
+    const slow = Object.assign(new Error('deadline'), { name: 'TimeoutError' })
+    expect(failed(slow)).toMatchObject({ text: { en: expect.stringContaining('did not answer in time') as never } })
+    const refused = new TypeError('fetch failed', { cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }) })
+    expect(failed(refused)).toMatchObject({ text: { zh: expect.stringContaining('ECONNREFUSED') as never } })
   })
 })

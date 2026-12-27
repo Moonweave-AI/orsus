@@ -10,6 +10,20 @@ afterEach(() => { vi.useRealTimers() })
 
 const HOUR = 3_600_000
 
+describe('presence reports', () => {
+  it('passes a member report to the interrupt gate without an activity row', async () => {
+    const h = await boot()
+    const report = vi.fn(() => ({ state: 'focus', idleSeconds: 3 }))
+    expect(applied(await h.act('reportPresence', { state: 'active' }, h.human(h.owner))).value).toEqual({ recorded: false })
+    h.ctx.provide('intervention', { reportPresence: report } as never)
+    const sent = { state: 'busy', idleSeconds: 3, typing: true, source: 'electron-power-monitor' }
+    expect(applied(await h.act('reportPresence', sent, h.human(h.owner))).value).toEqual({ state: 'focus', idleSeconds: 3 })
+    expect(report).toHaveBeenCalledWith({ human: h.owner, state: 'focus', idleSeconds: 3, typing: true, source: 'electron' })
+    expect(h.domain.activity({ limit: 10 }, h.human(h.owner)).items).toEqual([])
+    expect((await h.act('reportPresence', { state: 'active' }, h.agent('scout'))).ok).toBe(false)
+  })
+})
+
 describe('aggregate entity', () => {
   it('serves one entity to a member, none to a stranger or an agent, and none by a foreign id', async () => {
     const h = await boot()
@@ -47,14 +61,14 @@ describe('aggregate entity', () => {
     expect(home?.needs[1]).toMatchObject({ kind: 'decision', snoozable: true })
   })
 
-  it('names a human requester and an unknown agent by id', async () => {
+  it('names a human requester and leaves an unknown agent without a name', async () => {
     const h = await boot()
     h.inbox.items.push(
       item('person', h.owner, { kind: 'question', from: { kind: 'human', principal: h.member } as never }),
       item('ghost', h.owner, { kind: 'question', from: { kind: 'agent', resident: 'ghost' } as never }),
     )
     const names = h.home(h.human(h.owner))?.needs.map(row => row.from.name).toSorted()
-    expect(names).toEqual(['Bo', 'ghost'])
+    expect(names).toEqual(['', 'Bo'])
   })
 
   it('hands on the words of a title that Orsus wrote, also for the plain approval of a tool', async () => {
@@ -416,13 +430,13 @@ describe('host entry and domain edge cases', () => {
     const principalSpy = vi.spyOn(h.registry, 'getPrincipal').mockReturnValue(undefined)
     const home = h.home(h.human(h.owner))
     principalSpy.mockRestore()
-    expect(home?.viewerName).toBe(h.owner)
+    expect(home?.viewerName).toBe('')
     expect(home?.today.find(r => r.id === tRun1)?.key).toBe('ORG-7')
     expect(home?.openTitles).toContainEqual({ id: tRun2, title: 'Run 2' })
     expect(home?.openTitles).toContainEqual({ id: tRun1, title: 'Run 1', key: 'ORG-7' })
     expect(home?.later.map(r => r.title)).toEqual(['Later 2', 'Later 1'])
-    expect(home?.today.find(r => r.id === tRun1)?.who).toEqual({ id: 'ghost-human', name: 'ghost-human', kind: 'human' })
-    expect(home?.today.find(r => r.id === tRun2)?.who).toEqual({ id: 'ghost-agent', name: 'ghost-agent', kind: 'agent' })
+    expect(home?.today.find(r => r.id === tRun1)?.who).toEqual({ id: 'ghost-human', name: '', kind: 'human' })
+    expect(home?.today.find(r => r.id === tRun2)?.who).toEqual({ id: 'ghost-agent', name: '', kind: 'agent' })
 
     // Capture where getPage returns undefined -> no revision, no inverse
     vi.spyOn(h.registry, 'getPage').mockReturnValueOnce(undefined)
@@ -540,7 +554,7 @@ describe('workspace-work, workspace-people, and watch integration', () => {
     expect(home.viewerName).toBe('Ada Lovelace')
     expect(home.running).toBe(1)
     expect(home.today.find(row => row.id === 'CAN-1')).toMatchObject({ running: true, key: 'CAN-1', who: { id: 'scout', name: 'Scout', kind: 'agent' } })
-    expect(home.today.find(row => row.id === 'CAN-3')).toMatchObject({ who: { id: 'external-human', name: 'external-human', kind: 'human' } })
+    expect(home.today.find(row => row.id === 'CAN-3')).toMatchObject({ who: { id: 'external-human', name: '', kind: 'human' } })
     expect(home.later.map(row => row.id)).toEqual(['CAN-2'])
     expect(home.later[0]).toMatchObject({ createdBy: { id: 'scout', name: 'Scout', kind: 'agent' } })
     expect(home.openTitles).toContainEqual({ id: 'CAN-2', title: 'Write docs', key: 'CAN-2' })

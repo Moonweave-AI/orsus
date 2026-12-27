@@ -273,7 +273,12 @@ function dockerEngineVersionProblem(engine: EngineDescription): string | undefin
   return `Docker Engine ${engine.version} is not supported; Docker Engine newer than 20.10.24 is required because 20.10.24 and earlier add a default route on \`--internal\` networks`
 }
 
-function socketsProblem(engine: EngineDescription): string | undefined {
+/**
+ * Why an engine cannot deliver helper Unix sockets to the Host, if it cannot.
+ * @param engine - probed engine.
+ * @returns the problem, or `undefined` when `dataStreams: sockets` works.
+ */
+export function socketsProblem(engine: EngineDescription): string | undefined {
   if (engine.flavor === 'colima' || engine.flavor === 'docker-desktop' || engine.flavor === 'orbstack') {
     return `\`dataStreams: sockets\` needs an Engine on the Host kernel, but ${engine.flavor} runs containers in a VM that cannot deliver Unix sockets to the Host; set \`dataStreams: admin-only\``
   }
@@ -284,7 +289,7 @@ function socketsProblem(engine: EngineDescription): string | undefined {
 }
 
 function checkEngineCompatibility(
-  spec: Pick<DockerSpec, 'apiVersion' | 'rootlessDaemon' | 'runtimeClass' | 'dataStreams'>,
+  spec: Pick<DockerSpec, 'apiVersion' | 'rootlessDaemon' | 'runtimeClass' | 'dataStreams' | 'dataStreamsAuto'>,
   description: EngineDescription,
 ): { readonly reasonCode: ContainerRuntimeFailureCode; readonly reason: string } | undefined {
   const minor = (api: string): number => Number(api.split('.')[1])
@@ -294,6 +299,10 @@ function checkEngineCompatibility(
       reasonCode: 'engine_api_too_old',
       reason: `the Engine API ${description.apiVersion} is older than the ${spec.apiVersion === '' ? 'required' : 'configured'} ${required}`,
     }
+  }
+  // Docker Desktop in "Windows containers" mode answers, but cannot run a Linux computer.
+  if (/^(?:microsoft )?windows\b/iu.test(description.operatingSystem ?? '')) {
+    return { reasonCode: 'windows_containers', reason: 'the Engine runs Windows containers; switch it to Linux containers' }
   }
   const unsupportedEngine = dockerEngineVersionProblem(description)
   if (unsupportedEngine !== undefined) {
@@ -311,7 +320,7 @@ function checkEngineCompatibility(
       reason: `the Engine has no OCI runtime named '${spec.runtimeClass}'`,
     }
   }
-  if (spec.dataStreams === 'sockets') {
+  if (spec.dataStreams === 'sockets' && !spec.dataStreamsAuto) {
     const problem = socketsProblem(description)
     if (problem !== undefined) {
       return { reasonCode: 'data_streams_unsupported', reason: problem }

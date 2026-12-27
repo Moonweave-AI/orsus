@@ -7,7 +7,7 @@
      the sides narrow with the shared width axis); the bottom gradient mask
      is owned by the chat scroller. No top pad: the composer stack's gap owns
      the space above; the status strip still carries its own margin. */
-  padding: 0 var(--dsw-composer-side-clearance) var(--dsw-composer-bottom-clearance, 14px);
+  padding: 0 var(--dsw-composer-side-clearance) max(env(safe-area-inset-bottom, 0px), var(--dsw-composer-bottom-clearance, var(--dsw-space-5)));
   container: session-composer / inline-size;
 }
 

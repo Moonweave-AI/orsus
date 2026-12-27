@@ -2,6 +2,7 @@
  * Sidebar entry and main page for a product space, plus the agent badge on a conversation.
  */
 
+import { spaceErrorText } from './SpaceErrorBanner.tsx'
 import { singularKeys, withSingular } from './plural.ts'
 import { bindFormatLocale } from './format-locale.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
@@ -67,7 +68,7 @@ import { SpaceConversationReference, SpaceReferenceFeedback } from './SpaceConve
 import type { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
-import type { WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
+import type { WorkspaceCreateError, WorkspaceId } from '@moonweaveai/orsus-api-workspace-controller/client'
 
 export type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 export type { SpacePalettePage, UiSpaceSearch } from './palette-search.ts'
@@ -118,7 +119,7 @@ declare module '@moonweaveai/cordis' {
     uiSpaceNavigateSetup: (destination: 'home' | 'members' | 'members-invite' | 'settings' | 'settings-folders' | 'project' | 'mounts') => void
     /**
      * Open the real Directory Picker (Desktop native or Web in-app browser) and link the chosen folder into the active Space.
-     * Null means that the person cancelled; a folder that could not be linked rejects with the reason.
+     * Cancellation returns null. A Space or account switch prevents attachment. Host refusals raise a localized SpaceMountError.
      */
     uiSpaceMountDirectory: () => Promise<{ readonly id: string; readonly title: string; readonly path: string } | null>
     /** Members of the active Space and the membership commands offered to the viewer. */
@@ -678,7 +679,7 @@ export function apply(ctx: ClientContext): void {
     await openReference(destination, navigation)
   }
   const reportReferenceError = (error: unknown): void => {
-    referenceError.set(error instanceof Error ? error.message : t('reference.openFailed'))
+    referenceError.set(error instanceof Error ? spaceErrorText(error.message, t) : t('reference.openFailed'))
   }
   ctx.effect(() => ctx.inputTriggers.registerSource(createSpaceReferenceSource({
     section: t('reference.section'), untitled: t('reference.untitledSession'), earlier: t('reference.earlier'),
@@ -757,15 +758,27 @@ export function apply(ctx: ClientContext): void {
   const pickDirectory = async (enteredPath?: string): Promise<{ id: string; title: string; path: string } | null> => {
     const path = await pickFolderPath(enteredPath)
     if (path === null) return null
-    const workspace = await ctx.workspaces.create({ path })
+    const workspace = await ctx.workspaces.create({ path }).catch((error: unknown) => {
+      // The workspace controller lives in a separate client bundle with its own error classes.
+      if (error instanceof Error && error.name === 'WorkspaceCreateError'
+        && (error as WorkspaceCreateError).rpcError.code === 'workspace/invalid-path') {
+        throw new Error(t('mount.invalidPath'), { cause: error })
+      }
+      throw error
+    })
     return { id: workspace.workspaceId, title: workspace.title, path: workspace.path }
   }
   ctx.effect(() => ctx.provide('uiSpaceMountDirectory', async () => {
-    if (store.getSnapshot().spaceId === null) throw new Error(t('mount.noSpace'))
+    const { spaceId, actorId } = store.getSnapshot()
+    if (spaceId === null) throw new Error(t('mount.noSpace'))
     const selected = await pickDirectory()
     if (selected === null) return null
+    const current = store.getSnapshot()
+    if (spaceId !== current.spaceId || actorId !== current.actorId) throw new Error(t('mount.unavailable'))
     if (await store.mountDirectory(selected.id, selected.title)) return selected
-    throw new Error(store.getSnapshot().error ?? t('mount.unavailable'))
+    const failed = store.getSnapshot()
+    if (spaceId !== failed.spaceId || actorId !== failed.actorId || failed.error === null) throw new Error(t('mount.unavailable'))
+    throw Object.assign(new Error(spaceErrorText(failed.error, t, failed)), { name: 'SpaceMountError' })
   }), 'ui-space: mount directory picker')
   const injection = {
     t,

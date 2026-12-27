@@ -5,6 +5,7 @@
 
 import type { Volatile } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
+import type { AgentStateLimits } from './agent-state.ts'
 import {
   AUTONOMY_CAPS, AUTONOMY_VECTORS, AUTONOMY_VECTOR_NAMES, type ActionClass, type AutonomyLevel, type AutonomyVectorName,
 } from '@moonweaveai/orsus-experimental-resident'
@@ -42,6 +43,13 @@ export interface AgentDefaults {
 export interface Config {
   /** Limits, autonomy, and support plugins a new agent takes until its charter overrides them. */
   readonly agentDefaults: AgentDefaults
+  /** Time limits of the shared agent state. */
+  readonly agentStates: AgentStateLimits
+  /** Limits of agents that work on their own. */
+  readonly worksAlone: {
+    /** Shortest time between two looks that changes in the Space start for one agent. */
+    readonly eventGapMinutes: number
+  }
 }
 
 const DEFAULT_AUTONOMY: Readonly<Record<ActionClass, AutonomyLevel>> = {
@@ -67,6 +75,10 @@ export function currentAutonomy(defaults: AgentDefaults): Record<ActionClass, Au
 export interface ConfigInput {
   /** Deployment values of new agents; omitted fields take their documented defaults. */
   readonly agentDefaults?: Partial<Omit<AgentDefaults, 'autonomy'>> & { readonly autonomy?: AutonomySetting }
+  /** Time limits of the shared agent state. */
+  readonly agentStates?: Partial<AgentStateLimits>
+  /** Limits of agents that work on their own. */
+  readonly worksAlone?: { readonly eventGapMinutes?: number }
 }
 
 /** Validated plugin configuration. */
@@ -87,5 +99,10 @@ export const Config: z<ConfigInput, Config> = z.object({
     breakerDailyFraction: z.number().min(0.01).max(1).default(0.5),
     supportPlugins: z.array(z.string()).default(['@moonweaveai/orsus-skill-filesystem']),
     maxAgentsPerCreator: z.natural().min(1).default(5),
+  }),
+  worksAlone: z.object({ eventGapMinutes: z.natural().min(1).default(10) }),
+  agentStates: z.object({
+    quietRunLimitMs: z.natural().min(1000).default(30 * 60_000),
+    failedShownMs: z.natural().min(0).default(15 * 60_000),
   }),
 })

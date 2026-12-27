@@ -5,8 +5,7 @@
  */
 
 import { useEffect, useMemo, useState, useLayoutEffect, useRef, type RefObject } from 'react'
-import { Plus } from 'lucide-react'
-import { Button, EmptyState, ErrorState, Skeleton, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorState, Skeleton, isComposingKey, kit, modalSelector, type CategoryHue } from '@moonweaveai/orsus-client-ui-primitives'
 import { shiftMonth, weekStartOf } from '../model.ts'
 import { StateBanners } from '../projects/Activity.tsx'
 import {
@@ -20,7 +19,7 @@ import { CalendarChrome } from './CalendarHeader.tsx'
 import { CalendarRail } from './CalendarRail.tsx'
 import type { PopoverTarget } from './EventPopover.tsx'
 import { MonthGridView } from './MonthGridView.tsx'
-import { projectScheduleOccurrences, type CalendarScheduleInput } from './schedules.ts'
+import { LAYER_HUE, projectBandsForRange, projectScheduleOccurrences, type CalendarScheduleInput } from './schedules.ts'
 import { type CalMode, nextFreeStart, blockOccursOn, findFreeSlots, fmtHour, slotDurationOf, type SlotProposal } from './slots.ts'
 import { TimeGridView } from './TimeGridView.tsx'
 import css from './calendar.module.css'
@@ -113,8 +112,6 @@ export function CalendarPage({ state, onRetry, openDoc, embedded = false, schedu
   const setWho = (next: Set<Id>): void => { if (useShared) ws.setFilters(p => ({ ...p, assignee: next })); else setLocalWho(next) }
 
   const [cursor, setCursor] = useState(0)
-  const [todayRequests, setTodayRequests] = useState(0)
-  const [selectedDay, setSelectedDay] = useState<number | null>(null)
   const [railKept, setRailKept] = kit.useRemembered('calendar.rail', true)
   // Where the side column would cover the days, it opens only when asked and is not remembered.
   const rootRef = useRef<HTMLDivElement>(null)
@@ -150,17 +147,19 @@ export function CalendarPage({ state, onRetry, openDoc, embedded = false, schedu
 
   const sunday = work.weekStartsOnSunday === true
   const weekStart = (off: number): number => weekStartOf(work.today + off, sunday) - work.today
+  const selectDay = (off: number): void => {
+    setPopover(null)
+    setCursor(off)
+  }
   const stepPeriod = (dir: 1 | -1): void => {
     setPopover(null)
-    if (mode === 'month') { setCursor(c => shiftMonth(work.today + c, dir) - work.today); setSelectedDay(null) }
+    if (mode === 'month') { setCursor(c => shiftMonth(work.today + c, dir) - work.today) }
     else setCursor(c => c + dir * (mode === 'week' ? 7 : 1))
   }
 
   const goToday = (): void => {
     setPopover(null)
     setCursor(0)
-    setSelectedDay(null)
-    setTodayRequests(n => n + 1)
   }
 
   const freshBlock = (patch: Partial<Block>): Block => {
@@ -177,7 +176,8 @@ export function CalendarPage({ state, onRetry, openDoc, embedded = false, schedu
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.defaultPrevented || isComposingKey(e) || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+      if (document.querySelector(modalSelector) !== null) return
       const el = e.target instanceof Element ? e.target : null
       if ((el instanceof HTMLElement && el.isContentEditable)
         || el?.closest('input,textarea,select,[contenteditable],[role="dialog"]') != null) return
@@ -233,16 +233,57 @@ export function CalendarPage({ state, onRetry, openDoc, embedded = false, schedu
     [openTasks, scheduledTaskIds],
   )
 
-  const busyDays = useMemo(() => {
-    const set = new Set<number>()
-    for (let off = rangeBounds[0] - 14; off <= rangeBounds[1] + 14; off += 1) {
-      if (visibleBlocks.some(b => blockOccursOn(b, off, work.today))) set.add(off)
+  const dayHues = useMemo(() => {
+    const byDay = new Map<number, Set<CategoryHue>>()
+    const addHue = (off: number, hue: CategoryHue): void => {
+      let set = byDay.get(off)
+      if (set === undefined) {
+        set = new Set<CategoryHue>()
+        byDay.set(off, set)
+      }
+      set.add(hue)
     }
-    for (const task of visibleTasks) if (task.due !== null && task.status !== 'canceled') set.add(task.due)
-    for (const ms of work.milestones) if (projectFilter(ms.project)) set.add(ms.at)
-    for (const s of projectedSchedules) set.add(s.day)
-    return set
-  }, [rangeBounds, visibleBlocks, visibleTasks, work.milestones, work.today, projectedSchedules, proj])
+    const curDate = new Date((work.today + cursor) * DAY_MS)
+    const firstOff = Math.floor(Date.UTC(curDate.getUTCFullYear(), curDate.getUTCMonth(), 1) / DAY_MS) - work.today
+    const minOff = Math.min(rangeBounds[0], firstOff - 7)
+    const maxOff = Math.max(rangeBounds[1], firstOff + 42)
+    for (let off = minOff; off <= maxOff; off += 1) {
+      for (const b of visibleBlocks) {
+        if (blockOccursOn(b, off, work.today)) {
+          addHue(off, LAYER_HUE[b.kind === 'run' ? 'run' : 'own'])
+        }
+      }
+    }
+    if (layers.has('run')) {
+      const miniSchedules = projectScheduleOccurrences(rawSchedules, work.today, minOff, maxOff, s =>
+        (proj.size === 0 || (s.project !== undefined && proj.has(s.project))) && (who.size === 0 || who.has(s.owner)))
+      for (const s of miniSchedules) addHue(s.day, LAYER_HUE.run)
+    }
+    if (layers.has('milestone')) {
+      const bands = projectBandsForRange({
+        projects: work.projects,
+        tasks: visibleTasks,
+        milestones: work.milestones,
+        startOff: minOff,
+        endOff: maxOff,
+        maxRows: 99,
+        projectFilter,
+      })
+      for (const band of bands) {
+        for (let col = band.startCol; col < band.startCol + band.spanCols; col += 1) {
+          addHue(minOff + col, LAYER_HUE.milestone)
+        }
+      }
+    }
+    if (layers.has('due')) {
+      for (const task of visibleTasks) {
+        if (task.due !== null && task.status !== 'canceled') addHue(task.due, LAYER_HUE.due)
+      }
+    }
+    const out = new Map<number, readonly CategoryHue[]>()
+    for (const [off, set] of byDay) out.set(off, [...set])
+    return out
+  }, [cursor, rangeBounds, visibleBlocks, visibleTasks, work.projects, work.milestones, work.today, rawSchedules, layers, proj, who])
 
   const createBlockForTask = (task: Task, day: number, from: number, to = from + slotDurationOf(task.est)): void => {
     const assignee = personOf(task.assignee)
@@ -289,14 +330,18 @@ export function CalendarPage({ state, onRetry, openDoc, embedded = false, schedu
     const next = new Set(s); if (next.has(item)) next.delete(item); else next.add(item); set(next)
   }
   const soleProject = proj.size === 1 ? [...proj][0] : undefined
-  const emptyWorkspace = tasks.length === 0 && allBlocks.length === 0
-    && work.milestones.length === 0 && rawSchedules.filter(s => !s.paused).length === 0
   const periodTitle = mode === 'day'
     ? fmtDate(cursor, { weekday: 'long', month: 'long', day: 'numeric' })
     : fmtDate(cursor, { month: 'long', year: 'numeric' })
-  const selectedKey = popover === null ? null : popover.kind === 'schedule'
-    ? popover.schedule.id
-    : `block:${popover.block.id}:${String(popover.dayOff)}`
+  const selectedKey = popover === null
+    ? null
+    : popover.kind === 'task'
+      ? `task:${popover.task.id}`
+      : popover.kind === 'milestone'
+        ? `milestone:${popover.projectId}:${popover.title}`
+        : popover.kind === 'schedule'
+          ? popover.schedule.id
+          : `block:${popover.block.id}:${String(popover.dayOff)}`
 
   return (
     <div className={useShared ? sharedCss['pj-embed'] : sharedCss['pj-frame']}>
@@ -304,7 +349,7 @@ export function CalendarPage({ state, onRetry, openDoc, embedded = false, schedu
         <div className={sharedCss['pj-main']}>
           <div className={css['calRoot']} ref={rootRef}>
             <CalendarChrome
-              useShared={useShared} emptyWorkspace={emptyWorkspace} periodTitle={periodTitle} mode={mode} tzShort={tzShort}
+              useShared={useShared} periodTitle={periodTitle} mode={mode} tzShort={tzShort}
               railOpen={railOpen} activeProjects={activeProjects} proj={proj} who={who} layers={layers}
               onSetMode={(next) => { setPopover(null); setMode(next) }} onStepPeriod={stepPeriod}
               onToday={goToday} onToggleRail={toggleRail}
@@ -331,73 +376,58 @@ export function CalendarPage({ state, onRetry, openDoc, embedded = false, schedu
             ) : (
               <div className={css['calLayout']} data-rail={railOpen ? 'open' : 'closed'}>
                 <div className={css['calMain']}>
-                  {emptyWorkspace && editBlock === null && (
-                    <div className={css['emptyOverlay']}>
-                      <div className={css['emptyCard']}>
-                        <EmptyState
-                          compact
-                          illustration="calendar"
-                          title={t('cal.nothingOnTheCalendar')}
-                          body={t('cal.tasksWithDueDatesAnd')}
-                          action={work.readOnly ? undefined : (
-                            <Button
-                              variant="primary" size="sm" icon={<Plus size={14} />}
-                              onClick={() => { setMode('week'); setEditBlock(freshBlock({})) }}
-                            >
-                              {t('cal.newTimeBlock')}
-                            </Button>
-                          )}
-                        />
-                      </div>
-                    </div>
-                  )}
-
                   {mode === 'month' ? (
                     <MonthGridView
-                      cursor={cursor} selectedDay={selectedDay} hideEmptyAgenda={emptyWorkspace}
-                      onSelectDay={(off) => { setSelectedDay(off); setCursor(off) }}
+                      cursor={cursor}
+                      onSelectDay={selectDay}
                       onOpenDayView={(off) => { setPopover(null); setCursor(off); setMode('day') }}
                       onAddOnDay={(off) => { setPopover(null); setEditBlock(freshBlock({ day: off, from: 9, to: 10 })) }}
-                      blocks={visibleBlocks} schedules={projectedSchedules} tasks={visibleTasks} peekId={peekId}
+                      blocks={visibleBlocks} schedules={projectedSchedules} tasks={visibleTasks} peekId={popover?.kind === 'task' ? popover.task.id : peekId}
                       showMilestones={layers.has('milestone')} showDue={layers.has('due')} showRuns={layers.has('run')}
-                      projectFilter={projectFilter} onSelectItem={setPopover} onOpenTask={setPeekId}
-                      onOpenMilestone={(pid) => { setMsProject(pid); setMore('milestones') }}
+                      projectFilter={projectFilter} onSelectItem={setPopover}
                       onMoveTaskDue={(tid, off) => { void d.patch(tid, { due: off }) }}
                       onMoveBlockDay={(bid, off) => { moveBlock(bid, off) }}
                     />
                   ) : (
                     <TimeGridView
-                      mode={mode} dayOffsets={mode === 'week' ? Array.from({ length: 7 }, (_, i) => weekStart(cursor) + i) : [cursor]}
+                      mode={mode} cursor={cursor}
+                      dayOffsets={mode === 'week' ? Array.from({ length: 7 }, (_, i) => weekStart(cursor) + i) : [cursor]}
                       blocks={visibleBlocks} allBlocks={allBlocks} tasks={visibleTasks} schedules={projectedSchedules}
                       proposals={proposalsActive ? [...proposals.values()] : []}
                       showMilestones={layers.has('milestone')} showDue={layers.has('due')} showRuns={layers.has('run')}
                       projectFilter={projectFilter} nowHour={nowHour} timeZoneShort={tzShort} selectedKey={selectedKey}
-                      onSelectDayHeader={(off) => { setPopover(null); setCursor(off); if (mode === 'week') setMode('day') }}
-                      onCreateAtSlot={(off, h) => { setPopover(null); setEditBlock(freshBlock({ day: off, from: h, to: h + 1 })) }}
+                      onSelectDayHeader={(off, openDay) => {
+                        setPopover(null)
+                        setCursor(off)
+                        if (openDay === true && mode === 'week') setMode('day')
+                      }}
+                      onCreateAtSlot={(off, h) => {
+                        setPopover(null); setCursor(off); setEditBlock(freshBlock({ day: off, from: h, to: h + 1 })) }}
                       onMoveBlock={moveBlock}
                       onDropTaskOnSlot={(tid, off, h) => {
                         const found = tasksById.get(tid)
                         if (found !== undefined) createBlockForTask(found, off, h)
                       }}
                       onAcceptProposal={acceptProposal} onSelectItem={setPopover} onEditBlock={setEditBlock}
-                      onOpenTask={setPeekId} onOpenMilestone={(pid) => { setMsProject(pid); setMore('milestones') }}
                     />
                   )}
                 </div>
 
                 {railOpen && (
                   <CalendarRail
-                    cursor={cursor} todayRequests={todayRequests} mode={mode}
-                    onSelectDay={(off) => { setPopover(null); setCursor(off); setSelectedDay(off) }}
-                    busyDays={busyDays} layers={layers} onToggleLayer={flipLayer}
+                    cursor={cursor} mode={mode}
+                    onSelectDay={selectDay}
+                    dayHues={dayHues} layers={layers} onToggleLayer={flipLayer}
                     planTasks={planTasks} totalOpenTasks={openTasks.length}
                     proposals={proposals} proposalsActive={proposalsActive}
+                    selectedKey={selectedKey}
                     onFindTimes={triggerFindTimes}
                     onClearProposals={() => { setProposalsActive(false); setProposals(new Map()) }}
                     onAcceptProposal={acceptProposal}
                     onAcceptAllProposals={() => { for (const p of proposals.values()) acceptProposal(p); setProposalsActive(false) }}
                     onDismissProposal={(tid) => { setProposals((prev) => { const next = new Map(prev); next.delete(tid); return next }) }}
-                    onOpenTask={setPeekId} onNewTask={() => { setMore('task') }}
+                    onSelectTask={(task, anchor) => { setPopover({ kind: 'task', task, anchor }) }}
+                    onNewTask={() => { setMore('task') }}
                   />
                 )}
               </div>
@@ -411,6 +441,11 @@ export function CalendarPage({ state, onRetry, openDoc, embedded = false, schedu
           del={del} cancel={cancel} more={more} msProject={msProject} openDoc={openDoc}
           onSetPeekId={setPeekId} onSetPopover={setPopover} onSetEditBlock={setEditBlock}
           onSetDel={setDel} onSetCancel={setCancel} onSetMore={setMore} onSetMsProject={setMsProject}
+          onOpenDayView={(off) => { setPopover(null); setCursor(off); setMode('day') }}
+          onReserveTaskToday={(task) => {
+            const slot = nextFreeStart(nowHour)
+            createBlockForTask(task, cursor >= 0 ? cursor : slot.day, cursor > 0 ? 9 : slot.from)
+          }}
         />
       </div>
     </div>

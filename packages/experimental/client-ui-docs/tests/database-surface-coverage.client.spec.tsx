@@ -22,6 +22,10 @@ const col = (id: string, name: string, type: DbPropertyEntity['type'], extra: Pa
   ({ id, name, type, show: true, ...extra })
 
 const nameCol = col('name', 'Name', 'text', { locked: true })
+// A database names its own columns: status, owner and risk controls exist only with these.
+const statusCol = col('status', 'Status', 'select')
+const ownerCol = col('owner', 'Owner', 'person')
+const riskCol = col('risk', 'Risk', 'select')
 
 const row = (id: string, over: Partial<DbRowEntity> = {}): DbRowEntity =>
   ({ id, title: id, status: 'todo', owner: '', date: '', area: [], risk: 'low', ...over })
@@ -149,11 +153,12 @@ describe('database cell editors', () => {
   it('shows stored values of every column type and writes what is edited', async () => {
     const { fake } = mount({ schema: allTypes, rows: [filled, sparse], extraDocs: [spec] })
     const [first, second] = bodyRows() as [HTMLElement, HTMLElement]
-    expect(first.textContent).toContain('Alpha/progress/high/2026-12-05/scout')
+    expect(first.textContent).toContain('Alpha/progress/high/2026-12-05/Scout')
     expect(within(first).getByRole('link', { name: 'example.com/page' }).getAttribute('href')).toBe('https://example.com/page')
     expect(within(second).queryByRole('link', { name: 'not a link' })).toBeNull()
     expect(first.textContent).toContain('Spec page')
-    expect(second.textContent).toContain('missing-page')
+    expect(second.textContent).toContain('Deleted page')
+    expect(second.textContent).not.toContain('missing-page')
     expect(second.textContent).toContain('solo.txt')
     expect(first.textContent).toContain('day one')
 
@@ -182,18 +187,21 @@ describe('database cell editors', () => {
     await waitFor(() => { expect(patched(fake)).toEqual({ values: { 'p-url': null } }) })
 
     fireEvent.click(within(first).getByRole('button', { name: /^Files ·/ }))
-    commitText('Files', 'c.png，d.png')
-    await waitFor(() => { expect(patched(fake)).toEqual({ values: { 'p-files': ['c.png', 'd.png'] } }) })
-    fireEvent.click(within(first).getByRole('button', { name: /^Files ·/ }))
-    commitText('Files', ' , ')
-    await waitFor(() => { expect(patched(fake)).toEqual({ values: { 'p-files': null } }) })
+    fireEvent.click(await screen.findByRole('button', { name: en['db.files.removeName'].replace('{name}', 'a.pdf') }))
+    await waitFor(() => { expect(patched(fake)).toEqual({ values: { 'p-files': ['b.pdf'] } }) })
 
-    fireEvent.click(within(first).getByRole('button', { name: /^Summary ·/ }))
-    commitText('Summary', '{title}!')
-    await waitFor(() => { expect(patched(fake)).toEqual({ values: { 'p-formula': '{title}!' } }) })
-    fireEvent.click(within(first).getByRole('button', { name: /^Summary ·/ }))
-    commitText('Summary', '')
-    await waitFor(() => { expect(patched(fake)).toEqual({ values: { 'p-formula': null } }) })
+    // A formula belongs to its column: a cell opens the column's formula, not a per-row text editor.
+    const formulaColumn = (): unknown => (lastCall(fake, 'saveDbViews') as { schema: { id: string }[] }).schema.find(item => item.id === 'p-formula')
+    const editFormula = (text: string): void => {
+      fireEvent.click(within(first).getByRole('button', { name: 'Summary' }))
+      const dialog = screen.getByRole('dialog', { name: en['db.formula.title'].replace('{name}', 'Summary') })
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'Summary' }), { target: { value: text } })
+      fireEvent.click(within(dialog).getByRole('button', { name: en['db.propSaveAction'] }))
+    }
+    editFormula('{title}!')
+    await waitFor(() => { expect(formulaColumn()).toMatchObject({ format: '{title}!' }) })
+    editFormula('')
+    await waitFor(() => { expect(formulaColumn()).not.toHaveProperty('format') })
 
     fireEvent.click(within(first).getByRole('checkbox', { name: 'Verified' }))
     await waitFor(() => { expect(patched(fake)).toEqual({ values: { 'p-check': false } }) })
@@ -288,7 +296,7 @@ describe('database cell editors', () => {
     expect(first.textContent).toContain('Dec 9, 2026')
     expect(within(second).getByLabelText('Owner').textContent).toBe(en['prop.empty'])
     expect(within(second).getByLabelText('Review on').textContent).toBe(en['prop.empty'])
-    expect(within(second).getByLabelText('Parent').textContent).toBe('missing-page')
+    expect(within(second).getByLabelText('Parent').textContent).toBe('Deleted page')
     expect(within(second).getByLabelText('Memo').textContent).toBe(en['prop.empty'])
     expect(within(first).queryByRole('button', { name: /^Memo ·/ })).toBeNull()
     cleanup()
@@ -405,6 +413,15 @@ describe('database column menu', () => {
     })
   })
 
+  it('moves an inline column without changing its identity or row values', async () => {
+    const { fake } = mount({ schema, rows, props: { embedded: true, readOnly: false } })
+    await openMenu('Points', en['db.moveLeft'])
+    await waitFor(() => { expect(lastCall(fake, 'saveDbViews')).toMatchObject({
+      schema: [nameCol, schema[2], schema[1], schema[3]],
+    }) })
+    expect(calls(fake, 'updateDbRow')).toHaveLength(0)
+  })
+
   it('leaves a locked column in view', async () => {
     mount({ schema: [nameCol, col('p-lock', 'Fixed', 'text', { locked: true })] })
     fireEvent.click(screen.getByRole('button', { name: 'Fixed' }))
@@ -438,12 +455,15 @@ describe('database column menu', () => {
   })
 
   it('names a new property after the first free number', async () => {
-    const { fake } = mount({ schema: [nameCol, col('p-3', 'Three', 'text')] })
+    const { fake } = mount({
+      schema: [nameCol, col('p-3', 'Three', 'text')],
+      rows: [row('Alpha', { values: { 'p-4': 'hidden before deletion' } })],
+    })
     fireEvent.click(screen.getByRole('button', { name: en['db.properties'] }))
     fireEvent.click(await screen.findByRole('button', { name: en['db.newProperty'] }))
     fireEvent.click(within(screen.getByRole('group', { name: en['db.newPropertyType'] })).getByRole('button', { name: en['db.propType.url'] }))
     await waitFor(() => {
-      expect((lastCall(fake, 'saveDbViews') as { schema: { id: string; type: string }[] }).schema.at(-1)).toMatchObject({ id: 'p-4', type: 'url' })
+      expect((lastCall(fake, 'saveDbViews') as { schema: { id: string; type: string }[] }).schema.at(-1)).toMatchObject({ id: 'p-5', type: 'url' })
     })
   })
 
@@ -490,7 +510,7 @@ describe('database rows', () => {
     const download = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x')
     URL.revokeObjectURL = vi.fn()
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
-    const { fake, report } = mount({ rows: [row('Alpha'), row('Beta')] })
+    const { fake, report } = mount({ schema: [nameCol, statusCol, ownerCol], rows: [row('Alpha'), row('Beta')] })
     checkRow(0)
     checkRow(1)
     checkRow(1)
@@ -841,7 +861,7 @@ describe('database views', () => {
   })
 
   it('toggles owner and status choices from the filter menu and clears them', async () => {
-    const { fake } = mount()
+    const { fake } = mount({ schema: [nameCol, statusCol, ownerCol] })
     await openMenu(en['db.filter'], 'Ana')
     await waitFor(() => { expect(savedView(fake)).toMatchObject({ filters: [{ property: 'owner', op: 'in', value: ['ana'] }] }) })
     if (screen.queryByRole('menu') === null) fireEvent.click(screen.getByRole('button', { name: en['db.filter'] }))
@@ -920,7 +940,7 @@ describe('database views', () => {
   })
 
   it('groups by risk and owner, and creates a row in the chosen group', async () => {
-    const { fake } = mount({ rows: [filled, row('Beta', { owner: 'gone' })], views: [boardView('risk')] })
+    const { fake } = mount({ schema: [nameCol, statusCol, ownerCol, riskCol], rows: [filled, row('Beta', { owner: 'gone' })], views: [boardView('risk')] })
     const group = (label: string): HTMLElement => screen.getByText(label, { selector: 'span span, span' }).closest('div')!.parentElement!
     fireEvent.click(within(group(en['db.risk.medium'])).getByRole('button', { name: en['db.new'] }))
     await waitFor(() => { expect(lastCall(fake, 'createDbRow')).toMatchObject({ risk: 'medium' }) })
@@ -971,7 +991,7 @@ describe('database views', () => {
   it('places rows on calendar days, moves them by drag and pages through months', async () => {
     const views: DbViewEntity[] = [{ id: 'c', name: 'Calendar', kind: 'calendar' }]
     const rows = [row('Alpha', { date: '2026-12-05', status: 'done', hue: 40 }), row('Beta', { date: '2026-12-06' })]
-    const { fake, view } = mount({ rows, views })
+    const { fake, view } = mount({ schema: [nameCol, col('date', 'Target', 'date')], rows, views })
     const cell = (iso: string): HTMLElement => view.container.querySelector<HTMLElement>(`[data-cal-date="${iso}"]`)!
     const data = transfer()
     const event = screen.getByRole('button', { name: 'Alpha' })
@@ -1038,6 +1058,7 @@ describe('database views', () => {
 
   it('skips undated rows on timeline views instead of plotting fabricated 5-day spans', () => {
     const { view } = mount({
+      schema: [nameCol, col('date', 'Target', 'date')],
       rows: [
         row('Dated', { date: '2026-12-05' }),
         row('Undated', { date: '' }),
@@ -1136,12 +1157,13 @@ describe('database embedded in a page', () => {
     { id: 'v-table', name: 'Table', kind: 'table' }, { id: 'v-board', name: 'Board', kind: 'board' }, { id: 'v-list', name: 'List', kind: 'list' },
   ]
 
-  it('switches card views, opens the source, adds a row and opens a row beside the card', async () => {
+  it('switches embedded views, opens the source, adds a row and opens a row beside the table', async () => {
     const onViewKindChange = vi.fn()
     const { fake, dbId, onOpenDoc } = mount({ views, rows: [filled], props: { embedded: true, readOnly: false, onViewKindChange } })
     fireEvent.click(screen.getByRole('tab', { name: en['db.board'] }))
     expect(onViewKindChange).toHaveBeenLastCalledWith('board')
-    fireEvent.click(screen.getByRole('button', { name: en['db.embed.open'] }))
+    fireEvent.click(screen.getByRole('tab', { name: en['db.table'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['db.openSource'] }))
     expect(onOpenDoc).toHaveBeenCalledWith(dbId)
     fireEvent.click(screen.getByRole('button', { name: en['db.new'] }))
     await waitFor(() => { expect(calls(fake, 'createDbRow')).toHaveLength(1) })
@@ -1151,21 +1173,38 @@ describe('database embedded in a page', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Alpha' })).toBeNull() })
   })
 
-  it('counts every row of a board column and draws the last ones', () => {
+  it('edits the schema inline and includes finished rows without implicit filters', async () => {
+    const { fake } = mount({
+      views, schema: [nameCol, col('contact', 'Contact', 'email')],
+      rows: [row('Shipped', { status: 'done', values: { contact: 'team@example.org' } })],
+      props: { embedded: true, readOnly: false },
+    })
+    expect(screen.getByText('Shipped')).toBeTruthy()
+    expect(screen.getByText('team@example.org').closest('a')?.getAttribute('href')).toBe('mailto:team@example.org')
+    fireEvent.click(screen.getByRole('button', { name: en['db.properties'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en['db.newProperty'] }))
+    fireEvent.click(within(screen.getByRole('group', { name: en['db.newPropertyType'] })).getByRole('button', { name: en['db.propType.phone'] }))
+    await waitFor(() => { expect(lastCall(fake, 'saveDbViews')).toMatchObject({
+      schema: [{ id: 'name' }, { id: 'contact', type: 'email' }, { type: 'phone' }],
+    }) })
+  })
+
+  it('shows every row of an embedded board column', () => {
     mount({
+      schema: [nameCol, statusCol],
       views, rows: [row('Old', { status: 'progress' }), ...Array.from({ length: 7 }, (_, at) => row(`Task ${at}`, { status: 'todo' }))],
       props: { embedded: true, readOnly: false, initialViewKind: 'board' },
     })
     expect(screen.getByText('Old')).toBeTruthy()
     expect(screen.getByText('7')).toBeTruthy()
-    expect(screen.getAllByText(/^Task /).map(card => card.textContent)).toEqual(['Task 2', 'Task 3', 'Task 4', 'Task 5', 'Task 6'])
+    expect(screen.getAllByText(/^Task /).map(card => card.textContent)).toEqual(['Task 0', 'Task 1', 'Task 2', 'Task 3', 'Task 4', 'Task 5', 'Task 6'])
   })
 
   it('keeps its own view settings and reports them to the block', async () => {
     const onViewConfigChange = vi.fn()
     const onViewKindChange = vi.fn()
     const { fake, view, dbDoc, dbId, element, onOpenDoc } = mount({
-      views, rows: [filled, sparse],
+      schema: [nameCol, statusCol], views, rows: [filled, sparse],
       props: { embedded: true, readOnly: false, initialViewKind: 'list', onViewConfigChange, onViewKindChange },
     })
     expect(screen.getByRole('tab', { name: 'List' }).getAttribute('aria-selected')).toBe('true')

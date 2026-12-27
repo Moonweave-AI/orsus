@@ -300,7 +300,8 @@ describe('groupComputerToolSteps & CuaToolGroupSummary', () => {
     expect(view.container.querySelector('[data-cua-group-back-to-live]')).toBeNull()
   })
 
-  it('renders CuaStepRow collapsed by default and expands into CuaStepFrameCard', () => {
+  it('shows the step card by default and remembers that the reader folded it', () => {
+    window.localStorage.clear()
     const block = makeCuaResult('cua', { method: 'type', appHandle: 'Notes', label: 'Body' }, {
       callId: 'cua-row-1',
       meta: { method: 'type', marks: [], tier: 1 },
@@ -320,9 +321,12 @@ describe('groupComputerToolSteps & CuaToolGroupSummary', () => {
 
     const view = render(<CuaStepRow {...props} />)
     expect(view.container.textContent).toContain('Computer')
-    expect(view.container.querySelector('[data-cua-step-frame]')).toBeNull()
+    expect(view.container.querySelector('[data-cua-step-frame="cua-row-1"]')).not.toBeNull()
 
     fireEvent.click(view.container.querySelector('[data-expandable]')!)
-    expect(view.container.querySelector('[data-cua-step-frame="cua-row-1"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-cua-step-frame]')).toBeNull()
+    view.unmount()
+    expect(render(<CuaStepRow {...props} />).container.querySelector('[data-cua-step-frame]')).toBeNull()
+    window.localStorage.clear()
   })
 })

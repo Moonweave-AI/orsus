@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
+import { ErrorBar,
   EntityRichText, kit,
   IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconCloseOutlineMedium, IconBanOutlineRegular,
   IconCheckOutlineMedium, IconCheckOutlineRegular, Button, QuietField, IconTerminalOutlineRegular, IconDecisionOutlineRegular,
   IconPullRequestOutlineRegular, IconAgentQuestionOutlineRegular, IconDocumentOutlineRegular, IconMentionOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { alertText } from '../alert-words.ts'
 import { AUTOMATION_SENDER } from '../sender.tsx'
 import type { InboxEntity, PersonEntity } from './kinds.ts'
 import type { InboxEvent } from './container.ts'
@@ -123,7 +124,7 @@ function History({ item, people, now, t, history, onOpenSource }: Pick<ReadingPr
           </li>
         ))}
       </ol>
-      {onOpenSource !== undefined && (item.channelId !== undefined || item.toolCall !== undefined) && (
+      {onOpenSource !== undefined && (item.channelId !== undefined || item.toolCall !== undefined || item.workSession !== undefined) && (
         <Button size="xs" variant="ghost" onClick={() => { onOpenSource(item) }}>
           {item.channelId === undefined ? t('openSession') : t('openChannel')}
         </Button>
@@ -162,7 +163,16 @@ export function Reading(props: ReadingProps) {
   const run = async (action: Promise<InboxOutcome>, leaves: boolean): Promise<void> => {
     setBusy(true)
     setError(undefined)
-    const outcome = await action
+    let outcome: InboxOutcome
+    try {
+      outcome = await action
+    } catch (_error: unknown) {
+      if (!mountedRef.current) return
+      setBusy(false)
+      setError(t('failed'))
+      setAttempt(count => count + 1)
+      return
+    }
     if (!mountedRef.current) return
     setBusy(false)
     if (!outcome.ok) { setError(outcome.reason); setAttempt(count => count + 1) }
@@ -175,12 +185,14 @@ export function Reading(props: ReadingProps) {
   const allowance = props.allowances?.get(item.id)
   const decider = item.decidedBy === undefined ? undefined : personName(people, item.decidedBy, t)
   const viewer = [...people.values()].find(person => person.self)?.name ?? ''
-  const line = item.consequence ?? (item.body === '' ? undefined : item.body)
+  const recorded = item.consequence ?? (item.body === '' ? undefined : item.body)
+  // A failed automation's alert holds codes and fixed sentences; they are read in the reader's language.
+  const line = item.agent === AUTOMATION_SENDER && recorded !== undefined ? alertText(t, recorded) : recorded
   const related = [
     item.project === undefined ? undefined : titleOf?.('project', item.project),
     item.task === undefined ? undefined : titleOf?.('task', item.task),
   ].filter(text => text !== undefined)
-  const hasSource = item.channelId !== undefined || item.toolCall !== undefined
+  const hasSource = item.channelId !== undefined || item.toolCall !== undefined || item.workSession !== undefined
   return (
     <div className={css.body} data-kind={item.kind}>
       <div className={css.meta}>
@@ -212,7 +224,7 @@ export function Reading(props: ReadingProps) {
           {t('wasRetiredSoThisRequest', { name: personName(people, item.agent, t) })}
         </div>
       )}
-      {error !== undefined && <div className={css.banner} data-v="danger" role="alert">{error}</div>}
+      {error !== undefined && <ErrorBar onDismiss={() => { setError(undefined) }}>{error}</ErrorBar>}
 
       {locked && open && !ack && item.kind !== 'approval' && (
         <div className={css.banner} data-v="warning" role="status">{t('viewer.body')}</div>
@@ -252,6 +264,13 @@ export function Reading(props: ReadingProps) {
             <QuietField value={reply} onChange={setReply} placeholder={t('writeYourAnswer')} label={t('answer')} width="100%" />
           </div>
           <Button size="sm" variant="primary" type="submit" disabled={busy || reply.trim() === ''}>{t('send')}</Button>
+          {item.workSession !== undefined && onOpenSource !== undefined && (
+            <Button size="sm" variant="secondary" type="button" onClick={() => { onOpenSource(item) }}>{t('openSession')}</Button>
+          )}
+          {item.workSession !== undefined && (
+            <Button size="sm" variant="ghost" type="button" disabled={busy}
+              onClick={() => { void run(onDismiss(item.id), true) }}>{t('notNow')}</Button>
+          )}
         </form>
       )}
       {!locked && open && item.kind === 'failure' && answerRow(
@@ -280,7 +299,8 @@ export function Reading(props: ReadingProps) {
             <span className={css.strong}>{outcomeText(item, decider ?? '', t)}</span>
             {item.allowanceNotStored === true && <p className={css.note}>{t('allowanceNotStored')}</p>}
             {!locked && allowance !== undefined && props.onRevokeAllowance !== undefined && (
-              <AllowanceNote allowance={allowance} now={now} t={t} onManage={onOpenAgentSettings}
+              <AllowanceNote allowance={allowance} jobScoped={item.toolCall?.jobScoped === true} now={now} t={t}
+                onManage={onOpenAgentSettings}
                 onRevoke={(id) => {
                   void props.onRevokeAllowance?.(id).then((outcome) => { if (!outcome.ok) setError(outcome.reason) })
                 }} />

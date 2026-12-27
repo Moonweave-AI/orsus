@@ -58,10 +58,11 @@ describe('ThemeBuilder', () => {
   })
 
   it('keeps the dialog open and shows the Host refusal', async () => {
-    const { onClose } = mount({ name: 'Named', onSave: async () => 'disk full' })
+    const { onClose } = mount({ name: 'Named', onSave: async () => { throw new Error('disk full') } })
     fireEvent.change(nameInput(), { target: { value: 'Named 2' } })
     fireEvent.click(save())
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('disk full') })
+    expect(save()).toHaveProperty('disabled', false)
     expect(onClose).not.toHaveBeenCalled()
   })
 

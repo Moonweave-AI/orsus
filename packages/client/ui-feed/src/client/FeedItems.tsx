@@ -1,6 +1,6 @@
 /** Media-distinct feed item cards (Video, Image with Lightbox, Article with Reader Drawer) and localized timestamp formatting. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, IconPlayOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconPlayOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { FeedItemRef, FeedItemResult, FeedMediaType, ParsedFeedItem } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './FeedPage.module.css'
@@ -290,7 +290,7 @@ export function FeedItem({ item, itemRef = item.ref, origin, readItem, askAgent,
           </Button>
         )}
       </div>
-      {askError && <p role="alert" className={css.itemError}>{askError}</p>}
+      {askError && <ErrorBar>{askError}</ErrorBar>}
     </>
   )
 
@@ -342,7 +342,7 @@ export function FeedItem({ item, itemRef = item.ref, origin, readItem, askAgent,
           </div>
         )}
         {active.value === 'loading' && <p role="status" className={css.itemNotice}>{t('reading')}</p>}
-        {active.value === 'failed' && <p role="alert" className={css.itemError}>{t('detailFailed')}</p>}
+        {active.value === 'failed' && <ErrorBar>{t('detailFailed')}</ErrorBar>}
         {(content?.kind === 'unavailable' || (typeof active.value === 'object' && active.value.status === 'unavailable')) && (
           <p className={css.itemNotice}>
             {t(content?.kind === 'unavailable' && content.reason === 'account-access' ? 'detailAccountAccess' : 'detailUnavailable')}

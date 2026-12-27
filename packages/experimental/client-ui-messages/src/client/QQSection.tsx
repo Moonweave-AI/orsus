@@ -52,7 +52,7 @@ export function QQSection(props: {
       {qqFields.map(field => <SettingsValueField key={field} id={`messages-qq-${field}`} label={t(`qq.${field}`)} text={value[field]} overridden={false} invalid={invalidQQ(value, props.accounts).includes(field)} overriddenLabel={t('overridden')} resetLabel={t('reset')} invalidLabel={t('sourceInvalid')} disabled={props.disabled || busy} onEdit={(text) => { props.edit({ ...value, [field]: text }) }} onReset={() => {}} />)}
       {props.health === undefined ? null : <p role="status">{t(`qqState.${props.health.state}`)} {t(props.health.online ? 'qqOnline' : 'qqOffline')} {props.health.authorization === undefined ? '' : t(`qqAuth.${props.health.authorization}`)}</p>}
       {props.health?.qrPngBase64 === undefined ? null : <img src={`data:image/png;base64,${props.health.qrPngBase64}`} alt={t('qqQr')} width={192} height={192} />}
-      <p><a href="https://auth.luckylillia.com" target="_blank" rel="noopener noreferrer">{t('qqAuthLink')}</a></p>
+      <p><a data-external-link href="https://auth.luckylillia.com" target="_blank" rel="noopener noreferrer">{t('qqAuthLink')}</a></p>
       <SettingsSecretField id="messages-qq-authorization" label={t('qqToken')} hint={t('qqTokenHint')} text={secret} disabled={!props.ready || busy || props.disabled} configured={stored} stateLabel={t(stored ? 'qqTokenStored' : 'qqTokenWriteOnly')} onEdit={setSecret} />
       <Button size="sm" variant="outline" disabled={!props.ready || props.disabled || busy || !secret.trim()} onClick={() => { void run('authorize') }}>{t('qqAuthorize')}</Button>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--dsw-space-2)' }}>

@@ -39,6 +39,7 @@ const press = (name: string) => { fireEvent.click(screen.getAllByRole('button', 
 describe('empty Memory views', () => {
   it('offers to sync the workspace from the empty list and from empty sources', async () => {
     const port = await openList()
+    expect(screen.getByRole('button', { name: en['memory.header.add'] })).toBeTruthy()
     press(en['memory.toolbar.syncNow'])
     await waitFor(() => { expect(port.triggerBackfill).toHaveBeenCalledWith({ force: false }, expect.any(AbortSignal)) })
     nav('sources')
@@ -51,15 +52,17 @@ describe('empty Memory views', () => {
     await openList()
     nav('entities')
     await screen.findByText(en['memory.entities.empty'])
-    press(en['memory.toolbar.new'])
+    fireEvent.click(screen.getByRole('button', { name: en['memory.header.add'] }))
     expect(await screen.findByLabelText(en['memory.create.statement'])).toBeTruthy()
   })
 
   it('opens the new memory dialog from the empty map', async () => {
     await openList()
     fireEvent.click(screen.getByRole('tab', { name: en['memory.tab.map'] }))
-    expect(await screen.findByRole('heading', { name: en['memory.map.emptyTitle'] })).toBeTruthy()
-    press(en['memory.map.add'])
+    const title = await screen.findByRole('heading', { name: en['memory.map.emptyTitle'] })
+    expect(title.parentElement?.textContent).toBe(en['memory.map.emptyTitle'])
+    expect(screen.getByText(/Memory map with 0 names, 0 memories and 0 links/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['memory.header.add'] }))
     expect(await screen.findByLabelText(en['memory.create.statement'])).toBeTruthy()
   })
 

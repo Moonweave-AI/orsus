@@ -59,7 +59,11 @@ export async function testMcpServer(config: Config, authProvider?: OAuthClientPr
       tools: listed.tools.map(tool => ({ name: tool.name, ...tool.description === undefined ? {} : { description: tool.description } })),
     }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error), durationMs: Date.now() - started }
+    const elapsed = Date.now() - started
+    if (signal.aborted) {
+      return { ok: false, error: `Connection timed out after ${config.toolCallTimeoutMs}ms`, durationMs: elapsed }
+    }
+    return { ok: false, error: error instanceof Error ? error.message : String(error), durationMs: elapsed }
   } finally {
     // A transport the client never attached has no client-owned close.
     try { await (client.transport === undefined ? transport.close() : client.close()) } catch (closeError) {

@@ -6216,7 +6216,7 @@ create、edit、pause 和 resume 要求直接来自人类的根权限；complete
 
 ### `schedule_create`
 
-在当前会话中创建一条提醒，到期时投递 prompt。请恰好提供一个时间参数：after_seconds、at、every_seconds、daily、weekly 或 cron。时区中不存在的本地时间会被跳过；重复出现的本地时间只在较早的时刻触发一次。停机后，重复提醒只投递最近错过的一次。崩溃后可能重复投递。
+在当前会话中创建一项定时任务，到期时投递 prompt。请恰好提供一个时间参数：after_seconds、at、every_seconds、daily、weekly 或 cron。时区中不存在的本地时间会被跳过；重复出现的本地时间只在较早的时刻触发一次。停机后，重复的定时任务只投递最近错过的一次。崩溃后可能重复投递。
 
 ```json
 {
@@ -6224,7 +6224,7 @@ create、edit、pause 和 resume 要求直接来自人类的根权限；complete
   "properties": {
     "prompt": {
       "type": "string",
-      "description": "Reminder content to present when the target becomes due."
+      "description": "Content to present when the target becomes due."
     },
     "title": {
       "type": "string",
@@ -6236,7 +6236,7 @@ create、edit、pause 和 resume 要求直接来自人类的根权限；complete
     },
     "review_required": {
       "type": "boolean",
-      "description": "Set true when proposing a reminder for user review. It stays paused until the user enables it. Omit for an immediately active reminder."
+      "description": "Set true when proposing a scheduled task for user review. It stays paused until the user enables it. Omit for an immediately active scheduled task."
     },
     "every_seconds": {
       "type": "number",
@@ -6347,7 +6347,7 @@ create、edit、pause 和 resume 要求直接来自人类的根权限；complete
 
 ### `schedule_delete`
 
-删除当前会话中的一条提醒，活动或已结束的均可。删除不会撤回已经入队的提醒消息。
+删除当前会话中的一项定时任务，活动或已结束的均可。删除不会撤回已经入队的消息。
 
 ```json
 {
@@ -6368,7 +6368,7 @@ create、edit、pause 和 resume 要求直接来自人类的根权限；complete
 
 ### `schedule_list`
 
-列出当前会话中的活动提醒。
+列出当前会话中的活动定时任务。
 
 ```json
 {
@@ -6381,7 +6381,7 @@ create、edit、pause 和 resume 要求直接来自人类的根权限；complete
 
 ### `schedule_update`
 
-原地修改一条提醒并保留其 id。提供新的 title、prompt，或至多一个时间参数；未提供的字段保持原值。需要相对延迟时请新建一条提醒。
+原地修改一项定时任务并保留其 id。提供新的 title、prompt，或至多一个时间参数；未提供的字段保持原值。需要修改相对延迟时请新建一项定时任务。
 
 ```json
 {
@@ -6397,7 +6397,7 @@ create、edit、pause 和 resume 要求直接来自人类的根权限；complete
     },
     "prompt": {
       "type": "string",
-      "description": "New reminder content."
+      "description": "New content."
     },
     "every_seconds": {
       "type": "number",
@@ -6852,7 +6852,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 ### `dispatch_harness`
 
-通过多 harness 调度器派发任务，支持并发池化、能力路由、可选的隔离 Git worktree 分配和自动故障转移。
+启动另一个命令行智能体（Claude Code、Codex、Gemini CLI、Antigravity、OpenCode、Cursor、Grok 等；见 list_harnesses），由它作为工作者完成当前任务的一部分。它在此文件夹中按本会话的审批规则运行，你可以同时继续工作；结果会以消息形式送达，请勿轮询或重复它的工作。工作者看不到本对话，因此请在 prompt 中写明它需要的一切。
 
 ```json
 {
@@ -6860,61 +6860,25 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
   "properties": {
     "description": {
       "type": "string",
-      "description": "Short (3-6 word) label describing this task."
+      "description": "Short (3-6 word) name of the task, shown to the person."
     },
     "prompt": {
       "type": "string",
-      "description": "Complete self-contained task prompt for the selected harness."
+      "description": "Complete self-contained task for the worker."
     },
     "harness": {
       "type": "string",
-      "description": "Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id)."
-    },
-    "required_capabilities": {
-      "type": "array",
-      "description": "Optional capabilities required from candidate harnesses.",
-      "items": {
-        "type": "string",
-        "enum": [
-          "streaming",
-          "worktree",
-          "steer",
-          "approvalForwarding",
-          "mcp",
-          "structuredDiff"
-        ]
-      }
-    },
-    "priority": {
-      "type": "string",
-      "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
-      "enum": [
-        "urgent",
-        "high",
-        "normal",
-        "low"
-      ]
+      "description": "CLI agent id from list_harnesses, e.g. claude-code, codex, gemini-cli, grok."
     },
     "isolate_worktree": {
       "type": "boolean",
-      "description": "Provision an isolated Git worktree and branch for this run."
-    },
-    "allow_failover": {
-      "type": "boolean",
-      "description": "Fail over automatically to the next healthy harness on startup/quota error (default true)."
-    },
-    "cwd": {
-      "type": "string",
-      "description": "Optional working directory override."
-    },
-    "budget_usd": {
-      "type": "number",
-      "description": "Optional USD budget cap for this run."
+      "description": "Run in a separate Git worktree and branch, for workers that edit the same files."
     }
   },
   "required": [
     "description",
-    "prompt"
+    "prompt",
+    "harness"
   ]
 }
 ```
@@ -6979,7 +6943,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 ### `list_harnesses`
 
-列出所有可用执行 harness（Orsus Native、Claude Code、Codex CLI、OpenCode、Antigravity、Gemini CLI 以及自定义 ACP/CLI harness），包含实时健康状态、版本、鉴权就绪度、能力集与活跃槽位占用。
+列出这台计算机上已安装且已启用的命令行智能体（Claude Code、Codex、Gemini CLI 等），以及它们的健康状态、版本和登录状态。
 
 ```json
 {
@@ -7084,7 +7048,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
     },
     "message": {
       "type": "string",
-      "description": "Steering instruction message (required for steer)."
+      "description": "Message for the worker (required for steer); a finished worker starts another turn with it."
     }
   },
   "required": [

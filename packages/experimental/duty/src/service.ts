@@ -124,7 +124,22 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     private readonly options: DutyServiceOptions,
     private readonly memory?: MemoryService,
     private readonly defaultTriageHandler?: TriageHandler,
-  ) {}
+  ) {
+    this.restoreActivationCounts()
+  }
+
+  /** Count today's admitted deliveries from the ledger, so daily limits hold across a restart. */
+  private restoreActivationCounts(): void {
+    const dayKey = this.options.clock.now().toISOString().slice(0, 10)
+    for (const [, record] of this.domain.table('ledger').entries()) {
+      const { decision, residentId, dutyId, createdAt } = record
+      if (decision.decision !== 'activated' && decision.decision !== 'coalesced') continue
+      if (residentId === undefined || dutyId === undefined || new Date(createdAt).toISOString().slice(0, 10) !== dayKey) continue
+      const key = `${residentId}:${dutyId}:${dayKey}`
+      this.dailyActivations.set(key, (this.dailyActivations.get(key) ?? 0) + 1)
+      this.globalDailyActivations.set(dayKey, (this.globalDailyActivations.get(dayKey) ?? 0) + 1)
+    }
+  }
 
   /** Stop intake and cancel pending redelivery timers. */
   dispose(): void {
@@ -218,6 +233,19 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   }
 
   // --- DutyRuleState interface methods ---
+
+  automationUseToday(resident: ResidentId): { readonly used: number; readonly limit: number; readonly own?: true } | undefined {
+    const dayKey = this.options.clock.now().toISOString().slice(0, 10)
+    // A charter duty for automations takes the runs instead of the built-in route, under its own limit.
+    const duty = this.readResident(resident).resident?.charter.duties
+      .find(spec => spec.triggers.some(trigger => trigger.kind === 'automation'))
+    if (duty === undefined) {
+      return { used: this.dailyActivationsFor(resident, AUTOMATION_ROUTE_ID, dayKey), limit: this.options.automationRunsPerDay }
+    }
+    // A duty without a daily limit has no number to show.
+    if (duty.maxActivationsPerDay <= 0) return undefined
+    return { used: this.dailyActivationsFor(resident, duty.id, dayKey), limit: duty.maxActivationsPerDay, own: true }
+  }
 
   getLastDedupe(residentId: ResidentId, dutyId: DutyId, dedupeKey: string): number | undefined {
     return this.lastDedupeFor(residentId, dutyId, dedupeKey)

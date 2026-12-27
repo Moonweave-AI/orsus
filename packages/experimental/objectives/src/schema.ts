@@ -71,6 +71,8 @@ export const bindingSchema: z.ZodType<KeyResultBinding> = z.discriminatedUnion('
 ])
 
 const historyPoint = z.object({
+  agentAuthored: z.literal(true).optional(),
+  forMember: z.string().min(1).optional(),
   at: epochMs,
   value: z.number(),
   state: z.enum(KEY_RESULT_STATES),
@@ -93,6 +95,8 @@ export const objectiveSchema: z.ZodType<Objective> = z.object({
   confidence: z.enum(OBJECTIVE_CONFIDENCES).optional(),
   archived: z.literal(true).optional(),
   createdBy: memberRefSchema.optional(),
+  agentAuthored: z.literal(true).optional(),
+  forMember: z.string().min(1).optional(),
   trashedAt: epochMs.optional(),
   createdAt: epochMs,
   updatedAt: epochMs,
@@ -103,6 +107,8 @@ export const checkInSchema: z.ZodType<ObjectiveCheckIn> = z.object({
   id: z.string().min(1).transform(value => CheckInId(value)),
   objectiveId: z.string().min(1).transform(value => ObjectiveId(value)),
   author: memberRefSchema,
+  agentAuthored: z.literal(true).optional(),
+  forMember: z.string().min(1).optional(),
   text: z.string().min(1).max(MAX_CHECK_IN_NOTE_CHARS),
   confidence: z.enum(OBJECTIVE_CONFIDENCES),
   at: epochMs,

@@ -21,7 +21,8 @@
   border-inline-end: 0;
 }
 
-:global(html[data-platform='darwin']:not([data-fullscreen])) .chrome {
+:global(html[data-platform='darwin']) .chrome {
+  right: calc(var(--dsw-bar-end-inset, 14px) + var(--dsw-right-chrome-shift, 0px));
   top: calc(var(--dsw-frame-notice-height, 0px) + 9px);
 }
 
@@ -103,4 +104,24 @@
   .toggleButton {
     transition: none;
   }
+}
+
+:global([data-rightbar-fullscreen]) .leading {
+  display: none;
+}
+
+/* Beside or fullscreen, the panel's strip ignores center-column notices; fullscreen also drops the 8px card margin. */
+:global(html:not([data-platform='darwin']):not([data-windows-titlebar]) [data-rightbar-beside]) .chrome,
+:global(html[data-windows-titlebar][data-fullscreen] [data-rightbar-beside]) .chrome {
+  top: calc(var(--dsw-frame-chrome-top, 0px) + 15.5px);
+}
+
+:global(html:not([data-platform='darwin']):not([data-windows-titlebar]) [data-rightbar-fullscreen]) .chrome,
+:global(html[data-windows-titlebar][data-fullscreen] [data-rightbar-fullscreen]) .chrome {
+  top: calc(var(--dsw-frame-chrome-top, 0px) + 7.5px);
+  right: 14px;
+}
+
+:global(html[data-platform='darwin'] :is([data-rightbar-beside], [data-rightbar-fullscreen])) .chrome {
+  top: 9px;
 }

@@ -8,7 +8,7 @@ import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
   Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, SkeletonRows,
-  StateDot, Tooltip, IconChevronsUpDownOutlineRegular,
+  StateDot, Tooltip, IconChevronsUpDownOutlineRegular, formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { NS } from './locales.ts'
@@ -220,7 +220,7 @@ function CatalogRows({
         const childLoading = childCatalog === undefined
           || (childCatalog.state === 'loading' && childCatalog.entries.length === 0)
         const summary = summaries[entry.id]
-        const label = entry.label ?? entry.id
+        const label = entry.label ?? formatUiPrimitiveText('gone.subagent')
         const mode = external ? t('mode.external') : entry.mode === 'unknown' ? t('mode.unknown')
           : entry.mode === 'one-shot' ? t('mode.oneShot') : t('mode.continuable')
         const completed = !external && entry.activity === 'inactive'
@@ -466,7 +466,7 @@ function CatalogDropdown({
     ? undefined
     : projections[rootSessionId]?.values.subagentCatalog?.find(entry => entry.id === currentSessionId)
   const switcherDisplayTitle = currentEntry !== undefined
-    ? currentEntry.label ?? currentEntry.id
+    ? currentEntry.label ?? formatUiPrimitiveText('gone.subagent')
     : displayTitle
   const directChildren = catalog?.entries ?? []
   const directCount = directChildren.length

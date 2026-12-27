@@ -3,17 +3,19 @@ import { Illustration, isAppleDevice, keyHint, ViewOnlyBar, isComposingKey } fro
 import { k } from './cx.ts'
 import { AgentAvatar, ApprovalBanner, Button, EmptyState, I, PageFrame } from './kit.ts'
 import { Dialog } from './dialogs.tsx'
-import { reasonText, runtime, useT, useToasts } from './runtime.tsx'
+import { pushToast, reasonText, runtime, useT, useToasts } from './runtime.tsx'
 import { useViewportWidth } from './viewport.ts'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { FilePlus2, FolderOpen, FolderPlus, LayoutList, Search, Trash2 } from 'lucide-react'
 
-import { MAX_EDIT, fuzzy, langOf, pathStr, ancestors, type FNode } from './data.ts'
+import { binaryViewer, MAX_EDIT, fuzzy, kindOf, langOf, pathStr, ancestors, type FNode } from './data.ts'
 import { EditorGroup, type Bench, type Phase } from './Group.tsx'
 import { FIcon, copyText } from './parts.tsx'
+import { original, releaseClosed, saveOriginal, useOriginals } from './originals.ts'
+import { FileActions, LinkFile } from './LinkedFiles.tsx'
 import { FilesDialogs } from './Explorer.tsx'
-import { ReviewDialog, SearchFiles, UploadDialog, useMountFolder } from './Extra.tsx'
-import { activate, agentDisplayName, closeStoreTab, closeTabs, discardDraft, dismissNotice, focusGroup, isDirty, keepMine, moveTab, openFileOp, openRight, openStoreTab, openTab, pinTab, prune, previewSide, reloadFromDisk, reorderTab, resizeGroups, restoreNode, saveFile, setFsState, splitRight, tabOf, textOf, useFs, useOpenDirs, useWb, type Group, type Tab, type WB, stopWriter } from './store.ts'
+import { extractTransferEntries, ReviewDialog, SearchFiles, UploadDialog, useExternalFileDrop, useMountFolder, type ImportEntry } from './Extra.tsx'
+import { activate, agentDisplayName, closeStoreTab, closeTabs, discardDraft, dismissNotice, focusGroup, isDirty, keepMine, moveTab, openFileOp, openRight, openStoreTab, openTab, pinTab, prune, previewSide, reloadFromDisk, reorderTab, resizeGroups, restoreNode, saveFile, setFsState, splitRight, tabOf, textOf, useFs, useOpenDirs, useSyncMountedFolder, useWb, type Group, type Tab, type WB, stopWriter } from './store.ts'
 
 const F = (id: string): Tab => tabOf('file', id)
 const D = (ref: string): Tab => tabOf('dir', ref)
@@ -24,16 +26,31 @@ const mk = (groups: Group[], recent: string[] = []): WB => ({ groups, focus: gro
 export function Files() {
   const t = useT(); const { push } = useToasts()
   const [wb, setWb] = useWb(); const [, setDirs] = useOpenDirs()
-  const openIds = useMemo(() => [...new Set([...wb.groups.flatMap(g => g.tabs.filter(x => x.kind !== 'dir').map(x => x.ref))])], [wb])
+  const openIds = useMemo(() => [...new Set([...wb.groups.flatMap(g => g.tabs.filter(x => x.kind !== 'dir' && x.kind !== 'original').map(x => x.ref))])], [wb])
   const s = useFs(openIds)
   const rt = runtime()
+  const revision = useOriginals()
+  const scope = rt.memberScope?.()
+  useLayoutEffect(() => {
+    releaseClosed(wb)
+    for (const group of wb.groups) {
+      const stale: string[] = []
+      for (const tab of group.tabs) {
+        if (tab.kind !== 'original') continue
+        const doc = original(tab.ref)
+        if (doc) doc.restricted = doc.input.readOnly || s.role === 'viewer'
+        else stale.push(tab.key)
+      }
+      if (stale.length) setWb(w => closeTabs(w, group.id, stale))
+    }
+  }, [wb, s.role, scope, revision])
   const vw = useViewportWidth(); const narrow = vw < 1024
   const fileView = useSyncExternalStore(l => rt.ws.subscribe(l), () => rt.ws.view('file'))
   const phase: Phase = fileView.status === 'error' ? 'error' : fileView.status === 'ready' ? 'ok' : 'loading'
   const [leaving, setLeaving] = useState<Set<string>>(new Set())
   const [closing, setClosing] = useState<{ gid: string; keys: string[]; files: string[] } | null>(null)
   const [quick, setQuick] = useState(false); const [compare, setCompare] = useState<string | null>(null)
-  const [search, setSearch] = useState<string | null>(null); const [upload, setUpload] = useState<{ dir: string | null } | null>(null); const [reviewFile, setReviewFile] = useState<string | null>(null)
+  const [search, setSearch] = useState<string | null>(null); const [upload, setUpload] = useState<{ dir: string | null; entries?: readonly ImportEntry[]; autoStart?: boolean } | null>(null); const [reviewFile, setReviewFile] = useState<string | null>(null)
   const [jump, setJump] = useState<{ file: string; line: number; seq: number } | null>(null)
   const [cursors, setCursors] = useState<Record<string, { ln: number; col: number } | undefined>>({})
   const [noMount, setNoMount] = useState(false)
@@ -79,13 +96,14 @@ export function Files() {
     void rt.ws.load('notice')
     void (rt.ws.load as (kind: string) => Promise<void>)('inbox')
   }, [rt])
+  useSyncMountedFolder({ rt, mountedFolder: s.mountedFolder, fileCount: s.fs.length })
   useEffect(() => {
-    if (s.fs.length > 0) { setNoMount(false); return }
+    if (s.fs.length > 0 || s.mountedFolder) { setNoMount(false); return }
     if (phase !== 'ok' || rt.hasMounts === undefined) return
     let active = true
     void rt.hasMounts().then((has) => { if (active && has !== undefined) setNoMount(!has) }).catch(() => undefined)
     return () => { active = false }
-  }, [rt, phase, s.fs.length])
+  }, [rt, phase, s.fs.length, s.mountedFolder])
   /* Hydrate from server tabs once available; never call closeStoreTab before file+tab views are ready and initial prune has run. */
   const hydratedFromStore = useRef(false)
   const firstSync = useRef(true)
@@ -142,15 +160,17 @@ export function Files() {
 
   const groups = wb.groups
   const focusG = groups.find(g => g.id === wb.focus) ?? groups[0]; const focusTab = focusG?.tabs.find(x => x.key === focusG.active)
-  const focusFile = focusTab && focusTab.kind !== 'dir' ? s.fs.find(f => f.id === focusTab.ref) : undefined
+  const focusOriginal = focusTab?.kind === 'original' ? original(focusTab.ref) : undefined
+  const focusFile = focusTab && focusTab.kind !== 'dir' && focusTab.kind !== 'original' ? s.fs.find(f => f.id === focusTab.ref) : undefined
 
   const startLeave = (gid: string, keys: string[]) => setLeaving(p => new Set([...p, ...keys.map(key => `${gid}:${key}`)]))
   const commit = (gid: string, key: string) => { setLeaving((p) => { const n = new Set(p); n.delete(`${gid}:${key}`); return n }); setWb(w => closeTabs(w, gid, [key])) }
   useEffect(() => { if (!leaving.size) return undefined; const h = window.setTimeout(() => { leaving.forEach((lk) => { const [g, ...r] = lk.split(':'); commit(g!, r.join(':')) }) }, 3000); return () => clearTimeout(h) }, [leaving])
   const requestClose = (gid: string, keys: string[]) => {
     const g = wb.groups.find(x => x.id === gid); if (!g || !keys.length) return
-    const stay = (ref: string) => wb.groups.some(x => x.tabs.some(y => y.kind === 'file' && y.ref === ref && !(x.id === gid && keys.includes(y.key))))
-    const files = [...new Set(g.tabs.filter(x => keys.includes(x.key) && x.kind === 'file' && isDirty(s, x.ref) && !stay(x.ref)).map(x => x.ref))]
+    if (g.tabs.some(x => keys.includes(x.key) && x.kind === 'original' && original(x.ref)?.busy)) return
+    const stay = (ref: string) => wb.groups.some(x => x.tabs.some(y => (y.kind === 'file' || y.kind === 'original') && y.ref === ref && !(x.id === gid && keys.includes(y.key))))
+    const files = [...new Set(g.tabs.filter(x => keys.includes(x.key) && (x.kind === 'original' ? original(x.ref)?.dirty : x.kind === 'file' && isDirty(s, x.ref)) && !stay(x.ref)).map(x => x.ref))]
     if (files.length) setClosing({ gid, keys, files }); else startLeave(gid, keys)
   }
   // The tree holds the name field; while it is not mounted (narrow window, rail) the folder view holds it.
@@ -188,15 +208,52 @@ export function Files() {
     setCursor: (file, c) => setCursors(p => (p[file]?.ln === c.ln && p[file].col === c.col ? p : { ...p, [file]: c })), compare: setCompare, review: setReviewFile, upload: dir => setUpload({ dir }), stopAgent: (file) => { void stopWriter(file) }, retry: () => { void rt.ws.refetch('file') },
   }
 
+  const targetImportDir = (): string | null => {
+    if (focusTab?.kind === 'dir') return focusTab.ref || null
+    if (s.selected) {
+      const sel = s.fs.find(f => f.id === s.selected)
+      if (sel) return sel.kind === 'folder' ? sel.id : sel.parent
+    }
+    if (focusFile) return focusFile.parent
+    return null
+  }
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (s.role === 'viewer' || s.mountedFolder?.access === 'read') return
+      const dt = e.clipboardData
+      if (!dt) return
+      const hasFileItems = Array.from(dt.items).some(item => item.kind === 'file') || dt.files.length > 0
+      if (!hasFileItems) return
+      const target = e.target as HTMLElement | null
+      const inEditable = target !== null && (
+        target instanceof HTMLInputElement
+        || target instanceof HTMLTextAreaElement
+        || target.isContentEditable
+      )
+      const hasText = dt.types.includes('text/plain')
+      if (inEditable && hasText) return
+      e.preventDefault()
+      const dir = targetImportDir()
+      void extractTransferEntries(dt).then((entries) => {
+        if (entries.length > 0) setUpload({ dir, entries, autoStart: true })
+      }, () => { pushToast({ v: 'warning', title: t('uploadReadFailed') }) })
+    }
+    window.addEventListener('paste', onPaste)
+    return () => { window.removeEventListener('paste', onPaste) }
+  })
+
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      // AltGr reports Ctrl and Alt on Windows and Linux; it types characters.
+      if (e.getModifierState('AltGraph')) return
       const mod = e.metaKey || e.ctrlKey; if (!mod) return; const k = e.key.toLowerCase()
       if (e.altKey && !e.shiftKey && e.code === 'Backslash') { e.preventDefault(); e.stopPropagation(); if (focusG && focusTab) b.split(focusG.id, focusTab.key); return }
       if (e.altKey && e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); if (focusG && focusFile && (focusFile.kind === 'md' || focusFile.kind === 'html')) b.previewSide(focusG.id, focusFile.id); return }
       if (e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); e.stopPropagation(); setSearch(''); return }
       if (e.altKey || e.shiftKey) return
       if (k === 'p') { e.preventDefault(); setQuick(true) }
-      else if (k === 's') { e.preventDefault(); if (focusTab?.kind === 'file' && isDirty(s, focusTab.ref) && s.agent?.file !== focusTab.ref) save(focusTab.ref) }
+      else if (k === 's') { e.preventDefault(); if (focusOriginal && s.role !== 'viewer') void saveOriginal(focusOriginal); else if (focusTab?.kind === 'file' && isDirty(s, focusTab.ref) && s.agent?.file !== focusTab.ref) save(focusTab.ref) }
       else if (k === 'w' && focusG && focusTab) { e.preventDefault(); requestClose(focusG.id, [focusTab.key]) }
     }
     window.addEventListener('keydown', on, true); return () => window.removeEventListener('keydown', on, true)
@@ -213,16 +270,20 @@ export function Files() {
   const newGroupIds = useMemo(() => { const fresh = new Set(groups.filter(g => mounted.current && !known.current.has(g.id)).map(g => g.id)); return fresh }, [groups.map(g => g.id).join()])
   useEffect(() => { groups.forEach(g => known.current.add(g.id)) }, [groups.length])
 
-  const lang = focusFile ? langOf(focusFile) : null; const ownFile = focusTab?.kind === 'file' ? focusFile : undefined
+  const isOriginalText = focusOriginal?.content && !focusOriginal.content.media && (!focusOriginal.content.body || focusOriginal.content.body.kind === 'text')
+  const lang = focusOriginal && isOriginalText ? langOf({ name: focusOriginal.name, kind: kindOf(focusOriginal.name) }) : focusFile && !binaryViewer(focusFile.name) ? langOf(focusFile) : null; const ownFile = focusTab?.kind === 'file' ? focusFile : undefined
   const { requestEditAccess } = runtime()
   // The editor's conflict note reports a change on disk; the status bar does not repeat it.
   const conflicted = ownFile !== undefined && s.disk[ownFile.id] != null
-  const readableFile = ownFile !== undefined && ownFile.kind !== 'image' && ownFile.size <= MAX_EDIT
+  const readableFile = ownFile !== undefined && !binaryViewer(ownFile.name) && ownFile.kind !== 'image' && ownFile.size <= MAX_EDIT
     && s.readErrors[ownFile.id] === undefined && s.loaded.has(ownFile.id) && ownFile.body !== undefined
     ? ownFile
     : undefined
-  const state = !ownFile || phase !== 'ok' ? null : s.agent?.file === ownFile.id ? 'agent' : isDirty(s, ownFile.id) ? 'dirty' : conflicted || readableFile === undefined ? null : 'saved'
+  const cursorId = isOriginalText ? focusOriginal.id : phase === 'ok' ? readableFile?.id : undefined
+  const state = focusOriginal ? (focusOriginal.dirty ? 'dirty' : focusOriginal.content?.save && !focusOriginal.issue ? 'saved' : null)
+    : !ownFile || phase !== 'ok' ? null : s.agent?.file === ownFile.id ? 'agent' : isDirty(s, ownFile.id) ? 'dirty' : conflicted || readableFile === undefined ? null : 'saved'
   const viewOnly = s.accessReady && s.role === 'viewer' && !(ownFile !== undefined && s.writable.includes(ownFile.id))
+  const folderReadOnly = !viewOnly && s.mountedFolder !== null && !s.mountedFolder.managedRoot && s.mountedFolder.access === 'read'
   const closeFiles = closing?.files ?? []
   const closeDlg = () => setClosing(null)
   const doClose = (mode: 'save' | 'discard') => {
@@ -230,6 +291,14 @@ export function Files() {
     setClosing(null)
     void (async () => {
       for (const id of closeFiles) {
+        const doc = original(id)
+        if (doc) {
+          if (mode === 'save' && !await saveOriginal(doc)) {
+            setWb(w => activate(w, gid, tabOf('original', id).key))
+            return
+          }
+          continue
+        }
         if (mode === 'save') {
           const saved = await saveFile(id)
           if (!saved) return
@@ -241,12 +310,22 @@ export function Files() {
     })()
   }
   const cmp = compare ? s.fs.find(f => f.id === compare) : undefined
-  const mine = cmp ? textOf(s, cmp.id).split('\n') : []; const theirs = cmp ? (s.disk[cmp.id] ?? cmp.body ?? '').split('\n') : []
-  const missingFolder = s.noDirectory || noMount
+  const mine = cmp ? textOf(s, cmp.id).split(/\r?\n/) : []; const theirs = cmp ? (s.disk[cmp.id] ?? cmp.body ?? '').split(/\r?\n/) : []
+  const missingFolder = (s.noDirectory || noMount) && !groups.some(g => g.tabs.some(tab => tab.kind === 'original'))
+
+  const extDrop = useExternalFileDrop<HTMLDivElement>({
+    state: s,
+    onAcceptedDrop: () => {
+      const dir = targetImportDir()
+      return (entries) => {
+        if (entries.length > 0) setUpload({ dir, entries, autoStart: true })
+      }
+    },
+  })
 
   return (
     <PageFrame width="bleed" className={k('fl-frame')}><div className={k('fl')}>
-      {(viewOnly || fileApprovals.length > 0 || notices.length > 0) && (
+      {(viewOnly || folderReadOnly || fileApprovals.length > 0 || notices.length > 0) && (
         <div className={k('fl-bars')}>
           {viewOnly && <ViewOnlyBar
             key={ownFile?.id ?? ''}
@@ -255,11 +334,16 @@ export function Files() {
               label: t('requestEditAccess'), pendingLabel: t('editAccessRequested'), failedText: t('editAccessRequestFailed'),
               pending: s.requested.includes(ownFile.id), send: () => requestEditAccess(ownFile.id),
             }} />}
+          {folderReadOnly && <ViewOnlyBar key="folder-ro" message={t('accessReadOnlyShellNote')} />}
           {fileApprovals.map(a => <ApprovalBanner key={a.id} actor={{ name: a.actorName, avatar: <AgentAvatar agentId={a.agent} name={a.actorName} size={18} presence={false} /> }} text={a.title} itemId={a.id} />)}
           {notices.map(n => <div key={n.id} className={k('dx-bar')} role="status"><span className={k('grow trunc')}>{reasonText(n.text)}</span>{n.target && fsAll.some(f => f.id === n.target && f.trashed) && <Button size="xs" variant="ghost" onClick={() => { void restoreNode(n.target!).then(() => dismissNotice(n.id)) }}>{t('restoreFile')}</Button>}<Button size="xs" variant="ghost" onClick={() => { void dismissNotice(n.id) }}>{t('dismiss2')}</Button></div>)}
         </div>)}
-      <div className={k('fl-wb')} ref={wbRef}>
-        {groups.length === 0
+      <div
+        className={k('fl-wb')}
+        ref={wbRef}
+        {...extDrop}
+      >
+        {groups.length === 0 || missingFolder
           ? missingFolder
             ? (
               <div className={k('fl-center')}>
@@ -267,6 +351,7 @@ export function Files() {
                   illustration="folder"
                   title={t('file.no-directory')}
                   body={t('noLinkedFolderDesc')}
+                  secondary={s.role === 'viewer' ? undefined : <LinkFile placement="start" readOnly={false} />}
                   action={canMountFolder && s.role !== 'viewer'
                     ? <Button variant="primary" icon={<FolderOpen size={16} />} onClick={() => { void mountFolder() }}>{t('linkLocalFolder')}</Button>
                     : undefined}
@@ -291,24 +376,24 @@ export function Files() {
               {i > 0 && <div className={k('fl-sash')} role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('resizeEditorGroups')} aria-valuenow={Math.round((groups[i - 1]!.w / (groups[i - 1]!.w + g.w)) * 100)} aria-valuemin={18} aria-valuemax={82}
                 onPointerDown={e => dragSash(i - 1, e)} onDoubleClick={() => setWb(w => ({ ...w, groups: w.groups.map((x, k) => (k === i || k === i - 1 ? { ...x, w: 1 } : x)) }))}
                 onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setWb(w => resizeGroups(w, i - 1, (e.key === 'ArrowLeft' ? -0.05 : 0.05) * sum * (e.shiftKey ? 3 : 1))) } }} />}
-              <div className={k('fl-gcell')} style={{ flex: `${g.w} 1 0` }}><EditorGroup g={g} b={{ ...b, viewOnlySaid: viewOnly }} focused={g.id === focusG!.id} isNew={newGroupIds.has(g.id)} /></div>
+              <div className={k('fl-gcell')} style={{ flex: `${g.w} 1 0` }}><EditorGroup g={g} b={{ ...b, viewOnlySaid: viewOnly || folderReadOnly }} focused={g.id === focusG!.id} isNew={newGroupIds.has(g.id)} /></div>
             </Fragment>))}
       </div>
       <div className={k('fl-status')} role="status" aria-label={t('statusBar')}>
         <span className={k('fl-st-i')} data-state={state ?? undefined}>{state && <span className={k('fl-st-dot')} />}{state === 'saved' ? t('saved2') : state === 'dirty' ? t('unsavedChanges') : state === 'agent' ? t('isEditing', { name: s.agent!.name }) : conflicted ? null : focusTab?.kind === 'pv' ? t('previewFollowsTheSource') : focusTab?.kind === 'dir' ? t('folderView') : t('files')}</span>
         <span className={k('grow')} />
         {s.offline && <span className={k('fl-st-i')} data-state="disk"><span className={k('fl-st-dot')} />{t('offlineChangesStayAsDrafts')}</span>}
-        {readableFile !== undefined && phase === 'ok' && <span className={k('fl-st-i tnum')}>{t('lnCol', { ln: cursors[readableFile.id]?.ln ?? 1, col: cursors[readableFile.id]?.col ?? 1 })}</span>}
+        {cursorId && <span className={k('fl-st-i tnum')}>{t('lnCol', { ln: cursors[cursorId]?.ln ?? 1, col: cursors[cursorId]?.col ?? 1 })}</span>}
         {lang && <span className={k('fl-st-i')}>{t(lang)}</span>}
       </div>
 
       {search !== null && <SearchFiles s={s} q0={search} onClose={() => setSearch(null)} onOpen={(id, line) => { setSearch(null); b.openFile(id, true); if (line !== undefined) setJump(prev => ({ file: id, line, seq: (prev?.seq ?? 0) + 1 })) }} />}
-      {upload && <UploadDialog s={s} dir={upload.dir} onClose={() => setUpload(null)} />}
+      {upload && <UploadDialog s={s} dir={upload.dir} initialEntries={upload.entries} autoStart={upload.autoStart} onClose={() => setUpload(null)} />}
       {!s.tree && <FilesDialogs />}
       {reviewFile && <ReviewDialog s={s} file={reviewFile} onClose={() => setReviewFile(null)} />}
       {quick && <QuickOpen s={s} recent={wb.recent} onClose={() => setQuick(false)} onPick={(id, pin) => { setQuick(false); b.openFile(id, pin) }} />}
       {closing && (
-        <Dialog title={closeFiles.length === 1 ? t('saveChangesTo', { name: s.fs.find(f => f.id === closeFiles[0])?.name ?? '' }) : t('filesHaveUnsavedChanges', { length: closeFiles.length })} description={t('ifYouDonTSave')} size="sm" onClose={closeDlg} onSubmit={() => doClose('save')}
+        <Dialog title={closeFiles.length === 1 ? t('saveChangesTo', { name: original(closeFiles[0] ?? '')?.name ?? s.fs.find(f => f.id === closeFiles[0])?.name ?? '' }) : t('filesHaveUnsavedChanges', { length: closeFiles.length })} description={t('ifYouDonTSave')} size="sm" onClose={closeDlg} onSubmit={() => doClose('save')}
           footer={<><Button variant="danger-text" className={k('fl-edge-start')} onClick={() => doClose('discard')}>{t('donTSave')}</Button><span className={k('grow')} /><Button variant="ghost" onClick={closeDlg}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" onClick={() => doClose('save')}>{t('save')}</Button></>}>{null}</Dialog>)}
       {cmp && (
         <Dialog title={t('compare', { name: cmp.name })} size="lg" onClose={() => setCompare(null)}
@@ -324,7 +409,8 @@ export function Files() {
 
 function Watermark({ recent, s, b, canMountFolder, onMountFolder, onNewFile, onNewFolder, onQuick, onSearch }: { recent: string[]; s: ReturnType<typeof useFs>; b: Bench; canMountFolder: boolean; onMountFolder: () => void; onNewFile: () => void; onNewFolder: () => void; onQuick: () => void; onSearch: () => void }) {
   const t = useT()
-  const ro = s.role === 'viewer'
+  const viewerOnly = s.role === 'viewer'
+  const ro = viewerOnly || s.mountedFolder?.access === 'read'
   const row = (icon: typeof Search, label: string, keys: string[] | null, on: () => void, disabled = false) => <button type="button" className={k('fl-wm-row')} disabled={disabled} onClick={on}><I icon={icon} size={16} /><span className={k('grow')}>{label}</span>{keys && <span className={k('row gap1')}>{keys.map(key => <kbd key={key} className={k('kbd')}>{key}</kbd>)}</span>}</button>
   return (
     <div className={k('fl-wm')} onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-fl-file')) e.preventDefault() }} onDrop={(e) => { const id = e.dataTransfer.getData('application/x-fl-file'); if (id) { e.preventDefault(); b.openFile(id, true) } }}>
@@ -336,12 +422,14 @@ function Watermark({ recent, s, b, canMountFolder, onMountFolder, onNewFile, onN
         </div>
         <div className={k('fl-wm-list')}>
           {row(Search, t('openFile'), isAppleDevice() ? ['⌘', 'P'] : [keyHint('⌘P')], onQuick)}
-          {canMountFolder && row(FolderOpen, t('mountFolder'), null, onMountFolder, ro)}
+          {canMountFolder && row(FolderOpen, t('linkLocalFolder'), null, onMountFolder, viewerOnly)}
+          <LinkFile placement="start" readOnly={ro} />
           {row(FolderPlus, t('newFolder'), null, onNewFolder, ro)}
           {row(FilePlus2, t('newFile'), null, onNewFile, ro)}
           {row(Search, t('searchInFiles'), isAppleDevice() ? ['⇧', '⌘', 'F'] : [keyHint('⇧⌘F')], onSearch)}
           {row(LayoutList, t('openFolderView'), null, () => b.openDir(''))}
           {row(Trash2, t('recentlyDeleted'), null, () => setFsState({ dlg: { kind: 'trash', id: '' } }))}
+          <FileActions start readOnly={ro} onImport={() => b.upload(null)} />
         </div>
         {recent.length > 0 && (
           <div className={k('fl-wm-rec')}><div className={k('t-caption c3 fl-wm-h')}>{t('recent')}</div>

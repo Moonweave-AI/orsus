@@ -81,16 +81,18 @@ export function Peek({
   }, [embedded, peekEnv])
   const rev = x.rev ?? 0
   const [seen, setSeen] = useState(rev)
+  const [editingDesc, setEditingDesc] = useState(false)
   const ownPendingRef = useRef(0)
   useEffect(() => {
     ownPendingRef.current = 0
     setSeen(x.rev ?? 0)
+    setEditingDesc(false)
   }, [x.id])
   useEffect(() => {
-    if (rev > seen && (isSelf(x.lastBy) || ownPendingRef.current > 0)) {
+    if (rev > seen && ((isSelf(x.lastBy) && x.lastByAgent !== true) || ownPendingRef.current > 0)) {
       setSeen(rev)
     }
-  }, [rev, seen, x.lastBy, isSelf])
+  }, [rev, seen, x.lastBy, x.lastByAgent, isSelf])
   const handlePatchAsync = useCallback((patch: Partial<Task>) => {
     const result = onPatch(patch)
     if (result !== undefined && typeof result.then === 'function') {
@@ -148,7 +150,11 @@ export function Peek({
           {isBlockedVisible && <kit.Badge v="danger"><ShieldAlert size={12} />{t('blocked')}</kit.Badge>}
           {x.status === 'canceled' && <kit.Badge>{t('canceled')}</kit.Badge>}
           {embedded && <span className={css['grow']} />}
-          {x.by !== undefined && <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])}>{t('createdBy2')} <ActorName id={x.by} /></span>}
+          {(x.by !== undefined || x.byAgent === true) && (
+            <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])}>
+              {t('createdBy2')} <ActorName id={x.by} agentAuthored={x.byAgent} forMember={x.forMember} />
+            </span>
+          )}
           {embedded && headerHost === null && embeddedActions}
         </div>
         {x.canceledReason !== undefined && x.canceledReason !== '' && <p className={cx(css['t-caption'], css['c3'])} style={{ margin: 0 }}>{t('canceledBecause')}<EntityRichText text={x.canceledReason} /></p>}
@@ -259,8 +265,42 @@ export function Peek({
         </div>
         <TaskRunCard task={x} onPatch={handlePatchAsync} openDoc={openDoc} />
         <h3 className={cx(css['pj-sh'], css['t-ui'], css['c1'])}>{t('description')}</h3>
-        <kit.InlineText multiline className={cx(css['t-body'], css['c2'], css['pj-desc'])} value={x.desc === undefined ? '' : x.desc[0]} placeholder={t('addADescription')} ariaLabel={t('description')}
-          onCommit={(v) => { if (v !== (x.desc?.[0] ?? '')) handlePatch({ desc: [v, v] }) }} />
+        {!editingDesc && x.desc !== undefined && /(?:orsus|cantilune|dsh):\/\/|\[\[/u.test(x.desc[0]) ? (
+          <div
+            className={cx(css['t-body'], css['c2'], css['pj-desc'])}
+            role={work.readOnly ? undefined : 'textbox'}
+            tabIndex={work.readOnly ? undefined : 0}
+            aria-label={t('description')}
+            onClick={(event) => {
+              if (work.readOnly) return
+              const target = event.target instanceof Element ? event.target : null
+              if (target?.closest('a,button,[role="button"],[data-entity-chip]') !== null) return
+              setEditingDesc(true)
+            }}
+            onKeyDown={(event) => {
+              if (!work.readOnly && (event.key === 'Enter' || event.key === ' ')) {
+                event.preventDefault()
+                setEditingDesc(true)
+              }
+            }}
+          >
+            <EntityRichText text={x.desc[0]} />
+          </div>
+        ) : (
+          <kit.InlineText
+            multiline
+            autoFocus={editingDesc}
+            className={cx(css['t-body'], css['c2'], css['pj-desc'])}
+            value={x.desc === undefined ? '' : x.desc[0]}
+            placeholder={t('addADescription')}
+            ariaLabel={t('description')}
+            onCancel={() => { setEditingDesc(false) }}
+            onCommit={(v) => {
+              setEditingDesc(false)
+              if (v !== (x.desc?.[0] ?? '')) handlePatch({ desc: [v, v] })
+            }}
+          />
+        )}
         <Subtasks task={x} onPatch={handlePatch} />
         <RelationsEditor task={x} all={all} onPatch={handlePatch} onOpen={onOpen} />
         <TaskAttachments task={x} />

@@ -8,7 +8,7 @@ import { EntityRegistryService } from '@moonweaveai/orsus-client-ui-entity-surfa
 import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { ImageView } from '../src/client/Editor.tsx'
-import { classifyFilePreview, FilePeek } from '../src/client/FilePeek.tsx'
+import { classifyFilePreview, FilePeek, FilePreview, parseDelimitedTable } from '../src/client/FilePeek.tsx'
 import { apply, FILES_PANEL_ID, inject } from '../src/client/index.ts'
 import type { FNode } from '../src/client/data.ts'
 import { en, type FilesKey } from '../src/client/locales.ts'
@@ -53,6 +53,10 @@ describe('FilePeek multi-format preview engine', () => {
     expect(classifyFilePreview('hero.webp')).toBe('image')
     expect(classifyFilePreview('podcast.mp3')).toBe('audio')
     expect(classifyFilePreview('demo.mp4')).toBe('video')
+    expect(parseDelimitedTable('\uFEFF"姓名,头衔","部门"\r\n"张三","工程"\r\n', ',').rows).toEqual([
+      ['姓名,头衔', '部门'],
+      ['张三', '工程'],
+    ])
   })
 
   it('previews Markdown with Preview/Raw toggle, syntax-highlighted Code with line numbers & Copy, and CSV tables', async () => {
@@ -171,6 +175,11 @@ describe('FilePeek multi-format preview engine', () => {
     await waitFor(() => { expect(container.querySelector('[data-file-peek-office="xlsx"]')).not.toBeNull() })
     expect(screen.getByText('Latency')).toBeTruthy()
     expect(screen.getByText('12ms')).toBeTruthy()
+
+    rerender(<FilePreview id="f-xlsx" ws={ws as never} t={t} />)
+    expect(await screen.findByText('Latency')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['peek.openInFiles'] })).toBeNull()
+    expect(openWithSystemApp).not.toHaveBeenCalled()
 
     // Image real <img> + lightbox zoom + Escape close
     rerender(<FilePeek id={'f-img' as never} ws={ws as never} t={t} openInFiles={vi.fn()} />)

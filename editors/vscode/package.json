@@ -1,0 +1,38 @@
+{
+  "name": "orsus-editor",
+  "displayName": "Orsus",
+  "description": "Ask Orsus, share a selection, and compare a proposed edit.",
+  "publisher": "moonweaveai",
+  "version": "0.2.0-beta.5",
+  "license": "MIT",
+  "private": true,
+  "engines": { "vscode": "^1.85.0" },
+  "main": "./activation.cjs",
+  "extensionKind": ["workspace"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "contributes": {
+    "commands": [
+      { "command": "orsus.ask", "title": "Orsus: Ask Without Code" },
+      { "command": "orsus.askSelection", "title": "Orsus: Ask About Selection", "enablement": "editorHasSelection" },
+      { "command": "orsus.compareSelection", "title": "Orsus: Preview a Change to Selection", "enablement": "editorHasSelection" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "orsus.askSelection", "when": "editorHasSelection", "group": "orsus@1" },
+        { "command": "orsus.compareSelection", "when": "editorHasSelection", "group": "orsus@2" }
+      ]
+    },
+    "configuration": {
+      "title": "Orsus",
+      "properties": {
+        "orsus.executable": {
+          "type": "string",
+          "default": "orsus",
+          "scope": "machine",
+          "description": "Absolute path to the Orsus executable on the extension host, or orsus on its PATH."
+        }
+      }
+    }
+  },
+  "scripts": { "test": "node --test test.mjs" }
+}

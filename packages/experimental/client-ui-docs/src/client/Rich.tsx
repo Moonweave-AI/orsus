@@ -3,6 +3,7 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { Columns3, X } from 'lucide-react'
 import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, kit, renderTexToReact, Button, IconButton, isComposingKey, useUnmountSave } from '@moonweaveai/orsus-client-ui-primitives'
+import type { DocsT } from './locales.ts'
 import { parseInline, parseTable, serializeTable, tableHasHeader } from './markdown.ts'
 import { docIcon } from './tree.ts'
 import type { DocEntity, Person } from './types.ts'
@@ -117,7 +118,7 @@ export function renderInline(
         )
       case 'mention': {
         const person = people.find(candidate => candidate.id === part.target)
-        const name = part.label.replace(/^@/, '') || person?.name || part.target
+        const name = person?.name ?? (part.label.replace(/^@/, '') || part.target)
         const kind = person?.kind ?? (part.target.startsWith('agent') ? 'agent' : 'human')
         return (
           <span key={index} className={css.mention}>
@@ -130,7 +131,7 @@ export function renderInline(
         const linked = docs.find(candidate => candidate.id === part.target)
         return (
           <button key={index} type="button" className={css.docLink} onClick={() => { onOpen(part.target) }}>
-            {docIcon(linked ?? { kind: 'page' }, 14)}<span>{part.label}</span>
+            {docIcon(linked ?? { kind: 'page' }, 14)}<span>{linked?.title || part.label}</span>
           </button>
         )
       }
@@ -155,7 +156,7 @@ export function renderInline(
           {part.label || part.target}
         </span>
       )
-      case 'link': return <a key={index} className={css.link} href={part.target} target="_blank" rel="noreferrer noopener"><I icon={IconLinkOutlineRegular} size={12} />{part.label}</a>
+      case 'link': return <a key={index} className={css.link} href={/^(?:javascript|vbscript|data):/iu.test(part.target.replace(/[\u0000-\u0020]/gu, '')) ? undefined : part.target} target="_blank" rel="noreferrer noopener"><I icon={IconLinkOutlineRegular} size={12} />{part.label}</a>
     }
   })
 }
@@ -433,5 +434,41 @@ export function TableBlock(props: TableBlockProps): ReactNode {
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * Render a {@link TableBlock} wired to `docs` namespace labels and Space navigation handlers.
+ * @param props - Markdown table text, translator, read-only state, Space entities, navigation handlers, and edit callback.
+ * @returns localized table block element.
+ */
+export function LocalizedTableBlock(props: {
+  readonly text: string
+  readonly t: DocsT
+  readonly readOnly: boolean
+  readonly people: readonly Person[]
+  readonly docs: readonly DocEntity[]
+  readonly onOpen: (id: string) => void
+  readonly onOpenFile?: ((id: string) => void) | undefined
+  readonly onOpenTask?: ((id: string) => void) | undefined
+  readonly onChangeText: (nextMarkdown: string) => void
+}): ReactNode {
+  const { text, t, readOnly, people, docs, onOpen, onOpenFile, onOpenTask, onChangeText } = props
+  return (
+    <TableBlock
+      text={text}
+      people={people}
+      docs={docs}
+      onOpen={onOpen}
+      {...(onOpenFile === undefined ? {} : { onOpenFile })}
+      {...(onOpenTask === undefined ? {} : { onOpenTask })}
+      addRowLabel={t('table.addRow')}
+      addColLabel={t('table.addCol')}
+      headerRowLabel={t('table.headerRow')}
+      deleteRowLabel={t('table.deleteRow')}
+      deleteColLabel={t('table.deleteCol')}
+      newColLabel={index => t('table.col', { n: index })}
+      {...(readOnly ? {} : { onChange: onChangeText })}
+    />
   )
 }

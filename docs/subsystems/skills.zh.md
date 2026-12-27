@@ -419,6 +419,13 @@ async list(options: SkillViewOptions = {}): Promise<SkillSummary[]>
 async snapshot(options: SkillViewOptions = {}): Promise<SkillCatalogSnapshot>
 
 /**
+ * Resolve the loader module that registered a catalog entry through a plugin or its child contexts.
+ * @param summary - original summary returned by list or snapshot.
+ * @returns the nearest live loader entry name, or undefined for detached summaries and programmatic roots.
+ */
+contributingModule(summary: SkillSummary): string | undefined
+
+/**
  * Load and validate the winning candidate, passing its opaque discovery locator back to the
  * provider. Cancellation is rechecked after selection, including cache hits, and raced against
  * loading so an uncooperative provider cannot hang the caller.

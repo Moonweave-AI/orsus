@@ -1,8 +1,9 @@
 /** Edit, delete and restore, reactions, pins, and agent references on stored messages. */
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { ChatMessageId } from '../src/index.ts'
+import type { SpaceChat } from '../src/service.ts'
 import { setup, type ChatHarness } from './harness.ts'
 
 const hosts: ChatHarness[] = []
@@ -174,5 +175,22 @@ describe('withdrawing a message', () => {
     const store = h.ctx.storageDomain.get('chat_message')!.table('message')
     await store.put(ChatMessageId('card'), { ...message, id: ChatMessageId('card'), envelopeId: 'env-1' as never })
     await expect(h.chat.withdrawMessage(ChatMessageId('card'), h.human)).rejects.toMatchObject({ code: 'message-forbidden' })
+  })
+})
+
+describe('agent memory', () => {
+  it('replaces the delivery of a deleted message and strips quotes of it', async () => {
+    const { h, channel, message } = await boot()
+    await h.chat.deleteMessage(message.id, h.human)
+    const source = { kind: 'chat', messageId: message.id, channelId: channel.id }
+    const append = vi.fn()
+    ;(h.chat as SpaceChat).redactDeleted({
+      surface: { nodes: [1] },
+      deriveMessages: () => [{ id: 'delivered', role: 'user', source, content: [{ type: 'text', text: 'draft one' }] }],
+      append,
+    } as never, [{ seq: 1, message: 'delivered', channelId: channel.id, messageId: message.id }])
+    expect(append).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(append.mock.calls[0])).toContain('This message was deleted')
+    expect(JSON.stringify(append.mock.calls[0])).not.toContain('draft one')
   })
 })

@@ -113,7 +113,7 @@ describe('release-desktop workflow', () => {
 
     const build = workflow.jobs.build
     expect(build).toBeDefined()
-    expect(build!.needs).toBe('preflight')
+    expect(build!.needs).toEqual(['preflight', 'computer-image-pin'])
     expect(build!.permissions).toEqual({ contents: 'read', actions: 'read' })
     expect(build!.strategy?.['fail-fast']).toBe(false)
     expect(build!.strategy?.matrix?.include).toBe('${{ fromJSON(needs.preflight.outputs.matrix) }}')
@@ -149,10 +149,10 @@ describe('release-desktop workflow', () => {
     expect(linuxStep?.run).toContain('--prebuilt-core --fast-smoke')
   })
 
-  it('verifies all 14 assets, writes SHA256SUMS.txt, and publishes prereleases with scoped permissions', () => {
+  it('verifies every release asset, writes SHA256SUMS.txt, and publishes prereleases with scoped permissions', () => {
     const release = workflow.jobs.release
     expect(release).toBeDefined()
-    expect(release!.needs).toEqual(['preflight', 'build'])
+    expect(release!.needs).toEqual(['preflight', 'computer-image-pin', 'build'])
     expect(release!.permissions).toEqual({
       contents: 'write',
       actions: 'write',
@@ -160,7 +160,7 @@ describe('release-desktop workflow', () => {
       attestations: 'write',
     })
     expect(release!.steps.some(step => step.uses === 'actions/download-artifact@v8.0.1')).toBe(true)
-    const verifyStep = release!.steps.find(step => step.name?.includes('14'))
+    const verifyStep = release!.steps.find(step => step.name === 'Verify all release assets exist')
     const expectedAssets = [
       'macos-arm64.dmg', 'macos-arm64.zip',
       'macos-x64.dmg', 'macos-x64.zip',
@@ -168,12 +168,18 @@ describe('release-desktop workflow', () => {
       'windows-arm64.exe', 'windows-arm64.zip',
       'linux-x64.AppImage', 'linux-x64.deb', 'linux-x64.tar.gz',
       'linux-arm64.AppImage', 'linux-arm64.deb', 'linux-arm64.tar.gz',
+      'computer-linux-amd64.tar.gz', 'computer-linux-arm64.tar.gz',
     ]
     for (const suffix of expectedAssets) {
       expect(verifyStep?.run).toContain(`orsus-\${VERSION}-${suffix}`)
     }
     const shaStep = release!.steps.find(step => step.run?.includes('SHA256SUMS.txt'))
-    expect(shaStep?.run).toContain('sha256sum orsus-* | sort -k2 > SHA256SUMS.txt')
+    expect(shaStep?.run).toContain('sha256sum orsus-* computer-image.json | sort -k2 > SHA256SUMS.txt')
+    expect(verifyStep?.run).toContain('"computer-image.json"')
+    // The pin job's artifacts are what packaging and publishing read.
+    const uploads = workflow.jobs['computer-image-pin']!.steps.map(step => step.with?.name)
+    expect(uploads).toContain('orsus-computer-image')
+    expect(uploads).toContain('orsus-computer-image-pin')
     const attestStep = release!.steps.find(step => step.uses?.startsWith('actions/attest-build-'))
     expect(attestStep?.['continue-on-error']).toBe(true)
     const notesStep = release!.steps.find(step => step.name === 'Generate RELEASE_NOTES.md')

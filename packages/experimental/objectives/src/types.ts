@@ -153,6 +153,10 @@ export interface Objective {
   readonly archived?: true | undefined
   /** Who created it; absent on objectives stored before creators were recorded. */
   readonly createdBy?: MemberRef | undefined
+  /** A tool created the objective under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Human member on whose behalf an agent created the objective. */
+  readonly forMember?: string | undefined
   /**
    * Epoch milliseconds the objective was moved to the trash; absent when it is not trashed. A trashed objective keeps all
    * its records until it is removed.
@@ -181,6 +185,10 @@ export interface NewObjective {
   readonly confidence?: ObjectiveConfidence | undefined
   /** Who creates it. Recorded as `createdBy`. */
   readonly createdBy?: MemberRef | undefined
+  /** A tool created the objective under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Human member on whose behalf an agent created the objective. */
+  readonly forMember?: string | undefined
   /**
    * Key results stored in the same transaction, in this order, with `createdBy` as their `setBy`; requires `createdBy`.
    * Nothing is stored when one of them is refused.
@@ -247,6 +255,10 @@ export type KeyResultState = (typeof KEY_RESULT_STATES)[number]
 
 /** One value change of a key result. */
 export interface HistoryPoint {
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Human member on whose behalf an agent recorded the value. */
+  readonly forMember?: string | undefined
   /** Epoch milliseconds of the change. */
   readonly at: number
   readonly value: number
@@ -306,6 +318,10 @@ export interface KeyResultView extends KeyResult {
 
 /** One goal-level check-in: a member's written status of an objective with the confidence they assessed at that time. */
 export interface ObjectiveCheckIn {
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Human member on whose behalf an agent wrote the check-in. */
+  readonly forMember?: string | undefined
   readonly id: CheckInId
   readonly objectiveId: ObjectiveId
   /** Who wrote it. An agent writes a draft until a member publishes it. */
@@ -321,6 +337,10 @@ export interface ObjectiveCheckIn {
 
 /** Fields a caller supplies to post a goal-level check-in. */
 export interface NewObjectiveCheckIn {
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Human member on whose behalf an agent wrote the check-in. */
+  readonly forMember?: string | undefined
   readonly objectiveId: ObjectiveId
   readonly text: string
   readonly confidence: ObjectiveConfidence
@@ -330,6 +350,10 @@ export interface NewObjectiveCheckIn {
 
 /** Fields a caller supplies to create a key result. */
 export interface NewKeyResult {
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Human member on whose behalf an agent created the key result. */
+  readonly forMember?: string | undefined
   readonly objectiveId: ObjectiveId
   readonly title: string
   readonly target: KeyResultTarget
@@ -394,6 +418,10 @@ export type ObjectiveWriteCheck = (current: Objective) => void
 
 /** Optional context and transaction-time authorization for a manual check-in. */
 export interface CheckInOptions {
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Human member on whose behalf an agent recorded the value. */
+  readonly forMember?: string | undefined
   readonly note?: string
   readonly authorize?: ObjectiveWriteCheck
 }

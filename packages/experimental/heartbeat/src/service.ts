@@ -40,7 +40,7 @@ import {
   type CircuitBreakerConfig,
   type CircuitBreakerSnapshot,
 } from './circuit-breaker.ts'
-import { countByClass, renderTickContext, type ClassifiedItem } from './context.ts'
+import { countByClass, lookTitle, renderTickContext, type ClassifiedItem, type LookReason } from './context.ts'
 import {
   HeartbeatDreamer,
   type DreamContextProvider,
@@ -67,6 +67,8 @@ import {
   isValidAgendaClass,
   type AgendaClass,
   type AsyncTaskId,
+  NEEDS_PERSON_PREFIX,
+  WORKS_ALONE_DUTY_ID,
 } from './ids.ts'
 import { resolveHeartbeatSpec, type HeartbeatDefaults } from './resolve.ts'
 import { clockMinutes, evaluateWindows, localDayStart, localTime, minutesUntilNextDay } from './schedule.ts'
@@ -84,6 +86,7 @@ import type {
   IdleBudgetStatus,
   PersonalCycleResult,
   TickOutcome,
+  RunNowResult,
 } from './types.ts'
 
 /** Operations of other services that the heartbeat service uses; tests pass narrower fakes. */
@@ -93,6 +96,10 @@ export interface HeartbeatPorts {
   readonly duties: Pick<DutyService, 'deliver' | 'ledger' | 'pendingTopics'>
   /** Absent when no memory service is mounted; ticks then carry no notes or memory. */
   readonly memory: Pick<MemoryService, 'compile' | 'latestNotes' | 'recordEpisode'> | undefined
+  /** Whether a thread's Agent is in a turn now; omitted, every open thread counts as work. */
+  readonly isWorking?: (session: SessionId) => boolean
+  /** Texts of the agent's own open Inbox items. A look names them; they never start one. */
+  readonly openQuestions?: (resident: ResidentId) => readonly string[]
   readonly domain: Domain<typeof heartbeatDomainSpec>
   readonly logger: { warn(message: string, error?: unknown): void }
 }
@@ -143,6 +150,12 @@ export interface HeartbeatServiceOptions {
   readonly onDeliverIcebreaker?: ((card: IcebreakerCard) => void | Promise<void>) | undefined
   /** Optional gate checking whether Parent may deliver a synthesized icebreaker right now. */
   readonly isOpportuneForDelivery?: (() => boolean) | undefined
+  /** Told of each new answer that asks a person for something. */
+  readonly onNeedsPerson?: ((resident: ResidentId, text: string, session: SessionId) => Promise<void>) | undefined
+  /** Whether a person already closed this request of the agent without answering it. */
+  readonly isDeclined?: ((resident: ResidentId, text: string) => boolean) | undefined
+  /** Told of the thread that ran a tick, after the event that started it was published. */
+  readonly onWorkSession?: ((resident: ResidentId, session: Session) => void | Promise<void>) | undefined
   /** Optional hook reading top eligible reservoir thoughts for automatic Parent icebreaker synthesis. */
   readonly readEligibleThoughts?: (() => readonly ReservoirThoughtPreview[]) | undefined
 }
@@ -158,6 +171,8 @@ interface TickPlan {
   firstSeq: number | undefined
   sessionId: SessionId | undefined
   resolved: boolean
+  /** Why duty admission refused the tick. */
+  refused?: string
 }
 
 interface SessionWatch {
@@ -172,6 +187,16 @@ const DEFAULT_BREAKER_CONFIG: CircuitBreakerConfig = {
   burstWindowMs: 5 * 60_000,
   baseBackoffMs: 60_000,
   maxBackoffMs: 60 * 60_000,
+}
+
+/** Longest stored answer of a tick, in characters. */
+const SUMMARY_MAX_CHARS = 600
+
+const comparable = (text: string): string => text.toLowerCase().replace(/\s+/gu, ' ').trim()
+
+/** A charter whose standing duty was switched off keeps its settings and takes no beats. */
+function switchedOff(charter: Charter): boolean {
+  return charter.duties.some(duty => duty.id === WORKS_ALONE_DUTY_ID) && heartbeatDuty(charter) === undefined
 }
 
 /** Implementation of `ctx.heartbeat` and the duty-source hooks that drive it. */
@@ -236,6 +261,19 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     }
     if (options.dreamerAutoEnabled === true) {
       this.armDreamerTimer(options.dreamerInitialDelayMs ?? 15_000, 'workspace-briefing')
+    }
+  }
+
+  /**
+   * Mark ticks left `dispatched` by an earlier Host process as interrupted so they neither appear live nor evade pruning.
+   * @returns after interrupted tick records are updated.
+   */
+  async recover(): Promise<void> {
+    const resolvedAt = this.ports.clock.now().getTime()
+    const table = this.ports.domain.table('ticks')
+    for (const [id, record] of [...table.entries()]) {
+      if (record.state !== 'dispatched') continue
+      await table.put(id, { ...record, state: 'dropped', reason: 'interrupted', resolvedAt })
     }
   }
 
@@ -646,7 +684,7 @@ export class HeartbeatServiceImpl implements HeartbeatService {
    */
   eligible(): readonly ResidentId[] {
     return this.ports.residents.list()
-      .filter(view => view.state !== 'archived' && view.charter.heartbeat !== undefined)
+      .filter(view => view.state !== 'archived' && view.charter.heartbeat !== undefined && !switchedOff(view.charter))
       .map(view => view.id)
   }
 
@@ -672,7 +710,12 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   readonly agenda: AgendaProvider = {
     name: 'heartbeat',
     collect: async (resident, now) => {
-      const collected: AgendaItem[] = []
+      // What the charter says to look after is work of its own: it reaches the model with no other agenda item.
+      const view = this.ports.residents.get(resident)
+      const own = view?.charter.duties.some(duty => duty.id === WORKS_ALONE_DUTY_ID) === true
+      const checklist = own ? view.charter.heartbeat?.checklist ?? [] : []
+      const collected: AgendaItem[] = checklist.map((entry, index) => ({ kind: 'watch', summary: entry, ref: `watch:${index + 1}` }))
+      for (const item of collected) this.classes.set(item, 'check')
       for (const [agendaClass, providers] of this.agendas) {
         const items: AgendaItem[] = []
         for (const provider of providers) items.push(...await provider.collect(resident, now))
@@ -748,9 +791,12 @@ export class HeartbeatServiceImpl implements HeartbeatService {
    * @param resident - resident that beats.
    * @param agenda - items collected by {@link agenda}.
    * @param now - beat instant.
+   * @param why - what made the agent look: its schedule by default.
    * @returns the payload of the trigger event.
    */
-  async compose(resident: ResidentId, agenda: readonly AgendaItem[], now: Date): Promise<readonly ContentBlock[]> {
+  async compose(
+    resident: ResidentId, agenda: readonly AgendaItem[], now: Date, why: LookReason = 'schedule',
+  ): Promise<readonly ContentBlock[]> {
     const spec = this.requireSpec(resident)
     const items: ClassifiedItem[] = agenda.map(item => ({ item, agendaClass: this.classes.get(item) ?? 'check' }))
     const counts = countByClass(items)
@@ -785,14 +831,58 @@ export class HeartbeatServiceImpl implements HeartbeatService {
       type: 'text',
       text: renderTickContext({
         now,
+        why,
         spec,
         items,
         agendaClasses: this.agendaClasses(),
         notes,
         memory: bundle,
         notesMaxChars: this.options.notesMaxChars,
+        previous: this.lastReport(resident),
+        asked: this.ports.openQuestions?.(resident),
       }),
     }]
+  }
+
+  /** @inheritDoc */
+  async runNow(
+    resident: ResidentId, options: { readonly respectWindows?: boolean | undefined; readonly why?: LookReason | undefined } = {},
+  ): Promise<RunNowResult> {
+    const view = this.ports.residents.get(resident)
+    const spec = view === undefined ? undefined : this.specOf(view)
+    if (view === undefined || spec === undefined || heartbeatDuty(view.charter) === undefined) {
+      return { started: false, reason: 'off' }
+    }
+    const now = this.ports.clock.now()
+    if (options.respectWindows === true) {
+      const verdict = await this.gate(resident, now)
+      if (!verdict.run) return { started: false, reason: 'not-now' }
+    } else if ([...this.plans.values()].some(plan => plan.resident === resident)) {
+      return { started: false, reason: 'previous-tick-running' }
+    }
+    const agenda = await this.agenda.collect(resident, now)
+    if (agenda.length === 0) return { started: false, reason: 'empty-agenda' }
+    const event: TriggerEvent = {
+      id: TriggerEventId(eventIdOf(resident, now)),
+      kind: 'heartbeat',
+      origin: { source: 'heartbeat', ref: resident },
+      trust: 'internal',
+      dedupeKey: JSON.stringify([resident, now.getTime()]),
+      occurredAt: now,
+      payload: await this.compose(resident, agenda, now, options.why ?? 'request'),
+      targets: [resident],
+      topicHint: this.options.topicHint,
+    }
+    const plan = this.plans.get(event.id)
+    await this.dispatch(event)
+    await this.settled()
+    return plan?.sessionId === undefined
+      ? { started: false, reason: plan?.refused ?? 'admission-error' }
+      : { started: true, sessionId: plan.sessionId }
+  }
+
+  private lastReport(resident: ResidentId): string | undefined {
+    return this.ticks(resident, { limit: Number.MAX_SAFE_INTEGER }).find(tick => tick.summary !== undefined)?.summary
   }
 
   /**
@@ -865,6 +955,9 @@ export class HeartbeatServiceImpl implements HeartbeatService {
       const watch = this.watches.get(session.id) ?? { plans: [], lastText: '' }
       watch.plans.push(plan)
       this.watches.set(session.id, watch)
+      const { onWorkSession } = this.options
+      // A Session refuses an append while it is publishing this event, so marking and naming it waits for the queue.
+      if (onWorkSession !== undefined) this.enqueue(async () => { await onWorkSession(plan.resident, session) })
       return
     }
     const trackedTaskId = this.sessionTasks.get(session.id)
@@ -890,8 +983,9 @@ export class HeartbeatServiceImpl implements HeartbeatService {
     const rawText = typeof content === 'string'
       ? content
       : content.flatMap(block => block.type === 'text' ? [block.text] : []).join(' ')
+    const view = residentId === undefined ? undefined : this.ports.residents.get(residentId)
     const firstLine = rawText.split('\n').map(line => line.trim()).find(Boolean) ?? 'Background task'
-    const title = firstLine.slice(0, 72)
+    const title = view === undefined ? firstLine.slice(0, 72) : lookTitle(view.name, view.charter.heartbeat?.checklist ?? [])
     try {
       const created = this.tasks.startAsyncTask({
         title,
@@ -955,10 +1049,19 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   private resolveTurn(session: Session, watch: SessionWatch, end: SessionEvent<'turn/end'>): void {
     const completed = end.data.reason.kind === 'completed'
     const silent = completed && isSilentHeartbeatReply(watch.lastText)
-    const outcome: TickOutcome = !completed ? 'dropped' : silent ? 'nothing-to-report' : 'reported'
-    const reason = completed ? (silent ? 'model-acknowledged' : 'model-reported') : `turn-${end.data.reason.kind}`
+    const text = watch.lastText.trim()
+    const needsPerson = text.startsWith(NEEDS_PERSON_PREFIX)
+    const summary = (needsPerson ? text.slice(NEEDS_PERSON_PREFIX.length) : text).trim().slice(0, SUMMARY_MAX_CHARS)
     const nowMs = this.ports.clock.now().getTime()
     for (const plan of watch.plans) {
+      const last = this.lastReport(plan.resident)
+      // A request the person closed unanswered counts as reported, also after other reports in between.
+      const repeated = completed && !silent && ((last !== undefined && comparable(last) === comparable(summary))
+        || (needsPerson && this.options.isDeclined?.(plan.resident, summary) === true))
+      const quiet = silent || repeated
+      const outcome: TickOutcome = !completed ? 'dropped' : quiet ? 'nothing-to-report' : 'reported'
+      const reason = !completed ? `turn-${end.data.reason.kind}`
+        : repeated ? 'already-reported' : silent ? 'model-acknowledged' : 'model-reported'
       plan.resolved = true
       if (watch.lastText.trim() !== '') plan.scratchpad.append('model-reply', watch.lastText, nowMs)
       if (silent) plan.scratchpad.append('suppression', 'silent-ack', nowMs)
@@ -974,11 +1077,13 @@ export class HeartbeatServiceImpl implements HeartbeatService {
         const record: HeartbeatTickRecord = {
           id: plan.id, residentId: plan.resident, at: plan.at, state: outcome, reason, agenda: plan.counts,
           sessionId: session.id, resolvedAt: this.ports.clock.now().getTime(),
+          ...outcome === 'reported' ? { summary, needsPerson } : {},
         }
         await this.ports.domain.table('ticks').put(plan.id, record)
         session.append('heartbeat/tick', { tick: plan.id, at: plan.at, outcome, reason, agenda: plan.counts }, { ignorable: true })
         if (outcome === 'reported' && plan.reflectDay !== undefined) await this.recordRetrospective(session, plan, watch.lastText, end.seq)
         this.emitChange()
+        if (outcome === 'reported' && needsPerson) await this.options.onNeedsPerson?.(plan.resident, summary, session.id)
       })
       this.dropPlan(plan)
     }
@@ -1036,6 +1141,7 @@ export class HeartbeatServiceImpl implements HeartbeatService {
 
   private fail(eventId: string, plan: TickPlan, outcome: 'deferred' | 'dropped', reason: string): void {
     plan.resolved = true
+    plan.refused = reason
     this.plans.delete(eventId)
     const nowMs = this.ports.clock.now().getTime()
     plan.scratchpad.append('error', reason, nowMs)
@@ -1089,7 +1195,9 @@ export class HeartbeatServiceImpl implements HeartbeatService {
   private async busyReason(view: ResidentView, duty: DutySpec): Promise<string | undefined> {
     const topic = this.heartbeatTopic(duty)
     const openWork = this.ports.residents.threads(view.id)
-      .some(thread => thread.state === 'open' && thread.kind === 'work' && thread.topicKey !== topic)
+      // A thread stays open long after its last turn; only a running one is work a beat would interrupt.
+      .some(thread => thread.state === 'open' && thread.kind === 'work' && thread.topicKey !== topic
+        && (this.ports.isWorking?.(thread.sessionId) ?? true))
     if (openWork) return 'open-work-thread'
     if (this.ports.duties.pendingTopics(view.id).some(pending => pending !== topic)) return 'queued-duty'
     if ([...this.plans.values()].some(plan => plan.resident === view.id)) return 'previous-tick-running'
@@ -1132,10 +1240,12 @@ export class HeartbeatServiceImpl implements HeartbeatService {
 /**
  * Find the duty that runs a resident's ticks.
  * @param charter - the resident's charter.
- * @returns the first duty with a `heartbeat` trigger, or `undefined`.
+ * @returns the "Works on its own" duty if the charter has one, else the first duty; only with a `heartbeat` trigger.
  */
 export function heartbeatDuty(charter: Charter): DutySpec | undefined {
-  return charter.duties.find(duty => duty.triggers.some(trigger => trigger.kind === 'heartbeat'))
+  // The person's switch and limits govern: a role duty must not take the beat in their place.
+  const own = charter.duties.find(duty => duty.id === WORKS_ALONE_DUTY_ID)
+  return (own === undefined ? charter.duties : [own]).find(duty => duty.triggers.some(trigger => trigger.kind === 'heartbeat'))
 }
 
 /**

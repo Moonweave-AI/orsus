@@ -13,7 +13,7 @@ import type {} from '@moonweaveai/orsus-jobs/view'
 import type {} from '@moonweaveai/orsus-schedule/client'
 import type {} from '@moonweaveai/orsus-subagent/client'
 import {
-  Button, IconArchiveOutlineRegular, IconUnarchiveOutlineRegular, MenuItemButton, Modal,
+  Button, IconArchiveOutlineRegular, IconUnarchiveOutlineRegular, MenuItemButton, Modal, formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ArchiveSessionInjected, SessionArchiveConfirmInjected, SessionArchiveConfirmProps, SessionArchiveConfirmRequest,
@@ -126,8 +126,8 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
 }
 
 /**
- * One family's line: its count and the items' labels (ids when a family
- * carries no label). A family this dictionary does not know — a provider
+ * One family's line: its count and the items' labels (a plain word when
+ * an item carries no label). A family this dictionary does not know — a provider
  * merged into the kind map — falls through to the generic line.
  * @param entry - Host activity family and labels.
  * @param t - Workspace locale.
@@ -136,7 +136,7 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
 export function activityLine(entry: SessionActivity, t: SessionArchiveConfirmProps['t']): string {
   const items = entry.items ?? []
   const n = items.length
-  const names = items.map(item => item.label ?? item.id).join(t('archive.confirm.listSeparator'))
+  const names = items.map(item => item.label ?? formatUiPrimitiveText('unnamed.item', undefined, t('archive.confirm.turn'))).join(t('archive.confirm.listSeparator'))
   const plural = n === 1 ? 'one' : 'other'
   switch (entry.kind) {
     case 'turn': return t('archive.confirm.turn')

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
-import { DisclosureRow, IconBrowseOutlineRegular, IconContextInjectionOutlineRegular, ReferenceIconRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { DisclosureRow, IconBrowseOutlineRegular, IconContextInjectionOutlineRegular, ReferenceIconRegular, toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ContextMessageNode } from '../contract/snapshot.ts'
 import { contextBody } from './ContextBody.tsx'
 import css from './ContextInjectionRow.module.css'
@@ -37,8 +37,8 @@ export function ContextInjectionRow({ content, source, producer, form, t }: Cont
   const toolBlocks = content.length > 0
     && content.every(block => block.type === 'tool-addition' || block.type === 'tool-removal')
     ? content : undefined
-  const added = toolBlocks?.flatMap(block => block.type === 'tool-addition' ? [block.toolName] : []) ?? []
-  const removed = toolBlocks?.flatMap(block => block.type === 'tool-removal' ? [block.toolName] : []) ?? []
+  const added = toolBlocks?.flatMap(block => block.type === 'tool-addition' ? [toolDisplayName(block.toolName)] : []) ?? []
+  const removed = toolBlocks?.flatMap(block => block.type === 'tool-removal' ? [toolDisplayName(block.toolName)] : []) ?? []
   const single = toolBlocks?.length === 1 ? toolBlocks[0] : undefined
   const toolSummary = toolBlocks === undefined || single !== undefined ? null
     : added.length > 0 && removed.length > 0
@@ -54,7 +54,7 @@ export function ContextInjectionRow({ content, source, producer, form, t }: Cont
         ? <span data-context-recall-icon><ReferenceIconRegular kind="session" /></span>
         : <IconContextInjectionOutlineRegular size={14} />}
       chevronClassName={css.chevron}
-      title={single !== undefined ? t(single.type === 'tool-addition' ? 'message.toolAdded' : 'message.toolRemoved', { name: single.toolName }) : t(toolBlocks !== undefined ? 'message.toolsUpdated' : producer.role === 'recall' ? 'message.contextRecall' : 'message.contextInjection')}
+      title={single !== undefined ? t(single.type === 'tool-addition' ? 'message.toolAdded' : 'message.toolRemoved', { name: toolDisplayName(single.toolName) }) : t(toolBlocks !== undefined ? 'message.toolsUpdated' : producer.role === 'recall' ? 'message.contextRecall' : 'message.contextInjection')}
       collapsedContent={toolSummary !== null ? (
         <>
           <span className={css.sep} aria-hidden />

@@ -11,7 +11,7 @@ Desktop product events use the optional [product analytics service](../product-a
 
 ## Summary
 
-Use the sidebar to switch Spaces, search or start a Session, and browse pages, files, and Sessions. Collapse groups individually or collapse the sidebar to free screen space. Open Settings from the account menu at the bottom of the sidebar. On Desktop, the icon beside the account opens full-screen control. A dot indicates an active session. While the agent is on the computer, the expanded sidebar footer shows its phase, latest operation, and latest thought; select it to bring the full-screen bar back, or stop the session there.
+Use the sidebar to switch Spaces, search or start a Session, and browse pages, files, and Sessions. Collapse groups individually or collapse the sidebar to free screen space. Open Settings from the account menu at the bottom of the sidebar. On Desktop, the icon beside the account opens full-screen control. A dot indicates an active session. While the agent is on the computer, the expanded sidebar footer shows its phase, latest operation (including distinct capture and inspection labels), and latest thought; select it to bring the full-screen bar back, or stop the session there.
 
 ## Table of Contents
 
@@ -41,7 +41,9 @@ Plugins add an icon component to the root-scoped `sidebar.panellist` list with a
 
 A page that registers a breadcrumb path shows its hierarchy. Opening a different panel from the sidebar clears the history that panels without such a path keep; selecting the active row preserves it. Use the fixed `g` sequences listed in the keyboard shortcut reference to open an installed panel from the page.
 
-### Flat navigation
+### Two-level navigation
+
+Messages and More replace the Space selector, quick actions, primary navigation and section tabs. Back restores the selected section and its scroll position. The account row remains available. New Session shows its name without a Workspace label or path. A page can call `sidebarNavigation.openView` to reopen its list without changing the active conversation. The sidebar expands only when closed.
 
 The sidebar keeps Home, Inbox, Messages, and Projects & tasks visible when their panels are registered. **More** lists Org & agents, Automations, Customize, and other registered panels. Goals and Calendar have tabs in Projects & tasks. Their standalone panels remain available through the command palette, keyboard shortcuts, and URL hashes.
 

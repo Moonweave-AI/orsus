@@ -4241,4 +4241,14 @@ describe('timing pickers', () => {
     expect(screen.getByRole('button', { name: dictionary['timing.prevMonth'] })).toBeDefined()
     expect(screen.getByRole('button', { name: dictionary['timing.nextMonth'] })).toBeDefined()
   })
+
+  it('keeps the selected detail open when Escape cancels IME composition in the search field', () => {
+    mount({ records: [at] })
+    fireEvent.click(screen.getByRole('button', { name: 'Review release' }))
+    expect(screen.getByRole('complementary')).toBeDefined()
+    const search = screen.getByRole('searchbox', { name: en['search.label'] })
+    fireEvent.keyDown(search, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(search, { key: 'Escape', keyCode: 229 })
+    expect(screen.getByRole('complementary')).toBeDefined()
+  })
 })

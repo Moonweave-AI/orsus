@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
-import { Button, EmptyState, Select, Tag, type TagTone } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, EmptyState, Select, Tag, type TagTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/orsus-client-ui-space/client'
 import { databaseSystemFields, formatMemberValue, memberRefKey, UNASSIGNED_MEMBER_KEY, type SpaceMemberRef } from '@moonweaveai/orsus-space/types'
@@ -302,12 +302,7 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
       </div>
 
       {saveFailed && (
-        <div className={css.notice} role="alert">
-          <span>{t('board.saveFailed')}</span>
-          <Button size="xs" onClick={() => { setSaveFailed(false) }}>
-            {t('board.saveDismiss')}
-          </Button>
-        </div>
+        <ErrorBar onDismiss={() => { setSaveFailed(false) }}>{t('board.saveFailed')}</ErrorBar>
       )}
 
       {notice !== null && (

@@ -72,6 +72,9 @@ describe('Files workbench coverage', () => {
 
     // Shortcuts when no groups open & ignored modifier combos
     fireEvent.keyDown(window, { code: 'Backslash', metaKey: true, altKey: true })
+    const typed = new KeyboardEvent('keydown', { code: 'KeyP', key: '¶', ctrlKey: true, altKey: true, modifierAltGraph: true, cancelable: true })
+    window.dispatchEvent(typed)
+    expect(typed.defaultPrevented).toBe(false)
     fireEvent.keyDown(window, { code: 'KeyP', metaKey: true, altKey: true })
     fireEvent.keyDown(window, { key: 'x', metaKey: true, altKey: true })
     fireEvent.keyDown(window, { key: 'w', metaKey: true })
@@ -205,7 +208,8 @@ describe('Files workbench coverage', () => {
     setWbState(openRight(openTab(openTab(openTab(EMPTY_WB, tabOf('file', 'login')), tabOf('dir', '')), tabOf('dir', 'src')), 'g1', tabOf('file', 'page')))
     await settle()
     fireEvent.click(container.querySelector('[role=tab][data-key="d:root"]')!)
-    fireEvent.click(screen.getByRole('button', { name: t('upload2') }))
+    fireEvent.click(screen.getByRole('button', { name: t('fileActions') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('uploadFiles') }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('cancel') }))
     fireEvent.doubleClick(screen.getAllByRole('listitem')[0]!)
     await settle()

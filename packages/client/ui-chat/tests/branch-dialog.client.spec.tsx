@@ -70,6 +70,20 @@ describe('branch dialog', () => {
     expect(openBranch).toHaveBeenCalledTimes(2)
   })
 
+  it('leaves error codes and session ids out of a refusal', async () => {
+    const refusal = 'session fork failed: session/fork-unavailable: session "session-3f2b8c1a-1d2e-4f5a-9b0c-7e6d5a4b3c2d" cannot be branched'
+    const view = show({ forkAt: async () => { throw new Error(refusal) } })
+    fireEvent.click(view.create())
+    expect((await view.findByRole('alert')).textContent).toBe('没有创建分支：这段对话目前无法从这里创建分支。')
+  })
+
+  it('words a refusal it has no sentence for without its code and ids', async () => {
+    const refusal = 'session fork failed: gateway/internal: session "session-3f2b8c1a-1d2e-4f5a-9b0c-7e6d5a4b3c2d" cannot be branched'
+    const view = show({ forkAt: async () => { throw new Error(refusal) } })
+    fireEvent.click(view.create())
+    expect((await view.findByRole('alert')).textContent).toBe('没有创建分支：session cannot be branched')
+  })
+
   it('runs a contributed step between the fork and the opening, and retries it on the same branch', async () => {
     const calls: string[] = []
     const step = vi.fn<BranchStep>()

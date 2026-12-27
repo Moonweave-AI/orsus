@@ -12,13 +12,15 @@ import type {} from '@moonweaveai/orsus-experimental-environment'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { Config, resolveEgressSpec } from './config.ts'
-import { openEgressPolicyDomain } from './schema.ts'
+import { openEgressHostDomain, openEgressPolicyDomain } from './schema.ts'
+import type { HostNetwork } from './host-route.ts'
 import { EgressServiceImpl } from './service.ts'
 import type { AddressConnector, DnsResolver, EgressHostFacts, UpstreamDialer } from './types.ts'
 
 export { Config, type ConfigInput } from './config.ts'
 export { EgressError, toEgressErrorPayload, type EgressErrorOptions, type EgressErrorPayload } from './errors.ts'
 export type * from './types.ts'
+export type { HostNetwork } from './host-route.ts'
 
 /** Cordis plugin name. */
 export const name = 'environment-egress'
@@ -38,6 +40,8 @@ export interface EnvironmentEgressPluginOptions {
   readonly connectAddress?: AddressConnector | undefined
   /** Optional custom DNS resolver for loopback tests. */
   readonly dnsResolver?: DnsResolver | undefined
+  /** Operating system whose proxy and VPN settings are followed; defaults to this process's Host. */
+  readonly network?: HostNetwork | undefined
 }
 
 /** Cordis plugin object providing `ctx.egress`. */
@@ -96,9 +100,12 @@ async function start(ctx: Context, config: Config, options: EnvironmentEgressPlu
   }
   const spec = resolveEgressSpec(config, host)
   const domain = await openEgressPolicyDomain(ctx.storageDomain)
+  const hostDomain = await openEgressHostDomain(ctx.storageDomain)
   const service = new EgressServiceImpl({
     ctx,
     domain,
+    hostDomain,
+    network: options.network,
     credentials: ctx.credentials,
     spec,
     clock: options.clock ?? systemClock,
@@ -116,6 +123,7 @@ async function start(ctx: Context, config: Config, options: EnvironmentEgressPlu
       yield async () => {
         await service.dispose()
         await domain.close()
+        await hostDomain.close()
       }
       yield ctx.credentials.registerUsageReporter({
         report: () => service.credentialUsage(),
@@ -125,6 +133,7 @@ async function start(ctx: Context, config: Config, options: EnvironmentEgressPlu
   } catch (error: unknown) {
     await service.dispose()
     await domain.close()
+    await hostDomain.close()
     throw error
   }
 }

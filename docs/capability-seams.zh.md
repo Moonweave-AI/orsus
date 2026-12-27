@@ -136,6 +136,7 @@ flowchart LR
   svc_mcpController["ctx.mcpController<br/>Host MCP server Remote controller"]
   pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
   svc_agentLifecycle["ctx.agentLifecycle<br/>Agent lifecycle service"]
+  svc_agentStates["ctx.agentStates<br/>Shared agent state"]
   svc_agentManagement["ctx.agentManagement<br/>Member agent management service"]
   pkg_experimental_autonomy["experimental-autonomy"]
   svc_autonomyAllowances["ctx.autonomyAllowances<br/>Autonomy allowance service"]
@@ -632,6 +633,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residents
   pkg_experimental_resident_profile_controller --> svc_agentLifecycle
   pkg_experimental_resident_profile_controller --> svc_agentManagement
+  pkg_experimental_resident_profile_controller --> svc_agentStates
   pkg_experimental_screen_session --> svc_screenSession
   pkg_experimental_space_chat --> svc_spaceChat
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
@@ -1056,6 +1058,7 @@ flowchart LR
 | `ctx.skillFoldersController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | 列出受信任的项目文件夹和等待信任的 Workspace 文件夹，并且只允许所有者授予或撤回信任。 |
 | `ctx.mcpController` | `core` | [`api-settings-controller`](../packages/api/settings-controller) | - | - | - | 通过生成的 Remote namespace 列出已配置的 MCP 服务器、报告连接状态，并发起登录与重连。 |
 | `ctx.agentLifecycle` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | 在调用者的授权范围内创建、配置、退役和恢复 resident agent；每个 agent 都是 resident，Space 的 agent 记录由它投影而来。 |
+| `ctx.agentStates` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | 根据实时的智能体和会话事件、待处理的审批以及暂停记录，告诉每个页面各个智能体现在在做什么。 |
 | `ctx.agentManagement` | `core` | [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller) | - | - | - | 为指定的管理成员运行智能体创建、更新、归档和恢复，采用与常驻档案 Remote 相同的权限检查。 |
 | `ctx.autonomyAllowances` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | 保存按一次、一个会话或一小时授予的限时许可；每次使用都会记录，成员可以撤销。 |
 | `ctx.autonomyAllowanceController` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | - | - | 通过生成的 Remote namespace 向人类成员提供许可的创建、列出和撤销。 |

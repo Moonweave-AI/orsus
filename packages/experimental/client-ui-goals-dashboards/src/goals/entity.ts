@@ -15,6 +15,10 @@ export const GOAL_KR_HISTORY_MAX = 60
 
 /** One recorded value point of a key result, oldest first (up to {@link GOAL_KR_HISTORY_MAX} newest points). */
 export type GoalKeyResultPoint = {
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true
+  /** Member on whose behalf an agent wrote the entry. */
+  readonly forMember?: string
   /** Epoch milliseconds of the value change. */
   readonly at: number
   /** Recorded value on the same scale as `start`, `current`, and `target`. */
@@ -50,6 +54,10 @@ export type GoalKeyResultEntity = {
 
 /** One check-in of a goal. */
 export type GoalCheckInEntity = {
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true
+  /** Member on whose behalf an agent wrote the check-in. */
+  readonly forMember?: string
   readonly id: string
   /** Present while the check-in is a draft that awaits a member. */
   readonly draft?: true
@@ -92,6 +100,10 @@ export type GoalFields = {
   readonly trashedAt?: number
   /** Person id of the creator. */
   readonly by?: string
+  /** A tool created the goal under a human principal without a bound resident. */
+  readonly agentAuthored?: true
+  /** Member on whose behalf an agent created the goal. */
+  readonly forMember?: string
   /** Space project ids this goal reports on. */
   readonly projects: string[]
   readonly krs: GoalKeyResultEntity[]

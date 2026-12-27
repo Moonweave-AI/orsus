@@ -349,7 +349,7 @@ export function frameChatMessage(
     ...(missionDirective === undefined ? formatWaveAssignment(assignedSlice, waveLedger) : frameMissionStep(missionDirective)),
     `author_json: ${frameJson(publicMember(message.author))}`,
     `channel: ${message.channelId}`,
-    `references_json: ${frameJson(message.refs)}`,
+    `references_json: ${frameJson(message.refs.map(({ excerptRoleOffsets: _positions, ...ref }) => ref))}`,
     `content_json: ${frameJson(message.content)}`,
   ].join('\n')
 }

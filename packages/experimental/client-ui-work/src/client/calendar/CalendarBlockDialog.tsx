@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, Ellipsis, ExternalLink, Play, Square, Trash2, TriangleAlert } from 'lucide-react'
-import { Button, ConfirmDialog, QuietField, SettingsDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, ConfirmDialog, QuietField, SettingsDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { discardLabels } from '../projects/Flows.tsx'
 import { StatusIcon, Who } from '../projects/parts.tsx'
 import {
@@ -274,12 +274,11 @@ export function CalendarBlockDialog({
       )}
     >
       <>
-        {saveErr !== null && <div className={sharedCss['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{saveErr}</div>}
+        {saveErr !== null && <ErrorBar onDismiss={() => { setSaveErr(null) }}>{saveErr}</ErrorBar>}
         {changed !== undefined && (
-          <div className={sharedCss['banner']} data-v="warning" role="alert">
-            <TriangleAlert size={16} />
+          <ErrorBar tone="warning">
             {t('cal.changedThisBlockWhileYou', { p1: nm(personOf(changed.by)) || t('cal.someone'), p2: day(changed.day), p3: fmtHour(changed.from), p4: fmtHour(changed.to) })}
-          </div>
+          </ErrorBar>
         )}
         {history && (
           <div className={sharedCss['banner']} data-v="info" role="status">

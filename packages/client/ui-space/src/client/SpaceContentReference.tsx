@@ -1,8 +1,9 @@
 /** Portable source links and exact, read-only reference destinations in the main workspace. */
 import { useState } from 'react'
-import { EmptyState, Button, MarkdownText, IconLinkOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, EmptyState, Button, MarkdownText, IconLinkOutlineRegular, IconChevronRightOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/orsus-space/references'
 import type { SpaceResolvedContentReference } from '@moonweaveai/orsus-api-space-controller/types'
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceContentReference.module.css'
 
@@ -47,17 +48,17 @@ export function SpaceContentReference({ resolved, t, onOpen }: {
     const url = anchor?.getAttribute('href') ?? ''
     if (parseContentReferenceLink(url) === null) return
     event.preventDefault(); event.stopPropagation()
-    void onOpen(url).catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : String(failure)) })
+    void onOpen(url).catch((failure: unknown) => { setError(spaceFailureText(failure, t)) })
   }}>
     <header><h1>{resolved.title}</h1><CopyContentReference url={resolved.url} label={resolved.title} t={t} />
       <Button size="sm" variant="ghost" onClick={() => {
         void onOpen(contentReferenceLink(current)).catch((failure: unknown) => {
-          setError(failure instanceof Error ? failure.message : String(failure))
+          setError(spaceFailureText(failure, t))
         })
       }}><IconChevronRightOutlineRegular size={16} />{t('reference.openSource')}</Button>
     </header>
     <p className={css.notice}>{t('reference.pinned')}</p>
-    {error === null ? null : <p role="alert">{error}</p>}
+    {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     {resolved.selectedText === null ? null : <blockquote className={css.selection} aria-label={t('reference.selection')}>
       <MarkdownText text={resolved.selectedText} labels={{ code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') },
         footnotes: t('markdown.footnotes') }} />

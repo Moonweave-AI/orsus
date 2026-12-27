@@ -16,8 +16,13 @@ import css from './MemoryWorkspace.module.css'
 export interface MemorySidebarProps {
   readonly t: KnowledgeTranslate
   readonly collapsed: boolean
-  readonly section: MemoryNavSection
+  /** Drawn inside the app sidebar, which owns the width and the fold control. */
+  readonly embedded?: boolean
+  /** The chosen section, or undefined when the page shows another view. */
+  readonly section: MemoryNavSection | undefined
   readonly allCount: number
+  /** Older memories are not loaded yet, so the memory counts are lower bounds. */
+  readonly more?: boolean | undefined
   readonly modelCount?: number | undefined
   readonly recentCount: number
   readonly pinnedCount: number
@@ -68,6 +73,8 @@ export function MemorySidebar({
   onSelectSection,
   onOpenPalette,
   onOpenSettings,
+  embedded = false,
+  more = false,
 }: MemorySidebarProps): ReactElement {
   const renderNavBtn = (
     id: MemoryNavSection,
@@ -75,6 +82,7 @@ export function MemorySidebar({
     label: string,
     count?: number,
     highlightCount = false,
+    atLeast = false,
   ): ReactElement => {
     const active = section === id
     const btn = (
@@ -92,7 +100,7 @@ export function MemorySidebar({
         <span className={css.navLabel}>{label}</span>
         {count !== undefined && count > 0 && (
           <span className={highlightCount ? `${css.navCount} ${css.navCountAlert}` : css.navCount}>
-            {count.toLocaleString()}
+            {count.toLocaleString()}{atLeast && '+'}
           </span>
         )}
       </button>
@@ -104,9 +112,11 @@ export function MemorySidebar({
     <aside
       className={css.sidebar}
       data-collapsed={collapsed || undefined}
+      data-embedded={embedded || undefined}
+      data-sidebar-scroll={embedded || undefined}
       aria-label={t('memory.nav.workspace')}
     >
-      <div className={css.sidebarHead}>
+      {!embedded && <div className={css.sidebarHead}>
         <IconButton
           icon={memoryGlyph(collapsed ? 'panel-left-open' : 'panel-left-close')}
           label={collapsed ? t('memory.nav.expand') : t('memory.nav.collapse')}
@@ -114,7 +124,7 @@ export function MemorySidebar({
           aria-expanded={!collapsed}
           onClick={onToggleCollapsed}
         />
-      </div>
+      </div>}
 
       <div className={css.sidebarSearchWrap}>
         {collapsed ? (
@@ -145,9 +155,9 @@ export function MemorySidebar({
       <nav className={css.sidebarScroll} aria-label={t('memory.nav.workspace')}>
         <div className={css.navGroup}>
           <div className={css.navGroupLabel}>{t('memory.nav.workspace')}</div>
-          {renderNavBtn('all', 'layers', t('memory.nav.all'), allCount)}
+          {renderNavBtn('all', 'layers', t('memory.nav.all'), allCount, false, more)}
           {renderNavBtn('models', 'sparkles', t('memory.nav.models'), modelCount)}
-          {renderNavBtn('recent', 'clock', t('memory.nav.recent'), recentCount)}
+          {renderNavBtn('recent', 'clock', t('memory.nav.recent'), recentCount, false, more)}
           {renderNavBtn('pinned', 'pin', t('memory.nav.pinned'), pinnedCount)}
           {renderNavBtn('review', 'inbox', t('memory.nav.review'), reviewCount, (reviewCount ?? 0) > 0)}
           {renderNavBtn('procedures', 'code', t('memory.nav.procedures'), procedureCount)}
@@ -158,7 +168,7 @@ export function MemorySidebar({
         <div className={css.navGroup}>
           <div className={css.navGroupLabel}>{t('memory.nav.scopes')}</div>
           {SCOPE_LAYERS.map(item =>
-            renderNavBtn(`layer:${item.layer}`, item.icon, t(item.key), layerCounts[item.layer]),
+            renderNavBtn(`layer:${item.layer}`, item.icon, t(item.key), layerCounts[item.layer], false, more),
           )}
         </div>
 

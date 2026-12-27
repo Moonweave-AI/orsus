@@ -11,6 +11,7 @@ import {
   EnvironmentBindingConfig,
   formatEnvironment,
   isEnvironmentBindingMode,
+  normalizeResidentEnvironmentSection,
   environmentBindingProjection,
   loggedBinding,
   type EnvironmentBoundData,
@@ -190,6 +191,47 @@ describe('environment binding', () => {
     expect(events[0]?.data).toMatchObject({ mode, provider: 'docker', isolation: 'container', os: 'linux', workspacePath: '/workspace', display: 'available', egress: { posture: 'balanced', allow: 0, deny: 0 } })
     expect(events[0]?.data).toHaveProperty('owner.kind', kind)
     expect(events[0]?.data).toHaveProperty('owner.id', id ?? expect.stringMatching(/^[0-9a-f]{32}$/u))
+  })
+
+  it('shares one 8 GiB resident desktop and owner volumes between a charter rebind and simultaneous manual provisioning', async () => {
+    const bindings = await mount()
+    const { agent } = fakeAgent('olive-main')
+    await created(agent)
+    const owner = { kind: 'resident', id: 'olive' } as const
+    const section = normalizeResidentEnvironmentSection({
+      mode: 'own', autoFallbackToHost: false, request: { provider: 'docker', resources: { cpus: 4, memoryMiB: 8192 } },
+    })
+    const spec = await ctx.environments.resolve(section.request!)
+    const [, desktop] = await Promise.all([
+      bindings.rebind(agent, section, { source: 'charter', residentId: owner.id }, 'charter'),
+      ctx.environments.provision(spec, owner, { kind: 'human', id: agent.id }),
+    ])
+    expect(ctx.environments.list({ owner })).toHaveLength(1)
+    expect(desktop.volumes.map(volume => volume.mountPath)).toEqual(['/workspace', '/workspace/.chromium-profile'])
+    expect(bindings.current(agent)?.data).toMatchObject({ environmentId: desktop.id, provider: 'docker', owner })
+    expect(bindings.current(agent)?.mounted).toBe(true)
+  })
+
+  it('reuses a live sibling by default and honors explicit device ids without substituting another device', async () => {
+    const bindings = await mount()
+    const { agent } = fakeAgent('olive')
+    const owner = { kind: 'resident', id: 'olive' } as const
+    const section = { mode: 'own', request: { provider: 'docker' } } as const
+    const spec = await ctx.environments.resolve(section.request)
+    const actor = { kind: 'human', id: agent.id } as const
+    const stopped = await ctx.environments.provision(spec, owner, actor)
+    const live = await ctx.environments.provision(spec, owner, actor)
+    const lease = await ctx.environments.lease(live.id, { kind: 'human', id: 'desktop', priority: 'work' })
+    const initial = await bindings.bind(agent, section, { source: 'charter', residentId: owner.id })
+    expect(initial.data.environmentId).toBe(live.id)
+    await bindings.rebind(agent, section, { source: 'command', owner, environmentId: stopped.id }, 'command')
+    expect(bindings.current(agent)?.data.environmentId).toBe(stopped.id)
+    await expect(bindings.rebind(agent, section, {
+      source: 'command', owner: { kind: 'resident', id: 'other' }, environmentId: live.id,
+    }, 'command')).rejects.toMatchObject({ code: 'ENVIRONMENT_INVALID_STATE' })
+    expect(bindings.current(agent)?.data.environmentId).toBe(stopped.id)
+    expect(ctx.environments.list()).toHaveLength(2)
+    await lease.release()
   })
 
   it('reuses the owned environment and uses the resident as owner', async () => {

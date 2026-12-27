@@ -1,6 +1,6 @@
 /** Editable non-text blocks retain their typed payloads and explicit navigation or execution targets. */
 import { useEffect, useRef, useState } from 'react'
-import { PropertyPill,
+import { ErrorBar, PropertyPill,
   Button,
   Input,
   MarkdownText,
@@ -394,7 +394,7 @@ function MediaBlock({ block, locked, t, onChange, resources, onUpload }: Pick<Pr
           }} />
         <Button size="sm" variant="ghost" disabled={uploading} onClick={() => input.current?.click()}><IconPaperclipOutlineRegular />{t('editor.mediaUpload')}</Button>
       </>}
-      {failed ? <p role="alert">{t('editor.mediaFailed')}</p> : null}
+      {failed ? <ErrorBar>{t('editor.mediaFailed')}</ErrorBar> : null}
     </div> : null}
     {'title' in block && block.title && block.type === 'image' ? <figcaption>{block.title}</figcaption> : null}
     <Modal open={expanded} onClose={() =>{  setExpanded(false) }} title={title} closeLabel={t('confirm.cancel')}

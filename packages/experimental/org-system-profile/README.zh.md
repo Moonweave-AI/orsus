@@ -29,7 +29,7 @@ Desktop 配置启用 Electron 进程间通信时，获准使用本机浏览器�
 
 岗位模板采用 `resident` 智能体预设，提供内置技能、技能读取工具、命令行、文件、文件搜索与网页工具，以及会话待办工具。获准的章程选择启用的插件、技能和已配置的 MCP 服务，由[插件权限](../autonomy/README.zh.md)决定哪些调用可以执行。
 
-自动化规则创建会话使用专用提示词起草事件、条件和动作。用户审核提案并选择适用的 Space 后即可启用规则。
+自动化规则创建会话使用专用提示词起草事件、条件和动作。用户审核提案并选择适用的 Space 后即可启用规则。锁定的 `automation-rule` 预设可起草定时规则和智能体指令，起草时禁止调用工具。
 
 ### 安装到 profile
 
@@ -86,6 +86,8 @@ profile 在本组合包之前叠加 `@moonweaveai/orsus-base` 和 `@moonweaveai/
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
+
+Docker 环境通过管理隧道使用[宿主机出站服务](../environment-egress/README.zh.md)。缺少该服务时，配置会拒绝创建需要出站网络的环境，不会改用无限制的桥接网络。
 
 <details>
 <summary>实现内部细节 — 点击展开</summary>

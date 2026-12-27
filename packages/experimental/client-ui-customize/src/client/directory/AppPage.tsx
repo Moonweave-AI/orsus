@@ -1,18 +1,27 @@
-/** The page of one app: coloured prompt hero, what it can do, who may use it, recent activity with figures, and settings. */
+/**
+ * ONE unified detail page for every app, however it connects (native account, token, OAuth, bot, local REST bridge, or
+ * remote/local MCP server): identical header, prompt examples, live views, what it can do & tools, events, connected
+ * accounts with real last-use timestamps, who may use it (real Space agents, never raw IDs), recent activity, and settings.
+ */
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowRight, ChevronDown, CircleAlert, CircleCheck, Clock, MessageSquare, Plus } from 'lucide-react'
 import {
-  AppMark, Button, ConfirmDialog, Dialog, EmptyState, Input, SkeletonRows, Spark, StatCard, StatRow, Switch, conceptIcons,
-  kit, localDayOf, relativeTime, writeClipboard,
+  ErrorBar, AppMark, Button, ConfirmDialog, Dialog, EmptyState, IconRefreshOutlineRegular,
+  Input, SkeletonRows, Spark, StatCard, StatRow, Switch, Tag, conceptIcons, kit, localDayOf, relativeTime, writeClipboard,
+  formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { LiveViews, tintOf } from '../app-views/index.ts'
 import { safeResultUrl, safeWebUrl } from '../app-views/fields.ts'
 import type { AppView, TriggerView, WebhookView } from '@moonweaveai/orsus-experimental-integrations'
 import type {
-  CatalogueEntry, ConnectionView, OperationEffect, OperationRule, ReceiptView,
+  AppCost, CatalogueEntry, ConnectionView, OperationEffect, OperationRule, ReceiptView,
 } from '@moonweaveai/orsus-experimental-integrations/types'
-import type { CustomizeT } from '../locales.ts'
+import type { AgentRef } from '../controller.ts'
+import type { CustomizeKey, CustomizeT } from '../locales.ts'
+import type { McpConnectorTemplate } from '../mcp-templates.ts'
+import type { PluginEntity, PluginToolEntry } from '../types.ts'
+import type { McpAppCommands } from './ConnectDialog.tsx'
 import { failureText } from './failure.ts'
 import { ScopeRow } from './ScopeRow.tsx'
 import { local } from './model.ts'
@@ -28,19 +37,33 @@ const RULES: readonly OperationRule[] = ['allow', 'ask', 'block']
 /** Props of {@link AppPage}. */
 export interface AppPageProps {
   readonly t: CustomizeT
-  readonly app: AppView
+  /** Native app definition when registered. */
+  readonly app?: AppView | undefined
+  /** Curated MCP template when available for this product. */
+  readonly mcpTemplate?: McpConnectorTemplate | undefined
+  /** Configured MCP server entities belonging to this product. */
+  readonly mcpConnectors?: readonly PluginEntity[] | undefined
+  /** Display name fallback when viewing a custom MCP-only server. */
+  readonly fallbackName?: string | undefined
+  /** Summary fallback when viewing an MCP-only server. */
+  readonly fallbackSummary?: string | undefined
   readonly mark?: string | undefined
   /** Catalogue entry of the product, for licence and project address. */
   readonly entry?: CatalogueEntry | undefined
   /** Connections of this app the member may use. */
   readonly connections: readonly ConnectionView[]
+  /** Active agents in the Space, used to show real agent names and toggle per-agent access. */
+  readonly agents?: readonly AgentRef[] | undefined
+  /** Space members and agents for resolving receipt actor IDs to real names. */
+  readonly people?: readonly { readonly id: string; readonly name: string }[] | undefined
   readonly freeOnly: boolean
-  readonly commands: AppsCommands
+  readonly commands?: AppsCommands | undefined
+  readonly mcpCommands?: McpAppCommands | undefined
   /** Open a new session with the text in the message box. */
   readonly onTry: (text: string) => void
   /** Open the automation editor with this trigger of a connection. */
   readonly onAutomate: (connection: string, trigger: string) => void
-  /** Open the connect dialog, for an existing connection to sign in again. */
+  /** Open the unified connect dialog, optionally re-authenticating an existing native connection. */
   readonly onConnect: (existing?: ConnectionView) => void
 }
 
@@ -49,48 +72,161 @@ const ago = (t: CustomizeT, at: number): string => {
   return unit === 'now' ? t('time.now') : t(`time.${unit}`, { n })
 }
 
-/** Cost and licence as one sentence each. */
-const costKey = (cost: AppView['cost']): DirectoryKey => `cost.long.${cost}`
+const costKey = (cost: AppCost): DirectoryKey => `cost.long.${cost}`
+
+interface NormalizedMcpTool {
+  readonly name: string
+  readonly desc?: string
+  readonly permKey?: CustomizeKey
+}
+
+function normalizeMcpTool(entry: PluginToolEntry): NormalizedMcpTool {
+  if (typeof entry === 'string') return { name: entry }
+  return {
+    name: entry.name,
+    ...(entry.desc !== undefined && entry.desc !== '' ? { desc: entry.desc } : {}),
+    ...(entry.perm === 'read' ? { permKey: 'permRead' }
+      : entry.perm === 'ask' ? { permKey: 'permAsk' }
+        : entry.perm === 'write' ? { permKey: 'permWrite' } : {}),
+  }
+}
 
 /**
- * Render the page of one app.
- * @param props - app data, commands, and navigation.
+ * Prompt actions shared by every app page.
+ * @param props - localized examples, app identity and session action.
+ * @returns clickable examples when available.
+ */
+export function AppExamples({ t, name, mark, examples, onTry }: {
+  readonly t: CustomizeT
+  readonly name: string
+  readonly mark?: string | undefined
+  readonly examples: readonly string[]
+  readonly onTry: (text: string) => void
+}): ReactNode {
+  if (examples.length === 0) return null
+  return (
+    <div className={css.hero} role="group" aria-label={t('app.examples')}>
+      {examples.slice(0, 3).map(text => (
+        <button key={text} type="button" className={css.prompt} onClick={() => { onTry(text) }}>
+          <AppMark name={name} mark={mark} size={20} />
+          <span>{text}</span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Render the unified page of one app.
+ * @param props - app and/or MCP data, commands, Space people/agents, and navigation.
  * @returns the page body.
  */
 export function AppPage(props: AppPageProps): ReactNode {
-  const { t, app, mark, entry, connections, freeOnly, commands, onTry, onConnect } = props
+  const {
+    t, app, mcpTemplate, mcpConnectors = [], fallbackName, fallbackSummary, mark, entry,
+    connections, agents = [], people = [], freeOnly, commands, mcpCommands, onTry, onConnect,
+  } = props
   const zh = t('locale.code') === 'zh'
   const viewOnly = useViewOnly()
+
+  const productName = app?.name ?? mcpTemplate?.name ?? mcpConnectors[0]?.name ?? fallbackName ?? 'App'
+  const productSummary = app !== undefined
+    ? local(app.summary, zh)
+    : mcpTemplate !== undefined
+      ? t(mcpTemplate.descKey)
+      : mcpConnectors[0]?.desc ?? fallbackSummary ?? ''
+  const productCost: AppCost = app?.cost ?? (mcpTemplate?.slug === 'postgres' || mcpTemplate?.slug === 'playwright' ? 'free' : 'own-account')
+
   const [selected, setSelected] = useState<string | undefined>(connections[0]?.id)
   const current = connections.find(item => item.id === selected) ?? connections[0]
   const [failure, setFailure] = useState<AppsFailure | null>(null)
   const [allowing, setAllowing] = useState<{ readonly operation: string; readonly title: string } | null>(null)
   const [removing, setRemoving] = useState<ConnectionView | null>(null)
+  const [removingMcp, setRemovingMcp] = useState<PluginEntity | null>(null)
   const [renaming, setRenaming] = useState<ConnectionView | null>(null)
-  const paid = app.cost === 'metered' && freeOnly
-  const first = app.examples[0]
-  const look = app.presentation
+
+  const installedMcp = useMemo(() => mcpConnectors.filter(c => c.installed), [mcpConnectors])
+  const connectedMcp = useMemo(() => installedMcp.filter(c => c.on && c.conn !== 'error' && c.conn !== 'signin'), [installedMcp])
+  const attentionMcp = useMemo(() => installedMcp.filter(c => c.on && (c.conn === 'error' || c.conn === 'signin')), [installedMcp])
+  const anyConnected = connections.length > 0 || connectedMcp.length > 0
+
+  const mcpTools = useMemo(() => {
+    const map = new Map<string, NormalizedMcpTool>()
+    for (const server of installedMcp) {
+      for (const raw of server.tools ?? []) {
+        const tool = normalizeMcpTool(raw)
+        if (!map.has(tool.name)) map.set(tool.name, tool)
+      }
+    }
+    return [...map.values()]
+  }, [installedMcp])
+
+  const exampleTexts = useMemo(() => {
+    if (app !== undefined && app.examples.length > 0) {
+      return app.examples.map(item => local(item, zh))
+    }
+    if (mcpTemplate !== undefined) {
+      return [t(mcpTemplate.promptKeys[0]), t(mcpTemplate.promptKeys[1]), t(mcpTemplate.promptKeys[2])]
+    }
+    return [
+      t('prompt.connector.1', { name: productName }),
+      t('prompt.connector.2', { name: productName }),
+      t('prompt.connector.3', { name: productName }),
+    ]
+  }, [app, mcpTemplate, productName, t, zh])
+
+  const nameById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const person of people) map.set(person.id, person.name)
+    for (const agent of agents) map.set(agent.id, agent.name)
+    return map
+  }, [agents, people])
+
+  const paid = productCost === 'metered' && freeOnly
+  const firstExample = exampleTexts[0]
+  const look = app?.presentation
   const accent = tintOf(look?.accent)['--app-accent']
 
-  const run = async (work: Promise<{ readonly ok: boolean } | AppsFailure>): Promise<boolean> => {
+  const run = async (work: Promise<{ readonly ok: boolean } | AppsFailure> | undefined): Promise<boolean> => {
+    if (work === undefined) return false
     setFailure(null)
     const answer = await work
     if (!answer.ok) setFailure(answer as AppsFailure)
     return answer.ok
   }
   const setRule = (operation: string, rule: OperationRule): void => {
-    if (current === undefined) return
+    if (current === undefined || commands === undefined) return
     void run(commands.update(current.id, { rules: { [operation]: rule } }))
+  }
+
+  const toggleNativeAgent = async (agentId: string, enableForApp: boolean): Promise<void> => {
+    if (commands?.select === undefined || connections.length === 0) return
+    const appConnIds = new Set(connections.map(c => c.id))
+    const existingSel = commands.selection === undefined ? null : await commands.selection({ kind: 'agent', id: agentId })
+    const currentSelection = existingSel !== null && existingSel.ok ? existingSel.value : null
+    if (currentSelection === null) {
+      if (enableForApp) return
+      // Restricting this app while agent previously had default (null = all) keeps any other selected connections or empty list.
+      await run(commands.select({ kind: 'agent', id: agentId }, []))
+      return
+    }
+    const next = enableForApp
+      ? [...new Set([...currentSelection, ...appConnIds])]
+      : currentSelection.filter(id => !appConnIds.has(id as ConnectionView['id']))
+    await run(commands.select({ kind: 'agent', id: agentId }, next))
   }
 
   const accountMenu = (connection: ConnectionView): MoreItems => [
     { id: 'rename', label: t('account.rename'), onSelect: () => { setRenaming(connection) } },
-    { id: 'check', label: t('account.check'), onSelect: () => { void run(commands.check(connection.id)) } },
+    ...(commands === undefined ? [] : [
+      { id: 'check', label: t('account.check'), onSelect: () => { void run(commands.check(connection.id)) } },
+    ]),
     { id: 'signin', label: t('dir.signInAgain'), onSelect: () => { onConnect(connection) } },
-    ...app.polls ? [{
+    ...(app?.polls && commands !== undefined ? [{
       id: 'watch', label: t('account.watch'), checked: connection.watching,
       onSelect: () => { void run(commands.update(connection.id, { watch: !connection.watching })) },
-    }] : [],
+    }] : []),
     { id: 'disconnect', label: t('disconnect'), danger: true, onSelect: () => { setRemoving(connection) } },
   ]
 
@@ -102,7 +238,13 @@ export function AppPage(props: AppPageProps): ReactNode {
     }
     if (connection.status === 'unreachable') return t('fail.unreachable')
     const account = connection.account === '' ? t('account.signedIn') : t('account.signedInAs', { account: connection.account })
-    return connection.checkedAt === undefined ? account : `${account} · ${t('account.checked', { when: ago(t, connection.checkedAt) })}`
+    const parts = [account]
+    if (connection.lastUsedAt !== undefined) {
+      parts.push(t('account.lastUsed', { when: ago(t, connection.lastUsedAt) }))
+    } else if (connection.checkedAt !== undefined) {
+      parts.push(t('account.checked', { when: ago(t, connection.checkedAt) }))
+    }
+    return parts.join(' · ')
   }
 
   const accountPickerMenu = (withStatus: boolean): ReactNode => (
@@ -127,62 +269,69 @@ export function AppPage(props: AppPageProps): ReactNode {
     )
   )
 
-  const hasCapabilities = app.operations.length > 0 || app.triggers.length > 0 || (current !== undefined && look?.scope !== undefined)
+  const nativeOps = app?.operations ?? []
+  const triggers = app?.triggers ?? []
+  const totalKnownTools = nativeOps.length + mcpTools.length
+  const mcpToolsPending = mcpTools.length === 0 && (mcpTemplate !== undefined || mcpConnectors.length > 0) && connectedMcp.length === 0
 
   return (
     <div className={css.app} style={{ '--app': accent } as CSSProperties}>
       <div className={css.appHead}>
-        <AppMark name={app.name} mark={mark} size={56} className={css.appHeadMark} />
+        <AppMark name={productName} mark={mark} size={56} className={css.appHeadMark} />
         <div className={css.appHeadText}>
-          <h1 className={css.title}>{app.name}</h1>
+          <h1 className={css.title}>{productName}</h1>
           <div className={css.meta}>
-            {local(app.summary, zh)} · {t(`cost.${app.cost}`)}{entry === undefined ? '' : `, ${entry.license}`}
+            {productSummary === '' ? t(`cost.${productCost}`) : `${productSummary} · ${t(`cost.${productCost}`)}`}
           </div>
         </div>
         <div className={css.actions}>
           <Button
-            variant={connections.length === 0 ? 'primary' : 'secondary'}
+            variant={!anyConnected ? 'primary' : 'secondary'}
             icon={<Plus size={14} />}
             disabled={viewOnly !== undefined || paid}
             title={viewOnly}
             onClick={() => { onConnect() }}
           >
-            {connections.length === 0 ? t('connect') : t('dir.addAccount')}
+            {!anyConnected ? t('connect') : t('dir.addAccount')}
           </Button>
-          {connections.length > 0 && first !== undefined && (
-            <Button variant="primary" icon={<MessageSquare size={14} />} onClick={() => { onTry(local(first, zh)) }}>
+          {anyConnected && firstExample !== undefined && (
+            <Button variant="primary" icon={<MessageSquare size={14} />} onClick={() => { onTry(firstExample) }}>
               {t('app.try')}
             </Button>
           )}
         </div>
       </div>
+
       {viewOnly !== undefined && <div className={css.notice} role="status">{viewOnly}</div>}
       {paid && <div className={css.notice} role="status">{t('app.paidRefused')}</div>}
-      {failure !== null && <div className={css.notice} data-tone="danger" role="alert">{failureText(t, failure)}</div>}
-      {app.examples.length > 0 && (
-        <div className={css.hero} role="group" aria-label={t('app.examples')}>
-          {app.examples.slice(0, 3).map((example) => {
-            const text = local(example, zh)
-            return (
-              <button key={example.en} type="button" className={css.prompt} onClick={() => { onTry(text) }}>
-                <AppMark name={app.name} mark={mark} size={20} />
-                <span>{text}</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {failure !== null && <ErrorBar onDismiss={() => { setFailure(null) }}>{failureText(t, failure)}</ErrorBar>}
+      {attentionMcp.map(server => (
+        <ErrorBar key={server.id} tone={server.conn === 'error' ? 'danger' : 'warning'}>
+          <span className={css.lineText} title={server.connNote}>{t(server.conn === 'error' ? 'connFailed' : 'needsSignIn')}</span>
+          {mcpCommands !== undefined && (
+            <Button
+              variant="secondary"
+              size="xs"
+              icon={server.conn === 'error' ? <IconRefreshOutlineRegular size={14} /> : undefined}
+              disabled={viewOnly !== undefined}
+              onClick={() => { void mcpCommands.reauth(server.id) }}
+            >
+              {server.conn === 'error' ? t('retry') : t('reauthorize')}
+            </Button>
+          )}
+        </ErrorBar>
+      ))}
 
-      {look !== undefined && (
+      <AppExamples t={t} name={productName} mark={mark} examples={exampleTexts} onTry={onTry} />
+
+      {look !== undefined && app !== undefined && commands !== undefined && (
         <section className={css.block} aria-label={t('app.live')}>
           {current === undefined ? (
             <div className={css.upcoming}>
               <ul className={css.upcomingList}>
                 {look.views.map(view => <li key={view.id}>{local(view.title, zh)}</li>)}
               </ul>
-              <p className={css.meta}>{t('app.liveLater', { name: app.name })}</p>
-              <Button variant="secondary" disabled={viewOnly !== undefined || paid} onClick={() => { onConnect() }}>{t('connect')}</Button>
+              <p className={css.meta}>{t('app.liveLater', { name: productName })}</p>
             </div>
           ) : (
             <LiveViews key={current.id} app={app} connection={current} remote={commands.live} end={accountPickerMenu(true)} />
@@ -190,105 +339,129 @@ export function AppPage(props: AppPageProps): ReactNode {
         </section>
       )}
 
-      {hasCapabilities && (
-        <section className={css.block} aria-label={t('app.whatItCanDo')}>
-          <h2 className={css.blockTitle}>
-            {t('app.whatItCanDo')}
-            {current !== undefined && look === undefined && (
-              <span className={css.side}>
-                {connections.length > 1
-                  ? accountPickerMenu(false)
-                  : <span className={css.meta}>{t('app.forAccount', { name: current.label })}</span>}
-              </span>
-            )}
-          </h2>
-          {current !== undefined && look?.scope !== undefined && (
-            <ScopeRow
-              key={current.id}
-              t={t}
-              scope={look.scope}
-              connection={current}
-              commands={commands}
-              onChange={(scope) => { void run(commands.update(current.id, { scope })) }}
-            />
+      <section className={css.block} aria-label={t('app.whatItCanDo')}>
+        <h2 className={css.blockTitle}>
+          <span>{t('app.whatItCanDo')}</span>
+          {totalKnownTools > 0 && <span className={css.count}>{totalKnownTools}</span>}
+          {current !== undefined && look === undefined && (
+            <span className={css.side}>
+              {connections.length > 1
+                ? accountPickerMenu(false)
+                : <span className={css.meta}>{t('app.forAccount', { name: current.label })}</span>}
+            </span>
           )}
-          {EFFECTS.map((effect) => {
-            const operations = app.operations.filter(operation => operation.effect === effect)
-            if (operations.length === 0) return null
-            return (
-              <div key={effect} role="group" aria-label={t(`effect.group.${effect}`)}>
-                {operations.map((operation) => {
-                  const title = local(operation.title, zh)
-                  const rule = current?.rules[operation.id] ?? (effect === 'read' ? 'allow' : 'ask')
-                  return (
-                    <div key={operation.id} className={css.line}>
-                      <div className={css.lineText}>{title}</div>
-                      <span className={css.effect}>{t(`effect.${effect}`)}</span>
-                      {current !== undefined && (
-                        <kit.Menu
-                          align="end"
-                          items={RULES.map(item => ({
-                            id: item,
-                            label: t(`rule.${item}`),
-                            checked: rule === item,
-                            role: 'menuitemradio',
-                            onSelect: () => {
-                              if (item === 'allow' && rule !== 'allow' && (effect === 'send' || effect === 'delete')) {
-                                setAllowing({ operation: operation.id, title })
-                              } else if (item !== rule) setRule(operation.id, item)
-                            },
-                          }))}
-                          trigger={trigger => (
-                            <Button
-                              {...trigger}
-                              size="sm"
-                              variant="secondary"
-                              className={css.rule}
-                              disabled={!current.editable}
-                              aria-label={t('rule.for', { name: title, rule: t(`rule.${rule}`) })}
-                            >
-                              {t(`rule.${rule}`)}<ChevronDown size={14} aria-hidden="true" />
-                            </Button>
-                          )}
-                        />
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )
-          })}
-          {app.triggers.map((trigger: TriggerView) => (
-            <div key={trigger.id} className={css.line}>
-              <Clock size={16} aria-hidden="true" />
-              <div className={css.lineText}>
-                {local(trigger.title, zh)}
-                {trigger.deliveryOnly && <div className={css.meta}>{t('app.deliveryOnly')}</div>}
-              </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<Plus size={14} />}
-                disabled={current === undefined || viewOnly !== undefined}
-                title={current === undefined ? t('app.connectFirst') : viewOnly}
-                aria-label={t('app.createAutomationFor', { name: local(trigger.title, zh) })}
-                onClick={() => { if (current !== undefined) props.onAutomate(current.id, trigger.id) }}
-              >
-                {t('app.createAutomation')}
-              </Button>
+        </h2>
+        {current !== undefined && look?.scope !== undefined && commands !== undefined && (
+          <ScopeRow
+            key={current.id}
+            t={t}
+            scope={look.scope}
+            connection={current}
+            commands={commands}
+            onChange={(scope) => { void run(commands.update(current.id, { scope })) }}
+          />
+        )}
+        {EFFECTS.map((effect) => {
+          const operations = nativeOps.filter(operation => operation.effect === effect)
+          if (operations.length === 0) return null
+          return (
+            <div key={effect} role="group" aria-label={t(`effect.group.${effect}`)}>
+              {operations.map((operation) => {
+                const title = local(operation.title, zh)
+                const configured = current?.rules[operation.id] ?? (effect === 'read' ? 'allow' : 'ask')
+                const rule = operation.requireApproval === true && configured !== 'block' ? 'ask' : configured
+                return (
+                  <div key={operation.id} className={css.line}>
+                    <div className={css.lineText}>{title}</div>
+                    <span className={css.effect}>{t(`effect.${effect}`)}</span>
+                    {current !== undefined && (
+                      <kit.Menu
+                        align="end"
+                        items={RULES.filter(item => item !== 'allow' || operation.requireApproval !== true).map(item => ({
+                          id: item,
+                          label: t(`rule.${item}`),
+                          checked: rule === item,
+                          role: 'menuitemradio',
+                          onSelect: () => {
+                            if (item === 'allow' && rule !== 'allow' && (effect === 'send' || effect === 'delete')) {
+                              setAllowing({ operation: operation.id, title })
+                            } else if (item !== rule) setRule(operation.id, item)
+                          },
+                        }))}
+                        trigger={trigger => (
+                          <Button
+                            {...trigger}
+                            size="sm"
+                            variant="secondary"
+                            className={css.rule}
+                            disabled={!current.editable}
+                            aria-label={t('rule.for', { name: title, rule: t(`rule.${rule}`) })}
+                          >
+                            {t(`rule.${rule}`)}<ChevronDown size={14} aria-hidden="true" />
+                          </Button>
+                        )}
+                      />
+                    )}
+                  </div>
+                )
+              })}
             </div>
-          ))}
+          )
+        })}
+        {mcpTools.map(tool => (
+          <div key={tool.name} className={css.line}>
+            <div className={css.lineText}>
+              <div className={css.code}>{tool.name}</div>
+              {tool.desc !== undefined && <div className={css.meta}>{tool.desc}</div>}
+            </div>
+            {tool.permKey !== undefined && <span className={css.effect}>{t(tool.permKey)}</span>}
+          </div>
+        ))}
+        {mcpToolsPending && (
+          <p className={css.empty}>
+            <span>{t('toolsAfterConnect')}</span>
+          </p>
+        )}
+      </section>
+
+      {(triggers.length > 0 || app === undefined) && (
+        <section className={css.block} aria-label={t('app.events')}>
+          <h2 className={css.blockTitle}>
+            <span>{t('app.events')}</span>
+            {triggers.length > 0 && <span className={css.count}>{triggers.length}</span>}
+          </h2>
+          {triggers.length === 0 ? (
+            <p className={css.empty}><span>{t('app.noEvents')}</span></p>
+          ) : (
+            triggers.map((trigger: TriggerView) => (
+              <div key={trigger.id} className={css.line}>
+                <Clock size={16} aria-hidden="true" />
+                <div className={css.lineText}>
+                  {local(trigger.title, zh)}
+                  {trigger.deliveryOnly && <div className={css.meta}>{t('app.deliveryOnly')}</div>}
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<Plus size={14} />}
+                  disabled={current === undefined || viewOnly !== undefined}
+                  title={current === undefined ? t('app.connectFirst') : viewOnly}
+                  aria-label={t('app.createAutomationFor', { name: local(trigger.title, zh) })}
+                  onClick={() => { if (current !== undefined) props.onAutomate(current.id, trigger.id) }}
+                >
+                  {t('app.createAutomation')}
+                </Button>
+              </div>
+            ))
+          )}
         </section>
       )}
 
       <section className={css.block} aria-label={t('app.whoMayUse')}>
         <h2 className={css.blockTitle}>{t('app.whoMayUse')}</h2>
-        {connections.length === 0 && (
+        {connections.length === 0 && installedMcp.length === 0 && (
           <p className={css.empty}>
             <span>{t('app.noAccountAccess')}</span>
-            <Button size="sm" variant="secondary" disabled={viewOnly !== undefined || paid} onClick={() => { onConnect() }}>
-              {t('connect')}
-            </Button>
           </p>
         )}
         {connections.map(connection => (
@@ -308,14 +481,14 @@ export function AppPage(props: AppPageProps): ReactNode {
                 label: t(`access.${access}`),
                 checked: connection.access === access,
                 role: 'menuitemradio',
-                onSelect: () => { void run(commands.update(connection.id, { access })) },
+                onSelect: () => { if (commands !== undefined) void run(commands.update(connection.id, { access })) },
               }))}
               trigger={trigger => (
                 <Button
                   {...trigger}
                   size="sm"
                   variant="secondary"
-                  disabled={!connection.editable}
+                  disabled={!connection.editable || commands === undefined}
                   aria-label={t('account.accessFor', { name: connection.label, access: t(`access.${connection.access}`) })}
                 >
                   {t(`access.${connection.access}`)}<ChevronDown size={14} aria-hidden="true" />
@@ -325,32 +498,103 @@ export function AppPage(props: AppPageProps): ReactNode {
             {connection.editable && <MoreMenu label={t('dir.moreFor', { name: connection.label })} items={accountMenu(connection)} />}
           </div>
         ))}
-      </section>
-
-      <section className={css.block} aria-label={t('app.recent')}>
-        <h2 className={css.blockTitle}>{t('app.recent')}</h2>
-        {current === undefined ? (
-          <p className={css.empty}>
-            <span>{t('app.recentConnect')}</span>
-            <Button size="sm" variant="secondary" disabled={viewOnly !== undefined || paid} onClick={() => { onConnect() }}>
-              {t('connect')}
-            </Button>
-          </p>
-        ) : (
-          <Receipts
-            key={current.id}
-            t={t}
-            app={app}
-            connection={current}
-            commands={commands}
-            onTry={first === undefined ? undefined : () => { onTry(local(first, zh)) }}
-          />
+        {installedMcp.map((server) => {
+          const ok = server.on && server.conn !== 'error' && server.conn !== 'signin'
+          return (
+            <div key={server.id} className={css.line} role="group" aria-label={server.name}>
+              <Status tone={ok ? 'ok' : !server.on ? 'off' : 'warn'} />
+              <div className={css.lineText}>
+                <div className={css.lineName}>
+                  {server.name} <Tag tone="neutral">{ok ? t('connected') : !server.on ? t('dir.off') : t('dir.unreachable')}</Tag>
+                </div>
+                <div className={css.meta}>
+                  {server.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}
+                  {server.url !== undefined ? ` · ${server.url}` : server.command !== undefined ? ` · ${server.command}` : ''}
+                </div>
+              </div>
+              {mcpCommands !== undefined && server.on && (
+                <Button size="sm" variant="ghost" disabled={viewOnly !== undefined} onClick={() => { void mcpCommands.testConnector(server.id) }}>
+                  {t('testConnection')}
+                </Button>
+              )}
+              {mcpCommands !== undefined && (
+                server.on ? (
+                  <Button size="sm" variant="secondary" disabled={viewOnly !== undefined} onClick={() => { void mcpCommands.setEnabled(server.id, false) }}>
+                    {t('disconnect')}
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="secondary" disabled={viewOnly !== undefined} onClick={() => { void mcpCommands.setEnabled(server.id, true) }}>
+                    {t('dir.turnOn')}
+                  </Button>
+                )
+              )}
+              {mcpCommands !== undefined && (
+                <Button size="sm" variant="danger" disabled={viewOnly !== undefined} onClick={() => { setRemovingMcp(server) }}>
+                  {t('removeAction')}
+                </Button>
+              )}
+            </div>
+          )
+        })}
+        {(connections.length > 0 || installedMcp.length > 0) && agents.length > 0 && (
+          <div role="group" aria-label={t('app.agentAccess')}>
+            {agents.map((agent) => {
+              const nativeAllowed = connections.some(c => (c.agents ?? []).includes(agent.id))
+              const mcpServer = installedMcp[0]
+              const mcpAllowed = mcpServer !== undefined && (
+                (agent.perms?.[mcpServer.id] !== undefined && agent.perms[mcpServer.id] !== 'off')
+                || (mcpServer.agents ?? []).includes(agent.id)
+              )
+              const allowed = connections.length > 0 ? nativeAllowed : mcpAllowed
+              return (
+                <div key={agent.id} className={css.line}>
+                  <kit.AgentAvatar live={false} agentId={agent.id} name={agent.name} avatar={agent.avatar} size={24} presence={false} />
+                  <div className={css.lineText}>
+                    <div className={css.lineName}>{agent.name}</div>
+                    <div className={css.meta}>{t('app.agentAccessHint')}</div>
+                  </div>
+                  <Switch
+                    label={t('enable', { name: agent.name })}
+                    checked={allowed}
+                    disabled={viewOnly !== undefined}
+                    onChange={(nextOn) => {
+                      if (connections.length > 0) void toggleNativeAgent(agent.id, nextOn)
+                      if (mcpServer !== undefined && mcpCommands !== undefined) {
+                        void mcpCommands.setAccess(agent.id, mcpServer.id, nextOn ? 'write' : 'off')
+                      }
+                    }}
+                  />
+                </div>
+              )
+            })}
+          </div>
         )}
       </section>
 
+      {app !== undefined && commands !== undefined && (
+        <section className={css.block} aria-label={t('app.recent')}>
+          <h2 className={css.blockTitle}>{t('app.recent')}</h2>
+          {current === undefined ? (
+            <p className={css.empty}>
+              <span>{t('app.recentConnect')}</span>
+            </p>
+          ) : (
+            <Receipts
+              key={current.id}
+              t={t}
+              app={app}
+              connection={current}
+              commands={commands}
+              nameById={nameById}
+              onTry={firstExample === undefined ? undefined : () => { onTry(firstExample) }}
+            />
+          )}
+        </section>
+      )}
+
       <section className={css.block} aria-label={t('app.settings')}>
         <h2 className={css.blockTitle}>{t('app.settings')}</h2>
-        {current !== undefined && current.editable && app.polls && (
+        {current !== undefined && current.editable && app?.polls && commands !== undefined && (
           <div className={css.line}>
             <div className={css.lineText}>
               <div className={css.lineName}>{t('account.watch')}</div>
@@ -364,15 +608,37 @@ export function AppPage(props: AppPageProps): ReactNode {
             />
           </div>
         )}
-        {app.webhook !== undefined && current !== undefined && current.editable && (
+        {app?.webhook !== undefined && current !== undefined && current.editable && commands !== undefined && (
           <Deliveries key={current.id} t={t} setup={local(app.webhook, zh)} connection={current} commands={commands} />
         )}
         <dl className={css.kv}>
-          <dt>{t('info.cost')}</dt><dd>{t(costKey(app.cost))}</dd>
+          <dt>{t('info.cost')}</dt><dd>{t(costKey(productCost))}</dd>
           {entry !== undefined && <><dt>{t('info.licence')}</dt><dd>{entry.license}</dd></>}
           <dt>{t('info.data')}</dt>
-          <dd>{app.server.kind === 'fixed' ? t('info.data.fixed', { url: app.server.url ?? app.name }) : t('info.data.own')}</dd>
-          <dt>{t('info.tested')}</dt><dd>{app.tested}</dd>
+          <dd>
+            {app?.server.kind === 'fixed'
+              ? t('info.data.fixed', { url: app.server.url ?? productName })
+              : mcpTemplate !== undefined && mcpTemplate.transport === 'streamable-http'
+                ? t('info.data.fixed', { url: mcpTemplate.target })
+                : t('info.data.own')}
+          </dd>
+          {app !== undefined && <><dt>{t('info.tested')}</dt><dd>{app.tested}</dd></>}
+          {installedMcp.map(server => (
+            server.mcpRevision === undefined ? null : (
+              <Fragment key={`${server.id}:rev`}>
+                <dt>{t('mcpRevision')}</dt>
+                <dd>{server.mcpRevision}</dd>
+              </Fragment>
+            )
+          ))}
+          {installedMcp.map(server => (
+            server.cwd === undefined || server.cwd === '' ? null : (
+              <Fragment key={`${server.id}:cwd`}>
+                <dt>{t('workingDirLabel')}</dt>
+                <dd className={css.code}>{server.cwd}</dd>
+              </Fragment>
+            )
+          ))}
           {(() => {
             const upstreamUrl = entry === undefined ? undefined : safeWebUrl(entry.upstream)
             return upstreamUrl === undefined ? null : (
@@ -399,10 +665,10 @@ export function AppPage(props: AppPageProps): ReactNode {
           onClose={() => { setAllowing(null) }}
           onConfirm={() => { const { operation } = allowing; setAllowing(null); setRule(operation, 'allow') }}
         >
-          {t('allow.body', { name: allowing.title, account: current.label, app: app.name })}
+          {t('allow.body', { name: allowing.title, account: current.label, app: productName })}
         </ConfirmDialog>
       )}
-      {removing !== null && (
+      {removing !== null && commands !== undefined && (
         <ConfirmDialog
           soft
           title={t('disconnect.title', { name: removing.label })}
@@ -412,10 +678,23 @@ export function AppPage(props: AppPageProps): ReactNode {
           onClose={() => { setRemoving(null) }}
           onConfirm={() => { const { id } = removing; setRemoving(null); void run(commands.disconnect(id)) }}
         >
-          {t('disconnect.body', { account: removing.account === '' ? removing.label : removing.account, app: app.name })}
+          {t('disconnect.body', { account: removing.account === '' ? removing.label : removing.account, app: productName })}
         </ConfirmDialog>
       )}
-      {renaming !== null && (
+      {removingMcp !== null && mcpCommands !== undefined && (
+        <ConfirmDialog
+          soft
+          title={t('remove', { name: removingMcp.name })}
+          confirmLabel={t('removeAction')}
+          cancelLabel={t('cancel')}
+          closeLabel={t('close')}
+          onClose={() => { setRemovingMcp(null) }}
+          onConfirm={() => { const { id } = removingMcp; setRemovingMcp(null); void mcpCommands.remove(id) }}
+        >
+          {t('callsInFlightFinishFirst')}
+        </ConfirmDialog>
+      )}
+      {renaming !== null && commands !== undefined && (
         <Rename
           t={t}
           connection={renaming}
@@ -455,7 +734,6 @@ function Rename({ t, connection, onClose, onSave }: {
   )
 }
 
-/** Address for the server's own notifications; a secret is shown only by the call that created it. */
 function Deliveries({ t, setup, connection, commands }: {
   readonly t: CustomizeT
   readonly setup: string
@@ -500,7 +778,7 @@ function Deliveries({ t, setup, connection, commands }: {
           {view === null ? t('delivery.show') : t('delivery.renew')}
         </Button>
       </div>
-      {failure !== null && <div className={css.notice} data-tone="danger" role="alert">{failureText(t, failure)}</div>}
+      {failure !== null && <ErrorBar onDismiss={() => { setFailure(null) }}>{failureText(t, failure)}</ErrorBar>}
     </>
   )
 }
@@ -523,18 +801,17 @@ function receiptDaysOf(rows: readonly ReceiptView[]): readonly { readonly day: n
   return out.length >= 2 ? out : []
 }
 
-/** Calls that changed something, preceded by recorded activity figures. */
-function Receipts({ t, app, connection, commands, onTry }: {
+function Receipts({ t, app, connection, commands, nameById, onTry }: {
   readonly t: CustomizeT
   readonly app: AppView
   readonly connection: ConnectionView
   readonly commands: AppsCommands
+  readonly nameById: ReadonlyMap<string, string>
   readonly onTry?: (() => void) | undefined
 }): ReactNode {
   const zh = t('locale.code') === 'zh'
   const lang = document.documentElement.lang || undefined
   const amount = new Intl.NumberFormat(lang)
-  // A day number names a calendar date, so it is formatted in UTC.
   const dayFmt = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', timeZone: 'UTC' })
   const [rows, setRows] = useState<readonly ReceiptView[] | null>(null)
   const [failure, setFailure] = useState<AppsFailure | null>(null)
@@ -633,6 +910,8 @@ function Receipts({ t, app, connection, commands, onTry }: {
       </StatRow>
       {rows.map((receipt) => {
         const receiptUrl = safeResultUrl(receipt.url, connection.baseUrl)
+        const actorDisplay = nameById.get(receipt.by.id) ?? formatUiPrimitiveText(receipt.by.kind === 'agent' ? 'gone.agent' : 'gone.person', undefined, t('app.recent'))
+        const approverDisplay = receipt.approvedBy === undefined ? undefined : (nameById.get(receipt.approvedBy) ?? formatUiPrimitiveText('gone.person', undefined, t('app.recent')))
         return (
           <div key={receipt.id} className={css.line}>
             {receipt.status === 'done'
@@ -644,8 +923,8 @@ function Receipts({ t, app, connection, commands, onTry }: {
               {titleOf(receipt)}
               {receipt.status !== 'done' && <span> · {t(`receipt.${receipt.status}`)}</span>}
               <div className={css.meta}>
-                {t(`receipt.by.${receipt.by.kind}`, { id: receipt.by.id })}
-                {receipt.approvedBy === undefined ? '' : ` · ${t('receipt.approvedBy', { id: receipt.approvedBy })}`}
+                {t(`receipt.by.${receipt.by.kind}`, { id: actorDisplay })}
+                {approverDisplay === undefined ? '' : ` · ${t('receipt.approvedBy', { id: approverDisplay })}`}
               </div>
               <div className={css.meta}>{receipt.preview}</div>
               {receipt.status === 'unknown' && <div className={css.meta}>{t('receipt.unknownHelp', { app: app.name })}</div>}

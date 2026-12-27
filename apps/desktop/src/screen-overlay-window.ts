@@ -5,6 +5,7 @@ import {
   screen,
   type BrowserWindowConstructorOptions,
 } from 'electron'
+import { driverDisplayToDip } from './screen-display-conversion.ts'
 import type {
   ScreenMark,
   ScreenOverlayActivity,
@@ -237,7 +238,8 @@ export function cubicEaseOut(t: number): number {
 
 /**
  * Map a full-screen session state kind to its screen-edge glow palette.
- * Accent while `working`, amber while `paused` or `review`, blue while `teaching` (or subtle blue while `ready`),
+ * Accent while `working`, amber while `review`, blue while the person has control (`paused`) and while `teaching`
+ * (subtle blue while `ready`),
  * and `null` when idle or finished.
  * @param kind - Active screen session state kind.
  * @returns Edge-glow palette, or `null` when the border should remain clear.
@@ -247,7 +249,8 @@ export function resolveOverlayEdgeGlowColor(kind: ScreenState['kind']): ScreenOv
     case 'working':
       return { tone: 'accent', rgb: '99, 102, 241', borderAlpha: 0.86, glowAlpha: 0.24, pulse: true }
     case 'paused':
-      return { tone: 'amber', rgb: '245, 158, 11', borderAlpha: 0.9, glowAlpha: 0.26, pulse: true }
+      // Blue means the person has control; nothing pulses while the agent stands still.
+      return { tone: 'blue', rgb: '14, 165, 233', borderAlpha: 0.95, glowAlpha: 0.28, pulse: false }
     case 'review':
       return { tone: 'amber', rgb: '245, 158, 11', borderAlpha: 0.92, glowAlpha: 0.26, pulse: true }
     case 'teaching':
@@ -374,12 +377,25 @@ function normalizeMarkDimensions(mark: ScreenMark): { readonly width: number; re
   return { width, height }
 }
 
+/** Activities that may arrive without a position of their own. */
+const POSITIONLESS_KINDS: ReadonlySet<ScreenOverlayActivity['kind']> = new Set(['type', 'scroll', 'capture', 'idle', 'think', 'read'])
+
+/** One turn of the dots circling while the agent thinks. */
+const THINK_PERIOD_MS = 1400
+
+/** One pass of the line moving down what the agent reads. */
+const READ_PERIOD_MS = 1800
+
+/** Length of the screenshot viewfinder flash. */
+const CAPTURE_FLASH_MS = 500
+
 /**
  * Single-canvas 60 fps overlay renderer driving cursor glide, click ripples, dark-outlined labels,
  * numbered teach circles/arrows/callout badges, and state-keyed screen-edge glow.
  * Stops its `requestAnimationFrame` loop completely when idle, hidden, or settled under `prefers-reduced-motion`.
  */
 export class ScreenOverlayCanvasRenderer {
+  private capturedAt: number | null = null
   private readonly config: ScreenOverlayRendererConfig
   private current: ScreenOverlayUpdatePayload = {
     displayId: 0,
@@ -446,6 +462,8 @@ export class ScreenOverlayCanvasRenderer {
         }
       }
     }
+
+    if (payload.activity.kind === 'capture' && !reduced) this.capturedAt = now
 
     if (payload.activity.kind === 'click' && point !== undefined && !reduced) {
       this.ripples.push({ x: point.x, y: point.y, startedAt: now })
@@ -515,6 +533,10 @@ export class ScreenOverlayCanvasRenderer {
       || marks.length > 0
       || this.cursor !== null
       || this.ripples.length > 0
+      || this.capturedAt !== null
+
+    // Thinking and reading show only while the agent has the screen.
+    const busy = this.current.state.kind === 'working' && (activity.kind === 'think' || activity.kind === 'read')
 
     if (!hasContent) {
       this.framesRendered += 1
@@ -535,6 +557,13 @@ export class ScreenOverlayCanvasRenderer {
     }
 
     const activeRipples = reduced ? false : this.drawRipples(ctx, nowMs)
+    const flashing = !reduced && this.drawCaptureFlash(ctx, width, height, nowMs)
+
+    if (busy && activity.kind === 'read') {
+      const region = activity.bounds ?? { x: 0, y: 0, width, height }
+      this.drawReading(ctx, region, resolveAgentCursorAccent(activity.agentName, activity.agentColor),
+        reduced ? 0.5 : (nowMs % READ_PERIOD_MS) / READ_PERIOD_MS)
+    }
 
     let moving = false
     if (this.cursor !== null) {
@@ -561,8 +590,20 @@ export class ScreenOverlayCanvasRenderer {
       const badgeName = activity.agentName !== undefined && activity.agentName.trim().length > 0
         ? activity.agentName.trim()
         : 'Orsus'
+      this.drawActivityMark(ctx, this.cursor.x, this.cursor.y, accent, activity.kind, reduced ? 0 : (nowMs % 900) / 900)
+      // While the person has control the agent's cursor fades, so the two pointers are told apart.
+      ctx.save()
+      if (this.current.state.kind === 'paused') ctx.globalAlpha = 0.45
       this.drawAgentCursor(ctx, this.cursor.x, this.cursor.y, accent)
+      ctx.restore()
       this.drawAgentNameBadge(ctx, width, height, this.cursor.x, this.cursor.y, badgeName, accent)
+    }
+
+    if (busy && activity.kind === 'think') {
+      // Without a pointer yet, the dots rest at the top of the screen.
+      const at = this.cursor ?? { x: width / 2, y: 36 }
+      this.drawThinking(ctx, at.x, at.y, resolveAgentCursorAccent(activity.agentName, activity.agentColor),
+        reduced ? 0 : (nowMs % THINK_PERIOD_MS) / THINK_PERIOD_MS)
     }
 
     if (activity.label !== undefined && activity.label.length > 0) {
@@ -576,7 +617,7 @@ export class ScreenOverlayCanvasRenderer {
 
     this.framesRendered += 1
     const pulsingGlow = !reduced && glow !== null && glow.pulse
-    const needsNextFrame = !this.hidden && (moving || activeRipples || pulsingGlow)
+    const needsNextFrame = !this.hidden && (moving || activeRipples || flashing || pulsingGlow || (busy && !reduced))
     this.animating = needsNextFrame
     return needsNextFrame
   }
@@ -874,6 +915,108 @@ export class ScreenOverlayCanvasRenderer {
     ctx.restore()
   }
 
+  /** Three dots circling the pointer while the agent thinks; `phase` runs 0 to 1. */
+  private drawThinking(ctx: ScreenOverlayCanvas2DContext, x: number, y: number, accent: string, phase: number): void {
+    ctx.save()
+    ctx.fillStyle = accent
+    for (let dot = 0; dot < 3; dot += 1) {
+      const angle = (phase + dot / 3) * Math.PI * 2
+      ctx.beginPath()
+      ctx.arc(x + Math.cos(angle) * 20, y + Math.sin(angle) * 20, 2.6, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
+  /** A line with a short trail moving down what the agent reads; `phase` runs 0 to 1. */
+  private drawReading(
+    ctx: ScreenOverlayCanvas2DContext,
+    region: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    accent: string,
+    phase: number,
+  ): void {
+    ctx.save()
+    ctx.strokeStyle = accent
+    ctx.lineWidth = 2
+    for (const [behind, alpha] of [[0, 0.55], [8, 0.25], [16, 0.1]] as const) {
+      const y = region.y + region.height * phase - behind
+      if (y < region.y) continue
+      ctx.globalAlpha = alpha
+      ctx.beginPath()
+      ctx.moveTo(region.x, y)
+      ctx.lineTo(region.x + region.width, y)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
+  /** Corner brackets closing in once after a screenshot; `true` while the flash still needs frames. */
+  private drawCaptureFlash(ctx: ScreenOverlayCanvas2DContext, width: number, height: number, nowMs: number): boolean {
+    if (this.capturedAt === null) return false
+    const progress = (nowMs - this.capturedAt) / CAPTURE_FLASH_MS
+    if (progress >= 1) {
+      this.capturedAt = null
+      return false
+    }
+    const inset = 14 + 18 * cubicEaseOut(Math.max(0, progress))
+    const arm = 36
+    ctx.save()
+    ctx.globalAlpha = 1 - Math.max(0, progress)
+    ctx.strokeStyle = '#f8fafc'
+    ctx.lineWidth = 3
+    for (const [x, y, dx, dy] of [[inset, inset, 1, 1], [width - inset, inset, -1, 1],
+      [inset, height - inset, 1, -1], [width - inset, height - inset, -1, -1]] as const) {
+      ctx.beginPath()
+      ctx.moveTo(x + dx * arm, y)
+      ctx.lineTo(x, y)
+      ctx.lineTo(x, y + dy * arm)
+      ctx.stroke()
+    }
+    ctx.restore()
+    return true
+  }
+
+  /** Halo at the cursor tip plus a moving mark for typing, scrolling, and dragging; `phase` runs 0 to 1. */
+  private drawActivityMark(
+    ctx: ScreenOverlayCanvas2DContext,
+    x: number,
+    y: number,
+    accent: string,
+    kind: ScreenOverlayUpdatePayload['activity']['kind'],
+    phase: number,
+  ): void {
+    ctx.save()
+    ctx.fillStyle = `${accent}2e`
+    ctx.beginPath()
+    ctx.arc(x, y, 13, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = accent
+    ctx.strokeStyle = accent
+    ctx.lineWidth = 2
+    if (kind === 'type') {
+      for (let dot = 0; dot < 3; dot += 1) {
+        const lift = Math.max(0, Math.sin((phase - dot * 0.16) * Math.PI * 2)) * 4
+        ctx.beginPath()
+        ctx.arc(x + 20 + dot * 7, y - 6 - lift, 2.4, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    } else if (kind === 'scroll') {
+      for (let step = 0; step < 2; step += 1) {
+        const top = y - 14 + ((phase + step / 2) % 1) * 12
+        ctx.beginPath()
+        ctx.moveTo(x - 20, top)
+        ctx.lineTo(x - 15, top + 5)
+        ctx.lineTo(x - 10, top)
+        ctx.stroke()
+      }
+    } else if (kind === 'drag') {
+      ctx.beginPath()
+      ctx.arc(x, y, 16 + Math.sin(phase * Math.PI * 2) * 2, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
   private drawAgentNameBadge(
     ctx: ScreenOverlayCanvas2DContext,
     width: number,
@@ -992,6 +1135,7 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
   let cursor = null
   let glide = null
   const ripples = []
+  let capturedAt = null
   let cachedGlow = null
   let rafId = 0
 
@@ -1008,7 +1152,7 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
 
   function glowPalette(kind) {
     if (kind === 'working') return { rgb: '99, 102, 241', borderAlpha: 0.86, glowAlpha: 0.24, pulse: true }
-    if (kind === 'paused') return { rgb: '245, 158, 11', borderAlpha: 0.9, glowAlpha: 0.26, pulse: true }
+    if (kind === 'paused') return { rgb: '14, 165, 233', borderAlpha: 0.95, glowAlpha: 0.28, pulse: false }
     if (kind === 'review') return { rgb: '245, 158, 11', borderAlpha: 0.92, glowAlpha: 0.26, pulse: true }
     if (kind === 'teaching') return { rgb: '59, 130, 246', borderAlpha: 0.88, glowAlpha: 0.24, pulse: true }
     if (kind === 'ready') return { rgb: '59, 130, 246', borderAlpha: 0.42, glowAlpha: 0.1, pulse: false }
@@ -1134,7 +1278,8 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       ? activity.marks
       : (current.state.kind === 'teaching' ? (current.state.marks || []) : [])
 
-    if (!glow && !activity.bounds && marks.length === 0 && !cursor && ripples.length === 0) {
+    const busy = current.state.kind === 'working' && (activity.kind === 'think' || activity.kind === 'read')
+    if (!glow && !activity.bounds && marks.length === 0 && !cursor && ripples.length === 0 && capturedAt === null) {
       return
     }
 
@@ -1261,6 +1406,47 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       activeRipples = ripples.length > 0
     }
 
+    let flashing = false
+    if (capturedAt !== null) {
+      const progress = Math.max(0, (now - capturedAt) / 500)
+      if (progress >= 1 || reducedMotion) capturedAt = null
+      else {
+        const inset = 14 + 18 * cubicEaseOut(progress)
+        ctx.save()
+        ctx.globalAlpha = 1 - progress
+        ctx.strokeStyle = '#f8fafc'
+        ctx.lineWidth = 3
+        for (const [x, y, dx, dy] of [[inset, inset, 1, 1], [width - inset, inset, -1, 1],
+          [inset, height - inset, 1, -1], [width - inset, height - inset, -1, -1]]) {
+          ctx.beginPath()
+          ctx.moveTo(x + dx * 36, y)
+          ctx.lineTo(x, y)
+          ctx.lineTo(x, y + dy * 36)
+          ctx.stroke()
+        }
+        ctx.restore()
+        flashing = true
+      }
+    }
+
+    if (busy && activity.kind === 'read') {
+      const region = activity.bounds || { x: 0, y: 0, width: width, height: height }
+      const phase = reducedMotion ? 0.5 : (now % 1800) / 1800
+      ctx.save()
+      ctx.strokeStyle = resolveAccent(activity.agentName, activity.agentColor)
+      ctx.lineWidth = 2
+      for (const [behind, alpha] of [[0, 0.55], [8, 0.25], [16, 0.1]]) {
+        const y = region.y + region.height * phase - behind
+        if (y < region.y) continue
+        ctx.globalAlpha = alpha
+        ctx.beginPath()
+        ctx.moveTo(region.x, y)
+        ctx.lineTo(region.x + region.width, y)
+        ctx.stroke()
+      }
+      ctx.restore()
+    }
+
     let moving = false
     if (cursor) {
       if (glide) {
@@ -1286,7 +1472,39 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       const badgeName = (typeof activity.agentName === 'string' && activity.agentName.trim().length > 0)
         ? activity.agentName.trim()
         : 'Orsus'
+      const phase = reducedMotion ? 0 : (now % 900) / 900
       ctx.save()
+      ctx.fillStyle = accent + '2e'
+      ctx.beginPath()
+      ctx.arc(cursor.x, cursor.y, 13, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = accent
+      ctx.strokeStyle = accent
+      ctx.lineWidth = 2
+      if (activity.kind === 'type') {
+        for (let dot = 0; dot < 3; dot += 1) {
+          const lift = Math.max(0, Math.sin((phase - dot * 0.16) * Math.PI * 2)) * 4
+          ctx.beginPath()
+          ctx.arc(cursor.x + 20 + dot * 7, cursor.y - 6 - lift, 2.4, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      } else if (activity.kind === 'scroll') {
+        for (let step = 0; step < 2; step += 1) {
+          const top = cursor.y - 14 + ((phase + step / 2) % 1) * 12
+          ctx.beginPath()
+          ctx.moveTo(cursor.x - 20, top)
+          ctx.lineTo(cursor.x - 15, top + 5)
+          ctx.lineTo(cursor.x - 10, top)
+          ctx.stroke()
+        }
+      } else if (activity.kind === 'drag') {
+        ctx.beginPath()
+        ctx.arc(cursor.x, cursor.y, 16 + Math.sin(phase * Math.PI * 2) * 2, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.restore()
+      ctx.save()
+      if (current.state.kind === 'paused') ctx.globalAlpha = 0.45
       ctx.beginPath()
       ctx.moveTo(cursor.x, cursor.y)
       ctx.lineTo(cursor.x + 15, cursor.y + 12)
@@ -1305,6 +1523,8 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       ctx.stroke()
       ctx.fillStyle = accent
       ctx.fill()
+      ctx.restore()
+      ctx.save()
       ctx.font = FONT_BADGE
       const badgeW = Math.ceil(ctx.measureText(badgeName).width) + 18
       const badgeH = 22
@@ -1315,6 +1535,20 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       ctx.fillText(badgeName, bx + 9, by + badgeH / 2)
+      ctx.restore()
+    }
+
+    if (busy && activity.kind === 'think') {
+      const at = cursor || { x: width / 2, y: 36 }
+      const phase = reducedMotion ? 0 : (now % 1400) / 1400
+      ctx.save()
+      ctx.fillStyle = resolveAccent(activity.agentName, activity.agentColor)
+      for (let dot = 0; dot < 3; dot += 1) {
+        const angle = (phase + dot / 3) * Math.PI * 2
+        ctx.beginPath()
+        ctx.arc(at.x + Math.cos(angle) * 20, at.y + Math.sin(angle) * 20, 2.6, 0, Math.PI * 2)
+        ctx.fill()
+      }
       ctx.restore()
     }
 
@@ -1336,7 +1570,7 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       }
     }
 
-    if (!hidden && (moving || activeRipples || (!reducedMotion && glow !== null && glow.pulse))) {
+    if (!hidden && (moving || activeRipples || flashing || (!reducedMotion && ((glow !== null && glow.pulse) || busy)))) {
       rafId = window.requestAnimationFrame(draw)
     }
   }
@@ -1388,6 +1622,7 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
         glide = { fromX: pos.x, fromY: pos.y, toX: point.x, toY: point.y, startedAt: now }
       }
     }
+    if (payload && payload.activity && payload.activity.kind === 'capture' && !reducedMotion) capturedAt = now
     if (payload && payload.activity && payload.activity.kind === 'click' && point && !reducedMotion) {
       ripples.push({ x: point.x, y: point.y, startedAt: now })
       while (ripples.length > CONFIG.maxActiveRipples) ripples.shift()
@@ -1554,14 +1789,88 @@ export class ScreenOverlayWindowManager {
     if (activity.agentName !== undefined && activity.agentName.trim().length > 0) {
       this.agentName = activity.agentName.trim()
     }
-    this.activity = activity.point !== undefined && activity.agentName === undefined
-      ? { ...activity, agentName: this.agentName }
-      : activity
+    const previousDisplayId = this.activeDisplayId
+    let local = this.toDisplayLocal(activity)
+    // Typing, scrolling or a screenshot without a position happens where the agent's cursor already is.
+    if (POSITIONLESS_KINDS.has(local.kind) && local.point === undefined && local.bounds === undefined
+      && this.activity.point !== undefined && (local.displayId === undefined || local.displayId === previousDisplayId)) {
+      // Thinking follows an action at once; its target stays outlined and named until the next one.
+      const target = local.kind !== 'think' ? {} : {
+        ...(this.activity.bounds === undefined ? {} : { bounds: this.activity.bounds }),
+        ...(this.activity.label === undefined ? {} : { label: this.activity.label }),
+      }
+      local = {
+        ...target,
+        ...local,
+        point: this.activity.point,
+        ...(local.agentColor === undefined && this.activity.agentColor !== undefined ? { agentColor: this.activity.agentColor } : {}),
+      }
+    }
+    this.activity = local.point !== undefined && local.agentName === undefined
+      ? { ...local, agentName: this.agentName }
+      : local
     if (state !== undefined) this.state = state
     if (activity.displayId !== undefined) this.activeDisplayId = activity.displayId
     this.syncOverlays()
     // Repainting state or resizing a display must not replay the click ripple.
     if (this.activity.kind === 'click') this.activity = { ...this.activity, kind: 'move' }
+    if (this.activity.kind === 'capture') this.activity = { ...this.activity, kind: 'idle' }
+  }
+
+  /**
+   * Computer operations report positions across all screens; each overlay draws from its own top-left corner.
+   * The display holding the point becomes the target.
+   */
+  private toDisplayLocal(activity: ScreenOverlayActivity): ScreenOverlayActivity {
+    const { displayOrigin, ...rest } = activity
+    if (displayOrigin !== undefined) return this.onDisplayAt(displayOrigin, rest)
+    const { point, bounds } = activity
+    const probe = point ?? bounds
+    // A caller that names the display already gives positions inside it.
+    if (probe === undefined || activity.displayId !== undefined) return activity
+    const display = this.screenFacade.getAllDisplays().find(item =>
+      probe.x >= item.bounds.x && probe.x < item.bounds.x + item.bounds.width
+      && probe.y >= item.bounds.y && probe.y < item.bounds.y + item.bounds.height)
+    if (display === undefined) return activity
+    this.activeDisplayId = display.id
+    const { x, y } = display.bounds
+    return {
+      ...activity,
+      displayId: display.id,
+      ...(point === undefined ? {} : { point: { x: point.x - x, y: point.y - y } }),
+      ...(bounds === undefined ? {} : { bounds: { ...bounds, x: bounds.x - x, y: bounds.y - y } }),
+    }
+  }
+
+  /**
+   * Positions that arrive with their display's origin are already inside that display. Choose the display the origin
+   * names, or else the one holding the position.
+   */
+  private onDisplayAt(origin: ScreenOverlayPoint, activity: ScreenOverlayActivity): ScreenOverlayActivity {
+    const displays = this.screenFacade.getAllDisplays()
+    const facade = this.screenFacade
+    const match = driverDisplayToDip(origin, displays, this.platform,
+      facade.dipToScreenPoint === undefined ? undefined : point => facade.dipToScreenPoint?.({ ...point }) ?? point)
+    const { point, bounds } = activity
+    if (match !== undefined) {
+      const { display, pointScale: k } = match
+      this.activeDisplayId = display.id
+      return {
+        ...activity,
+        displayId: display.id,
+        ...(point === undefined ? {} : { point: { x: point.x * k, y: point.y * k } }),
+        ...(bounds === undefined ? {} : {
+          bounds: { x: bounds.x * k, y: bounds.y * k, width: bounds.width * k, height: bounds.height * k } }),
+      }
+    }
+    const probe = point ?? bounds
+    const x = origin.x + (probe?.x ?? 0)
+    const y = origin.y + (probe?.y ?? 0)
+    const display = displays.find(item => x >= item.bounds.x && x < item.bounds.x + item.bounds.width
+      && y >= item.bounds.y && y < item.bounds.y + item.bounds.height)
+    if (display === undefined) return activity
+    this.activeDisplayId = display.id
+    return { ...activity, displayId: display.id }
   }
 
   /** Destroy every overlay window and detach all display-change listeners; idempotent. */
@@ -1614,6 +1923,8 @@ export class ScreenOverlayWindowManager {
     window.setIgnoreMouseEvents(true)
     if (this.platform === 'darwin') {
       window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+    } else if (this.platform === 'linux') {
+      window.setVisibleOnAllWorkspaces(true)
     }
     window.setContentProtection(true)
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

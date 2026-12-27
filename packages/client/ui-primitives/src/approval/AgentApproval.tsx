@@ -9,6 +9,8 @@ import css from '../kit/kit.module.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Lock, ShieldAlert, Undo2 } from 'lucide-react'
 import { Dropdown } from '../kit/shared/Popover.tsx'
+import { isComposingKey } from '../keyboard-composition.ts'
+import { isBehindModal } from '../useModalLayer.ts'
 import { keyHint } from '../ShortcutKeys.tsx'
 
 /** How long an Allow lasts for a repeatable action: this time only, for the session, for 1 hour, or always. Session, 1 hour, and always create an allowance that is listed with Revoke in Settings › Agents and on the agent's Access tab. */
@@ -24,20 +26,22 @@ export const APPROVAL_KEYS = { once: 'approvalOnce', session: 'approvalSession',
  * The only approval card for a sensitive action an agent wants to take (AUTHORITY.md). Layout: header (actor avatar, title, risk badge), one consequence line, optional facts and preview, then Allow (primary, Cmd/Ctrl+Enter) and Deny (D). Esc never decides.
  * Only repeatable actions (run code, terminal input, plugin write, widen a run) get a small menu next to Allow: this time, this session, 1 hour. One-off actions (permanent delete, access change, retire, install, invite) have only Allow and Deny and never create an allowance.
  * Only members decide, and an agent never decides its own request: when `approver` equals the `actor.name` of an agent, Allow is disabled with the reason in its tooltip. Approvals live in the Inbox; pages show an ApprovalBanner instead of this card. After answering, the card folds to one line ("Allowed by Chika for 1 hour" or "Denied") with Revoke / Undo.
- * @param actor Agent asking. @param title What it wants, in plain words, with the target. @param consequence One line about what is affected. @param rows Optional facts as key/value rows. @param risk Border color and badge. @param repeatable Shows the this time / session / 1 hour menu. @param scopes Lasting choices the menu offers, in display order; default all four. @param approver Name of the member answering, default "Chika". @param preview Command, diff or draft preview. @param lock Viewer lock replacing the buttons. @param globalKeys Keys work from anywhere on the page. @param fold Fold to a one-line record after answering (default true; false: the card disappears). @param onDecide Called with the decision and scope (`once` unless a menu item was picked). @param onRevoke Called when the answer is taken back.
+ * @param actor Agent asking. @param title What it wants, in plain words, with the target. @param consequence One line about what is affected. @param rows Optional facts as key/value rows. @param risk Border color and badge. @param repeatable Shows the this time / session / 1 hour menu. @param scopes Lasting choices the menu offers, in display order; default all four. @param approver Name of the member answering, default "Chika". @param preview Command, diff or draft preview. @param lock Viewer lock replacing the buttons. @param globalKeys Keys work from anywhere on the page. @param fold Fold to a one-line record after answering (default true; false: the card disappears). @param onDecide Called with the decision and scope (`once` unless a menu item was picked). @param jobScoped The session lasting choice ends with this job, and is worded so. @param onRevoke Called when the answer is taken back.
  */
-export function AgentApproval({ actor, title, consequence, why, rows, risk = 'medium', repeatable = false, scopes = ['once', 'session', 'hour', 'always'], approver = 'Chika', preview, lock, globalKeys, fold = true, onDecide, onRevoke }: { actor: Actor; title: string; consequence?: string | undefined; /** Alias of `consequence`. */ why?: string | undefined; rows?: [string, ReactNode][] | undefined; risk?: 'low' | 'medium' | 'high' | undefined; repeatable?: boolean | undefined; scopes?: readonly ApprovalScope[] | undefined; approver?: string | undefined; preview?: ReactNode | undefined; lock?: { title: string; body: string } | undefined; globalKeys?: boolean | undefined; fold?: boolean | undefined; onDecide?: ((d: { decision: 'allow' | 'deny'; scope: ApprovalScope }) => void) | undefined; onRevoke?: (() => void) | undefined }) {
+export function AgentApproval({ actor, title, consequence, why, rows, risk = 'medium', repeatable = false, scopes = ['once', 'session', 'hour', 'always'], approver = 'Chika', preview, lock, globalKeys, fold = true, jobScoped = false, onDecide, onRevoke }: { actor: Actor; title: string; consequence?: string | undefined; /** Alias of `consequence`. */ why?: string | undefined; rows?: [string, ReactNode][] | undefined; risk?: 'low' | 'medium' | 'high' | undefined; repeatable?: boolean | undefined; scopes?: readonly ApprovalScope[] | undefined; approver?: string | undefined; preview?: ReactNode | undefined; lock?: { title: string; body: string } | undefined; globalKeys?: boolean | undefined; fold?: boolean | undefined; jobScoped?: boolean | undefined; onDecide?: ((d: { decision: 'allow' | 'deny'; scope: ApprovalScope }) => void) | undefined; onRevoke?: (() => void) | undefined }) {
   const t = useLabT(); const push = useLabToast(); const ref = useRef<HTMLDivElement>(null)
   const [done, setDone] = useState<null | { d: 'allow' | 'deny'; scope: ApprovalScope }>(null)
-  const L = (k: ApprovalScope | 'allow' | 'deny') => t(APPROVAL_KEYS[k])
+  const L = (k: ApprovalScope | 'allow' | 'deny') => t(k === 'session' && jobScoped ? 'approvalJob' : APPROVAL_KEYS[k])
   const self = actor.kind !== 'human' && approver === actor.name
   const line = consequence ?? why
   const decide = (d: 'allow' | 'deny', scope: ApprovalScope = 'once') => { if ((d === 'allow' && self) || lock) return; setDone({ d, scope }); onDecide?.({ decision: d, scope }) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (isComposingKey(e) || e.defaultPrevented) return
       const target = e.target as HTMLElement | null
-      if (done || (!globalKeys && !ref.current?.contains(e.target as Node)) || (target !== null && (target.isContentEditable || target.closest('input,textarea,select,[contenteditable]') !== null))) return
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); decide('allow') }
+      if (done || (!globalKeys && !ref.current?.contains(e.target as Node)) || (target !== null && (target.isContentEditable || target.closest('input,textarea,select,[contenteditable],[role="menu"],[role="listbox"]') !== null))) return
+      if (globalKeys && ref.current !== null && isBehindModal(ref.current)) return
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === 'Enter') { e.preventDefault(); decide('allow') }
       else if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); decide('deny') }
     }
     document.addEventListener('keydown', key); return () =>{  document.removeEventListener('keydown', key) }
@@ -64,7 +68,7 @@ export function AgentApproval({ actor, title, consequence, why, rows, risk = 'me
           <span className={css.apvSplit}>
             <Button size="sm" variant="primary" disabled={self} title={selfTip} onClick={() =>{  decide('allow') }}><span className={cx(css.kbd, css.kbdPrimary)}>{keyHint('⌘↵')}</span>{L('allow')}</Button>
             {repeatable && <Dropdown align="start" width={200} label={t('howLong')} trigger={p => <Button ref={p.ref} size="sm" variant="primary" disabled={self} aria-label={t('howLong')} aria-haspopup="menu" aria-expanded={p['aria-expanded']} onClick={p.onClick}><ChevronDown size={14} /></Button>}>
-              {close => scopes.map(sc => <button key={sc} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { close(); decide('allow', sc) }}>{t(sc === 'once' ? 'allowOnce' : sc === 'session' ? 'allowSession' : sc === 'hour' ? 'allowHour' : 'allowAlways')}</button>)}
+              {close => scopes.map(sc => <button key={sc} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { close(); decide('allow', sc) }}>{t(sc === 'once' ? 'allowOnce' : sc === 'session' ? jobScoped ? 'allowJob' : 'allowSession' : sc === 'hour' ? 'allowHour' : 'allowAlways')}</button>)}
             </Dropdown>}
           </span>
         </div>}

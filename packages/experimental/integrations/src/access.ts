@@ -29,6 +29,8 @@ export interface Directory {
   residentSpace(residentId: string): string | undefined
   /** @returns the owner the local organization is bound to, when it is bound to this Space. */
   boundOwner(spaceId: string): string | undefined
+  /** @returns the Host's own member in a Space: the single local owner or the signed-in account. */
+  hostMember?(spaceId: string): string | undefined
   /** @returns the Space a Session belongs to, when it is recorded. */
   sessionSpace(sessionId: string): string | undefined
   /** @returns the immediate parent Session id of a delegated child Session, when recorded. */
@@ -41,7 +43,9 @@ export interface Directory {
  * @returns directory reading directly from the mounted Host services.
  */
 export function hostDirectory(ctx: Context): Directory {
+  const host: { get(key: 'resolveLocalSpaceOwner'): ((spaceId?: string) => { readonly principalId: string } | undefined) | undefined } = ctx
   return {
+    hostMember: spaceId => host.get('resolveLocalSpaceOwner')?.(spaceId)?.principalId,
     boundOwner: (spaceId) => {
       const bound = ctx.get('localOrganizationSpace')?.readOwner()
       return bound?.spaceId === spaceId ? bound.principalId : undefined
@@ -82,16 +86,20 @@ export function ownerOf(directory: Directory, spaceId: string): string | undefin
 }
 
 /**
- * Find the member a Session works for.
+ * Find the member a Session works for. A Session without a record was started on this Host, so it works for the Host's
+ * own member.
  * @param directory - Host facts.
  * @param spaceId - Space of the Session.
  * @param sessionId - Session.
- * @returns the recorded starter, else the only person of the Space; `undefined` when several people could have started it.
+ * @returns the recorded starter, else the Host's own member, else the only person of the Space; `undefined` when several
+ * people could have started it.
  */
 export function sessionMember(directory: Directory, spaceId: string, sessionId: string): string | undefined {
   const recorded = directory.starter(sessionId)
   if (recorded !== undefined) return recorded === 'owner' ? ownerOf(directory, spaceId) : recorded
   const people = directory.people(spaceId).filter(person => person.role !== 'guest')
+  const own = directory.hostMember?.(spaceId)
+  if (own !== undefined) return people.find(person => person.id === own)?.id
   return people.length === 1 ? people[0]?.id : undefined
 }
 

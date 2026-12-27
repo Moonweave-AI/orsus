@@ -1,5 +1,5 @@
 /** Pure view model of the Home page: greeting, relative times, due labels, and the due instant that capture sends. */
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { AUTOMATION_SENDER } from '../sender.tsx'
 import type { HomeAgendaRow, HomeNeed, HomeRisk } from './entity.ts'
@@ -96,7 +96,7 @@ export function sourceText(t: HomeTranslate, row: HomeAgendaRow): string {
     return `${t('today.calendar')}${range}`
   }
   const created = row.createdBy === undefined ? '' : ` · ${t('today.createdBy', { name: row.createdBy.name })}`
-  return `${row.key ?? t('today.task')} · ${row.who?.name ?? t('today.unassigned')}${created}`
+  return `${row.key ?? t('today.task')} · ${row.who === undefined ? t('today.unassigned') : row.who.name || formatUiPrimitiveText(row.who.kind === 'agent' ? 'gone.agent' : 'gone.person')}${created}`
 }
 
 /**
@@ -165,28 +165,10 @@ export { HOUR_MS }
  * @param from - sender id and recorded name.
  * @returns a localized name for work sessions and automations, else the recorded name.
  */
-export function actorNameOf(t: HomeTranslate, from: { readonly id: string; readonly name: string }): string {
+export function actorNameOf(t: HomeTranslate, from: { readonly id: string; readonly name: string; readonly kind?: string }): string {
   if (from.id === 'session') return t('workSession')
-  return from.id === AUTOMATION_SENDER ? t('alert.automation') : from.name
+  if (from.id === AUTOMATION_SENDER) return t('alert.automation')
+  return from.name || formatUiPrimitiveText(from.kind === 'agent' ? 'gone.agent' : 'gone.person')
 }
 
-const ALERT_REASONS = [
-  'invalid-event', 'no-route', 'duplicate', 'cooldown', 'daily-cap', 'token-cap', 'concurrency-limit', 'paused', 'lifecycle',
-  'autonomy-cap', 'quiet-hours',
-] as const
-
-/**
- * Plain words for the diagnostics of a failed automation run.
- * @param t - Home translator.
- * @param body - recorded lines, each `kind: detail`.
- * @returns the text to show; lines that are only codes are translated, and written explanations are kept.
- */
-export function alertText(t: HomeTranslate, body: string): string {
-  const lines = body.split('\n').map((line) => {
-    const code = /^(?:[a-z0-9-]+: )?([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(line.trim())?.[1]
-    if (code === undefined) return line
-    const known = ALERT_REASONS.find(reason => reason === code)
-    return t(known === undefined ? 'alert.reason.other' : `alert.reason.${known}`)
-  })
-  return [...new Set(lines)].join('\n')
-}
+export { alertText } from '../alert-words.ts'

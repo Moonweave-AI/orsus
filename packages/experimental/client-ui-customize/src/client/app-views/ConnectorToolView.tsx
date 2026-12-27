@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
-import { AppMark, Button, DisclosureRow, IconInspectOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, AppMark, Button, DisclosureRow, IconInspectOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import integrationsRemote from '@moonweaveai/orsus-experimental-integrations/remote'
 import type { AppView, DirectoryView, OperationView } from '@moonweaveai/orsus-experimental-integrations'
 import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
@@ -144,14 +144,14 @@ export function ConnectorToolRow(props: ConnectorToolRowProps): ReactNode {
       >
         <div className={css.toolBody}>
           {slice.state === 'unknown' && (
-            <div className={css.inlineNotice} role="alert">
+            <ErrorBar>
               <span>{t('tool.unknown', { app: appDisplayName })}</span>
-            </div>
+            </ErrorBar>
           )}
           {slice.state === 'error' && slice.errorText !== '' && (
-            <div className={css.inlineNotice} data-tone="danger" role="alert">
+            <ErrorBar>
               <span>{slice.errorText}</span>
-            </div>
+            </ErrorBar>
           )}
           {slice.hasResultData && (!isMutation || resultView !== undefined) ? (
             <ResultBlock

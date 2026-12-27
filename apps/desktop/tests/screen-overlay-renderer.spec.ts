@@ -182,9 +182,9 @@ describe('screen-overlay preload boundary', () => {
 })
 
 describe('ScreenOverlayCanvasRenderer', () => {
-  it('maps session states to accent (working), amber (paused/review), blue (teaching), and null (idle/finished)', () => {
+  it('maps session states to accent (working), blue (person in control, teaching), amber (review), and null (idle/finished)', () => {
     expect(resolveOverlayEdgeGlowColor('working')?.tone).toBe('accent')
-    expect(resolveOverlayEdgeGlowColor('paused')?.tone).toBe('amber')
+    expect(resolveOverlayEdgeGlowColor('paused')).toMatchObject({ tone: 'blue', pulse: false })
     expect(resolveOverlayEdgeGlowColor('review')?.tone).toBe('amber')
     expect(resolveOverlayEdgeGlowColor('teaching')?.tone).toBe('blue')
     expect(resolveOverlayEdgeGlowColor('ready')?.tone).toBe('blue')
@@ -506,5 +506,51 @@ describe('ScreenOverlayCanvasRenderer', () => {
     raf.flushFrame(200)
     expect(calls.some(c => c.op === 'fillText' && c.args[0] === 'Orsus')).toBe(true)
     renderer.dispose()
+  })
+})
+
+describe('inline overlay script', () => {
+  it('draws the screenshot flash without other content and fades only the pointer while the person has control', async () => {
+    const html = await serveScreenOverlayDocument(new Request(SCREEN_OVERLAY_URL)).text()
+    expect(html).toContain('ripples.length === 0 && capturedAt === null')
+    // The name badge is drawn in its own save block, after the faded pointer is restored.
+    expect(html).toMatch(/ctx\.fillStyle = accent\s+ctx\.fill\(\)\s+ctx\.restore\(\)\s+ctx\.save\(\)\s+ctx\.font = FONT_BADGE/u)
+  })
+})
+
+describe('thinking and reading', () => {
+  const working = (kind: 'think' | 'read'): ScreenOverlayUpdatePayload =>
+    ({ displayId: 1, scaleFactor: 2, state: { kind: 'working' }, activity: { kind } })
+
+  it('circles three dots at the top of the screen before there is a pointer', () => {
+    const { ctx, calls } = createRecordingCanvasContext()
+    const raf = createFakeRafHost({ reducedMotion: true })
+    const renderer = new ScreenOverlayCanvasRenderer(ctx, raf.host)
+    renderer.applyUpdate(working('think'))
+    expect(renderer.renderFrame(0)).toBe(false)
+    expect(calls.filter(call => call.op === 'arc' && call.args[2] === 2.6)).toHaveLength(3)
+  })
+
+  it('moves a line down the screen while it reads, and keeps animating', () => {
+    const { ctx, calls } = createRecordingCanvasContext()
+    const raf = createFakeRafHost()
+    const renderer = new ScreenOverlayCanvasRenderer(ctx, raf.host)
+    renderer.applyUpdate(working('read'))
+    expect(renderer.renderFrame(900)).toBe(true)
+    expect(calls).toContainEqual(expect.objectContaining({ op: 'moveTo', args: [0, 450] }))
+  })
+
+  it('lets the preload pass every drawn kind to the page', () => {
+    for (const kind of ['capture', 'think', 'read']) {
+      const listeners: ((event: unknown, payload: unknown) => void)[] = []
+      const api = createScreenOverlayPreloadApi({
+        on: (_channel: string, listener: (event: unknown, payload: unknown) => void) => { listeners.push(listener) },
+        off: () => {},
+      })
+      const seen: unknown[] = []
+      api.subscribe((payload) => { seen.push(payload) })
+      listeners[0]?.({}, { displayId: 1, scaleFactor: 1, state: { kind: 'working' }, activity: { kind } })
+      expect(seen).toHaveLength(1)
+    }
   })
 })

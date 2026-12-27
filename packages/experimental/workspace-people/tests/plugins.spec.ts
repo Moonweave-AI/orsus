@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import type { PluginInfo } from '@moonweaveai/orsus-plugin-manager'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { shownDetail } from '../src/plugins.ts'
 import { setup, type FakeBundle, type FakeServer, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -795,6 +796,12 @@ describe('a plugin that failed to load', () => {
       [{ name: 'pkg-broken', installed: true, enabled: true, error: { code: 'operation-error', diagnostic: '/srv/x failed' } }], [])
     expect(domain.get('plugin', EntityId('pkg-broken'), human(owner))).toMatchObject({ errorDetail: '/srv/x failed' })
     vi.unstubAllEnvs()
+    expect(shownDetail('C:\\Program Files\\Orsus\\x failed', 'C:\\', 'win32')).toBe('C:\\Program Files\\Orsus\\x failed')
+    expect(shownDetail(
+      'c:\\users\\ada\\x failed at file:///c:/Users/Ada/x and C:\\Users\\adam\\keep',
+      'C:\\Users\\ada\\',
+      'win32',
+    )).toBe('~\\x failed at file:///~/x and C:\\Users\\adam\\keep')
   })
 })
 

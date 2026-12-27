@@ -65,6 +65,11 @@ export interface SessionLineageEntry {
 interface OptionalSpaceRootPort {
   peek?(spaceId: string): { readonly rootDir: string; readonly workspaceId?: string } | undefined
   resolveDirSync?(spaceId: string): string | undefined
+  starterOfSession?(sessionId: string): string | undefined
+}
+
+interface OptionalWorkspaceCommsPort {
+  boundResidentId?(sessionId: string): string | undefined
 }
 
 interface OptionalWorkingDirectoryPort {
@@ -226,15 +231,28 @@ export class ExecutionEnvelopeService {
       const residentSpace = this.normalizeSpaceId(resident?.charter.personaPage.spaceId)
       spaceId = explicitSpace ?? chainSpace ?? residentSpace ?? this.defaultSpaceId()
       if (spaceId === undefined) throw new Error('No active workspace Space is available for this agent.')
-      actor = { kind: 'agent', id: residentId, spaceId }
+      const forMember = agent === undefined && session === undefined ? undefined : this.resolveForMember(spaceId, chain)
+      // Nobody who left the Space acts through an old Session, also when its agent has its own profile.
+      if (forMember !== undefined && this.ctx.spaceRegistry.hasLeftSpace(spaceId, forMember)) {
+        throw new Error(`The member who started this Session is not an active member of workspace Space '${spaceId}'.`)
+      }
+      actor = {
+        kind: 'agent',
+        id: residentId,
+        spaceId,
+        ...(forMember === undefined || forMember === residentId ? {} : { forMember }),
+      }
     } else {
       spaceId = explicitSpace ?? chainSpace ?? this.defaultSpaceId()
       if (spaceId === undefined) throw new Error('No active workspace Space is available.')
       const activeMembers = this.ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
       const account = this.ctx.spaceRegistry.getAccountScope()
-      // A signed-in account is the person at this computer: the Space's owner never stands in for them.
-      const principal = account.mode === 'account'
-        ? activeMembers.find(member => member.principalId === account.principalId)
+      const starter = this.sessionStarterIn(spaceId, chain, chainSpace)
+      // The agent of a Session acts with the rights of the member who started it. Without that record a signed-in
+      // account is the person at this computer: the Space's owner never stands in for them.
+      const actingId = starter ?? (account.mode === 'account' ? account.principalId : undefined)
+      const principal = actingId !== undefined
+        ? activeMembers.find(member => member.principalId === actingId)
         : activeMembers.find(member => member.role === 'owner')
           ?? activeMembers.find(member => member.role === 'admin')
           ?? activeMembers.find(member => member.role === 'member')
@@ -344,6 +362,7 @@ export class ExecutionEnvelopeService {
   ): string | undefined {
     const sessionsStore = this.ctx.get('sessions')
     const bindings = this.ctx.get('residentBindings')
+    const comms = readOptionalService(this.ctx, 'workspaceComms') as OptionalWorkspaceCommsPort | undefined
     for (const node of chain) {
       if (bindings !== undefined && node.session !== undefined) {
         try {
@@ -357,6 +376,8 @@ export class ExecutionEnvelopeService {
         const direct = bindings.boundResidentId(node.id as never)
         if (direct !== undefined) return direct
       }
+      const commsBound = comms?.boundResidentId?.(node.id)
+      if (typeof commsBound === 'string' && commsBound.trim() !== '') return commsBound.trim()
       const recorded = this.lineage.get(node.id)?.residentId
       if (recorded !== undefined) return recorded
     }
@@ -415,9 +436,82 @@ export class ExecutionEnvelopeService {
 
   private directSessionResidentId(session: Session): string | undefined {
     const bindings = this.ctx.get('residentBindings')
-    if (bindings === undefined) return undefined
-    const direct = bindings.boundResidentId(session.id)
-    return direct === undefined ? undefined : String(direct)
+    const direct = bindings?.boundResidentId(session.id)
+    if (direct !== undefined) return String(direct)
+    const comms = readOptionalService(this.ctx, 'workspaceComms') as OptionalWorkspaceCommsPort | undefined
+    const commsBound = comms?.boundResidentId?.(String(session.id))
+    return typeof commsBound === 'string' && commsBound.trim() !== '' ? commsBound.trim() : undefined
+  }
+
+  /**
+   * Name the member an agent's write is for, only where a record says so: the member who started the Session or a
+   * parent of it, the member who authorised its work set, or the only person of the Space.
+   * @param spaceId - Space the write runs in.
+   * @param agent - writing agent; without one nothing is named.
+   * @returns that member's principal id, or undefined when no record names one.
+   */
+  memberBehind(spaceId: string, agent: ToolRunContext['agent'] | undefined): string | undefined {
+    if (agent === undefined) return undefined
+    return this.resolveForMember(spaceId, this.walkChain(agent.session, String(agent.id)))
+  }
+
+  /**
+   * The member who started a Session or a parent of it, whose rights its agent has.
+   * @param spaceId - Space the agent acts in.
+   * @param chain - the Session and its parents.
+   * @param sessionSpace - Space the Session belongs to, when recorded.
+   * @returns the starter's principal id; undefined when none is recorded or the id belongs to no member, as before an account was linked.
+   * @throws Error when the starter left `spaceId`, or belongs to the Session's own Space but not to `spaceId`.
+   */
+  private sessionStarterIn(
+    spaceId: string,
+    chain: readonly { readonly id: string }[],
+    sessionSpace: string | undefined,
+  ): string | undefined {
+    const spaceRoot = readOptionalService(this.ctx, 'spaceRoot') as OptionalSpaceRootPort | undefined
+    const registry = this.ctx.spaceRegistry
+    // A Session opened for a comment mention records its member only as the authorizer of its work set.
+    const authorizer = (id: string): string | undefined => {
+      const by = registry.getSessionWorkSet(id)?.authorizedBy
+      const kind = by === undefined || by === null ? undefined : registry.getPrincipal(by)?.kind
+      return kind === 'local-user' || kind === 'account' ? by ?? undefined : undefined
+    }
+    const starter = chain.map(node => spaceRoot?.starterOfSession?.(node.id)?.trim()).find(id => id !== undefined && id !== '')
+      ?? chain.map(node => authorizer(node.id)).find(id => id !== undefined)
+    if (starter === undefined) return undefined
+    const membership = registry.listMembers(spaceId).find(member => member.principalId === starter)
+    if (membership?.status === 'active') return starter
+    const belongsElsewhere = sessionSpace !== undefined && sessionSpace !== spaceId && !registry.isLocalOwnerPrincipal(starter)
+      && registry.listMembers(sessionSpace).some(member => member.principalId === starter)
+    if (membership !== undefined || belongsElsewhere || registry.hasLeftSpace(spaceId, starter)) {
+      throw new Error(`The member who started this Session is not an active member of workspace Space '${spaceId}'.`)
+    }
+    return undefined
+  }
+
+  private resolveForMember(
+    spaceId: string,
+    chain: readonly { readonly id: string; readonly session?: Session }[],
+  ): string | undefined {
+    const spaceRoot = readOptionalService(this.ctx, 'spaceRoot') as OptionalSpaceRootPort | undefined
+    for (const node of chain) {
+      const starter = spaceRoot?.starterOfSession?.(node.id)
+      if (typeof starter === 'string' && starter.trim() !== '') return starter.trim()
+    }
+    const registry = this.ctx.spaceRegistry
+    const people = registry.listMembers(spaceId).filter((member) => {
+      const kind = registry.getPrincipal(member.principalId)?.kind
+      return member.status === 'active' && (kind === 'local-user' || kind === 'account')
+    })
+    for (const node of chain) {
+      // A ledger alias such as `owner` matches no member and names nobody here.
+      const authorizer = registry.getSessionWorkSet(node.id)?.authorizedBy
+      if (authorizer === undefined || authorizer === null) continue
+      // A guest or a member who left stays the one named: the only other person must not stand in for them.
+      if (people.some(person => person.principalId === authorizer) || registry.hasLeftSpace(spaceId, authorizer)) return authorizer
+    }
+    const members = people.filter(person => person.role !== 'guest')
+    return members.length === 1 ? members[0]?.principalId : undefined
   }
 
   private resolveAuthority(actor: WorkspaceActor, session: Session | undefined): ExecutionEnvelope['authority'] {

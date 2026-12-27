@@ -2111,6 +2111,25 @@ describe('Duty Admission Subsystem', () => {
     }
     await deliver('a2')
     await expect(deliver('a3')).resolves.toMatchObject({ decision: 'dropped', reason: 'daily-cap' })
+    expect(ctx.duties.automationUseToday?.(residentA)).toEqual({ used: 2, limit: 2 })
+  })
+
+  it('shows the limit of the agent\'s own automation duty and counts today\'s runs again after a restart', async () => {
+    const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 10, 'automation')])
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    const config = Config({ triageModel: 'mock-triage' })
+    const first = await ctx.plugin(createDutyPlugin({ clock, triggerLimits: () => true }), config)
+    ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: true,
+    }))))
+    await expect(ctx.duties.deliver({
+      id: TriggerEventId('own-1'), kind: 'automation', origin: { source: 'automations', ref: 'rule-1' }, trust: 'internal',
+      dedupeKey: 'own-1', occurredAt: clock.now(), payload: [{ type: 'text', text: 'Write the summary.' }], targets: [residentA],
+    })).resolves.toMatchObject({ decision: 'activated' })
+    expect(ctx.duties.automationUseToday?.(residentA)).toEqual({ used: 1, limit: 10, own: true })
+    await first.dispose()
+    await ctx.plugin(createDutyPlugin({ clock, triggerLimits: () => true }), config)
+    expect(ctx.duties.automationUseToday?.(residentA)).toEqual({ used: 1, limit: 10, own: true })
   })
 
   it('drops a limited trigger when ctx.autonomy cannot install the ceiling', async () => {

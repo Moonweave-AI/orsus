@@ -124,7 +124,7 @@ describe('ToolCallTree', () => {
     const row = view.container.querySelector('[data-chat-call-id="w1"]')
     expect(row?.getAttribute('data-chat-anchor-key')).toBe('call:w1')
     expect(view.container.querySelector('[data-variant="others"]')).not.toBeNull()
-    expect(view.getByText('w1')).toBeTruthy()
+    expect(view.queryByText('w1')).toBeNull()
   })
 
   it('renders a current-ID leaf under its historical-ID parent', () => {

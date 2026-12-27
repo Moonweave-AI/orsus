@@ -16,7 +16,6 @@ export function browserDefinition(t: TranslateNS<'sidebarBrowser'>): SidebarRigh
   return {
     id: BROWSER_ID,
     kind: BROWSER_KIND,
-    blankPageKind: 'environment',
     multiple: true,
     priority: 'builtin',
     title: () => t('type.label'),

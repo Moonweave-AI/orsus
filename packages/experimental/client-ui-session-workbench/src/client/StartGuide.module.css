@@ -12,9 +12,15 @@
 
 .launchpad {
   box-sizing: border-box;
-  width: min(100%, 600px);
+  width: min(100%, 320px);
   margin: auto;
-  padding: 32px 16px 52px;
+  padding: 24px 16px;
+}
+
+.drawing {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
 }
 
 .omni {
@@ -28,12 +34,16 @@
   font-weight: 500;
 }
 
-/* The working-tree entry shares the heading's line, so the centred page keeps its height. */
-.suggested { position: relative; }
-
 .tools {
   display: flex;
   flex-direction: column;
+  margin-top: 12px;
+}
+
+.tools small {
+  margin-inline-start: auto;
+  color: var(--dsw-text-3);
+  font-size: var(--dsw-font-size-12);
 }
 
 .tools button,
@@ -113,24 +123,6 @@
 
   .suggestion:hover::before,
   .suggestion:hover + .suggestion::before {
-    opacity: 0;
-  }
-}
-
-.reviewLink {
-  position: absolute;
-  top: -2px;
-  right: -8px;
-}
-
-.reviewLink small {
-  color: var(--dsw-text-3);
-  font-size: var(--dsw-font-size-12);
-}
-
-/* Beside other suggestions, a pointer device shows the link while the section has the pointer or focus. */
-@media (hover: hover) {
-  .suggested:not(:hover, :focus-within) .reviewLink:not(:only-of-type) {
     opacity: 0;
   }
 }

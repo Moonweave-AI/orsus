@@ -2,13 +2,14 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { CircleCheck, CircleDashed, Clock, CircleX, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react'
-import { Button, ErrorState, Menu, MarkdownDelegateProvider, MarkdownText, useMarkdownDelegate } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, ErrorState, Menu } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MenuEntry } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { Ability, LocalText, ReviewState } from '@moonweaveai/orsus-experimental-code-review/types'
 import type { Failure } from './controller.ts'
 import { HEAD_MOVED } from './controller.ts'
 import type { CodeReviewKey } from './locales.ts'
+import { ReviewBody } from './ReviewBody.tsx'
 import css from './CodeReview.module.css'
 
 /** Translator of this page's dictionary. */
@@ -163,14 +164,5 @@ export function coerceText(value: unknown): string {
  * the reader asks for it.
  */
 export function OutsideMarkdown({ text, t }: { text: string | null | undefined; t: Translate }): ReactNode {
-  const outer = useMarkdownDelegate()
-  return (
-    <MarkdownDelegateProvider openExternalLink={outer.openExternalLink} openInternalLink={outer.openInternalLink}
-      holdRemoteImages={host => t('image.show', { host })}>
-      <MarkdownText text={coerceText(text)} variant="compact" labels={{
-        code: { copyLabel: t('code.copy'), copiedLabel: t('code.copied') },
-        footnotes: t('code.footnotes'),
-      }} />
-    </MarkdownDelegateProvider>
-  )
+  return <ReviewBody text={coerceText(text)} t={t} />
 }

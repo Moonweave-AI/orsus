@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-space-chat",
   "description": "Chat channels, resident chat delivery, bus projection, and card actions that write back to the agent bus",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
   },
@@ -51,6 +51,7 @@
     "@moonweaveai/orsus-experimental-duty": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*"
   },
@@ -72,6 +73,7 @@
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
     "@moonweaveai/orsus-session-reference": "workspace:*",
     "@moonweaveai/orsus-skill": "workspace:*",
     "@moonweaveai/orsus-skill-filesystem": "workspace:*",

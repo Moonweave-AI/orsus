@@ -49,6 +49,8 @@ function recordingInbox(): Recording {
       registerRecipientRouter: () => () => undefined,
       registerApprovalOwner: () => () => undefined,
       expireRetiredRequests: () => Promise.reject(new Error('unused')),
+      bindQuestionContinuation: () => () => undefined,
+      closeQuestion: () => Promise.reject(new Error('unused')),
       describeToolApproval: () => ({ approved: () => false, decision: () => undefined, release: () => {} }),
       post: async (item) => {
         if (recording.fail) throw new Error('inbox down')

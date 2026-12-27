@@ -7,6 +7,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { RemoteHelperClient, SSH_PROTOCOL_VERSION, SshRpcPeer, type HelperTransport } from '@moonweaveai/orsus-remote-helper'
 import { SshTransport } from '../src/transport.ts'
+import { classifySshFailure } from '../src/probe.ts'
 
 const mocks = vi.hoisted(() => ({
   spawn: vi.fn(),
@@ -180,4 +181,68 @@ describe.skipIf(process.platform === 'win32')('SshTransport as HelperTransport',
       expect(mocks.execFile).not.toHaveBeenCalled()
     },
   )
+})
+
+describe('SshTransport Windows process lifecycle and probe classification', () => {
+  it('classifies missing ssh.exe binaries even when the path contains spaces', () => {
+    expect(classifySshFailure('spawn C:\\Program Files\\OpenSSH\\ssh.exe ENOENT')).toBe('no-client')
+    expect(classifySshFailure('spawn ssh.exe ENOENT')).toBe('no-client')
+  })
+
+  it('spawns Windows ssh.exe with windowsHide and awaits bridge exit before close completes', async () => {
+    const master = new FakeChild()
+    class DelayedChild extends EventEmitter {
+      readonly stdin = new PassThrough()
+      readonly stdout = new PassThrough()
+      readonly stderr = new PassThrough()
+      readonly signals: string[] = []
+      releaseClose(): void {
+        this.emit('close', 0, null)
+      }
+      kill(signal = 'SIGTERM'): boolean {
+        this.signals.push(signal)
+        return true
+      }
+    }
+    const bridge = new DelayedChild()
+    mocks.mkdtemp.mockResolvedValue('C:\\Temp\\orsus-ssh-win')
+    mocks.rm.mockResolvedValue(undefined)
+    mocks.spawn.mockImplementationOnce(() => master).mockImplementationOnce(() => bridge)
+    mocks.connect.mockImplementation(() => {
+      const sock = new FakeSocket()
+      queueMicrotask(() => { sock.emit('connect') })
+      return sock
+    })
+    const transport = new SshTransport({
+      host: 'win-alias',
+      launch: { kind: 'executable' },
+      helper: '/opt/orsus/dsh-ssh-helper',
+      requestTimeoutMs: 5000,
+      platform: 'win32',
+    })
+    onTestFinished(() => {
+      master.stderr.destroy()
+      bridge.stderr.destroy()
+      vi.clearAllMocks()
+    })
+
+    const channel = await transport.open()
+    expect(mocks.spawn).toHaveBeenNthCalledWith(1, 'ssh.exe', expect.any(Array), expect.objectContaining({ windowsHide: true }))
+
+    const stream = await channel.openStream({ path: '/tmp/remote-helper/stdout', capability: 'b'.repeat(64) })
+    expect(mocks.spawn).toHaveBeenNthCalledWith(2, 'ssh.exe', expect.any(Array), expect.objectContaining({ windowsHide: true }))
+    stream.destroy()
+
+    let closed = false
+    const closing = transport.close().then(() => { closed = true })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(master.signals).toContain('SIGTERM')
+    expect(bridge.signals).toContain('SIGTERM')
+    expect(closed).toBe(false)
+
+    bridge.releaseClose()
+    await closing
+    expect(closed).toBe(true)
+  })
 })

@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { ECharts, EChartsOption } from 'echarts'
-import { IconDataOutlineRegular, IconCodeOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, IconDataOutlineRegular, IconCodeOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import type { SpaceBlock } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceBlockPresentation } from './SpaceBlockPresentation.tsx'
@@ -150,14 +151,14 @@ export function DiagramPreview({ format, source, label, t }: {
       void render().catch((failure: unknown) => {
         if (cancelled()) return
         scratch.replaceChildren()
-        setError(failure instanceof Error ? failure.message : String(failure))
+        setError(spaceFailureText(failure, t))
       })
     }, 180)
     return () => { lifetime.abort(); clearTimeout(timer); resize?.disconnect(); chart?.dispose(); scratch.remove() }
   }, [format, source, visible, themeVersion, t])
   return <><div ref={host} className={css.diagram} role="img" aria-label={label} />
     {source.trim() === '' ? <p className={css.notice}>{t('diagram.empty')}</p> : null}
-    {error === null ? null : <p className={css.error} role="alert">{t('diagram.failed')}: {error}</p>}</>
+    {error === null ? null : <ErrorBar>{t('diagram.failed')}: {error}</ErrorBar>}</>
 }
 
 function record(value: unknown): value is Record<string, unknown> {

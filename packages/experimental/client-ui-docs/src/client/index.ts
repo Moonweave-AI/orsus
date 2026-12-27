@@ -10,7 +10,7 @@ import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import { createDerivedStore } from '@moonweaveai/orsus-client-store'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityBase, KindView, Source } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { createHostDocsAiRunner } from './ai-runner.ts'
 import { DocsController } from './controller.ts'
@@ -74,7 +74,7 @@ function mergePeople(
     if (!byId.has(item.id)) {
       byId.set(item.id, {
         id: item.id,
-        name: item.name ?? item.id,
+        name: item.name ?? formatUiPrimitiveText('unnamed.member'),
         kind: item.kind ?? 'agent',
         ...(item.avatar === undefined ? {} : { avatar: item.avatar }),
         ...(item.online === undefined ? {} : { online: item.online }),
@@ -83,6 +83,25 @@ function mergePeople(
     }
   }
   return [...byId.values()]
+}
+
+/** The part of the Space Remote that lists the agents anchored on records of this Space. */
+interface RecordRemote {
+  snapshot: (request: { spaceId: string; actorId: string }) => Promise<{
+    readonly ok: boolean
+    readonly value?: { readonly directoryAgents?: readonly { readonly id: string; readonly pageId: string }[] }
+  }>
+}
+
+/** The part of the workspace store that finds a loaded record. */
+interface RecordStore {
+  load(kind: string): Promise<void>
+  find(kind: string, id: string): unknown
+}
+
+/** The part of the entity router that opens a record in its own view. */
+interface RecordRouter {
+  open(ref: { readonly kind: string; readonly id: string }, mode: 'main'): void
 }
 
 /** The part of the Space Remote that files a page access request. */
@@ -161,7 +180,10 @@ export function apply(ctx: Context): void {
   ctx.effect(() => () => { commands.dispose() }, 'client-ui-docs: controller')
   ctx.effect(() => {
     const retainUnsaved = (event: BeforeUnloadEvent): void => {
-      if (commands.hasUnsavedChanges()) event.preventDefault()
+      if (!commands.hasUnsavedChanges()) return
+      event.preventDefault()
+      // Typed text waits for a pause before it is written; closing does not wait.
+      void commands.flush()
     }
     window.addEventListener('beforeunload', retainUnsaved)
     return () => { window.removeEventListener('beforeunload', retainUnsaved) }
@@ -177,7 +199,25 @@ export function apply(ctx: Context): void {
     return () => undefined
   }, 'client-ui-docs: load docs and comments')
   const lang = (): string => ctx.locale.getLocale().active
-  const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now() })
+  /** The view of the task, project, goal or file with this id, or the profile of the agent whose persona record has it. */
+  const openRecord = async (pageId: string): Promise<(() => void) | undefined> => {
+    const router = kit.optionalService(ctx, 'entityRouter') as RecordRouter | undefined
+    const store = ctx.workspaceStore as RecordStore
+    if (router !== undefined) {
+      for (const kind of ['task', 'project', 'goal', 'file']) {
+        await store.load(kind)
+        if (store.find(kind, pageId) !== undefined) return () => { router.open({ kind, id: pageId }, 'main') }
+      }
+    }
+    const at = asking()
+    const openProfile = kit.optionalService(ctx, 'uiPeopleOpenAgentProfile') as ((agentId: string) => void) | undefined
+    if (at === undefined || openProfile === undefined) return undefined
+    const space = kit.optionalService(ctx, 'remote.space') as RecordRemote
+    const result = await space.snapshot({ spaceId: at.spaceId, actorId: at.actorId })
+    const agent = result.ok ? result.value?.directoryAgents?.find(candidate => candidate.pageId === pageId) : undefined
+    return agent === undefined ? undefined : () => { openProfile(agent.id) }
+  }
+  const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now(), openRecord })
   const openSignIn = kit.signInOpener(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
   const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'), { onSignIn: openSignIn })
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))

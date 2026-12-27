@@ -390,6 +390,29 @@ describe('duty heartbeat source', () => {
     dispose()
   })
 
+  it('arms again from the new cadence on restart', async () => {
+    const clock = createFakeClock(START)
+    let minutes = 1440
+    const emit = vi.fn()
+    const source = createDutyHeartbeatSource({
+      clock,
+      residents: () => [ResidentId('gina')],
+      providers: [{ name: 'one', collect: () => [{ kind: 'task', summary: 'do it' }] }],
+      ledger: { recordNoop: vi.fn() },
+      minutes: 30,
+      jitterMinutes: 0,
+      cadence: () => ({ minutes, jitterMinutes: 0 }),
+      random: () => 0.5,
+      onError: vi.fn(),
+    })
+    const dispose = source.start(emit)
+    minutes = 15
+    source.restart(ResidentId('gina'))
+    await clock.advance(15 * 60 * 1000)
+    expect(emit).toHaveBeenCalledTimes(1)
+    dispose()
+  })
+
   describe('per-resident cadence, gate and payload', () => {
     const MINUTE = 60_000
     const providers: AgendaProvider[] = [{ name: 'one', collect: () => [{ kind: 'task', summary: 'do it' }] }]

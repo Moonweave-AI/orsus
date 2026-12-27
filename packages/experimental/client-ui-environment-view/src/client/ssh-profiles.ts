@@ -73,6 +73,14 @@ export interface SshProfileInput {
   readonly strictHostKeyChecking?: SshStrictHostKeyChecking | undefined
 }
 
+/** Why a connection failed; mirrors the Host's `SshProblem`. */
+export type SshProblem = typeof SSH_PROBLEMS[number]
+
+const SSH_PROBLEMS = ['unknown-host-key', 'changed-host-key', 'auth', 'key-file', 'unknown-host', 'refused', 'timeout',
+  'no-route', 'no-client', 'other'] as const
+
+const isSshProblem = (value: unknown): value is SshProblem => SSH_PROBLEMS.some(problem => problem === value)
+
 /** Result of testing connectivity to one SSH profile. */
 export interface SshProfileTestResult {
   /** Whether the SSH handshake/probe succeeded. */
@@ -87,6 +95,8 @@ export interface SshProfileTestResult {
   readonly hasHelper?: boolean | undefined
   /** Optional diagnostic detail on failure. */
   readonly error?: string | undefined
+  /** Cause of the failure, for localized guidance. */
+  readonly problem?: SshProblem | undefined
 }
 
 /** One remote subdirectory returned by SSH remote directory browsing. */
@@ -199,6 +209,8 @@ export interface SshProfilesRemote {
    * @returns count of imported profiles and optional updated list.
    */
   importConfig(signal?: AbortSignal): Promise<SshProfileImportResult>
+  /** Import a single alias without overwriting an existing profile. */
+  importAlias?(alias: string, signal?: AbortSignal): Promise<SshProfileItem | undefined>
   /**
    * List subdirectories on a saved or unsaved SSH host for remote workspace selection.
    * @param input - connection fields and optional starting remote directory path.
@@ -212,7 +224,7 @@ export interface SshProfilesRemote {
    * @param profileIdOrAlias - saved profile id or alias.
    * @param signal - cancels the bind request.
    */
-  bindSession?(sessionId: string, profileIdOrAlias: string, signal?: AbortSignal): Promise<void>
+  bindSession?(sessionId: string, profileIdOrAlias: string, signal?: AbortSignal): Promise<void | 'queued'>
 }
 
 function tokenizeCommand(raw: string): string[] {
@@ -524,6 +536,7 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       ...(typeof obj.hasNode === 'boolean' ? { hasNode: obj.hasNode } : {}),
       ...(typeof obj.hasHelper === 'boolean' ? { hasHelper: obj.hasHelper } : {}),
       ...(typeof obj.error === 'string' ? { error: obj.error } : {}),
+      ...(isSshProblem(obj.problem) ? { problem: obj.problem } : {}),
     }
   }
 
@@ -550,7 +563,7 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       const value = unwrapResult(rawResult)
       const normalized = normalizeProfile(value)
       if (normalized !== undefined) return normalized
-      const { identityFile, proxyJump, workspace, ...rest } = input
+      const { identityFile, proxyJump, workspace, secret: _secret, ...rest } = input
       return {
         ...rest,
         id: input.id ?? input.name,
@@ -565,6 +578,18 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
     },
     test: (id, signal) => probe(id, signal),
     testDraft: (connection, signal) => probe(connection, signal),
+    ...(importMethod?.name === 'importSshConfig' ? {
+      async importAlias(alias: string, signal?: AbortSignal) {
+        const lookup = async () => {
+          const result = unwrapResult(await listMethod.fn(signal))
+          return Array.isArray(result) ? result.map(normalizeProfile).find(profile => profile?.name === alias) : undefined
+        }
+        const saved = await lookup()
+        if (saved !== undefined) return saved
+        unwrapResult(await importMethod.fn({ alias }, signal))
+        return await lookup()
+      },
+    } : {}),
     async importConfig(signal) {
       if (importMethod === undefined) throw new Error('SSH config import is unavailable')
       const rawResult = importMethod.name === 'importSshConfig'
@@ -614,7 +639,9 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
     }),
     ...(bindMethod === undefined ? {} : {
       async bindSession(sessionId, profileIdOrAlias, signal) {
-        unwrapResult(await bindMethod.fn(sessionId, profileIdOrAlias, signal))
+        const result = unwrapResult(await bindMethod.fn(sessionId, profileIdOrAlias, signal))
+        if (typeof result === 'object' && result !== null && 'status' in result && result.status === 'queued') return 'queued' as const
+        return undefined
       },
     }),
   }

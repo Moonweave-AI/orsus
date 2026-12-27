@@ -36,9 +36,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import {
+import { ErrorBar,
   EmptyState, Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEditOutlineRegular,
-  IconFolderCloseRegular, IconFolderOpenRegular, IconPlusOutlineRegular, Modal,
+  IconFolderCloseRegular, IconFolderOpenRegular, IconPlusOutlineRegular, isComposingKey, Modal,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DirectoryEntry, DirectoryListing } from '@moonweaveai/orsus-api-remotes/client'
 import type { Translate } from '@moonweaveai/orsus-client-locale/client'
@@ -114,7 +114,9 @@ const DRAFT_PREVIEW_DEBOUNCE_MS = 250
  * by its own path.
  */
 function displayCrumbs(listing: DirectoryListing, homeLabel: string): DirectoryEntry[] {
-  const homeIndex = listing.crumbs.findIndex(crumb => crumb.path === listing.home)
+  const fold = separatorOf(listing) === '\\' ? (value: string): string => value.toLowerCase() : (value: string): string => value
+  const home = fold(listing.home)
+  const homeIndex = listing.crumbs.findIndex(crumb => fold(crumb.path) === home)
   if (homeIndex === -1) return listing.crumbs
   const tail = listing.crumbs.slice(homeIndex + 1)
   return [{ name: homeLabel, path: listing.home, hidden: false }, ...tail]
@@ -791,7 +793,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
       <div
         className={css.editorScope}
         onKeyDown={(event) => {
-          if (event.key !== 'Escape' || pathDraft === null) return
+          if (event.key !== 'Escape' || pathDraft === null || composingRef.current || isComposingKey(event)) return
           // stopPropagation keeps the card-scope Escape from the Modal's
           // document listener.
           event.stopPropagation()
@@ -910,7 +912,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
                   // wrapper above (they must work after focus Tabs onto the
                   // rows); this handler owns only submission.
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !composingRef.current) {
+                    if (event.key === 'Enter' && !composingRef.current && !isComposingKey(event)) {
                       event.preventDefault()
                       // Trim only detects a blank draft; the Host gets the
                       // original text — a real directory name may end in
@@ -971,7 +973,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
           * on every navigation away from it. */}
           {(parent?.truncated === true || child?.truncated === true)
           && <div className={css.status} role="status">{t('browser.truncated')}</div>}
-          {error !== null && <div className={css.error} role="alert">{error}</div>}
+          {error !== null && <ErrorBar>{error}</ErrorBar>}
         </div>
         <div className={css.footerBar}>
           <Button
@@ -1036,7 +1038,8 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
             onChange={(event) => { setFolderDraft(event.target.value) }}
             {...compositionGuard}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !composingRef.current) {
+              if (composingRef.current || isComposingKey(event)) return
+              if (event.key === 'Enter') {
                 event.preventDefault()
                 confirmCreate()
               }
@@ -1046,7 +1049,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
               }
             }}
           />
-          {createError !== null && <div className={css.error} role="alert">{createError}</div>}
+          {createError !== null && <ErrorBar>{createError}</ErrorBar>}
           <div className={css.createActions}>
             <Button variant="ghost" disabled={creatingFolder} onClick={() => { setFolderDraft(null) }}>{t('browser.cancel')}</Button>
             <Button

@@ -1,6 +1,6 @@
 /** Goal page check-in composer (with `@` and `[[` entity picker) and unified What happened chronological feed. */
 import { useMemo, useState, type RefObject, type ReactNode } from 'react'
-import {
+import { ErrorBar,
   Button, EntityRichText, isComposingKey, MenuSurface, QuietArea, Tag, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { formatEntityMarkdownLink } from '@moonweaveai/orsus-entity-ref/types'
@@ -15,8 +15,40 @@ import css from './Goals.module.css'
 
 type TimelineEvent =
   | { readonly kind: 'checkin'; readonly key: string; readonly at: number; readonly checkin: GoalCheckInEntity }
-  | { readonly kind: 'kr'; readonly key: string; readonly at: number; readonly krName: string; readonly valueText: string; readonly by?: string | undefined; readonly note?: string | undefined }
+  | { readonly kind: 'kr'; readonly key: string; readonly at: number; readonly krName: string; readonly valueText: string; readonly by?: string | undefined; readonly agentAuthored?: true | undefined; readonly forMember?: string | undefined; readonly note?: string | undefined }
   | { readonly kind: 'activity'; readonly key: string; readonly at: number; readonly item: GoalActivityItem }
+
+interface GoalFeedAuthor {
+  readonly avatar: kit.PersonAvatarProps
+  readonly forText?: string | undefined
+}
+
+function GoalFeedItem({
+  author, timeContent, badge, draft, actions, children,
+}: {
+  readonly author: GoalFeedAuthor
+  readonly timeContent: ReactNode
+  readonly badge?: ReactNode
+  readonly draft?: boolean | undefined
+  readonly actions?: ReactNode
+  readonly children: ReactNode
+}): ReactNode {
+  return (
+    <div className={css.feedItem} data-draft={draft === true ? 'true' : undefined}>
+      <kit.PersonAvatar {...author.avatar} size={28} />
+      <div className={css.feedBody}>
+        <div className={css.feedHead}>
+          <span className={css.feedAuthor}>{author.avatar.name}</span>
+          {author.forText !== undefined && <span className={css.metaMuted}>{author.forText}</span>}
+          {badge}
+          <span className={`${css.metaMuted} ${css.tnum}`}>{timeContent}</span>
+        </div>
+        <div className={css.feedText}>{children}</div>
+        {actions}
+      </div>
+    </div>
+  )
+}
 
 /** Props of {@link GoalCheckInComposer}. */
 export interface GoalCheckInComposerProps {
@@ -202,13 +234,42 @@ export function GoalWhatHappened({
         const val = Math.round(pt.value * scale * 10) / 10
         events.push({
           kind: 'kr', key: `kr:${kr.id}:${pt.at}:${idx}`, at: pt.at, krName: kr.name,
-          valueText: `${fmtNumber(val)}${display.unit}`, by: pt.by, note: pt.note,
+          valueText: `${fmtNumber(val)}${display.unit}`, by: pt.by, agentAuthored: pt.agentAuthored,
+          forMember: pt.forMember, note: pt.note,
         })
       }
     }
     for (const entry of validActivity) events.push({ kind: 'activity', key: `act:${entry.id}`, at: entry.at, item: entry })
     return events.sort((a, b) => b.at - a.at)
   }, [goal.checkins, goal.krs, validActivity])
+
+  const authorOf = (
+    id: string | undefined,
+    agentAuthored?: true,
+    forMember?: string,
+  ): { readonly avatar: kit.PersonAvatarProps; readonly forText?: string | undefined } => {
+    if (agentAuthored === true) {
+      const person = id === undefined ? undefined : personOf(id)
+      const isAgent = person?.kind === 'agent'
+      const memberId = forMember ?? (!isAgent ? id : undefined)
+      const memberName = memberId !== undefined && memberId !== '' ? (personOf(memberId)?.name ?? nameOf(memberId)) : undefined
+      return {
+        avatar: isAgent
+          ? { id: person.id, name: person.name, kind: 'agent' as const, avatar: person.avatar }
+          : { name: t('agent'), kind: 'agent' as const },
+        ...(memberName !== undefined ? { forText: t('forMember', { name: memberName }) } : {}),
+      }
+    }
+    const person = personOf(id)
+    const isAgent = person?.kind === 'agent'
+    const memberName = isAgent && forMember !== undefined && forMember !== ''
+      ? (personOf(forMember)?.name ?? nameOf(forMember))
+      : undefined
+    return {
+      avatar: { id, name: id === undefined ? t('result.auto') : person?.name ?? nameOf(id), kind: person?.kind ?? 'human', avatar: person?.avatar },
+      ...(memberName !== undefined ? { forText: t('forMember', { name: memberName }) } : {}),
+    }
+  }
 
   const shown = feedAll ? timeline : timeline.slice(0, 4)
 
@@ -222,7 +283,7 @@ export function GoalWhatHappened({
           </Button>
         )}
       </div>
-      {activityLoadFailed && <p className={css.errText} role="alert">{t('whatHappened.loadError')}</p>}
+      {activityLoadFailed && <ErrorBar>{t('whatHappened.loadError')}</ErrorBar>}
       {shown.length === 0 ? (
         activityLoadFailed ? null : <p className={css.emptyInline}>{t('whatHappened.empty')}</p>
       ) : (
@@ -230,68 +291,53 @@ export function GoalWhatHappened({
           {shown.map((entry) => {
             if (entry.kind === 'checkin') {
               const ci = entry.checkin
-              const author = personOf(ci.who)
-              const authorName = author?.name ?? nameOf(ci.who)
+              const author = authorOf(ci.who, ci.agentAuthored, ci.forMember)
               return (
-                <div key={entry.key} className={css.feedItem} data-draft={ci.draft === true ? 'true' : undefined}>
-                  <kit.PersonAvatar id={ci.who} kind={author?.kind ?? 'human'} name={authorName} avatar={author?.avatar} size={28} />
-                  <div className={css.feedBody}>
-                    <div className={css.feedHead}>
-                      <span className={css.feedAuthor}>{authorName}</span>
-                      {ci.draft === true ? <Tag tone="warning">{t('checkIn.draft')}</Tag> : <HealthBadge t={t} health={ci.health} />}
-                      <span className={`${css.metaMuted} ${css.tnum}`}>{goalDate(t, ci.at)} · {agoText(t, ci.at, now)}</span>
+                <GoalFeedItem
+                  key={entry.key}
+                  author={author}
+                  draft={ci.draft}
+                  badge={ci.draft === true ? <Tag tone="warning">{t('checkIn.draft')}</Tag> : <HealthBadge t={t} health={ci.health} />}
+                  timeContent={<>{goalDate(t, ci.at)} · {agoText(t, ci.at, now)}</>}
+                  actions={!readOnly ? (
+                    <div className={css.feedActs}>
+                      {ci.draft === true ? (
+                        <>
+                          <Button size="xs" variant="primary" onClick={() => { ops.publishCheckIn(ci.id) }}>{t('checkIn.publish')}</Button>
+                          <Button size="xs" variant="secondary" onClick={() => { ops.discardCheckIn(ci.id) }}>{t('checkIn.discard')}</Button>
+                        </>
+                      ) : (
+                        <Button size="xs" variant="ghost" onClick={() => { ops.deleteCheckIn(ci.id) }}>{t('checkIn.delete')}</Button>
+                      )}
                     </div>
-                    <div className={css.feedText}><EntityRichText text={ci.text} /></div>
-                    {!readOnly && (
-                      <div className={css.feedActs}>
-                        {ci.draft === true ? (
-                          <>
-                            <Button size="xs" variant="primary" onClick={() => { ops.publishCheckIn(ci.id) }}>{t('checkIn.publish')}</Button>
-                            <Button size="xs" variant="secondary" onClick={() => { ops.discardCheckIn(ci.id) }}>{t('checkIn.discard')}</Button>
-                          </>
-                        ) : (
-                          <Button size="xs" variant="ghost" onClick={() => { ops.deleteCheckIn(ci.id) }}>{t('checkIn.delete')}</Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                  ) : null}
+                >
+                  <EntityRichText text={ci.text} />
+                </GoalFeedItem>
               )
             }
             if (entry.kind === 'kr') {
-              const author = personOf(entry.by)
-              const authorName = entry.by === undefined ? t('result.auto') : (author?.name ?? nameOf(entry.by))
+              const author = authorOf(entry.by, entry.agentAuthored, entry.forMember)
               return (
-                <div key={entry.key} className={css.feedItem}>
-                  <kit.PersonAvatar id={entry.by} kind={author?.kind ?? 'human'} name={authorName} avatar={author?.avatar} size={28} />
-                  <div className={css.feedBody}>
-                    <div className={css.feedHead}>
-                      <span className={css.feedAuthor}>{authorName}</span>
-                      <span className={`${css.metaMuted} ${css.tnum}`}>{goalDate(t, entry.at)}</span>
-                    </div>
-                    <div className={css.feedText}>
-                      {t('whatHappened.valueChanged', { name: entry.krName, value: entry.valueText })}
-                      {entry.note !== undefined && <span className={css.feedSubNote}> — {entry.note}</span>}
-                    </div>
-                  </div>
-                </div>
+                <GoalFeedItem key={entry.key} author={author} timeContent={goalDate(t, entry.at)}>
+                  {t('whatHappened.valueChanged', { name: entry.krName, value: entry.valueText })}
+                  {entry.note !== undefined && (
+                    <span className={css.feedSubNote}> — <EntityRichText text={entry.note} /></span>
+                  )}
+                </GoalFeedItem>
               )
             }
             const act = entry.item
-            const actor = personOf(act.actorId)
-            const actorName = actor?.name ?? nameOf(act.actorId)
+            const actor = authorOf(act.actorId, act.agentAuthored, act.forMember)
             return (
-              <div key={entry.key} className={css.feedItem}>
-                <kit.PersonAvatar id={act.actorId} kind={actor?.kind ?? 'human'} name={actorName} avatar={actor?.avatar} size={28} />
-                <div className={css.feedBody}>
-                  <div className={css.feedHead}>
-                    <span className={css.feedAuthor}>{actorName}</span>
-                    {act.pending === true && <Tag tone="warning">{t('activity.pending')}</Tag>}
-                    <span className={`${css.metaMuted} ${css.tnum}`}>{agoText(t, act.at, now)}</span>
-                  </div>
-                  <div className={css.feedText}><EntityRichText text={act.text} /></div>
-                </div>
-              </div>
+              <GoalFeedItem
+                key={entry.key}
+                author={actor}
+                badge={act.pending === true ? <Tag tone="warning">{t('activity.pending')}</Tag> : null}
+                timeContent={agoText(t, act.at, now)}
+              >
+                <EntityRichText text={act.text} />
+              </GoalFeedItem>
             )
           })}
         </div>

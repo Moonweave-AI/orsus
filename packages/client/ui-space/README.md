@@ -23,13 +23,17 @@ Create or open a Space from the sidebar to browse its projects, pages, and agent
 <a id="use-this-package"></a>
 ## Use this package
 
+Creation and settings share a short row of icons and a full glyph and emoji picker. Folder settings label managed roots separately from user paths. Closing an operation error keeps the current view and drafts.
+
+The folder picker uses the native dialog on Desktop and the directory browser on Web. Switching Space or account before confirming cancels the association.
+
 Choose an authorized Space from the switcher at the top of the sidebar. The Space section below the navigation groups is one tree of the Space's documents and databases, with one level of child pages. **Space overview** opens Space Home. Hover a top-level row or focus it to add a child page where you may create one. A Trash row appears while pages are in the trash. The browser remembers a collapsed tree or branch. The tree holds no channel, agent or member entries.
 
-Linked pages and tasks open through `uiSpaceOpenPage(spaceId, pageId, signal?, revisionId?)`. The Host verifies the current reader and reads the target even when it was created after the sidebar last refreshed. The optional revision opens a pinned citation. `uiSpaceOpenSession(sessionId, seq?, signal?)` verifies the Session binding and opens the cited event.
+Linked pages and tasks open through `uiSpaceOpenPage(spaceId, pageId, signal?, revisionId?)`. The Host verifies the current reader and reads the target even when it was created after the sidebar last refreshed. The optional revision opens a pinned citation. `uiSpaceOpenSession(sessionId, seq?, signal?)` verifies the Session binding and opens the cited event. The authorized Session path carries its recorded purpose so the sidebar can distinguish tasks, mentions and conversations.
 
 The Today capture field and command palette call the client action `uiSpaceNewTask(title?)` to create a task in the active Space and open its editor. An empty title uses the localized default.
 
-The Space creation wizard reviews the name, icon, accent, purpose, and your owner role before creating the Space. If the Space exists and its identity save fails, retry the save from the confirmation step. The completion screen opens linked folders or Space settings.
+The Space creation wizard reviews the name, icon, accent, purpose, and your owner role before creating the Space. If the Space exists and its identity save fails, retry the save from the confirmation step. The completion screen opens linked folders or Space settings. Switching Spaces waits for earlier Host selections and loads settings only for the selected Space. Linking the same directory again identifies the existing folder. An inaccessible path stays editable.
 
 Projects & tasks (panel id `work-projects`, owned by `@moonweaveai/orsus-experimental-client-ui-work`) opens from the Work group. The Space, Files, and Sessions sections share the sidebar below the main navigation. Outside Work, the AI launcher opens a retained conversation in the right dock.
 

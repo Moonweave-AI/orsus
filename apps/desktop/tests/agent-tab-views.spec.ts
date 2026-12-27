@@ -983,3 +983,127 @@ describe('agentTab host protocol validators and DesktopHostProcess IPC', () => {
     expect(h.sessions.get(agentTabPartitionName('b'))?.clearStorageCalls).toBe(0)
   })
 })
+
+describe('the person’s shared browser tab', () => {
+  const tabId = 'agent-tab-session-a-0123456789ab'
+
+  async function adopt() {
+    const contents = new FakeWebContents(7)
+    contents.currentUrl = 'https://example.com/'
+    const shared = { takenOver: false, active: true }
+    const agentActivity = vi.fn()
+    const sent: DesktopToHostAgentTabMessage[] = []
+    const manager = new DesktopAgentTabViews({
+      hostUrl: () => 'http://127.0.0.1:43210/', getDockWindow: () => undefined,
+      sendToHost: (message) => { sent.push(message) },
+      shared: {
+        sharedTabs: () => shared.active ? [{ contents, takenOver: shared.takenOver }] : [],
+        agentActivity,
+      },
+    })
+    await manager.handleHostMessage({ type: 'agentTab.open', requestId: 1, tabId, partitionKey: 'a', workspaceDir: '/tmp/ws' })
+    const run = async (method: string) => {
+      await manager.handleHostMessage({ type: 'agentTab.cdpCommand', requestId: 2, tabId, method })
+      return sent.at(-1)
+    }
+    return { contents, shared, agentActivity, sent, manager, run }
+  }
+
+  it('lets an agent drive it, marks the agent, and keeps sign-in data and the tab itself out of reach', async () => {
+    const h = await adopt()
+    expect(h.sent[0]).toMatchObject({ type: 'agentTab.opened', url: 'https://example.com/' })
+    expect(await h.run('Input.dispatchMouseEvent')).toMatchObject({ result: { ok: true } })
+    expect(h.agentActivity).toHaveBeenCalledWith('session-a', 7)
+    expect(await h.run('Network.getAllCookies')).toHaveProperty('error')
+    expect(await h.run('Page.close')).toHaveProperty('error')
+  })
+
+  it('holds input while taken over and leaves the page open when sharing stops', async () => {
+    const h = await adopt()
+    h.shared.takenOver = true
+    expect(await h.run('Input.dispatchMouseEvent')).toHaveProperty('error')
+    h.shared.active = false
+    h.manager.sharingChanged({ added: false, busy: [] })
+    expect(h.sent.at(-1)).toMatchObject({ type: 'agentTab.closed', reason: 'sharing-changed' })
+    expect(h.contents.destroyed).toBe(false)
+    expect(h.contents.debugger.attached).toBe(false)
+  })
+})
+
+describe('shared tab edges', () => {
+  it('treats every loopback spelling as the Host', () => {
+    for (const address of ['http://0.0.0.0:43210/', 'http://x.localhost:43210/', 'http://127.0.0.2:43210/', 'http://[::ffff:127.0.0.1]:43210/']) {
+      expect(isOrsusHostLoopbackUrl(new URL(address), 'http://127.0.0.1:43210/')).toBe(true)
+    }
+  })
+
+  it('does not adopt a tab whose sharing stops while the debugger answers, and relays no cookie headers', async () => {
+    const contents = new FakeWebContents(8)
+    let active = true
+    const sent: DesktopToHostAgentTabMessage[] = []
+    const manager = new DesktopAgentTabViews({
+      hostUrl: () => undefined, sendToHost: (message) => { sent.push(message) },
+      shared: { sharedTabs: () => active ? [{ contents, takenOver: false }] : [], agentActivity: () => {} },
+    })
+    const open = (requestId: number, tabId: string) =>
+      manager.handleHostMessage({ type: 'agentTab.open', requestId, tabId, partitionKey: 'a', workspaceDir: '/tmp/ws' })
+    const pending = open(1, 'agent-tab-a-0123456789ab')
+    active = false
+    manager.sharingChanged({ added: false, busy: [] })
+    await pending
+    expect(sent.at(-1)).toMatchObject({ type: 'agentTab.error', code: 'TAB_NOT_FOUND' })
+    expect(contents.debugger.attached).toBe(false)
+
+    active = true
+    await open(2, 'agent-tab-a-ba9876543210')
+    sent.length = 0
+    contents.debugger.emitCdpMessage('Network.requestWillBeSentExtraInfo', { headers: { Cookie: 'x' } })
+    expect(sent).toEqual([])
+    manager.dispose()
+
+    const failing = new FakeWebContents(9)
+    failing.debugger.sendHandler = async () => { throw new Error('target discovery failed') }
+    const failSent: DesktopToHostAgentTabMessage[] = []
+    const failManager = new DesktopAgentTabViews({
+      hostUrl: () => undefined, sendToHost: (message) => { failSent.push(message) },
+      shared: { sharedTabs: () => [{ contents: failing, takenOver: false }], agentActivity: () => {} },
+    })
+    await failManager.handleHostMessage({
+      type: 'agentTab.open', requestId: 3, tabId: 'agent-tab-fail-0123456789ab', partitionKey: 'a', workspaceDir: '/tmp/ws',
+    })
+    expect(failSent.at(-1)).toMatchObject({ type: 'agentTab.error', code: 'DEBUGGER_ATTACH_FAILED' })
+    expect(failing.debugger.attached).toBe(false)
+    failManager.dispose()
+  })
+})
+
+describe('sharing while agents have their own tabs', () => {
+  it('keeps the tab of an agent at work until its turn ends and closes an idle one at once', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = createHarness()
+      const shared: FakeWebContents[] = []
+      const manager = new DesktopAgentTabViews({
+        hostUrl: () => undefined, sendToHost: (message) => { h.sent.push(message) }, electron: h.factory,
+        shared: { sharedTabs: () => shared.map(contents => ({ contents, takenOver: false })), agentActivity: () => {} },
+      })
+      const open = (requestId: number, tabId: string) =>
+        manager.handleHostMessage({ type: 'agentTab.open', requestId, tabId, partitionKey: tabId, workspaceDir: '/tmp/ws' })
+      await open(1, 'agent-tab-busy-0123456789ab')
+      await open(2, 'agent-tab-quiet-0123456789ab')
+      await vi.advanceTimersByTimeAsync(60_000)
+      shared.push(new FakeWebContents(7), new FakeWebContents(8))
+      manager.sharingChanged({ added: true, busy: ['busy'] })
+      expect(manager.inspect().map(tab => tab.tabId)).toEqual(['agent-tab-busy-0123456789ab'])
+      // Two agents opening now drive two different shared tabs.
+      await open(3, 'agent-tab-x-0123456789ab')
+      await open(4, 'agent-tab-y-0123456789ab')
+      expect(shared.map(contents => contents.debugger.attached)).toEqual([true, true])
+      manager.agentIdle('busy')
+      expect(manager.inspect()).toEqual([])
+      manager.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

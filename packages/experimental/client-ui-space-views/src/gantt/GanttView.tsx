@@ -13,11 +13,10 @@ import {
   GANTT_ROW_HEIGHT, barFrame, dayTicks, dragDays, ganttWindow, keyDelta, linkPaths, nextDayWidth, todayScroll,
   type GanttSpan,
 } from './window.ts'
-import {
+import { ErrorBar,
   EmptyState,
   IconButton,
   IconCalendarOutlineRegular,
-  IconCloseOutlineRegular,
   IconMinusOutlineRegular,
   IconPlusOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -294,10 +293,7 @@ function GanttBody({
       </div>
       {notice !== null
         ? (
-          <div className={css.notice} role="alert">
-            <span className={css.noticeText}>{notice}</span>
-            <IconButton size="xs" icon={IconCloseOutlineRegular} label={t('gantt.saveDismiss')} onClick={() => { setWarning(null); setSaveNotice(null); setReadOnly(false) }} />
-          </div>
+          <ErrorBar onDismiss={() => { setWarning(null); setSaveNotice(null); setReadOnly(false) }}>{notice}</ErrorBar>
         )
         : null}
       {blocked !== null

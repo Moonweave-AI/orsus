@@ -19,14 +19,13 @@ import type {} from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { HomeChecklistDomain } from './storage.ts'
-import type {} from '../proactive/domain.ts'
+import { presenceReportAction } from './presence-action.ts'
 import { AggregateAnnouncer, AggregateRevisions } from '../member-aggregate.ts'
 import {
   CAPTURE_TITLE_MAX, HOME_ACTIONS, HOME_KIND, HOME_HIDDEN_DEFAULT, HOME_SECTION_IDS, REMIND_LATER_MS,
   type HomeAgendaRow, type HomeAwayRow, type HomeChoices, type HomeFields, type HomeNeed, type HomeNeedQuestion, type HomeNeedRequest,
   type HomeNeedText, type HomeNeedActivity, type HomeNeedWording,
-  type HomeRisk, type HomeSectionName, type HomeStep, type HomeWho,
-} from './entity.ts'
+  type HomeRisk, type HomeSectionName, type HomeStep, type HomeWho, type HomeWorksAloneRow } from './entity.ts'
 import { isListed, requestOf, tabOf } from '../inbox/priority.ts'
 import { memberActions, memberReads } from '../member-domain.ts'
 
@@ -49,6 +48,19 @@ function createdId(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
+/** How long a result of an agent that works on its own stays on Home. */
+const WORKS_ALONE_SHOWN_MS = 86_400_000
+
+/** The part of `ctx.heartbeat` Home reads. */
+interface HeartbeatTicks {
+  ticks(resident: ResidentId, range: { readonly since: Date }): readonly {
+    readonly state: string
+    readonly summary?: string | undefined
+    readonly needsPerson?: boolean | undefined
+    readonly sessionId?: string | undefined
+  }[]
+}
+
 /** Services the Home kind reads. */
 export const homeDomainInject = ['spaceRegistry', 'residents', 'humanInbox', 'workspaceDomain']
 
@@ -62,7 +74,7 @@ declare module '@moonweaveai/cordis' {
 const DAY_MS = 86_400_000
 const PAGE_SIZE = 100
 const WORKSPACE_SCAN_LIMIT = 1000
-const WATCHED_KINDS: ReadonlySet<string> = new Set(['task', 'project', 'block', 'run', 'inbox', 'person', 'proactive', 'connection'])
+const WATCHED_KINDS: ReadonlySet<string> = new Set(['task', 'project', 'block', 'run', 'inbox', 'person', 'connection'])
 const COMMAND_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh', 'exec_command', 'write_stdin', 'run_code'])
 const MEDIUM_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'apply_patch', 'web_fetch', 'web_search'])
 
@@ -107,6 +119,7 @@ export interface HomeInboxEntity {
     readonly toolName?: string | undefined
     readonly sessionId?: string | undefined
     readonly freshApproval?: boolean | undefined
+    readonly jobScoped?: boolean | undefined
   } | undefined
   readonly channelId?: string | undefined
   readonly section?: string | undefined
@@ -213,6 +226,7 @@ function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
       ...(toolName === undefined ? {} : { toolName }),
       ...(sessionId === undefined ? {} : { sessionId }),
       ...(freshApproval === undefined ? {} : { freshApproval }),
+      ...(toolObj['jobScoped'] === true ? { jobScoped: true } : {}),
     }
   const parsedChannelId = typeof channelId === 'string' && channelId.trim() !== '' ? channelId.trim() : undefined
   const parsedSection = typeof section === 'string' && section.trim() !== '' ? section.trim() : undefined
@@ -399,11 +413,11 @@ export class HomeDomain {
     const agenda = this.agenda(snapshot, actor, now, workTasks, workRuns, people)
     const away = preferences?.lastVisitAt === undefined ? undefined : this.away(snapshot, actor, preferences.lastVisitAt, workRuns, people)
     const running = agenda.today.filter(row => row.type === 'task' && row.running && !row.done).length
-    const proactive = this.ctx.get('proactive')?.summaryForHome(actor)
+    const worksAlone = this.worksAlone(actor, now)
     const connections = this.queryAll('connection', actor)
     const connectedAppsCount = connections?.filter(row => row['status'] !== 'disconnected').length
     const fields: HomeFields = {
-      viewerName: people?.get(actor.id)?.name ?? registry.getPrincipal(actor.id)?.displayName ?? actor.id,
+      viewerName: people?.get(actor.id)?.name ?? registry.getPrincipal(actor.id)?.displayName ?? '',
       now: 0,
       needsCount: waiting.length,
       running,
@@ -419,10 +433,26 @@ export class HomeDomain {
       },
       choices: this.choices(snapshot, actor, workProjects, people),
       ...(connectedAppsCount === undefined ? {} : { connectedAppsCount }),
-      ...(proactive === undefined ? {} : { proactive }),
+      ...(worksAlone.length === 0 ? {} : { worksAlone }),
     }
     const rev = this.revisions.stamp(actor, JSON.stringify(fields))
     return { id: EntityId(actor.id), rev, ...fields, now }
+  }
+
+  private worksAlone(actor: WorkspaceActor, now: number): HomeWorksAloneRow[] {
+    const host: { get(name: 'heartbeat'): HeartbeatTicks | undefined } = this.ctx
+    const heartbeat = host.get('heartbeat')
+    if (heartbeat === undefined) return []
+    return this.ctx.residents.list()
+      .filter(resident => resident.state !== 'archived' && resident.charter.personaPage.spaceId === actor.spaceId)
+      .flatMap((resident) => {
+        const tick = heartbeat.ticks(resident.id, { since: new Date(now - WORKS_ALONE_SHOWN_MS) })
+          .find(entry => entry.state === 'reported')
+        return tick?.summary === undefined || tick.sessionId === undefined ? [] : [{
+          id: resident.id, name: resident.name, summary: tick.summary,
+          sessionId: tick.sessionId, needsYou: tick.needsPerson === true,
+        }]
+      })
   }
 
   private queryAll(kind: string, actor: WorkspaceActor): WorkspaceEntity[] | undefined {
@@ -478,7 +508,7 @@ export class HomeDomain {
     const principal = this.ctx.spaceRegistry.getPrincipal(id)
     if (principal !== undefined) return { id, name: principal.displayName, kind: 'human' }
     // Items mirrored from a Work Session carry the author `session`; the client names it in the reader's language.
-    return { id, name: id, kind: id === 'session' ? 'agent' : 'human' }
+    return { id, name: id === 'session' ? id : '', kind: id === 'session' ? 'agent' : 'human' }
   }
 
   private need(item: HomeInboxEntity, people?: ReadonlyMap<string, ParsedPerson>): HomeNeed {
@@ -588,8 +618,8 @@ export class HomeDomain {
         const dueAt = page.dueAt === null ? undefined : Date.parse(page.dueAt)
         const running = page.status === 'running'
         const owner = page.assigneeAgentId !== null
-          ? { id: page.assigneeAgentId, name: agentNames.get(page.assigneeAgentId) ?? page.assigneeAgentId, kind: 'agent' as const }
-          : meta?.ownerPrincipalId == null ? undefined : { id: meta.ownerPrincipalId, name: names.get(meta.ownerPrincipalId) ?? meta.ownerPrincipalId, kind: 'human' as const }
+          ? { id: page.assigneeAgentId, name: agentNames.get(page.assigneeAgentId) ?? '', kind: 'agent' as const }
+          : meta?.ownerPrincipalId == null ? undefined : { id: meta.ownerPrincipalId, name: names.get(meta.ownerPrincipalId) ?? '', kind: 'human' as const }
         const row: HomeAgendaRow = {
           id: page.id, type: 'task', title: page.title, running, done: !open,
           ...page.taskKey === undefined ? {} : { key: page.taskKey },
@@ -778,6 +808,7 @@ export class HomeDomain {
     })
     const prefs = () => this.requirePreferences()
     return [
+      presenceReportAction(this.ctx, define, actor => this.target(actor)),
       define('capture', 'Quick-capture a task or project from Home.', 'task', captureInput, (input, actor) => {
         const requestId = `home-capture:${randomUUID()}`
         if (input.kind === 'project') {

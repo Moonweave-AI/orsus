@@ -10,13 +10,13 @@ import {
   Check, Copy, Download, ExternalLink, FileSpreadsheet, Minus, Plus, Presentation,
 } from 'lucide-react'
 import {
-  FileTypeIcon, MarkdownText, defaultIntelligentMarkdownLabels,
+  FileTypeIcon, MarkdownText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PeekOwnerProps } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { Button, EmptyState, IconButton } from './kit.ts'
 import { k } from './cx.ts'
-import { fmtSize, pathStr, type FNode } from './data.ts'
+import { binaryViewer, fmtSize, pathStr, type FNode } from './data.ts'
 import { EditorSkeleton, ImageView } from './Editor.tsx'
 import { copyText, downloadBlob, highlight, mimeOf } from './parts.tsx'
 import { FilesProvider, runtime, type FileBinaryPayload, type FileOfficePreview, type Translate } from './runtime.tsx'
@@ -42,11 +42,6 @@ export interface FilePeekProps extends PeekOwnerProps {
   readonly openInFiles: (id: string) => void
 }
 
-const IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp|ico|avif)$/iu
-const AUDIO_EXT_RE = /\.(?:mp3|wav|ogg|m4a|flac|aac)$/iu
-const VIDEO_EXT_RE = /\.(?:mp4|mov|webm|mkv|avi|m4v)$/iu
-const PDF_EXT_RE = /\.pdf$/iu
-const OFFICE_EXT_RE = /\.(?:docx|xlsx|pptx)$/iu
 const MD_EXT_RE = /\.(?:md|mdx|markdown)$/iu
 const HTML_EXT_RE = /\.html?$/iu
 const CSV_EXT_RE = /\.(?:csv|tsv)$/iu
@@ -69,11 +64,9 @@ export function classifyFilePreview(name: string, kind?: FNode['kind']): FilePre
   if (MD_EXT_RE.test(lower) || kind === 'md') return 'markdown'
   if (CSV_EXT_RE.test(lower) || kind === 'csv') return 'csv'
   if (HTML_EXT_RE.test(lower) || kind === 'html') return 'html'
-  if (PDF_EXT_RE.test(lower)) return 'pdf'
-  if (OFFICE_EXT_RE.test(lower)) return 'office'
-  if (IMAGE_EXT_RE.test(lower) || kind === 'image') return 'image'
-  if (AUDIO_EXT_RE.test(lower)) return 'audio'
-  if (VIDEO_EXT_RE.test(lower)) return 'video'
+  const viewer = binaryViewer(name)
+  if (viewer) return viewer
+  if (kind === 'image') return 'image'
   const dot = lower.lastIndexOf('.')
   const ext = dot > 0 ? lower.slice(dot + 1) : lower
   if (TEXT_EXT_SET.has(ext) || kind === 'text') return 'code'
@@ -94,7 +87,7 @@ export function parseDelimitedTable(text: string, delimiter: ',' | '\t'): {
   let row: string[] = []
   let cell = ''
   let inQuotes = false
-  const normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
+  const normalized = text.replace(/^\uFEFF/u, '').replaceAll('\r\n', '\n').replaceAll('\r', '\n')
   for (let i = 0; i < normalized.length; i += 1) {
     const ch = normalized.charAt(i)
     if (inQuotes) {
@@ -142,20 +135,29 @@ function findFileNode(items: FNode[], id: string): FNode | undefined {
   return items.find(item => pathStr(items, item.id) === clean)
 }
 
-function CodeBlockPreview({ node, text }: { readonly node: FNode; readonly text: string }): ReactNode {
-  const lines = useMemo(() => text.replaceAll('\r\n', '\n').split('\n'), [text])
+/**
+ * @param props - syntax type, filename and decoded text.
+ * @returns numbered lines with syntax highlighting.
+ */
+export function CodeBlockPreview({ node, text }: { readonly node: Pick<FNode, 'name' | 'kind'>; readonly text: string }): ReactNode {
+  const clean = useMemo(() => text.replace(/^\uFEFF/u, '').replaceAll('\r\n', '\n').replaceAll('\r', '\n'), [text])
+  const lines = useMemo(() => clean.split('\n'), [clean])
   const digits = String(lines.length).length
   return (
     <div className={k('fl-peek-code')} data-file-peek-code="">
       <div className={k('fl-peek-gutter')} aria-hidden="true" style={{ minWidth: `${Math.max(2, digits) * 8 + 18}px` }}>
         {lines.map((_line, idx) => <span key={idx}>{idx + 1}</span>)}
       </div>
-      <pre className={k('fl-peek-pre')}>{highlight(node.kind, text.replaceAll('\r\n', '\n'), node.name)}</pre>
+      <pre className={k('fl-peek-pre')}>{highlight(node.kind, clean, node.name)}</pre>
     </div>
   )
 }
 
-function CsvTablePreview({ text, delimiter, t }: {
+/**
+ * @param props - decoded table, field separator and locale.
+ * @returns a bounded table with its header row.
+ */
+export function CsvTablePreview({ text, delimiter, t }: {
   readonly text: string
   readonly delimiter: ',' | '\t'
   readonly t: Translate
@@ -197,7 +199,11 @@ function CsvTablePreview({ text, delimiter, t }: {
   )
 }
 
-function OfficePreviewBody({ preview, t }: {
+/**
+ * @param props - extracted document and locale.
+ * @returns document text, sheets or slides.
+ */
+export function OfficePreviewBody({ preview, t }: {
   readonly preview: FileOfficePreview
   readonly t: Translate
 }): ReactNode {
@@ -273,15 +279,24 @@ function OfficePreviewBody({ preview, t }: {
   return <EmptyState compact illustration="docs" title={t('peek.noPreview')} body={t('peek.binaryUnavailable')} />
 }
 
-function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
+/**
+ * @param props - workspace file id, store, language and optional side panel action.
+ * @returns the viewer within an editor tab or the side panel.
+ */
+export function FilePreview({ id, ws, t, openInFiles }: {
+  readonly id: string
+  readonly ws: WorkspaceStore
+  readonly t: Translate
+  readonly openInFiles?: (id: string) => void
+}): ReactNode {
   const fileView = useSyncExternalStore(
     listener => (typeof ws.subscribe === 'function' ? ws.subscribe(listener) : () => undefined),
     () => ws.view('file'),
   )
-  const fsTick = useSyncExternalStore(subscribeFs, () => cachedBodyOf(String(id)) ?? '')
+  const fsTick = useSyncExternalStore(subscribeFs, () => cachedBodyOf(id) ?? '')
   const items = useMemo(() => [...((fileView as { readonly items?: readonly FNode[] } | undefined)?.items ?? [])], [fileView])
-  const node = useMemo(() => findFileNode(items, String(id)), [items, id])
-  const relPath = useMemo(() => (node === undefined ? String(id) : pathStr(items, node.id) || node.name), [items, node, id])
+  const node = useMemo(() => findFileNode(items, id), [items, id])
+  const relPath = useMemo(() => (node === undefined ? id : pathStr(items, node.id) || node.name), [items, node, id])
   const format = useMemo<FilePreviewKind>(
     () => (node === undefined ? 'binary' : classifyFilePreview(node.name, node.kind)),
     [node],
@@ -483,7 +498,7 @@ function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
 
   return (
     <div className={k('fl-peek')} data-file-peek={node.id} data-file-peek-format={format}>
-      <div className={k('fl-peek-head')}>
+      {openInFiles && <div className={k('fl-peek-head')}>
         <div className={k('fl-peek-title-row')}>
           <span className={k('fl-peek-icon')} aria-hidden="true"><FileTypeIcon path={node.name} size={16} /></span>
           <div className={k('fl-peek-title-col')}>
@@ -532,7 +547,7 @@ function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
             <span>{t('peek.openInFiles')}</span>
           </Button>
         </div>
-      </div>
+      </div>}
 
       <div className={k('fl-peek-body')}>
         <div className={k('fl-peek-stage')} data-file-peek-stage="">
@@ -543,7 +558,7 @@ function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
               <EmptyState compact illustration="docs" title={t('entity.emptyPreview')} body={t('peek.noTextBody')} />
             ) : format === 'markdown' && mode === 'preview' ? (
               <div className={k('fl-peek-md')} data-file-peek-markdown="">
-                <MarkdownText text={textBody} labels={defaultIntelligentMarkdownLabels} variant="compact" />
+                <MarkdownText text={textBody} labels={{ code: { copyLabel: t('copyCode'), copiedLabel: t('copiedCode') }, footnotes: t('footnotes') }} variant="compact" />
               </div>
             ) : format === 'html' && mode === 'preview' ? (
               <iframe className={k('fl-peek-iframe')} title={node.name} sandbox="" srcDoc={textBody} />
@@ -615,7 +630,7 @@ function FilePeekInner({ id, ws, t, openInFiles }: FilePeekProps): ReactNode {
 export function FilePeek(props: FilePeekProps): ReactNode {
   return (
     <FilesProvider t={props.t}>
-      <FilePeekInner {...props} />
+      <FilePreview {...props} />
     </FilesProvider>
   )
 }

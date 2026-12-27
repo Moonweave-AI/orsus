@@ -29,6 +29,8 @@ export const DESKTOP_IPC = {
   browserAcquire: 'orsus-desktop:browser-acquire',
   browserRelease: 'orsus-desktop:browser-release',
   browserOpenRequested: 'orsus-desktop:browser-open-requested',
+  browserControl: 'orsus-desktop:browser-control',
+  browserEvent: 'orsus-desktop:browser-event',
   directoryPick: 'orsus-desktop:directory-pick',
   deviceInfo: 'orsus-desktop:device-info',
   localeBootstrap: 'orsus-desktop:locale-bootstrap',

@@ -104,7 +104,7 @@ export function HistoryTab({
   const dateInput = (label: string, value: string, onChange: (day: string) => void): ReactElement => (
     <Input
       type="date"
-      className={css.dateInput as string}
+      className={css.dateInput}
       aria-label={label}
       value={value}
       {...(earliest === undefined ? {} : { min: earliest })}

@@ -7,6 +7,7 @@
  */
 import type { ToolArgs, ToolCallBlock, ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
 import type { LocaleKeysOf } from '@moonweaveai/orsus-client-ui-slots'
+import { TOOL_TITLE_KEYS, toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import { abbreviateHomePath, isAbsoluteWorkspacePath, relativizeToCwd } from '@moonweaveai/orsus-util-workspace-path'
 import { recordedAbsolutePath } from './recorded-path.ts'
 
@@ -44,6 +45,9 @@ export interface AutoReviewDenial {
 }
 
 type ToolTitleKey = Extract<LocaleKeysOf<'conversation'>, `tool.title.${string}` | 'ask.rowTitle' | 'todo.rowTitle'>
+
+/** Names whose row keeps the variant's title; the shared table's own words serve surfaces without a row. */
+const VARIANT_TITLED = new Set(['bash', 'read', 'web_fetch', 'web_search', 'grep', 'glob', 'write', 'edit', 'run_code'])
 
 /** Locale key per generic row variant. */
 export const VARIANT_TITLE_KEYS = {
@@ -122,173 +126,6 @@ const TOOL_VARIANTS: Record<string, ToolRowVariant> = {
   data_object_read: 'read',
 }
 
-/** Tool-owned titles that refine a generic row variant without replacing it. */
-const TOOL_TITLE_KEYS: Record<string, ToolTitleKey> = {
-  cordis_package_inspect: 'tool.title.inspect',
-  cordis_runtime_inspect: 'tool.title.inspect',
-  cordis_run: 'tool.title.runCordis',
-  cordis_stop: 'tool.title.stopCordis',
-  cordis_undefine: 'tool.title.removeCordis',
-  pwsh: 'tool.title.pwsh',
-  read_image: 'tool.title.readImage',
-  todo_write: 'todo.rowTitle',
-  ask_user_question: 'ask.rowTitle',
-  create_goal: 'tool.title.createGoal',
-  get_goal: 'tool.title.getGoal',
-  update_goal: 'tool.title.updateGoal',
-  schedule_create: 'tool.title.createSchedule',
-  schedule_list: 'tool.title.listSchedules',
-  schedule_delete: 'tool.title.deleteSchedule',
-  schedule_update: 'tool.title.updateSchedule',
-  cordis_inspect_list: 'tool.title.inspectProviders',
-  cordis_inspect_query: 'tool.title.queryRuntime',
-  cordis_inspect_self: 'tool.title.inspectPlugins',
-  workflow: 'tool.title.workflow',
-  ralph: 'tool.title.ralph',
-  session_event_read: 'tool.title.readEvent',
-  session_event_search: 'tool.title.searchEvents',
-  session_event_trace: 'tool.title.traceEvent',
-  session_search: 'tool.title.searchSessions',
-  session_trace: 'tool.title.traceSession',
-  list_subagent_models: 'tool.title.listModels',
-  subagent: 'tool.title.subagent',
-  list_agents: 'tool.title.listAgents',
-  send_message: 'tool.title.sendMessage',
-  interrupt_agent: 'tool.title.interruptAgent',
-  job_list: 'tool.title.listJobs',
-  job_output: 'tool.title.readJob',
-  job_kill: 'tool.title.killJob',
-  terminal_open: 'tool.title.openTerminal',
-  terminal_read: 'tool.title.readTerminal',
-  terminal_list: 'tool.title.listTerminals',
-  terminal_signal: 'tool.title.signalTerminal',
-  terminal_close: 'tool.title.closeTerminal',
-  lsp: 'tool.title.lsp',
-  spawn_teammate: 'tool.title.spawnTeammate',
-  team_task_create: 'tool.title.createTeamTask',
-  team_task_get: 'tool.title.getTeamTask',
-  team_task_update: 'tool.title.updateTeamTask',
-  team_task_list: 'tool.title.listTeamTasks',
-  wait_agent: 'tool.title.waitAgent',
-  workspace_list: 'tool.title.listWorkspaces',
-  workspace_get: 'tool.title.getWorkspace',
-  workspace_act: 'tool.title.actWorkspace',
-  workspace_activity: 'tool.title.workspaceActivity',
-  resident_charter_read: 'tool.title.readCharter',
-  memory_search: 'tool.title.searchMemory',
-  memory_recall: 'tool.title.recallMemory',
-  memory_write: 'tool.title.writeMemory',
-  memory_store: 'tool.title.storeMemory',
-  memory_remember: 'tool.title.storeMemory',
-  memory_request_forget: 'tool.title.forgetMemory',
-  bus_send: 'tool.title.sendBus',
-  bus_list: 'tool.title.listBus',
-  bus_list_threads: 'tool.title.listBus',
-  bus_thread_read: 'tool.title.readBusThread',
-  agent_create: 'tool.title.createAgent',
-  agent_configure: 'tool.title.configureAgent',
-  agent_retire: 'tool.title.retireAgent',
-  agent_restore: 'tool.title.restoreAgent',
-  canti_feed_search: 'tool.title.searchFeed',
-  canti_feed_read: 'tool.title.readFeed',
-  canti_space_query: 'tool.title.querySpace',
-  canti_project_query: 'tool.title.queryProject',
-  canti_task_query: 'tool.title.queryTask',
-  canti_task_apply: 'tool.title.applyTask',
-  canti_team_query: 'tool.title.queryTeam',
-  canti_content_find: 'tool.title.findContent',
-  canti_content_read: 'tool.title.readContent',
-  canti_content_edit: 'tool.title.editContent',
-  data_tree_query: 'tool.title.queryDataTree',
-  data_object_read: 'tool.title.readDataObject',
-  automation_create: 'tool.title.createAutomation',
-  automation_list: 'tool.title.listAutomations',
-  automation_update: 'tool.title.updateAutomation',
-  browser_click: 'tool.title.browserClick',
-  browser_navigate: 'tool.title.browserOpen',
-  browser_snapshot: 'tool.title.browserRead',
-  browser_type: 'tool.title.browserType',
-  campaign: 'tool.title.campaign',
-  capability_find: 'tool.title.findCapability',
-  capability_request: 'tool.title.requestCapability',
-  chat_list_channels: 'tool.title.listChannels',
-  chat_send: 'tool.title.sendChat',
-  connector_call: 'tool.title.callApp',
-  connector_create_event: 'tool.title.createEvent',
-  connector_draft: 'tool.title.draftEmail',
-  connector_find: 'tool.title.findApps',
-  connector_propose_event: 'tool.title.proposeEvent',
-  connector_read: 'tool.title.readApp',
-  connector_respond_event: 'tool.title.answerInvitation',
-  connector_search: 'tool.title.searchApp',
-  connector_send: 'tool.title.sendEmail',
-  cua: 'tool.title.useComputer',
-  cua_compile_skill: 'tool.title.compileSkill',
-  cua_replay_skill: 'tool.title.replaySkill',
-  dispatch_harness: 'tool.title.dispatchHarness',
-  dispatch_swarm_wave: 'tool.title.dispatchWave',
-  environment: 'tool.title.environment',
-  evidence_add: 'tool.title.addEvidence',
-  evidence_link: 'tool.title.linkEvidence',
-  evidence_query: 'tool.title.queryEvidence',
-  evidence_verify: 'tool.title.verifyEvidence',
-  exit_plan_mode: 'tool.title.exitPlan',
-  fan_out_harnesses: 'tool.title.fanOutHarnesses',
-  feed_list: 'tool.title.listFeeds',
-  feed_read: 'tool.title.readFeed',
-  feed_search: 'tool.title.searchFeed',
-  feed_sources: 'tool.title.feedSources',
-  feed_subscribe: 'tool.title.subscribeFeed',
-  handoff_teammate: 'tool.title.handOff',
-  harness_run_control: 'tool.title.controlHarness',
-  list_harnesses: 'tool.title.listHarnesses',
-  look: 'tool.title.look',
-  notify: 'tool.title.notify',
-  present: 'tool.title.present',
-  query_team_memory: 'tool.title.queryTeamMemory',
-  record_team_insight: 'tool.title.recordInsight',
-  render: 'tool.title.render',
-  review_comment: 'tool.title.commentReview',
-  review_list: 'tool.title.listReviews',
-  review_merge: 'tool.title.mergeReview',
-  review_read: 'tool.title.readReview',
-  review_submit: 'tool.title.submitReview',
-  scholar_lookup: 'tool.title.lookUpPaper',
-  scholar_search: 'tool.title.searchPapers',
-  skill: 'tool.title.loadSkill',
-  subagent_fork: 'tool.title.subagent',
-  working_directory: 'tool.title.workingDirectory',
-  workspace_batch: 'tool.title.batchWorkspace',
-  workspace_schema: 'tool.title.workspaceSchema',
-  image_generate: 'tool.title.generateImage',
-  image_edit: 'tool.title.editImage',
-  speech_synthesize: 'tool.title.speak',
-  zotero_read: 'tool.title.readZotero',
-  zotero_write: 'tool.title.writeZotero',
-  terminal_send: 'tool.title.sendTerminal',
-  create_worktree: 'tool.title.createWorktree',
-  list_mcp_resources: 'tool.title.listResources',
-  list_mcp_resource_templates: 'tool.title.listResourceTemplates',
-  read_mcp_resource: 'tool.title.readResource',
-  skill_script: 'tool.title.runSkillScript',
-  load_workspace_dependencies: 'tool.title.loadDependencies',
-  history_recall: 'tool.title.recallHistory',
-  plugin_market: 'tool.title.browsePlugins',
-  plugin_manager: 'tool.title.managePlugins',
-  space_list: 'tool.title.listSpaces',
-  space_read: 'tool.title.readSpace',
-  space_write: 'tool.title.writeSpace',
-  space_create: 'tool.title.createSpace',
-  space_execute: 'tool.title.runInSpace',
-  space_run_status: 'tool.title.spaceRunStatus',
-  space_collaborators: 'tool.title.listCollaborators',
-  space_collaborate: 'tool.title.collaborate',
-  space_delegate: 'tool.title.delegateInSpace',
-  str_replace_editor: 'tool.title.editFile',
-  parse_document: 'tool.title.parseDocument',
-  commerce_checkout: 'tool.title.checkout',
-}
-
 /**
  * Classify a tool name into its row variant.
  * @param toolName - wire tool name.
@@ -304,14 +141,15 @@ export function classifyTool(toolName: string): ToolRowVariant {
  * @returns the localized title key.
  */
 export function toolTitleKey(toolName: string): ToolTitleKey {
-  return TOOL_TITLE_KEYS[toolName] ?? VARIANT_TITLE_KEYS[classifyTool(toolName)]
+  const own = VARIANT_TITLED.has(toolName) ? undefined : TOOL_TITLE_KEYS[toolName]
+  return own ?? VARIANT_TITLE_KEYS[classifyTool(toolName)]
 }
 
 /** Everything ToolRow needs, derived once from the frozen slice. */
 export interface ToolRowModel {
   variant: ToolRowVariant
   titleKey: ToolTitleKey
-  /** Generic rows retain the wire tool name; available arguments append their summary. */
+  /** Generic rows name the tool in words; available arguments append their summary. */
   summary: string
   /**
    * Operation-time absolute result path for file rows. Old results without
@@ -531,11 +369,11 @@ export function toolRowModel(toolName: string, block: ToolCallBlock, cwd?: strin
   // The argument view serves every stage; the raw text is the fallback when it carries nothing useful.
   const fromCallId = primary.summary === '' && argsRaw === ''
   const rawBase = primary.summary !== '' || argsRaw === null ? primary.summary
-    : fromCallId ? block.callId
+    : fromCallId ? ''
       : abbreviateHomePath(relativizeToCwd(deriveSummary(variant, argsRaw), cwd), home)
   const settledSummary = done ? readMetaSummary(block.meta) : null
   const base = settledSummary !== null && isGenericSummary(rawBase, fromCallId) ? settledSummary : rawBase
-  const summary = [titleKey === 'tool.title.generic' ? toolName : '', base].filter(Boolean).join(' · ')
+  const summary = [titleKey === 'tool.title.generic' && toolName !== '' ? toolDisplayName(toolName) : '', base].filter(Boolean).join(' · ')
   // The empty string is "no text" for both derived result fields: a settled
   // call with blank content has nothing to expand, and a blank first line
   // would erase the collapsed error row's summary slot.

@@ -205,7 +205,8 @@ jobs:
                   reuseCore = true;
                   coreRunId = String(candidate.id);
                 }
-                if (desktopSharedUnchanged) {
+                // Reused packages carry the image pin of their run, so its images must be reused with them.
+                if (desktopSharedUnchanged && available.has("orsus-computer-image") && available.has("orsus-computer-image-pin")) {
                   const forced = new Set(rebuildInput.split(",").map(s => s.trim()).filter(Boolean));
                   targetsToBuild = ALL_TARGETS.filter(t => forced.has(t.id) || !available.has(`desktop-${t.id}`));
                   if (targetsToBuild.length < ALL_TARGETS.length) {
@@ -349,14 +350,119 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  computer-image:
+    name: Computer image (${{ matrix.slug }})
+    needs: preflight
+    if: needs.preflight.outputs.reuse_run_id == ''
+    runs-on: ${{ matrix.runs_on }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { slug: linux-amd64, platform: linux/amd64, runs_on: ubuntu-24.04 }
+          - { slug: linux-arm64, platform: linux/arm64, runs_on: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.tag }}
+          persist-credentials: false
+          clean: true
+
+      - name: Reclaim runner disk space
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Build and export the desktop image
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+          SLUG: ${{ matrix.slug }}
+        run: |
+          set -euo pipefail
+          TAG=release packages/experimental/environment-images/images/build-local.sh env-core env-gui
+          mkdir -p "${RUNNER_TEMP}/image"
+          docker save orsus/env-gui:release | gzip -n > "${RUNNER_TEMP}/image/orsus-${VERSION}-computer-${SLUG}.tar.gz"
+          ls -l "${RUNNER_TEMP}/image"
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: computer-image-${{ matrix.slug }}
+          path: ${{ runner.temp }}/image/*.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  computer-image-pin:
+    name: Pin computer images
+    needs: [preflight, computer-image]
+    if: always() && needs.preflight.result == 'success' && needs.computer-image.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.tag }}
+          persist-credentials: false
+          clean: true
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          pattern: computer-image-linux-*
+          merge-multiple: true
+          path: computer-image
+
+      - name: Write computer-image.json from the built archives
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for file in "orsus-${VERSION}-computer-linux-amd64.tar.gz" "orsus-${VERSION}-computer-linux-arm64.tar.gz"; do
+            test -s "computer-image/${file}" || { echo "::error::Missing computer image: ${file}"; exit 1; }
+          done
+          node apps/desktop/scripts/computer-image.mjs pin --version "$VERSION" --tag "$TAG" --repository "$GITHUB_REPOSITORY" --directory computer-image
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: orsus-computer-image
+          path: computer-image/*
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Keep the pin on its own for packaging
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: orsus-computer-image-pin
+          path: computer-image/computer-image.json
+          retention-days: 1
+          if-no-files-found: error
+
   build:
     name: Build (${{ matrix.id }})
-    needs: preflight
-    if: needs.preflight.outputs.has_builds == 'true'
+    needs: [preflight, computer-image-pin]
+    if: >-
+      always() && needs.preflight.outputs.has_builds == 'true' && needs.preflight.result == 'success'
+      && (needs.computer-image-pin.result == 'success' || needs.preflight.outputs.reuse_run_id != '')
     runs-on: ${{ matrix.runs_on }}
     permissions:
       contents: read
       actions: read
+    env:
+      # Every installer carries this release's image pin; macOS also carries its own engine.
+      ORSUS_COMPUTER_IMAGE_PIN: ${{ github.workspace }}/computer-image-pin/computer-image.json
+      ORSUS_REQUIRE_COMPUTER_IMAGE: '1'
+      ORSUS_EMBED_MANAGED_ENGINE: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -576,6 +682,22 @@ jobs:
           node apps/desktop/scripts/core-build-archive.mjs unpack orsus-core-build.tar.gz
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Download the computer image pin (current run)
+        if: needs.preflight.outputs.reuse_run_id == ''
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: orsus-computer-image-pin
+          path: computer-image-pin
+
+      - name: Download the computer image pin (reused run)
+        if: needs.preflight.outputs.reuse_run_id != ''
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: orsus-computer-image-pin
+          path: computer-image-pin
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.preflight.outputs.reuse_run_id }}
+
       - name: Run embedded memory release smoke (POSIX)
         if: runner.os != 'Windows'
         shell: bash
@@ -740,8 +862,11 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [preflight, build]
-    if: always() && needs.preflight.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    needs: [preflight, computer-image-pin, build]
+    if: >-
+      always() && needs.preflight.result == 'success'
+      && (needs.computer-image-pin.result == 'success' || needs.preflight.outputs.reuse_run_id != '')
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -753,8 +878,26 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/release-notes
+          sparse-checkout: |
+            .github/release-notes
+            apps/desktop/scripts
           path: source
+
+      - name: Download the computer images (current run)
+        if: needs.preflight.outputs.reuse_run_id == ''
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: orsus-computer-image
+          path: release-assets-computer
+
+      - name: Download the computer images (reused run)
+        if: needs.preflight.outputs.reuse_run_id != ''
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: orsus-computer-image
+          path: release-assets-computer
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.preflight.outputs.reuse_run_id }}
 
       - name: Download reused platform artifacts
         if: needs.preflight.outputs.reuse_run_id != ''
@@ -784,8 +927,9 @@ jobs:
           if [ -d release-assets-fresh ]; then
             cp -f release-assets-fresh/* release-assets/
           fi
+          cp -f release-assets-computer/* release-assets/
 
-      - name: Verify all 14 release assets exist
+      - name: Verify all release assets exist
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
         run: |
@@ -805,6 +949,9 @@ jobs:
             "orsus-${VERSION}-linux-arm64.AppImage"
             "orsus-${VERSION}-linux-arm64.deb"
             "orsus-${VERSION}-linux-arm64.tar.gz"
+            "orsus-${VERSION}-computer-linux-amd64.tar.gz"
+            "orsus-${VERSION}-computer-linux-arm64.tar.gz"
+            "computer-image.json"
           )
           for file in "${expected[@]}"; do
             path="release-assets/${file}"
@@ -814,11 +961,13 @@ jobs:
             fi
           done
           echo "Verified all ${#expected[@]} release assets."
+          # The apps of this release download exactly these files, so the pin must describe them.
+          node source/apps/desktop/scripts/computer-image.mjs verify --version "$VERSION" --directory release-assets
 
       - name: Generate SHA256SUMS.txt
         run: |
           set -euo pipefail
-          (cd release-assets && sha256sum orsus-* | sort -k2 > SHA256SUMS.txt)
+          (cd release-assets && sha256sum orsus-* computer-image.json | sort -k2 > SHA256SUMS.txt)
           cat release-assets/SHA256SUMS.txt
 
       - name: Generate RELEASE_NOTES.md
@@ -895,7 +1044,7 @@ jobs:
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --title "Orsus ${TAG}" --notes-file RELEASE_NOTES.md "${args[@]}"
           fi
-          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq 'if .draft or (.assets | length) < 15 then error("Release still draft or missing assets") else "Published \(.html_url) with \(.assets | length) assets" end'
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq 'if .draft or (.assets | length) < 18 then error("Release still draft or missing assets") else "Published \(.html_url) with \(.assets | length) assets" end'
 
       - name: Delete superseded partial release runs
         env:

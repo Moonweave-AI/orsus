@@ -26,6 +26,7 @@ export function withRecordSources(space: AutomationSpacePort, sources: ReadonlyS
     execute: (principal, operation) => space.execute(principal, operation),
     owners: pageId => space.owners(outside(pageId)?.spaceId ?? pageId),
     legacyTriggers: () => space.legacyTriggers(),
+    ...(space.pageChanged === undefined ? {} : { pageChanged: space.pageChanged.bind(space) }),
     dueRecords: (scopePage, beforeMs) => [
       ...space.dueRecords(scopePage, beforeMs),
       ...[...sources].flatMap(source => source.dueRecords(scopePage, beforeMs)),

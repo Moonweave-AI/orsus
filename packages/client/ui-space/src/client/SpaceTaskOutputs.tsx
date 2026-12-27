@@ -1,9 +1,10 @@
 /** Selected evidence and paged historical output versions, with exact-version navigation. */
 import { useState } from 'react'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, StateDot, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDeliverDocRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, StateDot, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDeliverDocRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TaskOutputView } from '@moonweaveai/orsus-space/types'
 import { contentReferenceLink } from '@moonweaveai/orsus-space/references'
+import { spaceErrorText } from './SpaceErrorBanner.tsx'
 import type { SpaceInjected } from './index.ts'
 import { teamAddress, teamResourceDenied } from './team-resource.ts'
 import css from './SpaceTaskPeek.module.css'
@@ -39,13 +40,13 @@ export function SpaceTaskOutputs(props: OutputHistoryProps & { outputs: readonly
 function OutputRows({ items, t, openContentReference }: OutputProps & { items: readonly TaskOutputView[] }) {
   const [error, setError] = useState<string | null>(null)
   return <>
-    {error === null ? null : <p className={css.notice} role="alert">{error}</p>}
+    {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     {items.length === 0 ? <p className={css.secondary}>{t('teams.noOutputs')}</p> : <div className={css.resources}>
       {items.map(item => <button type="button" key={JSON.stringify([item.pageId, item.revisionId])} className={css.resource}
         onClick={() => {
           setError(null)
           void openContentReference(contentReferenceLink({ type: 'page', spaceId: item.spaceId, pageId: item.pageId, revisionId: item.revisionId }))
-            .catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : t('reference.openFailed')) })
+            .catch((failure: unknown) => { setError(failure instanceof Error ? spaceErrorText(failure.message, t) : t('reference.openFailed')) })
         }}><IconDeliverDocRegular size={16} /><span>{item.title}
           <small className={css.outputMetadata}>{t(item.accepted ? 'workbench.accepted' : 'workbench.candidate')}
             {' · '}{t('outputs.version', { version: item.revisionId.slice(0, 8) })}
@@ -64,8 +65,8 @@ function OutputHistory(props: OutputHistoryProps) {
   const page = !teamResourceDenied(resource) && resource.value?.kind === 'task-output-history' ? resource.value.value : undefined
   const nextCursor = page?.nextCursor
   return <>
-    {resource.status !== 'failed' ? null : <p className={css.notice} role="alert">{resource.failure?.message ?? props.t('teams.loadFailed')}
-      <Button size="sm" variant="ghost" onClick={props.onRetry}>{props.t('reference.retry')}</Button></p>}
+    {resource.status !== 'failed' ? null : <ErrorBar>{resource.failure?.message ?? props.t('teams.loadFailed')}
+      <Button size="sm" variant="ghost" onClick={props.onRetry}>{props.t('reference.retry')}</Button></ErrorBar>}
     {page === undefined ? resource.status === 'failed' ? null : <div className={css.loading}><StateDot state="ongoing" /></div>
       : <OutputRows {...props} items={page.items} />}
     <div className={css.peekActions}>

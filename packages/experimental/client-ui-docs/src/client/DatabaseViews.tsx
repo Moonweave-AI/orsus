@@ -15,14 +15,17 @@ import { EmptyState,
   TrendChart, kit, type RankRow, type SharePart, type TrendPoint, type TrendTick,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { addDays } from './calendar.ts'
-import { splitList } from './database-csv.ts'
+import { COMPUTED_COL_TYPES, isFixedChoice, splitList } from './database-csv.ts'
+import {
+  OptionPill, evaluateDbFormula, evaluateDbRollup, parseDbFileEntry, readDateMeta, resolveRelationLabel,
+} from './database-helpers.tsx'
 import css from './Docs.module.css'
 import type { DocsT } from './locales.ts'
 import { personOf, pickerItems } from './people.ts'
 import { docIcon } from './tree.ts'
 import type {
   DbCellValue, DbChartAggregation, DbChartConfigEntity, DbChartType, DbPropertyEntity, DbRowEntity,
-  DbRowRisk, DbRowStatus, Person,
+  DbRowRisk, DbRowStatus, DocEntity, Person,
 } from './types.ts'
 
 const { Badge, IconButton, PersonAvatar, PersonPicker, SelectMenu } = kit
@@ -65,6 +68,14 @@ function renderAvatar(person: Person, size: number): ReactNode {
   )
 }
 
+/** Group descriptor passed to grouped Table, List, Gallery, and Board views. */
+export interface DbRowGroupBucket {
+  readonly key: string
+  readonly label: ReactNode
+  readonly rows: readonly DbRowEntity[]
+  readonly initForAdd: () => Partial<DbRowEntity>
+}
+
 /** Shared props for specialized database views. */
 export interface DbViewSharedProps {
   readonly t: DocsT
@@ -72,48 +83,128 @@ export interface DbViewSharedProps {
   readonly now: number
   readonly rows: readonly DbRowEntity[]
   readonly schema: readonly DbPropertyEntity[]
+  readonly docs?: readonly DocEntity[] | undefined
   readonly people: readonly Person[]
+  readonly groups?: readonly DbRowGroupBucket[] | undefined
   readonly renderStatusBadge: (status: DbRowStatus) => ReactNode
   readonly onSelectRow: (id: string) => void
   readonly onOpenRowPage: (row: DbRowEntity) => void
   /** The reader may not write. */
   readonly readOnly?: boolean
   readonly onAddRow: (init?: Partial<DbRowEntity>) => void
-  readonly onPatchRow?: ((id: string, patch: Partial<DbRowEntity>) => void) | undefined
+  readonly onAddDateColumn?: (() => void) | undefined
+  readonly onPatchRow?: ((id: string, patch: Partial<Omit<DbRowEntity, 'values'>> & { readonly values?: Readonly<Record<string, DbCellValue | null>> }) => void) | undefined
 }
 
 /**
- * Compact single-line List view with page icon, title, property pills, and open action.
+ * Compact single-line List view with page icon, title, property pills, optional group sections, and open action.
  * @param props - view data and row handlers.
  * @returns the list view element.
  */
 export function ListDbView(props: DbViewSharedProps): ReactNode {
-  const { t, lang, rows, people, renderStatusBadge, onSelectRow, onOpenRowPage, onAddRow, readOnly } = props
-  return (
-    <div className={css.dbList} role="list">
-      {rows.map((row) => {
-        const owner = row.owner ? personOf(people, row.owner) : null
-        return (
-          <div key={row.id} role="listitem" className={css.dbListRow} onClick={() => { onSelectRow(row.id) }}>
-            <span className={css.dbListIcon}>{row.icon ? docIcon({ kind: 'page', icon: row.icon }, 14) : <FileText size={14} />}</span>
-            <span className={`${css.name} ${css.grow} ${css.trunc}`}><EntityRichText text={row.title} size="sm" /></span>
-            <div className={css.dbListMeta}>
-              {row.area.slice(0, 2).map(tag => <Badge key={tag}>{tag}</Badge>)}
-              {renderStatusBadge(row.status)}
-              {row.date && <span className={css.dbDate}>{formatDayShort(row.date, lang)}</span>}
-              {owner && renderAvatar(owner, 18)}
-              <Button
-                variant="secondary"
-                size="xs"
-                className={css.dbOpenPill}
-                onClick={(e) => { e.stopPropagation(); onOpenRowPage(row) }}
-              >
-                {t('db.open')}<ChevronRight size={12} />
-              </Button>
+  const { t, lang, rows, schema, docs = [], people, groups, renderStatusBadge, onSelectRow, onOpenRowPage, onAddRow, readOnly } = props
+  const hasBuiltinStatus = schema.some(c => c.id === 'status')
+  const hasBuiltinArea = schema.some(c => c.id === 'area')
+  const hasBuiltinDate = schema.some(c => c.id === 'date')
+  const hasBuiltinOwner = schema.some(c => c.id === 'owner')
+  const customCols = schema.filter(c => !['name', 'status', 'area', 'date', 'owner', 'risk'].includes(c.id) && c.show).slice(0, 3)
+
+  const renderRow = (row: DbRowEntity): ReactNode => {
+    const owner = hasBuiltinOwner && row.owner ? personOf(people, row.owner) : null
+    return (
+      <div key={row.id} role="listitem" className={css.dbListRow} onClick={() => { onSelectRow(row.id) }}>
+        <span className={css.dbListIcon}>{row.icon ? docIcon({ kind: 'page', icon: row.icon }, 14) : <FileText size={14} />}</span>
+        <span className={`${css.name} ${css.grow} ${css.trunc}`}><EntityRichText text={row.title} size="sm" /></span>
+        <div className={css.dbListMeta}>
+          {hasBuiltinArea && row.area.slice(0, 2).map(tag => <Badge key={tag}>{tag}</Badge>)}
+          {hasBuiltinStatus && renderStatusBadge(row.status)}
+          {hasBuiltinDate && row.date && <span className={css.dbDate}>{formatDayShort(row.date, lang)}</span>}
+          {customCols.map((col) => {
+            if (col.type === 'formula') {
+              const expr = col.format ?? (typeof row.values?.[col.id] === 'string' ? (row.values[col.id] as string) : (col.options?.[0] ?? ''))
+              const computed = expr !== ''
+                ? evaluateDbFormula(expr, row, schema, people, {
+                  docs,
+                  selfColId: col.id,
+                  cycleText: t('db.formula.cycle'),
+                  deletedPageText: t('db.deletedPage'),
+                })
+                : ''
+              return computed === '' ? null : <Badge key={col.id}>{computed}</Badge>
+            }
+            if (col.type === 'rollup') {
+              const rolled = evaluateDbRollup(col, row, schema, docs, people, {
+                cycleText: t('db.formula.cycle'),
+                deletedPageText: t('db.deletedPage'),
+              })
+              return rolled === '' ? null : <Badge key={col.id}>{rolled}</Badge>
+            }
+            const val = row.values?.[col.id]
+            if (val === undefined || val === '' || val === false) return null
+            if ((col.type === 'select' || col.type === 'status') && typeof val === 'string') {
+              return <OptionPill key={col.id} col={col} option={val} />
+            }
+            if ((col.type === 'multi' || col.type === 'multi_select') && Array.isArray(val)) {
+              return val.slice(0, 2).map(tag => <OptionPill key={`${col.id}:${String(tag)}`} col={col} option={String(tag)} />)
+            }
+            if (col.type === 'date' && typeof val === 'string') {
+              return <span key={col.id} className={css.dbDate}>{formatDayShort(val, lang)}</span>
+            }
+            if (col.type === 'person' && typeof val === 'string') {
+              return <span key={col.id}>{renderAvatar(personOf(people, val), 18)}</span>
+            }
+            if (col.type === 'relation') {
+              const ids = Array.isArray(val) ? val.map(String).filter(Boolean) : typeof val === 'string' ? splitList(val) : []
+              return ids.slice(0, 2).map((id, idx) => (
+                <Badge key={`${col.id}:${id}:${idx}`}>{resolveRelationLabel(id, docs, t('db.deletedPage')).label}</Badge>
+              ))
+            }
+            if (col.type === 'files') {
+              const items = Array.isArray(val) ? val.map(String) : [String(val)]
+              const names = items.map(item => parseDbFileEntry(item).name).filter(Boolean)
+              return names.length === 0 ? null : <Badge key={col.id}>{names.join(', ')}</Badge>
+            }
+            return <Badge key={col.id}>{Array.isArray(val) ? val.join(', ') : String(val)}</Badge>
+          })}
+          {owner && renderAvatar(owner, 18)}
+          <Button
+            variant="secondary"
+            size="xs"
+            className={css.dbOpenPill}
+            onClick={(e) => { e.stopPropagation(); onOpenRowPage(row) }}
+          >
+            {t('db.open')}<ChevronRight size={12} />
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (groups !== undefined && groups.length > 0) {
+    return (
+      <div className={css.dbGroupStack}>
+        {groups.map(group => (
+          <div key={group.key} className={css.dbGroupSection}>
+            <div className={css.dbGroupHead}>
+              {group.label}
+              <span className={css.dbColCount}>{group.rows.length}</span>
+              <span className={css.grow} />
+              {!readOnly && (
+                <IconButton icon={Plus} size="xs" label={t('db.newRow')} onClick={() => { onAddRow(group.initForAdd()) }} />
+              )}
+            </div>
+            <div className={css.dbList} role="list">
+              {group.rows.map(renderRow)}
             </div>
           </div>
-        )
-      })}
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className={css.dbList} role="list">
+      {rows.map(renderRow)}
       {!readOnly && (
         <button type="button" className={css.dbAddRow} onClick={() => { onAddRow() }}>
           <Plus size={14} />{t('db.newRow')}
@@ -129,7 +220,8 @@ export function ListDbView(props: DbViewSharedProps): ReactNode {
  * @returns the feed view element.
  */
 export function FeedDbView(props: DbViewSharedProps): ReactNode {
-  const { t, lang, rows, people, renderStatusBadge, onSelectRow, onOpenRowPage } = props
+  const { t, lang, rows, schema, people, renderStatusBadge, onSelectRow, onOpenRowPage } = props
+  const has = (id: string): boolean => schema.some(c => c.id === id)
   return (
     <div className={css.dbFeed}>
       {rows.map((row) => {
@@ -143,13 +235,13 @@ export function FeedDbView(props: DbViewSharedProps): ReactNode {
                 <span className={css.caption}>{row.date ? formatDayShort(row.date, lang) : t('prop.empty')}</span>
               </div>
               <span className={css.grow} />
-              {renderStatusBadge(row.status)}
+              {has('status') && renderStatusBadge(row.status)}
               <Button variant="ghost" size="xs" onClick={(e) => { e.stopPropagation(); onOpenRowPage(row) }}>{t('db.open')}</Button>
             </div>
             <h3 className={css.dbFeedTitle}><EntityRichText text={row.title} size="sm" /></h3>
             {row.note && <p className={css.dbFeedNote}><EntityRichText text={row.note} size="sm" /></p>}
             <div className={css.dbFeedTags}>
-              <Badge>{t(`db.risk.${row.risk}`)}</Badge>
+              {has('risk') && <Badge>{t(`db.risk.${row.risk}`)}</Badge>}
               {row.area.map(tag => <Badge key={tag}>{tag}</Badge>)}
             </div>
           </article>
@@ -377,7 +469,13 @@ function toIsoDay(ms: number): string {
  * @returns the timeline view element.
  */
 export function TimelineDbView(props: DbViewSharedProps): ReactNode {
-  const { t, lang, now, rows, onSelectRow, onPatchRow } = props
+  const { t, lang, now, rows, schema, readOnly, onSelectRow, onAddDateColumn, onPatchRow } = props
+  // The database's own date column comes first, as in the calendar; another date column stands in without it.
+  const dateCol = useMemo(
+    () => schema.find(c => c.id === 'date' && c.type === 'date') ?? schema.find(c => c.type === 'date'),
+    [schema],
+  )
+  const customDateCol = dateCol?.id === 'date' ? undefined : dateCol
   const [zoom, setZoom] = useState<'week' | 'month' | 'quarter'>('month')
   const [offsetDays, setOffsetDays] = useState(0)
   const [dragState, setDragState] = useState<{ readonly id: string; readonly startMs: number; readonly endMs: number } | null>(null)
@@ -440,10 +538,23 @@ export function TimelineDbView(props: DbViewSharedProps): ReactNode {
       window.removeEventListener('pointerup', onUp)
       setDragState(null)
       if (movedRef.current) {
-        onPatchRow(row.id, {
-          date: toIsoDay(latestStart),
-          ...(hasEnd || mode === 'resize' ? { endDate: toIsoDay(addDays(latestEnd, -1)) } : {}),
-        })
+        const nextStartIso = toIsoDay(latestStart)
+        const nextEndIso = hasEnd || mode === 'resize' ? toIsoDay(addDays(latestEnd, -1)) : undefined
+        if (customDateCol !== undefined) {
+          const prevMeta = readDateMeta(row, customDateCol.id)
+          const nextMeta = { ...prevMeta, ...(nextEndIso === undefined ? {} : { endDate: nextEndIso }) }
+          onPatchRow(row.id, {
+            values: {
+              [customDateCol.id]: nextStartIso,
+              ...(Object.keys(nextMeta).length === 0 ? {} : { [`${customDateCol.id}__meta`]: JSON.stringify(nextMeta) }),
+            },
+          })
+        } else {
+          onPatchRow(row.id, {
+            date: nextStartIso,
+            ...(nextEndIso === undefined ? {} : { endDate: nextEndIso }),
+          })
+        }
       }
     }
 
@@ -451,16 +562,40 @@ export function TimelineDbView(props: DbViewSharedProps): ReactNode {
     window.addEventListener('pointerup', onUp)
   }
 
-  const datedRows = rows.flatMap((row) => {
-    const parsedStart = parseIsoDay(row.date)
-    if (parsedStart === null) return []
-    const parsedEnd = row.endDate ? parseIsoDay(row.endDate) : null
-    const baseStart = parsedStart.getTime()
-    const baseEndExclusive = parsedEnd !== null
-      ? Math.max(addDays(baseStart, 1), addDays(parsedEnd.getTime(), 1))
-      : addDays(baseStart, 1)
-    return [{ row, baseStart, baseEndExclusive, hasEnd: parsedEnd !== null }]
-  })
+  const datedRows = dateCol === undefined
+    ? []
+    : rows.flatMap((row) => {
+      const rawStart = customDateCol !== undefined
+        ? (typeof row.values?.[customDateCol.id] === 'string' ? (row.values[customDateCol.id] as string) : '')
+        : (typeof row.values?.['date'] === 'string' ? (row.values['date']) : row.date)
+      const parsedStart = parseIsoDay(rawStart.slice(0, 10))
+      if (parsedStart === null) return []
+      const rawEnd = customDateCol !== undefined
+        ? readDateMeta(row, customDateCol.id).endDate
+        : (row.endDate ?? readDateMeta(row, 'date').endDate)
+      const parsedEnd = rawEnd ? parseIsoDay(rawEnd.slice(0, 10)) : null
+      const baseStart = parsedStart.getTime()
+      const baseEndExclusive = parsedEnd !== null
+        ? Math.max(addDays(baseStart, 1), addDays(parsedEnd.getTime(), 1))
+        : addDays(baseStart, 1)
+      return [{ row, baseStart, baseEndExclusive, hasEnd: parsedEnd !== null }]
+    })
+
+  if (dateCol === undefined) {
+    return (
+      <EmptyState
+        compact
+        illustration="tasks"
+        title={t('db.dateView.needDateTitle')}
+        body={t('db.dateView.needDateDesc')}
+        action={readOnly || onAddDateColumn === undefined ? undefined : (
+          <Button variant="primary" icon={<Plus size={16} />} onClick={onAddDateColumn}>
+            {t('db.dateView.addDateCol')}
+          </Button>
+        )}
+      />
+    )
+  }
 
   const stepDays = Math.max(7, Math.round(spanDays / 2))
 
@@ -679,7 +814,8 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
       else if (xProperty === 'owner') key = row.owner ? personOf(people, row.owner).name : t('prop.empty')
       else {
         const raw = row.values?.[xProperty]
-        key = typeof raw === 'string' && raw.trim() !== '' ? raw : t('prop.empty')
+        const text = typeof raw === 'string' && raw.trim() !== '' ? raw : ''
+        key = text === '' ? t('prop.empty') : schema.some(c => c.id === xProperty && c.type === 'person') ? personOf(people, text).name : text
       }
       if (aggregation === 'count' || yProperty === undefined) {
         const list = buckets.get(key) ?? []
@@ -709,7 +845,7 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
         color: `var(--dsw-cat-${hue})`,
       }
     })
-  }, [rows, xProperty, yProperty, aggregation, people, t])
+  }, [rows, schema, xProperty, yProperty, aggregation, people, t])
 
   const visibleSeries = useMemo(() => series.filter(item => !hiddenLabels.has(item.label)), [series, hiddenLabels])
   const allSeriesLabels = useMemo(() => series.map(item => item.label), [series])
@@ -930,10 +1066,10 @@ export interface FormDbViewProps {
   readonly people: readonly Person[]
   readonly onSubmitRow: (payload: {
     readonly title: string
-    readonly status: DbRowStatus
-    readonly owner: string
-    readonly date: string
-    readonly risk: DbRowRisk
+    readonly status?: DbRowStatus
+    readonly owner?: string
+    readonly date?: string
+    readonly risk?: DbRowRisk
     readonly note?: string
     readonly values?: Readonly<Record<string, DbCellValue>>
   }) => Promise<boolean>
@@ -958,7 +1094,12 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  const customCols = schema.filter(c => !['name', 'status', 'owner', 'date', 'area', 'risk'].includes(c.id))
+  const has = (id: string): boolean => schema.some(c => c.id === id)
+  // The form asks only for the database's own properties, and never for a computed one.
+  const asksStatus = schema.some(c => c.id === 'status' && isFixedChoice(c))
+  const asksRisk = schema.some(c => c.id === 'risk' && isFixedChoice(c))
+  const customCols = schema.filter(c => !['name', 'owner', 'date', 'area'].includes(c.id)
+    && !isFixedChoice(c) && !COMPUTED_COL_TYPES.has(c.type))
   const pickerPeople: readonly kit.PersonPickerItem[] = pickerItems(people)
 
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
@@ -966,16 +1107,17 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
     const cleanTitle = rowTitle.trim()
     if (cleanTitle === '' || submitting) return
     setSubmitting(true)
-    const values = Object.fromEntries(Object.entries(customValues).map(([id, value]) => {
+    const values: Record<string, DbCellValue> = Object.fromEntries(Object.entries(customValues).map((entry): [string, DbCellValue] => {
+      const [id, value] = entry
       const type = customCols.find(col => col.id === id)?.type
       return [id, typeof value === 'string' && (type === 'multi' || type === 'multi_select') ? splitList(value) : value]
-    }))
+    }).filter(([, value]) => value !== ''))
     const ok = await onSubmitRow({
       title: cleanTitle,
-      status,
-      owner,
-      date,
-      risk,
+      ...(asksStatus ? { status } : {}),
+      ...(has('owner') ? { owner } : {}),
+      ...(has('date') ? { date } : {}),
+      ...(asksRisk ? { risk } : {}),
       ...(note.trim() === '' ? {} : { note: note.trim() }),
       ...(Object.keys(values).length === 0 ? {} : { values }),
     })
@@ -1012,7 +1154,7 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
         />
       </label>
       <div className={css.dbFormGrid}>
-        <div className={css.dbFormField}>
+        {asksStatus && <div className={css.dbFormField}>
           <span className={css.dbFormLabel}>{t('db.col.status')}</span>
           <SelectMenu<DbRowStatus>
             ariaLabel={t('db.col.status')}
@@ -1020,8 +1162,8 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
             options={STATUS_ORDER.map(item => ({ id: item, label: t(`db.status.${item}`) }))}
             onChange={setStatus}
           />
-        </div>
-        <div className={css.dbFormField}>
+        </div>}
+        {asksRisk && <div className={css.dbFormField}>
           <span className={css.dbFormLabel}>{t('db.col.risk')}</span>
           <SelectMenu<DbRowRisk>
             ariaLabel={t('db.col.risk')}
@@ -1029,8 +1171,8 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
             options={RISK_ORDER.map(item => ({ id: item, label: t(`db.risk.${item}`) }))}
             onChange={setRisk}
           />
-        </div>
-        <div className={css.dbFormField}>
+        </div>}
+        {has('owner') && <div className={css.dbFormField}>
           <span className={css.dbFormLabel}>{t('db.col.owner')}</span>
           <PersonPicker
             people={pickerPeople}
@@ -1042,11 +1184,11 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
             matchWidth
             onChange={(next) => { setOwner(next ?? '') }}
           />
-        </div>
-        <label className={css.dbFormField}>
+        </div>}
+        {has('date') && <label className={css.dbFormField}>
           <span className={css.dbFormLabel}>{t('db.col.date')}</span>
           <input type="date" className={css.dbFormInput} value={date} onChange={(e) => { setDate(e.target.value) }} />
-        </label>
+        </label>}
       </div>
       {customCols.map(col => (
         <label key={col.id} className={css.dbFormField}>
@@ -1074,9 +1216,27 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
                 })
               }}
             />
+          ) : col.type === 'person' ? (
+            <PersonPicker
+              people={pickerPeople}
+              value={typeof customValues[col.id] === 'string' ? customValues[col.id] as string : null}
+              allowUnassigned
+              unassignedLabel={t('prop.empty')}
+              ariaLabel={col.name}
+              agentBadgeLabel={t('person.agent')}
+              matchWidth
+              onChange={(next) => { setCustomValues(prev => ({ ...prev, [col.id]: next ?? '' })) }}
+            />
+          ) : (col.type === 'select' || col.type === 'status') && (col.options?.length ?? 0) > 0 ? (
+            <SelectMenu
+              ariaLabel={col.name}
+              value={typeof customValues[col.id] === 'string' ? customValues[col.id] as string : ''}
+              options={[{ id: '', label: t('prop.empty') }, ...(col.options ?? []).map(option => ({ id: option, label: option }))]}
+              onChange={(next) => { setCustomValues(prev => ({ ...prev, [col.id]: next })) }}
+            />
           ) : (
             <input
-              type="text"
+              type={col.type === 'date' ? 'date' : 'text'}
               className={css.dbFormInput}
               value={typeof customValues[col.id] === 'string' ? customValues[col.id] as string : ''}
               onChange={(e) => { setCustomValues(prev => ({ ...prev, [col.id]: e.target.value })) }}

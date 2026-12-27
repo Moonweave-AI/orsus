@@ -186,6 +186,9 @@ describe('browser environment runtime', () => {
     expect(browser.hostBrowserModes?.()).toEqual(['builtin-tab', 'external-browser'])
     const endpoint = await browser.open(host)
     expect(endpoint.wsEndpoint).toBe(tab.wsEndpoint)
+    // Sharing the person's tab is offered only where a live Agent would drive it.
+    expect(browser.hostTabReady?.('host-agent')).toBe(true)
+    expect(browser.hostTabReady?.('nobody')).toBe(false)
     expect(await browser.run(host, signal(), handle => handle.ready())).toEqual({ contextId: tab.partition, environmentId: 'host' })
     const execute = async (name: string, args: Record<string, string>) => {
       const tool = ctx.tools.get(name)
@@ -211,6 +214,7 @@ describe('browser environment runtime', () => {
       expect(active.aborted).toBe(true)
     })).rejects.toMatchObject({ code: 'BROWSER_ENV_REBOUND' })
     await expect(endpoint.ready()).rejects.toMatchObject({ code: 'BROWSER_ENV_REBOUND' })
+    expect(browser.hostTabReady?.('host-agent')).toBe(false)
     expect((await browser.open(host)).wsEndpoint).toBeUndefined()
     browser.setHostBrowserMode?.('builtin-tab')
     expect((await browser.open(host)).wsEndpoint).toBe(tab.wsEndpoint)

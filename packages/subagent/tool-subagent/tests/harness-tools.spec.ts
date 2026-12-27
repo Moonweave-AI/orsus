@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context, FiberState } from '@moonweaveai/cordis'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
@@ -125,5 +128,44 @@ describe('tool-subagent multi-harness discovery, dispatch, and fan-out tools', (
       await reloaded.dispose()
     }
     expect(failures).toEqual([])
+  })
+})
+
+describe('tool-subagent and a CLI nobody has checked yet', () => {
+  it('checks it before it dispatches or fans out, instead of replacing or refusing it', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRegistry)
+    const home = mkdtempSync(join(tmpdir(), 'orsus-tools-'))
+    onTestFinished(() => { rmSync(home, { recursive: true, force: true }) })
+    await ctx.plugin(HarnessRegistry, {
+      persistencePath: join(home, 'harnesses.json'),
+      probeDeps: {
+        resolveBinary: (cmd: string) => Promise.resolve(cmd === 'crush' || cmd === 'pi' ? `/bin/${cmd}` : undefined),
+        execCommand: () => Promise.resolve({ exitCode: 0, stdout: '1.2.3', stderr: '' }),
+      },
+    })
+    await ctx.harnessRegistry.updateSettings('crush', { enabled: true })
+    await ctx.harnessRegistry.updateSettings('pi', { enabled: true })
+    vi.spyOn(ctx.harnessRegistry, 'launchCommand').mockReturnValue([process.execPath, '-e', ''])
+    await ctx.plugin(HarnessScheduler, { defaultCwd: process.cwd(), disablePersistence: true })
+    registerHarnessTools(ctx)
+    const signal = new AbortController().signal
+
+    const dispatched = await ctx.tools.execute({
+      callId: ToolCallId('p-dispatch'), name: 'dispatch_harness', signal,
+      arguments: { description: 'Run check', prompt: 'Verify module', harness: 'crush' },
+    })
+    expect(dispatched.isError).toBe(false)
+    expect(JSON.stringify(dispatched.content)).toContain('on crush')
+
+    const fanned = await ctx.tools.execute({
+      callId: ToolCallId('p-fanout'), name: 'fan_out_harnesses', signal,
+      arguments: { description: 'Compare', prompt: 'Verify module', harnesses: ['pi'], isolate_worktree: false },
+    })
+    expect(fanned.isError).toBe(false)
+    expect(ctx.harnessScheduler.listRuns().map(run => run.harnessId).toSorted()).toEqual(['crush', 'pi'])
+    await Promise.all(ctx.harnessScheduler.listRuns().map(run => ctx.harnessScheduler.waitForRun(run.runId)))
   })
 })

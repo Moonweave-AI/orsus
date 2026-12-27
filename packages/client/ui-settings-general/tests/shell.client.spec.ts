@@ -41,7 +41,7 @@ const CHILD_NAMES = Object.keys(CHILD_SPECS) as Array<keyof typeof CHILD_SPECS>
  * ui-settings-models, ui-agent-preset, and ui-shortcuts. A plugin adding a
  * section changes this list.
  */
-const PRODUCT_SECTIONS: readonly string[] = ['account', 'appearance', 'privacy', 'general', 'models', 'agent-presets', 'session-log', 'shortcuts']
+const PRODUCT_SECTIONS: readonly string[] = ['account', 'appearance', 'privacy', 'general', 'models', 'agent-presets', 'cli-agents', 'session-log', 'shortcuts']
 /** Onboarding steps the web-app roster registers, in coordinator order; both come from ui-settings-models. */
 const PRODUCT_ONBOARDING: readonly { id: string; order: number }[] = [
   { id: 'welcome-notice', order: -100 },
@@ -143,7 +143,7 @@ describe('ui-settings-general shell', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'))
       expect(store.getSnapshot().activeId).toBe('models')
       for (const [alias, id] of [['loop', 'agent-loop'], ['search', 'web-search'], ['websearch', 'web-search'],
-        ['log', 'session-log'], ['computer', 'computer-use'], ['credentials', 'models'], ['unknown-page', 'unknown-page']]) {
+        ['log', 'session-log'], ['computer', 'computer-use'], ['credentials', 'credentials'], ['unknown-page', 'unknown-page']]) {
         window.history.replaceState(null, '', `#/settings/${alias}`)
         window.dispatchEvent(new HashChangeEvent('hashchange'))
         expect(store.getSnapshot().activeId).toBe(id)

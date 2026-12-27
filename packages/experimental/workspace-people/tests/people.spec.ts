@@ -405,6 +405,16 @@ describe('person paused and frozen flags', () => {
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ paused: false, frozen: true })
   })
 
+  it('tells whether an agent has a computer of its own and whether it runs', async () => {
+    const { ctx, domain, human, owner } = await fixture()
+    ctx.provide('environments', { list: () => [
+      { owner: { kind: 'resident', id: 'full' }, state: 'running' },
+      { owner: { kind: 'resident', id: 'ask' }, state: 'stopped' },
+    ] } as never)
+    expect(domain.get('person', EntityId('full'), human(owner))).toMatchObject({ computer: 'running' })
+    expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ computer: 'stopped' })
+  })
+
   it('shows the role a member or an agent holds', async () => {
     const { act, domain, human, owner, member } = await fixture()
     const team = (await act('createTeam', { name: 'Ops' }, human(owner)) as { value: string }).value
@@ -433,27 +443,24 @@ describe('person paused and frozen flags', () => {
 })
 
 describe('profile fields', () => {
-  const duty = { id: 'd-1', text: 'Triage the inbox', cadence: 'daily', on: true }
-
-  it('stores about, avatar, title, and duties of an agent at creation and in updates, with undo', async () => {
+  it('stores about, avatar, and title of an agent at creation and in updates, with undo', async () => {
     const { act, undo, domain, human, owner, lifecycle } = await fixture()
-    const created = await act('createAgent', { name: 'Nova', about: 'Helps', avatar: 'N', title: 'Analyst', duties: [duty] }, human(owner))
+    const created = await act('createAgent', { name: 'Nova', about: 'Helps', avatar: 'N', title: 'Analyst' }, human(owner))
     const id = (created as { value: string }).value
-    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ about: 'Helps', avatar: 'N', title: 'Analyst', duties: [duty] })
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ about: 'Helps', avatar: 'N', title: 'Analyst' })
     const callsBefore = lifecycle.update.mock.calls.length
-    const updated = await act('updateAgent', { id, patch: { about: 'Better', title: '', duties: [] } }, human(owner))
+    const updated = await act('updateAgent', { id, patch: { about: 'Better', title: '' } }, human(owner))
     expect(updated.ok).toBe(true)
     expect(lifecycle.update.mock.calls.length).toBe(callsBefore)
     const after = domain.get('person', EntityId(id), human(owner))!
     expect(after).toMatchObject({ about: 'Better', avatar: 'N' })
     expect(after).not.toHaveProperty('title')
-    expect(after).not.toHaveProperty('duties')
     expect((await undo(updated, human(owner))).ok).toBe(true)
-    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ about: 'Helps', title: 'Analyst', duties: [duty] })
-    const cleared = await act('updateAgent', { id, patch: { about: '', avatar: '', title: '', duties: [] } }, human(owner))
+    expect(domain.get('person', EntityId(id), human(owner))).toMatchObject({ about: 'Helps', title: 'Analyst' })
+    const cleared = await act('updateAgent', { id, patch: { about: '', avatar: '', title: '' } }, human(owner))
     expect(cleared.ok).toBe(true)
     const bare = domain.get('person', EntityId(id), human(owner))!
-    for (const field of ['about', 'avatar', 'title', 'duties']) expect(bare).not.toHaveProperty(field)
+    for (const field of ['about', 'avatar', 'title']) expect(bare).not.toHaveProperty(field)
     await expect(act('updateAgent', { id, patch: { prompt: 'Only the prompt' } }, human(owner))).resolves.toMatchObject({ ok: true })
     await expect(act('updateAgent', { id, patch: { avatar: 'x'.repeat(257) } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
   })

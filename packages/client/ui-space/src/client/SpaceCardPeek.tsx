@@ -5,6 +5,7 @@ import type { PeekOwnerProps } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { SpaceInjected } from './index.ts'
 import { readSpaceCardPeekId, spaceCard } from './card-peek.ts'
 import { resolveSpaceViewer } from './member-directory.ts'
+import { SpaceErrorBanner } from './SpaceErrorBanner.tsx'
 import { SpacePageTitle } from './SpacePageTitle.tsx'
 import { SpacePageAttributes } from './SpacePageAttributes.tsx'
 import css from './SpacePage.module.css'
@@ -45,7 +46,7 @@ export function SpaceCardPeek({ id, useSpace, actions, t, openPage, closePeek }:
   const { role: viewer } = resolveSpaceViewer(screen)
   const canTrash = (viewer === 'owner' || viewer === 'admin') && snapshot.creatableParentPageIds.includes(page.id)
   return <div className={css.cardPeek} ref={root}>
-    {screen.error === null ? null : <p role="alert" className={css.errorBanner}>{screen.error}</p>}
+    {screen.error === null ? null : <SpaceErrorBanner screen={screen} error={screen.error} t={t} dismiss={actions.dismissError} />}
     <label className={css.databaseRowTitle}><span>{t('database.rowName')}<span className={css.databaseRowRequired} aria-hidden="true">*</span></span>
       <SpacePageTitle key={page.id} row title={page.title} t={t}
         label={t('database.rowName')} draft={screen.titleDrafts[page.id]}

@@ -609,8 +609,8 @@ describe.skipIf(MODE === 'record')('web e2e: conversational reminders', () => {
       await captureStableAria(page, selector, scaffold.workspaceCwd),
       MODE,
     )
-    await page.getByRole('button', { name: '2 reminders', exact: true }).waitFor({ timeout: 15_000 })
-    expect(await page.getByRole('list', { name: 'Active reminders' }).count()).toBe(0)
+    await page.getByRole('button', { name: '2 scheduled tasks', exact: true }).waitFor({ timeout: 15_000 })
+    expect(await page.getByRole('list', { name: 'Active scheduled tasks' }).count()).toBe(0)
 
     const original = everyRecords[0]
     const first = await scaffold.ctx.schedule.history({ sessionId: everyHandle.agent.id, id: original.id, limit: 20 })
@@ -670,7 +670,7 @@ describe.skipIf(MODE === 'record')('web e2e: conversational reminders', () => {
     // The linked-session button renders on the Settings view only.
     await detail.getByRole('tab', { name: 'Settings', exact: true }).click()
     await detail.getByRole('button', { name: 'Linked session Fixed-rate reminder batch: open original session', exact: true }).click()
-    await page.getByRole('button', { name: '2 reminders', exact: true }).waitFor({ timeout: 15_000 })
+    await page.getByRole('button', { name: '2 scheduled tasks', exact: true }).waitFor({ timeout: 15_000 })
   }, 60_000)
 
   it('uses request-local browser context to create an explicit local At reminder', async () => {
@@ -888,7 +888,7 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
     // so its link shows the Session id and is named without one.
     await page.getByRole('button', { name: 'Linked session: open original session', exact: true }).click()
     await liveAgent(scaffold, CATALOG_SESSION_ID)
-    await page.getByRole('button', { name: '3 reminders', exact: true }).waitFor()
+    await page.getByRole('button', { name: '3 scheduled tasks', exact: true }).waitFor()
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
@@ -935,18 +935,43 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
     expect(presetPlugins('preset-minimal').some(row => row.name === '@moonweaveai/orsus-time-context'
       || row.name === '@moonweaveai/orsus-tool-schedule')).toBe(false)
 
-    await page.getByRole('button', { name: 'Automations', exact: true }).click()
-    const manager = page.getByTestId('task-manager-page')
-    await manager.getByRole('button', { name: 'Check exact cadence', exact: true }).click()
-    await page.getByRole('button', { name: `Linked session ${CATALOG_TITLE}: open original session`, exact: true }).click()
-    await liveAgent(scaffold, CATALOG_SESSION_ID)
-    await page.getByRole('navigation', { name: 'Session hierarchy' })
-      .getByText(CATALOG_TITLE, { exact: true }).waitFor({ timeout: 15_000 })
+    await page.setViewportSize({ width: 1400, height: 900 })
+    const linkedAction = `Linked session ${CATALOG_TITLE}: open original session`
+    const transcript = '[data-chat-flow-kind="assistant-step"]'
+    const openRecordedSession = async (): Promise<{ action: string; history: string }> => {
+      await page.getByRole('button', { name: 'Automations', exact: true }).click()
+      const manager = page.getByTestId('task-manager-page')
+      await manager.getByRole('button', { name: 'Check exact cadence', exact: true }).click()
+      const label = scaffold.ctx.agents.get(CATALOG_SESSION_ID) === undefined ? 'Linked session: open original session' : linkedAction
+      const link = page.getByRole('button', { name: label, exact: true })
+      await link.waitFor()
+      const action = await captureStableAria(page, `button[aria-label="${label}"]`, scaffold.workspaceCwd)
+      await link.click()
+      const agent = await liveAgent(scaffold, CATALOG_SESSION_ID)
+      await page.locator(transcript).waitFor({ timeout: 10_000 })
+      const expand = page.getByRole('button', { name: 'Expand sidebar', exact: true })
+      if (await expand.isVisible()) await expand.click()
+      const selected = `[data-row-key="session:${CATALOG_SESSION_ID}"] > [role="button"][aria-current="page"]`
+      await page.locator(selected).waitFor({ timeout: 10_000 })
+      await page.getByRole('navigation', { name: 'Session hierarchy' })
+        .getByText(CATALOG_TITLE, { exact: true }).waitFor({ timeout: 10_000 })
+      expect(agent.session.snapshotEvents().filter(event => event.type === 'user/message' || event.type === 'assistant/message')
+        .map(event => event.type)).toEqual(['user/message', 'assistant/message'])
+      const history = [
+        await captureStableAria(page, selected, scaffold.workspaceCwd, { normalizeAge: true }),
+        await captureStableAria(page, transcript, scaffold.workspaceCwd),
+      ].join('\n\n')
+      return { action, history }
+    }
+    const original = await openRecordedSession()
+    const reopened = await openRecordedSession()
+    expect(reopened.history).toBe(original.history)
+    await page.setViewportSize({ width: 900, height: 900 })
 
-    const trigger = page.getByRole('button', { name: '3 reminders' })
+    const trigger = page.getByRole('button', { name: '3 scheduled tasks' })
     await trigger.waitFor({ timeout: 15_000 })
     await trigger.click()
-    const catalog = page.getByRole('list', { name: 'Active reminders' })
+    const catalog = page.getByRole('list', { name: 'Active scheduled tasks' })
     await catalog.waitFor({ timeout: 10_000 })
     expect(await catalog.getByRole('listitem').count()).toBe(3)
     const lightLayout = await page.evaluate(() => {
@@ -1049,7 +1074,7 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
     expect(darkBackground).not.toBe(lightLayout.background)
     await compareOrRefreshGolden(
       CATALOG_EXPECTED,
-      await captureStableAria(page, '[aria-label="Active reminders"]', scaffold.workspaceCwd),
+      `${reopened.action}\n\n${reopened.history}\n\n${await captureStableAria(page, '[aria-label="Active reminders"]', scaffold.workspaceCwd)}`,
       MODE,
     )
 

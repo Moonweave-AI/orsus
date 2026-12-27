@@ -25,7 +25,7 @@ This package is a Web Client plugin that adds a Plugins page and an Automations 
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the package in a Web profile that mounts the workspace domain and the `workspace-people` Host plugin; the organization profile does. The Plugins panel uses the id `customize` and the Automations panel `automations`. Settings gain the `workspace`, `agents`, and `apps` sections, and the Models section gains a credentials block at its foot. All of them wait for a signed-in Space member. With the [`integrations`](../integrations/README.md) Host plugin the Apps tab lists connectable apps; without it the tab lists MCP servers and their templates.
+Enable the package in a Web profile that mounts the workspace domain and the `workspace-people` Host plugin; the organization profile does. The Plugins panel uses the id `customize` and the Automations panel `automations`. Settings gain the `workspace`, `agents`, `apps`, and `credentials` sections. All of them wait for a signed-in Space member. With the [`integrations`](../integrations/README.md) Host plugin the Apps tab lists connectable apps; without it the tab lists MCP servers and their templates.
 
 | Page | Reads | Runs |
 |---|---|---|
@@ -39,7 +39,11 @@ A refusal shows its reason in a notice, a reversible change offers Undo, and a c
 
 Raising the workspace default, one agent, or every agent to Full access first asks for a risk acknowledgement; cancelling keeps the previous modes, and lowering a mode applies at once.
 
+Apps are grouped by function. Each detail page starts at the top and Back restores the tab’s position. A template opens setup for that server. Unconnected servers show when tools become available.
+
 `#/plugins` and `#/plugins/<app>` show apps, `#/plugins/plugins[/<id>]` plugins, and `#/plugins/skills[/<id>]` skills; every `#/customize…` address leads to the matching one. An app page lists requests to try, the app's live views when its definition has a presentation, what agents may do (scope and Allow, Ask, or Block per operation), accounts, changes that start automations, recent use, and facts. Allow for an operation that sends or deletes is confirmed once more, and disconnecting names what is deleted. Sign-in values stay in the connect dialog only until the Host has stored them. On the Automations page the detail panel docks beside the list and stacks below it at narrow widths; `N` creates, `J` and `K` step through the list, and `Escape` closes the panel.
+
+With no rules, the Automations panel offers agent drafting, templates and manual setup. Rule filters and bulk actions appear once a rule exists. The panel keeps the open editor, unsubmitted description and edits per Space and member across navigation and reloads in the same tab. Tab storage holds up to eight scopes, eight edited rules per scope and 131,072 characters per scope. Larger drafts remain in memory with a warning. Saving or discarding clears the draft. Leaving cancels pending drafting, and returning to a template does not start another model turn. **Preview steps** checks the draft without sending it. **Turn on** publishes the rule. Open the saved rule to run it immediately, check run history, or pause it. New agent steps default to 65,536 tokens per run. Edit the step to change that limit, including for earlier rules with smaller budgets. Run history links completed notifications to the Inbox and newly created pages to their documents. If an agent is unavailable, its stored identifier stays hidden.
 
 For a member whose Space role is guest, Automations offers no new rule, run, edit, or pause control, and the rule switches are disabled. The other Customize pages say why nothing can be changed: their switches and their install, connect, reauthorize, remove, edit and delete controls are off, and no add, import or export entry is offered.
 
@@ -47,9 +51,15 @@ Below the automations, **Session reminders** lists the reminders that agents and
 
 A change a person starts takes the earlier notice and its Undo away at once. A plugin, connector, or skill switch ignores clicks while its change is running. A plugin that failed to load shows, per refusal code, what happened and what to do; its page adds the code and the Host report.
 
+For Answer questions and agent drafts proposed for group messages, select an Orsus group and an agent in it. The editor requires your selection even when a model suggests a group. After a person posts, review the draft in the automation work session and reply manually to the original message. The rule does not send a reply.
+
 -----
 
 <a id="understand-the-implementation"></a>
+
+When an app requires confirmation for every call, its operation menu offers **Ask** and **Block** only. A previously allowed operation shows **Ask**.
+
+Open **Skills** on an installed plugin to count and read visible bundled instructions. Each entry matches the plugin package or a declared module. Expanding another skill closes the previous one. If instructions are unavailable, close the notice to return to the skill.
 
 ## Understand the implementation
 

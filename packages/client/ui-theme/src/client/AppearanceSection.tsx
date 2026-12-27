@@ -5,7 +5,7 @@
  * and syncs through the member's preferences.
  */
 import { useEffect, useId, useState, useSyncExternalStore, type JSX } from 'react'
-import {
+import { ErrorBar,
   EmptyState, Button, ConfirmDialog, Switch, SegmentedControl, kit,
   IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEditOutlineRegular, IconShareOutlineRegular, IconTrashOutlineRegular,
   isComposingKey,
@@ -79,6 +79,13 @@ interface Entry {
   spec: ThemeSpec
   tokens: ThemeTokenMap
   custom: StoredTheme | undefined
+}
+
+/** Windows-safe `.theme.json` file name for a saved theme title. */
+function themeDownloadName(name: string): string {
+  const stem = name.replace(/[<>:"/\\|?*\u0000-\u001f]+/gu, '-').replace(/^[.\s]+|[.\s]+$/gu, '')
+  const safe = stem === '' || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/iu.test(stem) ? 'theme' : stem
+  return `${safe}.theme.json`
 }
 
 /**
@@ -176,7 +183,7 @@ export function AppearanceSection({ t, service, effects, host }: AppearanceSecti
   const hostLocked = hostAccess !== 'writable'
   const saveHost = (write: Promise<boolean>): void => {
     setHostFailed(false)
-    void write.then((accepted) => { if (!accepted) setHostFailed(true) })
+    void write.then((accepted) => { if (!accepted) setHostFailed(true) }, () => { setHostFailed(true) })
   }
   const fontList = (key: string, label: string, value: string, placeholder: string, onCommit: (next: string) => void): JSX.Element => (
     <div className={css.textField}>
@@ -201,7 +208,7 @@ export function AppearanceSection({ t, service, effects, host }: AppearanceSecti
   ].join(' / ')
   return (
     <div className={css.page}>
-      {state.error !== undefined && <p role="alert" className={css.error}>{t('member.saveFailed', { message: state.error })}</p>}
+      {state.error !== undefined && <ErrorBar>{t('member.saveFailed', { message: state.error })}</ErrorBar>}
       <p className={css.scope}>{t('member.scope')}</p>
       <section className={css.group} aria-label={t('member.mode')}>
         <div className={css.row}>
@@ -217,7 +224,7 @@ export function AppearanceSection({ t, service, effects, host }: AppearanceSecti
             onChange={(accent) => { saveHost(host.setAccent(accent)) }} />
         </div>
         <p>{t('member.host.note')}</p>
-        {hostFailed && <p role="alert" className={css.error}>{t('member.host.saveFailed')}</p>}
+        {hostFailed && <ErrorBar onDismiss={() => { setHostFailed(false) }}>{t('member.host.saveFailed')}</ErrorBar>}
       </section>}
       <section className={css.group} aria-label={t('member.gallery')}>
         <div className={css.row}>
@@ -250,7 +257,7 @@ export function AppearanceSection({ t, service, effects, host }: AppearanceSecti
                         <IconEditOutlineRegular size={14} />
                       </Button>
                       <Button size="sm" variant="ghost" aria-label={`${t('member.theme.export')} ${entry.name}`} title={t('member.theme.export')} onClick={() => {
-                        effects.downloadText(`${entry.name}.theme.json`, JSON.stringify({ name: entry.name, spec: entry.spec }, null, 2))
+                        effects.downloadText(themeDownloadName(entry.name), JSON.stringify({ name: entry.name, spec: entry.spec }, null, 2))
                       }}><IconDownloadOutlineRegular size={14} /></Button>
                       <Button size="sm" variant="ghost" aria-label={`${t('member.theme.delete')} ${entry.name}`} title={t('member.theme.delete')} onClick={() => { setRemoving(entry.custom) }}>
                         <IconTrashOutlineRegular size={14} />

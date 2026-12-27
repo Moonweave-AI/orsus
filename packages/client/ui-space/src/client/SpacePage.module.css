@@ -536,15 +536,6 @@
   font-size: var(--dsw-font-size-12);
 }
 
-.errorBanner {
-  margin: 0;
-  padding: 8px 20px;
-  font: var(--dsw-type-label-regular);
-  color: var(--dsw-danger-fg);
-  background: var(--dsw-danger-bg);
-  overflow-wrap: anywhere;
-}
-
 .trashRow {
   display: flex;
   justify-content: space-between;

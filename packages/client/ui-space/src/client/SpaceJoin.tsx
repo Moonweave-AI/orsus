@@ -1,6 +1,6 @@
 /** Space-local invitation acceptance and member sign-in. */
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { Button, OrsusMark, Illustration, Input, Modal, SegmentedTabs } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, OrsusMark, Illustration, Input, Modal, SegmentedTabs } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { SpaceActions } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -146,7 +146,7 @@ Pick<PropsRuntime<'main'>, 'useResource'> & {
                     disabled={busy} required maxLength={step === 'invited' ? 128 : undefined} />
                 </label>
               </>}
-              {failed === 'password' && <p className={css.failure} role="alert">{error ?? t('space.joinFailed')}</p>}
+              {failed === 'password' && <ErrorBar>{error ?? t('space.joinFailed')}</ErrorBar>}
               <Button type="submit" variant="primary" size="md" disabled={!valid || busy}>
                 {t(busy ? 'space.loginBusy' : step === 'replace' ? 'space.joinEnter' : 'member.login')}
               </Button>
@@ -160,7 +160,7 @@ Pick<PropsRuntime<'main'>, 'useResource'> & {
                 <p>{t(statusKey)}</p>
                 {ssoReady && <p>{t('space.loginSsoHelp')}</p>}
               </div>
-              {failed === 'sso' && <p className={css.failure} role="alert">{t('space.loginSsoFailed')}</p>}
+              {failed === 'sso' && <ErrorBar>{t('space.loginSsoFailed')}</ErrorBar>}
               <Button type="submit" variant="primary" size="md" disabled={!ssoReady || busy}>
                 {t(busy ? 'space.loginBusy' : 'space.loginSso')}
               </Button>

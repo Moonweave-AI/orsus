@@ -144,7 +144,7 @@ describe('client-ui-people entity adapters', () => {
       id: 'p1',
       title: 'Ming Chen',
       subtitle: 'Design Lead · Product Design · ming@example.com',
-      badge: en['state.online'],
+      badge: en.member,
       icon: 'person',
       statusTone: 'success',
       excerpt: 'Design systems lead',
@@ -157,9 +157,9 @@ describe('client-ui-people entity adapters', () => {
       id: 'a1',
       title: 'Scout',
       subtitle: 'Release Analyst · Product Design · claude-sonnet',
-      badge: en['state.working'],
+      badge: en.agent,
       icon: 'agent',
-      statusTone: 'info',
+      statusTone: 'neutral',
       excerpt: 'Researches release risks',
     })
 
@@ -172,11 +172,11 @@ describe('client-ui-people entity adapters', () => {
     // A stored model route reads as its catalog name, in the pill and in search.
     expect(registry.readSnapshot({ kind: 'agent', id: 'a2' }).subtitle).toBe('GPT 4.1')
     expect((await registry.getAdapter('agent')!.search!('GPT 4.1', 5)).map(found => found.id)).toEqual(['a2'])
-    expect(registry.readSnapshot({ kind: 'agent', id: 'a3' }).badge).toBe(en['state.paused'])
-    expect(registry.readSnapshot({ kind: 'agent', id: 'a4' }).badge).toBe(en['state.waiting'])
-    expect(registry.readSnapshot({ kind: 'agent', id: 'a5' }).statusTone).toBe('danger')
-    expect(registry.readSnapshot({ kind: 'agent', id: 'a6' }).statusTone).toBe('info')
-    expect(registry.readSnapshot({ kind: 'agent', id: 'a7' }).badge).toBe(en['state.idle'])
+    expect(registry.readSnapshot({ kind: 'agent', id: 'a3' }).badge).toBe(en.agent)
+    expect(registry.readSnapshot({ kind: 'agent', id: 'a4' }).badge).toBe(en.agent)
+    expect(registry.readSnapshot({ kind: 'agent', id: 'a5' }).statusTone).toBe('neutral')
+    expect(registry.readSnapshot({ kind: 'agent', id: 'a6' }).statusTone).toBe('neutral')
+    expect(registry.readSnapshot({ kind: 'agent', id: 'a7' }).badge).toBe(en.agent)
     expect(registry.readSnapshot({ kind: 'agent', id: 'a8' }).badge).toBe(en.agent)
     expect(registry.readSnapshot({ kind: 'person', id: 'missing' }).status).toBe('missing')
 
@@ -287,11 +287,11 @@ describe('client-ui-people entity adapters', () => {
       expect(defaultTeam).toMatchObject({ status: 'ready', title: 'Default' })
       expect(defaultTeam).not.toHaveProperty('excerpt')
       expect(registry.readSnapshot({ kind: 'team', id: 'team-legacy' })).toMatchObject({
-        status: 'ready', title: 'team-legacy', excerpt: 'Legacy records',
+        status: 'ready', title: 'Untitled item', excerpt: 'Legacy records',
       })
       const teamAdapter = registry.getAdapter('team')
       const roleAdapter = registry.getAdapter('role')
-      expect(await teamAdapter?.search?.('Legacy records', 4)).toEqual([expect.objectContaining({ title: 'team-legacy' })])
+      expect(await teamAdapter?.search?.('Legacy records', 4)).toEqual([expect.objectContaining({ title: 'Untitled item' })])
       expect(await roleAdapter?.search?.('Default', 4)).toEqual([
         expect.objectContaining({ title: 'Reviewer', subtitle: 'Default · Vacant', badge: 'Vacant' }),
       ])

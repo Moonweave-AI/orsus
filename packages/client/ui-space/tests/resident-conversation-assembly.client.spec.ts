@@ -104,7 +104,8 @@ test('follows resident evidence and preserves newer navigation over pending auth
   mock.stream('session/follow', (_args, stream) => { stream.push(frame) })
   mock.stream('job/list', (_args, stream) => { stream.push({ type: 'rows', jobs: [] }) })
   mock.load({ unary: {
-    'session/list': { ok: true, value: listed }, 'commands/list': { ok: true, value: [] },
+    'session/list': { ok: true, value: listed }, 'session/openIssue': { ok: true, value: { issue: null } },
+    'commands/list': { ok: true, value: [] },
     'skills/list': { ok: true, value: { skills: [] } },
     'schedule/list': { ok: true, value: [] }, 'schedule/catalog': { ok: true, value: [] },
     'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },

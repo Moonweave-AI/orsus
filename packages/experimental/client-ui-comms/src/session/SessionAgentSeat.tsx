@@ -14,7 +14,7 @@ import css from './SessionPanel.module.css'
 const DEFAULT_KEY = '__default__'
 
 /** Stable identifier for the built-in general session assistant persona (`Atlas`). */
-export const BUILTIN_SESSION_AGENT_ID = '__builtin_atlas__'
+export const BUILTIN_SESSION_AGENT_ID = kit.ORSUS_AGENT.id
 
 /** Active agent metadata extracted from a workspace `person` entity or the built-in general assistant. */
 export interface WorkspaceAgentOption {
@@ -30,7 +30,7 @@ export interface WorkspaceAgentOption {
 /** Built-in default assistant persona shown when a Space has no Resident Agents yet or for general sessions. */
 export const BUILTIN_SESSION_AGENT: WorkspaceAgentOption = {
   id: BUILTIN_SESSION_AGENT_ID,
-  name: 'Orsus',
+  name: kit.ORSUS_AGENT.name,
   builtin: true,
 }
 
@@ -482,33 +482,54 @@ function AgentPickerMenu({
 
 type ActionToastOutcome = {
   readonly ok: boolean
+  readonly status?: string
   readonly reason?: { readonly params?: Record<string, unknown> }
 }
 
 /**
- * Run a workspace or agent-selection action and surface any failure via the error toast.
+ * Localized reason for a failure status that carries no text.
+ * @param t - Session chrome translate.
+ * @param status - outcome status of the failed action.
+ * @returns the reason, or undefined for an unknown status.
+ */
+export function actionWhy(t: SessionTranslate, status: string): string | undefined {
+  switch (status) {
+    case 'forbidden': return t('whyForbidden')
+    case 'unavailable': return t('whyUnavailable')
+    case 'invalid': return t('whyInvalid')
+    case 'refused': return t('whyRefused')
+    case 'in-use': return t('whyInUse')
+    case 'pending': return t('whyPending')
+    default: return undefined
+  }
+}
+
+/** Why an action was not done, from the outcome's own text or else its status. */
+function failureWhy(result: ActionToastOutcome, why: ((status: string) => string | undefined) | undefined): string | undefined {
+  for (const value of [result.reason?.params?.['message'], result.reason?.params?.['detail']]) {
+    if (typeof value === 'string' && value.trim() !== '') return value.trim()
+  }
+  return result.status === undefined ? undefined : why?.(result.status)
+}
+
+/**
+ * Run a workspace or agent-selection action and report a failure as a toast saying what failed and why.
  * @param promise - Action outcome or promise resolving to an action outcome.
  * @param push - Toast dispatcher.
- * @param fallbackTitle - Localized fallback error message when the result carries no message.
+ * @param title - Localized sentence naming the action that failed.
+ * @param why - Localized reason for an outcome status that carries no text of its own.
  */
 export function runWithActionErrorToast(
   promise: Promise<ActionToastOutcome | undefined> | ActionToastOutcome | void,
-  push: (toast: { v: 'error'; title: string }) => void,
-  fallbackTitle: string,
+  push: (toast: { v: 'error'; title: string; desc?: string }) => void,
+  title: string,
+  why?: (status: string) => string | undefined,
 ): void {
+  const report = (desc: string | undefined): void => { push({ v: 'error', title, ...(desc === undefined || desc === '' ? {} : { desc }) }) }
   void Promise.resolve(promise).then((result) => {
-    if (result !== undefined && !result.ok) {
-      const rawMessage = typeof result.reason?.params?.['message'] === 'string'
-        ? result.reason.params['message']
-        : ''
-      const rawDetail = typeof result.reason?.params?.['detail'] === 'string'
-        ? result.reason.params['detail']
-        : ''
-      const msg = rawMessage.trim() !== '' ? rawMessage : (rawDetail.trim() !== '' ? rawDetail : fallbackTitle)
-      push({ v: 'error', title: msg })
-    }
-  }).catch(() => {
-    push({ v: 'error', title: fallbackTitle })
+    if (result !== undefined && !result.ok) report(failureWhy(result, why))
+  }).catch((error: unknown) => {
+    report(error instanceof Error ? error.message : undefined)
   })
 }
 
@@ -522,8 +543,9 @@ function createAgentPicker(params: {
     current: { readonly sessionId: string; readonly agentId: string; readonly model: string | undefined } | null
   }
   readonly lastAutoSyncedRef: { current: string | null }
+  readonly why: (status: string) => string | undefined
   readonly setOpen: (open: boolean) => void
-  readonly push: (toast: { v: 'error'; title: string }) => void
+  readonly push: (toast: { v: 'error'; title: string; desc?: string }) => void
   readonly fallbackTitle: string
 }): (agentId: string) => void {
   return (agentId: string): void => {
@@ -542,7 +564,7 @@ function createAgentPicker(params: {
       params.lastAutoSyncedRef.current = `${params.sessionId}:${picked.id}:${picked.model}`
       void Promise.resolve(params.onSyncSessionModel(params.sessionId, picked.model, { reason: 'agent-switch' })).catch(() => undefined)
     }
-    runWithActionErrorToast(params.selection.select(params.sessionId, agentId), params.push, params.fallbackTitle)
+    runWithActionErrorToast(params.selection.select(params.sessionId, agentId), params.push, params.fallbackTitle, params.why)
   }
 }
 
@@ -622,7 +644,8 @@ export function WorkspaceAgentChip(props: WorkspaceAgentChipProps): ReactNode {
     lastAutoSyncedRef,
     setOpen,
     push,
-    fallbackTitle: t('actionFailed'),
+    fallbackTitle: t('agentSwitchFailed'),
+    why: status => actionWhy(t, status),
   })
   return (
     <div className={css.agentChipWrap} ref={root}>
@@ -656,22 +679,17 @@ export function WorkspaceAgentChip(props: WorkspaceAgentChipProps): ReactNode {
 export type SessionHeroHeadingProps = Pick<PropsRuntime<'conversation.hero.heading'>, 'sessionId' | 'workspace'> & SessionAgentSeatInjected
 
 /**
- * Blank-session Hero heading and subtitle dynamically naming the selected agent and workspace folder.
+ * Name the selected agent in the blank session heading.
  * @param props - active Session id, workspace display label, agent-seat sources, and translator.
- * @returns the heading and description elements.
+ * @returns the session heading.
  */
 export function SessionHeroHeading(props: SessionHeroHeadingProps): ReactNode {
-  const { sessionId, workspace, useWorkSessions, usePeople, selection, t } = props
+  const { sessionId, useWorkSessions, usePeople, selection, t } = props
   const workSessions = useWorkSessions(view => view.items)
   const people = usePeople(items => items)
   const { current } = useSelectedAgent(selection, sessionId, workSessions, people)
   const active = current ?? BUILTIN_SESSION_AGENT
-  return (
-    <>
-      <h1>{t('heroHeadline', { agent: active.name })}</h1>
-      <p>{t('heroDescription', { agent: active.name, workspace })}</p>
-    </>
-  )
+  return <h1>{t('heroHeadline', { agent: active.name })}</h1>
 }
 
 /** Props of {@link SessionHeaderAgent}. */

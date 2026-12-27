@@ -1,7 +1,7 @@
 /** Revision-pinned discussions displayed beside the document. */
 import { appLocale } from './format-locale.ts'
 import { useEffect, useRef, useState } from 'react'
-import {
+import { ErrorBar,
   Button,
   Input,
   Menu,
@@ -250,7 +250,7 @@ function CommentMessage({ comment, authors, agentAuthors, actorId, canModerate, 
       </form>}
       {comment.replyState === 'pending' ? <p className={css.muted}>{t('comment.agentPending')}</p>
         : comment.replyState === 'failed' ? <p className={css.failure}>{comment.replyError ?? t('comment.failed')}</p> : null}
-      {failed ? <p role="alert" className={css.failure}>{t('comment.failed')}</p> : null}
+      {failed ? <ErrorBar>{t('comment.failed')}</ErrorBar> : null}
     </div>
   </article>
 }
@@ -455,6 +455,6 @@ function CommentComposer({ context, authors, pages, actions, t, active, canComme
       if (event.target.value !== '') { insertText(event.target.value, true); setDateOpen(false) }
     }} /> : null}
     {!canComment ? <p className={css.muted}>{t('comment.readOnly')}</p> : null}
-    {failed ? <p role="alert" className={css.failure}>{t('comment.failed')}</p> : null}
+    {failed ? <ErrorBar>{t('comment.failed')}</ErrorBar> : null}
   </form>
 }

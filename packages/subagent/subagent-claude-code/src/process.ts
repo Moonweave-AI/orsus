@@ -10,6 +10,7 @@ import type {
   SpawnedProcess,
   SpawnOptions,
 } from '@anthropic-ai/claude-agent-sdk'
+import { hostArgv } from '@moonweaveai/orsus-subagent'
 import {
   scrubbedParentEnv,
   type SubprocessHandle,
@@ -51,7 +52,8 @@ export function claudeSpawnSpec(
     throw new Error('subagent-claude-code: SDK spawn request omitted its workspace')
   }
   return {
-    argv: [options.command, ...options.args],
+    // A Windows `.cmd` shim is started through the program it names.
+    argv: process.platform === 'win32' ? hostArgv(options.command, options.args) : [options.command, ...options.args],
     cwd: options.cwd,
     stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
     graceMs,

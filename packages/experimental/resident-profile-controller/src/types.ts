@@ -390,6 +390,23 @@ export interface RosterHuman {
   readonly roles: readonly RosterRole[]
 }
 
+/** What an agent is doing now, the same everywhere in the product. `offline` is an archived agent. */
+export type AgentStateKind = 'idle' | 'thinking' | 'tool' | 'waiting' | 'paused' | 'failed' | 'offline'
+
+/** The shared state of one agent. */
+export interface AgentStateView {
+  /** Resident id, or the built-in agent's id for plain Sessions. */
+  readonly agentId: string
+  readonly state: AgentStateKind
+  /** Name of the tool in use, while `state` is `tool`. */
+  readonly tool?: string
+  /** Session the state comes from, when a live one is behind it. */
+  readonly sessionId?: string
+  /** Epoch milliseconds since which the state holds; 0 when unknown. */
+  readonly since: number
+  readonly task?: AgentActivityTask
+}
+
 /** What an agent is doing now. `refused` covers an unfinished lifecycle operation and a freeze. */
 export type AgentActivityState = 'working' | 'idle' | 'paused' | 'refused' | 'archived'
 
@@ -405,6 +422,10 @@ export interface AgentActivity {
   readonly residentId: string
   readonly state: AgentActivityState
   readonly task?: AgentActivityTask
+  /** Live Session the agent works in. */
+  readonly sessionId?: string
+  /** Set while the agent works but needs the viewer to decide. */
+  readonly waiting?: true
 }
 
 /** The plugin and MCP assignment of one agent. */
@@ -496,4 +517,58 @@ declare module '@moonweaveai/orsus-typert-protocol' {
       readonly currentRevision: number
     }
   }
+}
+
+/** What an agent may do without asking when it works on its own. */
+export type WorksAloneAllow = 'tell' | 'ask' | 'act'
+
+/** A change in the Space that makes an agent look, besides its interval. */
+export type WorksAloneEvent = 'task' | 'comment'
+
+/** The "Works on its own" setting of one agent. */
+export interface WorksAloneSettings {
+  readonly enabled: boolean
+  /** What to look after, in the person's words; one thing per line. */
+  readonly instructions: string
+  /** Minutes between looks. */
+  readonly everyMinutes: number
+  readonly events: readonly WorksAloneEvent[]
+  /** Local `HH:MM` window; `null` means all day. */
+  readonly hours: { readonly start: string; readonly end: string } | null
+  /** IANA time zone of {@link hours}. */
+  readonly timeZone: string
+  readonly allow: WorksAloneAllow
+  /** Most looks in one day. */
+  readonly dailyLimit: number
+}
+
+/** The setting with what the agent did last. */
+export interface WorksAloneView extends WorksAloneSettings {
+  /** False when this Host runs no heartbeat. */
+  readonly available: boolean
+  readonly canManage: boolean
+  /** The newest look that ran or is running. */
+  readonly last?: WorksAloneLook | undefined
+}
+
+/** One look of an agent. */
+export interface WorksAloneLook {
+  readonly at: number
+  readonly state: 'running' | 'quiet' | 'reported' | 'needs-you' | 'failed'
+  readonly summary?: string | undefined
+  readonly sessionId?: string | undefined
+}
+
+/** Request to store the setting. */
+export interface SetWorksAloneRequest {
+  readonly residentId: string
+  readonly settings: WorksAloneSettings
+}
+
+/** Result of one look started by a person. */
+export interface TryWorksAloneResult {
+  readonly started: boolean
+  /** Why nothing started: `off`, `daily-cap`, `paused`, `previous-tick-running`, or another admission reason. */
+  readonly reason?: string | undefined
+  readonly sessionId?: string | undefined
 }

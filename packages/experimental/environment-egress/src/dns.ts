@@ -4,10 +4,10 @@
  * @module @moonweaveai/orsus-experimental-environment-egress/dns
  */
 
-import { rm } from 'node:fs/promises'
+import { encodeIpv6Bytes } from '@moonweaveai/orsus-http-proxy'
 import { createServer, isIP, type Socket } from 'node:net'
 import { listenServer } from './gateway.ts'
-import { chmodUnixSocket } from './sockets.ts'
+import { chmodUnixSocket, removeUnixSocket } from './sockets.ts'
 import type { DnsForwarderEndpointInfo } from './types.ts'
 
 const DNS_HEADER_LEN = 12
@@ -176,22 +176,6 @@ export function buildDnsAnswerResponse(
   return Buffer.concat([header, question, ...answers])
 }
 
-/** Encode an address that `isIP` accepted as IPv6, including `::` compression and an embedded dotted IPv4 tail. */
-function encodeIpv6Bytes(addr: string): Buffer {
-  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/u.exec(addr)
-  const text = dotted === null
-    ? addr
-    : `${addr.slice(0, dotted.index)}${((Number(dotted[1]) << 8) | Number(dotted[2])).toString(16)}:${((Number(dotted[3]) << 8) | Number(dotted[4])).toString(16)}`
-  const gap = text.indexOf('::')
-  const groupsOf = (part: string): string[] => part === '' ? [] : part.split(':')
-  const left = groupsOf(gap === -1 ? text : text.slice(0, gap))
-  const right = gap === -1 ? [] : groupsOf(text.slice(gap + 2))
-  const groups = [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right]
-  const out = Buffer.alloc(16)
-  groups.forEach((group, index) => { out.writeUInt16BE(Number.parseInt(group, 16), index * 2) })
-  return out
-}
-
 /** Options for starting one per-environment DNS forwarder listener. */
 export interface DnsForwarderOptions {
   /** Host path of the Unix socket the forwarder listens on. */
@@ -332,7 +316,7 @@ export async function startDnsForwarder(options: DnsForwarderOptions): Promise<D
     })
   })
 
-  await rm(options.socketPath, { force: true })
+  await removeUnixSocket(options.socketPath)
   await listenServer(server, options.socketPath)
   await chmodUnixSocket(options.socketPath)
 
@@ -349,7 +333,7 @@ export async function startDnsForwarder(options: DnsForwarderOptions): Promise<D
           for (const socket of [...sockets]) socket.destroy()
         })
         await Promise.allSettled([...inFlight])
-        await rm(options.socketPath, { force: true })
+        await removeUnixSocket(options.socketPath)
       })()
       return closing
     },

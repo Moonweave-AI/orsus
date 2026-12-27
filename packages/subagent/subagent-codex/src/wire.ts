@@ -7,6 +7,7 @@
  * @module @moonweaveai/orsus-subagent-codex/wire
  */
 
+import { isModelRefusal } from '@moonweaveai/orsus-subagent'
 import type { Readable, Writable } from 'node:stream'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type {
@@ -30,6 +31,8 @@ export interface CodexApprovalPrompt {
 
 /** Optional normalized event and approval forwarding hooks for {@link CodexAppServerWire}. */
 export interface CodexWireHooks {
+  /** `thread/start` permission fields that replace the permission mode's. */
+  readonly threadParams?: Readonly<Record<string, string>>
   /** Harness identifier attached to normalized {@link HarnessRunEvent} emissions. */
   readonly harnessId?: string | undefined
   /** Scheduler run identifier attached to normalized {@link HarnessRunEvent} emissions. */
@@ -369,7 +372,7 @@ export class CodexAppServerWire {
       cwd,
       ephemeral: true,
       ...this.model === undefined ? {} : { model: this.model },
-      ...THREAD_PERMISSION_PARAMS[this.permissionMode],
+      ...this.hooks?.threadParams ?? THREAD_PERMISSION_PARAMS[this.permissionMode],
     }, signal), signal), 'thread/start response')
     const thread = object(response.thread, 'thread/start thread')
     const id = string(thread.id, 'thread/start thread id')
@@ -440,6 +443,10 @@ export class CodexAppServerWire {
       }
       if (parsed.maxTokens) {
         return { output: this.collectOutput(), stopReason: 'max-tokens' }
+      }
+      const said = (terminal.error as { readonly message?: unknown } | null | undefined)?.message
+      if (this.model !== undefined && typeof said === 'string' && isModelRefusal(said)) {
+        return { output: this.collectOutput(), stopReason: 'error', diagnostic: said.slice(0, 500) }
       }
       const detail = status === 'failed' ? `: ${parsed.category}` : ''
       throw new Error(`subagent-codex: Codex turn ended with status ${String(status)}${detail}`)
@@ -801,6 +808,29 @@ export class CodexAppServerWire {
     return { decision: wireDecision }
   }
 
+  /** A command, file change or MCP call of the turn, with what it was given and what it answered. */
+  private emitToolItem(item: JsonObject, status: 'started' | 'completed' | 'denied' | 'failed'): void {
+    if (item.type !== 'commandExecution' && item.type !== 'fileChange' && item.type !== 'mcpToolCall') return
+    const detail = (value: unknown): string | undefined => {
+      if (value === undefined || value === null || value === '') return undefined
+      const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+      return text.length > 8_000 ? `${text.slice(0, 8_000)}\n…` : text
+    }
+    const input = detail(item.type === 'commandExecution' ? item.command : item.type === 'fileChange' ? item.changes : item.arguments)
+    const output = status === 'started' ? undefined : detail(item.aggregatedOutput ?? item.result ?? item.error)
+    this.emitEvent({
+      kind: 'tool-call',
+      runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+      harnessId: this.hooks?.harnessId ?? 'codex',
+      timestamp: Date.now(),
+      toolName: item.type,
+      ...typeof item.id === 'string' ? { callId: item.id } : {},
+      status,
+      ...input === undefined ? {} : { input },
+      ...output === undefined ? {} : { output },
+    })
+  }
+
   private handleNotification(
     method: string,
     params: JsonObject,
@@ -822,6 +852,24 @@ export class CodexAppServerWire {
           text: delta,
         })
       }
+      return
+    }
+    if (method === 'item/reasoning/textDelta' || method === 'item/reasoning/summaryTextDelta') {
+      if (typeof params.delta === 'string' && params.delta.length > 0) {
+        this.emitEvent({
+          kind: 'thinking',
+          runId: this.hooks?.runId ?? this.threadId ?? 'codex',
+          harnessId: this.hooks?.harnessId ?? 'codex',
+          timestamp: Date.now(),
+          text: params.delta,
+        })
+      }
+      return
+    }
+    if (method === 'item/started') {
+      const item = params.item
+      if (params.threadId !== this.threadId || item === null || typeof item !== 'object' || Array.isArray(item)) return
+      this.emitToolItem(item as JsonObject, 'started')
       return
     }
     if (method === 'turn/started') {
@@ -850,22 +898,7 @@ export class CodexAppServerWire {
       }
       if (id !== this.turnId) return
       const item = object(params.item, 'item/completed item')
-      if (item.type === 'commandExecution' || item.type === 'fileChange' || item.type === 'mcpToolCall') {
-        const status: 'completed' | 'denied' | 'failed' = item.status === 'declined'
-          ? 'denied'
-          : item.status === 'failed'
-            ? 'failed'
-            : 'completed'
-        this.emitEvent({
-          kind: 'tool-call',
-          runId: this.hooks?.runId ?? this.threadId,
-          harnessId: this.hooks?.harnessId ?? 'codex',
-          timestamp: Date.now(),
-          toolName: item.type,
-          ...typeof item.id === 'string' ? { callId: item.id } : {},
-          status,
-        })
-      }
+      this.emitToolItem(item, item.status === 'declined' ? 'denied' : item.status === 'failed' ? 'failed' : 'completed')
       if (this.recordDeclinedItem(item, order)) return
       if (item.type !== 'agentMessage') return
       const text = typeof item.text === 'string'

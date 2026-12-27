@@ -1,7 +1,7 @@
 /** Preset selection settings: the roster, its default, mode help, a read-only view of each composition, and the Creator-mode entry. */
 import type { ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
+import { ErrorBar,
   Button, EmptyState, ErrorState, Checkbox, IconBrowseOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, Input, Menu,
   MenuItemButton, Modal, Sheet, Skeleton, Tag, Tooltip,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -169,7 +169,7 @@ export function AgentPresetSection({
     {!fullPage && <p className={css.intro}>{t('sectionIntro')}</p>}
     {unread ? <ErrorState title={t('loadFailedTitle')} desc={t('loadFailedBody', { error: state.error ?? '' })} retryLabel={t('retry')}
       onRetry={() => { void load() }} />
-      : state.error === null ? null : <p className={css.error} role="alert">{state.error}</p>}
+      : state.error === null ? null : <ErrorBar>{state.error}</ErrorBar>}
     {state.status === 'error' && !unread ? <Button variant="secondary" size="sm" onClick={() => { void load() }}>{t('retry')}</Button> : null}
     {nothingListed && <EmptyState illustration="agents" title={t('emptyTitle')} body={t('emptyBody')} />}
     {(state.status === 'idle' || state.status === 'loading') && state.rows.length === 0 ? <div className={css.loading} role="status">
@@ -215,7 +215,6 @@ export function AgentPresetSection({
                       {row.isDefault ? t('inUse') : t(builtIn ? 'builtInGroup' : 'customGroup')}
                     </Tag>}
                   </span>
-                  <code className={css.cardId} title={row.id}>{row.id}</code>
                 </span>
                 <CardDescription text={display.description ?? t('noDescription')} />
                 {row.broken === undefined ? null : <span className={css.cardBrokenReason} role="alert">{row.broken}</span>}
@@ -281,7 +280,7 @@ export function AgentPresetSection({
           onClick={saveDraft}>{t(draft?.direct === undefined ? 'reviewPreset' : 'savePreset')}</Button>
       </>}>
       {draft && <div className={css.authoringForm}>
-        {writeFailed && <p role="alert">{t('savePresetFailed')}</p>}
+        {writeFailed && <ErrorBar>{t('savePresetFailed')}</ErrorBar>}
         <label>{t('presetName')}
           <Input autoFocus required maxLength={120} disabled={writing} value={draft.preset.name}
             onChange={(event) => { setDraft({ ...draft, preset: { ...draft.preset, name: event.target.value } }) }} />
@@ -319,7 +318,7 @@ export function AgentPresetSection({
         }}>{t(deleteTarget?.direct === undefined ? 'reviewDeletion' : 'deletePreset')}</Button>
       </>}>
       {deleting && <p>{t(deleteTarget?.direct === undefined ? 'reviewDeletionDescription' : 'deleteManagedDescription', { name: presetDisplayText(deleting, t).name })}</p>}
-      {writeFailed && <p role="alert">{t('savePresetFailed')}</p>}
+      {writeFailed && <ErrorBar>{t('savePresetFailed')}</ErrorBar>}
     </Modal>
     <Modal open={viewed !== null} onClose={closeViewer} closeLabel={t('close')}
       onKeyDownCapture={(event) => {

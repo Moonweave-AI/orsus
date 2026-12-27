@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-A member connects an account of an outside product once, and agents use it through two tools without ever seeing the secret. Reads run, every change asks a person with its exact content unless the member chose otherwise, and each change leaves a receipt. Apps are registered by other plugins.
+A member connects an account of an outside product once, and agents use it through two tools without ever seeing the secret. Reads run, every change asks a person with its exact content unless the member chose otherwise, and each change leaves a receipt. Apps are registered by other plugins. When a display name does not identify the OAuth grant, the app returns `renewal: 'separate'` to create a fresh connection with its own rules.
 
 ## Table of Contents
 
@@ -60,8 +60,16 @@ A member can limit a connection to chosen parts, such as repositories, when the 
 
 Under a choice of parts, a call that names a chosen part in the app's scope input is answered with what lies in that part; rows that state another part are still removed. A read that names none keeps only rows that state a chosen part, and a change that names none is refused. Names are compared exactly. An operation whose query or address the caller writes (`unscoped`) is refused, and an operation whose input does not settle where its record lies asks the server first (`locate`).
 
+Set `requireApproval: true` on an operation to require confirmation of each call and its exact input. A saved `allow` then behaves as `ask`, and `block` still prevents execution. A rule update that tries to allow this operation fails without saving any part of the update. Automatic page reads cannot approve it.
+
+A connection view reports `lastUsedAt` and the agents that used it.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
+
+HTTP 403 with `X-RateLimit-Remaining: 0` or a valid `Retry-After` reports a rate limit. Other 403 responses report denied access. The HTTP client never retries a 403 automatically.
+
+The Host imports the same `IntegrationError` constructor as the `/errors` and `/http` exports. The bundle keeps that module external so app failures retain their status and outcome when the Host handles them.
 
 **State.** The storage domain `integration` holds connections, receipts, feed cursors, deliveries, and window choices. No row holds a secret. Secrets are the grant record `integrations/<connection>` of `ctx.credentials`, which the local provider keeps apart for each signed-in account.
 

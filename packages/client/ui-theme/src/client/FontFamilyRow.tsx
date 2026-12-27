@@ -66,7 +66,7 @@ export function FontFamilyRow({ t, role, setFontFamily, useStore, fullPage }: Fo
       </select>}
       {(!presetPicker || editCustom) && <Input
         key={value}
-        className={css.field as string}
+        className={css.field}
         defaultValue={value}
         placeholder={t('fontFamily.placeholder')}
         aria-label={presetPicker ? t('font.custom') : title}

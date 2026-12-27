@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import clsx from 'clsx'
-import {
+import { ErrorBar,
   IconAgentPresetOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular, IconDeliverDocRegular,
   IconLightOutlineRegular, IconNewChatOutlineRegular, IconPanelLeftOutlineRegular, IconPlusOutlineRegular,
   IconProjectAddOutlineRegular, IconSearchOutlineRegular, IconPersonalizationOutlineRegular,
@@ -69,7 +69,12 @@ export function CommandPalette({
   const activeTab = mode?.prefix === '@' ? 'ask' : parsed.filter
   const tabs = state.canAsk ? ASK_FILTERS : FILTERS
   const [showAll, setShowAll] = useState(false)
+  const [runAttempt, setRunAttempt] = useState(0)
   useEffect(() => { setShowAll(false) }, [state.query, state.filter])
+  const runItem = (id: string): void => {
+    setRunAttempt(attempt => attempt + 1)
+    void selectItem(id)
+  }
   const shouldTruncate = mode === null && parsed.text !== '' && !showAll && rows.length > SEARCH_RESULT_LIMIT
   const visibleRows = shouldTruncate ? rows.slice(0, SEARCH_RESULT_LIMIT) : rows
   const input = useRef<HTMLInputElement>(null)
@@ -121,7 +126,7 @@ export function CommandPalette({
       case 'Enter': {
         event.preventDefault()
         const row = visibleRows[state.selectedIndex]
-        if (row !== undefined) void selectItem(row.id)
+        if (row !== undefined) runItem(row.id)
         return
       }
     }
@@ -180,7 +185,7 @@ export function CommandPalette({
         })}</div>
       ) : (
         <>
-          {state.runFailed && <p role="alert" className={css.notice}>{t('error.run')}</p>}
+          {state.runFailed && <ErrorBar resetKey={runAttempt}>{t('error.run')}</ErrorBar>}
           {state.failedSources > 0 && <p role="status" className={css.notice}>{t('error.search')}</p>}
 
           <div className={css.body}>
@@ -216,7 +221,7 @@ export function CommandPalette({
                           element.scrollIntoView({ block: 'nearest' })
                         }
                       }}
-                      onClick={() => { void selectItem(row.id) }}
+                      onClick={() => { runItem(row.id) }}
                       onPointerMove={() => { if (state.selectedIndex !== index) setSelectedIndex(index) }}
                     >
                       <span className={css.itemIcon} data-section={row.section}>

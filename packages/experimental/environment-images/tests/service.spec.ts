@@ -1,3 +1,4 @@
+import { managedGui } from '../src/managed-gui.ts'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import {
@@ -261,11 +262,36 @@ describe('multi-arch resolution, shipped catalog, imageOverrides, and default im
       const arm64Gui = images.resolve('env-gui', 'linux/arm64')
       const arm64Core = images.resolve('env-core', 'linux/arm64')
       expect(arm64Gui.platform).toBe('linux/arm64')
+      expect(arm64Gui.ref).toBe(managedGui.ref)
+      expect(arm64Gui.platformRef).toBe(managedGui.platformRef)
+      expect(images.lazyServicesOf(arm64Gui.platformRef)).toEqual(images.lazyServicesOf(arm64Gui.ref))
+      const services = images.lazyServicesOf(arm64Gui.ref)
+      const desktop = services.find(service => service.name === 'desktop')
+      if (desktop === undefined) throw new Error('Missing desktop service')
+      expect(services.at(-1)?.name).toBe('desktop-web')
+      expect(services.at(-1)?.argv).toEqual([
+        ...desktop.argv.slice(0, -1), '/usr/local/bin/orsus-web', '--first-run',
+      ])
+      expect(services.filter(service => service.name === 'browser')).toHaveLength(1)
+      for (const ref of [managedGui.catalogRef, ...managedGui.previousRefs]) {
+        expect(images.lazyServicesOf(ImageRef(ref))).toEqual(services.slice(0, -1))
+      }
       expect(images.defaultImageRef('gui', 'linux/arm64')).toBe(arm64Gui.ref)
       expect(images.defaultImageRef('core', 'linux/arm64')).toBe(arm64Core.ref)
       const expectedSbomCount = images.list().reduce((total, entry) => total + Object.keys(entry.platforms).length, 0)
       expect(images.sbomManifest()).toHaveLength(expectedSbomCount)
       expectInvalid(() => images.resolve('env-gui', 'linux/amd64'), /platform linux\/amd64 is not available/)
+    } finally {
+      void ctx.fiber.dispose()
+    }
+  })
+
+  it('retains explicit registry selection for the shipped catalog', () => {
+    const ctx = new Context()
+    try {
+      const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+      apply(ctx, Config({ catalogPath, registry: 'registry.example.org' }))
+      expect(ctx.get('environmentImages')?.defaultImageRef('gui')).toBe('registry.example.org/' + managedGui.catalogRef)
     } finally {
       void ctx.fiber.dispose()
     }

@@ -20,6 +20,8 @@ export interface EnvLookup {
    * @returns the winning entry, or `undefined` when nothing supplies it.
    */
   get(name: string): { readonly value: string } | undefined
+  /** Whether no variable names a proxy, so the operating system's setting applies and is followed. */
+  readonly systemProxy?: boolean
 }
 
 /**

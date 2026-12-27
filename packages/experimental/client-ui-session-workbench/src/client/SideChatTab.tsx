@@ -5,9 +5,9 @@
  * @module @moonweaveai/orsus-experimental-client-ui-session-workbench/client/SideChatTab
  */
 
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ExternalLink, MessageSquare, SendHorizontal, Square } from 'lucide-react'
-import { Button, ErrorState, IconButton, isComposingKey, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { ExternalLink, MessageSquare, Pencil, Plus, SendHorizontal, Square } from 'lucide-react'
+import { Button, EmptyState, ErrorBar, ErrorState, IconButton, Input, isComposingKey, Select, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
 import type { ConversationViewsProps } from '@moonweaveai/orsus-client-ui-conversation/client'
@@ -17,21 +17,31 @@ import type {
   PropsRenderFactories,
   PropsRenderSlots,
   PropsRuntime,
+  PropsStore,
 } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { NS } from './locales.ts'
+import type { createSideChatStore } from './side-chat-store.ts'
 import css from './Workbench.module.css'
 
 /** Services injected into {@link SideChatTab}. */
 export interface SideChatInjected {
+  /** Pages still holding a side chat in this parent, including hidden panes. */
+  readonly openSideChatPages: (parent: SessionId) => readonly string[]
   /**
-   * Open the tab's parallel Session in the parent Session's workspace. The first call creates it; later calls for the
-   * same tab return the same reference, which the owner releases when the tab closes. A failed creation can be retried.
+   * Restore or create a parallel Session in the parent workspace. Calls for the same tab share one reference
+   * until it closes. A failed creation can be retried.
    */
-  readonly openParallelSession: (parentSessionId: SessionId, tabSignal: AbortSignal) => Promise<SessionReference>
+  readonly openParallelSession: (parentSessionId: SessionId, tabSignal: AbortSignal, saved?: SessionId) => Promise<SessionReference>
+  /** Release this tab's previous selection before switching its embedded conversation. */
+  readonly releaseParallelSession: (tabSignal: AbortSignal) => void
   /** Promote the parallel Session into the primary Conversation view. */
   readonly openInMainView: (childSessionId: SessionId) => void
-  /** Text of the latest message sent in the parallel Session; undefined when its window is not loaded. */
+  /** Whether a Session was deleted or archived, so the history leaves it out. */
+  readonly isRemoved?: (sessionId: SessionId) => boolean
+  /** Give a side chat a title of the person's own. */
+  readonly renameSideChat?: (sessionId: SessionId, title: string) => Promise<void>
+  /** Latest question and answer of the parallel Session; undefined when its window is not loaded. */
   readonly latestQuestion: (childSessionId: SessionId) => ObservableSnapshot<string | undefined> | undefined
   /** Put text into the composer of the parent Session without sending it. */
   readonly moveToMain: (parentSessionId: SessionId, text: string) => void
@@ -42,6 +52,7 @@ export type SideChatTabProps =
   & PropsRuntime<'sidebar.right.pane.tab'>
   & PropsRenderSlots<'workbench.sidechat.conversation'>
   & PropsLocale<typeof NS>
+  & PropsStore<ReturnType<typeof createSideChatStore>>
   & InjectFace<SideChatInjected>
 
 /** Values the tab passes to its embedded Conversation. */
@@ -119,9 +130,18 @@ export function SideChatConversationPanel(props: SideChatConversationPanelProps)
     </>
   )
 
-  return renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero: false, composerFallback }, {
-    slots: { views: FixedSideChatView },
-  })
+  return (
+    <>
+      {session.blank && !session.promptAttempted && !settling && (
+        <div className={css.sideChatHint}>
+          <EmptyState compact centered illustration="messages" title={t('tab.sideChat')} body={t('sideChat.emptyBody')} />
+        </div>
+      )}
+      {renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero: false, composerFallback }, {
+        slots: { views: FixedSideChatView },
+      })}
+    </>
+  )
 }
 
 /**
@@ -130,26 +150,83 @@ export function SideChatConversationPanel(props: SideChatConversationPanelProps)
  * @returns context line and embedded Conversation.
  */
 export function SideChatTab(props: SideChatTabProps): ReactNode {
+  const { contentId } = props.useTabInfo().tab
+  return <SideChatPage key={JSON.stringify([props.sessionId, contentId])} {...props} />
+}
+
+function SideChatPage(props: SideChatTabProps): ReactNode {
   const { sessionId, useTabInfo, SessionProvider, renderSlot, openParallelSession, openInMainView, latestQuestion, moveToMain, t } = props
-  const { signal } = useTabInfo().tab
+  const { signal, contentId, visible } = useTabInfo().tab
+  const state = props.useStore(value => value)
+  const summaries = props.useSessions(value => value.byId)
+  const projections = props.useSessions(value => value.projectionsBySession)
+  // The Host keeps each side chat under its parent, so the list survives a restart and another device.
+  const stored = (Object.keys(projections) as SessionId[]).filter((id) => {
+    const work = (projections[id]?.values as Readonly<Record<string, unknown>> | undefined)?.['sessionWork'] as { readonly kind?: string; readonly ref?: string } | null | undefined
+    return work?.kind === 'side-chat' && work.ref?.startsWith(`${sessionId}#`) === true && summaries[id]?.blank !== true
+  }).sort((left, right) => (summaries[left]?.updatedAt ?? 0) - (summaries[right]?.updatedAt ?? 0))
+  const history = [...new Set([...(state.history ?? Object.values(state.pages)), ...stored])]
+    .filter(id => props.isRemoved?.(id) !== true)
+  const [saved, setSaved] = useState<SessionId | undefined>(() => {
+    const own = state.pages[contentId]
+    if (own !== undefined) return own
+    const latest = state.latest ?? stored.at(-1)
+    if (latest === undefined || (!Object.values(state.pages).includes(latest) && !stored.includes(latest))) return undefined
+    // An unmapped sibling may still be opening the same child.
+    const occupied = props.openSideChatPages(sessionId).some(address => address !== contentId
+      && (state.pages[address] === undefined || state.pages[address] === latest))
+    return occupied ? undefined : latest
+  })
+  const { remember } = props.actions
   const [reference, setReference] = useState<SessionReference | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
+  const choose = (id?: SessionId): void => {
+    if (id !== undefined && id === reference?.sessionId) return
+    props.releaseParallelSession(signal)
+    setReference(null)
+    setFailed(false)
+    setRenameError(false)
+    setSaved(id)
+    setAttempt(count => count + 1)
+  }
+
   useEffect(() => {
     let current = true
     setFailed(false)
-    void openParallelSession(sessionId, signal).then(
-      (opened) => { if (current) setReference(opened) },
+    void openParallelSession(sessionId, signal, saved).then(
+      (opened) => {
+        if (!current) return
+        setReference(opened)
+      },
       () => { if (current) setFailed(true) },
     )
     return () => {
       current = false
       setReference(null)
     }
-  }, [sessionId, openParallelSession, signal, attempt])
+  }, [sessionId, openParallelSession, signal, attempt, saved])
+
+  useEffect(() => {
+    if (reference !== null && (visible || saved === undefined)) remember(contentId, reference.sessionId)
+  }, [reference, visible, contentId, remember, saved])
 
   const childId = reference?.sessionId
+  const titleOf = (id: SessionId): string => summaries[id]?.title?.trim() || t('tab.sideChat')
+  const [naming, setNaming] = useState<string | undefined>(undefined)
+  const [renameError, setRenameError] = useState(false)
+  const skipBlurRef = useRef(false)
+  const rename = (): void => {
+    const title = naming?.trim() ?? ''
+    setNaming(undefined)
+    if (title !== '' && childId !== undefined && title !== titleOf(childId)) {
+      setRenameError(false)
+      props.renameSideChat?.(childId, title).catch(() => {
+        setRenameError(true)
+      })
+    }
+  }
   const subscribe = useCallback((listener: () => void) =>
     (childId === undefined ? undefined : latestQuestion(childId)?.subscribe(listener)) ?? (() => undefined), [childId, latestQuestion])
   const question = useSyncExternalStore(subscribe, () => childId === undefined ? undefined : latestQuestion(childId)?.getSnapshot())
@@ -157,7 +234,42 @@ export function SideChatTab(props: SideChatTabProps): ReactNode {
   return (
     <div className={css.tabShell} data-workbench-sidechat="">
       <div className={css.sideChatContext}>
-        <p>{t('sideChat.context')}</p>
+        {naming === undefined
+          ? <Select className={css.sideChatHistory} ariaLabel={t('sideChat.history')} placeholder={t('sideChat.history')}
+            disabled={!failed && reference === null} value={childId ?? saved ?? null}
+            options={history.map(id => ({ id, label: titleOf(id) })).reverse()}
+            onChange={(id) => {
+              const target = history.find(child => child === id)
+              if (target !== undefined) choose(target)
+            }} />
+          : <Input className={css.sideChatHistory} autoFocus aria-label={t('sideChat.rename')} value={naming}
+            onChange={(event) => { setNaming(event.target.value) }}
+            onBlur={() => {
+              if (skipBlurRef.current) {
+                skipBlurRef.current = false
+                return
+              }
+              rename()
+            }}
+            onKeyDown={(event) => {
+              if (isComposingKey(event)) return
+              if (event.key === 'Enter') {
+                skipBlurRef.current = true
+                rename()
+              }
+              if (event.key === 'Escape') {
+                skipBlurRef.current = true
+                setNaming(undefined)
+              }
+            }} />}
+        {reference !== null && props.renameSideChat !== undefined && naming === undefined && (
+          <IconButton icon={Pencil} label={t('sideChat.rename')} onClick={() => {
+            skipBlurRef.current = false
+            setRenameError(false)
+            setNaming(titleOf(reference.sessionId))
+          }} />
+        )}
+        <IconButton icon={Plus} label={t('sideChat.new')} disabled={!failed && reference === null} onClick={() => { choose() }} />
         {reference !== null && (
           <Button
             size="xs"
@@ -171,18 +283,20 @@ export function SideChatTab(props: SideChatTabProps): ReactNode {
         )}
       </div>
 
+      {renameError && <ErrorBar>{t('sideChat.renameFailed')}</ErrorBar>}
+
       <div className={css.sideChatBody}>
         {failed
           ? (
             <ErrorState
-              compact illustration="messages" title={t('sideChat.errorTitle')} desc={t('sideChat.error')}
+              compact centered illustration="messages" title={t('sideChat.errorTitle')} desc={t('sideChat.error')}
               retryLabel={t('sideChat.retry')} onRetry={() => { setAttempt(count => count + 1) }}
             />
           )
           : reference === null
             ? <SkeletonRows label={t('sideChat.creating')} />
             : (
-              <SessionProvider session={reference}>
+              <SessionProvider key={reference.sessionId} session={reference}>
                 {renderSlot('workbench.sidechat.conversation', {
                   move: question === undefined ? undefined : () => { moveToMain(sessionId, question) },
                 })}

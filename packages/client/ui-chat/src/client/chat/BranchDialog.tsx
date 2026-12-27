@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { Button, Dialog, IconBranchOutlineRegular, QuietField, Select, SettingRow } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Dialog, IconBranchOutlineRegular, QuietField, Select, SettingRow } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { BranchStep, BranchWorkspaceOwnerProps } from '../contract/slots.ts'
@@ -14,6 +14,26 @@ export interface BranchPoint {
   readonly turn: number
   /** First line of the message that opened the turn, empty when it has no text. */
   readonly text: string
+}
+
+/** A refusal without its error code and record ids, which mean nothing to the person reading it. */
+function readableReason(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error))
+    .replace(/^session fork failed: [\w/-]+: /, '')
+    .replace(/ ?"?\b(?:session-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"?/gi, '')
+}
+
+/** Refusals of the Host with words of their own, by error code. */
+const REFUSALS = {
+  'session/fork-unavailable': 'branch.reason.unavailable',
+  'session/agent-busy': 'branch.reason.busy',
+  'session/not-found': 'branch.reason.missing',
+  'session/migration-required': 'branch.reason.migration',
+} as const
+
+function refusalKey(error: unknown): (typeof REFUSALS)[keyof typeof REFUSALS] | undefined {
+  const code = /^session fork failed: ([\w/-]+): /.exec(error instanceof Error ? error.message : '')?.[1]
+  return Object.entries(REFUSALS).find(([known]) => known === code)?.[1]
 }
 
 type BranchDialogProps = PropsLocale<'chat'> & {
@@ -65,7 +85,8 @@ export function BranchDialog({ points, from, defaultName, forkAt, openBranch, on
       await openBranch(childId, name.trim())
       onClose()
     } catch (error) {
-      setFailure(t('branch.failed', { reason: error instanceof Error ? error.message : String(error) }))
+      const known = refusalKey(error)
+      setFailure(t('branch.failed', { reason: known === undefined ? readableReason(error) : t(known) }))
     } finally {
       pending.current = false
       setBusy(false)
@@ -125,7 +146,7 @@ export function BranchDialog({ points, from, defaultName, forkAt, openBranch, on
         />
         {workspaceRow?.({ disabled: busy || prepared, setStep })}
       </div>
-      {failure !== undefined && <p className={css.failure} role="alert">{failure}</p>}
+      {failure !== undefined && <ErrorBar onDismiss={() => { setFailure(undefined) }}>{failure}</ErrorBar>}
     </Dialog>
   )
 }

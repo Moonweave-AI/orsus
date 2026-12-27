@@ -4,7 +4,31 @@
  * and catalogue entries are bundled.
  */
 import clsx from 'clsx'
-import { Bot, CalendarDays, ContactRound, Folder, Mail, type LucideIcon } from 'lucide-react'
+import {
+  Bell,
+  BookOpen,
+  Bot,
+  CalendarDays,
+  CheckSquare,
+  CloudSun,
+  Code2,
+  ContactRound,
+  Database,
+  Folder,
+  Globe,
+  Landmark,
+  Mail,
+  MessageSquare,
+  Music,
+  Network,
+  Package,
+  Palette,
+  Rss,
+  Terminal,
+  Video,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react'
 import type { SimpleIcon } from 'simple-icons'
 import * as bundledMarks from './app-marks.ts'
 import css from './AppMark.module.css'
@@ -16,6 +40,23 @@ const GLYPHS: ReadonlyMap<string, LucideIcon> = new Map([
   ['generic:mail', Mail],
   ['generic:files', Folder],
   ['generic:model', Bot],
+  ['generic:code', Code2],
+  ['generic:chat', MessageSquare],
+  ['generic:network', Network],
+  ['generic:bell', Bell],
+  ['generic:rss', Rss],
+  ['generic:database', Database],
+  ['generic:globe', Globe],
+  ['generic:book', BookOpen],
+  ['generic:video', Video],
+  ['generic:music', Music],
+  ['generic:finance', Landmark],
+  ['generic:weather', CloudSun],
+  ['generic:terminal', Terminal],
+  ['generic:package', Package],
+  ['generic:tasks', CheckSquare],
+  ['generic:workflow', Workflow],
+  ['generic:design', Palette],
 ])
 
 const BY_SLUG: ReadonlyMap<string, SimpleIcon> = new Map(

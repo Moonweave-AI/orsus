@@ -1,5 +1,6 @@
 /** Remote contribution, tab type, locale, and body registration of the Environment tab. @module */
 import type { Context } from '@moonweaveai/cordis'
+import type { ComputerStep, ExecutionTargetKind } from '../types.ts'
 import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
@@ -162,6 +163,16 @@ const NO_TURNS: HostObservable<readonly number[]> = { subscribe: () => () => {},
 /** The completed computer turns the `computerEnding` view lists. */
 const doneTurnsOf = (view: unknown): readonly number[] =>
   isRecord(view) && Array.isArray(view['doneTurns']) ? view['doneTurns'] as readonly number[] : NO_DONE_TURNS
+
+/** The `workDevice` view, or `null` before the Host has sent it. */
+const deviceOf = (view: unknown): ExecutionTargetKind | null =>
+  view === 'host' || view === 'container' || view === 'ssh' ? view : null
+
+const NO_STEPS: readonly ComputerStep[] = []
+
+/** The `computerSteps` view, or no steps before the Host has sent it. */
+const computerStepsOf = (view: unknown): readonly ComputerStep[] =>
+  Array.isArray(view) ? view as readonly ComputerStep[] : NO_STEPS
 
 /** Whether the `sessionActivity` view holds an unanswered approval. */
 const hasOpenApproval = (view: unknown): boolean =>
@@ -383,6 +394,21 @@ export const inject = ['remote', 'slots', 'locale', 'sidebarRight', 'sidebarRigh
 /** Client service that opens the Environment tab. */
 export interface EnvironmentViewOpener {
   /**
+   * Give the resident a local computer and show its desktop after the Session binds to it.
+   * @param sessionId - the resident's main Session.
+   * @param residentId - the resident selected by the member.
+   * @returns a refusal message, or undefined after opening the verified desktop.
+   */
+  openAgentComputer(sessionId: SessionId, residentId: string): Promise<string | undefined>
+  /**
+   * Open one surface of an agent's own computer beside the current page, from anywhere the agent is shown. The agent's
+   * main Session is opened or resumed, and it is given a computer when it has none.
+   * @param residentId - the agent.
+   * @param surface - what the computer shows first.
+   * @returns a refusal message, or undefined after the request.
+   */
+  openResidentComputer(residentId: string, surface: ComputerSurface): Promise<string | undefined>
+  /**
    * Open the Environment tab in a Session, creating one when none is in view.
    * @param options - `surface` selects the surface the tab shows first; `sessionId` names the Session to open the tab in,
    *   instead of the one in view.
@@ -400,6 +426,16 @@ declare module '@moonweaveai/cordis' {
     /** Lets CUA conversation step cards inspect recorded frames inside the Computer Dock. */
     computerDock: ComputerDockNavigationService
   }
+}
+
+/** What a person can open on an agent's computer. */
+export type ComputerSurface = 'desktop' | 'browser' | 'terminal' | 'files'
+
+/** The `remote.residentProfile` call that opens an agent's main Session. */
+interface ResidentThreads {
+  openThread(request: { readonly residentId: string }): Promise<
+    { readonly ok: true; readonly value: { readonly sessionId: SessionId } }
+    | { readonly ok: false; readonly error: { readonly message: string } }>
 }
 
 /**
@@ -464,7 +500,56 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         },
       }), 'environment-view: desktop shortcut')
     })
+    const setup = new AbortController()
+    scope.effect(() => () => { setup.abort() }, 'environment-view: computer setup')
     const opener: EnvironmentViewOpener = {
+      openAgentComputer: async (sessionId, residentId) => {
+        const { signal } = setup
+        const cancelled = (): boolean => signal.aborted
+        const missing = t('lifecycle.computerMissing')
+        if (!remote.listDesks || !remote.deskLifecycle || !remote.switchTarget) return t('computer.member.unavailable')
+        const listed = await remote.listDesks(sessionId, signal)
+        if (!listed.ok) return listed.error.message
+        if (cancelled()) return missing
+        let snapshot = listed.value
+        const assigned = snapshot.desks.find(desk => desk.place === 'own' && desk.residentId === residentId)
+        if (assigned && assigned.provider !== 'docker' && assigned.provider !== 'apple-container') return missing
+        if (!assigned?.environmentId) {
+          if (!assigned && !snapshot.agentsWithoutComputer.some(agent => agent.residentId === residentId)) return missing
+          // A local charter without a registry record still holds the approved image and resources.
+          const service = assigned ? scope.remote.environmentView : remote
+          if (!service.deskLifecycle) return missing
+          try {
+            const result = await service.deskLifecycle(sessionId, {
+              action: 'give', source: 'local-docker', residentId, sizePreset: assigned?.sizePreset ?? snapshot.newComputer.sizePreset,
+            }, signal)
+            if (!result.ok) return result.error.message
+            snapshot = result.value
+          } catch (error) {
+            return error instanceof Error ? error.message : t('computer.member.refused')
+          }
+        }
+        const computer = snapshot.desks.find(desk => desk.place === 'own' && desk.residentId === residentId)
+        if (cancelled() || !computer?.environmentId || (computer.provider !== 'docker' && computer.provider !== 'apple-container')) return missing
+        const bound = await remote.switchTarget(sessionId, computer.environmentId, signal)
+        if (!bound.ok) return bound.error.message
+        if (cancelled() || bound.value.activeTargetId !== computer.environmentId) return missing
+        models.get(sessionId)?.reload()
+        await opener.open({ sessionId, surface: 'desktop' })
+        return undefined
+      },
+      openResidentComputer: async (residentId, surface) => {
+        const profiles = scope.get('remote.residentProfile' as string) as ResidentThreads | undefined
+        if (profiles === undefined) return t('computer.member.unavailable')
+        const thread = await profiles.openThread({ residentId })
+        if (!thread.ok) return thread.error.message
+        const { sessionId } = thread.value
+        const refused = await opener.openAgentComputer(sessionId, residentId)
+        if (refused !== undefined || surface === 'desktop') return refused
+        if (surface === 'browser') await opener.open({ sessionId, surface })
+        else scope.sidebarRight.openSessionTab(sessionId, surface)
+        return undefined
+      },
       open: async (options) => {
         const mounted = scope.sidebarRight.mounted.getSnapshot()
         const sessionId = options?.sessionId ?? mounted ?? await scope.sidebarRight.resolveOrCreateSession()
@@ -520,6 +605,19 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
       return scope.sidebarRight.mounted.getSnapshot() ?? await scope.sidebarRight.resolveOrCreateSession()
     }
 
+    /** Callers of these entry points show no error of their own, so a failure opens the view and says so there. */
+    const setPausedOrReport = async (
+      sessionId: SessionId, paused: boolean, notice: 'takeover-failed' | 'pause-failed',
+    ): Promise<boolean> => {
+      if (remote.setPaused === undefined) return true
+      const done = await remote.setPaused(sessionId, paused, new AbortController().signal)
+        .then(result => result.ok, () => false)
+      if (done) return true
+      getOrCreateModel(sessionId).reportPauseFailure(notice)
+      await opener.open({ sessionId, surface: 'desktop' })
+      return false
+    }
+
     const screenSessionEntry: ScreenSessionEntryService = {
       available: typeof desktopCarrier.bridge?.open === 'function',
       active: screenActiveStore,
@@ -561,9 +659,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           await existing.takeOver()
           return
         }
-        if (remote.setPaused !== undefined) {
-          await remote.setPaused(sessionId, true, new AbortController().signal).catch(() => undefined)
-        }
+        await setPausedOrReport(sessionId, true, 'takeover-failed')
       },
       handBack: async (arg) => {
         const explicitSession = typeof arg === 'string' ? arg : arg?.sessionId
@@ -571,18 +667,16 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         const existing = models.get(sessionId)
         if (existing !== undefined && existing.state.getSnapshot().takeover !== null) {
           await existing.giveBack()
+          // The view shows why; the caller keeps its take-over strip.
+          if (existing.state.getSnapshot().takeover !== null) throw new Error(t('dock.handBackFailed'))
         }
-        if (remote.setPaused !== undefined) {
-          await remote.setPaused(sessionId, false, new AbortController().signal).catch(() => undefined)
-        }
+        if (!await setPausedOrReport(sessionId, false, 'pause-failed')) throw new Error(t('dock.handBackFailed'))
       },
       setStayPaused: async (arg, pinnedArg) => {
         const explicitSession = typeof arg === 'string' ? arg : arg.sessionId
         const pinned = typeof arg === 'string' ? (pinnedArg ?? true) : arg.pinned
         const sessionId = await resolveTargetSessionId(explicitSession)
-        if (remote.setPaused !== undefined) {
-          await remote.setPaused(sessionId, pinned, new AbortController().signal).catch(() => undefined)
-        }
+        await setPausedOrReport(sessionId, pinned, 'pause-failed')
       },
     }
 
@@ -704,6 +798,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         },
         onOpenBrowser: () => { void opener.open({ sessionId, surface: 'browser' }) },
         operatesBrowserTab: projectionFlag(scope, sessionId, 'computerUse', place => place === 'tab'),
+        recordedDevice: projectionFlag(scope, sessionId, 'workDevice', deviceOf),
         hooks: { view: model.state },
       }
     }
@@ -721,6 +816,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           operatesThisComputer: projectionFlag(scope, sessionId, 'computerUse', place => place === 'mine'),
           finishedTask: projectionFlag(scope, sessionId, 'computerEnding', view => isRecord(view) && view['ending'] === 'done'),
           stoppedTask: projectionFlag(scope, sessionId, 'computerEnding', view => isRecord(view) && view['ending'] === 'stopped'),
+          computerSteps: projectionFlag(scope, sessionId, 'computerSteps', computerStepsOf),
           sshProfiles: resolveSshProfilesRemote(scope),
           onSetDockExpanded: applyDockWidth,
           onClose: () => {

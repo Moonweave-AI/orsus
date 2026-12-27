@@ -29,6 +29,7 @@ export type {
   AnimeActivity, AnimeAvatarDef, AnimeAvatarProps, AnimeLayers, AnimePalette, AnimeSeriesDef, AnimeSvgShape,
 } from '../avatar/anime-avatar.tsx'
 export { AgentAvatarPicker } from '../avatar/AgentAvatarPicker.tsx'
+export { ORSUS_AGENT } from '../avatar/orsus-agent.ts'
 export type { AgentAvatarPickerProps } from '../avatar/AgentAvatarPicker.tsx'
 export { Input, Select } from './Input.tsx'
 export type { InputProps, SelectProps } from './Input.tsx'

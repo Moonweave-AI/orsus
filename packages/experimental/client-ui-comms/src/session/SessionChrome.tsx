@@ -9,9 +9,7 @@ import {
   isComposingKey, Skeleton,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import type {
-  ConversationNode, ConversationSnapshot, RunningToolCall,
-} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import { formatReadableSessionTitle, type SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { KindView } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
@@ -21,57 +19,12 @@ import { checkpointFailure } from './checkpoint-failure.ts'
 import { FullAccessConfirmation } from './FullAccessConfirmation.tsx'
 import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from './GrantsPopover.tsx'
 import {
-  resolveSessionAgent, runWithActionErrorToast, type SessionAgentSelectionStore, type WorkspaceAgentOption,
+  resolveSessionAgent, runWithActionErrorToast, actionWhy, type SessionAgentSelectionStore, type WorkspaceAgentOption,
 } from './SessionAgentSeat.tsx'
 import type { SessionTranslate } from './translate.ts'
 import { WorktreeDialogs, WorktreeRows, worktreeFailure, type WorktreeDialog } from './WorktreeSection.tsx'
 import type { WorktreeAction, WorktreeClient, WorktreeResult, WorktreeState } from './worktrees.ts'
 import css from './SessionPanel.module.css'
-
-const READ_TOOL_NAMES = new Set([
-  'read', 'read_file', 'glob', 'grep', 'workspace_list', 'workspace_get', 'workspace_activity',
-  'web_fetch', 'feed_list', 'feed_read', 'mcp_read_resource',
-])
-const SEARCH_TOOL_NAMES = new Set(['web_search', 'feed_search', 'search'])
-const WRITE_TOOL_NAMES = new Set([
-  'write', 'write_file', 'edit', 'edit_file', 'workspace_act', 'todo_write', 'present',
-])
-
-function toolMotionKind(name: string): 'read' | 'search' | 'write' | 'run' {
-  const lower = name.toLowerCase()
-  if (READ_TOOL_NAMES.has(lower)) return 'read'
-  if (SEARCH_TOOL_NAMES.has(lower)) return 'search'
-  if (WRITE_TOOL_NAMES.has(lower)) return 'write'
-  return 'run'
-}
-
-function assistantTextLength(nodes: readonly ConversationNode[] | undefined): number {
-  if (nodes === undefined || nodes.length === 0) return 0
-  for (let i = nodes.length - 1; i >= 0; i -= 1) {
-    const node = nodes[i] as { readonly kind?: string; readonly text?: unknown; readonly content?: unknown } | undefined
-    if (node === undefined) continue
-    if (node.kind === 'assistant' || node.kind === 'assistant-message' || node.kind === 'assistant-text') {
-      if (typeof node.text === 'string') return node.text.length
-      if (Array.isArray(node.content)) {
-        let len = 0
-        for (const part of node.content) {
-          if (typeof part === 'object' && part !== null && typeof (part as { readonly text?: unknown }).text === 'string') {
-            len += (part as { readonly text: string }).text.length
-          }
-        }
-        return len
-      }
-      return 0
-    }
-  }
-  return 0
-}
-
-
-interface ChatLegacySlice {
-  readonly nodes: readonly ConversationNode[]
-  readonly runningCalls: readonly RunningToolCall[]
-}
 
 interface LineageBranch {
   readonly id: SessionId
@@ -80,11 +33,6 @@ interface LineageBranch {
   readonly isMain: boolean
   readonly updatedAt: number
 }
-
-function readChatLegacy(snapshot: ConversationSnapshot): ChatLegacySlice | undefined {
-  return (snapshot.views.get('chat') as { readonly legacy?: ChatLegacySlice } | undefined)?.legacy
-}
-
 
 function readPermissionPreset(value: unknown): string | undefined {
   if (typeof value !== 'object' || value === null) return undefined
@@ -150,12 +98,6 @@ function clock(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
-function escapeAttrValue(value: string): string {
-  return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-    ? CSS.escape(value)
-    : value.replace(/["\\]/gu, '\\$&')
-}
-
 function presetToMode(preset: string | undefined): UnifiedPermissionMode | undefined {
   switch (preset) {
     case 'read-only': return 'ask'
@@ -194,7 +136,6 @@ export type SessionChromeProps =
     | 'projectGit' | 'projectGitUnavailable' | 'refreshProjectGit'>
   & Pick<SessionContainer, 'act'>
   & {
-    readonly useSessionStatus?: PropsRuntime<'conversation.composer.location'>['useSessionStatus'] | undefined
     readonly useWorkSessions: <T>(select: (view: KindView<SessionEntity>) => T) => T
     readonly useAllowances: <T>(select: (items: readonly AllowanceEntity[]) => T) => T
     readonly usePeople: <T>(select: (items: readonly PersonEntity[]) => T) => T
@@ -272,8 +213,6 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
   const { sessionId, act, openSession, forkSession, reviewChanges, selection, t } = props
   const { isBlank, workSession, selectedOverrides, resolvedAgent, motionAgentId } = useSessionAgent(props)
   const sessionsById = props.useSessions(s => s.byId)
-  const liveStatus = props.useSessionStatus?.(s => s.get(sessionId))
-  const chatLegacy = props.useConversation(readChatLegacy)
   const [branchOpen, setBranchOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const branchTrigger = useRef<HTMLButtonElement>(null)
@@ -349,70 +288,13 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
     wasBlankRef.current = isBlank
   }, [isBlank, motionAgentId, resolvedAgent, selectedOverrides, selection, sessionId, workSession])
 
-  // Drive live open-bot-avatar reactions and rings from real tool calls, token streaming, approvals, and turn completion.
-  const isRunning = liveStatus?.running === true || sessionsById[sessionId]?.running === true || workSession?.status === 'running'
-  const hasPendingApproval = liveStatus?.pendingInteraction !== undefined || workSession?.status === 'waiting'
-  const activeTool = chatLegacy?.runningCalls.at(-1)
-  const activeToolKey = activeTool === undefined ? '' : `${activeTool.callId}:${activeTool.name}`
-  const tailTextLen = assistantTextLength(chatLegacy?.nodes)
-  const lastNodeKind = chatLegacy?.nodes.at(-1)?.kind
-  const prevRunningRef = useRef(false)
-  const prevApprovalRef = useRef(false)
-  const prevToolKeyRef = useRef('')
-  const prevTailLenRef = useRef(tailTextLen)
-
-  useEffect(() => {
-    const prevRunning = prevRunningRef.current
-    const prevApproval = prevApprovalRef.current
-    const prevToolKey = prevToolKeyRef.current
-    const prevTailLen = prevTailLenRef.current
-
-    if (hasPendingApproval && !prevApproval) {
-      kit.emitAgentEvent(motionAgentId, 'approval-asked')
-    } else if (!hasPendingApproval && prevApproval && isRunning) {
-      kit.emitAgentEvent(motionAgentId, 'approval-answered')
-    } else if (activeTool !== undefined && activeToolKey !== prevToolKey) {
-      kit.emitAgentEvent(motionAgentId, 'tool-start', { kind: toolMotionKind(activeTool.name) })
-    } else if (activeTool === undefined && prevToolKey !== '' && isRunning) {
-      kit.emitAgentEvent(motionAgentId, 'tool-end')
-    } else if (isRunning && activeTool === undefined && tailTextLen > prevTailLen) {
-      kit.emitAgentEvent(motionAgentId, 'token')
-    } else if (isRunning && !prevRunning && activeTool === undefined && !hasPendingApproval) {
-      kit.setAgentActivity(motionAgentId, 'thinking')
-    } else if (!isRunning && prevRunning) {
-      if (lastNodeKind === 'turn-error') kit.emitAgentEvent(motionAgentId, 'error')
-      else kit.emitAgentEvent(motionAgentId, 'done')
-    }
-
-    prevRunningRef.current = isRunning
-    prevApprovalRef.current = hasPendingApproval
-    prevToolKeyRef.current = activeToolKey
-    prevTailLenRef.current = tailTextLen
-  }, [activeTool, activeToolKey, hasPendingApproval, isRunning, lastNodeKind, motionAgentId, tailTextLen])
-
-  // Nod attentively toward the composer while the user types into this Session.
-  useEffect(() => {
-    if (typeof document === 'undefined' || isRunning) return
-    let lastPulse = 0
-    const selector = `[data-conversation-session="${escapeAttrValue(sessionId)}"] [data-composer-seat]`
-    const onType = (event: Event): void => {
-      const target = event.target
-      if (!(target instanceof Element)) return
-      if (target.closest(selector) === null && target.closest('[data-composer-seat]') === null) return
-      const now = Date.now()
-      if (now - lastPulse < 1400) return
-      lastPulse = now
-      kit.emitAgentEvent(motionAgentId, 'typed-to')
-    }
-    document.addEventListener('input', onType, true)
-    return () => { document.removeEventListener('input', onType, true) }
-  }, [isRunning, motionAgentId, sessionId])
-
   const createCheckpoint = (session: string): void => {
     act('createCheckpoint', { session }).then((result) => {
       if (result.ok) push({ v: 'success', title: t('checkpointCreated') })
       else push({ v: 'error', title: checkpointFailure('reason' in result ? result.reason : undefined, t) })
-    }, () => { push({ v: 'error', title: t('actionFailed') }) })
+    }, (error: unknown) => {
+      push({ v: 'error', title: t('checkpointFailed'), ...(error instanceof Error ? { desc: error.message } : {}) })
+    })
   }
 
   const runOrReport = async (action: WorktreeAction): Promise<WorktreeResult> => (
@@ -548,7 +430,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
               </div>
             </>
           )}
-          <WorktreeRows state={worktreeState} busy={isRunning} t={t}
+          <WorktreeRows state={worktreeState} busy={sessionsById[sessionId]?.running === true || workSession?.status === 'running'} t={t}
             onOpen={() => { setWorktreeDialog({ kind: 'open' }); closePopover() }}
             onLeave={() => { leaveWorktree(); closePopover() }}
             onRemove={() => { removeWorktree(false); closePopover() }} />
@@ -596,7 +478,8 @@ export function SessionPermissionSeat(props: SessionPermissionSeatProps): ReactN
   }
   const push = kit.useLabToast()
   const run = (name: string, input: Parameters<SessionContainer['act']>[1]): void => {
-    runWithActionErrorToast(act(name, input), push, t('actionFailed'))
+    runWithActionErrorToast(act(name, input), push, t(name === 'setAutonomy' ? 'permissionFailed' : 'grantFailed'),
+      status => actionWhy(t, status))
   }
   const boundPerson = agentId === undefined ? undefined : people.find(person => person.id === agentId)
   const preset = readPermissionPreset(permissionsRaw)
@@ -609,8 +492,8 @@ export function SessionPermissionSeat(props: SessionPermissionSeatProps): ReactN
   const activeAllowances = agentId === undefined ? [] : allowances.filter(allowance => allowance.agent === agentId && allowance.status === 'active')
   const applyMode = (next: UnifiedPermissionMode): void => {
     if (setSessionPermissionPreset !== undefined) {
-      void Promise.resolve(setSessionPermissionPreset(sessionId, modeToPreset(next))).catch(() => {
-        push({ v: 'error', title: t('actionFailed') })
+      void Promise.resolve(setSessionPermissionPreset(sessionId, modeToPreset(next))).catch((error: unknown) => {
+        push({ v: 'error', title: t('permissionFailed'), ...(error instanceof Error ? { desc: error.message } : {}) })
       })
     }
     if (agentId !== undefined) {

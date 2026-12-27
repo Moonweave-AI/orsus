@@ -314,6 +314,17 @@ describe('key results', () => {
 })
 
 describe('check-ins', () => {
+  it('keeps a tool author distinct from the principal authorizing its writes', async () => {
+    const h = await fixture()
+    const id = await newGoal(h)
+    const actor = { ...h.human(h.owner), agentAuthored: true as const }
+    const kr = applied<{ id: string }>(await h.act('createKeyResult', { goal: id, name: 'Progress', start: 0, target: 10, current: 1 }, actor))
+    applied(await h.act('updateKeyResult', { goal: id, kr: kr.value.id, patch: { current: 2 } }, actor))
+    applied(await h.act('checkIn', { goal: id, health: 'on', text: 'Recorded' }, actor))
+    expect(h.goal(id)!.checkins[0]).toMatchObject({ who: h.owner, agentAuthored: true })
+    expect(h.goal(id)!.krs[0]!.history).toMatchObject([{ agentAuthored: true }, { agentAuthored: true }])
+  })
+
   it('posts a check-in that sets confidence, and undoes it back to the previous confidence', async () => {
     const h = await fixture()
     const id = await newGoal(h)

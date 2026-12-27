@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Button, IconClockOutlineRegular, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconClockOutlineRegular, Tag } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { ToolCallViewProps } from '@moonweaveai/orsus-client-ui-tool/client'
 import type { ScheduleId, ScheduleRecord } from '@moonweaveai/orsus-schedule/client'
@@ -91,7 +91,7 @@ export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, current
           <dt>{t('proposal.what')}</dt><dd>{task.prompt}</dd>
           <dt>{t('proposal.runsAs')}</dt><dd>{t('proposal.originalSession')}</dd>
         </dl>
-        {failed && pending ? <p role="alert" className={css.proposalError}>{t('proposal.failed')}</p> : null}
+        {failed && pending ? <ErrorBar>{t('proposal.failed')}</ErrorBar> : null}
         {deleted ? null : <div className={css.proposalActions}>
           {pending && decideProposal !== undefined ? <>
             <Button size="sm" disabled={busy || currentTask === undefined}

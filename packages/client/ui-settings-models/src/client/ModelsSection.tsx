@@ -23,12 +23,11 @@
 
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, EmptyState, ErrorState, IconPlusOutlineRegular, ListRow, Modal, SegmentedControl, Select, Sheet, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, EmptyState, ErrorState, IconPlusOutlineRegular, ListRow, Modal, SegmentedControl, Select, Sheet, Tag } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/orsus-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
-import type { credentialsAddress } from './credentials-address.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import { deriveKeyRef, offersDirectDeepSeek, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
@@ -46,8 +45,6 @@ export interface ModelsSectionInjected {
   hooks: {
     /** Page snapshot bound by the UI renderer as useSnapshot. */
     snapshot: ModelsSettingsStore['store']
-    /** Whether the address asks for the credential list alone, bound as useCredentialsOnly. */
-    credentialsOnly: ReturnType<typeof credentialsAddress>
   }
   /** The Host operations the section and its cards invoke. */
   operations: ModelsOperations
@@ -313,14 +310,14 @@ function impactBlock(impact: RemovalImpactOutcome | 'loading' | undefined, t: (k
  * @returns the section, or null while the shell has not injected yet.
  */
 export function ModelsSection(props: ModelsSectionProps): ReactNode {
-  const { controller, useSnapshot, useCredentialsOnly, operations, schema, t, renderSlot } = props
+  const { controller, useSnapshot, operations, schema, t, renderSlot } = props
   if (
-    controller === undefined || useSnapshot === undefined || useCredentialsOnly === undefined
+    controller === undefined || useSnapshot === undefined
     || operations === undefined || schema === undefined || t === undefined
   ) return null
   return (
-    <CurrentView
-      injected={{ controller, useSnapshot, useCredentialsOnly, operations, schema, t }}
+    <Loaded
+      injected={{ controller, useSnapshot, operations, schema, t }}
       renderSlot={renderSlot}
       fullPage={props.fullPage === true}
     />
@@ -331,11 +328,6 @@ interface LoadedProps {
   readonly injected: ModelsSectionFace
   readonly renderSlot: ModelsRenderSlot
   readonly fullPage: boolean
-}
-
-function CurrentView(props: LoadedProps): ReactNode {
-  const credentialsOnly = props.injected.useCredentialsOnly(value => value)
-  return credentialsOnly ? props.renderSlot('settings.models.footer', {}, { only: 'credentials' }) : <Loaded {...props} />
 }
 
 function Loaded({ injected, renderSlot, fullPage }: LoadedProps): ReactNode {
@@ -629,15 +621,15 @@ function Loaded({ injected, renderSlot, fullPage }: LoadedProps): ReactNode {
             ) : null}
           </div>
           {state.catalogError != null ? (
-            <p className={styles['error']} role="alert">
+            <ErrorBar>
               {t('catalogReadFailed').replace('{error}', () => state.catalogError ?? '')}
-            </p>
+            </ErrorBar>
           ) : null}
           {defaultNotice?.kind === 'saved' ? <p className={styles['savedNotice']} role="status">{t('defaultModelSaved')}</p> : null}
           {defaultNotice?.kind === 'error' ? (
-            <p className={styles['error']} role="alert">
+            <ErrorBar>
               {t('defaultModelSaveFailed').replace('{error}', () => defaultNotice.message)}
-            </p>
+            </ErrorBar>
           ) : null}
         </section>
       ) : null}
@@ -647,14 +639,14 @@ function Loaded({ injected, renderSlot, fullPage }: LoadedProps): ReactNode {
         {noProvider ? null : addButton}
       </div> : <p className={styles['intro']}>{t('intro')}</p>}
       {!fullPage && state.catalogError != null ? (
-        <p className={styles['error']} role="alert">
+        <ErrorBar>
           {t('catalogReadFailed').replace('{error}', () => state.catalogError ?? '')}
-        </p>
+        </ErrorBar>
       ) : null}
       {state.credentialError !== null ? (
-        <p className={styles['error']} role="alert">
+        <ErrorBar>
           {t('credentialReadFailed').replace('{error}', () => state.credentialError ?? '')}
-        </p>
+        </ErrorBar>
       ) : null}
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
       {savedIdentity === undefined
@@ -675,7 +667,7 @@ function Loaded({ injected, renderSlot, fullPage }: LoadedProps): ReactNode {
           if (namespace === undefined) return null
           const error = row.entry.error === undefined
             ? null
-            : <p role="alert" className={styles['error']}>{row.entry.error}</p>
+            : <ErrorBar>{row.entry.error}</ErrorBar>
           if (needsSetup(row, anyUsable) && !dismissedSetup.has(row.entry.provider)) {
             // First-run posture: the provider exists but has no key — the
             // setup card IS its presence on the page, until the user closes it.
@@ -924,7 +916,7 @@ function Loaded({ injected, renderSlot, fullPage }: LoadedProps): ReactNode {
                   >
                     {addRow?.entry.error === undefined
                       ? null
-                      : <p role="alert" className={styles['error']}>{addRow.entry.error}</p>}
+                      : <ErrorBar>{addRow.entry.error}</ErrorBar>}
                     <div className={styles['field']}>
                       <span className={styles['fieldLabel']}>{t('provider')}</span>
                       <Select

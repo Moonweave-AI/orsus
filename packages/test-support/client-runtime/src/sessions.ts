@@ -311,7 +311,7 @@ export class TestSessions implements ISessions {
 
   /** Calls observed on the service-level face, newest last. */
   readonly calls: {
-    method: 'create' | 'refreshProjections' | 'refresh' | 'search' | 'fork'
+    method: 'create' | 'forWork' | 'refreshProjections' | 'refresh' | 'search' | 'fork'
     args: unknown[]
   }[] = []
 
@@ -321,6 +321,7 @@ export class TestSessions implements ISessions {
   /** Replaceable search behavior (see {@link TestSessions.stubSearch}). */
   private searchStub: ((query: string, signal: AbortSignal) => { items: SessionSearchResultItem[]; hasMore: boolean }) | undefined
   private createStub: ((opts: Parameters<ISessions['create']>[0]) => Promise<SessionId>) | undefined
+  private forWorkStub: ISessions['forWork'] | undefined
 
   /**
    * @param stabilize - the owning runtime's act wrapper.
@@ -623,6 +624,21 @@ export class TestSessions implements ISessions {
     const id = await this.createStub(opts)
     this.require(id)
     return id
+  }
+
+  /**
+   * Set what {@link TestSessions.forWork} answers.
+   * @param impl - returns the Session of a work item.
+   */
+  stubForWork(impl: ISessions['forWork']): void {
+    this.forWorkStub = impl
+  }
+
+  /** @inheritdoc */
+  async forWork(request: Parameters<ISessions['forWork']>[0]): ReturnType<ISessions['forWork']> {
+    this.calls.push({ method: 'forWork', args: [request] })
+    if (this.forWorkStub === undefined) throw new Error('test sessions: forWork is not stubbed — call stubForWork() first')
+    return await this.forWorkStub(request)
   }
 
   /** Resolve a retained or catalog-derived address independently of a view. */

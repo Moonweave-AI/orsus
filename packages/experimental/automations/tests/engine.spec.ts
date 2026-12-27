@@ -2065,3 +2065,38 @@ describe('the zone of a schedule created without one', () => {
     expect((await h.engine.update(rule.id, { trigger: daily }, editor)).trigger).toEqual({ ...daily, utcOffsetMinutes: 0, timeZone: 'UTC' })
   })
 })
+
+describe('reply drafts', () => {
+  const trigger = { kind: 'chat.message', channel: 'orsus:reply-draft:g1' } as const
+  const posted = { groupId: 'g1', groupName: 'Launch', authorId: 'bo', messageId: 'm1', text: 'Ship it?', at: 1, memberIds: ['bo', ada, 'alice'] }
+
+  it('requires a group, one suggestion-only agent and a message from the group listener', async () => {
+    const h = await bootEngine()
+    await expect(createRule(h, { trigger: { ...trigger, channel: 'orsus:reply-draft:' }, actions: [ask] })).rejects.toThrow(AutomationInvalid)
+    await expect(createRule(h, { trigger, actions: [ask, http] })).rejects.toThrow(AutomationInvalid)
+    await expect(createRule(h, { trigger, actions: [{ ...ask, autonomyCap: 2 }] })).rejects.toThrow(AutomationInvalid)
+    const rule = await createRule(h, { trigger, actions: [ask] })
+    await expect(h.engine.runNow(rule.id, { principal: ada }, rule.revision)).rejects.toThrow(AutomationInvalid)
+    expect(await h.engine.ingest({
+      id: 'message:m1', actor: 'bo', at: 1, trust: 'internal', kind: 'chat.message',
+      data: { source: 'orsus', group: 'g1', messageId: 'm1' },
+    })).toEqual([])
+    for (const patch of [{ groupId: 'g2' }, { messageId: '' }, { memberIds: ['bo', ada] }, { memberIds: ['bo', 'alice'] }]) {
+      expect(await h.engine.ingestGroupMessage({ ...posted, ...patch })).toEqual([])
+    }
+    expect(h.duties.events).toEqual([])
+    expect(await h.engine.ingestGroupMessage(posted)).toMatchObject([{ eventId: 'message:m1', outcome: 'succeeded' }])
+    expect(await h.engine.ingestGroupMessage(posted)).toEqual([])
+    expect(h.duties.events).toHaveLength(1)
+    expect(h.duties.events[0]).toMatchObject({ targets: ['alice'], limits: { autonomyCap: 1 } })
+    const part = h.duties.events[0]?.payload[0]
+    expect(part?.type === 'text' && part.text).toContain('Draft only in this work session for Orsus group "g1", original message "m1"')
+    expect(h.executors.calls).toEqual([])
+  })
+
+  it('continues to support intentionally unfiltered and group-name rules', async () => {
+    const h = await bootEngine()
+    for (const channel of [undefined, 'Launch']) await createRule(h, { trigger: { kind: 'chat.message', channel }, actions: [ask] })
+    expect(await h.engine.ingestGroupMessage({ ...posted, memberIds: [ada, 'bo'] })).toHaveLength(2)
+  })
+})

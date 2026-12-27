@@ -10,6 +10,7 @@ import { systemClock } from '@moonweaveai/orsus-util-time'
 import { EntityId, type EntityPatch } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { FsTarget } from '@moonweaveai/orsus-fs'
 import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-storage-domain'
@@ -85,6 +86,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       return raw as KnowledgeResidentPort
     },
     now: () => systemClock.now().getTime(),
+    vpnConsented: async () => {
+      const egress = (ctx as { get(key: 'egress'): { networkStatus?(): Promise<{ readonly vpnConsent: boolean }> } | undefined }).get('egress')
+      return (await egress?.networkStatus?.())?.vpnConsent ?? false
+    },
     spaceOfSession: sessionId => ctx.get('spaceRoot')?.spaceOfSession(sessionId),
     sessionClosed: sessionId => ctx.get('sessions')?.checkUse(SessionId(sessionId), 'open') !== undefined,
     linkedEntity: (kind, query, actor) => {
@@ -273,5 +278,27 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       if (!space.deleted) ensureAndSyncSpace(space.id)
     }
   }, 'workspace-knowledge')
-  ctx.inject(['humanInbox'], (scope) => { bridgeAccessRequests(scope, ports.space, scope.humanInbox) })
+  ctx.inject(['humanInbox'], (scope) => {
+    bridgeAccessRequests(scope, ports.space, scope.humanInbox)
+    scope.effect(() => {
+      ports.postMention = async ({ recipients, actor, pageId, where, title }) => {
+        const name = ports.space.getPrincipal(actor.id)?.displayName ?? actor.id
+        const line = `${name} mentioned you in ${where === 'page' ? 'a page' : 'a comment'}`
+        const link = `[${title.replaceAll(/[[\]]/gu, '')}](orsus://doc/${pageId})`
+        try {
+          await scope.humanInbox.post({
+            kind: 'mention', to: recipients,
+            from: actor.kind === 'agent' ? { kind: 'agent', resident: ResidentId(actor.id) } : { kind: 'human', principal: actor.id },
+            title: line, body: `${line}: ${link}`, section: 'mentions', spaceId: actor.spaceId,
+            basis: { trigger: `doc-mention:${pageId}` },
+            activity: { verb: where === 'page' ? 'docMentioned' : 'commentMentioned', actor: name, title, meta: { summary: link } },
+          })
+        } catch (error) {
+          // The words are stored; only the Inbox notice is missing.
+          scope.logger.warn('a mention was not delivered to the Inbox: %o', error)
+        }
+      }
+      return () => { ports.postMention = undefined }
+    }, 'workspace-knowledge: mention notices')
+  })
 }

@@ -561,8 +561,11 @@ describe('environment lifecycle controller', () => {
       await mount({ defaultMemoryMiB: 768 })
       const docker = createFakeProvider({ kind: 'docker' })
       const guiSpec = { image: ImageRef(DIGEST_GUI), resources: { cpus: 2, memoryMiB: 1536, gpus: 0 } }
-      const gui = await Promise.all([1, 2, 3, 4].map(() => provision(docker, guiSpec)))
-      const core = await Promise.all([1, 2, 3, 4, 5, 6].map(() => provision(docker)))
+      // Equal requests of one resident at the same moment share one environment, so these follow each other.
+      const gui: EnvironmentRecord[] = []
+      for (let n = 0; n < 4; n += 1) gui.push(await provision(docker, guiSpec))
+      const core: EnvironmentRecord[] = []
+      for (let n = 0; n < 6; n += 1) core.push(await provision(docker))
       const extraGui = await provision(docker, { image: ImageRef(DIGEST_GUI), resources: { cpus: 2, memoryMiB: 1536, gpus: 0 } })
       const leases = []
       for (const env of [...gui, ...core]) leases.push(await ctx.environments.lease(env.id, WORK))

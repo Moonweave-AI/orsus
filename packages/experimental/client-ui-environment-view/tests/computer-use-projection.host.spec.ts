@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionEvent } from '@moonweaveai/orsus-session'
 import {
-  computerEndingProjection, computerSignInProjection, computerUseProjection, lostSignInReturn, type ComputerUseState,
+  computerEndingProjection, computerSignInProjection, computerStepsProjection, computerUseProjection, lostSignInReturn,
+  workDeviceProjection,
+  type ComputerUseState,
 } from '../src/computer-use-projection.ts'
 
 const event = (type: string, data: object): SessionEvent => ({ type, data }) as SessionEvent
@@ -31,6 +33,19 @@ describe('computer-use projection', () => {
     expect(computerUseProjection.apply(state, call('read'))).toBe(state)
     expect(computerUseProjection.apply(state, event('user/message', {}))).toBe(state)
     expect(computerUseProjection.wire.view(state)).toBe('mine')
+  })
+})
+
+describe('work device projection', () => {
+  it('names the kind of device the Session is bound to', () => {
+    const { apply, init } = workDeviceProjection
+    const place = (provider: string, isolation: string) => ({ provider, isolation })
+    expect(init()).toBeNull()
+    expect(apply(null, event('environment/bound', place('host', 'same-world')))).toBe('host')
+    expect(apply(null, event('environment/bound', place('docker', 'container')))).toBe('container')
+    expect(apply('host', event('environment/changed', { current: place('ssh', 'remote') }))).toBe('ssh')
+    expect(apply('ssh', event('environment/changed', {}))).toBeNull()
+    expect(apply('ssh', event('user/message', {}))).toBe('ssh')
   })
 })
 
@@ -91,5 +106,24 @@ describe('computer ending projection', () => {
     const state = computerEndingProjection.apply(computerEndingProjection.init(), call('cua'))
     expect(computerEndingProjection.apply(state, call('cua'))).toBe(state)
     expect(computerEndingProjection.stateSchema.parse(state)).toEqual(state)
+  })
+})
+
+describe('computer step list projection', () => {
+  const at = (type: string, time: number, data: object): SessionEvent => ({ type, time, data }) as SessionEvent
+
+  it('lists computer operations and returned takeovers, newest first', () => {
+    const steps = [
+      at('tool/call', 1, { callId: 'c1', name: 'cua', arguments: '{"method":"getState","params":{}}' }),
+      at('tool/call', 2, { callId: 'c2', name: 'read', arguments: '{}' }),
+      at('tool/ptc-dispatch-start', 3, { subCallId: 'c3', name: 'browser_navigate', arguments: { url: 'https://example.com' } }),
+      at('computer/takeover', 4, { phase: 'returned', takeoverId: 'tk-1', durationMs: 12_400 }),
+    ].reduce((state, next) => computerStepsProjection.apply(state, next), computerStepsProjection.init())
+    expect(steps).toEqual([
+      { id: 'tk-1', at: 4, operation: 'takeover', seconds: 12 },
+      { id: 'c3', at: 3, operation: 'page', target: 'https://example.com' },
+      { id: 'c1', at: 1, operation: 'look' },
+    ])
+    expect(computerStepsProjection.stateSchema.parse(steps)).toEqual(steps)
   })
 })

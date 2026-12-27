@@ -1,6 +1,6 @@
 /** Explicit native password sign-in keeps credentials local to one request and publishes only a verified account. */
 import { useState } from 'react'
-import { Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedAccountResult, LizhiNativeConnection } from '@moonweaveai/orsus-feed-collector/types'
 import { useCancellableAccountRequest } from './account-requests.ts'
@@ -72,6 +72,6 @@ export function LizhiNativeLogin({ connection, connect, disconnect, onConnected,
       </Button>
     </form>}
     {busy && active.current && <Button size="sm" variant="ghost" disabled={closing} onClick={abort}>{t('closeAuthorization')}</Button>}
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <ErrorBar>{t(error)}</ErrorBar>}
   </div>
 }

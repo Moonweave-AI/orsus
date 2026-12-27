@@ -37,6 +37,7 @@ interface SshInstance {
   spec: EnvironmentSpec
   /** `true` between `start()` and `stop()`, and after hydrating a record persisted as running. */
   running: boolean
+  latestStart?: symbol | undefined
   link: SshHelperLink | undefined
   /** Detaches state-change subscription from the active link. */
   detachLinkState: (() => void) | undefined
@@ -59,6 +60,8 @@ export interface SshEnvironmentProviderOptions {
   readonly links: SshHelperLinkFactory
   /** Optional factory opening auto-bootstrapping links for dynamic {@link SshProfile} records. */
   readonly profileLinks?: SshProfileLinkFactory | undefined
+  /** Wait for durable profiles before rejecting a restored alias. */
+  readonly loadProfiles?: () => Promise<void>
   /** Client platform reported by the probe; defaults to `process.platform`. */
   readonly platform?: NodeJS.Platform | undefined
   /** Clock in epoch milliseconds used for GPU-time accounting; defaults to `Date.now`. */
@@ -85,6 +88,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   private readonly connectionStates = new Map<string, SshProfileConnectionState>()
   private readonly links: SshHelperLinkFactory
   private readonly profileLinks: SshProfileLinkFactory | undefined
+  private readonly loadProfiles: (() => Promise<void>) | undefined
   private readonly platform: NodeJS.Platform
   private readonly now: () => number
   private readonly onConnectionStateChange: ((alias: string, change: SshConnectionStateChange) => void) | undefined
@@ -97,9 +101,19 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     this.aliases = options.aliases
     this.links = options.links
     this.profileLinks = options.profileLinks
+    this.loadProfiles = options.loadProfiles
     this.platform = options.platform ?? process.platform
     this.now = options.now ?? Date.now
     this.onConnectionStateChange = options.onConnectionStateChange
+  }
+
+  /**
+   * Check configured host names before saving a member profile.
+   * @param alias - candidate profile alias.
+   * @returns whether the deployment reserves the alias for a static helper.
+   */
+  hasStaticAlias(alias: string): boolean {
+    return this.aliases.has(alias)
   }
 
   /**
@@ -180,17 +194,19 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the image names no configured alias or the
    *   specification asks for more GPUs than the alias offers.
    */
-  create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult> {
+  async create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult> {
     if (signal?.aborted) return Promise.reject(abortErrorOf(signal))
-    if (this.disposed) return Promise.reject(this.closed())
     const alias = sshAliasOfImage(spec.image)
     const staticConfig = alias === undefined ? undefined : this.aliases.get(alias)
+    if (alias !== undefined && staticConfig === undefined && this.loadProfiles !== undefined) {
+      await this.loadProfiles()
+      signal?.throwIfAborted()
+    }
+    if (this.disposed) throw this.closed()
     const dynamic = alias === undefined ? undefined : this.dynamicProfiles.get(alias)
     if (alias === undefined || (staticConfig === undefined && dynamic === undefined)) {
-      const available = this.knownAliases()
-      const suffix = available.length === 0 ? 'none configured yet' : available.join(', ')
       return Promise.reject(new EnvironmentError(
-        `Image '${spec.image}' does not name a configured SSH alias; build it with sshImageRef(alias) for one of: ${suffix}.`,
+        'Select an existing SSH profile or add the host in SSH settings before connecting.',
         'ENVIRONMENT_INPUT_INVALID',
         { environmentId: id, provider: this.kind },
       ))
@@ -219,12 +235,14 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     if (signal?.aborted) throw abortErrorOf(signal)
     const instance = this.require(id)
     instance.running = true
+    const attempt = Symbol()
+    instance.latestStart = attempt
     try {
       const link = await this.openLink(instance, signal)
       if (instance.link !== link) throw this.releasedWhileOpening(instance)
       instance.startedAt ??= this.now()
     } catch (error: unknown) {
-      instance.running = false
+      if (instance.latestStart === attempt && instance.link === undefined) instance.running = false
       throw error
     }
   }
@@ -426,8 +444,18 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    * the handshake itself is cancelled by {@link release}.
    */
   private async openLink(instance: SshInstance, signal?: AbortSignal): Promise<SshHelperLink> {
-    if (instance.link !== undefined) return instance.link
     const staticConfig = this.aliases.get(instance.alias)
+    if (staticConfig === undefined && !this.dynamicProfiles.has(instance.alias) && this.loadProfiles !== undefined) {
+      const previous = instance.generation
+      await this.loadProfiles()
+      if (this.disposed) throw this.closed()
+      if (instance.generation !== previous && instance.opening === undefined && instance.link === undefined) {
+        throw this.releasedWhileOpening(instance)
+      }
+      if (!instance.running) throw this.notRunning(instance)
+      signal?.throwIfAborted()
+    }
+    if (instance.link !== undefined) return instance.link
     const dynamic = this.dynamicProfiles.get(instance.alias)
     if (staticConfig === undefined && dynamic === undefined) {
       throw new EnvironmentError(
@@ -470,6 +498,17 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
       this.setState(instance.alias, { state: 'connected' })
       instance.detachLinkState = link.onStateChange?.((change) => {
         if (instance.link === link && isCurrentOpenGeneration(instance, generation)) {
+          if (change.state === 'disconnected') {
+            instance.detachLinkState?.()
+            instance.detachLinkState = undefined
+            instance.link = undefined
+            for (const close of [...instance.connections]) close()
+            void link.dispose().catch((error: unknown) => {
+              if (isCurrentOpenGeneration(instance, generation)) {
+                this.setState(instance.alias, { state: 'disconnected', error: error instanceof Error ? error : new Error(String(error)) })
+              }
+            })
+          }
           this.setState(instance.alias, change)
         }
       })
@@ -491,6 +530,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
 
   private async release(instance: SshInstance): Promise<void> {
     instance.running = false
+    instance.latestStart = undefined
     for (const close of [...instance.connections]) close()
     const pending = instance.opening
     const releaseGen = cancelOpenFlight(instance, new Error('SSH environment instance was released.'))

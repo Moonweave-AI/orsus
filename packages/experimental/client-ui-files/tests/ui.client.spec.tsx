@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.stubGlobal('CSS', { escape: (value: string) => value })
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn() }))
 })
-afterEach(() => { cleanup(); unbind?.(); resetFsState(); localStorage.clear(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); unbind?.(); resetFsState(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 const setup = (...args: Parameters<typeof bench>) => { const b = bench(...args); unbind = b.unbind; return b }
 const rows = [
   file('src', { kind: 'folder' }),
@@ -42,6 +42,38 @@ describe('sidebar tree', () => {
     expect(b.runtime.openFilesPage).toHaveBeenCalled()
   })
 
+  it('exposes the single + add menu with newFile, newFolder, uploadFiles and linkFolder', async () => {
+    const b = setup({ file: rows })
+    const mountLocalFolder = vi.fn(async () => null)
+    Object.assign(b.runtime, { memberScope: () => 'member', mountLocalFolder })
+    render(<FilesSidebar t={t} />)
+    await settle()
+    expect(screen.getByRole('button', { name: t('localFiles') })).toBeTruthy()
+    const commands = [t('newFile'), t('newFolder'), t('uploadFiles'), t('linkFolder')]
+    for (const name of commands) expect(screen.queryByRole('button', { name })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: t('addMenu') }))
+    const menu = within(screen.getByRole('menu'))
+    for (const name of commands) expect(menu.getByRole('menuitem', { name })).toBeTruthy()
+    fireEvent.click(menu.getByRole('menuitem', { name: t('linkFolder') }))
+    await settle()
+    expect(mountLocalFolder).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: t('addMenu') }))
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: t('uploadFiles') }))
+    expect(screen.getByRole('dialog', { name: t('uploadFiles') })).toBeTruthy()
+  })
+
+  it('starts a root folder draft from the + menu and opens trash from the tree context menu', async () => {
+    setup({ file: rows })
+    render(<FilesSidebar t={t} />)
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: t('addMenu') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('newFolder') }))
+    fireEvent.keyDown(screen.getByPlaceholderText(t('folderName')), { key: 'Escape' })
+    fireEvent.contextMenu(screen.getByRole('tree', { name: t('files') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('recentlyDeleted') }))
+    expect(screen.getByRole('dialog', { name: t('recentlyDeleted') })).toBeTruthy()
+  })
+
   it('expands a folder, opens a file and switches the page', async () => {
     const b = setup({ file: rows })
     render(<FilesSidebar t={t} />)
@@ -57,7 +89,8 @@ describe('sidebar tree', () => {
     act(() => { wbHook.result.current[1](EMPTY_WB) })
     wbHook.unmount()
     render(<FilesSidebar t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: t('newFile') }))
+    fireEvent.click(screen.getByRole('button', { name: t('addMenu') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))
     const input = screen.getByPlaceholderText(t('fileName'))
     fireEvent.change(input, { target: { value: 'README.md' } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -187,7 +220,8 @@ describe('page', () => {
   it('reports an unavailable Host through the toast stack', async () => {
     setup({ file: rows }, { createFile: () => failure('unavailable') })
     render(<><FilesSidebar t={t} /><FilesToasts /></>)
-    fireEvent.click(screen.getByRole('button', { name: t('newFile') }))
+    fireEvent.click(screen.getByRole('button', { name: t('addMenu') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('newFile') }))
     const input = screen.getByPlaceholderText(t('fileName'))
     fireEvent.change(input, { target: { value: 'a.md' } })
     fireEvent.keyDown(input, { key: 'Enter' })

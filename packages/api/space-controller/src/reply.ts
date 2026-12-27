@@ -66,7 +66,7 @@ export class CommentReplyBridge {
    * Create the per-agent reply queue.
    * @param spaces - space ledger.
    * @param runtime - session runtime.
-   * @param openOwnedSession - creates an Agent owned by the automatic reply queue.
+   * @param openOwnedSession - opens the Agent the mention is answered in; the queue disposes the returned handle.
    * @param pageText - reads the page text the author delegated to the agent.
    * @param onRecord - records the page context before the prompt is admitted.
    * @param inputs - resolves the comment's explicitly attached immutable files under its author's access.
@@ -74,7 +74,7 @@ export class CommentReplyBridge {
   constructor(
     private readonly spaces: SpaceRegistry,
     private readonly runtime: ReplyRuntime,
-    private readonly openOwnedSession: (signal: AbortSignal) => Promise<AgentHandle>,
+    private readonly openOwnedSession: (signal: AbortSignal, payload: CommentMentioned) => Promise<AgentHandle>,
     private readonly pageText: (payload: CommentMentioned) => Promise<string | null>,
     private readonly onRecord?: (sessionId: string, payload: CommentMentioned, pageText: string | null) => number | undefined,
     private readonly inputs?: (sessionId: string, payload: CommentMentioned) => Promise<SessionPromptRequest['content']>,
@@ -130,9 +130,10 @@ export class CommentReplyBridge {
     try {
       signal.throwIfAborted()
       this.assertMentionAccess(payload)
-      const handle = await this.openOwnedSession(signal)
+      const handle = await this.openOwnedSession(signal, payload)
       sessionId = String(handle.agent.id)
-      this.sessions.set(sessionId, handle)
+      // A continued discussion keeps the handle that owns its Agent.
+      if (!this.sessions.has(sessionId)) this.sessions.set(sessionId, handle)
       signal.throwIfAborted()
       await this.spaces.markReply(payload.comment.id, 'pending', null, sessionId)
       if (!this.discussionOpen(payload)) return

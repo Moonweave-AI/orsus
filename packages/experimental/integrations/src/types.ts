@@ -291,6 +291,8 @@ export interface OperationDefinition<I = unknown> {
   readonly description: string
   /** Effect on the product. */
   readonly effect: OperationEffect
+  /** Require a separate approval for each call, even if the connection previously allowed this operation. */
+  readonly requireApproval?: boolean
   /** Validates the input; its JSON Schema is what the model sees. */
   readonly input: z.ZodType<I>
   /**
@@ -407,6 +409,8 @@ export interface WebhookSource {
 
 /** Outcome of a connection check. */
 export interface CheckResult {
+  /** Use a separate connection when the display name cannot identify a grant. Omission renews matching OAuth accounts. */
+  readonly renewal?: 'separate'
   /** Signed-in account name. */
   readonly account: string
   /** Product version, when the server says it. */
@@ -483,9 +487,13 @@ export interface ConnectionView {
   readonly problem?: IntegrationProblem
   /** Last successful check or call in Unix milliseconds. */
   readonly checkedAt?: number
+  /** Latest executed tool call or receipt on this connection in Unix milliseconds; absent until used. */
+  readonly lastUsedAt?: number
+  /** Active Space agent ids permitted to use this connection. */
+  readonly agents?: readonly string[]
   /** Product version of the last check. */
   readonly version?: string
-  /** Rules that differ from the default: reads run, everything else asks. */
+  /** Effective overrides including mandatory approval. Other reads run and other changes ask. */
   readonly rules: Readonly<Record<string, OperationRule>>
   /** Chosen parts of the account, such as repositories; absent when agents may use all of it. */
   readonly scope?: readonly string[]

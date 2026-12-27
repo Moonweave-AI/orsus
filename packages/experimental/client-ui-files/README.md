@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package renders the Files page and the Files section of the sidebar for the Space directory. Files, open tabs, and closed-tab notices are entities of the workspace domain, served by [`workspace-knowledge`](../workspace-knowledge/README.md); every change is one workspace action, so a member and an agent edit the same files under the same approvals.
+This package renders the Files page and the Files section of the sidebar for the Space directory. Files, open tabs, and closed-tab notices are entities of the workspace domain, served by [`workspace-knowledge`](../workspace-knowledge/README.md); each workspace edit uses a workspace action, so a member and an agent edit the same files under the same approvals.
 
 ## Table of Contents
 
@@ -24,6 +24,14 @@ This package renders the Files page and the Files section of the sidebar for the
 
 <a id="use-this-package"></a>
 ## Use this package
+
+Link local folder keeps files in place. Click a file in the list, grid or linked tree to open it in Orsus. Use the checkbox to select multiple items. Opening a system app requires an explicit action. Writes change the originals. Clients with file handles can also link one file without granting access to its directory. Saving UTF-8 text requests write access and checks for external changes. Conflicts preserve the draft. Unlinking leaves the file intact.
+
+The sidebar shows the folder tree and the link-folder control. Right-click a root or press Shift+F10 to start a session there. Hover over the root to check access. The File actions menu includes file linking, creation, copy import and trash.
+
+Click a file once for a replaceable preview tab. Double-click or edit to keep it open. The main folder, linked folders and individual files share the same editor groups. Split views of a linked file share a draft. Closing its last tab prompts to save or discard changes. Linked originals and their drafts stay on this device. Save before quitting.
+
+File actions → Import copies keeps the selected folder and its contents together. The read-only directory picker includes empty folders, even when the selected folder itself is empty. If a scan fails, nothing from that selection is queued. Older file-only pickers omit empty folders and show this limitation. Changes to a copy stay separate. Existing names are kept by default. Only text conflicts offer replacement. Binary uploads require owner or administrator access. The dialog closes after all items are confirmed. Retries skip confirmed items. Cancelling stops the remaining queue. Refresh to check whether the current item was written.
 
 Enable the package as a Web Client plugin on a Host that mounts `workspace-domain` and `workspace-knowledge`, next to [`client-workspace-store`](../client-workspace-store/README.md). The Client entry waits for the `workspaceStore` service and the `workspace` Remote, then registers the `space-files` main panel, the Files section in the sidebar navigation, and a toast stack in the shell overlay. The package has no configuration fields, and the Host entry is inert. Use the shared `FILES_PANEL_ID` export to address the panel from another browser plugin.
 
@@ -88,7 +96,7 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Binary files** — images open as previews only; the editor does not open files above 5 MB.
+- **File limits** — the editor accepts up to 1.5 MB of text. Images, PDF, Office documents, audio and video use read-only viewers when the reader provides the required data.
 - **Page reload** — unsaved drafts are held in memory and are lost on reload.
 
 <a id="dev-note"></a>

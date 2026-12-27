@@ -1,5 +1,6 @@
 /** Inbox view model: tabs, risk, scope choices, snooze presets, and relative-time labels derived from `inbox` entities. */
 
+import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import {
   isRuntimePermissionItem, scopesOf, type AllowScope,
@@ -373,10 +374,11 @@ export function localizedItem(
   const worded = wordedText(item.wording?.title, t)
   if (worded !== undefined) return { ...item, title: worded, body: wordedText(item.wording?.body, t) ?? item.body }
   if (toolCall === undefined || item.title !== `Approve ${toolCall.toolName}`) return item
-  const tool = toolCall.toolName
+  const wire = toolCall.toolName
+  const tool = toolDisplayName(wire)
   return {
     ...item,
     title: t('approveTool', { tool }),
-    body: item.body === `Tool '${tool}' needs approval.` ? t('toolNeedsApproval', { tool }) : item.body,
+    body: item.body === `Tool '${wire}' needs approval.` ? t('toolNeedsApproval', { tool }) : item.body,
   }
 }

@@ -58,8 +58,8 @@ describe('Customize browser plugin', () => {
     expect(items.map(entry => entry.component)).toEqual([AutomationsIcon, CustomizeIcon])
     expect(registered).toEqual([clientEntry.PANEL_ID, clientEntry.AUTOMATIONS_PANEL_ID])
     const sections = runtime.slots.entries('settings.section').map((entry) => { const options = entry.options; return [options['id'], 'label' in options && typeof options.label === 'function' ? options.label() : undefined] })
-    expect(sections).toEqual([['workspace', en.spaceAndMembers], ['agents', en.agents], ['apps', en['settings.apps']]])
-    expect(runtime.slots.entries('settings.models.footer').map(entry => entry.options['id'])).toEqual(['credentials'])
+    expect(sections).toEqual([['workspace', en.spaceAndMembers], ['agents', en.agents], ['apps', en['settings.apps']], ['credentials', en.credentials]])
+    expect(runtime.slots.entries('settings.models.footer').map(entry => entry.options['id'])).toEqual([])
     expect(store.load).toHaveBeenCalledWith('plugin')
     expect(store.load).toHaveBeenCalledWith('credential')
     const labels = items.map((entry) => { const options = entry.options; return 'label' in options && typeof options.label === 'function' ? options.label() : undefined })
@@ -70,7 +70,7 @@ describe('Customize browser plugin', () => {
     await autoPage.view.findByRole('region', { name: en.automations })
     const agentsSection = runtime.renderSlot('settings.section', { close: () => undefined }, { entryKey: 'agents' })
     await agentsSection.view.findByText(en.perAgent)
-    const credsFooter = runtime.renderSlot('settings.models.footer', {}, { entryKey: 'credentials' })
+    const credsFooter = runtime.renderSlot('settings.section', { close: () => undefined }, { entryKey: 'credentials' })
     await credsFooter.view.findByText(en.noCredentialsYetTheyAre)
     locale.setLocale('zh')
     await handle.dispose()
@@ -97,8 +97,8 @@ describe('Customize browser plugin', () => {
     expect(await main.view.findByRole('status')).toHaveProperty('textContent', en['error.unauthenticated'])
     const section = runtime.renderSlot('settings.section', { close: () => undefined })
     const statuses = await section.view.findAllByRole('status')
-    expect(statuses.map(node => node.textContent)).toEqual([en['error.unauthenticated'], en['error.unauthenticated'], en['error.unauthenticated']])
-    for (const [slot, key] of [['main', clientEntry.AUTOMATIONS_PANEL_ID], ['settings.models.footer', 'credentials']] as const) {
+    expect(statuses.map(node => node.textContent)).toEqual(Array(4).fill(en['error.unauthenticated']))
+    for (const [slot, key] of [['main', clientEntry.AUTOMATIONS_PANEL_ID], ['settings.section', 'credentials']] as const) {
       const gated = runtime.renderSlot(slot, {}, { entryKey: key })
       expect((await gated.view.findAllByRole('status')).at(-1)?.textContent).toBe(en['error.unauthenticated'])
     }

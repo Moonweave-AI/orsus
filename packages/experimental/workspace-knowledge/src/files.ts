@@ -50,6 +50,8 @@ export function kindOfName(name: string): FileKind {
 const TEXT_KINDS: ReadonlySet<FileKind> = new Set(['md', 'html', 'text', 'csv'])
 const ILLEGAL_NAME = /[\x00-\x1f\\/:*?"<>|]/
 const MAX_NAME_BYTES = 255
+/** Names Windows refuses: device names with any extension, and a trailing dot or space. Refused on every system. */
+const WINDOWS_REFUSED = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?$|[. ]$/iu
 
 const canonicalNameKey = (name: string): string => name.normalize('NFC').toLowerCase()
 
@@ -146,6 +148,20 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     if (root === undefined) throw invalid('file.no-directory')
     return root
   }
+  const primaryMountReadOnly = (spaceId: string): boolean => {
+    const space = ports.space.getSpace(spaceId)
+    if (space === undefined || space.mountWorkspaceId === null) return false
+    if (typeof ports.space.listMounts !== 'function') return false
+    const active = ports.space.listMounts(spaceId, 'owner').find(
+      mount => mount.status === 'active' && mount.directoryWorkspaceId === space.mountWorkspaceId,
+    )
+    return active?.access === 'read'
+  }
+  const writableRootOf = (actor: WorkspaceActor): string => {
+    const root = rootOf(actor)
+    if (primaryMountReadOnly(actor.spaceId)) throw invalid('file.read-only')
+    return root
+  }
   const chain = (row: FileRecord): FileRecord[] => {
     const out: FileRecord[] = [row]
     for (let parent = row.parentId; parent !== null;) {
@@ -180,7 +196,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       row.trashed === undefined && row.parentId === parentId && row.id !== except && canonicalNameKey(row.name) === key)
   }
   const assertName = (name: string): void => {
-    if (name.trim() === '' || name === '.' || name === '..' || ILLEGAL_NAME.test(name)
+    if (name.trim() === '' || name === '.' || name === '..' || ILLEGAL_NAME.test(name) || WINDOWS_REFUSED.test(name)
       || Buffer.byteLength(name, 'utf8') > MAX_NAME_BYTES || name === '.git' || name === ports.limits.trashDirectory
       || name === EARLIER_TRASH_DIRECTORY) {
       throw invalid('file.bad-name')
@@ -459,6 +475,8 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
   }
 
   const reconcileDirectory = async (spaceId: string, directory: string): Promise<EntityPatch[]> => {
+    // A moved folder or an unplugged drive is not an emptied one: keep the rows until the directory is reachable.
+    if (!existsSync(directory)) return []
     const skip = new Set(['.git', 'node_modules', ports.limits.trashDirectory, EARLIER_TRASH_DIRECTORY])
     const rows = rowsOf(spaceId)
     const seen = new Set<string>()
@@ -763,12 +781,13 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           }
         }
         if (input.folder !== true && bodyBytes(body) > ports.limits.maxInlineBytes) throw invalid('file.too-large')
-        const directory = rootOf(actor)
+        const directory = writableRootOf(actor)
         let upsertedExisting: { readonly id: string; readonly priorBody: string | undefined; readonly folder: boolean } | undefined
         return {
           target: { kind: FILE_KIND, id: EntityId(leafName), label: leafName },
           text: { key: input.folder === true ? 'file.created-folder' : 'file.created', params: { name: leafName } },
           apply: () => queue.run(async () => {
+            writableRootOf(actor)
             const startParent = input.parent == null ? undefined : live(input.parent, actor)
             let curParentId: string | null = startParent?.id ?? null
             let curDir = startParent === undefined ? directory : locate(directory, startParent)
@@ -916,11 +935,12 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         const before = live(input.id, actor)
         assertName(input.name)
         if (siblingTaken(actor.spaceId, before.parentId, input.name, before.id)) throw invalid('file.exists')
-        const directory = rootOf(actor)
+        const directory = writableRootOf(actor)
         return {
           target: { kind: FILE_KIND, id: EntityId(before.id), label: input.name },
           text: { key: 'file.renamed', params: { from: before.name, to: input.name } },
           apply: () => queue.run(async () => {
+            writableRootOf(actor)
             const current = live(input.id, actor)
             if (siblingTaken(actor.spaceId, current.parentId, input.name, current.id)) throw invalid('file.exists')
             const from = locate(directory, current)
@@ -954,11 +974,12 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         assertParent(actor.spaceId, input.parent, actor)
         if (input.parent !== null && subtree(actor.spaceId, before.id).some(row => row.id === input.parent)) throw invalid('file.into-itself')
         if (siblingTaken(actor.spaceId, input.parent, before.name, before.id)) throw invalid('file.exists')
-        const directory = rootOf(actor)
+        const directory = writableRootOf(actor)
         return {
           target: target(before),
           text: { key: 'file.moved', params: { name: before.name } },
           apply: () => queue.run(async () => {
+            writableRootOf(actor)
             const current = live(input.id, actor)
             assertParent(actor.spaceId, input.parent, actor)
             if (input.parent !== null && subtree(actor.spaceId, current.id).some(row => row.id === input.parent)) throw invalid('file.into-itself')
@@ -992,7 +1013,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         if (before.kind === 'folder') throw invalid('file.is-folder')
         if (input.expectedRev !== undefined && before.rev !== input.expectedRev) throw invalid('file.version-conflict')
         if (bodyBytes(input.body) > ports.limits.maxInlineBytes) throw invalid('file.too-large')
-        const directory = rootOf(actor)
+        const directory = writableRootOf(actor)
         let prior: string | undefined
         return {
           target: target(before),
@@ -1000,6 +1021,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           // Only a viewer's plan reads this: an approved edit request covers this one file.
           viewerGrant: actor.kind === 'human' && ports.space.hasAccessGrant(actor.spaceId, 'file', before.id, actor.id),
           apply: () => queue.run(async () => {
+            writableRootOf(actor)
             const current = live(input.id, actor)
             if (input.expectedRev !== undefined && current.rev !== input.expectedRev) throw invalid('file.version-conflict')
             const path = locate(directory, current)
@@ -1028,13 +1050,16 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       input: idInput,
       plan(input, actor) {
         const before = live(input.id, actor)
-        rootOf(actor)
+        writableRootOf(actor)
         return {
           target: target(before),
           text: { key: 'file.deleted', params: { name: before.name } },
           ask: { key: 'file.delete-ask', params: { name: before.name } },
           bindings: bindingsOf(actor.spaceId, before.id),
-          apply: () => queue.run(async () => ({ value: null, ...await trashTree(actor, live(input.id, actor), true) })),
+          apply: () => queue.run(async () => {
+            writableRootOf(actor)
+            return { value: null, ...await trashTree(actor, live(input.id, actor), true) }
+          }),
           inverse: () => ({ action: 'restoreFile', input: { id: before.id } }),
         }
       },
@@ -1048,11 +1073,12 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       input: uncreateInput,
       plan(input, actor) {
         const before = live(input.id, actor)
-        const directory = rootOf(actor)
+        const directory = writableRootOf(actor)
         return {
           target: target(before),
           text: { key: 'file.uncreated', params: { name: before.name } },
           apply: () => queue.run(async () => {
+            writableRootOf(actor)
             const current = live(input.id, actor)
             if (input.expectedBody !== undefined || input.expectedEmpty === true) {
               const path = locate(directory, current)
@@ -1078,11 +1104,12 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         if (root.trashed?.with !== root.id || root.trashed.slot === undefined) throw invalid('file.not-trash-root')
         if (root.parentId !== null && files().get(root.parentId)?.trashed !== undefined) throw invalid('file.parent-trashed')
         if (siblingTaken(actor.spaceId, root.parentId, root.name)) throw invalid('file.exists')
-        const directory = rootOf(actor)
+        const directory = writableRootOf(actor)
         return {
           target: target(root),
           text: { key: 'file.restored', params: { name: root.name } },
           apply: () => queue.run(async () => {
+            writableRootOf(actor)
             const current = byId(input.id, actor)
             const rows = subtree(actor.spaceId, current.id).filter(row => row.trashed?.with === current.id)
             const from = locate(directory, current)
@@ -1117,12 +1144,13 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       plan(input, actor) {
         const root = byId(input.id, actor)
         if (root.trashed?.with !== root.id || root.trashed.slot === undefined) throw invalid('file.not-trash-root')
-        const directory = rootOf(actor)
+        const directory = writableRootOf(actor)
         return {
           target: target(root),
           text: { key: 'file.purged', params: { name: root.name } },
           ask: { key: 'file.purge-ask', params: { name: root.name } },
           apply: () => queue.run(async () => {
+            writableRootOf(actor)
             const current = byId(input.id, actor)
             const rows = subtree(actor.spaceId, current.id).filter(row => row.trashed?.with === current.id)
             await rm(trashSlot(directory, current.trashed!.slot!), { recursive: true, force: true })

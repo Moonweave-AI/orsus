@@ -69,6 +69,8 @@ const VERB_TEXT: Readonly<Record<InboxActivityVerb, string>> = {
   accessRequested: 'Asked for access',
   accessApproved: 'Approved your access request',
   accessDeclined: 'Declined your access request',
+  docMentioned: 'Mentioned you in a page',
+  commentMentioned: 'Mentioned you in a comment',
 }
 
 /** The stored values a notice repeats, without the absent ones. */

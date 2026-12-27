@@ -114,3 +114,22 @@ describe('subagent-claude-code harness registry & unified approval/event normali
     expect(streamed.some(e => e.kind === 'telemetry' && e.telemetry.totalTokens === 165 && e.telemetry.costUsd === 0.0042)).toBe(true)
   })
 })
+
+describe('subagent-claude-code tool detail', () => {
+  it('reports thinking, what a tool was given and what it answered', async () => {
+    const events: HarnessRunEvent[] = []
+    async function* stream() {
+      yield { type: 'assistant', message: { content: [
+        { type: 'thinking', thinking: 'look first' }, { type: 'tool_use', id: 't', name: 'Read', input: { file_path: 'a.ts' } },
+      ] } }
+      yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'text', text: 'body' }] }] } }
+      yield { type: 'result', subtype: 'success', is_error: false, result: 'ok' }
+    }
+    await consumeClaudeQuery(stream() as never, undefined, undefined, { onEvent: (event) => { events.push(event) } })
+    expect(events).toMatchObject([
+      { kind: 'thinking', text: 'look first' },
+      { kind: 'tool-call', toolName: 'Read', status: 'started', input: '{\n  "file_path": "a.ts"\n}' },
+      { kind: 'tool-call', toolName: 'Read', status: 'completed', output: 'body' },
+    ])
+  })
+})

@@ -8,6 +8,8 @@ import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { PersonPeek } from '../src/client/Peek.tsx'
+import { WorksAlone, type WorksAloneApi, type WorksAloneView } from '../src/client/WorksAlone.tsx'
+import { en, zh } from '../src/client/locales.ts'
 import { applied, controller, model, t, useModelOf } from './support.client.tsx'
 
 /** A button name with or without the keyboard hint the Button appends to it. */
@@ -19,10 +21,39 @@ afterEach(() => {
 })
 
 const peek = (id: string, commands = controller(), value = model, extra: { openMessages?: (personId?: string) => void; openPeek?: (id: string) => void } = {}) => render(
-  <PersonPeek t={t} id={id} commands={commands} useModel={useModelOf(value)} openMessages={extra.openMessages} openPeek={extra.openPeek} />,
+  <PersonPeek t={t} id={id} commands={commands} worksAlone={undefined} useModel={useModelOf(value)} openMessages={extra.openMessages} openPeek={extra.openPeek} />,
 )
 
 describe('PersonPeek', () => {
+  it('sets up an agent that works on its own from the details beside the page', async () => {
+    const value: WorksAloneView = {
+      available: true, canManage: true, enabled: false, instructions: 'Watch the queue', everyMinutes: 60, events: [], hours: null,
+      timeZone: 'UTC', allow: 'ask', dailyLimit: 6,
+    }
+    const getWorksAlone = vi.fn(async () => ({ ok: true as const, value }))
+    const worksAlone: WorksAloneApi = {
+      openSession: vi.fn(),
+      remote: () => ({ getWorksAlone, setWorksAlone: vi.fn(async () => ({ ok: true as const, value })), tryWorksAlone: vi.fn() }),
+    }
+    const id = String(model.people.find(row => row.kind === 'agent' && row.status === 'active')!.id)
+    render(<PersonPeek t={t} id={id} commands={controller()} useModel={useModelOf(model)} worksAlone={worksAlone} />)
+    fireEvent.click(screen.getByRole('button', { name: en['configure'] }))
+    fireEvent.click(await screen.findByRole('tab', { name: en['tab.alone'] }))
+    expect(await screen.findByDisplayValue('Watch the queue')).toBeTruthy()
+    expect(getWorksAlone).toHaveBeenCalledWith({ residentId: id })
+  })
+
+  it('opens the computer of an agent from its profile, saying what state it is in', async () => {
+    const id = model.people.find(person => person.kind === 'agent' && person.status !== 'retired')!.id
+    const openComputer = vi.fn(async (): Promise<string | undefined> => 'The computer could not start.')
+    const running = { ...model, people: model.people.map(person => person.id === id ? { ...person, computer: 'running' as const } : person) }
+    render(<PersonPeek t={t} id={id} commands={controller()} worksAlone={undefined} useModel={useModelOf(running)} openComputer={openComputer} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open computer · running' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Terminal' }))
+    expect(openComputer).toHaveBeenCalledWith(id, 'terminal')
+    expect(await screen.findByText('The computer could not start.')).toBeTruthy()
+  })
+
   it('shows a notice when the entity is gone', () => {
     peek('missing')
     expect(screen.getByText('This item no longer exists.')).toBeTruthy()
@@ -30,7 +61,7 @@ describe('PersonPeek', () => {
 
   it('leads back to the organization from the page of a missing entity', () => {
     const back = vi.fn()
-    render(<PersonPeek t={t} id="missing" commands={controller()} useModel={useModelOf(model)} fullPage onBackToOrg={back} />)
+    render(<PersonPeek t={t} id="missing" commands={controller()} worksAlone={undefined} useModel={useModelOf(model)} fullPage onBackToOrg={back} />)
     expect(screen.getByRole('heading', { name: 'Item not found' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Back to Org & agents' }))
     expect(back).toHaveBeenCalledOnce()
@@ -77,16 +108,15 @@ describe('PersonPeek', () => {
     expect(document.querySelector('[data-k="agent"]')?.getAttribute('data-act')).toBe('tool')
   })
 
-  it('shows an agent with its profile, duties, and permission mode source', async () => {
+  it('shows an agent with its profile and permission mode source', async () => {
     peek('scout')
     expect(screen.getByText('p/sonnet')).toBeTruthy()
     expect(screen.getByText('Checks prices')).toBeTruthy()
-    expect(screen.getByText('Weekly brief')).toBeTruthy()
+    expect(screen.queryByText('Weekly brief')).toBeNull()
     expect(screen.getByText('Full access')).toBeTruthy()
     cleanup()
     peek('relay')
     expect(screen.getByText('workspace default', { exact: false })).toBeTruthy()
-    expect(screen.queryByText('No duties yet.')).toBeNull()
     expect(screen.getByText('No role yet')).toBeTruthy()
   })
 
@@ -140,7 +170,7 @@ describe('PersonPeek', () => {
     await choose('Duplicate')
     expect(commands.createAgent).toHaveBeenCalledWith({
       name: 'Scout 2', model: 'p/sonnet', about: 'Checks prices', avatar: 'bot:1', prompt: 'Be brief',
-      duties: full.people.find(row => row.id === 'scout')!.duties, autonomy: 'full',
+      autonomy: 'full',
     })
     expect(await screen.findByText('Duplicated Scout', { exact: false })).toBeTruthy()
     await choose('Unassign role')
@@ -157,7 +187,7 @@ describe('PersonPeek', () => {
       const next = controller()
       peek('relay', next, value)
       await choose('Duplicate')
-      expect(next.createAgent).toHaveBeenCalledWith({ name: 'Bare 2', model: expected, about: '', duties: [] })
+      expect(next.createAgent).toHaveBeenCalledWith({ name: 'Bare 2', model: expected, about: '' })
       await choose('Resume')
       expect(next.updateAgent).toHaveBeenCalledWith('relay', { paused: false })
       cleanup()
@@ -172,7 +202,7 @@ describe('PersonPeek', () => {
     expect(screen.getByText('Yuki Lin')).toBeTruthy()
     cleanup()
     peek('relay', controller(), { ...model, people: [{ ...agent, createdBy: 'gone-member' }] as never })
-    expect(screen.getByText('gone-member')).toBeTruthy()
+    expect(screen.getByText('Former member')).toBeTruthy()
   })
 
   it('restores and deletes a retired agent from its menu', async () => {
@@ -247,39 +277,15 @@ describe('PersonPeek', () => {
     expect(dlg).toBeTruthy()
   })
 
-  it('edits duties in draft, commits on Save changes, and displays space defaultAutonomy on inherited agents', async () => {
+  it('displays space defaultAutonomy on inherited agents', async () => {
     const commands = controller()
-    peek('scout', commands)
-    fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
-    const dlg = await screen.findByRole('dialog')
-    fireEvent.click(await screen.findByRole('tab', { name: 'Duties' }))
-    fireEvent.click(screen.getAllByRole('switch', { name: 'On' }).at(-1)!)
-    expect(commands.updateAgent).not.toHaveBeenCalled()
-    fireEvent.change(screen.getAllByPlaceholderText('What this duty does').at(-1)!, { target: { value: 'Daily scan' } })
-    fireEvent.click(screen.getAllByRole('button', { name: 'Duties' }).at(-1)!)
-    fireEvent.click(await screen.findByRole('option', { name: 'Monthly' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add duty' }).at(-1)!)
-    expect(commands.updateAgent).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: hinted('Save changes') }))
-    await waitFor(() => {
-      expect(commands.saveAgentProfile).toHaveBeenCalledWith({
-        id: 'scout',
-        duties: [
-          { id: 'd1', text: 'Weekly brief', cadence: 'weekly', on: false },
-          expect.objectContaining({ text: 'Daily scan', cadence: 'monthly', on: true }),
-        ],
-      })
-    })
-    expect(dlg).toBeTruthy()
-    cleanup()
-
     // Inherited null autonomy resolves from model.defaultAutonomy ('ask'), not hardcoded 'auto'
     peek('relay', commands, { ...model, defaultAutonomy: 'ask' })
     expect(screen.getByText('Ask for approval')).toBeTruthy()
     expect(screen.getByText(/workspace default/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
-    fireEvent.click(await screen.findByRole('tab', { name: 'Duties' }))
-    expect(screen.getAllByText('No duties yet.')).toHaveLength(1)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Works on its own' }))
+    expect(screen.getByText('Agents cannot work on their own here.')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
     expect(screen.getAllByText('Ask for approval').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Approve for me').length).toBeGreaterThan(0)
@@ -297,7 +303,7 @@ describe('PersonPeek', () => {
       people: [
         ...model.people,
         { rev: 1, id: 'sam' as never, kind: 'human' as const, name: 'Sam', status: 'active' as const },
-        { rev: 1, id: 'paused-bot' as never, kind: 'agent' as const, name: 'PausedBot', status: 'active' as const, roleId: 'r-orphan', paused: true, perms: { web: 'ask' as const }, duties: [{ id: 'd1', text: 'First', cadence: 'daily', on: true }, { id: 'd2', text: 'Second', cadence: 'weekly', on: false }] },
+        { rev: 1, id: 'paused-bot' as never, kind: 'agent' as const, name: 'PausedBot', status: 'active' as const, roleId: 'r-orphan', paused: true, perms: { web: 'ask' as const } },
       ],
       roles: [
         ...model.roles.map(r => r.id === 'r-release' ? { ...r, desc: 'Ships releases' } : r),
@@ -310,6 +316,7 @@ describe('PersonPeek', () => {
     peek('role:r-release', commands, extraModel)
     expect(screen.getByText('Ships releases')).toBeTruthy()
     cleanup()
+    kit.setAgentActivity('paused-bot', 'paused')
     peek('paused-bot', commands, extraModel)
     expect(screen.getByText('Paused')).toBeTruthy()
     expect(screen.getByText('Orphan ·')).toBeTruthy()
@@ -319,18 +326,6 @@ describe('PersonPeek', () => {
     expect(commands.updateAgent).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('tab', { name: 'Permission mode' }))
     expect(screen.getAllByText('Approve for me').length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('tab', { name: 'Duties' }))
-    vi.useFakeTimers()
-    try {
-      fireEvent.click(screen.getAllByRole('switch', { name: 'On' }).at(-2)!)
-      expect(commands.saveAgentProfile).not.toHaveBeenCalled()
-      fireEvent.click(screen.getByRole('button', { name: hinted('Save changes') }))
-      await act(async () => { await Promise.resolve() })
-      expect(commands.saveAgentProfile).toHaveBeenCalled()
-      act(() => { vi.advanceTimersByTime(10_000) })
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('never renders raw @moonweaveai/orsus-* strings and shows only the 3 unified permission modes without per-plugin toggles', async () => {
@@ -533,5 +528,63 @@ describe('PersonPeek Undo and the next action', () => {
     await screen.findByRole('button', { name: 'Undo' })
     act(() => { started() })
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+  })
+
+  it('surfaces a localized notice when openComputer rejects and handles WorksAlone failures, viewer locks, and zh copy', async () => {
+    // 1. Chinese locale strings use 智能体 instead of raw English "Agent".
+    for (const key of ['autonomy.hint.auto', 'alone.unavailable', 'alone.refused.paused'] as const) {
+      expect(zh[key]).toContain('智能体')
+      expect(zh[key]).not.toMatch(/\bAgent\b/)
+    }
+
+    // 2. Rejected openComputer RPC shows a localized notice instead of failing silently.
+    const id = model.people.find(person => person.kind === 'agent' && person.status !== 'retired')!.id
+    const openComputer = vi.fn(async (): Promise<string | undefined> => { throw new Error('transport closed') })
+    const running = { ...model, people: model.people.map(person => person.id === id ? { ...person, computer: 'running' as const } : person) }
+    render(<PersonPeek t={t} id={id} commands={controller()} worksAlone={undefined} useModel={useModelOf(running)} openComputer={openComputer} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open computer · running' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Terminal' }))
+    expect(await screen.findByText(en['reason.unavailable'])).toBeTruthy()
+    cleanup()
+
+    // 3. WorksAlone catches rejected getWorksAlone, retries cleanly, and disables viewer controls when canManage is false.
+    const viewerView: WorksAloneView = {
+      available: true,
+      canManage: false,
+      enabled: true,
+      instructions: 'Watch CI health',
+      everyMinutes: 60,
+      events: ['task'],
+      hours: null,
+      timeZone: 'UTC',
+      allow: 'tell',
+      dailyLimit: 6,
+    }
+    const getWorksAlone = vi.fn<() => Promise<{ readonly ok: true; readonly value: WorksAloneView }>>()
+      .mockRejectedValueOnce(new Error('network timeout'))
+      .mockResolvedValue({ ok: true, value: viewerView })
+    render(
+      <WorksAlone
+        t={t}
+        agentId="scout"
+        api={{
+          remote: () => ({
+            getWorksAlone,
+            setWorksAlone: vi.fn(async () => ({ ok: true as const, value: viewerView })),
+            tryWorksAlone: vi.fn(async () => ({ ok: true as const, value: { started: true } })),
+          }),
+          openSession: vi.fn(),
+        }}
+      />,
+    )
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain(en['alone.failed.load'])
+    fireEvent.click(within(alert).getByRole('button', { name: en.retry }))
+    const field = await screen.findByLabelText<HTMLTextAreaElement>(en['alone.what'])
+    expect(field.disabled).toBe(true)
+    for (const key of ['alone.every', 'alone.allow', 'alone.limit'] as const) {
+      const trigger = document.querySelector<HTMLButtonElement>(`button[aria-label="${en[key]}"]`)
+      expect(trigger?.disabled).toBe(true)
+    }
   })
 })

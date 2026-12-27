@@ -41,6 +41,8 @@ export interface FeedInputAdapter {
   negotiation?: 'activitypub'
   /** Media ranges for anonymous pinned resource reads. Omit to use the transport default. */
   accept?: string
+  /** Accept a document that a publisher labels as HTML when it declares itself as an XML feed. */
+  declaredXmlFeed?: true
   /** Maximum number of protocol documents required for one bounded read. */
   maxRequests?: number
   /** Minimum interval between requests to this provider under its published API policy. */
@@ -52,7 +54,12 @@ export interface FeedInputAdapter {
 }
 
 function syndication(format: 'xml' | 'json', flows: readonly FeedFlow[]): FeedInputAdapter {
-  return { input: 'url', flows, format, resolve: input => new URL(input) }
+  return {
+    input: 'url', flows, format, resolve: input => new URL(input),
+    ...(format === 'xml' && {
+      accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml', declaredXmlFeed: true,
+    }),
+  }
 }
 
 const legacyInputEntries: readonly (readonly [string, FeedInputAdapter])[] = [

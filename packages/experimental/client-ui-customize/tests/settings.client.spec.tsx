@@ -62,14 +62,13 @@ function confirmFullAccess(title: string): void {
 }
 
 describe('Settings page', () => {
-  it('shows loading, error with retry, and the offline notice', () => {
+  it('shows loading and an error with retry', () => {
     mount(model({ status: 'loading' }))
     expect(screen.getByLabelText(en.loading)).toBeTruthy()
     cleanup()
     const commands = mount(model({ status: 'error', online: false }))
     fireEvent.click(screen.getByRole('button', { name: en.retry }))
     expect(commands.reload).toHaveBeenCalled()
-    expect(screen.getByText(en.youAreOfflineChangesSync)).toBeTruthy()
   })
   it('sets workspace default and per-agent autonomy, falls back to unknown agent id, and revokes an allowance', async () => {
     const commands = mount(model({
@@ -503,7 +502,10 @@ describe('Workspace settings changes', () => {
 
   it('renames the Space and opens the invitation form', async () => {
     const commands = open()
-    fireEvent.change(screen.getByRole('textbox', { name: en.spaceName }), { target: { value: ' Acme Labs ' } })
+    const spaceInput = screen.getByRole('textbox', { name: en.spaceName })
+    fireEvent.change(spaceInput, { target: { value: ' Acme Labs ' } })
+    fireEvent.keyDown(spaceInput, { key: 'Enter', keyCode: 229 })
+    expect(commands.renameSpace).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: en.save }))
     await waitFor(() => { expect(commands.renameSpace).toHaveBeenCalledWith('sp1', 'Acme Labs') })
     fireEvent.click(screen.getByRole('button', { name: en.invite }))

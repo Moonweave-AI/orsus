@@ -247,7 +247,7 @@ describe('work client entry', () => {
 
     // 1. Existing sessionId -> selects exact session and closes panel, never touching unrelated currentId
     await injected?.openTaskSession({ agent: 'scout', task: 'CAN-9', project: 'p1', title: 'Fix auth', sessionId: 'ses-exact-7' })
-    expect(store.act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'ses-exact-7', agent: 'scout', title: 'Fix auth' })
+    expect(store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
     expect(selectSession).toHaveBeenCalledWith('ses-exact-7')
     expect(openSession).toHaveBeenCalledWith('ses-exact-7', { highlightText: 'CAN-9' })
     expect(selectPanel).toHaveBeenCalledWith(null)
@@ -332,7 +332,7 @@ describe('work client entry', () => {
     expect(create).toHaveBeenCalledWith({ workspaceId: 'ws-main' })
     expect(store.act).toHaveBeenCalledWith('bindSessionAgent', { sessionId: 'ses-prod-1', agent: 'role-2', title: '测试' })
     expect(openSession).toHaveBeenCalledWith('ses-prod-1')
-    expect(rename).toHaveBeenCalledWith('CAN-1: 测试')
+    expect(rename).toHaveBeenCalledWith('测试')
     const promptText: unknown = expect.stringContaining('Task CAN-1: 测试')
     expect(prompt).toHaveBeenCalledWith([{ type: 'text', text: promptText }], 'queue')
     expect(setDraft).not.toHaveBeenCalled()
@@ -351,16 +351,17 @@ describe('work client entry', () => {
     expect(store.act).not.toHaveBeenCalledWith('updateRun', expect.anything())
     expect(openSession).toHaveBeenCalledWith('ses-hidden-thread-gone', { highlightText: 'CAN-1' })
 
-    // 4. Explicit Start Run (`createIfMissing: true`) refreshes and creates a visible session when absent.
+    // 4. Explicit Start Run (`createIfMissing: true`) preserves the Session already chosen by the Host.
     create.mockClear()
     prompt.mockClear()
     refresh.mockClear()
     store.act.mockClear()
     await injected?.openTaskSession({ agent: 'role-2', task: 'CAN-1', project: 'p1', title: '测试', runId: 'run-stale', sessionId: 'ses-hidden-thread-gone', createIfMissing: true })
     expect(refresh).toHaveBeenCalledTimes(1)
-    expect(create).toHaveBeenCalledWith({ workspaceId: 'ws-main' })
-    expect(prompt).toHaveBeenCalledTimes(1)
-    expect(store.act).toHaveBeenCalledWith('updateRun', { id: 'run-stale', session: 'ses-prod-1' })
+    expect(create).not.toHaveBeenCalled()
+    expect(prompt).not.toHaveBeenCalled()
+    expect(store.act).not.toHaveBeenCalledWith('updateRun', expect.anything())
+    expect(openSession).toHaveBeenLastCalledWith('ses-hidden-thread-gone', { highlightText: 'CAN-1' })
   })
 
   it('routes openTaskSession to Comms origin channel/message, resolves workspace-comms session IDs, and dismisses sidePeek (P1-11)', async () => {
@@ -380,6 +381,7 @@ describe('work client entry', () => {
         ],
       },
       project: { status: 'ready', items: [{ id: 'p1', name: 'Core' }] },
+      run: { status: 'ready', items: [{ id: 'previous-run', session: 'resident-old-thread' }] },
       session: {
         status: 'ready',
         items: [{ id: 'ws-ses-entity-1', title: 'Agent session', sessionId: 'prod-ses-real-9' }],
@@ -421,6 +423,9 @@ describe('work client entry', () => {
     expect(openSession).toHaveBeenCalledWith('prod-ses-real-9', { highlightText: 'CAN-10' })
     expect(selectPanel).toHaveBeenCalledWith(null)
     expect(store.act).not.toHaveBeenCalledWith('createSession', expect.anything())
+    await injected?.openTaskSession({ task: 'CAN-11', project: 'p1', title: 'Earlier run', runId: 'previous-run', createIfMissing: false })
+    expect(openSession).toHaveBeenLastCalledWith('resident-old-thread', { highlightText: 'CAN-11' })
+    expect(store.act).not.toHaveBeenCalled()
   })
 
   it('tracks ctx.weekStartPreference reactively via hooks.weekStartsOnSunday (P1-36)', async () => {
@@ -520,7 +525,7 @@ describe('work client entry', () => {
         agent: 'scout', title: 'Wire store', task: 'CAN-2', project: 'p1', cwd: '/repo/core',
       })
       expect(store.act).toHaveBeenCalledWith('startRun', {
-        task: 'CAN-2', project: 'p1', agent: 'scout', title: 'CAN-2: Wire store', session: 'ses-store-1',
+        task: 'CAN-2', project: 'p1', agent: 'scout', title: 'Wire store', session: 'ses-store-1',
       })
       const draft = setDraft.mock.calls[0]?.[0] as string
       expect(draft).toContain('Project: Core')
@@ -547,7 +552,7 @@ describe('work client entry', () => {
         sessionController: { createSession: async () => ({ sessionId: 'ses-ctl-1' }) },
       })
       await injected?.openTaskSession({ task: 'CAN-2', project: '', title: 'Wire store' })
-      expect(store.act).toHaveBeenCalledWith('startRun', { task: 'CAN-2', title: 'CAN-2: Wire store', session: 'ses-ctl-1' })
+      expect(store.act).toHaveBeenCalledWith('startRun', { task: 'CAN-2', title: 'Wire store', session: 'ses-ctl-1' })
       expect(store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
     })
   })

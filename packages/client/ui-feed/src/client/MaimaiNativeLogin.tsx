@@ -1,6 +1,6 @@
 /** Owner-driven phone, image challenge and SMS verification for the native Maimai feeds. */
 import { useState } from 'react'
-import { Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { FeedAccountResult, MaimaiNativeAuthorization, MaimaiNativeAuthorizationState, MaimaiNativeCompletion,
   MaimaiNativeConnection } from '@moonweaveai/orsus-feed-collector/types'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -86,7 +86,7 @@ export function MaimaiNativeLogin({ connection, begin, answer, finish, disconnec
         key={attempt.state} state={attempt.state} captchaId={attempt.challenge.captchaId} t={t}
         onVerified={(validation) => { run(() => completeWidget(attempt.state, validation), view, discard) }}
         onFailure={() => { setError('maimaiWidgetUnavailable') }} />}
-      {unsupported && <p role="alert">{t('maimaiImageUnavailable')}</p>}
+      {unsupported && <ErrorBar>{t('maimaiImageUnavailable')}</ErrorBar>}
       {attempt?.status === 'otp-sent' && <SmsCodeForm code={code} onCodeChange={setCode} pattern={/^\d{4,8}$/} busy={busy} variant="outline" t={t}
         onSubmit={(entered) => {
           run(() => finish(attempt.state, entered), (result) => {
@@ -98,6 +98,6 @@ export function MaimaiNativeLogin({ connection, begin, answer, finish, disconnec
         run(() => cancel(attempt.state), () => { view(undefined); setCode(''); setImageText('') })
       }}>{t('closeAuthorization')}</Button>}
     </>}
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <ErrorBar>{t(error)}</ErrorBar>}
   </div>
 }

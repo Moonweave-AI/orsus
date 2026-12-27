@@ -179,6 +179,11 @@ describe('browser-use-electron-tab config & policy', () => {
 
     const hostUrl = 'http://127.0.0.1:45555/?token=abc'
     const allowlist = { mode: 'allowlist' as const, allow: ['*.docs.example'], deny: ['admin.docs.example'] }
+    // Every name of this computer reaches the Host port, not only the three common ones.
+    for (const name of ['0.0.0.0', '127.0.0.2', 'app.localhost', 'localhost.', '[::ffff:127.0.0.1]']) {
+      expect(checkSiteNavigationPolicy(`http://${name}:45555/api`, allowlist, 'http://127.0.0.1:45555/'))
+        .toMatchObject({ allowed: false, code: 'host-loopback' })
+    }
     expect(checkSiteNavigationPolicy('https://guide.docs.example/intro', allowlist, hostUrl)).toMatchObject({ allowed: true })
     expect(checkSiteNavigationPolicy('https://admin.docs.example/', allowlist, hostUrl)).toMatchObject({ allowed: false, code: 'denied-by-policy' })
     expect(checkSiteNavigationPolicy('https://other.example/', allowlist, hostUrl)).toMatchObject({ allowed: false, code: 'not-in-allowlist' })

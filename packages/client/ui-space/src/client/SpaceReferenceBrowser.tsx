@@ -16,6 +16,7 @@ import { SkeletonRows,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
 import type { SpaceReferenceCandidate, SpaceReferenceCandidatesValue } from '@moonweaveai/orsus-api-space-controller/types'
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceProjectMentions.module.css'
 
@@ -63,7 +64,7 @@ export function SpaceReferenceBrowser({ initial, rect, load, onInsert, onClose, 
       if (active) setResult({ items: value.candidates, error: null, truncated: value.truncated,
         ...(value.nextBeforeSeq === undefined ? {} : { nextBeforeSeq: value.nextBeforeSeq }) })
     }, (error: unknown) => {
-      if (active) setResult({ items: [], error: error instanceof Error ? error.message : String(error) })
+      if (active) setResult({ items: [], error: spaceFailureText(error, t) })
     })
     return () => { active = false }
   }, [current.url, load, query, attempt, beforeSeq, t])

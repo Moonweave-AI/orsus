@@ -65,6 +65,10 @@ export type AuthKind = (typeof AUTH_KINDS)[number]
 
 /** Who performs an action. The Host derives it from the authenticated transport, never from a request field. */
 export interface WorkspaceActor {
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Human member on whose behalf an agent performed the action. */
+  readonly forMember?: string | undefined
   readonly kind: 'human' | 'agent'
   /** Space principal id for a human, resident id for an agent. */
   readonly id: string
@@ -278,7 +282,12 @@ export interface ActivityEntry {
   readonly id: ActivityId
   /** Epoch milliseconds. */
   readonly at: number
-  readonly actor: { readonly kind: 'human' | 'agent' | 'system'; readonly id: string }
+  readonly actor: {
+    readonly kind: 'human' | 'agent' | 'system'
+    readonly id: string
+    /** Human member on whose behalf an agent performed the action. */
+    readonly forMember?: string | undefined
+  }
   /** Action name. */
   readonly op: string
   readonly kind: AuthKind

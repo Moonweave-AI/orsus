@@ -25,6 +25,8 @@ The work area registers the `project`, `task`, `milestone`, `view`, and `block` 
 <a id="use-this-package"></a>
 ## Use this package
 
+Each task or project run keeps its own record. An automatic launch can continue a prior Host-created Session only for the same Space, initiator, agent, project, task and workspace location. An explicit Session link does not become the default for later runs.
+
 Mount the package after `ctx.workspaceDomain` and `ctx.storageDomain`. The organization profile mounts it.
 
 ```yaml
@@ -48,7 +50,11 @@ Mount the package after `ctx.workspaceDomain` and `ctx.storageDomain`. The organ
 
 Inputs carry neither the actor, which the Host takes from the transport, nor `force`, which is an option of `workspace/act`. Names are plain strings; the client localizes copy. Day fields count whole UTC days since 1970-01-01, and a block's `from` and `to` are hours of its day.
 
-`createSchedule` and `updateSchedule` read `every` in Chinese or English: daily, weekdays, named weekdays, or a day of the month (each with an optional `HH:MM`, 09:00 when absent), an interval in minutes or hours, or a five-field cron expression. Clock times use the zone or UTC offset stated in `triggerSpec` (an offset of 0 is UTC), else the `timeZone` the editor sends, else `scheduleTimeZone` of the automations engine (the Host system zone by default). Other text is refused with `automation.invalid`.
+Agent calls to `createSchedule` and `createAutomation` save disabled rules even when the tool acts for a human member. The bridge forwards `byAgent` on edits, toggles, deletion and manual runs. A member must activate the rule and pause it before an agent edits it. The bridge uses `onDraftChange` to refresh the affected Space when Session tools save or remove a disabled rule or move it between the schedule and event lists.
+
+`createSchedule` and `updateSchedule` read `every` in Chinese or English: daily, weekdays, named weekdays, or a day of the month (each with an optional `HH:MM`, 09:00 when absent), an interval in minutes or hours, or a five-field cron expression. Clock times use the zone or UTC offset stated in `triggerSpec` (an offset of 0 is UTC), else the `timeZone` the editor sends, else `scheduleTimeZone` of the automations engine (the Host system zone by default). Other text is refused with `automation.invalid`. For an agent action generated from an owner and instruction, `automationTokenBudget` defaults to 65,536 input and output tokens per activation. An explicit action supplies its own limits.
+
+Schedule and automation changes use the rule revision and the engine’s committed run counter. The list, detail view and change stream use the same revision even after the newest 20 runs fill the history page. Engines without a counter track run changes only while attached.
 
 `deleteProject` and `deleteTask` report planned calendar blocks as `in-use` bindings. With `force` they cascade: a deleted project trashes its tasks (`trashedWith`), cancels its blocks (`canceledWith`), and trashes its milestones, and `restoreProject` brings back exactly those. A deleted task detaches its blocks and leaves the `blockedBy` lists of other tasks. An agent that forces a delete asks a member first, as the workspace domain does for every action with bindings.
 

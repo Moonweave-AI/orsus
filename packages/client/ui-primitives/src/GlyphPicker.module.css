@@ -84,6 +84,11 @@
   gap: 2px;
 }
 
+.grid[data-columns='8'] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.grid[data-columns='8'] .cell { height: var(--dsw-control-h-md); }
+
+.more { display: flex; margin: var(--dsw-space-2) auto 0; }
+
 .cell {
   display: grid;
   place-items: center;

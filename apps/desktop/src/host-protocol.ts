@@ -75,7 +75,7 @@ export type ScreenState =
   }
 
 /** Visual activity kinds rendered by the per-display screen overlay canvas. */
-export type ScreenOverlayActivityKind = 'idle' | 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate'
+export type ScreenOverlayActivityKind = 'idle' | 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate' | 'capture' | 'think' | 'read'
 
 /** Display-local point in logical display points. */
 export interface ScreenOverlayPoint {
@@ -94,6 +94,8 @@ export interface ScreenOverlayBounds {
 /** Compact overlay drawing update forwarded from `cua/activity` to the overlay canvas. */
 export interface ScreenOverlayActivity {
   readonly displayId?: number
+  /** Origin of the display that `point` and `bounds` are relative to, when the sender has no display identifier. */
+  readonly displayOrigin?: ScreenOverlayPoint
   readonly kind: ScreenOverlayActivityKind
   readonly point?: ScreenOverlayPoint
   readonly bounds?: ScreenOverlayBounds
@@ -277,6 +279,11 @@ export type ScreenOperationKind =
   | 'drag'
   | 'open'
   | 'focus'
+  | 'capture'
+  | 'wait'
+  | 'command'
+  | 'page'
+  | 'ask'
   | 'look'
   | 'select'
   | 'other'
@@ -285,10 +292,12 @@ export type ScreenOperationKind =
 export interface ScreenLiveActivityWire {
   /** Request the person sent from the bar for the current task. */
   readonly task?: string
-  /** End of the latest model reasoning or visible text. */
+  /** End of the latest user-visible assistant text. */
   readonly thought?: string
   /** Latest computer operation and the label of its target control. */
   readonly operation?: { readonly kind: ScreenOperationKind; readonly target?: string }
+  /** Small copy of the screenshot the latest operation returned, as a `data:image/` URL. */
+  readonly picture?: { readonly id: string; readonly url: string }
 }
 
 /** Most characters accepted in one live task, thought, or operation target text. */
@@ -552,8 +561,8 @@ const VALID_SAMPLE_RATES = new Set<number>([16000, 24000, 48000])
 const VALID_SNAP_POSITIONS = new Set<string>(['left', 'center', 'right'])
 const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibility', 'input-monitoring', 'microphone'])
 const VALID_PERMISSION_STATUSES = new Set<string>(['granted', 'denied', 'not-determined', 'restricted', 'not-required', 'unknown'])
-const VALID_OVERLAY_KINDS = new Set<string>(['idle', 'move', 'click', 'type', 'drag', 'scroll', 'annotate'])
-const VALID_OPERATION_KINDS = new Set<string>(['click', 'type', 'key', 'scroll', 'move', 'drag', 'open', 'focus', 'look', 'select', 'other'])
+const VALID_OVERLAY_KINDS = new Set<string>(['idle', 'move', 'click', 'type', 'drag', 'scroll', 'annotate', 'capture', 'think', 'read'])
+const VALID_OPERATION_KINDS = new Set<string>(['click', 'type', 'key', 'scroll', 'move', 'drag', 'open', 'focus', 'capture', 'wait', 'command', 'page', 'ask', 'look', 'select', 'other'])
 
 /** Machine-readable failure codes for binary audio frame encoding and decoding. */
 export type ScreenAudioFrameErrorCode =
@@ -821,11 +830,14 @@ function parseOverlayActivity(value: unknown): ScreenOverlayActivity | undefined
   if (value.point !== undefined && point === undefined) return undefined
   const bounds = value.bounds === undefined ? undefined : parseBounds(value.bounds)
   if (value.bounds !== undefined && bounds === undefined) return undefined
+  const displayOrigin = value.displayOrigin === undefined ? undefined : parsePoint(value.displayOrigin)
+  if (value.displayOrigin !== undefined && displayOrigin === undefined) return undefined
   const marks = value.marks === undefined ? undefined : parseScreenMarks(value.marks)
   if (value.marks !== undefined && marks === undefined) return undefined
   return {
     kind: value.kind as ScreenOverlayActivityKind,
     ...(value.displayId === undefined ? {} : { displayId: value.displayId }),
+    ...(displayOrigin === undefined ? {} : { displayOrigin }),
     ...(point === undefined ? {} : { point }),
     ...(bounds === undefined ? {} : { bounds }),
     ...(value.label === undefined ? {} : { label: value.label }),
@@ -990,6 +1002,9 @@ export function parseDesktopToHostScreenMessage(value: unknown): DesktopToHostSc
   }
 }
 
+/** Longest step picture accepted over IPC, in characters. */
+const MAX_LIVE_PICTURE_CHARS = 600_000
+
 function isLiveText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= SCREEN_LIVE_TEXT_MAX_CHARS
 }
@@ -1008,7 +1023,15 @@ function parseLiveActivityWire(value: unknown): ScreenLiveActivityWire | undefin
       ...(raw.target === undefined ? {} : { target: raw.target }),
     }
   }
+  let picture: ScreenLiveActivityWire['picture']
+  if (value.picture !== undefined) {
+    const raw = value.picture
+    if (!isRecord(raw) || !isLiveText(raw.id) || typeof raw.url !== 'string'
+      || !raw.url.startsWith('data:image/') || raw.url.length > MAX_LIVE_PICTURE_CHARS) return undefined
+    picture = { id: raw.id, url: raw.url }
+  }
   return {
+    ...(picture === undefined ? {} : { picture }),
     ...(value.task === undefined ? {} : { task: value.task }),
     ...(value.thought === undefined ? {} : { thought: value.thought }),
     ...(operation === undefined ? {} : { operation }),

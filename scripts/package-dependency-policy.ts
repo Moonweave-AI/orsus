@@ -69,8 +69,11 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/orsus-experimental-automations': [
     'AutomationError', 'AutomationId',
   ],
-  // Reuse the single canonical SSH config parser and image-reference reader from the installed environment-ssh peer.
-  '@moonweaveai/orsus-experimental-environment-ssh': ['parseSshConfig', 'sshAliasOfImage'],
+  // Read stored environment records and image references by the rules of the installed environment peers.
+  '@moonweaveai/orsus-experimental-environment': [
+    'normalizeResidentEnvironmentSection', 'preferredEnvironmentRecord', 'waitUnlessAborted',
+  ],
+  '@moonweaveai/orsus-experimental-environment-ssh': ['sshAliasOfImage'],
   '@moonweaveai/orsus-experimental-human-inbox': ['INBOX_ACTIVITY_VERBS', 'InboxItemId'],
   '@moonweaveai/orsus-experimental-human-inbox/types': [
     'DECISION_KINDS', 'isInboxDeferred',

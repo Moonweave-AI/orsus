@@ -17,9 +17,11 @@ export interface CustomizeHomeProps {
 /**
  * Render the layout dialog.
  * @param props - copy, the stored layout, and the callbacks.
- * @returns the dialog with one row per section.
+ * @returns the section list.
  */
-export function CustomizeHome({ t, layout, onClose, onChange }: CustomizeHomeProps): ReactNode {
+export function CustomizeHome({
+  t, layout, onClose, onChange,
+}: CustomizeHomeProps): ReactNode {
   const { order, hidden } = layout
   const move = (id: string, by: number): void => {
     const next = [...order]

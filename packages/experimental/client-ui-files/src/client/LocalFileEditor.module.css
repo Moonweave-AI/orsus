@@ -1,0 +1,55 @@
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 2px 10px 2px 14px;
+  border-bottom: 1px solid var(--dsw-border-subtle);
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-12);
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.path {
+  flex: 1;
+  min-width: 36px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.error {
+  padding: 8px 14px;
+  color: var(--dsw-danger-fg);
+  overflow-wrap: anywhere;
+}
+
+.media, .pdf {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  max-height: 100%;
+  margin: auto;
+  object-fit: contain;
+}
+
+.pdf {
+  flex: 1;
+  height: 100%;
+  border: 0;
+}
+
+.surface, .office {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+}
+
+.office {
+  padding: 16px;
+  display: block;
+}

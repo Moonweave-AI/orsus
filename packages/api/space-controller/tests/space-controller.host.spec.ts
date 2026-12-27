@@ -877,6 +877,9 @@ async function runScriptedTaskTools(
   await ctx.plugin(AgentLoop, { agents: [] })
   const sessions = createSessionTestController(ctx, { defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture' }), cwd: root })
   const { sessionId } = await sessions.create({})
+  const spaceId = ctx.spaceRegistry.getPage(taskPageId)?.spaceId
+  // A member runs a task in a conversation they started.
+  if (actorId !== 'owner' && spaceId !== undefined) await ctx.spaceRoot.noteSessionStarter(spaceId, sessionId, actorId)
   const { run } = await ctx.spaceController.startRun({ taskPageId, ownerPrincipalId, actorId,
     readablePageIds, toolPreset: 'workspace-write', sessionId })
   const agent = ctx.agents.get(sessionId)

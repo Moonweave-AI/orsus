@@ -1,6 +1,6 @@
 /** On-demand Space tour with live setup status and actions for unfinished steps. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import {
+import { ErrorBar,
   BrandMark, IconAgentPresetOutlineRegular, IconCheckCircleFillRegular, IconCheckOutlineRegular,
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconCordisPluginOutlineRegular, IconFolderKanbanOutlineRegular, IconHomeOutlineRegular,
@@ -134,6 +134,8 @@ export function GuidedTourModal({
       } else {
         setCreatedDocId('created')
       }
+    } catch (_error: unknown) {
+      setStepError({ step: 'docs', message: t('reason.generic') })
     } finally {
       setBusyStep(null)
     }
@@ -160,6 +162,8 @@ export function GuidedTourModal({
         return
       }
       setCreatedAgent(true)
+    } catch (_error: unknown) {
+      setStepError({ step: 'agents', message: t('reason.generic') })
     } finally {
       setBusyStep(null)
     }
@@ -180,6 +184,8 @@ export function GuidedTourModal({
         if (!task.ok) { setStepError({ step: 'projects', message: t(task.key) }); return }
       }
       setCreatedWork(true)
+    } catch (_error: unknown) {
+      setStepError({ step: 'projects', message: t('reason.generic') })
     } finally {
       setBusyStep(null)
     }
@@ -198,15 +204,14 @@ export function GuidedTourModal({
 
   const renderStepError = (allowOpenModels = false): ReactNode => (
     currentError !== null ? (
-      <div className={css.feedbackErr} role="alert">
-        <IconWarningTriangleOutlineRegular size={14} />
-        <span className={allowOpenModels ? css.grow : undefined}>{currentError.message}</span>
-        {allowOpenModels && currentError.needsModel === true && onOpenModels !== undefined && (
-          <Button variant="ghost" size="xs" onClick={() => { onClose(); onOpenModels() }}>
-            {t('tour.step.home.openModels')}
-          </Button>
-        )}
-      </div>
+      <ErrorBar
+        onDismiss={() => { setStepError(null) }}
+        action={allowOpenModels && currentError.needsModel === true && onOpenModels !== undefined
+          ? { label: t('tour.step.home.openModels'), onClick: () => { onClose(); onOpenModels() } }
+          : undefined}
+      >
+        {currentError.message}
+      </ErrorBar>
     ) : null
   )
 

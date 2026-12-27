@@ -265,6 +265,8 @@ describe('ContextMeter sources and compaction threshold', () => {
     fireEvent.click(trigger)
     fireEvent.click(view.getByRole('option', { name: /200K/ }))
     expect((await view.findByRole('alert')).textContent).toBe(zh['context.compactFailed'])
+    fireEvent.click(view.getByRole('button', { name: /关闭|Dismiss/i }))
+    expect(view.queryByRole('alert')).toBeNull()
   })
 
   it('takes no choice while locked', async () => {

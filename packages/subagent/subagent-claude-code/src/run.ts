@@ -28,6 +28,7 @@ import {
   type SubagentRun,
   type SubagentStartRequest,
   type SubagentStopReason,
+  isModelRefusal,
 } from '@moonweaveai/orsus-subagent'
 import {
   scrubbedParentEnv,
@@ -139,7 +140,7 @@ export function claudeCodeStartupFailure(cause: unknown): Error {
 }
 
 function unattendedDiagnostic(
-  mode: ClaudeCodePermissionMode,
+  mode: ClaudeCodePermissionMode | 'default',
   request: 'tool permission' | 'MCP elicitation' | 'user dialog',
   decision: 'denied' | 'declined' | 'cancelled',
   reason: string,
@@ -173,10 +174,12 @@ export interface ClaudeCodeSubagentRun extends SubagentRun {
 export interface ClaudeCodeRunSpec {
   /** Selected child working directory supplied to the SDK and real CLI. */
   readonly cwd: string
+  /** The Claude Code program on this computer; omitted to use the one installed beside the SDK, where there is one. */
+  readonly executable?: string | undefined
   /** Profile-selected native model; omitted to preserve Claude settings. */
   readonly model?: string
   /** Profile-selected native non-interactive permission mode. */
-  readonly permissionMode: ClaudeCodePermissionMode
+  readonly permissionMode: ClaudeCodePermissionMode | 'default'
   /** Explicit deployment/test environment layered after shared scrubbing. */
   readonly env: Record<string, string>
   /** Subprocess termination grace passed to the shared managed-range owner. */
@@ -265,6 +268,19 @@ function inferClaudeToolKind(toolName: string): string {
   return 'other'
 }
 
+const MAX_TOOL_DETAIL_CHARS = 8_000
+
+/** A tool's arguments or result as readable, bounded text. */
+function toolDetail(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined
+  const text = typeof value === 'string'
+    ? value
+    : Array.isArray(value)
+      ? value.map(part => (part as { readonly text?: unknown }).text).filter(part => typeof part === 'string').join('\n')
+      : JSON.stringify(value, null, 2)
+  return text.length > MAX_TOOL_DETAIL_CHARS ? `${text.slice(0, MAX_TOOL_DETAIL_CHARS)}\n…` : text
+}
+
 /**
  * Consume the complete SDK stream and require one strict success plus normal
  * iterator completion.
@@ -286,6 +302,7 @@ export async function consumeClaudeQuery(
   },
 ): Promise<SubagentResult> {
   let answer: string | undefined
+  const toolNames = new Map<string, string>()
   const harnessId = hooks?.harnessId ?? 'claude-code'
   const runId = hooks?.runId ?? 'claude-code'
   const emit = (event: HarnessRunEvent): void => {
@@ -316,7 +333,11 @@ export async function consumeClaudeQuery(
               timestamp: Date.now(),
               text: rec['text'],
             })
+          } else if (rec['type'] === 'thinking' && typeof rec['thinking'] === 'string' && rec['thinking'].length > 0) {
+            emit({ kind: 'thinking', runId, harnessId, timestamp: Date.now(), text: rec['thinking'] })
           } else if (rec['type'] === 'tool_use' && typeof rec['name'] === 'string') {
+            const input = toolDetail(rec['input'])
+            if (typeof rec['id'] === 'string') toolNames.set(rec['id'], rec['name'])
             emit({
               kind: 'tool-call',
               runId,
@@ -325,9 +346,25 @@ export async function consumeClaudeQuery(
               toolName: rec['name'],
               ...typeof rec['id'] === 'string' ? { callId: rec['id'] } : {},
               status: 'started',
+              ...input === undefined ? {} : { input },
             })
           }
         }
+      }
+      continue
+    }
+    if (message.type === 'user') {
+      const content = (message as { readonly message?: { readonly content?: unknown } }).message?.content
+      for (const block of Array.isArray(content) ? content : []) {
+        const rec = block as Readonly<Record<string, unknown>>
+        if (rec['type'] !== 'tool_result' || typeof rec['tool_use_id'] !== 'string') continue
+        const output = toolDetail(rec['content'])
+        emit({
+          kind: 'tool-call', runId, harnessId, timestamp: Date.now(), callId: rec['tool_use_id'],
+          toolName: toolNames.get(rec['tool_use_id']) ?? 'tool',
+          status: rec['is_error'] === true ? 'failed' : 'completed',
+          ...output === undefined ? {} : { output },
+        })
       }
       continue
     }
@@ -353,6 +390,10 @@ export async function consumeClaudeQuery(
         timestamp: Date.now(),
         telemetry,
       })
+    }
+    const said = resultRec['result']
+    if (resultRec['is_error'] === true && typeof said === 'string' && isModelRefusal(said)) {
+      return { output: [], stopReason: 'error', diagnostic: said.slice(0, 500) }
     }
     answer = successfulResult(message)
   }
@@ -433,6 +474,7 @@ export function claudeQueryOptions(
   return {
     abortController: controller,
     cwd: spec.cwd,
+    ...spec.executable === undefined ? {} : { pathToClaudeCodeExecutable: spec.executable },
     ...spec.model === undefined ? {} : { model: spec.model },
     env: { ...scrubbedParentEnv(), ...spec.env },
     persistSession: false,

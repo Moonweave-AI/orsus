@@ -69,6 +69,8 @@ export const projectSchema = z.object({
   /** Ids of `ctx.automations` rules paused when this project was deleted so restore can re-enable them. */
   pausedAutomationIds: z.array(id).optional(),
   by: id.optional(),
+  byAgent: z.boolean().optional(),
+  forMember: id.optional(),
   /** Creation instant in epoch milliseconds, strictly increasing within a Space; absent on records stored without it. */
   createdAt: z.number().int().nonnegative().optional(),
   rev: z.number().int().positive(),
@@ -112,7 +114,11 @@ export const taskSchema = z.object({
   trashedBy: id.optional(),
   archived: z.boolean().optional(),
   by: id.optional(),
+  byAgent: z.boolean().optional(),
+  forMember: id.optional(),
   lastBy: id.optional(),
+  lastByAgent: z.boolean().optional(),
+  lastForMember: id.optional(),
   canceledReason: z.string().max(500).optional(),
   /** Latest agent run Session associated with this task. */
   sessionId: id.optional(),
@@ -178,6 +184,8 @@ export const blockSchema = z.object({
   project: id.optional(),
   state: z.enum(BLOCK_STATE).optional(),
   by: id.optional(),
+  byAgent: z.boolean().optional(),
+  forMember: id.optional(),
   repeat: z.enum(BLOCK_REPEAT).optional(),
   run: id.optional(),
   /** Associated Conversation Session for scheduled or active agent runs. */
@@ -247,6 +255,8 @@ export const runSchema = z.object({
   task: id.optional(),
   project: id.optional(),
   session: id.optional(),
+  /** Fingerprint of an automatically launched Session and its original execution scope. */
+  sessionScope: z.string().optional(),
   status: z.enum(RUN_STATUS),
   startedAt: z.number().int().nonnegative(),
   result: runResultSchema.optional(),

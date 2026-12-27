@@ -38,6 +38,10 @@
   pointer-events: none;
 }
 
+:global(html[data-platform='darwin']) .panel {
+  border-radius: 0;
+}
+
 /* The line that parts it from the Conversation. */
 .panel[data-sidebar-right-panel='push'] {
   padding-inline-start: 1px;
@@ -155,4 +159,14 @@
 .panel[data-sidebar-right-panel='bottom'] :global([data-dockkit-strip]) {
   height: 44px;
   -webkit-app-region: no-drag;
+}
+
+.panel[data-sidebar-right-panel='fullscreen'] {
+  inset: 0;
+  border-radius: 0;
+}
+
+:global(html[data-platform='darwin']:not([data-fullscreen])) .panel[data-sidebar-right-panel='fullscreen'] :global([data-dockkit-strip]) {
+  height: 48px;
+  padding-inline-start: 80px;
 }

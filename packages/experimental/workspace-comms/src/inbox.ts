@@ -6,7 +6,7 @@
  */
 
 import {
-  DECISION_KINDS, InboxItemId, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, needsOneTimeDecision,
+  DECISION_KINDS, InboxItemId, inboxSnoozedUntil, isInboxDeferred, isInboxUnread, isPersonalAcknowledgement, needsOneTimeDecision,
   originatingSessionIdOf,
   type HumanInboxItem, type InboxDecisionScope, type InboxItemState,
 } from '@moonweaveai/orsus-experimental-human-inbox'
@@ -22,6 +22,7 @@ import {
   entityHref, entityOf, guard, humanTitle, idOf, looksLikeOpaqueId, nameOf, pageOf, plain, putPatch, refOf, refuse,
   resolveFromEntities, whereText, type CommsContext,
 } from './core.ts'
+import { answerWorkSession, declineWorkSession, workSessionOf } from './works-alone-answer.ts'
 import type { InboxDomainCategory, InboxFields, InboxKind, InboxStatus } from './types.ts'
 
 /** Kind name. */
@@ -317,7 +318,7 @@ function wordsOf(item: HumanInboxItem): { readonly title: string; readonly conse
   const tool = item.toolCall?.toolName
   const stored = { title: item.title, consequence: item.risk?.note }
   if (tool === undefined || !SELF_DESCRIBING_TOOLS.has(tool) || item.title !== `Approve ${tool}`) return stored
-  const [first = '', ...rest] = item.body.split('\n')
+  const [first = '', ...rest] = item.body.split(/\r?\n/u)
   const title = first.replace(/ at https?:\/\/\S+\.$/u, '').replace(/\.$/u, '').trim()
   if (title === '') return stored
   // The sent content may hold such a line too, so the last one counts; the exact input after it is JSON without empty lines.
@@ -342,7 +343,9 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
     ? `orsus://group/${channelId}#approval=${item.id}`
     : item.toolCall?.sessionId !== undefined
       ? `orsus://session/${item.toolCall.sessionId}#approval=${item.id}`
-      : `orsus://inbox/${item.id}`
+      : workSessionOf(item) !== undefined
+        ? `orsus://session/${workSessionOf(item)}`
+        : `orsus://inbox/${item.id}`
   const freshApproval = needsOneTimeDecision(item)
   const refs = domainRefsOf(item)
   const words = wordsOf(item)
@@ -358,7 +361,7 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
     wording: item.wording === undefined ? undefined : plain(item.wording),
     status: STATUS[item.state],
     at: item.createdAt,
-    unread: item.readBy?.includes(principal) !== true,
+    unread: isInboxUnread(item, principal),
     snoozedUntil: inboxSnoozedUntil(item, principal, now),
     later: isInboxDeferred(item, principal, now),
     repeatable: !onceOnly(item) && (
@@ -390,12 +393,14 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
       sessionId: item.toolCall.sessionId,
       pluginId: freshApproval ? undefined : item.toolCall.pluginId,
       freshApproval: freshApproval ? true : undefined,
+      jobScoped: item.toolCall.jobScoped,
     }),
     channelId,
+    workSession: workSessionOf(item),
     section: item.section,
     targetHref,
     draft: item.draft === undefined ? undefined : plain({ to: item.draft.to, subject: item.draft.subject, body: item.draft.body }),
-    basis: isRuntimeTrigger(trigger) ? trigger : (item.basis.triage ?? trigger),
+    basis: isRuntimeTrigger(trigger) ? trigger : workSessionOf(item) !== undefined ? item.basis.triage : (item.basis.triage ?? trigger),
     op: opOf(item, agent),
     plugin: freshApproval ? undefined : (item.toolCall?.pluginId ?? prefixed(trigger, 'connector:')),
     automation: failedRuleOf(item),
@@ -601,7 +606,20 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
               const verdict = input.choice === 'rejected' ? 'rejected' : 'approved'
               await guard(() => c.inbox.decide(item.id, verdict, refOf(actor), text === '' ? input.choice : text))
             } else {
-              await guard(() => c.inbox.answerQuestion(item.id, { answers }, refOf(actor), (call, answer) => c.deliverAnswer(call, answer)))
+              const workSession = workSessionOf(item)
+              if (workSession !== undefined) {
+                // The agent is told first, so a session that is gone leaves the question open.
+                const said = answers.flatMap(entry => [...entry.selected, ...entry.custom === undefined ? [] : [entry.custom]]).join('\n')
+                if (actor.kind !== 'human' || c.ctx === undefined || !await answerWorkSession(c.ctx, item, workSession, said)) refuse('inbox.question-closed')
+              }
+              // The work session already holds the answer, so the inbox only records it.
+              const detach = workSession === undefined ? undefined : c.inbox.bindQuestionContinuation(item.id, () => true)
+              try {
+                await guard(() => c.inbox.answerQuestion(item.id, { answers }, refOf(actor),
+                  (call, answer) => c.deliverAnswer(call, answer)))
+              } finally {
+                detach?.()
+              }
             }
             return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
           },
@@ -660,6 +678,18 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
         const item = itemOf(c, input.id, actor)
         if (item.state !== 'open') refuse('inbox.not-open')
         if (item.kind === 'approval') refuse('inbox.approval-first')
+        const workSession = item.kind === 'question' ? workSessionOf(item) : undefined
+        if (workSession !== undefined) {
+          return {
+            target: target(item),
+            text: { key: 'inbox.dismissed', params: { title: item.title } },
+            async apply() {
+              await guard(() => c.inbox.closeQuestion(item.id, refOf(actor)))
+              if (c.ctx !== undefined) await declineWorkSession(c.ctx, item, workSession)
+              return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
+            },
+          }
+        }
         const personal = item.to.every(recipient => recipient === actor.id)
         return {
           target: target(item),

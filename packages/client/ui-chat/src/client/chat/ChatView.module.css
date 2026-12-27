@@ -286,3 +286,8 @@
   border-radius: 50%;
   background: var(--dsw-accent-dot);
 }
+
+/* Recovered text of a conversation that cannot be opened completely. */
+.readable { margin-block: 12px; font-size: var(--dsw-content-font-size-secondary); }
+.readable > span { color: var(--dsw-text-3); }
+.readable > p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

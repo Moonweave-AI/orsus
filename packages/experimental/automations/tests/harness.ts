@@ -93,6 +93,8 @@ export class FakeInbox {
     expireRetiredRequests: async () => undefined,
     describeToolApproval: () => ({ approved: () => false, decision: () => undefined, release: () => {} }),
     registerRecipientRouter: () => () => undefined,
+    bindQuestionContinuation: () => () => undefined,
+    closeQuestion: () => Promise.reject(new Error('unused')),
     post: async (input: NewInboxItem, admit) => {
       if (this.failPost !== undefined) return Promise.reject(this.failPost)
       this.n += 1

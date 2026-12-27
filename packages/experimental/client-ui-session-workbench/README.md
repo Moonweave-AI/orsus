@@ -9,6 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
+File and review tabs keep loaded content visible after a failed operation. Dismissing its banner leaves the data and drafts intact.
+
 Dual-face Host and Client experimental plugin providing the Session right-sidebar workbench (the new-tab page, `Review`, `Files`, and `Side chat`) alongside existing `Terminal` and `Browser` tabs. The Side Question field shows the access mode of its own Session through the composer's permission control (`conversation.side.permission`): the mode icon, with its name when the panel is wide enough, and the same mode menu.
 
 ## Table of Contents
@@ -37,7 +39,6 @@ All routes are registered on `ctx.connection.fetch.register` and require authent
 - `POST /api/workbench.git.act`: Stage, unstage, stage-all, unstage-all, and discard actions. A Session without a recorded directory answers 404; the read routes above fall back to the sandbox root.
 - `GET /api/workbench.snapshot.match?sessionId=...&snapshot=...`: whether restoring a snapshot would leave every workspace file as it is.
 - `GET` and `POST /api/workbench.worktree`: the Session's worktree and the branches it can open; `open`, `leave`, and `remove` change it. Only the connection's owner reaches it, it is refused while a turn runs and for isolated environments, and the Session's file, Git, and snapshot routes then use the worktree. `open` with `create` and `carryFrom: <sessionId>` starts the new branch at that Session's HEAD and copies its current files, tracked or not ignored, into the worktree as uncommitted changes without changing the source folder, index, or stash list; if copying fails, the worktree and branch are removed again. A source folder that is a sparse checkout is refused.
-- `GET /api/workbench.proxy?url=...`: Bounded HTTP(S) HTML preview proxy for Browser tab fallback.
 
 ### Host service `ctx.sessionSnapshots`
 
@@ -55,7 +56,7 @@ A restore writes and deletes only what differs, only inside the workspace, never
 - `conversation.composer.project` (`ProjectSeat`): the composer footer's project name as a button that opens the `files` tool. A workspace given a title of its own is named by that title instead of its folder name.
 - `files` tab (`WorkspaceFilesTab`) with workspace directory browsing, file creation/editing, and `⌘S` save; deleting a file asks first. A rename onto an existing name is refused. Upload takes several files; for names already taken it asks once whether to replace them, keep both under numbered names, or cancel those files. The editor holds the file's exact text (final newline, CRLF line ends and, for Host files, a byte order mark) from a complete read; line ends an edit inserts take the file's most frequent one. A file over the Host's `maxFileBytes` is not editable: it shows its first page read-only, or only a message when no page can be read. A save of a Host file carries the version that was read and is refused when the file changed since; environment files have no version. The open file stays while the tab is open, also when another tab or a new conversation view replaces its body; a page reload forgets them. Unsaved edits are kept per Session, file system and path until saved or discarded, across closing the file, the tab or the page; at most `drafts.maxFiles` files (default 20) and `drafts.maxBytes` bytes of storage (default 4 MiB) are stored, both set under `config` on the package's cordis.yml row. A draft over a bound stays in memory and the tab names the oldest files whose drafts would have to be discarded; they are discarded only when the member chooses that. A draft held in memory, over a bound, rejected by storage or holding a NUL character, makes leaving the page ask first. Deleting a Session keeps its drafts, because a deleted Session can be restored from the archive. A notice says when the file changed after the edit began. The tree sits on the right, and below 570px the tab shows either the tree or the open file. New file, New folder, Upload file and Refresh are in the tree's context menu (right click, the menu key or Shift+F10; a button beside the search field on touch screens); from a row they act inside that row's folder. The tree hides `.git`, opens the first folder that holds changes, and marks changed files `M`, `A` or `U` from the Git status (Host files only). The editor numbers its lines and wraps long ones. In a Session bound to an isolated environment it lists and edits the environment's workspace (for example `/workspace`), names the provider and path above the tree, and hides folder creation and deletion; it lists nothing until the environment lookup answers and shows the refusal instead of Host files when the environment is unreachable. Unsaved edits of a deleted Session are discarded; archiving keeps them.
 - `sidebar.right.pane.tab.context` line for the `terminal` kind (`EnvironmentContext`) that states whether the Terminal tab runs in the bound environment or still on the Host.
-- `side-chat` tab (`SideChatTab`) hosting a parallel Orsus Session in the same workspace (an unused one shows no new-session page). When the main Session belongs to an agent, the side chat answers as that agent, under its limits and with the main Session's model; if the Host refuses either, the new Session is deleted and the tab offers a retry. A one-line field asks the question and stops a running answer; the Session's model, access mode and attachments are available after `Open in main view`. `Move to conversation` puts the latest question into the main composer without sending it.
+- `side-chat` tab (`SideChatTab`) hosting a parallel Orsus Session in the same workspace (an unused one shows no new-session page). When the main Session belongs to an agent, the side chat answers as that agent, under its limits and with the main Session's model; if the Host refuses either, the new Session is deleted and the tab offers a retry. Reopening Side chat from the tool panel resumes the last selection recorded for that parent Session if its page has closed and no other side chat is still opening. A new tab starts a separate conversation when another open tab holds that selection. Older selections without a confirmed page remain available in history. Use Side chat history to switch by number and title, or New side chat (+) for an independent conversation. After a restart, a restored tab keeps its own selection. The local index saves only page and Session IDs. The child Session owns the conversation and also appears in regular history. An inaccessible child offers a retry without replacing its history. A one-line field asks the question and stops a running answer; the Session's model, access mode and attachments are available after `Open in main view`. `Move to conversation` puts the latest question into the main composer without sending it.
 - `artifacts` tab (`ArtifactsTab`) listing the files the Session presented or changed, each opening to its current text.
 - `sidebar.right.tab.document.actions` `Edit` button opening previewed workspace files in the `files` editor.
 
@@ -67,7 +68,7 @@ A restore writes and deletes only what differs, only inside the workspace, never
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host half serves the routes from [`src/index.ts`](src/index.ts), with path confinement in [`src/cwd.ts`](src/cwd.ts), environment routes in [`src/environment.ts`](src/environment.ts), file operations in [`src/files.ts`](src/files.ts), Git commands in [`src/git.ts`](src/git.ts), snapshots in [`src/snapshots.ts`](src/snapshots.ts), and the preview proxy in [`src/proxy.ts`](src/proxy.ts). The Client half registers the slots and tabs from [`src/client/index.ts`](src/client/index.ts).
+The Host half serves the routes from [`src/index.ts`](src/index.ts), with path confinement in [`src/cwd.ts`](src/cwd.ts), environment routes in [`src/environment.ts`](src/environment.ts), file operations in [`src/files.ts`](src/files.ts), Git commands in [`src/git.ts`](src/git.ts), and snapshots in [`src/snapshots.ts`](src/snapshots.ts). The Client half registers the slots and tabs from [`src/client/index.ts`](src/client/index.ts).
 
 </details>
 
@@ -93,11 +94,10 @@ None directly; submitted review comments append ordinary user turns without rewr
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Size limit** — File writes and the preview proxy each cap content at 4 MiB.
+- **Size limit** — File writes cap content at 4 MiB.
 - **Snapshot content** — Ignored files, nested repositories, empty directories, and permissions other than the executable bit are not saved. Git attributes that convert or filter files apply on capture and restore.
 - **Snapshot retention** — A ref under `refs/orsus/checkpoints/` stays until its owner calls `release`.
 - **Other writers** — A restore does not stop background processes or other Sessions that write to the same directory; callers use `sharing(sessionId)` to refuse or notify co-located live Sessions.
-- **Preview proxy** — The proxy serves HTML previews only and is a fallback for pages that refuse embedding.
 - **Environment files** — Folder creation and deletion are unavailable inside an environment because the helper protocol has no such operations. A Session without a live Agent reads the Host workspace only when neither its log nor its resident charter names an isolated environment; the Terminal tab runs in the environment only when the Agent's realm mounts the environment's subprocess provider, which the context line reports.
 
 <a id="dev-note"></a>

@@ -1,8 +1,8 @@
 /** Goals Overview container: period bar, Now/Next/Finished tabs, Filter & Search, Hero + Cards grid, and bottom split. */
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  Button, EmptyState, IconChevronDownOutlineMedium, IconChevronDownOutlineRegular, IconChevronRightOutlineMedium,
-  IconListFilterOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular, SearchField, Tabs, kit,
+  Button, EmptyState, IconCheckOutlineRegular, IconChevronDownOutlineMedium, IconChevronDownOutlineRegular, IconChevronRightOutlineMedium,
+  IconListFilterOutlineRegular, IconSearchOutlineRegular, SearchField, Tabs, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { DEFAULT_LONG_LIST_THRESHOLD, longAttribute } from '../client/long-list.ts'
 import type { GoalFields, GoalKeyResultEntity } from './entity.ts'
@@ -16,7 +16,7 @@ import {
 } from './model.ts'
 import type { GoalPersonOption } from './NewGoalDialog.tsx'
 import { OverviewBottom } from './OverviewBottom.tsx'
-import { HeroGoalCard, SecondaryGoalCard } from './OverviewCards.tsx'
+import { SecondaryGoalCard } from './OverviewCards.tsx'
 import css from './Goals.module.css'
 
 /** Goal entity with id as served to the Overview. */
@@ -51,7 +51,6 @@ export interface GoalsOverviewProps {
   readonly personOf: (id: string | null | undefined) => GoalPersonOption | undefined
   readonly nameOf: (id: string | null | undefined) => string
   readonly fallbackActions?: ReactNode
-  readonly onNewGoal: () => void
   readonly onOpenGoal: (goalId: string, focusCheckIn?: boolean) => void
   readonly onPublishDraft: (goalId: string, checkInId: string) => void
   readonly onAdvanceAgent?: ((goal: OverviewGoalRow) => void) | undefined
@@ -65,9 +64,9 @@ export interface GoalsOverviewProps {
  * @returns Overview React element.
  */
 export function GoalsOverview({
-  t, goals, now, readOnly, viewerId, peopleMap, projectMap, tasks, approvals, goalSessions,
+  t, goals, now, readOnly, viewerId, peopleMap, projectMap, tasks, approvals,
   searchInputId, searchOpen, onSearchOpen, query, onQuery, filter, onFilter, mine, onMine, sort, onSort,
-  personOf, nameOf, fallbackActions, onNewGoal, onOpenGoal, onPublishDraft, onAdvanceAgent, onArchiveDone, onQuickCheckIn,
+  personOf, nameOf, fallbackActions, onOpenGoal, onArchiveDone, onQuickCheckIn,
 }: GoalsOverviewProps): ReactNode {
   const [stage, setStage] = useState<GoalStageTab>('now')
   const [periodId, setPeriodId] = useState<string>('all')
@@ -128,9 +127,6 @@ export function GoalsOverview({
     rows[Math.min(rows.length - 1, Math.max(0, idx + (key === 'ArrowDown' ? 1 : -1)))]?.focus()
   }
 
-  const hero = stage === 'now' ? stageGoals[0] : undefined
-  const gridGoals = hero === undefined ? stageGoals : stageGoals.slice(1)
-
   return (
     <div className={css.overview}>
       <div className={css.overviewBar} role="toolbar" aria-label={t('filter.label')}>
@@ -144,12 +140,14 @@ export function GoalsOverview({
               <>
                 <button type="button" className={css.menuItem} role="menuitemradio" aria-checked={periodId === 'all'}
                   data-active={periodId === 'all' || undefined} onClick={() => { setPeriodId('all'); close() }}>
+                  <span className={css.menuLead} aria-hidden="true">{periodId === 'all' && <IconCheckOutlineRegular size={14} />}</span>
                   <span className={css.grow}>{t('period.all')}</span>
                 </button>
                 <div className={css.menuSep} />
                 {periods.map(option => (
                   <button key={option.id} type="button" className={css.menuItem} role="menuitemradio" aria-checked={periodId === option.id}
                     data-active={periodId === option.id || undefined} onClick={() => { setPeriodId(option.id); close() }}>
+                    <span className={css.menuLead} aria-hidden="true">{periodId === option.id && <IconCheckOutlineRegular size={14} />}</span>
                     <span className={css.grow}>{option.label}</span>
                   </button>
                 ))}
@@ -190,12 +188,14 @@ export function GoalsOverview({
               ] as const).map(([id, label, count]) => (
                 <button key={id} type="button" className={css.menuItem} role="menuitemradio" aria-checked={filter === id}
                   data-active={filter === id || undefined} onClick={() => { onFilter(id); close() }}>
+                  <span className={css.menuLead} aria-hidden="true">{filter === id && <IconCheckOutlineRegular size={14} />}</span>
                   <span className={css.grow}>{label}</span><span className={`${css.tnum} ${css.metaMuted}`}>{count}</span>
                 </button>
               ))}
               <div className={css.menuSep} />
               <button type="button" className={css.menuItem} role="menuitemcheckbox" aria-checked={mine}
                 data-active={mine || undefined} onClick={() => { onMine(!mine); close() }}>
+                <span className={css.menuLead} aria-hidden="true">{mine && <IconCheckOutlineRegular size={14} />}</span>
                 <span className={css.grow}>{t('filter.mine')}</span>
               </button>
               <div className={css.menuSep} />
@@ -208,6 +208,7 @@ export function GoalsOverview({
               ] as const).map(([id, label]) => (
                 <button key={id} type="button" className={css.menuItem} role="menuitemradio" aria-checked={sort === id}
                   data-active={sort === id || undefined} onClick={() => { onSort(id); close() }}>
+                  <span className={css.menuLead} aria-hidden="true">{sort === id && <IconCheckOutlineRegular size={14} />}</span>
                   <span className={css.grow}>{label}</span>
                 </button>
               ))}
@@ -229,11 +230,10 @@ export function GoalsOverview({
 
       <div className={css.goalStageArea} role="listbox" data-inline-list="" aria-label={t('panel')} onKeyDown={onListKey}
         data-long={longAttribute(matchingGoals.length, DEFAULT_LONG_LIST_THRESHOLD)}>
-        {stageGoals.length === 0 && (hasFilters || (liveMatching.length === 0 && archivedMatching.length > 0)) ? (
+        {stageGoals.length === 0 && hasFilters ? (
           <EmptyState
             illustration="search-none"
             title={t('emptyFiltered')}
-            body={t('emptyFiltered.desc')}
             filtered={{
               count: t(goals.length === 1 ? 'hidden.countOne' : 'hidden.count', { count: goals.length }),
               text: t('hidden.text'),
@@ -242,24 +242,8 @@ export function GoalsOverview({
             }}
           />
         ) : stageGoals.length === 0 ? (
-          <EmptyState
-            compact
-            illustration="goals"
-            title={t(`tab.${stage}.empty`)}
-            body={t(`tab.${stage}.emptyDesc`)}
-            action={readOnly ? undefined : (
-              <Button variant="primary" size="md" icon={<IconPlusOutlineRegular size={16} />} onClick={onNewGoal}>{t('newGoal')}</Button>
-            )}
-          />
+          <EmptyState compact title={t(`tab.${stage}.empty`)} />
         ) : null}
-
-        {hero !== undefined && (
-          <HeroGoalCard
-            t={t} goal={hero} now={now} readOnly={readOnly} peopleMap={peopleMap} approvals={approvals}
-            goalSessions={goalSessions} personOf={personOf} nameOf={nameOf} onOpenGoal={onOpenGoal}
-            onPublishDraft={onPublishDraft} onAdvanceAgent={onAdvanceAgent}
-          />
-        )}
 
         {stage === 'finished' && finishedGoals.length > 0 && !readOnly && (
           <div className={css.stageSectionHead}>
@@ -268,11 +252,11 @@ export function GoalsOverview({
           </div>
         )}
 
-        {gridGoals.length > 0 && (
+        {stageGoals.length > 0 && (
           <div className={css.cardsGrid}>
-            {gridGoals.map(goal => (
+            {stageGoals.map(goal => (
               <SecondaryGoalCard key={goal.id} t={t} goal={goal} now={now} projectMap={projectMap} tasks={tasks}
-                personOf={personOf} nameOf={nameOf} onOpenGoal={onOpenGoal} />
+                approvals={approvals} personOf={personOf} nameOf={nameOf} onOpenGoal={onOpenGoal} />
             ))}
           </div>
         )}
@@ -288,7 +272,7 @@ export function GoalsOverview({
               <div className={css.cardsGrid}>
                 {archivedMatching.map(goal => (
                   <SecondaryGoalCard key={goal.id} t={t} goal={goal} now={now} projectMap={projectMap} tasks={tasks}
-                    personOf={personOf} nameOf={nameOf} onOpenGoal={onOpenGoal} />
+                    approvals={approvals} personOf={personOf} nameOf={nameOf} onOpenGoal={onOpenGoal} />
                 ))}
               </div>
             )}

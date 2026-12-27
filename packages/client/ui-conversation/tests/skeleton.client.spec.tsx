@@ -455,11 +455,11 @@ describe('Hero chrome', () => {
     expect(b.view.queryByRole('button', { name: zh['hero.chooseWorkspace'] })).toBeNull()
   })
 
-  it('renders the English title and task description through the hero locale seat', () => {
+  it('keeps the localized heading and omits generic instructions for a blank session', () => {
     const renderSlot = vi.fn<HeroShellProps['renderSlot']>((_name, _owner, opts) => opts?.fallback ?? null)
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot} />)
     expect(view.getByRole('heading', { name: 'What should we work on?' })).toBeTruthy()
-    expect(view.getByText(/Reads code, edits files and runs commands/)).toBeTruthy()
+    expect(view.queryByText(/Reads code, edits files and runs commands/)).toBeNull()
     expect(renderSlot).toHaveBeenCalledTimes(2)
     expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
     expect(renderSlot.mock.calls[1]?.[0]).toBe('conversation.hero.heading')
@@ -709,7 +709,7 @@ describe('ConversationRoot resident composer', () => {
     expect(b.slotCalls).toContain('conversation.session.header.actions')
     expect(b.slotCalls).toContain('conversation.session.header.agent')
     expect(b.view.getByText('想做什么？')).toBeTruthy()
-    expect(b.view.getByText(/会在 .* 里读代码、改文件、跑命令/)).toBeTruthy()
+    expect(b.view.queryByText(/会在 .* 里读代码、改文件、跑命令/)).toBeNull()
     expect(b.view.queryByTestId('view-chat')).toBeNull()
     // The same machine-backed textarea is live in the hero, and the
     // persistence mirror stays bound (ConversationSession mounts chrome-hidden

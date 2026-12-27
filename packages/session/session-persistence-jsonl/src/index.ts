@@ -14,7 +14,7 @@ import {
   sessionFormatCatalog,
 } from '@moonweaveai/orsus-session-format-catalog'
 import { readdirSync, type Dirent } from 'node:fs'
-import { open, mkdir, readdir, realpath, link, rm, stat, truncate } from 'node:fs/promises'
+import { readFile, open, mkdir, readdir, realpath, link, rm, stat, truncate } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
@@ -32,6 +32,8 @@ import {
   type SessionPersistenceSnapshot, type SessionPersistenceStatOptions,
   type SessionPersistenceRevision as PersistenceRevision,
 } from '@moonweaveai/orsus-session-persistence'
+import type { SessionSalvage } from '@moonweaveai/orsus-session-persistence'
+import { salvageLog } from './salvage.ts'
 import { JsonlBackendTracker, JsonlSessionHandle, type StorageHandleState } from './storage.ts'
 import { LEASE_FILENAME, SessionWriteLease } from './lease.ts'
 import { SESSION_FORMAT_VERSION, SessionId as makeSessionId, SessionLogOffset, SessionStore, type SessionWriteOperation } from '@moonweaveai/orsus-session'
@@ -609,6 +611,12 @@ class JsonlSessionPersistence extends SessionPersistence {
       await lease?.release()
       this.tracker.releaseClaim(id)
     }
+  }
+
+  override async salvage(id: SessionId): Promise<SessionSalvage | undefined> {
+    const selected = await this.findLog(id)
+    if (selected === undefined) return undefined
+    return salvageLog(await readFile(selected.sourcePath), this.compression === 'zstd')
   }
 
   // --- handle-facing storage internals (package-private via the handle class below) ---

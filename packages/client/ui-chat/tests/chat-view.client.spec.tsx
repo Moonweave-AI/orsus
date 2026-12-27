@@ -565,6 +565,9 @@ function makeHarness(
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
     openFile, openUserFile, loadOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
+    navigateToMessage: (destination: import('../src/client/navigation.ts').ChatMessageDestination | null) => {
+      messageNavigation.set(destination)
+    },
     chatScroll, forkAt, toolOwners, resume,
     provideTurnIdentity: () => { turnIdentity = <span data-testid="turn-identity" /> },
     setPerformanceUsage: (mode: 'compact' | 'detailed') => { performanceUsage.set(mode) },
@@ -4339,7 +4342,16 @@ describe('ChatView', () => {
       openError: { code: 'gateway/internal', message: 'boom' } as never,
     })
     const view = render(<h.ChatView {...h.props} />)
-    expect(view.getByText(/历史加载失败：boom/)).toBeTruthy()
+    expect(view.getByText(/没有读到对话记录/)).toBeTruthy()
+    expect(view.queryByText(/boom/)).toBeNull()
+    const damaged = makeHarness({}, {
+      openState: 'error',
+      openError: { code: 'session/unreadable', message: 'x', details: {
+        reason: 'damaged', messages: [{ role: 'user', text: '能读出的问题' }], unreadableRecords: 1,
+      } } as never,
+    })
+    const readable = render(<damaged.ChatView {...damaged.props} />)
+    expect(readable.getByText('能读出的问题')).toBeTruthy()
     const loading = makeHarness({}, { openState: 'loading' })
     const lv = render(<loading.ChatView {...loading.props} />)
     expect(lv.getByText('载入历史…')).toBeTruthy()
@@ -4462,5 +4474,16 @@ describe('ChatView', () => {
     expect(view.getByRole('status').textContent).toBe('智能体正在运行')
     act(() => { h.setSession({ running: false }) })
     expect(view.queryByRole('status')).toBeNull()
+  })
+
+  it('keeps localized navigation errors visible after acknowledgement without leaking raw English RPC text', async () => {
+    const h = makeHarness({ nodes: [user(1, 'do the thing')] }, { hasMore: true })
+    h.loadThrough.mockRejectedValueOnce(new Error('rpc failed: session-12345678-1234-1234-1234-1234567890ab offline'))
+    const view = render(<h.ChatView {...h.props} />)
+    act(() => { h.navigateToMessage({ seq: 99 as never }) })
+    const alert = await view.findByRole('alert')
+    expect(alert.textContent).toBe('无法打开引用的消息，请重试。')
+    fireEvent.click(view.getByRole('button', { name: /关闭|Dismiss/i }))
+    expect(view.queryByRole('alert')).toBeNull()
   })
 })

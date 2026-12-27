@@ -93,20 +93,18 @@ export function registerGoals(ctx: Context): void {
     }, 'client-ui-goals-dashboards: breadcrumbs')
   })
 
-  const openGoalSession = async (request: {
+  const launchGoalSession = async (request: {
     readonly goalId: string
     readonly title: string
     readonly desc?: string | undefined
     readonly agent?: string | undefined
     readonly sessionId?: string | undefined
+    readonly continueWork?: boolean | undefined
     readonly krs: readonly { readonly name: string; readonly current: number; readonly target: number; readonly unit: string }[]
     readonly projects: readonly string[]
   }): Promise<string | undefined> => {
     const cleanGoalTitle = request.title.trim()
-    const goalPrefix = t('panel')
-    const sessionTitle = cleanGoalTitle === ''
-      ? goalPrefix
-      : cleanGoalTitle.startsWith(`${goalPrefix}: `) ? cleanGoalTitle : `${goalPrefix}: ${cleanGoalTitle}`
+    const sessionTitle = cleanGoalTitle === '' ? t('panel') : cleanGoalTitle
     const buildGoalPrompt = (): string => {
       const lines: string[] = [`Goal (${request.goalId}): ${request.title}`]
       if (request.desc !== undefined && request.desc.trim() !== '') lines.push('', request.desc.trim())
@@ -119,14 +117,48 @@ export function registerGoals(ctx: Context): void {
       return lines.join('\n')
     }
     const { agent } = request
+    const access = ctx.uiSpaceMemberAccess.getSnapshot()
+    if (agent !== undefined) await store.load('session' as never)
+    if (access.signal?.aborted === true) return undefined
+    const kinds = store.getSnapshot().kinds as Readonly<Record<string, {
+      readonly status: string
+      readonly items: readonly Record<string, unknown>[]
+    } | undefined>>
+    const catalog = kinds['session']
+    if (agent !== undefined && catalog !== undefined && catalog.status !== 'ready') throw new Error(t('agentSession.failed'))
+    const linked = catalog?.items.find(row => row['goal'] === request.goalId
+      && (agent === undefined || row['agent'] === agent)
+      && row['status'] !== 'closed' && typeof row['sessionId'] === 'string')
+      ?? catalog?.items.find(row => row['goal'] === request.goalId
+        && row['status'] !== 'closed' && typeof row['sessionId'] === 'string')
+    const sessionId = typeof linked?.['sessionId'] === 'string' ? linked['sessionId']
+      : agent === undefined || catalog === undefined ? request.sessionId : undefined
+    const clientSessions = kit.optionalService(ctx, 'sessions') as {
+      readonly list?: { getSnapshot?: () => { readonly byId?: Readonly<Record<string, { readonly running?: boolean }>> } }
+      readonly binding?: (id: string) => { readonly session?: { getSnapshot?: () => { readonly running?: boolean } } } | undefined
+    } | undefined
+    const isSessionRunning = sessionId !== undefined && (
+      linked?.['status'] === 'running'
+      || clientSessions?.list?.getSnapshot?.().byId?.[sessionId]?.running === true
+      || clientSessions?.binding?.(sessionId)?.session?.getSnapshot?.().running === true
+    )
+    if (sessionId !== undefined && agent !== undefined && linked !== undefined && linked['agent'] !== agent) {
+      await store.act('bindSessionAgent', { sessionId, agent, title: sessionTitle, goal: request.goalId })
+    }
+    const shouldContinue = request.continueWork === true && !isSessionRunning
     const opened = await kit.openSessionWithPrompt({
       get: name => kit.optionalService(ctx, name),
-      ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
+      work: { kind: 'goal', ref: request.goalId },
+      ...(sessionId === undefined ? {} : { sessionId, ...(shouldContinue ? { continueExisting: true } : {}) }),
       title: sessionTitle,
+      signal: access.signal,
       prompt: buildGoalPrompt(),
       ...(agent === undefined ? {} : {
         bindAgent: async (sessionId: string): Promise<void> => {
-          await store.act('bindSessionAgent', { sessionId, agent, title: sessionTitle })
+          access.signal?.throwIfAborted()
+          const result = await store.act('bindSessionAgent', { sessionId, agent, title: sessionTitle, goal: request.goalId })
+          if (!result.ok) throw new Error(t('agentSession.failed'))
+          access.signal?.throwIfAborted()
         },
         createViaStore: async (cwd: string | undefined): Promise<unknown> => {
           const created = await store.act('createSession', { agent, title: sessionTitle, ...(cwd === undefined ? {} : { cwd }) })
@@ -136,6 +168,16 @@ export function registerGoals(ctx: Context): void {
       closePanel: () => { ctx.get('layout')?.selectPanel(null) },
     })
     return opened?.id
+  }
+
+  const launches = new Map<string, Promise<string | undefined>>()
+  const openGoalSession = (request: Parameters<typeof launchGoalSession>[0]): Promise<string | undefined> => {
+    const key = JSON.stringify([ctx.uiSpaceMemberAccess.getSnapshot().revision, request.goalId, request.agent])
+    const pending = launches.get(key)
+    if (pending !== undefined) return pending
+    const launch = launchGoalSession(request).finally(() => { launches.delete(key) })
+    launches.set(key, launch)
+    return launch
   }
 
   const injected = (): GoalsInjected & { readonly hooks: { readonly view: typeof view; readonly aux: typeof aux } } => {
@@ -175,9 +217,13 @@ export function registerGoals(ctx: Context): void {
         : async (goalId) => {
           const result = await store.activity({ entityKind: 'goal', entityId: goalId as never, limit: 50 })
           if (!result.ok) throw new Error(result.error.message || result.error.code)
+          const agents = new Set(aux.getSnapshot().people.filter(person => person.kind === 'agent').map(person => person.id))
           return result.value.items.map(entry => ({
             id: entry.id,
             actorId: entry.actor.id,
+            ...(entry.actor.kind === 'agent' && !agents.has(entry.actor.id)
+              ? { agentAuthored: true as const } : {}),
+            ...(entry.actor.forMember === undefined ? {} : { forMember: entry.actor.forMember }),
             text: formatActivityText(t, entry.text),
             at: entry.at,
             pending: entry.result === 'pending',
@@ -188,7 +234,7 @@ export function registerGoals(ctx: Context): void {
 
   ctx.effect(() => {
     void store.load('goal')
-    for (const kind of ['person', 'project', 'task', 'inbox'] as const) void store.load(kind as never)
+    for (const kind of ['person', 'project', 'task', 'inbox', 'session'] as const) void store.load(kind as never)
     return () => undefined
   }, 'client-ui-goals-dashboards: load goals')
 

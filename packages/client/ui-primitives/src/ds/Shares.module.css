@@ -118,6 +118,7 @@
 
 .rank {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
   margin: 0;
@@ -126,6 +127,7 @@
 }
 
 .rank li {
+  min-width: 0;
   position: relative;
   display: flex;
   align-items: center;

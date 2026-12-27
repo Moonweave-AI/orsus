@@ -519,6 +519,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Creates, configures, retires, and restores resident agents inside the caller\'s grants; every agent is a resident and the Space agent record projects from it.',
   },
   {
+    key: 'agentStates',
+    pkg: 'experimental-resident-profile-controller',
+    title: 'Shared agent state',
+    mode: 'core',
+    note: 'Tells every page what each agent does now, from live Agent and Session events, open approvals, and pause records.',
+  },
+  {
     key: 'agentManagement',
     pkg: 'experimental-resident-profile-controller',
     title: 'Member agent management service',

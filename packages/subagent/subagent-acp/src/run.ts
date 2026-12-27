@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { homedir } from 'node:os'
 import { Readable as NodeReadable, Writable as NodeWritable } from 'node:stream'
 import {
   client as createAcpClientApp,
@@ -19,10 +20,11 @@ import {
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session'
-import { AssistantOutputFold, createPosixPauseController, settleRunResult, subprocessRunHandle } from '@moonweaveai/orsus-subagent'
+import { AssistantOutputFold, createPosixPauseController, settleRunResult, subprocessRunHandle, hostArgv } from '@moonweaveai/orsus-subagent'
 import type {
   HarnessApprovalForwardResult,
   HarnessDiffSummary,
+  HarnessPlatform,
   HarnessRunEvent,
   HarnessTelemetry,
   SubagentResult,
@@ -65,6 +67,8 @@ export interface AcpRunSpec {
   command: string
   /** Arguments passed to {@link command}. */
   args: string[]
+  /** Model to select with the session's model option; absent for the CLI's own default. */
+  model?: string | undefined
   /**
    * Absolute working directory for the child process AND its ACP session
    * `cwd`, selected before provider startup.
@@ -131,6 +135,7 @@ type AcpFailureCategory =
   | 'protocol'
   | 'configuration'
   | 'transport'
+  | 'sign-in'
   | 'process-start'
   | 'process-exit'
   | 'remote-limit'
@@ -322,6 +327,14 @@ function reportFailure(spec: AcpRunSpec, error: unknown): void {
   }
 }
 
+/** ACP error code with which an agent asks the person to sign in first. */
+const AUTH_REQUIRED = -32_000
+
+/** Whether the agent refused a request because nobody is signed in. */
+function asksForSignIn(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && Reflect.get(error, 'code') === AUTH_REQUIRED
+}
+
 /** Classify an unpublished failure from the active protocol operation and observed process facts. */
 function startupFailure(
   error: unknown,
@@ -331,7 +344,7 @@ function startupFailure(
   return new AcpRunFailure(
     /* v8 ignore next -- Windows anonymous pipes cannot expose a live-child protocol close during startup. */
     outcome === undefined
-      ? { stage, category: 'transport' }
+      ? { stage, category: asksForSignIn(error) ? 'sign-in' : 'transport' }
       : { stage, category: 'process-exit', outcome },
     error,
   )
@@ -449,6 +462,41 @@ function extractDiffFromUpdate(update: Readonly<Record<string, unknown>>): Harne
   }
 }
 
+/** The session's model selector, when the CLI has one. Options may be grouped. */
+function modelOption(configOptions: unknown):
+  { readonly id: string; readonly current?: string; readonly models: readonly { id: string; name: string }[] } | undefined {
+  if (!Array.isArray(configOptions)) return undefined
+  for (const entry of configOptions as readonly unknown[]) {
+    const option = entry as { id?: unknown; category?: unknown; type?: unknown; currentValue?: unknown; options?: unknown }
+    if (option.type !== 'select' || (option.category !== 'model' && option.id !== 'model')) continue
+    if (typeof option.id !== 'string' || !Array.isArray(option.options)) continue
+    const models = (option.options as readonly { value?: unknown; name?: unknown; options?: unknown }[])
+      .flatMap(item => Array.isArray(item.options) ? item.options as readonly { value?: unknown; name?: unknown }[] : [item])
+      .flatMap(item => typeof item.value === 'string'
+        ? [{ id: item.value, name: typeof item.name === 'string' ? item.name : item.value }]
+        : [])
+    return { id: option.id, models, ...typeof option.currentValue === 'string' ? { current: option.currentValue } : {} }
+  }
+  return undefined
+}
+
+/**
+ * Resolve the child argv for an ACP command, unwrapping Windows `.cmd` shims with `env` layered over `process.env`.
+ * @param command - Executable name or path.
+ * @param args - Arguments passed to the executable.
+ * @param env - Explicit child environment overrides.
+ * @param at - Platform facts (defaults to the current Host with `env` overlaid).
+ * @returns Spawnable argv.
+ */
+export function acpChildArgv(
+  command: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string>>,
+  at: HarnessPlatform = { platform: process.platform, env: { ...process.env, ...env }, home: homedir() },
+): string[] {
+  return at.platform === 'win32' ? hostArgv(command, args, at) : [command, ...args]
+}
+
 /**
  * Spawns and handshakes an ACP subprocess run for the given subagent request and resolved spec.
  *
@@ -469,7 +517,8 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   let child: SubprocessHandle
   try {
     child = spec.spawn({
-      argv: [spec.command, ...spec.args],
+      // A Windows `.cmd` shim is started through the program it names.
+      argv: acpChildArgv(spec.command, spec.args, spec.env),
       cwd: spec.cwd,
       stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
       graceMs: spec.disposeGraceMs,
@@ -577,6 +626,8 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     })
   }
 
+  // Later updates of one tool call usually omit its title.
+  const toolNames = new Map<string, string>()
   const clientApp = createAcpClientApp({ name: 'orsus-subagent-acp' })
     .onNotification(methods.client.session.update, ({ params }) => {
       const update = params.update
@@ -592,11 +643,24 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
             text: chunk,
           })
         }
+      } else if (update.sessionUpdate === 'agent_thought_chunk') {
+        const text = acpContentText(update.content)
+        if (text.length > 0) {
+          emitEvent({ kind: 'thinking', runId: eventRunId, harnessId: eventHarnessId, timestamp: Date.now(), text })
+        }
       } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
         const rec = update as Readonly<Record<string, unknown>>
+        const callId = typeof rec['toolCallId'] === 'string' ? rec['toolCallId'] : undefined
         const toolName = typeof rec['title'] === 'string' && rec['title'].trim().length > 0
           ? rec['title'].trim()
-          : (typeof rec['kind'] === 'string' ? rec['kind'] : 'tool')
+          : toolNames.get(callId ?? '') ?? (typeof rec['kind'] === 'string' ? rec['kind'] : 'tool')
+        if (callId !== undefined) toolNames.set(callId, toolName)
+        const input = rec['rawInput'] === undefined ? undefined : JSON.stringify(rec['rawInput'], null, 2)
+        const output = Array.isArray(rec['content'])
+          ? rec['content'].map((part: unknown) => typeof part === 'object' && part !== null && 'content' in part
+            ? acpContentText(part.content as Parameters<typeof acpContentText>[0])
+            : '').join('')
+          : ''
         const rawStatus = typeof rec['status'] === 'string' ? rec['status'] : ''
         const status: 'started' | 'completed' | 'denied' | 'failed' = rawStatus === 'completed'
           ? 'completed'
@@ -611,8 +675,10 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
           harnessId: eventHarnessId,
           timestamp: Date.now(),
           toolName,
-          ...typeof rec['toolCallId'] === 'string' ? { callId: rec['toolCallId'] } : {},
+          ...callId === undefined ? {} : { callId },
           status,
+          ...input === undefined ? {} : { input },
+          ...output === '' ? {} : { output },
         })
         const diff = extractDiffFromUpdate(rec)
         if (diff !== undefined) {
@@ -744,6 +810,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   // Read at every return so a partial answer survives a later cancel/error.
   const collectOutput = (): readonly ContentBlock[] => fold.collect() ?? []
 
+  let modelRefusal: string | undefined
   // Establish the remote session before publishing a handle. Any failure owns
   // the still-private process and therefore reaps it before rejecting.
   try {
@@ -765,6 +832,25 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
           )
         }
         sessionId = returnedSessionId
+        const option = modelOption(Reflect.get(session, 'configOptions'))
+        if (option !== undefined) {
+          emitEvent({
+            kind: 'session', runId: eventRunId, harnessId: eventHarnessId, timestamp: Date.now(),
+            models: option.models, ...option.current === undefined ? {} : { model: option.current },
+          })
+        }
+        if (spec.model !== undefined && spec.model !== option?.current) {
+          if (option?.models.some(model => model.id === spec.model) !== true) {
+            modelRefusal = `The CLI does not offer the model "${spec.model}".`
+          } else {
+            try {
+              await agent.request(methods.agent.session.setConfigOption, { sessionId, configId: option.id, value: spec.model })
+            } catch (error: unknown) {
+              reportFailure(spec, error)
+              modelRefusal = `The CLI does not accept the model "${spec.model}".`
+            }
+          }
+        }
         /* v8 ignore next -- cancelSettled wins the startup race before this post-response guard can settle it. */
         if (flags.cancelled) throw new Error('subagent cancelled before the ACP session started')
       })(),
@@ -827,6 +913,11 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   let diagnostic: string | undefined
   const result: Promise<SubagentResult> = settleRunResult({
     attempt: async (): Promise<SubagentResult> => {
+      if (modelRefusal !== undefined) {
+        flags.settled = true
+        diagnostic = modelRefusal
+        return { output: [], diagnostic, stopReason: 'error' }
+      }
       try {
         const promptResult = await Promise.race([
           agent.request(methods.agent.session.prompt, {
@@ -849,7 +940,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         if (!flags.cancelled) {
           const outcome = await observeProcessOutcome(request.signal)
           const facts = outcome === undefined
-            ? { stage: 'prompt', category: 'transport' } as const
+            ? { stage: 'prompt', category: asksForSignIn(error) ? 'sign-in' : 'transport' } as const
             : { stage: 'process', category: 'process-exit', outcome } as const
           diagnostic = diagnosticText(facts, latestPermission)
         }

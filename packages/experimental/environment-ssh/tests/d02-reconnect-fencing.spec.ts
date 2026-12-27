@@ -50,6 +50,30 @@ function makeSpec(alias: string) {
 }
 
 describe('D02 SSH reconnect generational fencing', () => {
+  it('opens a fresh link after terminal disconnection and keeps transient reconnects on the same link', async () => {
+    const first = fakeLink('first')
+    const next = fakeLink('next')
+    let report: ((state: SshConnectionStateChange) => void) | undefined
+    const open = vi.fn<SshHelperLinkFactory['open']>()
+      .mockResolvedValueOnce({ ...first, onStateChange: (listener) => {
+        report = listener
+        return () => { report = undefined }
+      } })
+      .mockResolvedValue(next)
+    const provider = new SshEnvironmentProvider({ aliases: new Map([[GPU_ALIAS, GPU_CONFIG]]), links: { open } })
+    const { instanceId } = await provider.create(makeSpec(GPU_ALIAS), EnvironmentId('env-ssh-terminal'))
+    await provider.start(instanceId)
+    report?.({ state: 'reconnecting' })
+    await provider.connect(instanceId)
+    expect(open).toHaveBeenCalledTimes(1)
+    report?.({ state: 'disconnected' })
+    expect(first.disposed).toHaveBeenCalledOnce()
+    await provider.connect(instanceId)
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(provider.connectionStateOf(GPU_ALIAS)).toBe('connected')
+    await provider.dispose()
+  })
+
   it('ignores late rejection and disposes late link from a superseded open generation', async () => {
     const states: SshConnectionStateChange[] = []
     const open1Gate = Promise.withResolvers<SshHelperLink>()
@@ -86,6 +110,7 @@ describe('D02 SSH reconnect generational fencing', () => {
     await releasePromise
     expect(provider.connectionStateOf(GPU_ALIAS)).toBe('connected')
     expect(states.at(-1)?.state).toBe('connected')
+    await (await provider.connect(instanceId)).close()
 
     // Cleanup cleanly.
     await provider.dispose()

@@ -383,7 +383,12 @@ export function apply(ctx: ClientContext): void {
         const kindsRecord = snapshot.kinds as Readonly<
           Record<string, { readonly items: readonly Record<string, unknown>[] } | undefined>
         >
-        const rawSessionId = request.sessionId?.trim() || undefined
+        const linkedRun = request.runId === undefined ? undefined : kindsRecord['run']?.items.find(row => row['id'] === request.runId)
+        const recorded = linkedRun?.['session']
+        const rawSessionId = request.sessionId?.trim()
+          || (typeof recorded === 'string' ? recorded.trim() : '')
+          || (request.createIfMissing === false ? taskRow?.sessionId?.trim() : undefined)
+          || undefined
         const explicitChannel = request.originChannelId?.trim() || undefined
         const chatPrefixedChannel = rawSessionId?.startsWith('chat:') ? rawSessionId.slice('chat:'.length).trim() || undefined : undefined
         const taskOriginChannel = taskRow?.originChannelId?.trim() || undefined
@@ -469,45 +474,28 @@ export function apply(ctx: ClientContext): void {
           return
         }
 
-        const resolvedSessionId = isResidentThread ? undefined : resolveWorkSessionId(rawSessionId)
+        const resolvedSessionId = resolveWorkSessionId(rawSessionId)
         const { agent } = request
 
-        // Opening an existing linked session MUST navigate directly and NEVER silently create a
-        // replacement session or overwrite run.session.
-        if (resolvedSessionId !== undefined && request.createIfMissing !== true) {
-          if (agent !== undefined) {
-            await store.act('bindSessionAgent', { sessionId: resolvedSessionId, agent, title: request.title })
-          }
-          const sessions = kit.optionalService(ctx, 'sessions') as {
-            readonly list?: { readonly getSnapshot?: () => { readonly byId?: Readonly<Record<string, unknown>> } }
-            readonly refresh?: () => Promise<unknown>
-            readonly selectSession?: (id: string) => void
-          } | undefined
-          const byId = sessions?.list?.getSnapshot?.().byId
-          if (byId !== undefined && !(resolvedSessionId in byId) && typeof sessions?.refresh === 'function') {
-            try { await sessions.refresh() } catch (_err: unknown) {
-              // Refresh failure still attempts direct navigation to the linked session id.
-            }
-          }
-          ctx.get('layout')?.selectPanel(null)
-          sessions?.selectSession?.(resolvedSessionId)
-          const uiWorkspace = kit.optionalService(ctx, 'uiWorkspace') as {
-            readonly openSession?: (id: string, options?: { readonly turnSeq?: number; readonly highlightText?: string }) => void
-          } | undefined
+        const signal = access()?.getSnapshot().signal
+        if (resolvedSessionId !== undefined) {
           const turnSeq = request.turnSeq ?? (typeof taskRow?.sessionTurnSeq === 'number' ? taskRow.sessionTurnSeq : undefined)
-          const navOptions = {
+          const anchor = {
             ...(turnSeq === undefined ? {} : { turnSeq }),
             ...(request.task === '' ? {} : { highlightText: request.task }),
           }
-          if (Object.keys(navOptions).length > 0) {
-            uiWorkspace?.openSession?.(resolvedSessionId, navOptions)
-          } else {
-            uiWorkspace?.openSession?.(resolvedSessionId)
-          }
+          await kit.openSessionWithPrompt({
+            get: name => kit.optionalService(ctx, name),
+            sessionId: resolvedSessionId,
+            signal,
+            ...(Object.keys(anchor).length === 0 ? {} : { anchor }),
+            title: request.title,
+            prompt: '',
+            closePanel: () => { ctx.get('layout')?.selectPanel(null) },
+          })
           return
         }
 
-        // P0 guard: when caller explicitly forbids creating a new session, NEVER fall through to openSessionWithPrompt.
         if (request.createIfMissing === false) return
 
         const buildTaskPrompt = (): string => {
@@ -530,17 +518,37 @@ export function apply(ctx: ClientContext): void {
           }
           return lines.join('\n')
         }
-        const sessionTitle = request.task !== '' && !request.title.startsWith(`${request.task}: `)
-          ? `${request.task}: ${request.title}`
-          : request.title
+        const sessionTitle = request.title.trim() !== '' ? request.title.trim() : request.task
+        const item = request.task !== '' ? { kind: 'task' as const, ref: request.task }
+          : request.project !== '' ? { kind: 'project' as const, ref: request.project }
+            : request.blockId !== undefined ? { kind: 'task' as const, ref: `block:${request.blockId}` }
+              : undefined
+        const itemSpace = (request.task !== '' ? kindsRecord['task'] : kindsRecord['project'])?.items
+          .find(row => row['id'] === (request.task !== '' ? request.task : request.project))?.['spaceId']
+        // A Session another agent answers in is not continued for the agent chosen here.
+        const work = item === undefined ? undefined : {
+          ...item,
+          ...(typeof itemSpace === 'string' ? { spaceId: itemSpace } : {}),
+          ...(agent === undefined ? {} : {
+            variant: agent,
+            accepts: (sessionId: string): boolean => (kindsRecord['session']?.items ?? [])
+              .every(row => row['sessionId'] !== sessionId || typeof row['agent'] !== 'string' || row['agent'] === agent),
+          }),
+        }
         const opened = await kit.openSessionWithPrompt({
           get: name => kit.optionalService(ctx, name),
-          ...(resolvedSessionId === undefined ? {} : { sessionId: resolvedSessionId }),
+          work,
           title: sessionTitle,
+          signal,
           prompt: buildTaskPrompt(),
           ...(agent === undefined ? {} : {
             bindAgent: async (sessionId: string): Promise<void> => {
-              await store.act('bindSessionAgent', { sessionId, agent, title: request.title })
+              await store.act('bindSessionAgent', {
+                sessionId,
+                agent,
+                title: request.title,
+                ...(request.task === '' && request.project !== '' ? { project: request.project } : {}),
+              })
             },
             createViaStore: async (cwd: string | undefined): Promise<unknown> => {
               const created = await store.act('createSession', {
@@ -555,7 +563,8 @@ export function apply(ctx: ClientContext): void {
           }),
           closePanel: () => { ctx.get('layout')?.selectPanel(null) },
         })
-        if (opened?.created !== true) return
+        // Nothing was linked before, so the item records the Session even when it already existed.
+        if (opened === undefined) return
         const createdSessionId = opened.id
 
         if (request.runId !== undefined) {

@@ -205,6 +205,49 @@ describe('connecting', () => {
     expect(updated.baseUrl).toBe(`127.0.0.1:${movedServer.port}`)
   })
 
+  it('keeps OAuth grants separate when file access confirms no unique account identity', async () => {
+    const w = await boot()
+    world = w
+    w.ctx.provide('webServer' as never, { getOrigin: () => 'http://127.0.0.1:13000', register: () => () => {} } as never)
+    const oauth = oauth2({
+      help: { en: 'Sign in', zh: '登录' }, clientSecret: true,
+      endpoints: { authorize: 'https://127.0.0.1:18001/authorize', token: 'https://127.0.0.1:18002/exchange' },
+    })
+    w.service.registerApp(demoApp({
+      server: { kind: 'fixed', url: 'https://127.0.0.1:18003' },
+      auth: [{ ...oauth, fields: [...oauth.fields, { key: 'fileId', kind: 'text', label: { en: 'File ID', zh: '文件 ID' } }] }],
+      async check(ctx) {
+        await ctx.http.send({ path: 'documents/{id}', params: { id: ctx.secret('fileId') ?? '' } })
+        return { account: 'Documents', renewal: 'separate' }
+      },
+    }, 'oauth-docs'))
+    w.ctx.credentials.setPrincipalScope('account-office')
+    const signIn = Reflect.get(Reflect.get(w.service, 'deps') as object, 'signIn') as {
+      callback: (url: URL) => Promise<{ status: number }>
+    }
+    for (const grant of ['first', 'second']) {
+      w.server.respond = (_, path) => path === '/exchange' ? json({ access_token: grant, expires_in: 3600 }) : json({})
+      const flow = await w.service.signInBegin(ada, {
+        app: 'oauth-docs', method: 'oauth', access: 'member',
+        values: { clientId: 'test', clientSecret: 'test-secret', fileId: 'same-file' },
+      })
+      if (flow.kind !== 'browser') throw new Error('expected browser flow')
+      const start = new URL(flow.url)
+      expect(start.origin).toBe('https://127.0.0.1:18001')
+      expect(start.searchParams.has('fileId')).toBe(false)
+      const callback = new URL('http://127.0.0.1:13000/api/integrations/oauth-callback')
+      callback.searchParams.set('code', grant)
+      callback.searchParams.set('state', start.searchParams.get('state') ?? '')
+      const reply = await signIn.callback(callback)
+      expect(reply.status, JSON.stringify(w.service.signInState(ada, flow.flow))).toBe(200)
+      expect(w.server.requests.slice(-2)).toMatchObject([
+        { url: 'https://127.0.0.1:18002/exchange' },
+        { url: 'https://127.0.0.1:18003/documents/same-file', authorization: 'Bearer ' + grant },
+      ])
+    }
+    expect(w.service.connections(ada).filter(row => row.app === 'oauth-docs')).toHaveLength(2)
+  })
+
   it('blocks cross-account OAuth vault writes while preserving the first account connection across scope switches', async () => {
     const w = await boot()
     world = w
@@ -356,6 +399,30 @@ describe('connecting', () => {
 })
 
 describe('calls', () => {
+  it('refuses a mixed allow update atomically and enforces confirmation after reset and on automatic reads', async () => {
+    const w = await boot()
+    world = w
+    const operations = demoApp().operations.map(item => ({
+      ...item, requireApproval: item.id === 'issue.create' || item.id === 'whoami',
+    }))
+    w.service.registerApp(demoApp({ operations }, 'protected'))
+    const { id } = await w.connect(ada, { app: 'protected' })
+    await w.service.update(ada, id, { rules: { 'issue.create': 'block', 'cache.purge': 'allow' } })
+    await expect(w.service.update(ada, id, {
+      rules: { 'cache.purge': 'block', 'issue.create': 'allow' },
+    })).rejects.toMatchObject({ code: 'INTEGRATION_NOT_ALLOWED' })
+    expect(w.service.prepare(create(id)).connection.rules).toMatchObject({ 'issue.create': 'block', 'cache.purge': 'allow' })
+    await expect(w.service.call(approved(create(id)))).rejects.toThrow('is blocked')
+    await w.service.update(ada, id, { rules: { 'issue.create': null } })
+    expect(w.service.prepare(create(id)).rule).toBe('ask')
+    await expect(w.service.call(create(id))).rejects.toThrow('needs the approval')
+    await expect(w.service.call({ ...create(id), automationId: 'rule' })).rejects.toThrow('needs the approval')
+    await expect(w.service.read(ada, id, 'whoami', {}, signal())).rejects.toThrow('needs the approval')
+    expect(sent(w, 'POST')).toBe(0)
+    await w.service.call(approved(create(id)))
+    expect(sent(w, 'POST')).toBe(1)
+  })
+
   it('runs a change only with the approval of exactly this content, and never a blocked one', async () => {
     const w = await boot()
     world = w

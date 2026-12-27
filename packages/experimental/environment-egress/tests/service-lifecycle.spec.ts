@@ -215,6 +215,8 @@ describe('ctx.egress service', () => {
 
     expect(await harness.ctx.egress.resolveDns(ENV, 'good.test')).toEqual(['93.184.216.34'])
     await expect(harness.ctx.egress.resolveDns(ENV, 'rebind.test')).rejects.toThrow(/private or internal/)
+    answers['rebind.test'] = ['198.18.0.2', '93.184.216.34']
+    await expect(harness.ctx.egress.resolveDns(ENV, 'rebind.test')).rejects.toThrow(/private or internal/)
     await expect(harness.ctx.egress.resolveDns(ENV, 'blocked.test')).rejects.toMatchObject({ code: 'EGRESS_DENIED' })
     await expect(harness.ctx.egress.resolveDns(ENV, 'under_score')).rejects.toMatchObject({ code: 'EGRESS_DENIED' })
     const denials = harness.ctx.egress.listAudit({ component: 'dns', decision: 'deny' })

@@ -48,8 +48,6 @@ function stubServices(runtime: SlotTestRuntime, services: Readonly<Record<string
   )) as typeof runtime.ctx.get)
 }
 
-const createSessionController = (createSession: () => Promise<{ sessionId: string }>) => ({ createSession })
-
 function storeGoalState(owner: string, ownerKind: 'agent' | 'human'): WorkspaceState {
   const goal = {
     id: 'g-store', rev: 1, title: 'Store goal', owner, people: [],
@@ -143,8 +141,8 @@ describe('Goals browser plugin', () => {
       },
     } as never)
     await slot.view.findByText('Grow')
-    expect(slot.view.getByText(/Yuki Lin/)).toBeTruthy()
     slot.view.getByText('Grow').click()
+    expect(await slot.view.findByText(/Yuki Lin/)).toBeTruthy()
     ;(await slot.view.findByRole('button', { name: en.moreActions })).click()
     ;(await screen.findByRole('menuitem', { name: en.archive })).click()
     await vi.waitFor(() => { expect(fake.store.act).toHaveBeenCalledWith('archiveGoal', { id: 'g1' }) })
@@ -279,10 +277,11 @@ describe('Goals browser plugin', () => {
     expect(createCalls).toEqual([{ workspaceId: 'ws-mounted-1' }])
     expect(fake.store.act).toHaveBeenCalledWith('bindSessionAgent', {
       sessionId: 'ses-goal-1',
+      goal: 'g-exec',
       agent: 'agent-1',
-      title: `${en.panel}: Lift activation to 40%`,
+      title: 'Lift activation to 40%',
     })
-    expect(rename).toHaveBeenCalledWith(`${en.panel}: Lift activation to 40%`)
+    expect(rename).toHaveBeenCalledWith('Lift activation to 40%')
     expect(selectSession).toHaveBeenCalledWith('ses-goal-1')
     expect(openSession).toHaveBeenCalledWith('ses-goal-1')
     expect(selectPanel).toHaveBeenCalledWith(null)
@@ -291,13 +290,20 @@ describe('Goals browser plugin', () => {
     expect(sentBlocks?.[0]?.text).toContain('Activation rate: 25 / 40%')
     expect(sentBlocks?.[0]?.text).toContain('Linked Projects: Growth')
 
-    // Reopening the active session navigates without duplicating the prompt or creating another session.
+    // Reopening while running navigates without duplicating the prompt or creating another session.
     sessionCatalog['ses-goal-1'] = { id: 'ses-goal-1', blank: false, running: true }
     const reopenBtn = await agentItem(slot.view, en['agentSession.open'])
     reopenBtn.click()
     await vi.waitFor(() => { expect(selectSession).toHaveBeenCalledTimes(2) })
     expect(createCalls).toHaveLength(1)
     expect(prompt).toHaveBeenCalledTimes(1)
+
+    // Pressing "Let <agent> work on it" again once the existing goal session is idle continues that same session
+    // instead of creating a second one.
+    sessionCatalog['ses-goal-1'] = { id: 'ses-goal-1', blank: false, running: false }
+    fireEvent.click(slot.view.getByRole('button', { name: 'Advance with Scout' }))
+    await vi.waitFor(() => { expect(prompt).toHaveBeenCalledTimes(2) })
+    expect(createCalls).toHaveLength(1)
   })
 
   it('openGoalSession falls back to workspaces.initializeDefault when workspaces.list is empty so sessions still bind to a mounted workspace', async () => {
@@ -313,14 +319,14 @@ describe('Goals browser plugin', () => {
       },
     } as never)
 
-    const createSession = vi.fn(async () => ({ sessionId: 'ses-init-1' }))
+    const forWork = vi.fn(async () => ({ sessionId: 'ses-init-1' as never, created: true }))
+    runtime.sessions.stubForWork(forWork)
     const initializeDefault = vi.fn(async () => ({ workspaceId: 'ws-default', path: '/srv/default-ws' }))
     const mockServices: Record<string, unknown> = {
       workspaces: {
         list: { getSnapshot: () => ({ items: [] }) },
         initializeDefault,
       },
-      sessionController: { createSession },
       layout: { selectPanel: vi.fn() },
     }
     const origGet = (runtime.ctx as { get(name: string): unknown }).get.bind(runtime.ctx)
@@ -332,9 +338,9 @@ describe('Goals browser plugin', () => {
     ;(await slot.view.findByText('Ship mobile beta')).click()
     ;(await agentItem(slot.view, en['agentSession.advance'])).click()
 
-    await vi.waitFor(() => { expect(createSession).toHaveBeenCalledTimes(1) })
+    await vi.waitFor(() => { expect(forWork).toHaveBeenCalledTimes(1) })
     expect(initializeDefault).toHaveBeenCalledTimes(1)
-    expect(createSession).toHaveBeenCalledWith({ cwd: '/srv/default-ws', workspaceId: 'ws-default' })
+    expect(forWork).toHaveBeenCalledWith(expect.objectContaining({ kind: 'goal', workspaceId: 'ws-default' }))
   })
 
   it('opens the account sign-in dialog from the signed-out gate', async () => {
@@ -348,8 +354,8 @@ describe('Goals browser plugin', () => {
   })
 
   it.each([
-    ['a workspace path without an id', [{ path: '/srv/only-path' }], { agent: 'agent-1', title: `${en.panel}: Store goal`, cwd: '/srv/only-path' }],
-    ['no workspace', [], { agent: 'agent-1', title: `${en.panel}: Store goal` }],
+    ['a workspace path without an id', [{ path: '/srv/only-path' }], { agent: 'agent-1', title: 'Store goal', cwd: '/srv/only-path' }],
+    ['no workspace', [], { agent: 'agent-1', title: 'Store goal' }],
   ])('creates the agent session through the store when no client session service exists (%s)', async (_label, workspaces, createArgs) => {
     const { runtime, fake } = await setup(true, storeGoalState('agent-1', 'agent'))
     fake.store.act.mockImplementation(async (action: string) => (
@@ -368,9 +374,31 @@ describe('Goals browser plugin', () => {
     expect(fake.store.act).toHaveBeenCalledWith('createSession', createArgs)
     expect(fake.store.act).toHaveBeenCalledWith('bindSessionAgent', {
       sessionId: 'ses-store-1',
+      goal: 'g-store',
       agent: 'agent-1',
-      title: `${en.panel}: Store goal`,
+      title: 'Store goal',
     })
+  })
+
+  it('reopens the member’s stored goal session after a fresh mount without sending another prompt', async () => {
+    const state = storeGoalState('agent-1', 'agent')
+    const items = [
+      { goal: 'g-store', agent: 'agent-2', sessionId: 'other' },
+      { goal: 'g-store', agent: 'agent-1', sessionId: 'closed', status: 'closed' },
+      { goal: 'g-store', agent: 'agent-1', sessionId: 'previous' },
+    ]
+    const { runtime, fake } = await setup(true, {
+      ...state, kinds: { ...state.kinds, session: { status: 'ready', items } } as never,
+    })
+    const openSession = vi.fn()
+    const forWork = vi.fn(async (request: { keep?: string }) => ({ sessionId: request.keep as never, created: false }))
+    runtime.sessions.stubForWork(forWork)
+    stubServices(runtime, { uiWorkspace: { openSession }, layout: { selectPanel: vi.fn() } })
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.click(await slot.view.findByText('Store goal'))
+    fireEvent.click(await agentItem(slot.view, en['agentSession.open']))
+    await vi.waitFor(() => { expect(openSession).toHaveBeenCalledWith('previous') })
+    expect(fake.store.act).not.toHaveBeenCalled()
   })
 
   it('closes the panel without binding an agent when the store cannot create the session', async () => {
@@ -393,15 +421,15 @@ describe('Goals browser plugin', () => {
 
   it('opens a goal session without an agent binding when the owner is a human', async () => {
     const { runtime, fake } = await setup(true, storeGoalState('yuki', 'human'))
-    const createSession = vi.fn(async () => ({ sessionId: 'ses-human-1' }))
-    const selectPanel = vi.fn()
-    stubServices(runtime, { sessionController: createSessionController(createSession), layout: { selectPanel } })
+    const forWork = vi.fn(async () => ({ sessionId: 'ses-human-1' as never, created: true }))
+    runtime.sessions.stubForWork(forWork)
+    stubServices(runtime, { layout: { selectPanel: vi.fn() } })
 
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     fireEvent.click(await slot.view.findByText('Store goal'))
     fireEvent.click(await agentItem(slot.view, en['agentSession.advance']))
 
-    await vi.waitFor(() => { expect(createSession).toHaveBeenCalledTimes(1) })
+    await vi.waitFor(() => { expect(forWork).toHaveBeenCalledWith(expect.objectContaining({ kind: 'goal', title: 'Store goal' })) })
     expect(fake.store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
   })
 

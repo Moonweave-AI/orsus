@@ -1,6 +1,6 @@
 /** Custom theme builder: three core inputs, optional overrides, contrast warnings, and a live preview. */
 import { useMemo, useState, type JSX } from 'react'
-import { Button, Dialog, Input, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Dialog, Input, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { OVERRIDE_KEYS, contrastWarnings, generateTheme, type HexColor, type ThemeOverrides, type ThemeSpec } from '../theme-spec.ts'
 import { ColorField } from './ColorField.tsx'
@@ -56,10 +56,16 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
   }
   const save = async (): Promise<void> => {
     setBusy(true)
-    const message = await onSave(trimmed, spec)
-    setBusy(false)
-    if (message === undefined) onClose()
-    else setFailure(message)
+    setFailure(undefined)
+    try {
+      const message = await onSave(trimmed, spec)
+      if (message === undefined) onClose()
+      else setFailure(message)
+    } catch (error: unknown) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
   }
   const slider = (key: 'contrast' | 'saturation'): JSX.Element => (
     <div className={css.field}>
@@ -135,7 +141,7 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
             <p key={warning.key} role="status" className={css.warning}>
               {t('member.builder.warning', { key: t(`member.builder.override.${warning.key}`), ratio: String(warning.ratio) })}
             </p>))}
-          {failure !== undefined && <p role="alert" className={css.error}>{t('member.saveFailed', { message: failure })}</p>}
+          {failure !== undefined && <ErrorBar onDismiss={() => { setFailure(undefined) }}>{t('member.saveFailed', { message: failure })}</ErrorBar>}
         </div>
         <div className={css.previewColumn}>
           <span className={css.caption}>{t('member.builder.preview')}</span>

@@ -629,9 +629,9 @@ describe('AskQuestionRow', () => {
     expect(screen.getByText(ARGS)).toBeTruthy()
   })
 
-  it('window-truncated result (call head lost) falls back to the callId summary', () => {
+  it('window-truncated result (call head lost) shows no call id', () => {
     render(<AskQuestionRow {...rowProps(resultNode('', null, { call: null }))} />)
-    expect(screen.getByText('c1')).toBeTruthy()
+    expect(screen.queryByText('c1')).toBeNull()
   })
 
   it('leading toggle expands the raw args body', () => {

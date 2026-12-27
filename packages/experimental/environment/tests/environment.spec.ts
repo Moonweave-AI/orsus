@@ -157,6 +157,18 @@ describe('Environment Service (ctx.environments)', () => {
   })
 
   describe('provider registration and resolution order', () => {
+    it('keeps SSH targets out of Docker and local desktop requests out of SSH', async () => {
+      await mountService({ defaultImage: DIGEST_CORE, providers: ['docker', 'ssh'] })
+      const ssh = createFakeProvider({ kind: 'ssh', isolation: 'remote' })
+      const docker = createFakeProvider({ kind: 'docker' })
+      ctx.environments.registerProvider(docker.provider)
+      ctx.environments.registerProvider(ssh.provider)
+      const image = `ssh/studio@sha256:${'0'.repeat(64)}`
+      expect((await ctx.environments.resolve({ image })).provider).toBe('ssh')
+      await expectEnvError(ctx.environments.resolve({ provider: 'ssh', image: DIGEST_CORE }), 'ENVIRONMENT_INPUT_INVALID')
+      await expectEnvError(ctx.environments.resolve({ provider: 'docker', image }), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    })
+
     it('probes providers in configured preference order and selects the first available', async () => {
       await mountService({ defaultImage: DIGEST_CORE })
       const apple = createFakeProvider({
@@ -391,8 +403,11 @@ describe('Environment Service (ctx.environments)', () => {
       const envId = provisioningList[0]!.id
       expect(provisioningList[0]!.revision).toBe(1)
 
-      // Operations refused while 'provisioning'.
-      await expectEnvError(ctx.environments.lease(envId, WORK_HOLDER), 'ENVIRONMENT_INVALID_STATE')
+      const duplicate = ctx.environments.provision(spec, OWNER_RESIDENT, ACTOR_HUMAN)
+      const waiting = new AbortController()
+      const leaseWhileCreating = ctx.environments.lease(envId, WORK_HOLDER, waiting.signal)
+      waiting.abort(new Error('cancelled waiter'))
+      await expect(leaseWhileCreating).rejects.toThrow('cancelled waiter')
       await expectEnvError(ctx.environments.suspend(envId), 'ENVIRONMENT_INVALID_STATE')
       await expectEnvError(ctx.environments.snapshot(envId, 'pre', ACTOR_HUMAN), 'ENVIRONMENT_INVALID_STATE')
       await expectEnvError(ctx.environments.stats(envId), 'ENVIRONMENT_INVALID_STATE')
@@ -400,6 +415,7 @@ describe('Environment Service (ctx.environments)', () => {
       // 2. Release barrier -> 'stopped' (revision 2).
       createGate.resolve({ instanceId: 'placeholder', workspacePath: '/workspace' })
       const stopped = await provisionPromise
+      expect((await duplicate).id).toBe(envId)
       expect(stopped.state).toBe('stopped')
       expect(stopped.revision).toBe(2)
       expect((await ctx.environments.stats(envId)).running).toBe(false)

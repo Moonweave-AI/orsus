@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-people/controller
  */
 
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ModelCatalog } from '@moonweaveai/orsus-api-remotes/client'
 import {
   readPluginEntity, type EntityBase, type EntityOf, type KindName, type KindView, type PluginEntityView, type Source,
@@ -15,7 +15,7 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import type { ActivityEntry, ActivityId, EntityId, I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PeopleKey, PeopleT } from './locales.ts'
-import type { AgentEnvironment, AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
+import type { AgentEnvironment, AllowanceEntity, PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 
 type EntityView<K extends 'person' | 'team' | 'role' | 'allowance'> = KindView<EntityOf<K>>
 
@@ -92,7 +92,6 @@ export interface NewAgent {
   readonly prompt?: string
   readonly roleId?: string
   readonly autonomy?: 'ask' | 'auto' | 'full'
-  readonly duties: readonly Duty[]
 }
 
 /** Result of reading the activity log. */
@@ -145,7 +144,7 @@ export function outcomeOf(result: StoreResult): Outcome {
   const mapped = kit.mapStoreOutcome(
     result,
     reasonKey,
-    bindings => ({ ok: false as const, key: 'reason.in-use' as const, bindings: bindings.map(binding => binding.label ?? binding.id) }),
+    bindings => ({ ok: false as const, key: 'reason.in-use' as const, bindings: bindings.map(binding => binding.label ?? formatUiPrimitiveText('unnamed.item')) }),
   )
   if (!result.ok && !mapped.ok && result.status !== 'pending' && result.status !== 'unavailable' && result.status !== 'in-use') {
     const rawMessage = result.reason.params?.['message'] ?? result.reason.params?.['detail']
@@ -425,7 +424,6 @@ export class OrgController {
       ...agent.avatar === undefined || agent.avatar === '' ? {} : { avatar: agent.avatar },
       ...agent.prompt === undefined || agent.prompt === '' ? {} : { prompt: agent.prompt },
       ...agent.roleId === undefined ? {} : { roleId: agent.roleId }, ...agent.autonomy === undefined ? {} : { autonomy: agent.autonomy },
-      ...agent.duties.length === 0 ? {} : { duties: agent.duties.map(duty => ({ ...duty })) },
     }
     return outcomeOf(await this.act('createAgent', input))
   }
@@ -556,15 +554,13 @@ export class OrgController {
     readonly roleId?: string | null
     readonly reportsTo?: string | null
     readonly skills?: readonly string[]
-    readonly duties?: readonly Duty[]
     readonly autonomy?: 'ask' | 'auto' | 'full' | null
     readonly environment?: AgentEnvironment | null
     readonly paused?: boolean
   }): Promise<Outcome> {
-    const { duties, skills, environment, ...rest } = input
+    const { skills, environment, ...rest } = input
     return await this.serializeAgent(input.id, async () => outcomeOf(await this.act('saveAgentProfile', {
       ...rest,
-      ...(duties === undefined ? {} : { duties: duties.map(duty => ({ ...duty })) }),
       ...(skills === undefined ? {} : { skills: [...skills] }),
       ...(environment === undefined ? {} : { environment: environment === null ? null : { ...environment } }),
     })))
@@ -584,13 +580,8 @@ export class OrgController {
     readonly prompt?: string
     readonly roleId?: string | null
     readonly paused?: boolean
-    readonly duties?: readonly Duty[]
   }): Promise<Outcome> {
-    const { duties, ...rest } = patch
-    return await this.serializeAgent(id, async () => outcomeOf(await this.act('updateAgent', {
-      id,
-      patch: { ...rest, ...duties === undefined ? {} : { duties: duties.map(duty => ({ ...duty })) } },
-    })))
+    return await this.serializeAgent(id, async () => outcomeOf(await this.act('updateAgent', { id, patch })))
   }
 
   /**

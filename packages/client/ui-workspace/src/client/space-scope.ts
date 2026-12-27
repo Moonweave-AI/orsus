@@ -6,6 +6,7 @@ import { workspaceDisplayTitle } from '@moonweaveai/orsus-api-workspace-controll
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { isAutomationWork } from './tree.ts'
 
 const OPAQUE_ID_RE = new RegExp(
   '^(?:'
@@ -381,15 +382,13 @@ function isZeroTurnBlankStub(summary: SessionSummary | undefined): boolean {
   if (summary === undefined) return false
   if ((summary.retainedBy.mainView ?? 0) > 0) return false
   if (summary.running) return false
-  return  summary.blank
+  return summary.blank
 }
 
 function isLegacyStubSession(summary: SessionSummary | undefined): boolean {
   if (summary === undefined) return false
   if ((summary.retainedBy.mainView ?? 0) > 0) return false
-  if (summary.blank) return true
-  if (summary.running) return false
-  return formatSessionDisplayLabel(summary.title ?? summary.displayTitle) === ''
+  return summary.blank
 }
 
 /**
@@ -439,12 +438,12 @@ export function filterSessionsForSpace(
   scope: WorkspaceSpaceScope,
 ): SessionListState {
   if (scope.activeSpaceId === null) {
-    const hasResident = list.ids.some(id => id.startsWith('resident-'))
-      || Object.keys(list.byId).some(id => id.startsWith('resident-'))
+    const internal = (id: string): boolean => id.startsWith('resident-') && !isAutomationWork(list, id as SessionId)
+    const hasResident = list.ids.some(internal) || Object.keys(list.byId).some(internal)
     if (!hasResident) return list
-    const ids = list.ids.filter(id => !id.startsWith('resident-'))
+    const ids = list.ids.filter(id => !internal(id))
     const byId = Object.fromEntries(
-      Object.entries(list.byId).filter(([id]) => !id.startsWith('resident-')),
+      Object.entries(list.byId).filter(([id]) => !internal(id)),
     )
     return { ...list, ids, byId }
   }
@@ -454,7 +453,8 @@ export function filterSessionsForSpace(
   const admitted = (id: SessionId): boolean => {
     const cached = cache.get(id)
     if (cached !== undefined) return cached
-    if (id.startsWith('resident-')) {
+    const automation = id.startsWith('resident-') && isAutomationWork(list, id)
+    if (id.startsWith('resident-') && !automation) {
       cache.set(id, false)
       return false
     }
@@ -465,6 +465,7 @@ export function filterSessionsForSpace(
     }
     const classification = classifySessionForSpace(id, list, index, scope, new Set())
     const ok = classification === 'admitted'
+      || (automation && classification !== 'foreign')
       || (classification === 'legacy' && allowLegacy && !isLegacyStubSession(summary))
     cache.set(id, ok)
     return ok

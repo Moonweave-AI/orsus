@@ -1,6 +1,6 @@
 /** Complete provider consent while the authorization link's attempt is displayed. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedAccountFailureCode, FeedAccountResult } from '@moonweaveai/orsus-feed-collector/types'
 import { webLink } from './FeedItems.tsx'
@@ -86,12 +86,12 @@ export function FeedAuthorizationLink<T>({
     {qrImage !== undefined ? qr ? <div>
       <p>{t('authorizationScanKugou')}</p>
       <img className={css.authorizationQr} src={qr} alt={t('authorizationScanKugou')} onLoad={start} onError={() => { onFailure('protocol') }} />
-    </div> : <p role="alert">{t('accountProtocol')}</p>
-      : href ? <a href={href} target="_blank" rel="noreferrer" onClick={start}>{t('authorize')}</a>
-        : <p role="alert">{t('accountProtocol')}</p>}
+    </div> : <ErrorBar>{t('accountProtocol')}</ErrorBar>
+      : href ? <a href={href} target="_blank" rel="noreferrer" data-external-link onClick={start}>{t('authorize')}</a>
+        : <ErrorBar>{t('accountProtocol')}</ErrorBar>}
     {state === 'waiting' && <p role="status">{t(qr ? 'authorizationWaitingKugou' : 'authorizationWaiting')}</p>}
     {state === 'retry' && <>
-      <p role="alert">{t('authorizationCheckFailed')}</p>
+      <ErrorBar>{t('authorizationCheckFailed')}</ErrorBar>
       <Button size="sm" variant="secondary" onClick={start}>{t('retry')}</Button>
     </>}
     <Button size="sm" variant="ghost" onClick={() => { stop(); onClose() }}>{t('closeAuthorization')}</Button>

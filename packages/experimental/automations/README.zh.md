@@ -30,7 +30,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-当页面、数据库或项目需要携带规则时选用，例如“任务变为完成时通知负责人”或“每周一请分析师常驻成员写一份摘要”。其他包调用该服务。本包不注册模型工具。它注册 `a2a-call`、`mcp-call` 和 `http` 执行器。`a2a-call` 在 `ctx.a2aPeers` 存在时调用它。`mcp-call` 调用已为配置好的 MCP 服务器发布到 `ctx.tools` 的工具。`http` 调用 `httpAllowedHosts` 中的主机名；空名单拒绝所有主机。
+当页面、数据库或项目需要携带规则时选用，例如“任务变为完成时通知负责人”或“每周一请分析师常驻成员写一份摘要”。其他包调用该服务。本包注册自动化创建、列举和更新工具。它注册 `a2a-call`、`mcp-call` 和 `http` 执行器。`a2a-call` 在 `ctx.a2aPeers` 存在时调用它。`mcp-call` 调用已为配置好的 MCP 服务器发布到 `ctx.tools` 的工具。`http` 调用 `httpAllowedHosts` 中的主机名；空名单拒绝所有主机。会话未记录空间时使用已绑定且活跃的智能体所属的空间。`$local` 需要经验证的组织绑定。`automation_list` 返回已绑定的智能体 ID。`ask-resident` 预算包含输入和输出令牌。送达回执指向接受指令的会话，任务是否完成需查看该会话的回复。
 
 ### 最小配置
 
@@ -88,7 +88,9 @@ kind: "package-reference"
 
 本包自己转发 Space 的变化：`space/record-event` 变为 `record.created`、`record.status.changed`、`record.property.changed`、`comment.created` 或 `record.button`，`space/comment-mentioned` 变为 `mention`。`space/group-message` 变为 `chat.message`，只发给授权人在该群组中的规则；智能体的消息和私信从不转发。Space 页面之外的记录由其拥有者用 `attachRecords` 接入并调用 `ingest`：`workspace-work` 为任务这样做，任务因此有 `record.created`、`record.status.changed` 和 `record.due`。`set-property`、`move` 和 `assign` 只修改页面；对这类记录，其回执为 `skipped`。HTTP 路由产生 `webhook` 事件，OneBot 路由产生 `chat.message`。随附的包都不发送 `signal` 事件。已存储的 `signal` 触发器仍可读取，引擎仍会匹配 `ingest` 调用方提供的此类事件；Web 编辑器不会创建这类触发器。
 
-挂载 `ctx.tools` 时，智能体窗口拥有 `automation_create`、`automation_list` 和 `automation_update`。智能体创建的规则属于操控该 Session 的成员，并记录其 `origin`（Session，以及存在时的常驻成员）；`list(scopePage, { sessionId, agentId })` 按窗口读取。只在 Orsus 内部动作的规则立即启用；带对外动作的规则先保存为停用状态，直到成员用 `approveExternal` 开启，智能体对它的修改会将其停用并撤销批准。`dryRun(rule, editor, event?)` 说明未保存规则的每个动作会做什么；应用调用只做准备，从不执行。
+挂载 `ctx.tools` 时，智能体窗口拥有 `automation_create`、`automation_list` 和 `automation_update`。智能体创建的规则属于操控该 Session 的成员，并记录其 `origin`（Session，以及存在时的常驻成员）；`list(scopePage, { sessionId, agentId })` 按窗口读取。`automation_create` 用一张批准卡片（名称、时间、执行者、内容）询问成员，允许后规则即开启；无法询问任何人（批准策略为 `never`），或规则会操作已连接应用等外部服务时保持停用。`ask-resident` 动作可指定接收结果的 `page`，智能体步骤默认交给发起调用的常驻成员。会话工具提交的修改通过引擎的 `onDraftChange` 发布，无需等待首次运行。成员可用 `approveExternal` 持续批准外部操作。智能体只能修改或删除停用的规则。修改触发器、条件或动作会撤销持续批准。智能体可单次运行已启用的内部规则。`dryRun(rule, editor, event?)` 说明未保存规则的每个动作会做什么；应用调用只做准备，从不执行。若会话没有空间，已绑定且活跃的常驻成员提供所属空间。`$local` 章程需要已核实的组织绑定。`automation_list` 返回已绑定的常驻成员标识。`ask-resident` 预算合计输入和输出令牌。送达回执指明接收指令的会话，是否完成需查看回复。要向已有文档追加不重复的来源，常驻成员通过 `workspace_act` 调用 `appendDocSources`，传入 `{ id, items: [{ sourceUrl, text }] }`，按来源网址去重。以回执的 `added`、`skipped` 和 `headRevisionId` 核对追加数量、跳过数量和文档版本。
+
+频道值 `orsus:reply-draft:<群组 ID>` 将回复草稿限定在一个群组内。只有该群组已保存的成员消息能触发规则，消息到达时授权人和智能体都须在群内。唯一的步骤让智能体在工作会话中拟稿，权限上限为 L1，附带群组和原消息 ID。手动运行、通用事件接入和 OneBot 均不能代替该来源。普通频道名和未限定频道的规则保留原有匹配方式。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -142,6 +144,8 @@ kind: "package-reference"
 
 `app-call` 不经过自主性门禁，由连接决定每次调用：被禁止的操作拒绝执行，允许的直接执行，需要询问的操作要么使用成员保存规则时给出的批准（绑定连接、操作和未填值的输入），要么在收件箱中展示确切内容后批准。修改触发器、条件或动作会撤销已保存的批准。连接自身账号造成的变更不会启动规则，已启用的规则会让其连接保持监视。没有 `ctx.integrations` 时无法保存此类规则，已保存的规则报告 `unavailable`。
 
+标注 `requireApproval` 的操作不能使用保存规则时的批准。每次事件都会把替换后的输入、操作和连接送至收件箱。恢复执行时，系统核对预览和授权人的单次决定。已有授权额度、内容变更或输入摘要不一致都会阻止调用。
+
 `approvalAuthority(itemId)` 返回待处理外部操作审批背后的当前授权人和范围页面，供决策界面重新检查。
 
 ### 现有 Space 自动化
@@ -150,17 +154,19 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 ### 运行记录
 
-每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时按已存储的回执修复：没有回执时标为 `failed`，条目从未投递的请求变为失败回执。其动作不会重复执行。仍在等待处理的其他批准可以单独结算。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护或 `skip` 重叠策略）、`cancelled`（`cancel` 重叠策略）和 `pending-approval`。每条回执记录 `durationMs`，`ask-resident` 回执还记录其启动的 `sessionId`。被准入推迟的 `ask-resident` 动作不影响运行成功，因为常驻智能体稍后会接收。被准入丢弃的动作视为失败：运行为 `failed`，若其他动作已有进展则为 `partial`，授权者会收到失败提醒。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数。该规则的 `create-record` 动作创建的记录共用源记录的额度，从而停止新页面的级联。
+同一规则的所有运行都投递到同一个常驻成员会话，该会话以规则命名并保留在导航中。运行仍未结束而该会话正在工作时视为运行中。每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时按已存储的回执修复：没有回执时标为 `failed`，条目从未投递的请求变为失败回执。其动作不会重复执行。仍在等待处理的其他批准可以单独结算。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护或 `skip` 重叠策略）、`cancelled`（`cancel` 重叠策略）和 `pending-approval`。每条回执记录 `durationMs`，`ask-resident` 回执还记录其启动的 `sessionId`。被准入推迟的 `ask-resident` 动作不影响运行成功，因为常驻智能体稍后会接收。被准入丢弃的动作视为失败：运行为 `failed`，若其他动作已有进展则为 `partial`，授权者会收到失败提醒。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数。该规则的 `create-record` 动作创建的记录共用源记录的额度，从而停止新页面的级联。
+
+`ask-resident` 运行在代理轮次结束前保持 `running`。指定了页面的步骤在页面发生变化，或代理调用 `automation_nothing_new`（记为 `nothing-new: <原因>`），或 `appendDocSources` 发现页面已有全部条目（记为 `already-there`）时成功；否则以 `page-not-written` 失败。会话投影 `automationAgentWork` 保存每个已投递请求的结果。
 
 ### 定时器
 
 `schedule` 规则采用一种计时：`everyMinutes`（按纪元对齐）、`weekly`（星期集合加当天的分钟数，按 `utcOffsetMinutes`）或五段式 `cron` 表达式（按 `utcOffsetMinutes`）。调用方可以省略 `utcOffsetMinutes`；若同时没有 `timeZone`，规则按所替换规则的时区保存，否则按 `scheduleTimeZone` 保存。明确给出的 `0` 表示 UTC。`weekly` 和 `cron` 还可以给出 IANA 时区 `timeZone`，此时以它代替偏移并跟随夏令时：切换时重复的本地时间只触发一次，被跳过的本地时间当天不触发。纯函数 `nextFire`、`nextFires` 和 `firesBetween` 计算触发时间，并从 `/types` 导出，因此编辑器预览的时间与引擎使用的相同。引擎每 `scheduleTickSeconds` 检查一次，每个时段只触发一次；Host 停机期间错过的时段不会补发。
 
-`overlap` 决定同一规则的上一次运行仍未结束（运行中或等待批准）时新运行的行为：`allow` 并行运行，`skip` 记录一次 `skipped` 运行，`queue`（默认）在范围队列中排在上一次之后，`cancel` 将上一次结束为 `cancelled` 并使其待处理批准过期，然后运行。`previewRunNow(id)` 与 `runNow(id, editor, confirmedRevision)` 为授权人手动启动一次运行，不匹配触发器和条件；授权、重叠策略、回执和批准与事件运行相同，运行记录 `manualBy`。`ownerAgentRule` 与 `recurringTaskRule` 构造负责人智能体（带 `autonomyCap` 的 `ask-resident`）和周期任务（`create-record`）的标准规则；`creatingRun(pageId)` 找到创建某条记录的运行。存在 `ctx.humanInbox` 时，`@moonweaveai/orsus-schedule` 的 `schedule/reminder-delivered` 事件会向每位提醒参与者发布一条 `reminder` 收件箱条目。`record.due` 规则每 `dueScanMinutes` 扫描范围页面的记录，并对每条记录、每个到期时间和每个提前量只触发一次。
+`overlap` 决定同一规则的上一次运行仍未结束（运行中或等待批准）时新运行的行为：`allow` 并行运行，`skip` 记录一次 `skipped` 运行（定时触发的默认值），`queue`（其他触发的默认值）在范围队列中排在上一次之后，`cancel` 将上一次结束为 `cancelled` 并使其待处理批准过期，然后运行。`previewRunNow(id)` 与 `runNow(id, editor, confirmedRevision)` 为授权人手动启动一次运行，不匹配触发器和条件；授权、重叠策略、回执和批准与事件运行相同，运行记录 `manualBy`。`ownerAgentRule` 与 `recurringTaskRule` 构造负责人智能体（带 `autonomyCap` 的 `ask-resident`）和周期任务（`create-record`）的标准规则；`creatingRun(pageId)` 找到创建某条记录的运行。存在 `ctx.humanInbox` 时，`@moonweaveai/orsus-schedule` 的 `schedule/reminder-delivered` 事件会向每位提醒参与者发布一条 `reminder` 收件箱条目。`record.due` 规则每 `dueScanMinutes` 扫描范围页面的记录，并对每条记录、每个到期时间和每个提前量只触发一次。
 
 ### 存储
 
-`automation_rule` 域以版本 3 保存 `rules` 和每条规则的 `rule_stats`。`automation_run` 域以版本 3 保存 `runs` 和以收件箱条目 id 为键的 `pending_external`。打开版本 1 或 2 的存储时会逐版本运行显式迁移，保留其中的行。待批准行可以带上事件信任级别、页面 id 和执行声明。
+第 3 版 `automation_rule` 保存规则、修订记录和提案决定。第 3 版 `automation_run` 保存运行记录、按收件箱条目索引的待处理动作和按规则索引的 `rule_stats`。旧记录缺少可选计数器 `runRevision` 时从零开始。每次保存运行变更时，同一事务都会递增计数器，包括运行结束和审批结果。清理历史不重置计数器。旧版严格读取器无法读取已更新的计数器。打开第 1 或第 2 版存储时会逐版本迁移原有记录。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -176,11 +182,11 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 #### 模型看到的内容
 
-本包不增加工具声明，也不增加 Session 事件。收到 `ask-resident` 触发的常驻成员会看到来自 duty 包的一条 `duty-trigger` 消息；文本写明规则、指令、请求的限制，以及位于不可信数据框内的事件文本。
+具备工具权限的智能体可以看到创建、列举和更新自动化的工具声明。起草会话不能调用工具。收到 `ask-resident` 触发的常驻成员会看到来自 duty 包的一条 `duty-trigger` 消息；文本写明规则、指令、请求的限制，以及位于不可信数据框内的事件文本。
 
 #### 词元影响
 
-每个被投递的 `ask-resident` 动作会增加一条触发消息的文本，其长度受指令长度和每个值约 2000 字符的框定事件摘录限制。其他动作不增加词元。
+每个被投递的 `ask-resident` 动作会增加一条触发消息的文本，其长度受指令长度和每个值约 2000 字符的框定事件摘录限制。工具声明和结果也会消耗词元。
 
 #### KV 缓存影响
 

@@ -139,6 +139,8 @@ export interface ApprovalPresentationRequest {
   readonly capability?: string
   /** True when the call requires a fresh human decision and offers no standing grant. */
   readonly freshApproval?: boolean
+  /** An allowance "for this session" ends with this job. */
+  readonly jobScoped?: boolean
   /** Four-tier risk classification supplied by the Host smart policy. */
   readonly riskTier?: ApprovalRiskTier
   /** Risk severity supplied by the Host smart policy. */
@@ -204,6 +206,8 @@ export class PendingApproval {
   readonly capability: string | undefined
   /** Whether the call requires a fresh human decision with no standing grant. */
   readonly freshApproval: boolean
+  /** Whether an allowance "for this session" ends with this job. */
+  readonly jobScoped: boolean
   /** Host-provided four-tier risk classification, when supplied. */
   readonly riskTier: ApprovalRiskTier | undefined
   /** Host-provided risk severity level, when supplied. */
@@ -250,6 +254,7 @@ export class PendingApproval {
     this.pluginId = request.pluginId
     this.capability = request.capability
     this.freshApproval = request.freshApproval === true
+    this.jobScoped = request.jobScoped === true
     this.riskTier = request.riskTier
     this.riskLevel = request.riskLevel
     this.riskReason = request.riskReason
@@ -370,6 +375,12 @@ export class PendingApproval {
   }
 }
 
+/** The agent an approval card shows. */
+export interface ApprovalRequester {
+  readonly id: string | undefined
+  readonly name: string
+}
+
 /** Locale lookup and optional scope-grant persistence supplied by the approval registration. */
 export interface ApprovalInjected {
   /**
@@ -378,6 +389,12 @@ export interface ApprovalInjected {
    * @returns text for the active UI language.
    */
   resolveReason(reason: NonNullable<ApprovalPresentationRequest['displayReason']>): string
+  /**
+   * Name the agent behind a request that does not name one itself, as its conversation shows it.
+   * @param pending - request being displayed.
+   * @returns the agent's display name, and the id that selects its picture.
+   */
+  requesterOf?: (pending: PendingApproval) => ApprovalRequester
   /**
    * Optional callback that persists a session or permanent allowance / plugin grant before resolving `'allowed-once'`.
    * @param pending - the pending approval being granted.

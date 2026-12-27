@@ -843,6 +843,7 @@ describe('query options and result mapping', () => {
     const diagnostics: string[] = []
     const spec: ClaudeCodeRunSpec = {
       cwd: '/workspace',
+      executable: '/home/li/.local/bin/claude',
       model: 'claude-explicit-model',
       permissionMode: 'acceptEdits',
       env: {
@@ -865,13 +866,13 @@ describe('query options and result mapping', () => {
     expect(options).toMatchObject({
       abortController: controller,
       cwd: '/workspace',
+      pathToClaudeCodeExecutable: '/home/li/.local/bin/claude',
       model: 'claude-explicit-model',
       persistSession: false,
       disallowedTools: ['AskUserQuestion'],
       permissionMode: 'acceptEdits',
       supportedDialogKinds: ['refusal_fallback_prompt'],
     })
-    expect(options).not.toHaveProperty('pathToClaudeCodeExecutable')
     expect(options).not.toHaveProperty('allowDangerouslySkipPermissions')
     expect(options.env).toMatchObject({
       HOST_VISIBLE: 'overridden',
@@ -942,6 +943,7 @@ describe('query options and result mapping', () => {
       }, new AbortController(), () => {}, () => {})
       expect(options.permissionMode).toBe(permissionMode)
       expect(options).not.toHaveProperty('model')
+      expect(options).not.toHaveProperty('pathToClaudeCodeExecutable')
       expect(options.disallowedTools).toEqual(permissionMode === 'plan'
         ? ['AskUserQuestion', 'ExitPlanMode']
         : ['AskUserQuestion'])

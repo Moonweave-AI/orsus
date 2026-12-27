@@ -79,6 +79,7 @@ export function ChannelApprovalBar({
         moreCount: pending.length > 1 ? t('approval.moreCount', { count: pending.length - 1 }) : undefined,
         allowOnce: t('approval.allowOnce'),
         allowSession: t('approval.allowSession'),
+        allowJob: t('approval.allowJob'),
         allowAlways: t('approval.allowAlways'),
         reject: t('approval.reject'),
         failed: t('approval.failed'),

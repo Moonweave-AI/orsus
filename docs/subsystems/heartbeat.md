@@ -134,6 +134,14 @@ registerBusyProbe(probe: BusyProbe): () => void
 spec(resident: ResidentId): HeartbeatSpec | undefined
 
 /**
+ * Look once now, outside the regular interval. Duty admission still applies the daily limit and the pause.
+ * @param resident - resident that looks.
+ * @param options - `respectWindows` applies the working hours, as event-driven looks do.
+ * @returns the thread that looks, or why nothing started.
+ */
+runNow( resident: ResidentId, options?: { readonly respectWindows?: boolean | undefined; readonly why?: LookReason | undefined }, ): Promise<RunNowResult>
+
+/**
  * Read a resident's stored ticks.
  * @param resident - resident to read.
  * @param range - optional lower bound and limit.

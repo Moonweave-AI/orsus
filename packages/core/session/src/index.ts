@@ -27,6 +27,7 @@ import { buildForkSeed } from './fork.ts'
 
 export { buildForkSeed } from './fork.ts'
 export * from './types.ts'
+export { endsSessionGrants } from './grants.ts'
 export { SessionPreparation } from './preparation.ts'
 export type { SessionPreparationOptions } from './preparation.ts'
 export type { AssistantMessage, DeveloperMessage, SystemMessage, ToolResultMessage, UserMessage } from '@moonweaveai/orsus-llm'

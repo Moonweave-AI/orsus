@@ -1,0 +1,24 @@
+Orsus Desktop managed engine for macOS
+
+Lima v2.3.2, Apache License 2.0
+Source https://github.com/lima-vm/lima/tree/v2.3.2
+Binary https://github.com/lima-vm/lima/releases/tag/v2.3.2
+This package includes limactl and the Linux guest agent of its CPU from the upstream distribution.
+See share/doc/lima/LICENSE. Distribution signing can replace the original code signature.
+
+Colima Core v0.10.4 build scripts, MIT License
+Source https://github.com/abiosoft/colima-core/tree/v0.10.4
+Guest image https://github.com/abiosoft/colima-core/releases/tag/v0.10.4
+See colima-core-LICENSE.txt. The build script license does not relicense the guest operating system or software it contains.
+
+The unaltered guest archive includes Ubuntu 24.04 and Docker Engine.
+Guest package notices and license terms are located in /usr/share/doc/*/copyright inside the virtual machine.
+Ubuntu source packages https://launchpad.net/ubuntu/noble/+sources
+Ubuntu intellectual property policy https://ubuntu.com/legal/intellectual-property-policy
+Docker Engine source https://github.com/moby/moby/tree/docker-v29.5.2
+Docker CLI source https://github.com/docker/cli/tree/v29.5.2
+containerd source https://github.com/containerd/containerd
+runc source https://github.com/opencontainers/runc
+
+The Orsus GUI image has its own packages, notices and licenses. Its archive is pinned in computer-image.json.
+The desktop build includes no Docker Desktop application or Colima executable.

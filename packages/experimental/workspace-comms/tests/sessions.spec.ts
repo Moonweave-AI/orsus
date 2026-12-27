@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ActionDefinition } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { spaceOfDirectory } from '../src/index.ts'
 import { setup, type Host } from './harness.ts'
 
 /** Snapshot service that captures no file, for tests of the records; `checkpoint-restore.spec.ts` covers the files. */
@@ -140,19 +141,27 @@ describe('session and checkpoint kinds', () => {
     const actor = host.human(host.owner)
 
     // Bind an unregistered resident id safely without crashing (e.g. demo/custom workspace agent).
-    const unregistered = await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-blank', agent: 'atlas', title: 'Blank session' })
+    const unregistered = await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-blank', agent: 'atlas', title: 'Blank session', goal: 'g1' })
     expect(unregistered.ok).toBe(true)
     const rowId = (unregistered as { value: string }).value
     expect(host.domain.get('session', rowId as never, actor)).toMatchObject({ sessionId: 'prod-blank', agent: 'atlas', title: 'Blank session' })
 
+    expect(host.domain.get('session', rowId as never, actor)?.['goal']).toBe('g1')
+    expect(host.domain.get('session', rowId as never, host.human(host.member))?.['goal']).toBeUndefined()
+
     // Rebinding the same product session updates the existing row in place and supports undo.
     const rebound = await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-blank', agent: 'scout' })
     expect(rebound.ok).toBe(true)
+    expect(host.domain.get('session', rowId as never, actor)?.['goal']).toBeUndefined()
     expect((rebound as { value: string }).value).toBe(rowId)
     expect(host.domain.get('session', rowId as never, actor)).toMatchObject({ sessionId: 'prod-blank', agent: 'scout', title: 'Blank session' })
 
     await host.domain.undo((rebound as { undo: { id: string } }).undo.id, actor)
     expect(host.domain.get('session', rowId as never, actor)).toMatchObject({ sessionId: 'prod-blank', agent: 'atlas' })
+
+    // Binding again with another title leaves the linked Session's name alone: the person may have chosen it.
+    await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-blank', agent: 'atlas', title: 'Item title' })
+    expect(host.domain.get('session', rowId as never, actor)).toMatchObject({ title: 'Blank session' })
 
     // Archived resident and human principals are refused.
     expect(await host.act(actor, 'bindSessionAgent', { sessionId: 'prod-blank', agent: 'gone' })).toMatchObject({
@@ -357,5 +366,107 @@ describe('restores on a Host with a partial service set', () => {
       .toMatchObject({ ok: false, reason: { key: 'checkpoint.restore-incomplete' } })
     expect(warn.mock.calls.flat().join(' ')).toContain('refs/orsus/checkpoints/')
     expect(host.domain.get('checkpoint', checkpoint as never, actor)?.['status']).toBe('open')
+  })
+})
+
+describe('the first binding of a named conversation', () => {
+  it('keeps the name a person gave it, live or stored, and renaming still renames', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const hand = { title: 'My own name', source: { kind: 'user' } }
+    host.ctx.provide('sessionTitle' as never, { get: () => hand } as never)
+    host.ctx.provide('sessionQuery' as never, {
+      readTitleSnapshot: (id: string) => id === 'stored-named'
+        ? Promise.resolve({ title: hand })
+        : id === 'stored-auto'
+          ? Promise.resolve({ title: { title: 'Generated', source: { kind: 'provider' } } })
+          : Promise.reject(new Error('no such session')),
+    } as never)
+    const rename = vi.fn(() => Promise.resolve({}))
+    host.ctx.provide('sessionController' as never, { rename } as never)
+    const rows = new Map<string, string>()
+    const titleOf = async (sessionId: string): Promise<unknown> => {
+      const bound = await host.act(actor, 'bindSessionAgent', { sessionId, agent: 'scout', title: 'From the page' })
+      rows.set(sessionId, (bound as { value: string }).value)
+      return host.domain.get('session', rows.get(sessionId) as never, actor)?.['title']
+    }
+
+    expect(await titleOf('stored-named')).toBe('My own name')
+    expect(rename).not.toHaveBeenCalled()
+    expect(await titleOf('stored-auto')).toBe('From the page')
+    expect(await titleOf('unknown-session')).toBe('From the page')
+
+    await host.act(actor, 'renameSession', { id: rows.get('stored-named'), title: 'Renamed' })
+    expect(rename).toHaveBeenLastCalledWith({ sessionId: 'stored-named', title: 'Renamed' })
+  })
+})
+
+describe('the member behind a Session an agent creates', () => {
+  it('records the member the agent works for, so the new Session gets no more rights', async () => {
+    const host = await setup()
+    Object.assign(host.ctx.get('agents')!, { create: () => Promise.resolve({}) })
+    const note = vi.spyOn(host.ctx.get('spaceRoot')!, 'noteSessionStarter').mockResolvedValue()
+    const agent = { kind: 'agent' as const, id: 'scout', spaceId: host.human(host.owner).spaceId, forMember: host.member }
+    expect((await host.act(agent, 'createSession', { agent: 'scout', title: 'Own work', cwd: '/repo/web' })).ok).toBe(true)
+    expect(note).toHaveBeenCalledWith(agent.spaceId, expect.stringMatching(/^ses-/), host.member)
+  })
+
+  it('keeps an unrecorded Host Session for the Host owner while allowing shared group conversations and refusing other members, guests, and members who left', async () => {
+    const host = await setup()
+    const spaceId = host.space.id
+    const owner = host.human(host.owner)
+    const member = host.human(host.member)
+    const guestId = (await host.registry.inviteMember(spaceId, host.owner, 'Guest', 'guest', 'pw-guest')).principalId
+    const guest = host.human(guestId)
+    const formerId = (await host.registry.inviteMember(spaceId, host.owner, 'Former', 'member', 'pw-former')).principalId
+    await host.registry.removeMember(spaceId, host.owner, formerId)
+    const former = host.human(formerId)
+
+    // Unrecorded Host Session: refused for member, guest, and member who left; allowed for Host owner and local-owner-*.
+    expect(await host.act(member, 'bindSessionAgent', { sessionId: 'host-unrecorded', agent: 'scout', title: 'Hijack' }))
+      .toMatchObject({ ok: false, reason: { key: 'session.not-found', params: { detail: 'This conversation belongs to another member.' } } })
+    expect(await host.act(member, 'createSession', { sessionId: 'host-unrecorded', agent: 'scout', title: 'Hijack' }))
+      .toMatchObject({ ok: false, reason: { key: 'session.not-found', params: { detail: 'This conversation belongs to another member.' } } })
+    expect(await host.act(member, 'setSessionSwarmMode', { sessionId: 'host-unrecorded', enabled: true }))
+      .toMatchObject({ ok: false, reason: { key: 'session.not-found', params: { detail: 'This conversation belongs to another member.' } } })
+    expect((await host.act(guest, 'bindSessionAgent', { sessionId: 'host-unrecorded', agent: 'scout' })).ok).toBe(false)
+    expect((await host.act(former, 'bindSessionAgent', { sessionId: 'host-unrecorded', agent: 'scout' })).ok).toBe(false)
+    expect((await host.act(owner, 'bindSessionAgent', { sessionId: 'host-unrecorded', agent: 'scout' })).ok).toBe(true)
+
+    // Shared group conversation remains usable by active members of that group.
+    const group = await host.act(owner, 'createGroup', { title: 'Shared', members: [host.owner, host.member, 'scout'] })
+    expect(group.ok).toBe(true)
+    const channelId = (group as { value: string }).value
+    await host.ctx.spaceChat.linkSession(
+      channelId as never,
+      'shared-group-session',
+      { kind: 'human', principal: host.owner },
+    )
+    expect((await host.act(member, 'setSessionSwarmMode', { sessionId: 'shared-group-session', enabled: true })).ok).toBe(true)
+  })
+
+  it('matches Space working directories by full path segments and case-insensitively on win32', () => {
+    const fakeCtx = {
+      get: (key: string) => key === 'spaceRoot'
+        ? {
+          locatePath: (target: string, platform?: NodeJS.Platform) => (
+            platform === 'win32' && target.startsWith('\\\\?\\C:\\Long\\')
+              ? { spaceId: 'space-10', relativePath: 'sub' }
+              : undefined
+          ),
+        }
+        : undefined,
+      spaceRegistry: {
+        listSpaces: () => [
+          { id: 'space-1', deleted: false },
+          { id: 'space-10', deleted: false },
+          { id: 'Space-Mixed', deleted: false },
+        ],
+      },
+    }
+    expect(spaceOfDirectory(fakeCtx as never, '/Users/ada/.orsus/workspaces/space-10/repo', 'darwin')).toBe('space-10')
+    expect(spaceOfDirectory(fakeCtx as never, 'C:\\Users\\Ada\\.orsus\\Workspaces\\space-10\\repo', 'win32')).toBe('space-10')
+    expect(spaceOfDirectory(fakeCtx as never, 'c:\\users\\ada\\.orsus\\workspaces\\space-mixed\\repo', 'win32')).toBe('Space-Mixed')
+    expect(spaceOfDirectory(fakeCtx as never, '\\\\?\\C:\\Long\\Workspace\\sub', 'win32')).toBe('space-10')
   })
 })

@@ -1,6 +1,6 @@
 /** The address of an incoming webhook and the secret its caller must send. */
 import { useState, type ReactNode } from 'react'
-import { Button, ConfirmDialog, writeClipboard } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, ConfirmDialog, writeClipboard } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Outcome } from '../controller.ts'
 import type { CustomizeT } from '../locales.ts'
 import css from '../Automations.module.css'
@@ -60,7 +60,7 @@ export function HookSecret({ t, address, hint, disabled, onCreate }: HookSecretP
       <p className={css.note} role="status">
         {secret !== undefined ? t('au.hook.shownOnce') : exists ? t('au.hook.exists') : hint}
       </p>
-      {failure !== undefined && <p className={css.note} role="alert">{failure}</p>}
+      {failure !== undefined && <ErrorBar onDismiss={() => { setFailure(undefined) }}>{failure}</ErrorBar>}
       {secret === undefined && (
         <div>
           <Button size="sm" variant="secondary" disabled={disabled} loading={busy} onClick={() => { if (exists) setReplacing(true); else create(false) }}>

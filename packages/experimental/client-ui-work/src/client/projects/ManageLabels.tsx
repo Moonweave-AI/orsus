@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { Check, Merge, Plus, Trash2, TriangleAlert } from 'lucide-react'
-import { ConfirmDialog, Dialog, QuietField, kit, Button, isComposingKey, useUnmountSave } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, ConfirmDialog, Dialog, QuietField, kit, Button, isComposingKey, useUnmountSave } from '@moonweaveai/orsus-client-ui-primitives'
 import { LabelDot } from './parts.tsx'
 import { LABEL_MAX } from './Labels.tsx'
 import { actions, useDo, useT, useWork, type Id, type Label } from './model.tsx'
@@ -149,7 +149,7 @@ function LabelRow({ def: x, uses, views, confirming, merging, setConfirm, setMer
         <kit.IconButton icon={G.merge} size="xs" label={t('mergeIntoAnotherLabel')} onClick={() => { setMerging(merging ? null : x.id); setConfirm(null) }} />
         <kit.IconButton icon={G.trash} size="xs" label={t('deleteLabel')} onClick={() => { setConfirm(confirming ? null : x.id); setMerging(null) }} />
       </div>
-      {err !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{err}</p>}
+      {err !== '' && <ErrorBar onDismiss={() => { setErr('') }}>{err}</ErrorBar>}
       {merging && (
         <div className={css['pj-lbpanel']} role="group" aria-label={t('merge')}>
           <span className={cx(css['t-ui-reg'], css['c2'])}>{t('mergeInto', { p1: x.name[0] })}</span>

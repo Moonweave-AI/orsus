@@ -15,7 +15,7 @@ export const people: readonly PersonEntity[] = [
   { ...base, id: eid('yuki'), kind: 'human', name: 'Yuki Lin', status: 'active', title: 'Founder', email: 'yuki@acme.co' },
   { ...base, id: eid('ming'), kind: 'human', name: 'Ming', status: 'active', roleId: 'r-design' },
   { ...base, id: eid('jo'), kind: 'human', name: 'Jo', status: 'invited' },
-  { ...base, id: eid('scout'), kind: 'agent', name: 'Scout', status: 'active', roleId: 'r-research', model: 'p/sonnet', about: 'Checks prices', autonomy: 'full', perms: { files: 'write', web: 'read', shell: 'off' }, duties: [{ id: 'd1', text: 'Weekly brief', cadence: 'weekly', on: true }] },
+  { ...base, id: eid('scout'), kind: 'agent', name: 'Scout', status: 'active', roleId: 'r-research', model: 'p/sonnet', about: 'Checks prices', autonomy: 'full', perms: { files: 'write', web: 'read', shell: 'off' } },
   { ...base, id: eid('relay'), kind: 'agent', name: 'Relay', status: 'active', model: 'p/haiku', autonomy: null },
   { ...base, id: eid('pixel'), kind: 'agent', name: 'Pixel', status: 'retired', model: 'p/haiku', paused: true },
 ]

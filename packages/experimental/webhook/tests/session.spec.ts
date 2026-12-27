@@ -9,6 +9,7 @@ import {
   type WebhookSessionRequest,
 } from '../src/index.ts'
 import { createWebhookSession } from '../src/session.ts'
+import { SessionId } from '@moonweaveai/orsus-session'
 
 interface HarnessOptions {
   failAt?: 'permission-resolve' | 'preset-resolve' | 'standing' | 'workspace' | 'agent' | 'attach' | 'permission-set' | 'title' | 'followup'
@@ -334,4 +335,33 @@ describe('webhook Session creation', () => {
     expect(test.calls).not.toContain('dispose')
   })
 
+})
+
+describe('one Session for one webhook item', () => {
+  it('queues a later delivery on the Session of the same item, one creation for two at once', async () => {
+    const test = harness()
+    const stored = new Map<string, unknown>()
+    const createAgent = test.ctx.agents.create.bind(test.ctx.agents)
+    const mark = vi.fn()
+    const sessionId = SessionId('session-of-review-pr')
+    Object.assign(test.ctx, {
+      get: (name: string) => name === 'sessionController'
+        ? { workSessionIdFor: () => sessionId, markWork: mark }
+        : undefined,
+    })
+    Object.assign(test.ctx.workspaceRegistry, { archivedSessionIds: [] })
+    Object.assign(test.ctx.agents, {
+      get: (id: string) => stored.get(id),
+      create: async (options: Parameters<typeof createAgent>[0]) => {
+        const handle = await createAgent(options)
+        stored.set(sessionId, handle.agent)
+        return handle
+      },
+    })
+    await Promise.all([create(test), create(test)])
+    await create(test)
+    expect(test.calls.filter(call => call === 'agent-create')).toHaveLength(1)
+    expect(mark).toHaveBeenCalledTimes(1)
+    expect(test.messages).toHaveLength(3)
+  })
 })

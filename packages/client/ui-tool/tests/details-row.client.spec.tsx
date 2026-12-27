@@ -33,11 +33,11 @@ describe('detailsCardModel', () => {
   it('keeps all reminders and their recorded state, including one-shot and empty lists', () => {
     const model = detailsCardModel(result('schedule_list', [schedule, { ...schedule, id: 'schedule-2', kind: 'at', state: 'overdue' }, { ...schedule, id: 'schedule-3', kind: 'after', afterSeconds: 30 }]), t, 'en')
     expect(model?.items).toHaveLength(3)
-    expect(model?.summary).toBe('3 reminders')
+    expect(model?.summary).toBe('3 scheduled tasks')
     expect(model?.items[0]?.fields).toContainEqual({ label: 'Repeat', value: 'Every 1 h' })
     expect(model?.items[1]?.fields).toContainEqual({ label: 'Status', value: 'Overdue, awaiting session resume' })
     expect(model?.items[2]?.fields).toContainEqual({ label: 'Repeat', value: 'Once' })
-    expect(detailsCardModel(result('schedule_list', []), t, 'en')).toMatchObject({ summary: '0 reminders', empty: 'No reminders' })
+    expect(detailsCardModel(result('schedule_list', []), t, 'en')).toMatchObject({ summary: '0 scheduled tasks', empty: 'No scheduled tasks' })
     expect(detailsCardModel(result('schedule_delete', { id: 'schedule-1', deleted: true }), t, 'en')?.items[0]?.fields).toContainEqual({ label: 'Status', value: 'Deleted' })
   })
 

@@ -269,3 +269,18 @@ describe('ScreenBarDock', () => {
     }
   })
 })
+
+describe('the Stop corner of the icon', () => {
+  it('does not open the bar while the pointer rests on it, so one click reaches Stop', () => {
+    const h = harness()
+    h.dock.update(true, true)
+    h.point(OUTSIDE)
+    h.advance(100)
+    h.point({ x: BAR.x + BAR.width - 6, y: BAR.y + 6 })
+    h.advance(1_000)
+    expect(h.dock.docked).toBe(true)
+    h.point(INSIDE)
+    h.advance(300)
+    expect(h.dock.docked).toBe(false)
+  })
+})

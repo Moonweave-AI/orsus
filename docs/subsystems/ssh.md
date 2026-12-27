@@ -58,6 +58,8 @@ interface Config {
   port?: number
   /** Optional private key path (`-i`). */
   identityFile?: string
+  /** Absolute deployment-owned known_hosts file for strict verification without OpenSSH config or jump hosts. */
+  knownHostsFile?: string
   /** Optional ProxyJump bastion specification (`-J`). */
   proxyJump?: string
   /** Host key verification policy (`'yes'` or `'accept-new'`); defaults to `'yes'`. */
@@ -134,6 +136,7 @@ declare class SshConnection extends Service implements RemoteHelperConnection {
   async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal, wait: boolean = false): Promise<T>;
   /**
    * Forward one authenticated stream through an independent SSH channel.
+   * POSIX stream resets stop establishment without retry. The caller owns reservation cleanup.
    * @param endpoint - private coordinates issued by this connection's helper.
    * @param signal - cancellation of allocation and the resulting socket.
    * @returns a paused socket; attach a consumer before resuming it.
@@ -277,6 +280,7 @@ async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?:
 
 /**
  * Forward one authenticated stream through an independent SSH channel.
+ * POSIX stream resets stop establishment without retry. The caller owns reservation cleanup.
  * @param endpoint - private coordinates issued by this connection's helper.
  * @param signal - cancellation of allocation and the resulting socket.
  * @returns a paused socket; attach a consumer before resuming it.
@@ -347,6 +351,13 @@ secretResolverFor(refName?: string): SshSecretResolver | undefined
  * @returns `{ deleted: true }` when removed, `{ deleted: false }` when absent.
  */
 @Remote async deleteProfile(id: string, signal?: AbortSignal): Promise<{ readonly deleted: boolean }>
+
+/**
+ * Hosts of the configured OpenSSH config file, so a device list can offer them before they are saved.
+ * @param signal - cancels the read.
+ * @returns the alias of every concrete host; empty when the file is missing.
+ */
+async listConfigHosts(signal?: AbortSignal): Promise<readonly string[]>
 
 /**
  * Import concrete `Host` entries from the local `~/.ssh/config` into durable SSH profiles.

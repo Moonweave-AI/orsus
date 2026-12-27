@@ -77,6 +77,8 @@ Agents are also the Space [agent directory](../../workspace/space/README.md), so
 
 The directory also supplies the Space run host, so a person can start a run for an assigned agent. Each run opens its own resident thread with topic `space-run:<runId>`; the agent's model, system prompt, plugin permissions, budget, sandbox, and admission checks apply there unchanged, and a refused thread fails the run. With the resident tool policy mounted, the host admits exactly the page tool definitions Space registers, with their declared effects, only in that Session and only while the run reports itself open. The [autonomy rules](../autonomy/README.md) still govern those calls: the host's `canWork` is false while the charter or persistent cap holds reading or domain writing below L2, and the grant reports the current refusal for each tool before a commit. Other threads of the agent gain nothing.
 
+`getWorksAlone` and `setWorksAlone` read and store whether an agent works on its own, with its instructions, interval and daily limit; `tryWorksAlone` runs one look now. Changes in a Space start at most one look per agent every `worksAlone.eventGapMinutes` (default 10). The stream `followAgentStates` reports what each agent the member may read is doing: `agentStates.quietRunLimitMs` (default 30 minutes) bounds a run without activity, and `agentStates.failedShownMs` (default 15 minutes) is how long a failure stays shown.
+
 ### Agent defaults
 
 Every field of `agentDefaults` is optional.

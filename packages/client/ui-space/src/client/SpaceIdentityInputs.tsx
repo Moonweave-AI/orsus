@@ -1,11 +1,11 @@
 /** Compact Space icon and accent controls shared by creation and settings. */
-import { useId, type ReactNode } from 'react'
-import { IconCheckOutlineRegular, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { useId, useState, type ReactNode } from 'react'
+import { IconCheckOutlineRegular, IconFolderOpenOutlineRegular, Menu } from '@moonweaveai/orsus-client-ui-primitives'
+import { SpaceIconPicker, SpaceIconValue } from './SpaceIconPicker.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceCreationWizard.module.css'
 import settingsCss from './SpacePage.module.css'
 
-const presets = ['🌙', '🪐', '🧭', '🧶', '🔭', '🌱', '⚙️', '📚', '🚀', '🎨']
 const accents = ['indigo', 'violet', 'teal', 'green', 'amber', 'rose'] as const
 
 /** Available theme accents for a Space identity. */
@@ -25,20 +25,18 @@ export function SpaceIdentityInputs({ icon, accent, setIcon, setAccent, disabled
   readonly t: SpaceTranslate
 }): ReactNode {
   const id = useId()
+  const [open, setOpen] = useState(false)
   return <>
-    <fieldset className={css.iconChoices} disabled={disabled} role="radiogroup" aria-label={t('page.icon')}>
-      <legend>{t('page.icon')}</legend>
-      <div className={css.icons}>
-        {presets.map(value => <label key={value} className={css.iconChoice}>
-          <input type="radio" name={`${id}-icon`} value={value} checked={icon === value} aria-label={value}
-            onChange={() => { setIcon(value) }} />
-          <span aria-hidden="true">{value}</span>
-        </label>)}
-        <Input type="text" aria-label={t('space.customIcon')} placeholder={t('space.customIcon')}
-          maxLength={24} value={icon !== null && !presets.includes(icon) ? icon : ''}
-          onChange={(event) => { setIcon(event.target.value || null) }} />
-      </div>
-    </fieldset>
+    <div className={css.iconRow}>
+      <span id={`${id}-icon`}>{t('page.icon')}</span>
+      <Menu compact dense portal open={open} onClose={() => { setOpen(false) }}
+        anchor={<button type="button" className={css.iconTile} aria-label={t('icon.choose')} aria-describedby={`${id}-icon`}
+          aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => { setOpen(value => !value) }}>
+          {icon === null ? <IconFolderOpenOutlineRegular size={20} /> : <SpaceIconValue value={icon} size={20} />}
+        </button>}>
+        <SpaceIconPicker value={icon} t={t} onChange={(value) => { setIcon(value); setOpen(false) }} />
+      </Menu>
+    </div>
     <fieldset className={settingsCss.spaceAccentPicker} disabled={disabled} aria-describedby={`${id}-accent-help`}>
       <legend>{t('space.accent')}</legend>
       {accents.map(choice => <label key={choice} className={settingsCss.spaceAccentChoice} data-accent={choice}>

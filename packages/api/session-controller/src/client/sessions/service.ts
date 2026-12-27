@@ -2,9 +2,10 @@
 import type { Context, Fiber } from '@moonweaveai/cordis'
 import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import { SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
-import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 import { formatReadableSessionTitle } from '../../readable-names.ts'
-import { SESSION_SEARCH_RESULT_LIMIT } from '../../types.ts'
+import {
+  SESSION_SEARCH_RESULT_LIMIT, type SessionCreateRequest, type SessionForWorkRequest, type SessionForWorkValue,
+} from '../../types.ts'
 import type { SessionProjectionMap } from '@moonweaveai/orsus-session-projection/types'
 import {
   createSnapshotStore, notifySubscribers, type ObservableSnapshot, type SnapshotStore,
@@ -426,12 +427,20 @@ export class ClientSessions implements ISessions {
    * @returns the created or reused session id.
    * @throws {SessionCreateError} with the requested id.
    */
-  async create(opts: {
-    workspaceId?: WorkspaceId
-    cwd?: string
-    sessionId?: SessionId
-    agentPreset?: string
-  } = {}): Promise<SessionId> {
+  /**
+   * The one work session of an item; see the contract.
+   * @param request - kind, item identity, and what a newly created session starts with.
+   * @returns the session identity and whether it was created now.
+   * @throws {SessionCreateError} when the Host cannot create it.
+   */
+  async forWork(request: SessionForWorkRequest): Promise<SessionForWorkValue> {
+    const result = await this.manager.forWork(request)
+    if (!result.ok) throw new SessionCreateError(result.error, undefined)
+    this.projectList()
+    return result.value
+  }
+
+  async create(opts: SessionCreateRequest = {}): Promise<SessionId> {
     const result = await this.manager.create(opts)
     if (!result.ok) throw new SessionCreateError(result.error, opts.sessionId)
     this.projectList()

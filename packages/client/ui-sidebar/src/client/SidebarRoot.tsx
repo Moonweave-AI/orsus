@@ -79,7 +79,7 @@ type PanelRowProps =
   & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
   & Pick<InjectFace<SidebarRootInjected>, 'selectPanel'>
   & PropsRenderSlots<'sidebar.panellist' | 'sidebar.panel.badge'>
-  & { badge: boolean; hasView: boolean; onEnterView: (id: SidebarPanelMetadata['id'], source: HTMLButtonElement, viaKeyboard: boolean) => void }
+  & { badge: boolean; hasView: boolean; onEnterView: (id: SidebarPanelMetadata['id'], viaKeyboard: boolean) => void }
 
 /** Each panel row subscribes only to its own selection state. */
 function PanelRow({ id, label, badge, hasView, wide, usePanelInfo, selectPanel, onEnterView, renderSlot }: PanelRowProps) {
@@ -96,7 +96,7 @@ function PanelRow({ id, label, badge, hasView, wide, usePanelInfo, selectPanel, 
         aria-describedby={badge ? count : undefined}
         aria-current={active ? 'page' : undefined}
         onClick={(event) => {
-          if (hasView) onEnterView(id, event.currentTarget, event.detail === 0)
+          if (hasView) onEnterView(id, event.detail === 0)
           else selectPanel(id)
         }}
       >
@@ -131,10 +131,10 @@ export function SidebarRoot({
   openSearch,
   selectPanel,
   attachIconRenderer,
+  attachViewOpener,
   usePanels,
   useNavIds,
   useShortcuts,
-  useSessionTarget,
   useSearchEntry,
   useSearchRequested,
   usePanelInfo,
@@ -146,23 +146,33 @@ export function SidebarRoot({
   const navIds = useNavIds(snapshot => snapshot)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'sidebar.left.toggle'))
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
-  const sessionTarget = useSessionTarget(target => target)
   const searchEntry = useSearchEntry(entry => entry)
   const searchRequested = useSearchRequested(requested => requested)
   const searchShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.search'))
   const toggleLabel = collapsed ? t('toggle.open') : t('toggle.collapse')
   const { primary: primaryNav, secondary: secondaryNav } = splitNavigation(panels)
   const activePanelId = usePanelInfo(info => info.activePanelId)
-  const secondaryActive = secondaryNav.some(panel => panel.id === activePanelId)
+  const isSecondary = (id: string | null): boolean => secondaryNav.some(panel => panel.id === id)
+  const secondaryActive = isSecondary(activePanelId)
+  const activeViewPanelId = activePanelId !== null
+    && panels.some(panel => panel.id === activePanelId && panel.hasView === true)
+    ? activePanelId
+    : null
+  // The open address says which level shows: a page's own list, the More list for a page under More, else the top.
+  const addressView: SidebarView = activeViewPanelId !== null ? { kind: 'panel', id: activeViewPanelId }
+    : secondaryActive ? { kind: 'more' } : { kind: 'main' }
   const pagesEntryId = navIds.includes('docs-spaces') ? 'docs-spaces' : navIds.includes('spaces') ? 'spaces' : undefined
   const hasFilesEntry = navIds.includes(FILES_PANEL_ID)
   const hasFavoritesEntry = navIds.includes('favorites')
   const hasSectionSwitcher = pagesEntryId !== undefined || hasFilesEntry
-  const [sidebarView, setSidebarView] = useState<SidebarView>({ kind: 'main' })
+  // A level the person chose by hand (Back, More, search) holds until the address changes.
+  const [chosenView, setChosenView] = useState<SidebarView | null>(null)
+  const sidebarView = chosenView ?? addressView
   const [sectionTab, setSectionTab] = useState<SectionTab>(() => panelSection(activePanelId) ?? 'sessions')
   const [trackedPanelId, setTrackedPanelId] = useState<SidebarPanelMetadata['id'] | null>(activePanelId)
   if (trackedPanelId !== activePanelId) {
     setTrackedPanelId(activePanelId)
+    setChosenView(null)
     // The Conversation, the page tree and the file browser each bring their own section forward; other pages keep the choice.
     const nextSection = panelSection(activePanelId)
     if (nextSection !== undefined && nextSection !== sectionTab) setSectionTab(nextSection)
@@ -177,15 +187,20 @@ export function SidebarRoot({
   const [checklistHost, setChecklistHost] = useState<HTMLDivElement | null>(null)
   const backButtonRef = useRef<HTMLButtonElement>(null)
   const moreButtonRef = useRef<HTMLButtonElement>(null)
-  const lastOriginRef = useRef<HTMLButtonElement | null>(null)
-  const manualDismissedForRef = useRef<SidebarPanelMetadata['id'] | null>(null)
-  const autoOpenedForRef = useRef<SidebarPanelMetadata['id'] | null>(null)
-  const prevActivePanelIdRef = useRef<SidebarPanelMetadata['id'] | null>(activePanelId)
-  const prevActiveViewPanelIdRef = useRef<SidebarPanelMetadata['id'] | null>(null)
-  const activeViewPanelId = activePanelId !== null
-    && panels.some(panel => panel.id === activePanelId && panel.hasView === true)
-    ? activePanelId
-    : null
+  /** The scrolled list and its offset of each deeper level, so returning to a level keeps the place. */
+  const levelScrollRef = useRef<Partial<Record<string, { readonly list: string; readonly top: number }>>>({})
+  useLayoutEffect(() => {
+    let pendingFocus: number | undefined
+    const detach = attachViewOpener?.((id) => {
+      setChosenView({ kind: 'panel', id })
+      if (pendingFocus !== undefined) window.cancelAnimationFrame(pendingFocus)
+      pendingFocus = window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
+    })
+    return () => {
+      if (pendingFocus !== undefined) window.cancelAnimationFrame(pendingFocus)
+      detach?.()
+    }
+  }, [attachViewOpener])
   const sections = !hasSectionSwitcher ? [] : [
     { id: 'sessions' as const, label: t('sections.sessions'), Icon: IconTerminalOutlineRegular },
     ...(pagesEntryId === undefined ? [] : [{ id: 'pages' as const, label: t('sections.pages'), Icon: IconDocumentOutlineRegular }]),
@@ -194,52 +209,37 @@ export function SidebarRoot({
   /** A rail section button shows its section in the expanded sidebar. */
   const openSection = (id: typeof sectionTab): void => {
     setSectionTab(id)
-    setSidebarView({ kind: 'main' })
+    setChosenView({ kind: 'main' })
     toggleSidebar()
   }
+  const focusBack = (): void => { window.requestAnimationFrame(() => { backButtonRef.current?.focus() }) }
   const openMore = (viaKeyboard: boolean): void => {
-    // More is a toggle: a second press brings the list back.
-    if (sidebarView.kind === 'more' && !collapsed) {
-      setSidebarView({ kind: 'main' })
-      return
-    }
-    lastOriginRef.current = moreButtonRef.current
-    setSidebarView({ kind: 'more' })
+    setChosenView({ kind: 'more' })
     if (collapsed) toggleSidebar()
-    if (viaKeyboard) window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
-  }
-  const openPanelView = (id: SidebarPanelMetadata['id'], source: HTMLButtonElement, viaKeyboard: boolean): void => {
-    lastOriginRef.current = source
-    manualDismissedForRef.current = null
-    setSidebarView({ kind: 'panel', id })
-    if (collapsed) toggleSidebar()
-    if (viaKeyboard) window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
-  }
-  const returnHome = (viaKeyboard = true): void => {
-    const previous = sidebarView
-    if (previous.kind === 'panel' && activePanelId === previous.id) {
-      manualDismissedForRef.current = previous.id
-    }
-    setSidebarView({ kind: 'main' })
-    if (!viaKeyboard) return
-    window.requestAnimationFrame(() => {
-      const origin = lastOriginRef.current
-      if (origin !== null && origin.isConnected) {
-        origin.focus()
-        return
-      }
-      if (previous.kind === 'panel') {
-        column.current?.querySelector<HTMLButtonElement>(`[data-panel-id="${previous.id}"]`)?.focus()
-        return
-      }
-      moreButtonRef.current?.focus()
-    })
+    if (viaKeyboard) focusBack()
   }
   const openPanel = (id: SidebarPanelMetadata['id']): void => {
     selectPanel(id)
-    // A destination picked from More hands the list region back to the open section.
-    setSidebarView(current => current.kind === 'more' ? { kind: 'main' } : current)
+    setChosenView(null)
     onNavigate?.()
+  }
+  const openPanelView = (id: SidebarPanelMetadata['id'], viaKeyboard: boolean): void => {
+    selectPanel(id)
+    setChosenView(null)
+    if (collapsed) toggleSidebar()
+    if (viaKeyboard) focusBack()
+  }
+  /** Go one level up: a page's list under More returns to More, everything else to the top. */
+  const goBack = (viaKeyboard = true): void => {
+    const previous = sidebarView
+    const toMore = previous.kind === 'panel' && isSecondary(previous.id)
+    setChosenView({ kind: toMore ? 'more' : 'main' })
+    if (!viaKeyboard) return
+    window.requestAnimationFrame(() => {
+      if (toMore) backButtonRef.current?.focus()
+      else if (previous.kind === 'panel') column.current?.querySelector<HTMLButtonElement>(`[data-panel-id="${previous.id}"]`)?.focus()
+      else moreButtonRef.current?.focus()
+    })
   }
   const createSession = (): void => {
     startSession()
@@ -335,54 +335,38 @@ export function SidebarRoot({
     if (pendingRestoreRef.current?.section === section) pendingRestoreRef.current = null
     return true
   }
-  // Before the paint, so that the page and its view in the side bar appear together.
-  useLayoutEffect(() => {
-    const previousPanelId = prevActivePanelIdRef.current
-    prevActivePanelIdRef.current = activePanelId
-    const previousViewPanelId = prevActiveViewPanelIdRef.current
-    prevActiveViewPanelIdRef.current = activeViewPanelId
-    if (activeViewPanelId === null) {
-      autoOpenedForRef.current = null
-      manualDismissedForRef.current = null
-      if (previousViewPanelId !== null || previousPanelId !== activePanelId) {
-        setSidebarView(current => (current.kind === 'panel' && current.id !== activePanelId ? { kind: 'main' } : current))
-      }
-      return
-    }
-    if (manualDismissedForRef.current === activeViewPanelId || autoOpenedForRef.current === activeViewPanelId) return
-    autoOpenedForRef.current = activeViewPanelId
-    setSidebarView({ kind: 'panel', id: activeViewPanelId })
-  }, [activePanelId, activeViewPanelId])
+  const keyStateRef = useRef({ activeViewPanelId, sidebarView, goBack, focusBack })
+  keyStateRef.current = { activeViewPanelId, sidebarView, goBack, focusBack }
   useEffect(() => {
     if (!wide) return
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || isComposingKey(event)) return
-      if (activeViewPanelId !== null && (event.metaKey || event.ctrlKey) && event.shiftKey && event.code === 'Backslash') {
+      const current = keyStateRef.current
+      if (current.activeViewPanelId !== null && (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.code === 'Backslash') {
         event.preventDefault()
-        if (sidebarView.kind === 'panel' && sidebarView.id === activeViewPanelId) returnHome()
+        if (current.sidebarView.kind === 'panel' && current.sidebarView.id === current.activeViewPanelId) current.goBack()
         else {
-          manualDismissedForRef.current = null
-          setSidebarView({ kind: 'panel', id: activeViewPanelId })
-          window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
+          setChosenView(null)
+          current.focusBack()
         }
         return
       }
-      if (sidebarView.kind === 'main' || event.key !== 'Escape') return
+      if (current.sidebarView.kind === 'main' || event.key !== 'Escape') return
       if (document.querySelector(`[role="dialog"], ${popupSelector}`) !== null) return
       const target = event.target
       if (target instanceof Element && column.current?.contains(target) === true
         && target.closest('input, textarea, [contenteditable]') === null) {
         event.preventDefault()
-        returnHome()
+        current.goBack()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [sidebarView, activeViewPanelId, wide])
+  }, [wide])
   useEffect(() => {
     // Only the mounted Session list can open its search.
     if (!searchRequested) return
-    setSidebarView({ kind: 'main' })
+    setChosenView({ kind: 'main' })
     setSectionTab('sessions')
   }, [searchRequested])
   useEffect(() => {
@@ -493,6 +477,13 @@ export function SidebarRoot({
     />
   ))
 
+  const nested = wide && sidebarView.kind !== 'main'
+  const back = nested && (
+    <button ref={backButtonRef} type="button" className={clsx(css.backButton, css.wide)} onClick={(event) => { goBack(event.detail === 0) }}>
+      <IconArrowLeftOutlineRegular size={16} />
+      <span>{t('nav.back')}</span>
+    </button>
+  )
   return (
     <div
       ref={column}
@@ -511,10 +502,10 @@ export function SidebarRoot({
     >
       {/* macOS hiddenInset titlebar: the strip shares the row with the
           traffic lights and aligns the toggle beside them at top-left. */}
-      {darwinDesktop && <div className={css.topStrip} data-window-drag>{toggle}</div>}
-      <div className={css.logoRow} data-window-drag>
+      {darwinDesktop && <div className={css.topStrip} data-window-drag>{toggle}{back}</div>}
+      {(!nested || !darwinDesktop) && <div className={css.logoRow} data-window-drag>
         {!darwinDesktop && toggle}
-        {
+        {nested ? back : (
           /* Expanded, the brand doubles as a New Session shortcut — except on
              macOS, where it stays part of the logo row's window-drag surface
              (a button would subtract itself through the global no-drag rule);
@@ -553,10 +544,10 @@ export function SidebarRoot({
                 </button>
               )
           })() })
-        }
-      </div>
+        )}
+      </div>}
 
-      <div className={css.quickRow} data-sidebar-actions>
+      {!nested && <div className={css.quickRow} data-sidebar-actions>
         <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} delayMs={500} side={captionTooltipSide} portal>
           <button
             type="button"
@@ -567,9 +558,6 @@ export function SidebarRoot({
           >
             <IconNewChatOutlineMedium size={16} />
             {wide && <span className={css.newSessionLabel}>{t('session.new.label')}</span>}
-            {wide && sessionTarget !== undefined && (
-              <span className={css.newSessionTarget} title={sessionTarget.path}>{sessionTarget.label}</span>
-            )}
           </button>
         </Tooltip>
         {renderSlot('sidebar.command', { wide, ...(onNavigate !== undefined ? { dismissDrawer: onNavigate } : {}) }, {
@@ -582,9 +570,9 @@ export function SidebarRoot({
         {windowsTitlebar && collapsed && (
           <SearchButton entry={searchEntry} shortcut={searchShortcut} openSearch={openSearch} className={css.captionSearch} />
         )}
-      </div>
+      </div>}
 
-      {panels.length > 0 && (
+      {!nested && panels.length > 0 && (
         <nav className={css.panelList} aria-label={t('nav.primaryAria')} data-sidebar-nav>
           <div className={css.group}>
             {renderPanelRows(primaryNav)}
@@ -613,24 +601,24 @@ export function SidebarRoot({
         </nav>
       )}
 
-      {hasSectionSwitcher && (wide ? (
+      {!nested && hasSectionSwitcher && (wide ? (
         <div className={css.sectionsBar} data-sidebar-sections>
-          <kit.Segmented<SectionTab | 'none'>
-            value={sidebarView.kind === 'main' ? activeSection : 'none'}
+          <kit.Segmented<SectionTab>
+            value={activeSection}
             aria-label={t('sections.aria')}
             onChange={(id) => {
-              if (id === 'none') return
               setSectionTab(id)
-              setSidebarView({ kind: 'main' })
+              setChosenView({ kind: 'main' })
             }}
             items={sections.map(({ id, label }) => ({ id, label }))}
           />
         </div>
       ) : (
-        <div className={css.group} data-sidebar-sections>
+        <div className={clsx(css.group, css.railSections)} data-sidebar-sections>
           {sections.map(({ id, label, Icon }) => (
             <Tooltip key={id} label={label} delayMs={500} side={captionTooltipSide} portal>
-              <button type="button" className={css.panelRow} aria-label={label} onClick={() => { openSection(id) }}>
+              <button type="button" className={clsx(css.panelRow, activeSection === id && css.panelActive)}
+                aria-current={activeSection === id ? 'true' : undefined} aria-label={label} onClick={() => { openSection(id) }}>
                 <span className={css.panelGlyph} aria-hidden="true"><Icon size={16} /></span>
               </button>
             </Tooltip>
@@ -638,21 +626,27 @@ export function SidebarRoot({
         </div>
       ))}
 
-      {sidebarView.kind !== 'main' && wide && (
-        <button ref={backButtonRef} type="button" className={clsx(css.backButton, css.wide)} onClick={(event) => { returnHome(event.detail === 0) }}>
-          <IconArrowLeftOutlineRegular size={16} />
-          <span>{t('nav.back')}</span>
-        </button>
-      )}
-
       {sidebarView.kind === 'panel' && wide ? (
         // Its own element for each view, so that one list never starts at the scroll position of another.
-        <div key={`panel:${sidebarView.id}`} className={css.panelViewArea} data-sidebar-view={sidebarView.id}>
+        <div
+          key={`panel:${sidebarView.id}`} className={css.panelViewArea} data-sidebar-view={sidebarView.id}
+          // Scroll events do not bubble; the capture phase keeps the offset of whichever list inside scrolls.
+          onScrollCapture={(event) => {
+            const list = event.target as HTMLElement
+            levelScrollRef.current[sidebarView.id] = { list: list.className, top: list.scrollTop }
+          }}
+          ref={(node) => {
+            const saved = levelScrollRef.current[sidebarView.id]
+            if (node === null || saved === undefined) return
+            const list = [...node.querySelectorAll<HTMLElement>('*')].find(element => element.className === saved.list)
+            if (list !== undefined && list.scrollTop === 0) list.scrollTop = saved.top
+          }}
+        >
           {renderSlot('sidebar.panel.view', {
             wide,
             activePanelId,
             ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
-            returnToMain: returnHome,
+            returnToMain: goBack,
           }, { only: sidebarView.id })}
         </div>
       ) : sidebarView.kind === 'more' && wide ? (

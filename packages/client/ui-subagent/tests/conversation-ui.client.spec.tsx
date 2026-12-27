@@ -520,7 +520,7 @@ describe('SubagentHeaderLineage', () => {
       childSessionId: CHILD, mode: 'continuable',
     })
     hoverCatalog(trigger)
-    fireEvent.keyDown(screen.getByRole('treeitem', { name: /unlabeled/ }), { key: ' ' })
+    fireEvent.keyDown(screen.getByRole('treeitem', { name: /Subagent/ }), { key: ' ' })
     expect(input.openChild).toHaveBeenLastCalledWith({
       parentSessionId: PARENT,
       childSessionId: unlabeled, mode: 'one-shot',
@@ -531,7 +531,7 @@ describe('SubagentHeaderLineage', () => {
     const input = props(catalog({ entries: [{ id: CHILD, mode: 'unknown', activity: 'inactive' }] }))
     render(<HeaderCatalog {...input} />)
     hoverCatalog(screen.getByRole('button', { name: /子智能体/ }))
-    const row = screen.getByRole('treeitem', { name: new RegExp(CHILD) })
+    const row = screen.getByRole('treeitem', { name: /Subagent/ })
     expect(row.textContent).toContain('模式未知')
     fireEvent.keyDown(row, { key: 'Enter' })
     expect(input.openChild).toHaveBeenCalledWith({ parentSessionId: PARENT, childSessionId: CHILD, mode: 'unknown' })
@@ -1145,7 +1145,7 @@ describe('SubagentHeaderLineage', () => {
     }
     render(<HeaderCatalog {...input} />)
 
-    expect(screen.getByRole('button', { name: `切换子智能体：${CHILD}` })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '切换子智能体：Subagent' })).toBeTruthy()
   })
 
   it('keeps an ancestor switcher muted and omits its descendant count', () => {

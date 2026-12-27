@@ -1,48 +1,5 @@
 [
   {
-    "id": "A001",
-    "name": "Official MCP TypeScript SDK",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Build connectors in TypeScript that give AI assistants tools and data.",
-      "zh": "用 TypeScript 编写连接器，让 AI 助手获得工具和数据。"
-    },
-    "license": "Apache-2.0 / MIT transition",
-    "cost": "free",
-    "upstream": "https://github.com/modelcontextprotocol/typescript-sdk",
-    "mark": "modelcontextprotocol"
-  },
-  {
-    "id": "A002",
-    "name": "FastMCP",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Turn Python functions into tools an AI assistant can call.",
-      "zh": "把 Python 函数快速变成 AI 助手可以调用的工具。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/PrefectHQ/fastmcp"
-  },
-  {
-    "id": "A003",
-    "name": "agentgateway",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "One front door for agent and tool traffic, with sign-in checks and logs.",
-      "zh": "为代理和工具流量提供统一入口，带登录校验和日志。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/agentgateway/agentgateway"
-  },
-  {
     "id": "A004",
     "name": "MCP Registry",
     "family": "automation",
@@ -55,7 +12,8 @@
     "license": "Apache-2.0 / MIT transition",
     "cost": "free",
     "upstream": "https://github.com/modelcontextprotocol/registry",
-    "mark": "modelcontextprotocol"
+    "mark": "modelcontextprotocol",
+    "app": "mcp-registry"
   },
   {
     "id": "A005",
@@ -69,63 +27,9 @@
     },
     "license": "MIT (community core/pieces only)",
     "cost": "free",
-    "upstream": "https://www.activepieces.com/"
-  },
-  {
-    "id": "A006",
-    "name": "OpenAPI Generator",
-    "family": "code",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Generate client libraries for a web service from its API description.",
-      "zh": "根据接口描述文件自动生成调用该服务的客户端代码。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/OpenAPITools/openapi-generator"
-  },
-  {
-    "id": "A007",
-    "name": "Kiota",
-    "family": "code",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Microsoft's tool that writes typed API clients in several programming languages.",
-      "zh": "微软出品，可为多种编程语言生成带类型的接口客户端。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/microsoft/kiota"
-  },
-  {
-    "id": "A008",
-    "name": "JSON Forms",
-    "family": "code",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Create input forms automatically from a description of the data.",
-      "zh": "根据数据结构描述自动生成填写表单。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/eclipsesource/jsonforms"
-  },
-  {
-    "id": "A009",
-    "name": "Apache Camel",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Connect systems that speak different protocols and route messages between them.",
-      "zh": "打通使用不同协议的系统，在它们之间转发消息。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/apache/camel"
+    "upstream": "https://www.activepieces.com/",
+    "app": "activepieces",
+    "mark": "generic:workflow"
   },
   {
     "id": "A010",
@@ -140,7 +44,8 @@
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/node-red/node-red",
-    "mark": "nodered"
+    "mark": "nodered",
+    "app": "node-red"
   },
   {
     "id": "A011",
@@ -155,152 +60,8 @@
     "license": "MIT",
     "cost": "free",
     "upstream": "https://github.com/temporalio/temporal",
-    "mark": "temporal"
-  },
-  {
-    "id": "A012",
-    "name": "Apache Airflow",
-    "family": "data",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Schedule and watch batch data jobs written in Python.",
-      "zh": "用 Python 编排定时批量数据任务，并查看运行情况。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/apache/airflow",
-    "mark": "apacheairflow"
-  },
-  {
-    "id": "A013",
-    "name": "Kestra OSS",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Define data workflows and job pipelines in simple config files.",
-      "zh": "用简单的配置文件定义数据流程和任务流水线。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/kestra-io/kestra"
-  },
-  {
-    "id": "A014",
-    "name": "Debezium",
-    "family": "data",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Stream every change in a database to other systems as it happens.",
-      "zh": "实时捕捉数据库中的每一处改动并传给其他系统。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/debezium/debezium"
-  },
-  {
-    "id": "A015",
-    "name": "Apache Kafka",
-    "family": "data",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Move large streams of events between services and keep them for replay.",
-      "zh": "在服务之间传输海量事件流，并保存以便回放。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/apache/kafka",
-    "mark": "apachekafka"
-  },
-  {
-    "id": "A016",
-    "name": "NATS",
-    "family": "data",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A small, fast message server for services and devices to talk to each other.",
-      "zh": "轻量高速的消息服务器，供服务和设备互相通信。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/nats-io/nats-server",
-    "mark": "natsdotio"
-  },
-  {
-    "id": "A017",
-    "name": "Keycloak",
-    "family": "identity",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "One sign-in for many apps, with user accounts and permissions.",
-      "zh": "多个应用一次登录，统一管理账号和权限。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/keycloak/keycloak",
-    "mark": "keycloak"
-  },
-  {
-    "id": "A018",
-    "name": "OpenBao",
-    "family": "identity",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Keep passwords, keys and certificates safely and hand them out under rules.",
-      "zh": "安全保管密码、密钥和证书，按规则发放。"
-    },
-    "license": "MPL-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/openbao/openbao",
-    "mark": "openbao"
-  },
-  {
-    "id": "A019",
-    "name": "OPA",
-    "family": "identity",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Write access rules once and have your services check them.",
-      "zh": "权限规则只写一次，各个服务统一按它判断。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/open-policy-agent/opa"
-  },
-  {
-    "id": "A020",
-    "name": "Playwright",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Drive web browsers by script for testing pages and repeating clicks.",
-      "zh": "用脚本操控浏览器，测试网页、自动完成重复点击。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/microsoft/playwright"
-  },
-  {
-    "id": "A021",
-    "name": "Steel Browser",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "A ready-to-host browser that AI agents can control from your own server.",
-      "zh": "可自行部署的浏览器服务，供 AI 代理远程操作。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/steel-dev/steel-browser"
+    "mark": "temporal",
+    "app": "temporal"
   },
   {
     "id": "A022",
@@ -357,13 +118,14 @@
     "admission": "open",
     "priority": "P2",
     "summary": {
-      "en": "Low-delay voice chat on your own server.",
-      "zh": "在自己的服务器上进行低延迟语音通话。"
+      "en": "Check channel occupancy and voice status.",
+      "zh": "查看频道人数和语音状态。"
     },
     "license": "BSD-3-Clause",
     "cost": "free",
     "upstream": "https://github.com/mumble-voip/mumble",
-    "mark": "mumble"
+    "mark": "mumble",
+    "app": "mumble"
   },
   {
     "id": "A026",
@@ -372,13 +134,14 @@
     "admission": "open",
     "priority": "P1",
     "summary": {
-      "en": "Video meetings in the browser with no account required to join.",
-      "zh": "在浏览器里开视频会议，参会无需注册账号。"
+      "en": "Check room occupancy and attendee names.",
+      "zh": "查看会议室人数和参会者显示名。"
     },
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/jitsi/jitsi-meet",
-    "mark": "jitsi"
+    "mark": "jitsi",
+    "app": "jitsi"
   },
   {
     "id": "A027",
@@ -393,7 +156,8 @@
     "license": "GPL-2.0",
     "cost": "free",
     "upstream": "https://github.com/discourse/discourse",
-    "mark": "discourse"
+    "mark": "discourse",
+    "app": "discourse"
   },
   {
     "id": "A028",
@@ -423,7 +187,9 @@
     },
     "license": "MIT",
     "cost": "free",
-    "upstream": "https://github.com/gotify/server"
+    "upstream": "https://github.com/gotify/server",
+    "app": "gotify",
+    "mark": "generic:bell"
   },
   {
     "id": "A030",
@@ -474,79 +240,6 @@
     "mark": "gitlab"
   },
   {
-    "id": "A033",
-    "name": "Jenkins",
-    "family": "code",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Automate building, testing and releasing software with many add-ons.",
-      "zh": "自动构建、测试和发布软件，插件非常丰富。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/jenkinsci/jenkins",
-    "mark": "jenkins"
-  },
-  {
-    "id": "A034",
-    "name": "Woodpecker",
-    "family": "code",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A simple build and test server that runs each step in a container.",
-      "zh": "简洁的持续集成服务，每个步骤都在容器里运行。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/woodpecker-ci/woodpecker"
-  },
-  {
-    "id": "A035",
-    "name": "Argo CD",
-    "family": "code",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Keep Kubernetes deployments matching what is written in Git.",
-      "zh": "让 Kubernetes 上的部署始终与 Git 里的配置保持一致。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/argoproj/argo-cd",
-    "mark": "argo"
-  },
-  {
-    "id": "A036",
-    "name": "Harbor",
-    "family": "code",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A private store for container images, with access control and scanning.",
-      "zh": "私有容器镜像仓库，带权限控制和漏洞扫描。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/goharbor/harbor",
-    "mark": "harbor"
-  },
-  {
-    "id": "A037",
-    "name": "Dokku",
-    "family": "code",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Deploy apps to your own server with a single Git push.",
-      "zh": "推送一次 Git 代码，即可把应用部署到自己的服务器。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/dokku/dokku"
-  },
-  {
     "id": "A038",
     "name": "Vikunja",
     "family": "tasks",
@@ -595,62 +288,6 @@
     "mark": "plane"
   },
   {
-    "id": "A041",
-    "name": "Kanboard",
-    "family": "tasks",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A plain Kanban board for keeping work moving.",
-      "zh": "简单直接的看板，让工作一步步往前推进。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/kanboard/kanboard"
-  },
-  {
-    "id": "A042",
-    "name": "Leantime",
-    "family": "tasks",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Project management designed to be easy for people who are not project managers.",
-      "zh": "面向非专业项目经理、容易上手的项目管理工具。"
-    },
-    "license": "AGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/Leantime/leantime"
-  },
-  {
-    "id": "A043",
-    "name": "Docmost CE",
-    "family": "pages",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A shared wiki where a team writes and edits documents together.",
-      "zh": "团队一起撰写和编辑文档的共享知识库。"
-    },
-    "license": "AGPL-3.0 core",
-    "cost": "free",
-    "upstream": "https://github.com/docmost/docmost"
-  },
-  {
-    "id": "A044",
-    "name": "AppFlowy",
-    "family": "pages",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Notes, documents and tables in one workspace you control.",
-      "zh": "笔记、文档和表格放在一个自己掌控的工作区里。"
-    },
-    "license": "AGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/AppFlowy-IO/AppFlowy"
-  },
-  {
     "id": "A045",
     "name": "BookStack",
     "family": "pages",
@@ -665,21 +302,6 @@
     "upstream": "https://github.com/BookStackApp/BookStack",
     "app": "bookstack",
     "mark": "bookstack"
-  },
-  {
-    "id": "A046",
-    "name": "Wiki.js",
-    "family": "pages",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A modern wiki that can store its pages in Git.",
-      "zh": "现代化的 Wiki 系统，页面内容可同步到 Git。"
-    },
-    "license": "AGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/requarks/wiki",
-    "mark": "wikidotjs"
   },
   {
     "id": "A047",
@@ -710,51 +332,8 @@
     "license": "AGPL-3.0",
     "cost": "free",
     "upstream": "https://github.com/logseq/logseq",
-    "mark": "logseq"
-  },
-  {
-    "id": "A049",
-    "name": "Etherpad",
-    "family": "pages",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Several people type in the same text document at once.",
-      "zh": "多人同时在同一篇文本里实时编辑。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/ether/etherpad-lite"
-  },
-  {
-    "id": "A050",
-    "name": "LibreOffice",
-    "family": "office",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "A free office suite for documents, spreadsheets and slides.",
-      "zh": "免费的办公套件，可处理文档、表格和演示文稿。"
-    },
-    "license": "MPL-2.0 / LGPL-3.0+ and component licenses",
-    "cost": "free",
-    "upstream": "https://github.com/LibreOffice/core",
-    "mark": "libreoffice"
-  },
-  {
-    "id": "A051",
-    "name": "CryptPad",
-    "family": "office",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Edit documents together with end-to-end encryption.",
-      "zh": "端到端加密的在线协作文档编辑。"
-    },
-    "license": "AGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/cryptpad/cryptpad",
-    "mark": "cryptpad"
+    "mark": "logseq",
+    "app": "logseq"
   },
   {
     "id": "A052",
@@ -785,7 +364,8 @@
     "license": "MPL-2.0",
     "cost": "free",
     "upstream": "https://github.com/syncthing/syncthing",
-    "mark": "syncthing"
+    "mark": "syncthing",
+    "app": "syncthing"
   },
   {
     "id": "A054",
@@ -800,7 +380,8 @@
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/seaweedfs/seaweedfs",
-    "app": "s3"
+    "app": "s3",
+    "mark": "amazons3"
   },
   {
     "id": "A055",
@@ -815,7 +396,8 @@
     "license": "AGPL-3.0 (verify version)",
     "cost": "free",
     "upstream": "https://garagehq.deuxfleurs.fr/",
-    "app": "s3"
+    "app": "s3",
+    "mark": "amazons3"
   },
   {
     "id": "A056",
@@ -830,7 +412,8 @@
     "license": "AGPL-3.0",
     "cost": "free",
     "upstream": "https://github.com/drakkan/sftpgo",
-    "app": "webdav"
+    "app": "webdav",
+    "mark": "generic:files"
   },
   {
     "id": "A057",
@@ -861,37 +444,8 @@
     "license": "MIT",
     "cost": "free",
     "upstream": "https://github.com/rclone/rclone",
-    "mark": "rclone"
-  },
-  {
-    "id": "A059",
-    "name": "Immich",
-    "family": "files",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Back up and browse your photos and videos on your own server.",
-      "zh": "在自己的服务器上备份和浏览照片、视频。"
-    },
-    "license": "AGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/immich-app/immich",
-    "mark": "immich"
-  },
-  {
-    "id": "A060",
-    "name": "Jellyfin",
-    "family": "files",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Stream your own films, shows and music to any device.",
-      "zh": "把自己收藏的影视和音乐串流到任意设备。"
-    },
-    "license": "GPL-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/jellyfin/jellyfin",
-    "mark": "jellyfin"
+    "mark": "rclone",
+    "app": "rclone"
   },
   {
     "id": "A061",
@@ -906,50 +460,8 @@
     "license": "GPL-3.0",
     "cost": "free",
     "upstream": "https://github.com/Kozea/Radicale",
-    "app": "calendar"
-  },
-  {
-    "id": "A062",
-    "name": "Roundcube",
-    "family": "messages",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Read and send email in the browser from your own mail server.",
-      "zh": "在浏览器里收发自己邮件服务器上的邮件。"
-    },
-    "license": "GPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/roundcube/roundcubemail",
-    "mark": "roundcube"
-  },
-  {
-    "id": "A063",
-    "name": "Mailpit",
-    "family": "messages",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Catch test emails from your app and inspect them without sending anything.",
-      "zh": "拦截应用发出的测试邮件供查看，不会真正寄出。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/axllent/mailpit"
-  },
-  {
-    "id": "A064",
-    "name": "Postfix",
-    "family": "messages",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "A long-trusted mail server for sending and relaying email.",
-      "zh": "久经考验的邮件服务器，负责发送和转发邮件。"
-    },
-    "license": "IPL-1.0 / EPL-2.0 (verify distribution)",
-    "cost": "free",
-    "upstream": "https://www.postfix.org/"
+    "app": "calendar",
+    "mark": "generic:calendar"
   },
   {
     "id": "A065",
@@ -980,21 +492,8 @@
     "license": "AGPL-3.0 CE / separate enterprise license",
     "cost": "free",
     "upstream": "https://github.com/stalwartlabs/stalwart",
-    "app": "mail"
-  },
-  {
-    "id": "A067",
-    "name": "Easy!Appointments",
-    "family": "office",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Let customers book appointments online against your calendar.",
-      "zh": "让客户按你的空闲时间在线预约。"
-    },
-    "license": "GPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/alextselegidis/easyappointments"
+    "app": "mail",
+    "mark": "generic:mail"
   },
   {
     "id": "A068",
@@ -1013,36 +512,6 @@
     "mark": "penpot"
   },
   {
-    "id": "A069",
-    "name": "Excalidraw",
-    "family": "design",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "A shared whiteboard for hand-drawn style sketches and diagrams.",
-      "zh": "手绘风格的共享白板，用来画草图和示意图。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/excalidraw/excalidraw",
-    "mark": "excalidraw"
-  },
-  {
-    "id": "A070",
-    "name": "diagrams.net",
-    "family": "design",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Draw flowcharts, org charts and technical diagrams.",
-      "zh": "绘制流程图、组织架构图和各类技术图。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/jgraph/drawio",
-    "mark": "diagramsdotnet"
-  },
-  {
     "id": "A071",
     "name": "Mermaid",
     "family": "design",
@@ -1059,213 +528,6 @@
     "mark": "mermaid"
   },
   {
-    "id": "A072",
-    "name": "Blender",
-    "family": "design",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Make 3D models, animation and rendered video.",
-      "zh": "制作三维模型、动画和渲染视频。"
-    },
-    "license": "GPL-3.0 (current repository statement)",
-    "cost": "free",
-    "upstream": "https://github.com/blender/blender",
-    "mark": "blender"
-  },
-  {
-    "id": "A073",
-    "name": "Inkscape",
-    "family": "design",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Draw and edit vector graphics such as logos and icons.",
-      "zh": "绘制和编辑图标、标志等矢量图形。"
-    },
-    "license": "GPL (exact version/components pending review)",
-    "cost": "free",
-    "upstream": "https://inkscape.org/",
-    "mark": "inkscape"
-  },
-  {
-    "id": "A074",
-    "name": "Krita",
-    "family": "design",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "A digital painting program for illustrators.",
-      "zh": "面向插画师的数字绘画软件。"
-    },
-    "license": "GPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/KDE/krita",
-    "mark": "krita"
-  },
-  {
-    "id": "A075",
-    "name": "FFmpeg",
-    "family": "design",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Convert, cut and process audio and video from the command line.",
-      "zh": "用命令行转换、剪切和处理音视频。"
-    },
-    "license": "LGPL-2.1-or-later (optional GPL)",
-    "cost": "free",
-    "upstream": "https://github.com/FFmpeg/FFmpeg",
-    "mark": "ffmpeg"
-  },
-  {
-    "id": "A076",
-    "name": "Twenty CE",
-    "family": "business",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A modern customer database for tracking contacts and deals.",
-      "zh": "现代化的客户关系管理工具，记录联系人和商机。"
-    },
-    "license": "AGPL-3.0 community; MIT toolkit; commercial directories excluded",
-    "cost": "free",
-    "upstream": "https://github.com/twentyhq/twenty",
-    "mark": "twenty"
-  },
-  {
-    "id": "A077",
-    "name": "EspoCRM",
-    "family": "business",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Manage sales leads, customers and support cases.",
-      "zh": "管理销售线索、客户和服务工单。"
-    },
-    "license": "AGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/espocrm/espocrm"
-  },
-  {
-    "id": "A078",
-    "name": "Chatwoot CE",
-    "family": "business",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Answer customers from web chat, email and social channels in one inbox.",
-      "zh": "网页聊天、邮件和社交消息汇总到一个收件箱里回复客户。"
-    },
-    "license": "MIT (community core)",
-    "cost": "free",
-    "upstream": "https://github.com/chatwoot/chatwoot",
-    "mark": "chatwoot"
-  },
-  {
-    "id": "A079",
-    "name": "Zammad",
-    "family": "business",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A help desk that turns emails and calls into trackable tickets.",
-      "zh": "把邮件和来电变成可跟踪工单的客服系统。"
-    },
-    "license": "AGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/zammad/zammad"
-  },
-  {
-    "id": "A080",
-    "name": "osTicket",
-    "family": "business",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "A simple support ticket system for handling requests.",
-      "zh": "用来受理各种请求的简易工单系统。"
-    },
-    "license": "GPL-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/osTicket/osTicket"
-  },
-  {
-    "id": "A081",
-    "name": "ERPNext",
-    "family": "business",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Run accounting, stock, sales and purchasing in one system.",
-      "zh": "在一套系统里管理账务、库存、销售和采购。"
-    },
-    "license": "GPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/frappe/erpnext",
-    "mark": "erpnext"
-  },
-  {
-    "id": "A082",
-    "name": "Frappe HRMS",
-    "family": "business",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Handle staff records, leave and payroll.",
-      "zh": "管理员工档案、请假和薪资。"
-    },
-    "license": "GPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/frappe/hrms",
-    "mark": "frappe"
-  },
-  {
-    "id": "A083",
-    "name": "Odoo Community",
-    "family": "business",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A set of business apps covering sales, inventory and accounting.",
-      "zh": "涵盖销售、库存、财务等的一组企业应用。"
-    },
-    "license": "LGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/odoo/odoo",
-    "mark": "odoo"
-  },
-  {
-    "id": "A084",
-    "name": "Dolibarr",
-    "family": "business",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Invoices, customers and stock for small businesses.",
-      "zh": "适合小企业的发票、客户和库存管理。"
-    },
-    "license": "GPL-3.0-or-later",
-    "cost": "free",
-    "upstream": "https://github.com/Dolibarr/dolibarr",
-    "mark": "dolibarr"
-  },
-  {
-    "id": "A085",
-    "name": "Firefly III",
-    "family": "business",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Track your personal income, spending and budgets.",
-      "zh": "记录个人收支和预算。"
-    },
-    "license": "AGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/firefly-iii/firefly-iii",
-    "mark": "fireflyiii"
-  },
-  {
     "id": "A086",
     "name": "Actual Budget",
     "family": "business",
@@ -1278,50 +540,8 @@
     "license": "MIT",
     "cost": "free",
     "upstream": "https://github.com/actualbudget/actual",
-    "mark": "actualbudget"
-  },
-  {
-    "id": "A087",
-    "name": "Saleor",
-    "family": "business",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "A back end for online shops, built around its API.",
-      "zh": "以接口为核心的网店后台系统。"
-    },
-    "license": "BSD-3-Clause",
-    "cost": "free",
-    "upstream": "https://github.com/saleor/saleor"
-  },
-  {
-    "id": "A088",
-    "name": "Medusa",
-    "family": "business",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Building blocks for custom online stores: products, carts and orders.",
-      "zh": "搭建定制网店的基础组件，涵盖商品、购物车和订单。"
-    },
-    "license": "MIT core; separately licensed Enterprise",
-    "cost": "free",
-    "upstream": "https://github.com/medusajs/medusa",
-    "mark": "medusa"
-  },
-  {
-    "id": "A089",
-    "name": "pretix CE",
-    "family": "business",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Sell tickets and manage registrations for events.",
-      "zh": "为活动售票并管理报名。"
-    },
-    "license": "AGPL-3.0 + additional terms",
-    "cost": "free",
-    "upstream": "https://github.com/pretix/pretix"
+    "mark": "actualbudget",
+    "app": "actual-budget"
   },
   {
     "id": "A090",
@@ -1356,50 +576,6 @@
     "mark": "prometheus"
   },
   {
-    "id": "A092",
-    "name": "Loki",
-    "family": "monitoring",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Store and search logs cheaply, alongside your dashboards.",
-      "zh": "低成本存储和查询日志，可配合仪表盘使用。"
-    },
-    "license": "AGPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/grafana/loki"
-  },
-  {
-    "id": "A093",
-    "name": "OpenTelemetry Collector",
-    "family": "monitoring",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Receive, process and forward traces, metrics and logs.",
-      "zh": "接收、处理并转发链路追踪、指标和日志。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/open-telemetry/opentelemetry-collector",
-    "mark": "opentelemetry"
-  },
-  {
-    "id": "A094",
-    "name": "Jaeger",
-    "family": "monitoring",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Follow a request across services to find where it slows down.",
-      "zh": "追踪一次请求经过的各个服务，找出慢在哪里。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/jaegertracing/jaeger",
-    "mark": "jaeger"
-  },
-  {
     "id": "A095",
     "name": "Uptime Kuma",
     "family": "monitoring",
@@ -1416,21 +592,6 @@
     "mark": "uptimekuma"
   },
   {
-    "id": "A096",
-    "name": "Netdata Agent",
-    "family": "monitoring",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Live, second-by-second health charts for your machines.",
-      "zh": "按秒刷新的机器运行状态图表。"
-    },
-    "license": "GPL-3.0-or-later",
-    "cost": "free",
-    "upstream": "https://github.com/netdata/netdata",
-    "mark": "netdata"
-  },
-  {
     "id": "A097",
     "name": "PostgreSQL",
     "family": "data",
@@ -1445,21 +606,6 @@
     "upstream": "https://www.postgresql.org/",
     "app": "postgresql",
     "mark": "postgresql"
-  },
-  {
-    "id": "A098",
-    "name": "SQLite",
-    "family": "data",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "A complete database in a single file, with no server to run.",
-      "zh": "一个文件就是完整的数据库，无需运行服务器。"
-    },
-    "license": "Public Domain",
-    "cost": "free",
-    "upstream": "https://sqlite.org/",
-    "mark": "sqlite"
   },
   {
     "id": "A099",
@@ -1490,37 +636,8 @@
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/qdrant/qdrant",
-    "mark": "qdrant"
-  },
-  {
-    "id": "A101",
-    "name": "DuckDB",
-    "family": "data",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Run fast analysis on local data files without a server.",
-      "zh": "无需服务器，直接对本地数据文件做快速分析。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/duckdb/duckdb",
-    "mark": "duckdb"
-  },
-  {
-    "id": "A102",
-    "name": "Apache Superset",
-    "family": "data",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Explore data and build charts and dashboards in the browser.",
-      "zh": "在浏览器里探索数据、制作图表和仪表盘。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/apache/superset",
-    "mark": "apachesuperset"
+    "mark": "qdrant",
+    "app": "qdrant"
   },
   {
     "id": "A103",
@@ -1551,7 +668,8 @@
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/ClickHouse/ClickHouse",
-    "mark": "clickhouse"
+    "mark": "clickhouse",
+    "app": "clickhouse"
   },
   {
     "id": "A105",
@@ -1566,21 +684,8 @@
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/opensearch-project/OpenSearch",
-    "mark": "opensearch"
-  },
-  {
-    "id": "A106",
-    "name": "Valkey",
-    "family": "data",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A fast in-memory store for caching and queues.",
-      "zh": "用于缓存和队列的高速内存数据库。"
-    },
-    "license": "BSD-3-Clause",
-    "cost": "free",
-    "upstream": "https://github.com/valkey-io/valkey"
+    "mark": "opensearch",
+    "app": "opensearch"
   },
   {
     "id": "A107",
@@ -1599,20 +704,6 @@
     "mark": "zotero"
   },
   {
-    "id": "A108",
-    "name": "JabRef",
-    "family": "research",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Manage a BibTeX reference library on your computer.",
-      "zh": "在电脑上管理 BibTeX 参考文献库。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/JabRef/jabref"
-  },
-  {
     "id": "A109",
     "name": "GROBID",
     "family": "research",
@@ -1625,21 +716,8 @@
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/kermitt2/grobid",
-    "app": "grobid"
-  },
-  {
-    "id": "A110",
-    "name": "Docling",
-    "family": "research",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Turn PDFs and office files into clean text that AI can read.",
-      "zh": "把 PDF 和办公文档转成 AI 易读的整洁文本。"
-    },
-    "license": "MIT",
-    "cost": "free",
-    "upstream": "https://github.com/docling-project/docling"
+    "app": "grobid",
+    "mark": "generic:book"
   },
   {
     "id": "A111",
@@ -1686,7 +764,8 @@
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/miniflux/v2",
-    "app": "miniflux"
+    "app": "miniflux",
+    "mark": "generic:rss"
   },
   {
     "id": "A114",
@@ -1700,26 +779,14 @@
     },
     "license": "AGPL-3.0",
     "cost": "free",
-    "upstream": "https://github.com/DIYgod/RSSHub"
-  },
-  {
-    "id": "A115",
-    "name": "OpenAlex snapshot",
-    "family": "research",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A downloadable index of scholarly works, authors and institutions.",
-      "zh": "可整体下载的学术论文、作者和机构索引数据。"
-    },
-    "license": "CC0-1.0",
-    "cost": "free",
-    "upstream": "https://docs.openalex.org/"
+    "upstream": "https://github.com/DIYgod/RSSHub",
+    "app": "rsshub",
+    "mark": "rss"
   },
   {
     "id": "A116",
     "name": "JupyterLab",
-    "family": "research",
+    "family": "monitoring",
     "admission": "open",
     "priority": "P0",
     "summary": {
@@ -1729,7 +796,8 @@
     "license": "BSD-3-Clause",
     "cost": "free",
     "upstream": "https://github.com/jupyterlab/jupyterlab",
-    "mark": "jupyter"
+    "mark": "jupyter",
+    "app": "jupyterlab"
   },
   {
     "id": "A117",
@@ -1746,49 +814,6 @@
     "upstream": "https://github.com/mlflow/mlflow",
     "app": "mlflow",
     "mark": "mlflow"
-  },
-  {
-    "id": "A118",
-    "name": "DVC",
-    "family": "ai",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Version large data files and models alongside your Git code.",
-      "zh": "像管理代码一样为大型数据和模型做版本控制。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/iterative/dvc",
-    "mark": "dvc"
-  },
-  {
-    "id": "A119",
-    "name": "Label Studio CE",
-    "family": "ai",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Label text, images and audio to prepare training data.",
-      "zh": "为文本、图片和音频做标注，准备训练数据。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/HumanSignal/label-studio"
-  },
-  {
-    "id": "A120",
-    "name": "CVAT CE",
-    "family": "ai",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Draw labels on images and video for computer vision.",
-      "zh": "在图片和视频上做标注，用于计算机视觉。"
-    },
-    "license": "MIT (community core)",
-    "cost": "free",
-    "upstream": "https://github.com/cvat-ai/cvat"
   },
   {
     "id": "A121",
@@ -1813,13 +838,14 @@
     "admission": "open",
     "priority": "P0",
     "summary": {
-      "en": "Run language models efficiently on ordinary hardware.",
-      "zh": "在普通硬件上高效运行大语言模型。"
+      "en": "Inspect llama-server slots and complete text with its loaded model.",
+      "zh": "查看 llama-server 并行槽位并用已加载模型续写。"
     },
     "license": "MIT",
     "cost": "free",
-    "upstream": "https://github.com/ggml-org/llama.cpp",
-    "app": "openai-compatible"
+    "upstream": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
+    "app": "llama-cpp",
+    "mark": "generic:model"
   },
   {
     "id": "A123",
@@ -1828,19 +854,19 @@
     "admission": "open",
     "priority": "P1",
     "summary": {
-      "en": "Serve language models to many users quickly on GPUs.",
-      "zh": "用 GPU 为大量用户高速提供模型推理服务。"
+      "en": "Check engine health, version and model context limits before completion.",
+      "zh": "查询引擎健康状态、版本与模型上下文限制，并续写文本。"
     },
     "license": "Apache-2.0",
     "cost": "free",
-    "upstream": "https://github.com/vllm-project/vllm",
-    "app": "openai-compatible",
+    "upstream": "https://docs.vllm.ai/en/stable/serving/openai_compatible_server/",
+    "app": "vllm",
     "mark": "vllm"
   },
   {
     "id": "A124",
     "name": "Ray",
-    "family": "ai",
+    "family": "monitoring",
     "admission": "open",
     "priority": "P1",
     "summary": {
@@ -1850,7 +876,8 @@
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/ray-project/ray",
-    "mark": "ray"
+    "mark": "ray",
+    "app": "ray"
   },
   {
     "id": "A125",
@@ -1864,7 +891,9 @@
     },
     "license": "GPL-3.0",
     "cost": "free",
-    "upstream": "https://github.com/comfyanonymous/ComfyUI"
+    "upstream": "https://github.com/comfyanonymous/ComfyUI",
+    "app": "comfyui",
+    "mark": "comfyui"
   },
   {
     "id": "A126",
@@ -1879,139 +908,8 @@
     "license": "Apache-2.0",
     "cost": "free",
     "upstream": "https://github.com/home-assistant/core",
-    "mark": "homeassistant"
-  },
-  {
-    "id": "A127",
-    "name": "Eclipse Mosquitto",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "A small MQTT message server for sensors and smart devices.",
-      "zh": "面向传感器和智能设备的轻量 MQTT 消息服务器。"
-    },
-    "license": "EPL-2.0 OR BSD-3-Clause",
-    "cost": "free",
-    "upstream": "https://github.com/eclipse-mosquitto/mosquitto",
-    "mark": "eclipsemosquitto"
-  },
-  {
-    "id": "A128",
-    "name": "Kavita",
-    "family": "files",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Read your comics, manga and e-books from your own server.",
-      "zh": "从自己的服务器上阅读漫画和电子书。"
-    },
-    "license": "GPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/Kareadita/Kavita"
-  },
-  {
-    "id": "A129",
-    "name": "Kiwix",
-    "family": "research",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Read Wikipedia and other sites without an internet connection.",
-      "zh": "断网也能阅读维基百科等网站内容。"
-    },
-    "license": "GPL-3.0",
-    "cost": "free",
-    "upstream": "https://github.com/kiwix/kiwix-tools",
-    "mark": "kiwix"
-  },
-  {
-    "id": "A130",
-    "name": "Bifrost",
-    "family": "ai",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "One gateway that routes requests to many AI model providers.",
-      "zh": "用一个网关把请求分发给多家 AI 模型服务。"
-    },
-    "license": "Apache-2.0 (core)",
-    "cost": "free",
-    "upstream": "https://github.com/maximhq/bifrost"
-  },
-  {
-    "id": "A131",
-    "name": "Official Grafana MCP server",
-    "family": "monitoring",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Let AI assistants read Grafana dashboards and metrics.",
-      "zh": "让 AI 助手查看 Grafana 的仪表盘和指标。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/grafana/mcp-grafana",
-    "mark": "grafana"
-  },
-  {
-    "id": "A132",
-    "name": "Playwright MCP",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Let AI assistants operate a web browser you have authorised.",
-      "zh": "让 AI 助手操作你授权的浏览器。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/microsoft/playwright-mcp"
-  },
-  {
-    "id": "A133",
-    "name": "Chrome DevTools MCP",
-    "family": "code",
-    "admission": "open",
-    "priority": "P2",
-    "summary": {
-      "en": "Let AI assistants inspect and debug pages in Chrome's developer tools.",
-      "zh": "让 AI 助手借助 Chrome 开发者工具检查和调试网页。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
-    "mark": "googlechrome"
-  },
-  {
-    "id": "A134",
-    "name": "MCP reference servers",
-    "family": "automation",
-    "admission": "open",
-    "priority": "P0",
-    "summary": {
-      "en": "Sample tool servers for files, web fetching and time, meant as examples.",
-      "zh": "文件、网页抓取、时间等示例工具服务器，仅供参考。"
-    },
-    "license": "Apache-2.0 / MIT transition (review each directory)",
-    "cost": "free",
-    "upstream": "https://github.com/modelcontextprotocol/servers",
-    "mark": "modelcontextprotocol"
-  },
-  {
-    "id": "A135",
-    "name": "Alertmanager",
-    "family": "monitoring",
-    "admission": "open",
-    "priority": "P1",
-    "summary": {
-      "en": "Group, route and mute alerts before they reach people.",
-      "zh": "在告警送达前进行归并、分派和静音。"
-    },
-    "license": "Apache-2.0",
-    "cost": "free",
-    "upstream": "https://github.com/prometheus/alertmanager",
-    "mark": "prometheus"
+    "mark": "homeassistant",
+    "app": "home-assistant"
   },
   {
     "id": "B001",
@@ -2025,7 +923,9 @@
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
-    "upstream": "https://api.slack.com/"
+    "upstream": "https://api.slack.com/",
+    "app": "slack",
+    "mark": "generic:chat"
   },
   {
     "id": "B002",
@@ -2039,7 +939,9 @@
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
-    "upstream": "https://learn.microsoft.com/en-us/graph/teams-concept-overview"
+    "upstream": "https://learn.microsoft.com/en-us/graph/teams-concept-overview",
+    "app": "teams",
+    "mark": "generic:chat"
   },
   {
     "id": "B003",
@@ -2054,7 +956,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://discord.com/developers/docs/intro",
-    "mark": "discord"
+    "mark": "discord",
+    "app": "discord"
   },
   {
     "id": "B004",
@@ -2069,7 +972,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developers.google.com/workspace/chat",
-    "mark": "googlechat"
+    "mark": "googlechat",
+    "app": "google-chat"
   },
   {
     "id": "B005",
@@ -2084,21 +988,23 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://core.telegram.org/bots/api",
-    "mark": "telegram"
+    "mark": "telegram",
+    "app": "telegram"
   },
   {
     "id": "B006",
-    "name": "WeChat / QQ",
+    "name": "WeChat Official Account",
     "family": "messages",
     "admission": "account",
     "priority": "P2",
     "summary": {
-      "en": "Reach people on WeChat and QQ through their approved platforms.",
-      "zh": "通过官方开放平台在微信和 QQ 上触达用户。"
+      "en": "Reply to followers through an authorized official account.",
+      "zh": "通过已授权的微信公众号向关注者回复消息。"
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
-    "upstream": "https://open.weixin.qq.com/",
+    "upstream": "https://developers.weixin.qq.com/doc/offiaccount/",
+    "app": "wechat",
     "mark": "wechat"
   },
   {
@@ -2134,66 +1040,6 @@
     "mark": "gitlab"
   },
   {
-    "id": "B009",
-    "name": "Bitbucket",
-    "family": "code",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Atlassian's Git hosting with pull requests.",
-      "zh": "Atlassian 的 Git 代码托管与拉取请求服务。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.atlassian.com/cloud/bitbucket/rest/",
-    "mark": "bitbucket"
-  },
-  {
-    "id": "B010",
-    "name": "Vercel",
-    "family": "code",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Publish websites and web apps straight from your code.",
-      "zh": "直接从代码发布网站和网页应用。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://vercel.com/docs/rest-api",
-    "mark": "vercel"
-  },
-  {
-    "id": "B011",
-    "name": "Netlify",
-    "family": "code",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Build and host websites with previews for every change.",
-      "zh": "构建并托管网站，每次改动都有预览。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://docs.netlify.com/api/get-started/",
-    "mark": "netlify"
-  },
-  {
-    "id": "B012",
-    "name": "Render",
-    "family": "code",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Run web services and databases without managing servers.",
-      "zh": "无需管理服务器即可运行网络服务和数据库。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://api-docs.render.com/",
-    "mark": "render"
-  },
-  {
     "id": "B013",
     "name": "Linear",
     "family": "tasks",
@@ -2206,7 +1052,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://linear.app/developers",
-    "mark": "linear"
+    "mark": "linear",
+    "app": "linear"
   },
   {
     "id": "B014",
@@ -2221,7 +1068,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developer.atlassian.com/cloud/jira/platform/rest/v3/",
-    "mark": "jira"
+    "mark": "jira",
+    "app": "jira"
   },
   {
     "id": "B015",
@@ -2236,21 +1084,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developers.asana.com/",
-    "mark": "asana"
-  },
-  {
-    "id": "B016",
-    "name": "monday.com",
-    "family": "tasks",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Visual boards for managing teamwork.",
-      "zh": "用可视化面板管理团队工作。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.monday.com/api-reference/docs"
+    "mark": "asana",
+    "app": "asana"
   },
   {
     "id": "B017",
@@ -2265,7 +1100,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developer.clickup.com/",
-    "mark": "clickup"
+    "mark": "clickup",
+    "app": "clickup"
   },
   {
     "id": "B018",
@@ -2280,7 +1116,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developer.todoist.com/",
-    "mark": "todoist"
+    "mark": "todoist",
+    "app": "todoist"
   },
   {
     "id": "B019",
@@ -2295,7 +1132,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developers.notion.com/",
-    "mark": "notion"
+    "mark": "notion",
+    "app": "notion"
   },
   {
     "id": "B020",
@@ -2310,36 +1148,40 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developer.atlassian.com/cloud/confluence/rest/v2/",
-    "mark": "confluence"
+    "mark": "confluence",
+    "app": "confluence"
   },
   {
     "id": "B021",
-    "name": "Google Drive / Docs / Sheets / Slides",
-    "family": "files",
+    "name": "Google Docs",
+    "family": "office",
     "admission": "account",
     "priority": "P2",
     "summary": {
-      "en": "Store files and edit documents, sheets and slides online with Google.",
-      "zh": "用 Google 在线存文件、编辑文档、表格和幻灯片。"
+      "en": "Edit text in a document you choose.",
+      "zh": "在指定的 Google 文档中编辑文本。"
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
-    "upstream": "https://developers.google.com/workspace",
-    "mark": "googledrive"
+    "upstream": "https://developers.google.com/workspace/docs/api",
+    "app": "google-docs",
+    "mark": "googledocs"
   },
   {
     "id": "B022",
-    "name": "SharePoint / OneDrive / Word",
-    "family": "files",
+    "name": "OneDrive",
+    "family": "office",
     "admission": "account",
     "priority": "P2",
     "summary": {
-      "en": "Microsoft's file storage and document sharing for work.",
-      "zh": "微软面向办公的文件存储与文档共享。"
+      "en": "Browse drive contents and create folders.",
+      "zh": "浏览 OneDrive 文件并创建文件夹。"
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
-    "upstream": "https://learn.microsoft.com/en-us/graph/api/resources/sharepoint"
+    "upstream": "https://learn.microsoft.com/graph/api/resources/onedrive",
+    "app": "onedrive",
+    "mark": "generic:files"
   },
   {
     "id": "B023",
@@ -2354,7 +1196,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developer.box.com/",
-    "mark": "box"
+    "mark": "box",
+    "app": "box"
   },
   {
     "id": "B024",
@@ -2369,7 +1212,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://www.dropbox.com/developers",
-    "mark": "dropbox"
+    "mark": "dropbox",
+    "app": "dropbox"
   },
   {
     "id": "B025",
@@ -2384,296 +1228,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/",
-    "mark": "figma"
-  },
-  {
-    "id": "B026",
-    "name": "Canva",
-    "family": "design",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Make posters, slides and social graphics from templates.",
-      "zh": "套用模板制作海报、幻灯片和社交配图。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://www.canva.dev/docs/connect/"
-  },
-  {
-    "id": "B027",
-    "name": "Salesforce",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "A large customer relationship platform for sales and service teams.",
-      "zh": "面向销售和服务团队的大型客户关系管理平台。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.salesforce.com/docs/apis"
-  },
-  {
-    "id": "B028",
-    "name": "HubSpot",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Contacts, deals and marketing tools for growing companies.",
-      "zh": "帮成长型公司管理联系人、商机和营销。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developers.hubspot.com/",
-    "mark": "hubspot"
-  },
-  {
-    "id": "B029",
-    "name": "Attio",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "A flexible customer database that shapes itself to your process.",
-      "zh": "可按自己业务流程灵活定制的客户数据库。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://docs.attio.com/"
-  },
-  {
-    "id": "B030",
-    "name": "Pipedrive",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "A sales pipeline tool for tracking deals.",
-      "zh": "以销售管道方式跟进商机的工具。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developers.pipedrive.com/docs/api/v1"
-  },
-  {
-    "id": "B031",
-    "name": "Clay",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Enrich sales lead lists with data from many sources.",
-      "zh": "从多个数据源补全销售线索名单的信息。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "metered",
-    "upstream": "https://www.clay.com/"
-  },
-  {
-    "id": "B032",
-    "name": "ZoomInfo",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "A commercial database of companies and business contacts.",
-      "zh": "收录企业和商务联系人的商业数据库。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://www.zoominfo.com/"
-  },
-  {
-    "id": "B033",
-    "name": "Zendesk",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Customer support tickets, help centre and chat.",
-      "zh": "客服工单、帮助中心和在线聊天。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.zendesk.com/",
-    "mark": "zendesk"
-  },
-  {
-    "id": "B034",
-    "name": "Intercom",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Chat with customers in your product, with AI help.",
-      "zh": "在产品里与客户对话，并带 AI 辅助回复。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developers.intercom.com/",
-    "mark": "intercom"
-  },
-  {
-    "id": "B035",
-    "name": "Front",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "A shared inbox where teams answer customers together.",
-      "zh": "团队协同回复客户的共享收件箱。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://dev.frontapp.com/"
-  },
-  {
-    "id": "B036",
-    "name": "Freshdesk",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Turn customer questions into tickets and answer them.",
-      "zh": "把客户提问变成工单并处理回复。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developers.freshdesk.com/api/"
-  },
-  {
-    "id": "B037",
-    "name": "ServiceNow",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Enterprise service desk for IT and internal requests.",
-      "zh": "处理 IT 及内部事务请求的企业级服务台。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.servicenow.com/"
-  },
-  {
-    "id": "B038",
-    "name": "HaloPSA",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "A help desk and service system for IT providers.",
-      "zh": "面向 IT 服务商的工单与服务管理系统。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://halopsa.com/"
-  },
-  {
-    "id": "B039",
-    "name": "Stripe",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Accept online payments and manage subscriptions.",
-      "zh": "在线收款并管理订阅扣费。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://docs.stripe.com/api",
-    "mark": "stripe"
-  },
-  {
-    "id": "B040",
-    "name": "PayPal",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Send and receive payments worldwide.",
-      "zh": "在全球范围内收款和付款。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.paypal.com/api/rest/",
-    "mark": "paypal"
-  },
-  {
-    "id": "B041",
-    "name": "Square",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Take payments in shops and online.",
-      "zh": "在门店和网上收款。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.squareup.com/reference/square",
-    "mark": "square"
-  },
-  {
-    "id": "B042",
-    "name": "QuickBooks",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Bookkeeping, invoices and expenses for small businesses.",
-      "zh": "帮小企业记账、开发票、管支出。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.intuit.com/",
-    "mark": "quickbooks"
-  },
-  {
-    "id": "B043",
-    "name": "Xero",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Online accounting with invoices and bank matching.",
-      "zh": "在线会计软件，支持发票和银行对账。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.xero.com/",
-    "mark": "xero"
-  },
-  {
-    "id": "B044",
-    "name": "NetSuite",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Oracle's business system for finance and operations.",
-      "zh": "甲骨文旗下的企业财务与运营管理系统。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/"
-  },
-  {
-    "id": "B045",
-    "name": "Shopify",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Set up an online store and manage products and orders.",
-      "zh": "开设网店，管理商品和订单。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://shopify.dev/docs/api",
-    "mark": "shopify"
+    "mark": "figma",
+    "app": "figma"
   },
   {
     "id": "B046",
@@ -2688,52 +1244,8 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://docs.sentry.io/api/",
-    "mark": "sentry"
-  },
-  {
-    "id": "B047",
-    "name": "Datadog",
-    "family": "monitoring",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Hosted monitoring of servers, logs and applications.",
-      "zh": "托管式的服务器、日志和应用监控。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://docs.datadoghq.com/api/latest/",
-    "mark": "datadog"
-  },
-  {
-    "id": "B048",
-    "name": "PagerDuty",
-    "family": "monitoring",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Page the right person when something breaks.",
-      "zh": "出故障时及时呼叫值班负责人。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.pagerduty.com/",
-    "mark": "pagerduty"
-  },
-  {
-    "id": "B049",
-    "name": "Better Stack",
-    "family": "monitoring",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Uptime checks, logs and on-call alerts.",
-      "zh": "可用性检测、日志和值班告警。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://betterstack.com/docs/",
-    "mark": "betterstack"
+    "mark": "sentry",
+    "app": "sentry"
   },
   {
     "id": "B050",
@@ -2748,12 +1260,13 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developers.cloudflare.com/api/",
-    "mark": "cloudflare"
+    "mark": "cloudflare",
+    "app": "cloudflare"
   },
   {
     "id": "B051",
     "name": "Gmail",
-    "family": "messages",
+    "family": "office",
     "admission": "account",
     "priority": "P2",
     "summary": {
@@ -2763,12 +1276,13 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developers.google.com/workspace/gmail/api",
-    "mark": "gmail"
+    "mark": "gmail",
+    "app": "gmail"
   },
   {
     "id": "B052",
     "name": "Outlook",
-    "family": "messages",
+    "family": "office",
     "admission": "account",
     "priority": "P2",
     "summary": {
@@ -2777,7 +1291,9 @@
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
-    "upstream": "https://learn.microsoft.com/en-us/graph/outlook-mail-concept-overview"
+    "upstream": "https://learn.microsoft.com/en-us/graph/outlook-mail-concept-overview",
+    "app": "outlook",
+    "mark": "generic:mail"
   },
   {
     "id": "B053",
@@ -2792,254 +1308,72 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://developers.google.com/workspace/calendar/api",
-    "mark": "googlecalendar"
-  },
-  {
-    "id": "B054",
-    "name": "Calendly",
-    "family": "office",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Share a link so people can pick a meeting time.",
-      "zh": "发一个链接，让对方自己挑选会面时间。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.calendly.com/",
-    "mark": "calendly"
-  },
-  {
-    "id": "B055",
-    "name": "Granola",
-    "family": "office",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Turns your meetings into notes automatically.",
-      "zh": "自动把会议内容整理成笔记。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://www.granola.ai/"
-  },
-  {
-    "id": "B056",
-    "name": "Workday",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Enterprise system for staff records and finance.",
-      "zh": "管理员工信息和财务的企业级系统。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.workday.com/"
+    "mark": "googlecalendar",
+    "app": "google-calendar"
   },
   {
     "id": "B057",
     "name": "Greenhouse",
     "family": "business",
-    "admission": "account",
+    "admission": "open",
     "priority": "P2",
     "summary": {
       "en": "Manage job openings, candidates and interviews.",
       "zh": "管理招聘职位、候选人和面试。"
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
+    "cost": "free",
     "upstream": "https://developers.greenhouse.io/",
-    "mark": "greenhouse"
-  },
-  {
-    "id": "B058",
-    "name": "Lever",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Track applicants and recruiting contacts.",
-      "zh": "跟踪应聘者和招聘人脉。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://hire.lever.co/developer/documentation"
-  },
-  {
-    "id": "B059",
-    "name": "Ashby",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "All-in-one recruiting with scheduling and reports.",
-      "zh": "含面试安排和报表的一体化招聘系统。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developers.ashbyhq.com/"
-  },
-  {
-    "id": "B060",
-    "name": "BambooHR",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "HR records and time off for small and mid-size companies.",
-      "zh": "面向中小企业的人事档案和休假管理。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://documentation.bamboohr.com/"
-  },
-  {
-    "id": "B061",
-    "name": "Deel",
-    "family": "business",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Hire and pay staff and contractors in other countries.",
-      "zh": "在其他国家雇用员工、外包人员并发薪。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://developer.deel.com/"
-  },
-  {
-    "id": "B062",
-    "name": "Snowflake",
-    "family": "data",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "A cloud data warehouse billed by usage.",
-      "zh": "按用量计费的云端数据仓库。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "metered",
-    "upstream": "https://docs.snowflake.com/",
-    "mark": "snowflake"
-  },
-  {
-    "id": "B063",
-    "name": "BigQuery",
-    "family": "data",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Google's warehouse for querying very large datasets with SQL.",
-      "zh": "用 SQL 查询超大数据集的 Google 数据仓库。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "metered",
-    "upstream": "https://cloud.google.com/bigquery/docs",
-    "mark": "googlebigquery"
-  },
-  {
-    "id": "B064",
-    "name": "Databricks",
-    "family": "data",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "A cloud platform for data pipelines, analysis and AI.",
-      "zh": "做数据处理、分析和 AI 的云平台。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "metered",
-    "upstream": "https://docs.databricks.com/api/",
-    "mark": "databricks"
-  },
-  {
-    "id": "B065",
-    "name": "Supabase Cloud",
-    "family": "data",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "A hosted Postgres database with sign-in and storage.",
-      "zh": "托管的 Postgres 数据库，附带登录和文件存储。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://supabase.com/docs",
-    "mark": "supabase"
-  },
-  {
-    "id": "B066",
-    "name": "Neon Cloud",
-    "family": "data",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "Serverless Postgres that can branch like code.",
-      "zh": "可像代码一样开分支的无服务器 Postgres。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://neon.com/docs",
-    "mark": "neon"
-  },
-  {
-    "id": "B067",
-    "name": "MongoDB Atlas",
-    "family": "data",
-    "admission": "account",
-    "priority": "P2",
-    "summary": {
-      "en": "MongoDB's hosted document database.",
-      "zh": "MongoDB 官方托管的文档数据库。"
-    },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://www.mongodb.com/docs/atlas/api/",
-    "mark": "mongodb"
+    "mark": "greenhouse",
+    "app": "greenhouse"
   },
   {
     "id": "B068",
     "name": "Crossref",
     "family": "research",
-    "admission": "account",
+    "admission": "open",
     "priority": "P2",
     "summary": {
-      "en": "Look up publication details and DOIs.",
-      "zh": "查询论文等出版物信息和 DOI。"
+      "en": "Check titles, authors, and publication sources against DOI records.",
+      "zh": "按 DOI 核对题名、作者和出版来源。"
     },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"
+    "license": "Provider or data source terms",
+    "cost": "free",
+    "upstream": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/",
+    "app": "crossref",
+    "mark": "generic:book"
   },
   {
     "id": "B069",
     "name": "arXiv",
     "family": "research",
-    "admission": "account",
+    "admission": "open",
     "priority": "P2",
     "summary": {
       "en": "Search and read free research preprints.",
       "zh": "检索和阅读免费的科研预印本。"
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
+    "cost": "free",
     "upstream": "https://info.arxiv.org/help/api/index.html",
-    "mark": "arxiv"
+    "mark": "arxiv",
+    "app": "arxiv"
   },
   {
     "id": "B070",
     "name": "OpenAlex API",
     "family": "research",
-    "admission": "account",
+    "admission": "open",
     "priority": "P2",
     "summary": {
       "en": "Query an online index of scholarly works and authors.",
       "zh": "在线查询学术论文和作者索引。"
     },
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "own-account",
-    "upstream": "https://docs.openalex.org/"
+    "cost": "free",
+    "upstream": "https://docs.openalex.org/",
+    "mark": "generic:book",
+    "app": "openalex"
   },
   {
     "id": "B071",
@@ -3054,35 +1388,2935 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "own-account",
     "upstream": "https://huggingface.co/docs/hub/api",
-    "mark": "huggingface"
+    "mark": "huggingface",
+    "app": "huggingface"
   },
   {
-    "id": "B072",
-    "name": "X / Xiaohongshu / Bilibili / Zhihu",
-    "family": "feeds",
+    "id": "B074",
+    "name": "Pinterest",
+    "family": "design",
     "admission": "account",
-    "priority": "P2",
+    "priority": "P1",
     "summary": {
-      "en": "Read and post on social platforms such as X and Bilibili through official channels.",
-      "zh": "通过官方接口在 X、哔哩哔哩等社交平台阅读和发布内容。"
+      "en": "Find Pins and save a selection to an authorized board.",
+      "zh": "查找 Pin，将选中的内容保存到已授权画板。"
     },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
-    "cost": "metered",
-    "upstream": "https://developer.x.com/",
-    "mark": "x"
+    "license": "Provider or data source terms",
+    "cost": "own-account",
+    "upstream": "https://developers.pinterest.com/docs/api/v5/",
+    "app": "pinterest",
+    "mark": "pinterest"
   },
   {
-    "id": "B073",
-    "name": "OpenAI / Claude / Gemini API",
+    "id": "C001",
+    "name": "Contacts (CardDAV)",
+    "family": "office",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Sync and edit CardDAV address book entries.",
+      "zh": "同步和编辑 CardDAV 通讯录条目。"
+    },
+    "license": "GPL-3.0",
+    "cost": "free",
+    "upstream": "https://radicale.org/",
+    "app": "contacts",
+    "mark": "generic:contacts"
+  },
+  {
+    "id": "C002",
+    "name": "Trello",
+    "family": "tasks",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Boards, open cards and deadlines.",
+      "zh": "看板、开放卡片和截止日期。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developer.atlassian.com/cloud/trello/",
+    "app": "trello",
+    "mark": "trello"
+  },
+  {
+    "id": "C003",
+    "name": "SiYuan",
+    "family": "pages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "List documents and read Markdown exports.",
+      "zh": "列出思源笔记文档并读取 Markdown 导出内容。"
+    },
+    "license": "AGPL-3.0",
+    "cost": "free",
+    "upstream": "https://github.com/siyuan-note/siyuan",
+    "app": "siyuan",
+    "mark": "siyuan"
+  },
+  {
+    "id": "C004",
+    "name": "EMQX",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Inspect MQTT topic subscriptions on an EMQX broker.",
+      "zh": "查看 EMQX 服务器上的 MQTT 主题订阅。"
+    },
+    "license": "Vendor terms depend on broker edition",
+    "cost": "free",
+    "upstream": "https://docs.emqx.com/en/emqx/latest/guides/api.html",
+    "app": "emqx",
+    "mark": "generic:workflow"
+  },
+  {
+    "id": "C005",
+    "name": "Open-Meteo",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Daily temperatures and precipitation forecasts for non-commercial use.",
+      "zh": "查询每日气温与降水预测，限非商业用途。"
+    },
+    "license": "AGPL-3.0 (server)",
+    "cost": "free",
+    "upstream": "https://open-meteo.com/en/docs",
+    "app": "open-meteo",
+    "mark": "generic:weather"
+  },
+  {
+    "id": "C006",
+    "name": "OpenStreetMap",
+    "family": "search",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Find places through your own Nominatim server.",
+      "zh": "通过自建 Nominatim 服务查找地点。"
+    },
+    "license": "GPL-3.0 (Nominatim)",
+    "cost": "free",
+    "upstream": "https://nominatim.org/",
+    "app": "openstreetmap",
+    "mark": "openstreetmap"
+  },
+  {
+    "id": "C007",
+    "name": "Google Sheets",
+    "family": "office",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Read cells and write literal values.",
+      "zh": "读取单元格并写入原始值。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developers.google.com/workspace/sheets/api",
+    "app": "google-sheets",
+    "mark": "googlesheets"
+  },
+  {
+    "id": "C008",
+    "name": "Google Slides",
+    "family": "office",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Read slides and replace text.",
+      "zh": "阅读幻灯片和替换文字。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developers.google.com/workspace/slides/api",
+    "app": "google-slides",
+    "mark": "googleslides"
+  },
+  {
+    "id": "C009",
+    "name": "Google Tasks",
+    "family": "office",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find lists and add tasks.",
+      "zh": "查找清单和添加任务。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developers.google.com/workspace/tasks",
+    "app": "google-tasks",
+    "mark": "googletasks"
+  },
+  {
+    "id": "C010",
+    "name": "OneNote",
+    "family": "office",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find notes and create pages.",
+      "zh": "查找笔记和创建页面。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://learn.microsoft.com/graph/api/resources/onenote",
+    "app": "onenote",
+    "mark": "generic:files"
+  },
+  {
+    "id": "C011",
+    "name": "Microsoft To Do",
+    "family": "office",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find task lists and add tasks.",
+      "zh": "查看清单和添加待办事项。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://learn.microsoft.com/graph/api/resources/todo-overview",
+    "app": "microsoft-todo",
+    "mark": "generic:files"
+  },
+  {
+    "id": "C012",
+    "name": "SharePoint",
+    "family": "office",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find sites and browse lists.",
+      "zh": "查找站点和浏览列表。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://learn.microsoft.com/graph/api/resources/sharepoint",
+    "app": "sharepoint",
+    "mark": "generic:files"
+  },
+  {
+    "id": "C013",
+    "name": "Kubernetes",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Inspect pod status in one namespace.",
+      "zh": "查看指定命名空间中的 Pod 状态。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://kubernetes.io/docs/reference/kubernetes-api/",
+    "app": "kubernetes",
+    "mark": "kubernetes"
+  },
+  {
+    "id": "C014",
+    "name": "Docker Engine",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "List containers through a protected Docker Engine endpoint.",
+      "zh": "通过受保护的 Docker Engine 接口列出容器。"
+    },
+    "license": "Apache-2.0 (Moby)",
+    "cost": "free",
+    "upstream": "https://docs.docker.com/reference/api/engine/",
+    "app": "docker-engine",
+    "mark": "docker"
+  },
+  {
+    "id": "C015",
+    "name": "Nomad",
+    "family": "monitoring",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Inspect jobs and request a run of one approved job.",
+      "zh": "查看作业并请求运行指定的作业。"
+    },
+    "license": "BUSL-1.1 (Nomad server)",
+    "cost": "metered",
+    "upstream": "https://developer.hashicorp.com/nomad/api-docs",
+    "app": "nomad",
+    "mark": "nomad"
+  },
+  {
+    "id": "C016",
+    "name": "Slurm",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Inspect jobs on a Slurm cluster.",
+      "zh": "查看 Slurm 集群的调度作业。"
+    },
+    "license": "GPL-2.0",
+    "cost": "free",
+    "upstream": "https://slurm.schedmd.com/rest_api.html",
+    "app": "slurm",
+    "mark": "generic:terminal"
+  },
+  {
+    "id": "C017",
+    "name": "QQ",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Reply to private and group messages through a QQ bot.",
+      "zh": "通过 QQ 机器人回复私聊和群聊消息。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://bot.q.qq.com/wiki/develop/api-v2/",
+    "app": "qq",
+    "mark": "qq"
+  },
+  {
+    "id": "C018",
+    "name": "WeCom",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Send an authorized enterprise application message to a member.",
+      "zh": "通过已获授权的企业微信应用向成员发送消息。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developer.work.weixin.qq.com/",
+    "app": "wecom",
+    "mark": "generic:chat"
+  },
+  {
+    "id": "C019",
+    "name": "Feishu",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Read chats and send direct or group messages.",
+      "zh": "查看飞书会话并发送私聊或群聊消息。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://open.feishu.cn/",
+    "app": "feishu",
+    "mark": "generic:chat"
+  },
+  {
+    "id": "C020",
+    "name": "DingTalk",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Send direct and group messages with a DingTalk robot.",
+      "zh": "通过钉钉机器人发送单聊和群聊消息。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://open.dingtalk.com/",
+    "app": "dingtalk",
+    "mark": "generic:chat"
+  },
+  {
+    "id": "C021",
+    "name": "Kaggle",
     "family": "ai",
     "admission": "account",
-    "priority": "P2",
+    "priority": "P1",
     "summary": {
-      "en": "Use hosted AI models from OpenAI, Anthropic or Google, paid per use.",
-      "zh": "调用 OpenAI、Anthropic 或 Google 的云端 AI 模型，按量付费。"
+      "en": "Find public datasets and their licenses.",
+      "zh": "搜索公开数据集和许可。"
     },
-    "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://github.com/Kaggle/kaggle-api",
+    "app": "kaggle",
+    "mark": "kaggle"
+  },
+  {
+    "id": "C022",
+    "name": "ModelScope",
+    "family": "ai",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Inspect public model repositories.",
+      "zh": "查看公开模型仓库。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://modelscope.cn/",
+    "app": "modelscope",
+    "mark": "modelscope"
+  },
+  {
+    "id": "C023",
+    "name": "OpenML",
+    "family": "ai",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Browse versioned datasets.",
+      "zh": "按版本浏览数据集。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://www.openml.org/",
+    "app": "openml",
+    "mark": "openml"
+  },
+  {
+    "id": "C024",
+    "name": "Zenodo",
+    "family": "ai",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find research records and DOIs.",
+      "zh": "查找研究成果与 DOI。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developers.zenodo.org/",
+    "app": "zenodo",
+    "mark": "zenodo"
+  },
+  {
+    "id": "C025",
+    "name": "Figshare",
+    "family": "ai",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Search published figures and articles.",
+      "zh": "搜索已发布的图表和文章。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://docs.figshare.com/",
+    "app": "figshare",
+    "mark": "figshare"
+  },
+  {
+    "id": "C026",
+    "name": "Gradio",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Inspect named app endpoints.",
+      "zh": "查看应用的已命名接口。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://www.gradio.app/",
+    "app": "gradio",
+    "mark": "gradio"
+  },
+  {
+    "id": "C027",
+    "name": "InvokeAI",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Inspect version and image boards.",
+      "zh": "查看版本和图像画板。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/invoke-ai/InvokeAI",
+    "app": "invokeai",
+    "mark": "invokeai"
+  },
+  {
+    "id": "C028",
+    "name": "Obsidian",
+    "family": "pages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Browse a vault, follow note links and append Markdown.",
+      "zh": "浏览仓库、查看双链并追加 Markdown 笔记。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://github.com/coddingtonbear/obsidian-local-rest-api",
+    "app": "obsidian",
+    "mark": "obsidian"
+  },
+  {
+    "id": "C029",
+    "name": "NetBird",
+    "family": "monitoring",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "See NetBird peers, VPN addresses and connection status.",
+      "zh": "查看 NetBird 设备、虚拟网络地址和连接状态。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://docs.netbird.io/api/resources/peers",
+    "app": "netbird",
+    "mark": "generic:network"
+  },
+  {
+    "id": "C030",
+    "name": "Tailscale",
+    "family": "monitoring",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find Tailscale devices and their network addresses.",
+      "zh": "查找 Tailscale 设备与网络地址。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://tailscale.com/api",
+    "app": "tailscale",
+    "mark": "tailscale"
+  },
+  {
+    "id": "C031",
+    "name": "Headscale",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "List registered Headscale nodes and their addresses.",
+      "zh": "列出 Headscale 节点和地址。"
+    },
+    "license": "BSD-3-Clause",
+    "cost": "free",
+    "upstream": "https://headscale.net/stable/ref/remote-cli/",
+    "app": "headscale",
+    "mark": "generic:network"
+  },
+  {
+    "id": "C032",
+    "name": "Openverse",
+    "family": "design",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Search openly licensed images.",
+      "zh": "搜索开放许可图片。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://docs.openverse.org/api/",
+    "app": "openverse",
+    "mark": "openverse"
+  },
+  {
+    "id": "C033",
+    "name": "Wikimedia Commons",
+    "family": "design",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Search Commons file descriptions.",
+      "zh": "搜索维基共享资源文件说明。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://commons.wikimedia.org/wiki/Commons:API",
+    "app": "wikimedia-commons",
+    "mark": "wikimediacommons"
+  },
+  {
+    "id": "C034",
+    "name": "Are.na",
+    "family": "design",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find image blocks on Are.na.",
+      "zh": "搜索 Are.na 图片块。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://dev.are.na/",
+    "app": "arena",
+    "mark": "generic:design"
+  },
+  {
+    "id": "C035",
+    "name": "Pexels",
+    "family": "design",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find photos on Pexels.",
+      "zh": "搜索 Pexels 摄影作品。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://www.pexels.com/api/",
+    "app": "pexels",
+    "mark": "pexels"
+  },
+  {
+    "id": "C036",
+    "name": "Unsplash",
+    "family": "design",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find photos on Unsplash.",
+      "zh": "搜索 Unsplash 摄影作品。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://unsplash.com/documentation",
+    "app": "unsplash",
+    "mark": "unsplash"
+  },
+  {
+    "id": "C037",
+    "name": "Sketchfab",
+    "family": "design",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Find 3D models on Sketchfab.",
+      "zh": "搜索 Sketchfab 三维模型。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://sketchfab.com/developers/data-api/v3",
+    "app": "sketchfab",
+    "mark": "sketchfab"
+  },
+  {
+    "id": "C038",
+    "name": "LINE",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Account · Send to LINE user, group or room ID.",
+      "zh": "账号 · 发送至LINE 用户、群组或聊天室 ID。"
+    },
+    "license": "Provider service terms",
     "cost": "metered",
-    "upstream": "https://platform.openai.com/docs"
+    "upstream": "https://developers.line.biz/en/docs/messaging-api/",
+    "app": "line",
+    "mark": "line"
+  },
+  {
+    "id": "C039",
+    "name": "Webex",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Rooms · Send to Webex room ID.",
+      "zh": "聊天室 · 发送至Webex 聊天室 ID。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developer.webex.com/docs/api/v1/messages",
+    "app": "webex",
+    "mark": "webex"
+  },
+  {
+    "id": "C040",
+    "name": "Zoom Team Chat",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Channels · Send to Zoom channel ID.",
+      "zh": "频道列表 · 发送至Zoom 频道 ID。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developers.zoom.us/docs/team-chat/",
+    "app": "zoom",
+    "mark": "zoom"
+  },
+  {
+    "id": "C041",
+    "name": "Rocket.Chat",
+    "family": "messages",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Joined channels · Send to room ID.",
+      "zh": "已加入的频道 · 发送至聊天室 ID。"
+    },
+    "license": "MIT (community edition)",
+    "cost": "free",
+    "upstream": "https://developer.rocket.chat/apidocs",
+    "app": "rocket-chat",
+    "mark": "rocketdotchat"
+  },
+  {
+    "id": "C042",
+    "name": "Viber Bot",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Account · Send to subscriber ID.",
+      "zh": "账号 · 发送至订阅者 ID。"
+    },
+    "license": "Provider service terms",
+    "cost": "metered",
+    "upstream": "https://developers.viber.com/docs/api/rest-bot-api/",
+    "app": "viber",
+    "mark": "viber"
+  },
+  {
+    "id": "C043",
+    "name": "Messenger",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Account · Send to Page-scoped user ID.",
+      "zh": "账号 · 发送至主页范围内用户 ID。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developers.facebook.com/docs/messenger-platform/",
+    "app": "messenger",
+    "mark": "messenger"
+  },
+  {
+    "id": "C044",
+    "name": "WhatsApp Business",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Send approved business messages to a WhatsApp phone number.",
+      "zh": "向指定 WhatsApp 号码发送已批准的企业消息。"
+    },
+    "license": "Provider service terms",
+    "cost": "metered",
+    "upstream": "https://developers.facebook.com/docs/whatsapp/",
+    "app": "whatsapp",
+    "mark": "whatsapp"
+  },
+  {
+    "id": "C045",
+    "name": "Twilio SMS",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Account · Send to consenting recipient in E.164 format.",
+      "zh": "账号 · 发送至已同意接收短信的 E.164 号码。"
+    },
+    "license": "Provider service terms",
+    "cost": "metered",
+    "upstream": "https://www.twilio.com/docs/messaging/api",
+    "app": "twilio-sms",
+    "mark": "generic:chat"
+  },
+  {
+    "id": "C046",
+    "name": "KakaoTalk",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Account · Send to self with registered HTTPS link.",
+      "zh": "账号 · 发送至自己（填写已注册的 HTTPS 链接）。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://developers.kakao.com/docs/latest/en/message/rest-api",
+    "app": "kakaotalk",
+    "mark": "kakaotalk"
+  },
+  {
+    "id": "C047",
+    "name": "GitHub Discussions",
+    "family": "messages",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Recent discussions · Send to discussion number in this repository.",
+      "zh": "近期讨论 · 发送至此仓库的讨论编号。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://docs.github.com/en/graphql/guides/using-the-graphql-api-for-discussions",
+    "app": "github-discussions",
+    "mark": "github"
+  },
+  {
+    "id": "C048",
+    "name": "World Bank",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Annual development indicators by economy and year.",
+      "zh": "按经济体和年份查询发展指标。"
+    },
+    "license": "Provider service terms",
+    "cost": "free",
+    "upstream": "https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api-documentation",
+    "app": "world-bank",
+    "mark": "generic:finance"
+  },
+  {
+    "id": "C049",
+    "name": "IMF DataMapper",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search IMF indicators and read annual series.",
+      "zh": "搜索国际货币基金组织指标并读取年度数据。"
+    },
+    "license": "Provider service terms",
+    "cost": "free",
+    "upstream": "https://www.imf.org/external/datamapper/api/help",
+    "app": "imf",
+    "mark": "generic:finance"
+  },
+  {
+    "id": "C050",
+    "name": "FRED",
+    "family": "data",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Retrieve US economic time series through the FRED API.",
+      "zh": "通过 FRED 接口查看美国经济时间序列。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://fred.stlouisfed.org/docs/api/fred/",
+    "app": "fred",
+    "mark": "generic:finance"
+  },
+  {
+    "id": "C051",
+    "name": "Federal Register",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search US agency notices, proposed rules and rules.",
+      "zh": "检索美国机构公告、拟议规则与规则。"
+    },
+    "license": "Provider service terms",
+    "cost": "free",
+    "upstream": "https://www.federalregister.gov/developers/documentation/api/v1",
+    "app": "federal-register",
+    "mark": "generic:database"
+  },
+  {
+    "id": "C052",
+    "name": "SEC EDGAR",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Recent company disclosures by CIK and form.",
+      "zh": "按公司 CIK 和表格类型查询近期披露。"
+    },
+    "license": "Provider service terms",
+    "cost": "free",
+    "upstream": "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
+    "app": "sec-edgar",
+    "mark": "generic:finance"
+  },
+  {
+    "id": "C053",
+    "name": "GDELT",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search global news links and track coverage shares.",
+      "zh": "检索全球新闻链接并跟踪报道占比。"
+    },
+    "license": "Provider service terms",
+    "cost": "free",
+    "upstream": "https://www.gdeltproject.org/",
+    "app": "gdelt",
+    "mark": "generic:rss"
+  },
+  {
+    "id": "C054",
+    "name": "Open VSX",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search editor extensions by name or topic.",
+      "zh": "按名称或主题查找编辑器扩展。"
+    },
+    "license": "EPL-2.0 (registry)",
+    "cost": "free",
+    "upstream": "https://github.com/eclipse/openvsx/wiki/Registry-API",
+    "app": "open-vsx",
+    "mark": "generic:package"
+  },
+  {
+    "id": "C055",
+    "name": "Wikidata",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Find item identifiers, labels and descriptions.",
+      "zh": "查找条目标识符、标签和描述。"
+    },
+    "license": "CC0 structured data",
+    "cost": "free",
+    "upstream": "https://www.wikidata.org/wiki/Wikidata:Data_access",
+    "app": "wikidata",
+    "mark": "wikidata"
+  },
+  {
+    "id": "C056",
+    "name": "Internet Archive",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search archived item titles and media types.",
+      "zh": "查找存档条目的标题和媒体类型。"
+    },
+    "license": "Provider service terms",
+    "cost": "free",
+    "upstream": "https://archive.org/developers/",
+    "app": "internet-archive",
+    "mark": "internetarchive"
+  },
+  {
+    "id": "C057",
+    "name": "Data.gov",
+    "family": "data",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Search the US public dataset catalog.",
+      "zh": "搜索美国公共数据集目录。"
+    },
+    "license": "Provider service terms",
+    "cost": "own-account",
+    "upstream": "https://data.gov/developers/",
+    "app": "data-gov",
+    "mark": "generic:database"
+  },
+  {
+    "id": "C058",
+    "name": "changedetection.io",
+    "family": "monitoring",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Review existing watches and their last change times.",
+      "zh": "查看已有监控及最近变化时间。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://github.com/dgtlmoon/changedetection.io",
+    "app": "changedetection",
+    "mark": "changedetection"
+  },
+  {
+    "id": "C059",
+    "name": "Flowise",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Browse chatflows and review possible charges before running one.",
+      "zh": "浏览对话流程，确认潜在费用后运行指定流程。"
+    },
+    "license": "Apache-2.0 (community edition)",
+    "cost": "free",
+    "upstream": "https://docs.flowiseai.com/api-reference",
+    "app": "flowise",
+    "mark": "generic:workflow"
+  },
+  {
+    "id": "C060",
+    "name": "Langflow",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Langflow · Saved flows.",
+      "zh": "Langflow · 已保存的流程。"
+    },
+    "license": "MIT (community edition)",
+    "cost": "free",
+    "upstream": "https://docs.langflow.org/api-reference-api-examples",
+    "app": "langflow",
+    "mark": "langflow"
+  },
+  {
+    "id": "C061",
+    "name": "Prefect",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Prefect · Registered flows.",
+      "zh": "Prefect · 已注册流程。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://docs.prefect.io/",
+    "app": "prefect",
+    "mark": "prefect"
+  },
+  {
+    "id": "C062",
+    "name": "Dagster",
+    "family": "automation",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Dagster · Repository jobs.",
+      "zh": "Dagster · 代码库作业。"
+    },
+    "license": "Apache-2.0",
+    "cost": "free",
+    "upstream": "https://docs.dagster.io/api/graphql",
+    "app": "dagster",
+    "mark": "generic:workflow"
+  },
+  {
+    "id": "D001",
+    "name": "Signal",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://github.com/bbernhard/signal-cli-rest-api",
+    "app": "signal",
+    "summary": {
+      "en": "List groups and send via signal-cli-rest-api.",
+      "zh": "通过 signal-cli-rest-api 列出群组并发消息。"
+    },
+    "mark": "signal"
+  },
+  {
+    "id": "D002",
+    "name": "iMessage",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://docs.bluebubbles.app/server/developer-guides/rest-api-and-webhooks",
+    "app": "imessage",
+    "summary": {
+      "en": "Read and reply in one existing BlueBubbles iMessage chat.",
+      "zh": "通过 BlueBubbles 读取和回复一个已有的 iMessage 会话。"
+    },
+    "mark": "imessage"
+  },
+  {
+    "id": "D003",
+    "name": "Google RCS for Business",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "account",
+    "cost": "metered",
+    "upstream": "https://developers.google.com/business-communications/rcs-business-messaging/guides/build/messages/send",
+    "app": "rcs",
+    "summary": {
+      "en": "Check reachability and send a transactional RCS text.",
+      "zh": "检查可达性并发送交易类 RCS 文本。"
+    },
+    "mark": "generic:chat"
+  },
+  {
+    "id": "D004",
+    "name": "WPS 365",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "account",
+    "cost": "own-account",
+    "upstream": "https://open.wps.cn/documents/app-integration-dev/wps365/server/im/message/single-create-msg",
+    "app": "wps-collaboration",
+    "summary": {
+      "en": "Read and send text in a WPS Collaboration chat.",
+      "zh": "读取和发送 WPS 协作会话文本。"
+    },
+    "mark": "generic:chat"
+  },
+  {
+    "id": "D005",
+    "name": "Tencent Meeting",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "account",
+    "cost": "own-account",
+    "upstream": "https://meeting.tencent.com/support/topic/524/index.html",
+    "app": "tencent-meeting",
+    "summary": {
+      "en": "List and schedule meetings for one enterprise user.",
+      "zh": "为指定企业用户查询及预约腾讯会议。"
+    },
+    "mark": "generic:video"
+  },
+  {
+    "id": "D006",
+    "name": "XMPP",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://github.com/matrix-org/matrix-bifrost/wiki/Address-syntax",
+    "app": "xmpp",
+    "summary": {
+      "en": "Read and send in an XMPP room through Bifrost.",
+      "zh": "通过 Bifrost 在 XMPP 房间收发消息。"
+    },
+    "mark": "xmpp"
+  },
+  {
+    "id": "D007",
+    "name": "IRC",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://matrix-org.github.io/matrix-appservice-irc/latest/bridged_networks",
+    "app": "irc",
+    "summary": {
+      "en": "Read and send in an IRC room through a configured Matrix bridge.",
+      "zh": "通过已配置的 Matrix 桥在 IRC 房间收发消息。"
+    },
+    "mark": "generic:chat"
+  },
+  {
+    "id": "D008",
+    "name": "Gitter",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://matrix.org/blog/2020/12/07/gitter-now-speaks-matrix/",
+    "app": "gitter",
+    "summary": {
+      "en": "Read and send in a Gitter room via Matrix.",
+      "zh": "通过 Matrix 在 Gitter 房间收发消息。"
+    },
+    "mark": "gitter"
+  },
+  {
+    "id": "D009",
+    "name": "JMAP",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "office",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://jmap.io/spec-mail.html",
+    "app": "jmap",
+    "summary": {
+      "en": "Read mail and submit plain text email over JMAP.",
+      "zh": "通过 JMAP 读取邮件和发送纯文本邮件。"
+    },
+    "mark": "generic:mail"
+  },
+  {
+    "id": "D010",
+    "name": "Apprise",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://github.com/caronc/apprise-api",
+    "app": "apprise",
+    "summary": {
+      "en": "Check Apprise and notify one configured tag.",
+      "zh": "查看 Apprise 状态并向指定标签发送通知。"
+    },
+    "mark": "generic:bell"
+  },
+  {
+    "id": "D011",
+    "name": "Web Push",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "account",
+    "cost": "own-account",
+    "upstream": "https://documentation.onesignal.com/docs/en/web-push-setup",
+    "app": "web-push",
+    "summary": {
+      "en": "Browser notifications via OneSignal.",
+      "zh": "通过 OneSignal 发送浏览器通知。"
+    },
+    "mark": "generic:bell"
+  },
+  {
+    "id": "D012",
+    "name": "WebSub",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.w3.org/TR/websub/",
+    "app": "websub",
+    "summary": {
+      "en": "Verified hub subscriptions and delivery activity.",
+      "zh": "已验证的中心订阅和投递动态。"
+    },
+    "mark": "generic:rss"
+  },
+  {
+    "id": "D014",
+    "name": "LiveKit",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "account",
+    "cost": "metered",
+    "upstream": "https://docs.livekit.io/reference/other/roomservice-api/",
+    "app": "livekit",
+    "summary": {
+      "en": "Provision a room and inspect participants and tracks.",
+      "zh": "创建会议室，查看成员和媒体轨道。"
+    },
+    "mark": "livekit"
+  },
+  {
+    "id": "D015",
+    "name": "WebRTC · MediaMTX",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "messages",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://mediamtx.org/docs/usage/control-api",
+    "app": "webrtc",
+    "summary": {
+      "en": "Inspect WebRTC connectivity, traffic and loss.",
+      "zh": "检查 WebRTC 连接、流量和丢包。"
+    },
+    "mark": "webrtc"
+  },
+  {
+    "id": "D017",
+    "name": "OpenDataLab",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "data",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://opendatalab.com/",
+    "app": "opendatalab",
+    "summary": {
+      "en": "Inspect a public dataset repository by owner and name.",
+      "zh": "按所有者和名称查询公开数据集元信息。"
+    },
+    "mark": "generic:database"
+  },
+  {
+    "id": "D018",
+    "name": "Cohere",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "account",
+    "cost": "metered",
+    "upstream": "https://docs.cohere.com/reference/list-models",
+    "app": "cohere",
+    "summary": {
+      "en": "List models and send a metered prompt to Cohere.",
+      "zh": "列出模型并向 Cohere 发送计费请求。"
+    },
+    "mark": "generic:model"
+  },
+  {
+    "id": "D019",
+    "name": "MLX LM",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://github.com/ml-explore/mlx-lm",
+    "app": "mlx",
+    "summary": {
+      "en": "Chat with the configured MLX LM server model.",
+      "zh": "与 MLX LM 服务启动时指定的模型对话。"
+    },
+    "mark": "generic:model"
+  },
+  {
+    "id": "D020",
+    "name": "ONNX Runtime",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://github.com/triton-inference-server/onnxruntime_backend",
+    "app": "onnx-runtime",
+    "summary": {
+      "en": "Inspect and run a Triton ONNX model.",
+      "zh": "通过 Triton 查看 ONNX 模型并执行小型 FP32 张量推理。"
+    },
+    "mark": "generic:model"
+  },
+  {
+    "id": "D021",
+    "name": "LMArena (Arena API)",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "account",
+    "cost": "metered",
+    "upstream": "https://arena.ai/",
+    "app": "lmarena",
+    "summary": {
+      "en": "List models and send a metered prompt to LMArena (Arena API).",
+      "zh": "列出模型并向 LMArena (Arena API) 发送计费请求。"
+    },
+    "mark": "generic:model"
+  },
+  {
+    "id": "D022",
+    "name": "Aim",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://github.com/aimhubio/aim",
+    "app": "aim",
+    "summary": {
+      "en": "Browse experiments and runs on the Aim UI server.",
+      "zh": "查看 Aim 界面服务中的实验和运行记录。"
+    },
+    "mark": "generic:model"
+  },
+  {
+    "id": "D023",
+    "name": "OECD",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "data",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.oecd.org/en/data/insights/data-explainers/2024/09/api.html",
+    "app": "oecd",
+    "summary": {
+      "en": "OECD national accounts and annual GDP by economy.",
+      "zh": "查询经合组织国民账户与各经济体年度 GDP。"
+    },
+    "mark": "generic:finance"
+  },
+  {
+    "id": "D024",
+    "name": "国家统计局",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "data",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.stats.gov.cn/",
+    "app": "china-nbs",
+    "summary": {
+      "en": "Search the latest Chinese statistical release titles.",
+      "zh": "查询国家统计局最新发布的统计公告标题和原文链接。"
+    },
+    "mark": "generic:database"
+  },
+  {
+    "id": "D025",
+    "name": "中国政府网",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "data",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.gov.cn/zhengce/",
+    "app": "china-gov",
+    "summary": {
+      "en": "Find policy documents in the State Council policy library.",
+      "zh": "检索国务院政策文件库，获取政策标题与原文链接。"
+    },
+    "mark": "generic:database"
+  },
+  {
+    "id": "D026",
+    "name": "EUR-Lex",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "data",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://eur-lex.europa.eu/",
+    "app": "eur-lex",
+    "summary": {
+      "en": "Find EU legislation by CELEX number in the Publications Office catalogue.",
+      "zh": "按 CELEX 编号查询欧盟法律文件。"
+    },
+    "mark": "generic:database"
+  },
+  {
+    "id": "D027",
+    "name": "UN SDG Data",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "data",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://unstats.un.org/SDGAPI/swagger/",
+    "app": "un-sdg",
+    "summary": {
+      "en": "UN Sustainable Development Goals, indicators and measurements.",
+      "zh": "联合国可持续发展目标、指标与观测数据。"
+    },
+    "mark": "generic:database"
+  },
+  {
+    "id": "D028",
+    "name": "Data Commons",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "data",
+    "admission": "account",
+    "cost": "own-account",
+    "upstream": "https://docs.datacommons.org/api/rest/v2/",
+    "app": "data-commons",
+    "summary": {
+      "en": "Read dated observations with separate results for each dataset.",
+      "zh": "按实体、变量和日期查询各数据集的观测值。"
+    },
+    "mark": "generic:database"
+  },
+  {
+    "id": "D029",
+    "name": "Meta AI",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://about.fb.com/news/tag/ai/",
+    "app": "meta-ai",
+    "summary": {
+      "en": "AI announcements from Meta Newsroom.",
+      "zh": "Meta 新闻室的人工智能专题公告。"
+    },
+    "mark": "metaai"
+  },
+  {
+    "id": "D030",
+    "name": "Stanford HAI",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://hai.stanford.edu/",
+    "app": "stanford-hai",
+    "summary": {
+      "en": "News from the Stanford Institute for Human-Centered AI.",
+      "zh": "斯坦福以人为本人工智能研究院新闻。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D031",
+    "name": "DeepSeek",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://api-docs.deepseek.com/updates/",
+    "app": "deepseek-news",
+    "summary": {
+      "en": "DeepSeek API change log by release date.",
+      "zh": "按日期查看 DeepSeek API 更新日志。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D032",
+    "name": "Qwen",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://huggingface.co/Qwen",
+    "app": "qwen-news",
+    "summary": {
+      "en": "Public models published by Qwen on Hugging Face.",
+      "zh": "通义千问团队在 Hugging Face 发布的公开模型。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D033",
+    "name": "Zhipu AI",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://docs.bigmodel.cn/",
+    "app": "zhipu-news",
+    "summary": {
+      "en": "GLM model and product release notes.",
+      "zh": "智谱 GLM 模型与产品发布记录。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D034",
+    "name": "Shanghai AI Laboratory",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.shlab.org.cn/",
+    "app": "shanghai-ai-lab",
+    "summary": {
+      "en": "Research news from Shanghai AI Laboratory.",
+      "zh": "上海人工智能实验室官网科研动态。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D035",
+    "name": "ECCV",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.ecva.net/",
+    "app": "eccv",
+    "summary": {
+      "en": "ECCV proceedings indexed by Crossref.",
+      "zh": "查询 Crossref 收录的 ECCV 会议论文。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D036",
+    "name": "EMNLP",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://aclanthology.org/venues/emnlp/",
+    "app": "emnlp",
+    "summary": {
+      "en": "EMNLP proceedings indexed by OpenAlex.",
+      "zh": "查询 OpenAlex 收录的 EMNLP 会议论文。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D037",
+    "name": "CoRL",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.corl.org/",
+    "app": "corl",
+    "summary": {
+      "en": "CoRL proceedings indexed by OpenAlex.",
+      "zh": "查询 OpenAlex 收录的 CoRL 会议论文。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D038",
+    "name": "ICRA",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.ieee-ras.org/conferences-workshops/fully-sponsored/icra",
+    "app": "icra",
+    "summary": {
+      "en": "ICRA proceedings indexed by OpenAlex.",
+      "zh": "查询 OpenAlex 收录的 ICRA 会议论文。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D039",
+    "name": "Robotics: Science and Systems",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://roboticsconference.org/",
+    "app": "robotics-rss",
+    "summary": {
+      "en": "Robotics: Science and Systems proceedings indexed by OpenAlex.",
+      "zh": "查询 OpenAlex 收录的 Robotics: Science and Systems 会议论文。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D040",
+    "name": "南方周末",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.infzm.com/contents?term_id=202",
+    "app": "southern-weekly",
+    "summary": {
+      "en": "Find in-depth reporting from Southern Weekly.",
+      "zh": "查找南方周末的深度报道。"
+    },
+    "mark": "generic:rss"
+  },
+  {
+    "id": "D041",
+    "name": "凤凰网",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://news.ifeng.com/",
+    "app": "ifeng",
+    "summary": {
+      "en": "Browse headlines from Phoenix News.",
+      "zh": "浏览凤凰网新闻频道的头条。"
+    },
+    "mark": "generic:rss"
+  },
+  {
+    "id": "D042",
+    "name": "AFP News Agency",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.youtube.com/channel/UC86dbj-lbDks_hZ5gRKL49Q",
+    "app": "afp",
+    "summary": {
+      "en": "Read the official AFP news video feed.",
+      "zh": "读取法新社官方新闻视频的标题和链接。"
+    },
+    "mark": "generic:rss"
+  },
+  {
+    "id": "D043",
+    "name": "DW News",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.youtube.com/channel/UCknLrEdhRCp1aegoMqRaCZg",
+    "app": "dw",
+    "summary": {
+      "en": "Read the official DW News video feed.",
+      "zh": "读取德国之声官方新闻视频的标题和链接。"
+    },
+    "mark": "generic:rss"
+  },
+  {
+    "id": "D044",
+    "name": "Financial Times",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.ft.com/world",
+    "app": "financial-times",
+    "summary": {
+      "en": "Read the Financial Times world news feed.",
+      "zh": "读取金融时报的国际新闻订阅。"
+    },
+    "mark": "generic:rss"
+  },
+  {
+    "id": "D045",
+    "name": "GameSpot",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.gamespot.com/",
+    "app": "gamespot",
+    "summary": {
+      "en": "Read the latest GameSpot coverage.",
+      "zh": "浏览 GameSpot 最新游戏报道。"
+    },
+    "mark": "generic:rss"
+  },
+  {
+    "id": "D046",
+    "name": "西瓜视频",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "account",
+    "cost": "own-account",
+    "upstream": "https://open.douyin.com/",
+    "app": "xigua",
+    "summary": {
+      "en": "Authorized video titles, plays and comments.",
+      "zh": "已授权账号的视频标题、播放量和评论数。"
+    },
+    "mark": "generic:video"
+  },
+  {
+    "id": "D047",
+    "name": "Mobbin",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "design",
+    "admission": "account",
+    "cost": "metered",
+    "upstream": "https://mobbin.com/",
+    "app": "mobbin",
+    "summary": {
+      "en": "Find iOS and web design references by description.",
+      "zh": "按描述查找 iOS 和网页设计参考。"
+    },
+    "mark": "generic:design"
+  },
+  {
+    "id": "D048",
+    "name": "HKEXnews · 披露易",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "data",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.hkexnews.hk/",
+    "app": "hkexnews",
+    "summary": {
+      "en": "Main Board issuer filings on the first page of the seven-day index, with Hong Kong release times.",
+      "zh": "查看港股主板上市公司近七日披露首页，按香港时间标示发布时间。"
+    },
+    "mark": "generic:finance"
+  },
+  {
+    "id": "D049",
+    "name": "CNINFO · 巨潮资讯",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "data",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.cninfo.com.cn/",
+    "app": "cninfo",
+    "summary": {
+      "en": "Recent disclosures featured on CNINFO’s homepage, with security codes.",
+      "zh": "查看巨潮资讯首页最新披露、证券代码与公告原文链接。"
+    },
+    "mark": "generic:finance"
+  },
+  {
+    "id": "D050",
+    "name": "中国汽车流通协会",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.cada.cn/Trends/list_89_1.html",
+    "app": "cada",
+    "summary": {
+      "en": "Public notices from the China Automobile Dealers Association.",
+      "zh": "查看中国汽车流通协会公告、行业自律与会员通知。"
+    },
+    "mark": "generic:rss"
+  },
+  {
+    "id": "D051",
+    "name": "铁路 12306",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "feeds",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.12306.cn/",
+    "app": "rail-12306",
+    "summary": {
+      "en": "Public train and ticketing notices. No live seat inventory or booking.",
+      "zh": "读取铁路运行和售票公告，不查询实时余票或办理购票。"
+    },
+    "mark": "generic:rss"
+  },
+  {
+    "id": "D052",
+    "name": "实习僧 · Brave Search",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "search",
+    "admission": "account",
+    "cost": "metered",
+    "upstream": "https://brave.com/search/api/",
+    "app": "shixiseng",
+    "summary": {
+      "en": "Discover public Shixiseng listings in Brave’s index. Confirm availability on the original page.",
+      "zh": "通过 Brave 公开索引发现实习僧职位。是否仍在招聘请以职位原页为准。"
+    },
+    "mark": "generic:globe"
+  },
+  {
+    "id": "D053",
+    "name": "Wikipedia",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://www.mediawiki.org/wiki/API:Main_page",
+    "app": "wikipedia",
+    "summary": {
+      "en": "Find English Wikipedia articles and inspect revision history.",
+      "zh": "搜索英文维基百科词条并查看修订历史。"
+    },
+    "mark": "wikipedia"
+  },
+  {
+    "id": "D054",
+    "name": "NVIDIA Research",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://research.nvidia.com/publications",
+    "app": "nvidia-research",
+    "summary": {
+      "en": "Follow NVIDIA Research publications or search by topic.",
+      "zh": "跟踪 NVIDIA Research 新论文或按主题查询。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D055",
+    "name": "Europe PMC",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://europepmc.org/RestfulWebService",
+    "app": "europe-pmc",
+    "summary": {
+      "en": "Search the Europe PMC bibliography and look up citations.",
+      "zh": "搜索 Europe PMC 文献索引并查询引文信息。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D056",
+    "name": "TensorBoard",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "research",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://github.com/tensorflow/tensorboard",
+    "app": "tensorboard",
+    "summary": {
+      "en": "Read run names, scalar tags and time series from TensorBoard.",
+      "zh": "读取 TensorBoard 运行名称、标量标签和历史值。"
+    },
+    "mark": "generic:book"
+  },
+  {
+    "id": "D057",
+    "name": "LangGraph",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "account",
+    "cost": "own-account",
+    "upstream": "https://docs.langchain.com/langsmith/agent-server",
+    "app": "langgraph",
+    "summary": {
+      "en": "Create an assistant from a deployed graph and inspect threads.",
+      "zh": "从已部署的图创建助手并查看线程。"
+    },
+    "mark": "langgraph"
+  },
+  {
+    "id": "D060",
+    "name": "SGLang",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://github.com/sgl-project/sglang/",
+    "app": "sglang",
+    "summary": {
+      "en": "Read the SGLang model type and generate text through its native API.",
+      "zh": "查看 SGLang 模型类型并通过原生接口生成文本。"
+    },
+    "mark": "generic:model"
+  },
+  {
+    "id": "D061",
+    "name": "LocalAI",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://localai.io/docs/models/setting-up-models/",
+    "app": "localai",
+    "summary": {
+      "en": "Check readiness, list models and send a single chat message.",
+      "zh": "检查服务就绪状态、列出模型并发送单条对话消息。"
+    },
+    "mark": "generic:model"
+  },
+  {
+    "id": "D062",
+    "name": "KoboldCpp",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://github.com/LostRuins/koboldcpp/wiki",
+    "app": "koboldcpp",
+    "summary": {
+      "en": "Inspect the active model and recent token counts, then continue a prompt.",
+      "zh": "查看当前模型和最近的词元用量并续写提示。"
+    },
+    "mark": "generic:model"
+  },
+  {
+    "id": "D063",
+    "name": "OpenAI-compatible server",
+    "priority": "P1",
+    "license": "Provider or data source terms",
+    "family": "ai",
+    "admission": "open",
+    "cost": "free",
+    "upstream": "https://platform.openai.com/docs/api-reference/chat",
+    "app": "openai-compatible",
+    "summary": {
+      "en": "List and query models on a local llama.cpp, vLLM, or OpenAI-compatible server.",
+      "zh": "在本地 llama.cpp、vLLM 或 OpenAI 兼容服务器上列出并调用模型。"
+    },
+    "mark": "generic:model"
+  },
+  {
+    "id": "E001",
+    "name": "VS Code",
+    "family": "code",
+    "admission": "open",
+    "priority": "P0",
+    "summary": {
+      "en": "Inspect open editors, workspace diagnostics and propose reviewed edits in VS Code.",
+      "zh": "查看 VS Code 已打开文件与工作区诊断，并提交经审核的代码修改建议。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://code.visualstudio.com/",
+    "mark": "generic:code",
+    "app": "vscode"
+  },
+  {
+    "id": "E002",
+    "name": "OpenReview",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search peer-reviewed conference submissions and notes on OpenReview.",
+      "zh": "检索 OpenReview 学术会议投稿、评审意见与公开论文。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://openreview.net/",
+    "mark": "generic:book",
+    "app": "openreview"
+  },
+  {
+    "id": "E003",
+    "name": "PubMed",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search biomedical literature and abstracts indexed by NCBI PubMed.",
+      "zh": "检索 NCBI PubMed 生物医学文献与索引记录。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://pubmed.ncbi.nlm.nih.gov/",
+    "mark": "pubmed",
+    "app": "pubmed"
+  },
+  {
+    "id": "E004",
+    "name": "Semantic Scholar",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search computer science and biomedical papers on Semantic Scholar.",
+      "zh": "在 Semantic Scholar 检索计算机与生物医学论文及引用信息。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.semanticscholar.org/",
+    "mark": "semanticscholar",
+    "app": "semantic-scholar"
+  },
+  {
+    "id": "E005",
+    "name": "bioRxiv",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow recent biology preprints published on bioRxiv.",
+      "zh": "订阅与检索 bioRxiv 最新生物学预印本。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.biorxiv.org/",
+    "mark": "generic:book",
+    "app": "biorxiv"
+  },
+  {
+    "id": "E006",
+    "name": "medRxiv",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow recent clinical and health science preprints on medRxiv.",
+      "zh": "订阅与检索 medRxiv 最新医学与健康科学预印本。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.medrxiv.org/",
+    "mark": "generic:book",
+    "app": "medrxiv"
+  },
+  {
+    "id": "E007",
+    "name": "ORCID",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search public researcher profiles and identifiers in the ORCID registry.",
+      "zh": "在 ORCID 公开名录中检索学者档案与唯一标识符。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://orcid.org/",
+    "mark": "orcid",
+    "app": "orcid"
+  },
+  {
+    "id": "E008",
+    "name": "PyPI",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Watch newly published Python package releases on PyPI.",
+      "zh": "查看 PyPI 最新发布的 Python 软件包版本。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://pypi.org/",
+    "mark": "pypi",
+    "app": "pypi"
+  },
+  {
+    "id": "E009",
+    "name": "npm Registry",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search JavaScript and TypeScript packages on the public npm registry.",
+      "zh": "在公开 npm 仓库搜索 JavaScript 与 TypeScript 软件包。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.npmjs.com/",
+    "mark": "npm",
+    "app": "npm-registry"
+  },
+  {
+    "id": "E010",
+    "name": "crates.io",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search Rust crates, versions and downloads on crates.io.",
+      "zh": "在 crates.io 搜索 Rust 软件包与最新版本。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://crates.io/",
+    "mark": "rust",
+    "app": "crates-io"
+  },
+  {
+    "id": "E011",
+    "name": "RubyGems",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Inspect newly updated Ruby gems and search the RubyGems registry.",
+      "zh": "查看最新更新的 RubyGems 软件包并检索版本详情。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://rubygems.org/",
+    "mark": "rubygems",
+    "app": "rubygems"
+  },
+  {
+    "id": "E012",
+    "name": "Docker Hub",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search official and community container images on Docker Hub.",
+      "zh": "在 Docker Hub 搜索官方与社区容器镜像。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://hub.docker.com/",
+    "mark": "docker",
+    "app": "docker-hub"
+  },
+  {
+    "id": "E013",
+    "name": "Homebrew",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Browse Homebrew formulae metadata and stable package versions.",
+      "zh": "浏览 Homebrew 软件包配方目录与稳定版本号。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://brew.sh/",
+    "mark": "homebrew",
+    "app": "homebrew"
+  },
+  {
+    "id": "E014",
+    "name": "Arch User Repository",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search community package builds in the Arch User Repository (AUR).",
+      "zh": "在 Arch Linux 用户软件仓库（AUR）中搜索社区软件包。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://aur.archlinux.org/",
+    "mark": "archlinux",
+    "app": "aur"
+  },
+  {
+    "id": "E015",
+    "name": "Bluesky",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search public posts and feeds on Bluesky over the AT Protocol AppView API.",
+      "zh": "通过 AT Protocol 公开接口搜索 Bluesky 动态与话题讨论。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://bsky.app/",
+    "mark": "bluesky",
+    "app": "bluesky"
+  },
+  {
+    "id": "E016",
+    "name": "Mastodon",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read public timeline posts and trending statuses from any Mastodon instance.",
+      "zh": "读取任意 Mastodon 实例的公开时间线与热门动态。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://joinmastodon.org/",
+    "mark": "mastodon",
+    "app": "mastodon"
+  },
+  {
+    "id": "E017",
+    "name": "Hacker News",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search front-page stories and discussions on Hacker News.",
+      "zh": "查看与搜索 Hacker News 首页技术资讯和社区讨论。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://news.ycombinator.com/",
+    "mark": "ycombinator",
+    "app": "hacker-news"
+  },
+  {
+    "id": "E018",
+    "name": "Lobsters",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read curated computing links and discussions from Lobsters.",
+      "zh": "阅读 Lobsters 精选计算机技术链接与社区讨论。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://lobste.rs/",
+    "mark": "lobsters",
+    "app": "lobsters"
+  },
+  {
+    "id": "E019",
+    "name": "V2EX",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read hot developer community topics published on V2EX.",
+      "zh": "浏览 V2EX 开发者社区热门话题与最新讨论。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.v2ex.com/",
+    "mark": "v2ex",
+    "app": "v2ex"
+  },
+  {
+    "id": "E020",
+    "name": "Stack Overflow",
+    "family": "code",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search programming questions and accepted answers on Stack Overflow.",
+      "zh": "在 Stack Overflow 检索编程问题与高票解答。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://stackoverflow.com/",
+    "mark": "stackoverflow",
+    "app": "stack-overflow"
+  },
+  {
+    "id": "E021",
+    "name": "Reddit",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow public subreddit feeds over Reddit Atom syndication.",
+      "zh": "通过公开 Atom 订阅源关注 Reddit 社区版块热帖。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.reddit.com/",
+    "mark": "reddit",
+    "app": "reddit"
+  },
+  {
+    "id": "E022",
+    "name": "Product Hunt",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Track newly launched software products featured on Product Hunt.",
+      "zh": "跟踪 Product Hunt 每日新上架的软件与产品。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.producthunt.com/",
+    "mark": "producthunt",
+    "app": "product-hunt"
+  },
+  {
+    "id": "E023",
+    "name": "Medium",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read public engineering and design essays published on Medium.",
+      "zh": "阅读 Medium 公开技术与产品设计专栏文章。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://medium.com/",
+    "mark": "medium",
+    "app": "medium"
+  },
+  {
+    "id": "E024",
+    "name": "Substack",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow public Substack newsletter editions and watch for new posts.",
+      "zh": "订阅 Substack 公开专栏通讯并在更新时触发自动化。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://substack.com/",
+    "mark": "substack",
+    "app": "substack"
+  },
+  {
+    "id": "E025",
+    "name": "YouTube Data API",
+    "family": "feeds",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Search YouTube videos, channels and playlists with a YouTube Data API v3 key.",
+      "zh": "使用 YouTube Data API v3 密钥检索视频、频道与播放列表。"
+    },
+    "license": "Proprietary API (member credentials)",
+    "cost": "own-account",
+    "upstream": "https://developers.google.com/youtube/v3",
+    "mark": "youtube",
+    "app": "youtube"
+  },
+  {
+    "id": "E026",
+    "name": "Bilibili Open Platform",
+    "family": "feeds",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Read authorized creator archives and video updates through Bilibili Open Platform.",
+      "zh": "通过哔哩哔哩开放平台授权接口读取稿件与动态更新。"
+    },
+    "license": "Proprietary API (member credentials)",
+    "cost": "own-account",
+    "upstream": "https://openhome.bilibili.com/",
+    "mark": "bilibili",
+    "app": "bilibili"
+  },
+  {
+    "id": "E027",
+    "name": "Vimeo",
+    "family": "feeds",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Browse uploaded and public videos on Vimeo with a personal access token.",
+      "zh": "使用个人访问令牌浏览与检索 Vimeo 视频内容。"
+    },
+    "license": "Proprietary API (member credentials)",
+    "cost": "own-account",
+    "upstream": "https://developer.vimeo.com/",
+    "mark": "vimeo",
+    "app": "vimeo"
+  },
+  {
+    "id": "E028",
+    "name": "PeerTube",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Browse federated videos and channels on any public PeerTube instance.",
+      "zh": "浏览任意公开 PeerTube 实例上的联邦视频与频道更新。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://joinpeertube.org/",
+    "mark": "peertube",
+    "app": "peertube"
+  },
+  {
+    "id": "E029",
+    "name": "X (API v2)",
+    "family": "feeds",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Search recent public posts with an official X Developer API v2 Bearer Token.",
+      "zh": "使用官方 X 开发者平台 API v2 令牌检索近期公开帖子。"
+    },
+    "license": "Proprietary API (member credentials)",
+    "cost": "own-account",
+    "upstream": "https://developer.x.com/",
+    "mark": "x",
+    "app": "x-api"
+  },
+  {
+    "id": "E030",
+    "name": "Apple Podcasts Directory",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Discover podcast shows and RSS feed URLs in the Apple Podcasts directory.",
+      "zh": "在 Apple 播客公开目录中检索节目名称与 RSS 订阅源。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://podcasts.apple.com/",
+    "mark": "applepodcasts",
+    "app": "apple-podcasts"
+  },
+  {
+    "id": "E031",
+    "name": "Spotify Web API",
+    "family": "feeds",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Search podcasts, episodes, albums and playlists via Spotify Web API.",
+      "zh": "通过 Spotify Web API 检索播客节目、单集、专辑与歌单。"
+    },
+    "license": "Proprietary API (member credentials)",
+    "cost": "own-account",
+    "upstream": "https://developer.spotify.com/",
+    "mark": "spotify",
+    "app": "spotify"
+  },
+  {
+    "id": "E032",
+    "name": "Bangumi",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Browse seasonal anime broadcast schedules and subject entries on Bangumi.",
+      "zh": "查看 Bangumi 番组计划每日放送时间表与条目元数据。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://bgm.tv/",
+    "mark": "generic:video",
+    "app": "bangumi"
+  },
+  {
+    "id": "E033",
+    "name": "AniList",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Query anime and manga metadata through the public AniList GraphQL API.",
+      "zh": "通过 AniList 公开 GraphQL 接口检索动画与漫画资料。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://anilist.co/",
+    "mark": "anilist",
+    "app": "anilist"
+  },
+  {
+    "id": "E034",
+    "name": "MyAnimeList",
+    "family": "feeds",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Query anime rankings and seasonal listings with a MyAnimeList Client ID.",
+      "zh": "使用 MyAnimeList Client ID 查询动画排行榜与季度新番。"
+    },
+    "license": "Proprietary API (member credentials)",
+    "cost": "own-account",
+    "upstream": "https://myanimelist.net/",
+    "mark": "myanimelist",
+    "app": "myanimelist"
+  },
+  {
+    "id": "E035",
+    "name": "Dribbble",
+    "family": "design",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "List shots and portfolio work for an authorized Dribbble account.",
+      "zh": "读取已授权 Dribbble 设计师账号的作品集与设计稿。"
+    },
+    "license": "Proprietary API (member credentials)",
+    "cost": "own-account",
+    "upstream": "https://developer.dribbble.com/",
+    "mark": "dribbble",
+    "app": "dribbble"
+  },
+  {
+    "id": "E036",
+    "name": "ArtStation",
+    "family": "design",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow featured digital art showcases and interviews on ArtStation Magazine.",
+      "zh": "关注 ArtStation 精选数字艺术作品展示与创作者专访。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.artstation.com/",
+    "mark": "artstation",
+    "app": "artstation"
+  },
+  {
+    "id": "E037",
+    "name": "DeviantArt",
+    "family": "design",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Browse popular illustrations and digital artwork feeds on DeviantArt.",
+      "zh": "浏览 DeviantArt 热门插画与数字艺术公开订阅源。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.deviantart.com/",
+    "mark": "deviantart",
+    "app": "deviantart"
+  },
+  {
+    "id": "E038",
+    "name": "Awwwards",
+    "family": "design",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Track Sites of the Day and web interaction design articles from Awwwards.",
+      "zh": "跟踪 Awwwards 每日获奖网站与网页交互设计文章。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.awwwards.com/",
+    "mark": "awwwards",
+    "app": "awwwards"
+  },
+  {
+    "id": "E039",
+    "name": "Steam News",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read patch notes and official game announcements from the Steam Web API.",
+      "zh": "通过 Steam Web API 读取游戏更新日志与官方公告。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://partner.steamgames.com/doc/webapi/ISteamNews",
+    "mark": "steam",
+    "app": "steam-news"
+  },
+  {
+    "id": "E040",
+    "name": "itch.io",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow newly released indie games and tools published on itch.io.",
+      "zh": "关注 itch.io 最新上架的独立游戏与创作工具。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://itch.io/",
+    "mark": "itchdotio",
+    "app": "itch-io"
+  },
+  {
+    "id": "E041",
+    "name": "BBC News",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read international headlines from the official BBC News RSS feed.",
+      "zh": "阅读 BBC News 官方国际新闻 RSS 摘要与原文链接。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.bbc.com/news",
+    "mark": "generic:globe",
+    "app": "bbc-news"
+  },
+  {
+    "id": "E042",
+    "name": "The Guardian",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read world and technology reporting from The Guardian RSS feeds.",
+      "zh": "阅读《卫报》国际与科技报道公开订阅源。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.theguardian.com/",
+    "mark": "theguardian",
+    "app": "the-guardian"
+  },
+  {
+    "id": "E043",
+    "name": "NPR News",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow top stories and science reporting from National Public Radio.",
+      "zh": "订阅美国国家公共广播电台（NPR）新闻与科学报道。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.npr.org/",
+    "mark": "generic:rss",
+    "app": "npr-news"
+  },
+  {
+    "id": "E044",
+    "name": "The New York Times",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read technology and world headlines from New York Times RSS feeds.",
+      "zh": "阅读《纽约时报》科技与全球新闻公开 RSS 订阅源。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.nytimes.com/",
+    "mark": "generic:globe",
+    "app": "nytimes"
+  },
+  {
+    "id": "E045",
+    "name": "少数派 sspai",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read productivity workflows, software reviews and guides from sspai.",
+      "zh": "阅读少数派效率工具评测、数字生活与工作流指南。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://sspai.com/",
+    "mark": "generic:rss",
+    "app": "sspai"
+  },
+  {
+    "id": "E046",
+    "name": "IT之家",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow Chinese consumer tech, software and hardware news on ITHome.",
+      "zh": "关注 IT之家数码、软件与科技行业快讯。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.ithome.com/",
+    "mark": "generic:rss",
+    "app": "ithome"
+  },
+  {
+    "id": "E047",
+    "name": "36氪",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Track startup, venture capital and technology industry news from 36Kr.",
+      "zh": "跟踪 36氪商业科技、创投与产业资讯。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://36kr.com/",
+    "mark": "generic:rss",
+    "app": "kr36"
+  },
+  {
+    "id": "E048",
+    "name": "爱范儿",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read consumer hardware, AI product and design coverage from ifanr.",
+      "zh": "阅读爱范儿智能硬件、AI 产品与设计报道。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.ifanr.com/",
+    "mark": "generic:rss",
+    "app": "ifanr"
+  },
+  {
+    "id": "E049",
+    "name": "量子位 QbitAI",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow AI research breakthroughs and industry briefings from QbitAI.",
+      "zh": "关注量子位人工智能前沿论文解读与行业快讯。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.qbitai.com/",
+    "mark": "generic:rss",
+    "app": "qbitai"
+  },
+  {
+    "id": "E050",
+    "name": "TechCrunch",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read startup launches, funding announcements and tech news on TechCrunch.",
+      "zh": "阅读 TechCrunch 创业公司发布、融资动态与科技新闻。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://techcrunch.com/",
+    "mark": "techcrunch",
+    "app": "techcrunch"
+  },
+  {
+    "id": "E051",
+    "name": "The Verge",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow technology, gadget reviews and digital culture on The Verge.",
+      "zh": "阅读 The Verge 科技产品评测与数字文化报道。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.theverge.com/",
+    "mark": "generic:rss",
+    "app": "the-verge"
+  },
+  {
+    "id": "E052",
+    "name": "Ars Technica",
+    "family": "feeds",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read in-depth systems, security and science journalism from Ars Technica.",
+      "zh": "阅读 Ars Technica 深度系统工程、安全与科学报道。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://arstechnica.com/",
+    "mark": "arstechnica",
+    "app": "ars-technica"
+  },
+  {
+    "id": "E053",
+    "name": "IEEE Spectrum",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow robotics, semiconductor and electrical engineering news from IEEE Spectrum.",
+      "zh": "关注 IEEE Spectrum 机器人、半导体与电子工程前沿报道。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://spectrum.ieee.org/",
+    "mark": "ieee",
+    "app": "ieee-spectrum"
+  },
+  {
+    "id": "E054",
+    "name": "MIT Technology Review",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read emerging technology analysis from MIT Technology Review.",
+      "zh": "阅读《麻省理工科技评论》新兴技术深度分析。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.technologyreview.com/",
+    "mark": "generic:book",
+    "app": "mit-tech-review"
+  },
+  {
+    "id": "E055",
+    "name": "OpenAI News",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Track official model releases, safety research and product updates from OpenAI.",
+      "zh": "跟踪 OpenAI 官方模型发布、安全研究与产品更新。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://openai.com/news/",
+    "mark": "generic:model",
+    "app": "openai-news"
+  },
+  {
+    "id": "E056",
+    "name": "Google DeepMind Blog",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow AI and science research publications from Google DeepMind.",
+      "zh": "关注 Google DeepMind 人工智能与科学计算研究博文。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://deepmind.google/discover/blog/",
+    "mark": "generic:model",
+    "app": "deepmind-blog"
+  },
+  {
+    "id": "E057",
+    "name": "BAIR Blog",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read research essays from Berkeley Artificial Intelligence Research.",
+      "zh": "阅读伯克利人工智能研究实验室（BAIR）学术博客。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://bair.berkeley.edu/blog/",
+    "mark": "generic:book",
+    "app": "bair-blog"
+  },
+  {
+    "id": "E058",
+    "name": "Hugging Face Blog",
+    "family": "ai",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Follow open-weights model guides and benchmarks on the Hugging Face Blog.",
+      "zh": "订阅 Hugging Face 官方开源模型教程与评测博客。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://huggingface.co/blog",
+    "mark": "huggingface",
+    "app": "huggingface-blog"
+  },
+  {
+    "id": "E059",
+    "name": "Nature",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Read multidisciplinary scientific research highlights from Nature.",
+      "zh": "阅读《自然》（Nature）多学科前沿科学研究摘要。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.nature.com/",
+    "mark": "generic:book",
+    "app": "nature-news"
+  },
+  {
+    "id": "E060",
+    "name": "WHO Global Health Observatory",
+    "family": "data",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Query public global health indicators from the WHO OData API.",
+      "zh": "查询世界卫生组织（WHO）全球卫生观察站公开统计指标。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://www.who.int/data/gho",
+    "mark": "worldhealthorganization",
+    "app": "who-gho"
+  },
+  {
+    "id": "E061",
+    "name": "NASA Open Data",
+    "family": "research",
+    "admission": "open",
+    "priority": "P1",
+    "summary": {
+      "en": "Search public NASA mission imagery and earth/space datasets.",
+      "zh": "检索美国宇航局（NASA）公开任务影像与航天科学数据。"
+    },
+    "license": "Public API / Open Feed",
+    "cost": "free",
+    "upstream": "https://api.nasa.gov/",
+    "mark": "nasa",
+    "app": "nasa"
   }
 ]

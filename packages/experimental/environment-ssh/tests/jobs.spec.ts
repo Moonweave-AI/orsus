@@ -18,6 +18,9 @@ import { RemoteHelperService } from '@moonweaveai/orsus-remote-helper'
 import { RemoteHelperSubprocessRuntime } from '@moonweaveai/orsus-subprocess-remote-helper'
 import { Config, createEnvironmentSshPlugin, sshImageRef } from '../src/index.ts'
 import { createLocalHelperHost, type LocalHelperHost } from './support-helper.ts'
+import { isolateSshHome } from './support.ts'
+
+isolateSshHome()
 
 const ALIAS = 'compute-node'
 const IDLE_MINUTES = 5

@@ -10,13 +10,13 @@ import { createDutyHeartbeatSource, type TriggerSource } from '@moonweaveai/orsu
 import type {} from '@moonweaveai/orsus-experimental-memory'
 import type {} from '@moonweaveai/orsus-experimental-resident'
 import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { Session, SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import {
   createDefaultAgendaProviders,
   type DefaultHealthFinding,
-  type DefaultInboxPendingItem,
   type DefaultMaintenanceSignal,
 } from './default-agendas.ts'
 import type { DreamContextFinding, IcebreakerCard, IcebreakerSynthesizer, ReservoirThoughtPreview } from './dreamer.ts'
@@ -25,6 +25,8 @@ import { DEFAULT_AGENDA_CLASSES, isValidAgendaClass } from './ids.ts'
 import { heartbeatDomainSpec } from './schema.ts'
 import { HeartbeatServiceImpl } from './service.ts'
 import type { HeartbeatService } from './types.ts'
+import { lookTitle } from './context.ts'
+import { openQuestionsOf, type OwnInboxReader } from './open-questions.ts'
 
 export * from './ids.ts'
 export * from './errors.ts'
@@ -164,13 +166,6 @@ export interface HeartbeatPlugin {
 
 interface OptionalProactiveHostContext {
   get(key: 'humanInbox'): {
-    list?(filter?: { readonly state?: string }): readonly {
-      readonly id: string
-      readonly title: string
-      readonly kind: string
-      readonly state?: string
-      readonly expiresAt?: number
-    }[]
     post?(item: {
       readonly kind: string
       readonly to: readonly string[]
@@ -179,6 +174,7 @@ interface OptionalProactiveHostContext {
       readonly body: string
       readonly basis: { readonly trigger: string }
       readonly section?: string
+      readonly question?: { readonly questions: readonly { readonly id: string; readonly question: string }[] }
     }): Promise<unknown>
   } | undefined
   get(key: 'environmentTakeover'): { list(): readonly unknown[] } | undefined
@@ -209,6 +205,18 @@ interface OptionalProactiveHostContext {
     listSpaces?(): readonly { readonly id: string; readonly name?: string; readonly archived?: boolean; readonly deleted?: boolean }[]
     listMembers?(spaceId: string): readonly { readonly principalId: string; readonly role?: string; readonly status?: string }[]
     listMounts?(spaceId: string): readonly { readonly path?: string; readonly rootPath?: string }[]
+    getPrincipal?(principalId: string): { readonly kind?: string } | undefined
+  } | undefined
+  get(key: 'agents'): { get(id: SessionId): { readonly status: string } | undefined } | undefined
+  get(key: 'sessionTitle'): {
+    get(session: Session): { readonly source: { readonly kind: string } } | undefined
+    rename(session: Session, title: string): unknown
+  } | undefined
+  get(key: 'spaceRoot'): {
+    noteSessionStarter(spaceId: string, sessionId: string, principal: string): Promise<void>
+  } | undefined
+  get(key: 'sessionController'): {
+    markWork(session: Session, item: { readonly kind: 'automation'; readonly ref: string }): void
   } | undefined
   get(key: 'intervention'): {
     canInterruptNow?(human: string): { readonly allowed: boolean; readonly presence?: { readonly isIdle?: boolean } }
@@ -267,26 +275,6 @@ function assertTimeZone(timeZone: string): void {
     new Intl.DateTimeFormat('en-US', { timeZone })
   } catch (error: unknown) {
     throw new HeartbeatError(`heartbeat timeZone '${timeZone}' is not an IANA time zone`, 'HEARTBEAT_INVALID_SPEC', { cause: error })
-  }
-}
-
-function readPendingInboxItems(ctx: Context): readonly DefaultInboxPendingItem[] {
-  const host: OptionalProactiveHostContext = ctx
-  const inbox = host.get('humanInbox')
-  if (inbox === undefined || typeof inbox.list !== 'function') return []
-  try {
-    return inbox.list({ state: 'open' })
-      .filter(entry => entry.state === undefined || entry.state === 'open')
-      .slice(0, 8)
-      .map(entry => ({
-        id: entry.id,
-        title: entry.title,
-        kind: entry.kind,
-        ...(entry.expiresAt === undefined ? {} : { dueAt: new Date(entry.expiresAt).toISOString() }),
-      }))
-  } catch (_error: unknown) {
-    // An unavailable inbox skips personal digest collection without failing the beat.
-    return []
   }
 }
 
@@ -369,17 +357,19 @@ async function readFacilityMaintenanceSignals(ctx: Context, now: Date): Promise<
 function collectWorkspaceDreamFindings(ctx: Context): readonly DreamContextFinding[] {
   const host: OptionalProactiveHostContext = ctx
   const findings: DreamContextFinding[] = []
-  const inbox = readPendingInboxItems(ctx)
-  for (const item of inbox.slice(0, 4)) {
-    findings.push({
-      source: `inbox:${item.id}`,
-      finding: `Pending ${item.kind}: ${item.title}`,
-    })
-  }
   const registry = host.get('spaceRegistry')
   const domain = host.get('workspaceDomain')
   if (registry !== undefined && domain !== undefined && typeof registry.listSpaces === 'function' && typeof domain.query === 'function') {
     try {
+      // Every agent of this Host may read the note and it cannot be narrowed per reader, so it names Space entries
+      // only while one person works here: otherwise it would hand one member's titles to another's agent.
+      const persons = registry.listSpaces().filter(space => !space.deleted)
+        .map(space => (registry.listMembers?.(space.id) ?? [])
+          .filter(member => member.status === 'active' && registry.getPrincipal?.(member.principalId)?.kind !== 'agent')
+          .map(member => member.principalId))
+      // Each Space has its own reserved id for the person at this computer.
+      const named = new Set(persons.flat().filter(id => id !== 'owner' && !id.startsWith('local-owner-')))
+      if (named.size > 1 || persons.some(ids => ids.length > 1)) return findings
       const spaces = registry.listSpaces().filter(space => !space.archived && !space.deleted)
       for (const space of spaces.slice(0, 2)) {
         const members = registry.listMembers?.(space.id) ?? []
@@ -455,6 +445,61 @@ function createOptionalLlmSynthesizer(ctx: Context): IcebreakerSynthesizer {
   }
 }
 
+/**
+ * Mark the Session an agent looks in as its automation work, list it for the person the agent answers to, and name it
+ * unless a person already named it.
+ */
+async function nameWorkSession(ctx: Context, resident: ResidentId, session: Session): Promise<void> {
+  const host = ctx as OptionalProactiveHostContext
+  const view = ctx.residents.get(resident)
+  const person = view?.charter.escalation.find(member => member.kind === 'human')
+  if (view !== undefined && person !== undefined) {
+    await host.get('spaceRoot')?.noteSessionStarter(view.charter.personaPage.spaceId, session.id, person.principal)
+  }
+  host.get('sessionController')?.markWork(session, { kind: 'automation', ref: resident })
+  const titles = host.get('sessionTitle')
+  if (titles === undefined || view === undefined || titles.get(session)?.source.kind === 'user') return
+  try {
+    titles.rename(session, lookTitle(view.name, view.charter.heartbeat?.checklist ?? []))
+  } catch (error: unknown) {
+    ctx.logger.warn(`heartbeat: the work Session of agent '${view.name}' could not be named: %o`, error)
+  }
+}
+
+/** Whether a recipient closed the same request of this agent without answering, among their newest closed items. */
+function wasDeclined(ctx: Context, resident: ResidentId, text: string): boolean {
+  const host = ctx as { get(key: 'humanInbox'): OwnInboxReader | undefined }
+  const inbox = host.get('humanInbox')
+  const view = ctx.residents.get(resident)
+  if (inbox?.list === undefined || view === undefined) return false
+  const plain = (value: string): string => value.toLowerCase().replace(/\s+/gu, ' ').trim()
+  return view.charter.escalation.some(member => member.kind === 'human'
+    && inbox.list(member.principal, undefined, { limit: 200, states: ['done'] }).items.some(item => item.kind === 'question'
+      && item.from.resident === resident && item.basis.trigger?.startsWith('works-alone:') === true
+      && item.question?.answer === undefined && plain(item.body) === plain(text)))
+}
+
+/** Put an answer that asks for something into the Inbox of the people the agent reports to. */
+async function postNeedsPerson(ctx: Context, resident: ResidentId, text: string, session: SessionId): Promise<void> {
+  const inbox = (ctx as OptionalProactiveHostContext).get('humanInbox')
+  const view = ctx.residents.get(resident)
+  if (inbox?.post === undefined || view === undefined) return
+  const to = view.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : [])
+  if (to.length === 0) {
+    ctx.logger.warn(`heartbeat: agent '${view.name}' asked for a person but reports to none; the request stays in its session.`)
+    return
+  }
+  await inbox.post({
+    kind: 'question',
+    to,
+    from: { kind: 'agent', resident },
+    title: view.name,
+    body: text,
+    basis: { trigger: `works-alone:${session}` },
+    question: { questions: [{ id: 'reply', question: text }] },
+  })
+}
+
 async function deliverIcebreakerCard(ctx: Context, card: IcebreakerCard): Promise<void> {
   const host: OptionalProactiveHostContext = ctx
   const inbox = host.get('humanInbox')
@@ -511,7 +556,7 @@ async function start(ctx: Context, config: Config, options: HeartbeatPluginOptio
     customAgendaClasses.push(trimmed)
   }
   const domain = await ctx.storageDomain.open(heartbeatDomainSpec)
-  ctx.effect(function* () {
+  await ctx.effect(async function* () {
     yield () => domain.close()
     const residents = ctx.residents
     const service = new HeartbeatServiceImpl({
@@ -519,6 +564,12 @@ async function start(ctx: Context, config: Config, options: HeartbeatPluginOptio
       residents,
       duties: ctx.duties,
       memory: ctx.get('memory'),
+      isWorking: sessionId => (ctx as OptionalProactiveHostContext).get('agents')?.get(sessionId)?.status === 'running',
+      openQuestions: (resident) => {
+        const inbox = (ctx as { get(key: 'humanInbox'): OwnInboxReader | undefined }).get('humanInbox')
+        const view = residents.get(resident)
+        return inbox === undefined || view === undefined ? [] : openQuestionsOf(inbox, resident, view.charter.escalation)
+      },
       domain,
       logger: ctx.logger,
     }, {
@@ -552,6 +603,9 @@ async function start(ctx: Context, config: Config, options: HeartbeatPluginOptio
       dreamerIntervalMinutes: config.dreamerIntervalMinutes,
       dreamerLlmSynthesizer: createOptionalLlmSynthesizer(ctx),
       onDeliverIcebreaker: card => deliverIcebreakerCard(ctx, card),
+      onNeedsPerson: (resident, text, session) => postNeedsPerson(ctx, resident, text, session),
+      isDeclined: (resident, text) => wasDeclined(ctx, resident, text),
+      onWorkSession: (resident, session) => nameWorkSession(ctx, resident, session),
       isOpportuneForDelivery: () => {
         const iv = (ctx as OptionalProactiveHostContext).get('intervention')
         return iv?.canInterruptNow?.('$local').allowed ?? true
@@ -566,6 +620,7 @@ async function start(ctx: Context, config: Config, options: HeartbeatPluginOptio
         }))
       },
     })
+    await service.recover()
     yield () => { service.dispose() }
     yield ctx.provide('heartbeat', service)
     yield async () => { await service.settled() }
@@ -579,7 +634,6 @@ async function start(ctx: Context, config: Config, options: HeartbeatPluginOptio
         listCircuitBreakers: () => service.listCircuitBreakers(),
         listUnconsumedDreamNotes: () => service.listDreamNotes({ includeConsumed: false }),
         listAsyncTasks: () => service.listAsyncTasks(),
-        readPendingInbox: () => readPendingInboxItems(ctx),
         readHealthFindings: () => readEnvironmentHealthFindings(ctx),
         readMaintenanceSignals: (_resident, now) => readFacilityMaintenanceSignals(ctx, now),
       })
@@ -630,7 +684,14 @@ async function start(ctx: Context, config: Config, options: HeartbeatPluginOptio
     // The service delivers through duty itself so it sees each admission decision; duty's own sink is unused.
     const delivering: TriggerSource = { ...source, start: () => source.start((event) => { void service.dispatch(event) }) }
     yield ctx.duties.registerSource(delivering)
-    yield residents.onChange(() => { source.sync() })
+    yield residents.onChange((change) => {
+      // A new interval or new working hours replace the wait that was armed for the old ones.
+      if (change.kind === 'charter-amended'
+        && JSON.stringify(change.previous.heartbeat) !== JSON.stringify(change.resident.charter.heartbeat)) {
+        source.restart(change.resident.id)
+      }
+      source.sync()
+    })
     yield ctx.on('session/event', (session, event) => { service.observe(session, event) })
   }, 'heartbeat.service')
 }

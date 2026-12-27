@@ -40,7 +40,6 @@
   background: var(--dsw-bg-canvas);
   border-right: var(--dsw-border-width) solid var(--dsw-border-subtle);
   box-sizing: border-box;
-  transition: width var(--dsw-dur-move) var(--dsw-ease-standard);
   overflow: hidden;
   user-select: none;
 }
@@ -142,6 +141,7 @@
 }
 
 .navGroup {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -215,6 +215,7 @@
 
 .navCount {
   flex: none;
+  font-variant-numeric: tabular-nums;
   color: var(--dsw-text-3);
   font-size: var(--dsw-font-size-12);
 }
@@ -1672,7 +1673,7 @@
   }
 }
 
-@container memory-workspace (max-width: 720px) {
+@container memory-workspace (max-width: 700px) {
   .workspace {
     flex-direction: column;
   }
@@ -1851,3 +1852,9 @@
 .settingsSectionRoot .settingsCard .storageOption {
   margin-inline: calc(-1 * var(--dsw-space-2));
 }
+
+/* The level of the app sidebar that holds this page's list. */
+.rail { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.railTitle { margin: 0; padding: var(--dsw-space-2) var(--dsw-space-4); font: var(--dsw-type-body-strong); color: var(--dsw-text-1); }
+.railBody { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.sidebar[data-embedded] { width: 100%; flex: 1; min-height: 0; height: auto; border-right: 0; background: transparent; }

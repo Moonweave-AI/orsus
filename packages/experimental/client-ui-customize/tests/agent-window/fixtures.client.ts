@@ -174,6 +174,7 @@ export function createMockWorkspaceStore(options?: {
   views.set('schedule', makeView([]))
   views.set('automation', makeView([]))
   views.set('project', makeView([]))
+  views.set('group', makeView([]))
   views.set('session', makeView(
     options?.resident === false ? [] : [{ id: 'ws-1', rev: 1, sessionId: 'sess-1', agent: 'agent-1' }],
   ))

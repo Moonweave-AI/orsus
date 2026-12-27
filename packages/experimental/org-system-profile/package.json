@@ -2,7 +2,7 @@
   "name": "@moonweaveai/orsus-experimental-org-system-profile",
   "description": "Organization system bundle: residents, org, workforce, duty, objectives, automations, budget, agent bus, Space chat, and the Web pages that are mountable today",
   "icon": "./icon.svg",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
   },
@@ -145,7 +145,9 @@
     "@moonweaveai/orsus-tool-todo": "workspace:*",
     "@moonweaveai/orsus-tool-web": "workspace:*",
     "@moonweaveai/orsus-tool-workflow": "workspace:*",
-    "@moonweaveai/orsus-workflow-ptc": "workspace:*"
+    "@moonweaveai/orsus-workflow-ptc": "workspace:*",
+    "@moonweaveai/orsus-subagent-claude-code": "workspace:*",
+    "@moonweaveai/orsus-subagent-codex": "workspace:*"
   },
   "optionalDependencies": {
     "@moonweaveai/orsus-experimental-pack-ai-research": "workspace:*",

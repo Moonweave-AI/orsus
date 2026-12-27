@@ -442,6 +442,35 @@ describe('Space port', () => {
     expect(port.canAct('stranger', h.spaceId, 'read')).toBe(false)
   })
 
+  it('counts as a written page only new content that this agent wrote during the run', async () => {
+    const h = await boot()
+    const port = createSpacePort(h.space)
+    const { page } = await h.space.createPage({
+      spaceId: h.spaceId, parentId: null, title: 'News', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: '',
+    })
+    const since = () => Date.now()
+    const changed = (from: number) => port.pageChanged?.(h.database, 'News', from, 'resident-ada')
+    const write = async (text: string, author: string) => {
+      const head = h.space.listRevisions(page.id).at(-1)?.id ?? ''
+      await h.space.appendRevision(page.id, head, { text }, { authorPrincipalId: author })
+    }
+    let from = since()
+    expect(changed(from)).toBe(false)
+    await h.space.updatePage(page.id, { title: 'News' })
+    expect(changed(from)).toBe(false)
+    await write('From a person', 'owner')
+    expect(changed(from)).toBe(false)
+    await write('From a person', 'resident-ada')
+    expect(changed(from)).toBe(false)
+    await write('', 'resident-ada')
+    expect(changed(from)).toBe(false)
+    await write('Five headlines', 'resident-ada')
+    expect(changed(from)).toBe(true)
+    await new Promise(resolve => setTimeout(resolve, 5))
+    from = since()
+    expect(changed(from)).toBe(false)
+  })
+
   it('refuses a property change that Space holds for a human preview', async () => {
     const h = await boot()
     vi.spyOn(h.space, 'setProperty').mockResolvedValue({ stored: false, previewId: 'preview-1' })

@@ -206,25 +206,25 @@ const UPDATE_OUTPUT_SCHEMA = {
 } as const
 
 const CREATE_DESCRIPTION =
-  'Create a reminder in the current session that delivers prompt when it becomes due. '
+  'Create a scheduled task in the current session that delivers prompt when it becomes due. '
   + 'Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron. '
   + 'Local times that do not exist in the zone are skipped; repeated local times fire once, at the earlier instant. '
-  + 'After downtime, a recurring reminder delivers only its latest missed occurrence. Delivery can repeat after a crash.'
+  + 'After downtime, a recurring scheduled task delivers only its latest missed occurrence. Delivery can repeat after a crash.'
 
 const PROPOSE_DESCRIPTION =
-  'Propose a reminder for the user to review in the current session. This tool saves a paused draft. '
+  'Propose a scheduled task for the user to review in the current session. This tool saves a paused draft. '
   + 'Create a draft for the requested future task and timing, without performing the task now. '
   + 'Ask the user for any missing timing or task details before proposing. '
   + 'Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron.'
 
-const LIST_DESCRIPTION = 'List the active reminders in the current session.'
+const LIST_DESCRIPTION = 'List the active scheduled tasks in the current session.'
 
 const DELETE_DESCRIPTION =
-  'Delete a reminder in the current session, active or inactive. Deletion does not retract a reminder message that is already queued.'
+  'Delete a scheduled task in the current session, active or inactive. Deletion does not retract a message that is already queued.'
 
 const UPDATE_DESCRIPTION =
-  'Change a reminder in place, keeping its id. Supply a new title, prompt, or at most one timing parameter; '
-  + 'omitted fields keep their stored values. To change a relative delay, create a new reminder.'
+  'Change a scheduled task in place, keeping its id. Supply a new title, prompt, or at most one timing parameter; '
+  + 'omitted fields keep their stored values. To change a relative delay, create a new scheduled task.'
 
 const CREATE_TITLE_DESCRIPTION =
   `Concise task name in the user's language, at most ${MAX_TITLE_LENGTH} characters. `
@@ -265,7 +265,7 @@ function operationError(error: unknown): ScheduleToolError {
  */
 function subagentCallerRefusal(agent: Agent | undefined): ScheduleToolError | undefined {
   if (agent === undefined || delegationDepthOf(agent) === 0) return undefined
-  return { code: 'subagent_session', message: 'A delegated subagent cannot use reminders.' }
+  return { code: 'subagent_session', message: 'A delegated subagent cannot use scheduled tasks.' }
 }
 
 /** One supplied fixed-rate interval: a safe integer at or above the Host floor, or undefined. */
@@ -493,7 +493,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
       prompt: {
         type: 'string',
         required: true,
-        description: 'Reminder content to present when the target becomes due.',
+        description: 'Content to present when the target becomes due.',
       },
       title: {
         type: 'string',
@@ -508,7 +508,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
         type: 'boolean',
         description: reviewOnly
           ? 'This creator always saves a paused draft for review, regardless of this value.'
-          : 'Set true when proposing a reminder for user review. It stays paused until the user enables it. Omit for an immediately active reminder.',
+          : 'Set true when proposing a scheduled task for user review. It stays paused until the user enables it. Omit for an immediately active scheduled task.',
       },
       ...SELECTOR_PARAMETERS,
     },
@@ -530,7 +530,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
         return operationError(error)
       }
     },
-    presentCall: args => present('Create reminder', 'other', args.prompt),
+    presentCall: args => present('Create scheduled task', 'other', args.prompt),
   })
   ctx.tools.register(createTool)
   ctx.tools.attestEffect(createTool, { plugin: '@moonweaveai/orsus-tool-schedule', effect: 'write' })
@@ -555,7 +555,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
         return operationError(error)
       }
     },
-    presentCall: () => present('List reminders', 'read'),
+    presentCall: () => present('List scheduled tasks', 'read'),
   })
   ctx.tools.register(listTool)
   ctx.tools.attestEffect(listTool, { plugin: '@moonweaveai/orsus-tool-schedule', effect: 'read' })
@@ -583,7 +583,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
         return operationError(error)
       }
     },
-    presentCall: args => present('Delete reminder', 'other', args.id),
+    presentCall: args => present('Delete scheduled task', 'other', args.id),
   })
   ctx.tools.register(deleteTool)
   ctx.tools.attestEffect(deleteTool, { plugin: '@moonweaveai/orsus-tool-schedule', effect: 'write' })
@@ -599,7 +599,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
       },
       prompt: {
         type: 'string',
-        description: 'New reminder content.',
+        description: 'New content.',
       },
       ...SELECTOR_PARAMETERS,
     },
@@ -636,7 +636,7 @@ function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
         return operationError(error)
       }
     },
-    presentCall: args => present('Update reminder', 'other', args.id),
+    presentCall: args => present('Update scheduled task', 'other', args.id),
   })
   ctx.tools.register(updateTool)
   ctx.tools.attestEffect(updateTool, { plugin: '@moonweaveai/orsus-tool-schedule', effect: 'write' })

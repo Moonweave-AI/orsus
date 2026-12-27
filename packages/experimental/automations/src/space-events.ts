@@ -55,6 +55,6 @@ export function fromMention(mention: CommentMentioned, id: string, at: number): 
 export function fromGroupMessage(posted: GroupMessagePosted): AutomationEvent {
   return {
     id: `message:${posted.messageId}`, kind: 'chat.message', actor: posted.authorId, at: posted.at, trust: 'internal',
-    data: { channel: posted.groupName, source: 'orsus', group: posted.groupId, sender: posted.authorId, text: posted.text.slice(0, MESSAGE_TEXT_CHARS) },
+    data: { channel: posted.groupName, source: 'orsus', group: posted.groupId, messageId: posted.messageId, sender: posted.authorId, text: posted.text.slice(0, MESSAGE_TEXT_CHARS) },
   }
 }

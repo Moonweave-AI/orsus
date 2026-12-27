@@ -36,7 +36,6 @@ export interface MemoryMapProps extends MapActions {
   /** Names an answer was built from; they stand out until cleared. */
   readonly answer?: ReadonlySet<string> | undefined
   readonly onClearAnswer: () => void
-  readonly onAdd: () => void
 }
 
 type Selection = { readonly type: 'node' | 'link'; readonly id: string } | undefined
@@ -236,12 +235,7 @@ export function MemoryMap(props: MemoryMapProps): ReactElement {
 
       {graph.nodes.length === 0 ? (
         <div className={css.invite}>
-          <EmptyState
-            illustration="memory"
-            title={t('memory.map.emptyTitle')}
-            body={t('memory.map.emptyBody')}
-            action={<Button size="md" variant="primary" onClick={props.onAdd}>{t('memory.map.add')}</Button>}
-          />
+          <EmptyState illustration="memory" title={t('memory.map.emptyTitle')} />
         </div>
       ) : (
         <div className={css.body}>

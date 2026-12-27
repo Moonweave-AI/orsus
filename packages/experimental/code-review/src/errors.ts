@@ -4,8 +4,8 @@
  */
 
 import { HarnessError } from '@moonweaveai/orsus-llm'
-import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
 import type { IntegrationProblem, LocalText } from '@moonweaveai/orsus-experimental-integrations/types'
+import { proxyRouteFor } from '@moonweaveai/orsus-http-proxy'
 
 /**
  * Stable failure codes.
@@ -80,19 +80,62 @@ const PROBLEMS: Readonly<Record<IntegrationProblem, LocalText>> = {
   'bad-answer': { en: 'The code server answered in a format Orsus does not know. Check the server version.', zh: '代码服务器返回了 Orsus 无法识别的内容。请检查服务器版本。' },
 }
 
+const MAX_CAUSES = 4
+
+/** The system or fetch code of the first cause that names one; a deadline reports its name. */
+function networkCode(error: unknown): string {
+  let current = error
+  for (let depth = 0; depth < MAX_CAUSES && current instanceof Error; depth += 1) {
+    if (current.name === 'TimeoutError') return 'ETIMEDOUT'
+    if ('code' in current && typeof current.code === 'string' && !current.code.startsWith('INTEGRATION_')) return current.code
+    current = current.cause
+  }
+  return ''
+}
+
+/** Say why a server was not reached, naming the host, the cause and the proxy in use. */
+function unreachable(error: unknown, baseUrl: string): LocalText {
+  const url = new URL(baseUrl)
+  const code = networkCode(error)
+  const reason: LocalText = code === 'ENOTFOUND' || code === 'EAI_AGAIN'
+    ? { en: `The address ${url.host} could not be resolved. Check the network connection.`, zh: `无法解析 ${url.host} 的地址。请检查网络连接。` }
+    : /TIMEDOUT|TIMEOUT/u.test(code)
+      ? { en: `${url.host} did not answer in time. Check the network connection.`, zh: `${url.host} 响应超时。请检查网络连接。` }
+      : /CERT|SELF_SIGNED|UNABLE_TO_VERIFY/u.test(code)
+        ? { en: `The certificate of ${url.host} is not trusted (${code}).`, zh: `${url.host} 的证书不受信任（${code}）。` }
+        : {
+          en: `The connection to ${url.host} failed${code === '' ? '' : ` (${code})`}. Check the network and the server address.`,
+          zh: `无法连接 ${url.host}${code === '' ? '' : `（${code}）`}。请检查网络和服务器地址。`,
+        }
+  const route = proxyRouteFor(url)
+  if (!route.proxied) return reason
+  // The host alone: a proxy address may carry a password.
+  const proxy = new URL(route.proxy).host
+  return {
+    en: `${reason.en} The request went through the proxy ${proxy}; check that it is running.`,
+    zh: `${reason.zh}请求经由代理 ${proxy} 发出，请确认代理正在运行。`,
+  }
+}
+
 /**
  * Turn a failure of the connected app into a code review failure; other errors are returned unchanged.
  * @param error - the failure.
+ * @param baseUrl - server address of the connection, so that an unreachable server is named with its cause.
  * @returns the failure to throw.
  */
-export function asReviewError(error: unknown): unknown {
-  if (!(error instanceof IntegrationError) || error.code === 'INTEGRATION_CANCELLED') return error
+export function asReviewError(error: unknown, baseUrl?: string): unknown {
+  // Separately bundled providers can carry their own class. Use the stable code and a known problem key.
+  if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string'
+    || !error.code.startsWith('INTEGRATION_') || error.code === 'INTEGRATION_CANCELLED') return error
   if (error.code === 'INTEGRATION_UNKNOWN') {
     return new CodeReviewError('CODE_REVIEW_UNKNOWN', {
       en: 'This code server is not connected any more. Connect it under Plugins.',
       zh: '该代码服务器已不再连接。请在“插件”中重新连接。',
     }, { cause: error })
   }
-  const problem = error.problem ?? 'rejected'
-  return new CodeReviewError('CODE_REVIEW_FAILED', PROBLEMS[problem], { cause: error, problem })
+  const problem = 'problem' in error && typeof error.problem === 'string' && Object.hasOwn(PROBLEMS, error.problem)
+    ? error.problem as IntegrationProblem
+    : 'rejected'
+  const text = problem === 'unreachable' && baseUrl !== undefined ? unreachable(error, baseUrl) : PROBLEMS[problem]
+  return new CodeReviewError('CODE_REVIEW_FAILED', text, { cause: error, problem })
 }

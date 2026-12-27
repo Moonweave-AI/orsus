@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { FileText, Plus, SlidersHorizontal } from 'lucide-react'
-import {
+import { ErrorBar,
   AppMark, Button, ErrorState, IconButton, Skeleton, Switch, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
@@ -368,10 +368,10 @@ export function CustomizeTabView({
               />
             </div>
             {sessionSkills.phase === 'error' && (
-              <div className={`${css.banner} ${css.bannerDanger}`} role="alert">
+              <ErrorBar>
                 <span>{t('error.skills.desc')}</span>
                 <Button size="xs" variant="secondary" onClick={handleRefresh}>{t('retry')}</Button>
-              </div>
+              </ErrorBar>
             )}
             {sessionSkills.phase !== 'error' && model.skills.length === 0 ? (
               <p className={css.quietHint}>{t('cu.skills.empty')}</p>

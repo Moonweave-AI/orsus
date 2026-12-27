@@ -59,7 +59,10 @@ export function createTeamConversation(options: TeamConversationOptions): TeamCo
     async candidates(_session, request) {
       request.signal.throwIfAborted()
       const scope = options.current()
-      return Promise.resolve(scope?.members.filter(member => member.status === 'active').map(member => ({ name: member.name,
+      const needle = request.query.trim().toLowerCase()
+      // Members that do not match the typed name stay out, so Enter cannot pick one over another source's match.
+      return Promise.resolve(scope?.members.filter(member => member.status === 'active'
+        && member.name.toLowerCase().includes(needle)).map(member => ({ name: member.name,
         description: member.responsibility, value: `${scope.spaceId}\0${member.id}`, section: options.section, icon: IconUserOutlineRegular })) ?? [])
     },
     onPick({ candidate }) {

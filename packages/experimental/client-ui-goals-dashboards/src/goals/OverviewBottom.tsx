@@ -1,6 +1,6 @@
 /** Bottom split of the Goals Overview: Moved this week (real value changes) and Check in (in-place stepper + note). */
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, QuietField, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EntityRichText, IconPlusOutlineRegular, QuietField, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { GoalKeyResultEntity } from './entity.ts'
 import { IconMinus } from './icons.tsx'
 import {
@@ -115,14 +115,31 @@ export function OverviewBottom({
         ) : (
           <div className={css.movedList}>
             {visibleMovements.map((item) => {
-              const actor = personOf(item.by)
-              const actorName = item.by === undefined ? t('result.auto') : nameOf(item.by)
+              const rawActor = item.by === undefined ? undefined : personOf(item.by)
+              const isAgent = item.agentAuthored === true || rawActor?.kind === 'agent'
+              const actor = item.agentAuthored === true && rawActor?.kind !== 'agent' ? undefined : rawActor
+              const actorName = item.agentAuthored === true && rawActor?.kind !== 'agent'
+                ? t('agent')
+                : item.by === undefined ? t('result.auto') : (rawActor?.name ?? nameOf(item.by))
+              const forId = item.forMember
+              const forName = isAgent && forId !== undefined && forId !== ''
+                ? (personOf(forId)?.name ?? nameOf(forId))
+                : undefined
               const summary = item.note ?? t('moved.krSummary', { name: item.krName, value: `${fmtNumber(item.to)}${item.unit}` })
               return (
                 <button key={item.key} type="button" className={css.movedRow} onClick={() => { onOpenGoal(item.goalId) }}>
-                  <kit.PersonAvatar id={item.by} kind={actor?.kind ?? 'human'} name={actorName} avatar={actor?.avatar} size={24} />
-                  <span className={css.movedGoal}>{item.goalTitle}</span>
-                  <span className={`${css.movedSummary} ${css.trunc}`}>{summary}</span>
+                  <kit.PersonAvatar
+                    id={item.agentAuthored === true && rawActor?.kind !== 'agent' ? undefined : item.by}
+                    kind={isAgent ? 'agent' : (actor?.kind ?? 'human')}
+                    name={actorName}
+                    avatar={actor?.avatar}
+                    size={24}
+                  />
+                  <span className={css.movedGoal}>
+                    {item.goalTitle}
+                    {forName !== undefined && <span className={css.metaMuted}> · {t('forMember', { name: forName })}</span>}
+                  </span>
+                  <span className={`${css.movedSummary} ${css.trunc}`}><EntityRichText text={summary} interactive={false} /></span>
                   <span className={`${css.movedDelta} ${css.tnum}`} data-good={item.improved || undefined}>{item.deltaText}</span>
                   <span className={`${css.movedDate} ${css.tnum}`}>{movementDayText(t, item.at, now)}</span>
                 </button>

@@ -96,7 +96,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import { math } from 'micromark-extension-math'
 import { mathFromMarkdown } from 'mdast-util-math'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
-import {
+import { ErrorBar,
   Button,
   renderTexToReact,
   Input,
@@ -926,7 +926,7 @@ function DocumentSession(props: SpaceDocumentEditorProps) {
           })
         }}
       />
-      {error === null ? null : <p role="alert">{error}</p>}
+      {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     </LexicalComposer>
   )
 }
@@ -1707,7 +1707,7 @@ export function SpaceDocumentInsertMenu({
               disabled={creating || creation.createdId !== null} value={creation.title}
               onChange={(event) => { setCreation({ ...creation, title: event.target.value, requestId: randomUUID(), error: false }) }} />
           </label>
-          {creation.error ? <p role="alert">{t(creation.createdId === null ? 'editor.createFailed' : 'editor.insertPositionChanged')}</p> : null}
+          {creation.error ? <ErrorBar>{t(creation.createdId === null ? 'editor.createFailed' : 'editor.insertPositionChanged')}</ErrorBar> : null}
           <Button variant="secondary" type="submit" size="sm" disabled={creating || creation.title.trim() === ''}>
             <IconPlusOutlineRegular size={16} />{t(creation.createdId === null ? 'create.action' : 'editor.insert')}
           </Button>
@@ -1970,7 +1970,7 @@ function MediaPastePlugin({ onUpload, t }: Pick<SpaceDocumentEditorProps, 'onUpl
   }, [editor, pending, failed, uploading, onUpload])
   return <>
     {uploading ? <p className={css.status} role="status">{t('editor.saving')}</p> : null}
-    {failed ? <p className={css.status} role="alert">{t('editor.mediaFailed')}<Button size="sm" variant="ghost" onClick={() =>{  setFailed(false) }}>{t('editor.retry')}</Button></p> : null}
+    {failed ? <ErrorBar>{t('editor.mediaFailed')}<Button size="sm" variant="ghost" onClick={() =>{  setFailed(false) }}>{t('editor.retry')}</Button></ErrorBar> : null}
     <Menu portal compact dense listClassName={css.popover} open={link !== null} anchor={<span />}
       getAnchorRect={() => linkRect} onClose={() =>{  setLink(null) }}
       items={(['link', 'mention', 'bookmark', 'embed'] as const).map(mode => ({ id: mode, label: t(`editor.linkMode.${mode}`), icon: <IconLinkOutlineRegular /> }))}

@@ -178,12 +178,15 @@ describe('startDesktopSearxng', () => {
 
   it('enables reliable search engines and disables broken defaults in DESKTOP_SEARXNG_SETTINGS', () => {
     const parsed = yaml.load(DESKTOP_SEARXNG_SETTINGS) as {
+      use_default_settings: { engines: { remove: string[] } }
       engines?: Array<{ name: string; disabled: boolean }>
     }
     const byName = new Map((parsed.engines ?? []).map(engine => [engine.name, engine.disabled]))
     expect(byName.get('yahoo')).toBe(false)
     expect(byName.get('360search')).toBe(false)
-    for (const disabledEngine of ['duckduckgo', 'brave', 'google cse', 'wikidata', 'ahmia', 'torch']) {
+    expect(parsed.use_default_settings.engines.remove).toEqual(['ahmia', 'torch'])
+    for (const removed of parsed.use_default_settings.engines.remove) expect(byName.has(removed)).toBe(false)
+    for (const disabledEngine of ['duckduckgo', 'brave', 'google cse', 'wikidata']) {
       expect(byName.get(disabledEngine)).toBe(true)
     }
   })

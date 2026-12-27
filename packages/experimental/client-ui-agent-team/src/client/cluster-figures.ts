@@ -73,7 +73,7 @@ export function clusterFigures(runs: readonly OrgRunRecord[], now: number): Clus
   })
   const endedToday = ended.filter(entry => entry.at >= today)
 
-  const done = ended.filter(entry => entry.run.status === 'done')
+  const done = ended.filter(entry => entry.run.status === 'done' || entry.run.status === 'succeeded')
   const starts = Array.from({ length: CLUSTER_FIGURE_DAYS }, (_, index) => midnight(now, CLUSTER_FIGURE_DAYS - 1 - index))
   const first = Math.min(...done.map(entry => entry.at))
   const days = starts.flatMap((day, index) => {

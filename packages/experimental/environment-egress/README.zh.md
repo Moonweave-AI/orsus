@@ -101,8 +101,16 @@ ctx.egress.setTainted(environmentId, true, 'untrusted web page')
 await attachment.release()
 ```
 
+`networkStatus()` 报告本机如何上网或为何无法上网，`setVpnConsent(allowed)` 保存或撤回 VPN 许可，`hostProxy(url)` 返回宿主会使用的代理。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
+
+**Host 路由。** 转发代理检查[解析器](https://nodejs.org/api/dns.html#dnslookuphostname-options-callback)返回的每个地址，并固定连接获准的地址。显式设置的 `HTTP_PROXY`、`HTTPS_PROXY` 或 `ALL_PROXY` 优先。否则在每条新连接前读取 macOS、Windows 或 GNOME 的系统设置，因此代理或 VPN 的开启、关闭和更改无需重启即可生效。HTTP(S) 和 SOCKS5 代理收到固定的地址；只有已获许可的 VPN 替代地址，SOCKS5 代理才收到域名并自行解析。PAC 文件只读取、不执行：其中列出的代理全部相同时才使用，否则报告为不支持。代理凭据只留在 Host，且要求 HTTPS 或回环地址。代理失败时不会改为直连。`networkStatus()` 报告 `direct`、`proxy`、`vpn` 或带原因的 `none`；它只连接代理端口。Tailscale 和 NetBird 路由不授予私有地址访问权限。
+
+**只有代理认识的名称。** 在某些公司或国家防火墙之后，本机查不到公网名称。当查询失败且正在使用 HTTP 或 SOCKS 代理时，只有获得与下述相同的同意后才把名称发给代理；否则请求以 `EGRESS_VPN_CONSENT_REQUIRED` 被拒绝，面板会说明原因。此时 Host 无法检查该名称指向哪里。`localhost`、`.local`、`.internal`、`.lan`、`.home.arpa`、单标签名称和地址字面量永远不会发出。
+
+**VPN 虚假地址。** 处于 “fake IP” 模式的 VPN 用 `198.18.0.0/15` 内的地址回答所有域名。默认以 `EGRESS_VPN_CONSENT_REQUIRED` 拒绝，因为该拒绝保护本地网络。用户可在电脑面板中允许。同意按本机存储（`egress_host` 域），可在同一处撤回，任何模型工具都无法给出。同意后，所有回答都落在该范围内的域名会被允许，该地址最终到达哪个网站由 VPN 决定：Host 无法再核对真实目的地。地址字面量、混合回答以及私有、回环和链路本地范围仍被拒绝，域名规则、网络姿态和污点规则照常适用。
 
 <details>
 <summary>实现内部机制——点击展开</summary>
@@ -165,6 +173,7 @@ await attachment.release()
 - **无法自定义基础 URL 的客户端留在宿主机侧。** 由于不安装 TLS 拦截根 CA，任何需要密钥且无法修改基础 URL 的 SDK 或 CLI 必须作为宿主机侧 MCP 服务器运行，而非放入隔离环境内。
 - **污染来自污染插件或显式调用方。** `@moonweaveai/orsus-experimental-taint` 为受污染会话租用的每个环境调用 `ctx.egress.setTainted`，并仅在经验证的输入后清除它自己设置的标记。其他调用方仍可调用 `setTainted(environmentId, boolean)`；一个调用方设置的标记不会被另一个调用方清除。
 - **网页浏览按持有方开放一个轮次。** `openWebBrowsing(environmentId, holder, { approvedBy, reason })` 让正向代理与 DNS 请求无论是否受污染都可访问任意公网域名，直到最后一个持有方调用 `closeWebBrowsing`；此时已打开的隧道与进行中的请求会立即重新评估。显式拒绝规则、私有与 IP 字面量目标、`allowedPorts`、`disabled` 姿态以及凭据网关的污染拒绝仍然生效。`computer-use-host-screen` 为其用户批准了智能体桌面输入的 Session 开放浏览，并在该批准结束时关闭；每次变化都记为 `browsing-change` 审计记录。该状态只保存在内存中。
+- **路由验证。** `environment-docker/tests/host-route.e2e.ts` 默认使用本地测试代理。将 `ORSUS_ENV_ROUTE_COMPARE_PORT` 设为当前宿主机回环 HTTP 代理的端口，可对比宿主与隔离环境从 `https://example.com/` 获取的响应。额外设置 `ORSUS_ENV_COMPARE_EXIT=1` 会访问 [ipify](https://www.ipify.org/)，仅判断公网 IPv4 是否相同。
 - **验收用例不是普通测试。** `tests/secret-egress-adversarial.spec.ts`（中继试验台，无容器引擎）与 `environment-docker/tests/egress-adversarial.e2e.ts`（真实 Docker）是 ADV-15 至 ADV-18 与页面注入的验收用例，不得削弱或删除。只有 Docker 提供方使用出站接缝，因此已验收的出站范围仅限 Docker；Apple `container` 提供方仅支持离线（[环境](../../../docs/subsystems/environments.zh.md)）。
 - **git 远端只覆盖经中继的智能 HTTP。** git 无法连接 Unix 套接字，因此通过 `gatewayHostname` 与 `GIT_CONFIG_PARAMETERS` 中的中继环回端口访问网关。哑 HTTP、Git LFS 与 `ssh://` 远端会被拒绝或不被改写，上游重定向也不会被改写，被重定向的请求会不带凭据离开网关。仅对其凭据可承受污染风险的仓库设置 `allowWhenTainted`，因为同一远端同时服务拉取与推送。
 - **ClientHello 检查无法看穿 GREASE ECH。** 带有 ECH 扩展的 ClientHello 即使外层 SNI 被允许也会被拒绝，因此总是发送 GREASE ECH 的客户端需要关闭 ECH。

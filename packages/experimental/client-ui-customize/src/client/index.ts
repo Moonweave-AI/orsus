@@ -15,7 +15,7 @@ import { CUSTOMIZE_PANEL_ID as PANEL_ID } from '@moonweaveai/orsus-client-ui-slo
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { registerAgentWindow } from './agent-window/index.ts'
 import { connectorToolView } from './app-views/index.ts'
-import { AutomationsPage } from './Automations.tsx'
+import { AutomationsPage, type AutomationPanelState } from './Automations.tsx'
 import { automationServices } from './automations/register.ts'
 import { ReminderSource, type ReminderModel, type ReminderSessions } from './reminders.ts'
 import { Customize } from './Customize.tsx'
@@ -461,6 +461,7 @@ export function apply(ctx: Context): void {
     }, 'client-ui-customize: session reminders')
   })
 
+  const drafts = new Map<string, AutomationPanelState>()
   const automations = automationServices(ctx, () => t('au.draftTitle'))
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
@@ -469,9 +470,13 @@ export function apply(ctx: Context): void {
     inject: () => {
       const propose = automations.propose()
       return {
-        hooks: { model: customize.source, reminders, apps: automations.apps, models: automations.models },
+        hooks: {
+          model: customize.source, reminders, apps: automations.apps, models: automations.models,
+          automationAccess: ctx.uiSpaceMemberAccess,
+        },
         commands: customize,
         reminderCommands,
+        drafts,
         sessionTitle: automations.sessionTitle,
         setCrumb: setAutomationsCrumb,
         ...(propose === undefined ? {} : { propose }),
@@ -516,10 +521,7 @@ export function apply(ctx: Context): void {
     name: 'settings.section', id: 'apps', order: 21, locale: NS, label: () => t('settings.apps'),
     inject: () => ({ hooks: { integrations: connected.source }, apps: connected.commands, getConfigForm }),
   }, AuthorizedApps))
-  ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
-    name: 'settings.models.footer', id: 'credentials', order: 20, locale: NS,
-    inject: () => ({ hooks: { model: settings.source }, commands: settings }),
-  }, AuthorizedCredentials))
+  section('credentials', 22, () => t('credentials'), AuthorizedCredentials)
 
   const spaceName = createSnapshotStore<string | null>(settings.source.getSnapshot().space?.name ?? null)
   ctx.effect(() => {

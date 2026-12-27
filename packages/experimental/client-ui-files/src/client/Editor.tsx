@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { Download, Maximize2, Minus, Plus, X } from 'lucide-react'
 import { pathStr, type FNode } from './data.ts'
 import { highlight, renderMd } from './parts.tsx'
-import { cachedBodyOf } from './store.ts'
+import { cachedBodyOf, withLineEndingsOf } from './store.ts'
 import { isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 
 const LH = 20; const PAD = 10
@@ -45,7 +45,10 @@ const applyIndent = (val: string, start: number, end: number, shift: boolean): {
 /**
  * Source editor: line-number gutter, current-line tint, monospace text and light syntax tinting (a transparent textarea over a tinted layer, no wrapping so line numbers stay exact). Supports Tab / Shift+Tab indentation and line jumping. `onCursor` reports Ln and Col to the status bar.
  */
-export function CodeEditor({ file, text, readOnly, onChange, onCursor, label, jumpLine }: { file: FNode; text: string; readOnly?: boolean; onChange: (v: string) => void; onCursor: (p: { ln: number; col: number }) => void; label: string; jumpLine?: { line: number; seq: number } | undefined }) {
+export function CodeEditor({ file, text: stored, readOnly, onChange: store, onCursor, label, jumpLine }: { file: { id: string; kind: FNode['kind']; name: string }; text: string; readOnly?: boolean; onChange: (v: string) => void; onCursor: (p: { ln: number; col: number }) => void; label: string; jumpLine?: { line: number; seq: number } | undefined }) {
+  // Offsets in the text field count every line break as one character.
+  const text = stored.replaceAll('\r\n', '\n')
+  const onChange = (value: string): void => { store(withLineEndingsOf(stored, value)) }
   const ta = useRef<HTMLTextAreaElement>(null)
   const pendingSel = useRef<{ start: number; end: number } | null>(null)
   const handledJump = useRef<number>(0)

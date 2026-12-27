@@ -10,7 +10,7 @@ import type {} from '@moonweaveai/orsus-experimental-environment'
 import type {} from '@moonweaveai/orsus-tools'
 import './session-events.ts'
 import type { ComputerTakeoverReturnedData, ComputerTakeoverStartedData } from './session-events.ts'
-import type { ComputerUsePlace, TakeoverId } from './types.ts'
+import type { ComputerStep, ComputerStepOperation, ComputerUsePlace, ExecutionTargetKind, TakeoverId } from './types.ts'
 
 /** Folded computer-use facts of one Session. */
 export interface ComputerUseState {
@@ -24,18 +24,26 @@ declare module '@moonweaveai/orsus-session-projection/types' {
   interface SessionProjectionMap {
     /** Where the Session's Agent operates a computer. */
     computerUse: ComputerUsePlace | null
+    /** Kind of device the Session works on, or `null` before one is bound. */
+    workDevice: ExecutionTargetKind | null
     /** Whether the log records a browser sign-in handoff that has not returned. */
     computerSignIn: boolean
     /** How a Session with computer operations ended its latest turn, and which completed turns operated a computer. */
     computerEnding: ComputerEndingView
+    /** The latest computer operations and takeovers, newest first. */
+    computerSteps: ComputerStep[]
   }
   interface SessionProjectionStateMap {
     /** Computer operations recorded in the Session log. */
     computerUse: ComputerUseState
+    /** Kind of the bound device, or `null`. */
+    workDevice: ExecutionTargetKind | null
     /** The unreturned sign-in takeover, or `null`. */
     computerSignIn: ComputerSignInState
     /** Whether computer operations ran, and how the latest turn ended after them. */
     computerEnding: ComputerEndingState
+    /** The latest computer operations and takeovers, newest first. */
+    computerSteps: ComputerStep[]
   }
 }
 
@@ -69,6 +77,35 @@ export const computerUseProjection = {
   },
   wire: { viewSchema: placeSchema, view: state => state.place },
 } satisfies ProjectionDefinition<'computerUse', ComputerUseState>
+
+/**
+ * Kind of device an environment runs on.
+ * @param provider - provider that runs the environment.
+ * @param isolation - how it is separated from the Host's world.
+ * @returns this computer, an Agent computer, or an SSH host.
+ */
+export function targetKindOf(provider: string, isolation: string): ExecutionTargetKind {
+  if (provider === 'host' || isolation === 'same-world') return 'host'
+  if (provider === 'ssh' || isolation === 'remote') return 'ssh'
+  return 'container'
+}
+
+const deviceSchema = z.enum(['host', 'container', 'ssh']).nullable()
+
+/** The kind of device the Session is bound to, so the device control names it before the Host lists the devices. */
+export const workDeviceProjection = {
+  key: 'workDevice',
+  stateVersion: 1,
+  stateSchema: deviceSchema,
+  init: (): ExecutionTargetKind | null => null,
+  apply: (state, event): ExecutionTargetKind | null => {
+    if (event.type === 'environment/bound') return targetKindOf(event.data.provider, event.data.isolation)
+    if (event.type !== 'environment/changed') return state
+    const { current } = event.data
+    return current === undefined ? null : targetKindOf(current.provider, current.isolation)
+  },
+  wire: { viewSchema: deviceSchema, view: state => state },
+} satisfies ProjectionDefinition<'workDevice', ExecutionTargetKind | null>
 
 /** How a computer task's latest turn ended: completed, cut short, or not ended. */
 export type ComputerEnding = 'done' | 'stopped' | null
@@ -155,3 +192,66 @@ export function lostSignInReturn(state: ComputerSignInState, endedAt: number): C
     endedAt, durationMs: Math.max(0, endedAt - state.startedAt),
   }
 }
+
+/** Most steps the step list of a computer keeps. */
+const MAX_COMPUTER_STEPS = 20
+
+const stepSchema: z.ZodType<ComputerStep> = z.object({
+  id: z.string(),
+  at: z.number(),
+  operation: z.enum(['click', 'type', 'key', 'scroll', 'move', 'drag', 'open', 'focus', 'capture', 'wait', 'page', 'look', 'select', 'takeover', 'other']),
+  target: z.string().optional(),
+  seconds: z.number().optional(),
+})
+
+/** `cua` methods and built-in browser tools (without their `browser_` prefix), by the words their step uses. */
+const STEP_OPERATIONS: Readonly<Record<string, ComputerStepOperation>> = {
+  click: 'click', performsecondaryaction: 'click', typetext: 'type', type: 'type', paste: 'type', setvalue: 'type',
+  presskey: 'key', press_key: 'key', scroll: 'scroll', hover: 'move', drag: 'drag', getapp: 'open', activate: 'focus',
+  show: 'focus', tabs: 'focus', screenshot: 'capture', wait: 'wait', sleep: 'wait', navigate: 'page', goto: 'page',
+  back: 'page', getstate: 'look', snapshot: 'look', listwindows: 'look', listapps: 'look', findapps: 'look',
+  selecttext: 'select',
+}
+
+function argumentsOf(raw: unknown): Record<string, unknown> {
+  let value = raw
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value) } catch (_error) {
+      // SyntaxError from a malformed model call: the step is listed without details.
+      return {}
+    }
+  }
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
+/** The step one Tool call adds, or `undefined` for a call that operates no computer. */
+function stepOfCall(id: string, at: number, name: string, raw: unknown): ComputerStep | undefined {
+  if (name !== 'cua' && !name.startsWith('browser_')) return undefined
+  const args = argumentsOf(raw)
+  const method = name === 'cua' ? args['method'] : name.slice('browser_'.length)
+  if (typeof method !== 'string' || method === 'annotate') return undefined
+  const url = argumentsOf(args['params'] ?? args)['url']
+  return {
+    id, at, operation: STEP_OPERATIONS[method.toLowerCase()] ?? 'other',
+    ...(typeof url === 'string' && url !== '' ? { target: url } : {}),
+  }
+}
+
+/** Step list of a computer over Tool calls (direct and PTC) and returned takeovers, newest first. */
+export const computerStepsProjection = {
+  key: 'computerSteps',
+  stateVersion: 1,
+  stateSchema: z.array(stepSchema),
+  init: (): ComputerStep[] => [],
+  apply: (state, event): ComputerStep[] => {
+    let step: ComputerStep | undefined
+    if (event.type === 'tool/call') step = stepOfCall(event.data.callId, event.time, event.data.name, event.data.arguments)
+    else if (event.type === 'tool/ptc-dispatch-start') {
+      step = stepOfCall(event.data.subCallId, event.time, event.data.name, event.data.arguments)
+    } else if (event.type === 'computer/takeover' && 'phase' in event.data && event.data.phase === 'returned') {
+      step = { id: event.data.takeoverId, at: event.time, operation: 'takeover', seconds: Math.round(event.data.durationMs / 1000) }
+    }
+    return step === undefined ? state : [step, ...state].slice(0, MAX_COMPUTER_STEPS)
+  },
+  wire: { viewSchema: z.array(stepSchema), view: state => state },
+} satisfies ProjectionDefinition<'computerSteps', ComputerStep[]>

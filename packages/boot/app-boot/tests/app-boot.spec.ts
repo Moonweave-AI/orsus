@@ -104,6 +104,56 @@ describe('loadLayeredEnv', () => {
     for (const name of NAMES) Reflect.deleteProperty(process.env, name)
   }
 
+  it('distinguishes system proxy fallback from user-selected proxy settings', () => {
+    const project = tmp()
+    vi.stubEnv('ORSUS_HOME', project)
+    for (const name of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy', 'ORSUS_DISABLE_SYSTEM_PROXY']) {
+      vi.stubEnv(name, undefined)
+    }
+    try {
+      const options = { systemProxy: { HTTP_PROXY: 'http://127.0.0.1:8080' } }
+      expect(loadLayeredEnv(NAME, project, vi.fn(), options).systemProxy).toBe(true)
+      vi.stubEnv('HTTP_PROXY', 'http://127.0.0.1:9090')
+      expect(loadLayeredEnv(NAME, project, vi.fn(), options).systemProxy).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('honors mixed-case Windows proxy variables and case-folded home directories', () => {
+    const home = join(tmp(), 'OrsusHome')
+    writeFileSync(join(tmp(), 'unused'), '')
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(home, '.env'), 'HTTP_PROXY=http://127.0.0.1:8118\n')
+    for (const name of ['HTTP_PROXY', 'http_proxy', 'Http_Proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy', 'ORSUS_DISABLE_SYSTEM_PROXY', 'Orsus_Disable_System_Proxy']) {
+      Reflect.deleteProperty(process.env, name)
+    }
+    vi.stubEnv('ORSUS_HOME', home)
+    try {
+      // Calling from the same home path with altered case treats its .env as the home layer on win32.
+      const homeSnapshot = loadLayeredEnv(NAME, home.toLowerCase(), vi.fn(), {
+        platform: 'win32',
+        systemProxy: { HTTP_PROXY: 'http://127.0.0.1:8080' },
+      })
+      expect(homeSnapshot.systemProxy).toBe(false)
+      expect(homeSnapshot.get('HTTP_PROXY')?.value).toBe('http://127.0.0.1:8118')
+
+      Reflect.deleteProperty(process.env, 'HTTP_PROXY')
+      vi.stubEnv('Http_Proxy', 'http://127.0.0.1:7890')
+      const project = tmp()
+      const mixedSnapshot = loadLayeredEnv(NAME, project, vi.fn(), {
+        platform: 'win32',
+        systemProxy: { HTTP_PROXY: 'http://127.0.0.1:8080' },
+      })
+      expect(mixedSnapshot.systemProxy).toBe(false)
+      expect(mixedSnapshot.get('HTTP_PROXY')?.value).toBe('http://127.0.0.1:7890')
+    } finally {
+      Reflect.deleteProperty(process.env, 'HTTP_PROXY')
+      Reflect.deleteProperty(process.env, 'Http_Proxy')
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('layers user under project under the inherited environment', () => {
     const home = tmp()
     const project = tmp()

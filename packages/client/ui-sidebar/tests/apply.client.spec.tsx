@@ -34,7 +34,7 @@ async function bench(declare = true) {
   await owner.await()
   if (ctx === undefined) throw new Error('the sidebar fixture owner did not activate')
   await ctx.plugin(SlotRegistry).await()
-  const panelInfo = createSnapshotStore<{ activePanelId: MainPanelId | null }>({ activePanelId: null })
+  const panelInfo = createSnapshotStore<{ activePanelId: MainPanelId | null; sidebarCollapsed?: boolean }>({ activePanelId: null })
   const layout = { toggleSidebar: vi.fn(), selectPanel: vi.fn(), panelInfo }
   const uiWorkspace = { startSession: vi.fn(), newSessionTarget: noSessionTarget, searchEntry: noSessionTarget,
     searchRequested: { getSnapshot: () => false, subscribe: () => () => {} }, openSearch: vi.fn() }
@@ -109,7 +109,7 @@ describe('ui-sidebar apply', () => {
     expect(leading[0]!.inject).toBe(b.slots.entries('sidebar')[0]!.inject)
     const injected = (b.slots.entries('sidebar')[0]!.inject as () => SidebarRootInjected)()
     expect(Object.keys(injected)).toEqual([
-      'startSession', 'toggleSidebar', 'openSearch', 'selectPanel', 'attachIconRenderer', 'hooks',
+      'startSession', 'toggleSidebar', 'openSearch', 'selectPanel', 'attachViewOpener', 'attachIconRenderer', 'hooks',
     ])
     expect(injected.hooks.panels.getSnapshot()).toEqual([])
     expect(b.slots.entries('main')).toEqual([])
@@ -134,6 +134,31 @@ describe('ui-sidebar apply', () => {
     injected.selectPanel(panelId)
     expect(trail.clear).toHaveBeenCalledOnce()
     expectTypeOf<Parameters<SidebarRootInjected['selectPanel']>[0]>().toEqualTypeOf<MainPanelId>()
+  })
+
+  it('reveals a registered conversation list in the sidebar without replacing the active conversation', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const injected = (b.slots.entries('sidebar')[0]!.inject as () => SidebarRootInjected)()
+    const id = 'comms-messages' as MainPanelId
+    const navigation = b.ctx.get('sidebarNavigation')!
+    b.layout.panelInfo.set({ activePanelId: id, sidebarCollapsed: true })
+    expect(navigation.openView(id)).toBe(false)
+    const show = vi.fn()
+    const dispose = injected.attachViewOpener!(show)
+    b.slots.register({ name: 'sidebar.panellist', id, label: 'Messages' }, () => null)
+    expect(navigation.openView(id)).toBe(false)
+    expect(b.layout.toggleSidebar).not.toHaveBeenCalled()
+    b.slots.register({ name: 'sidebar.panel.view', id }, () => null)
+    await vi.waitFor(() => { expect(navigation.panels.getSnapshot()[0]?.hasView).toBe(true) })
+    expect(navigation.openView(id)).toBe(true)
+    expect(show).toHaveBeenCalledWith(id)
+    b.layout.panelInfo.set({ activePanelId: id, sidebarCollapsed: false })
+    expect(navigation.openView(id)).toBe(true)
+    expect(b.layout.toggleSidebar).toHaveBeenCalledOnce()
+    expect(b.layout.selectPanel).not.toHaveBeenCalled()
+    dispose()
+    expect(navigation.openView(id)).toBe(false)
   })
 
   it('waits for the sidebar declaration before registering', async () => {

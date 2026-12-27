@@ -5,8 +5,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import {
-  Button, EmptyState, ErrorState, ConfirmDialog, Input, QuietArea, SettingCard, SettingItem, SettingSection, Switch, Select,
+import { ErrorBar,
+  Button, EmptyState, ErrorState, ConfirmDialog, Input, QuietArea, SettingCard, SettingItem, SettingSection, Switch, Select, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
@@ -17,14 +17,13 @@ import type {
   ComputerUseSettingsPatch,
   ComputerUseSettingsSnapshot,
   DeskLifecycleRequest,
-  DeskProviderSource,
   DeskSizePreset,
   FullScreenSpeedSetting,
   IdleSleepTimeoutSetting,
   ScreenPermissionItem,
   VoiceStreamingModeSetting,
 } from '../types.ts'
-import { deskSizeOptions, deskSourceOptions } from './DeskOptions.tsx'
+import { canCreateComputer, ComputerSetup, deskSizeOptions, RuntimeOptions } from './DeskOptions.tsx'
 import type { EnvironmentViewKey, NS } from './locales.ts'
 import type { EnvironmentViewRemote } from './model.ts'
 import css from './environment-view.module.css'
@@ -81,7 +80,10 @@ function parseOriginInput(raw: string): string[] {
 }
 
 function formatKeyChord(event: KeyboardEvent<HTMLButtonElement>): string | null {
-  if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return null
+  if (isComposingKey(event)) return null
+  if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'Process'].includes(event.key)) return null
+  if (event.getModifierState('AltGraph')) return null
+  if (/^(?:Control|Alt|Shift|Meta)(?:Left|Right)?$/u.test(event.code)) return null
   const parts: string[] = []
   if (event.ctrlKey) parts.push('Control')
   if (event.altKey) parts.push('Alt')
@@ -119,6 +121,9 @@ function resolvePermissionStatus(
 
 // Must exceed environment-docker's DEFAULT_PROBE_TIMEOUT_MS (2000ms) and cold session creation.
 const SETTINGS_LOAD_TIMEOUT_MS = 10_000
+/** How often the open page reads the computers again, during a setup and otherwise. */
+const SETUP_REFRESH_MS = 2000
+const IDLE_REFRESH_MS = 5000
 
 /**
  * Render `Settings › Computer use` (`Browser`, `Full screen`, and `Agents' computers`).
@@ -196,6 +201,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
   const [errorNotice, setErrorNotice] = useState<string | null>(null)
   /** The switch the Host always keeps on that the person last clicked; its row says why. */
@@ -213,7 +219,10 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
     readonly environmentId: string
   } | null>(null)
 
+  /** Counts whole snapshots received, so a slower background read cannot put older values back. */
+  const received = useRef(0)
   const syncDrafts = useCallback((next: ComputerUseSettingsSnapshot) => {
+    received.current += 1
     setSnapshot(next)
     setAllowedDraft(next.browser.allowedOrigins.join(', '))
     setBlockedDraft(next.browser.blockedOrigins.join(', '))
@@ -253,6 +262,36 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
     void load()
     return () => { reading.current?.abort() }
   }, [load])
+
+  // A computer setup runs on the Host, also when started elsewhere, so its progress is read again while this page is
+  // open. Only the computers part is replaced: text a person is typing stays.
+  const runtimeNow = snapshot?.agentsComputers.containerRuntime
+  const settingUp = saving || (runtimeNow?.setup !== undefined && runtimeNow.setup.failed !== true)
+  const open = snapshot !== null
+  useEffect(() => {
+    if (!open) return undefined
+    const controller = new AbortController()
+    let busy = false
+    const read = async (): Promise<void> => {
+      if (busy || document.visibilityState === 'hidden') return
+      busy = true
+      const before = received.current
+      try {
+        const result = await remote.getComputerUseSettings?.(sessionId, controller.signal)
+        if (result?.ok && !controller.signal.aborted && received.current === before) {
+          setSnapshot(current => current === null ? null : { ...current, agentsComputers: result.value.agentsComputers })
+        }
+      } catch (_unanswered) {
+        // The shown state stays; the next turn reads again.
+      }
+      busy = false
+    }
+    const timer = setInterval(() => { void read() }, settingUp ? SETUP_REFRESH_MS : IDLE_REFRESH_MS)
+    return () => {
+      clearInterval(timer)
+      controller.abort()
+    }
+  }, [open, remote, sessionId, settingUp])
 
   const patchSettings = async (patch: ComputerUseSettingsPatch, customSavedMessage?: string): Promise<void> => {
     if (remote.updateComputerUseSettings === undefined || saving) return
@@ -377,6 +416,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
 
   const handleLifecycle = async (request: DeskLifecycleRequest): Promise<void> => {
     if (remote.deskLifecycle === undefined || saving) return
+    setCreating(request.action === 'give')
     setSaving(true)
     setErrorNotice(null)
     setSavedNotice(null)
@@ -393,6 +433,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
       // A member's refused charter change arrives here with its reason.
       setErrorNotice(error instanceof Error ? error.message : t('settings.saveFailed'))
     } finally {
+      setCreating(false)
       setSaving(false)
     }
   }
@@ -629,7 +670,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
                   data-cu-shortcut-record=""
                   onClick={() => { setRecordingShortcut(prev => !prev) }}
                   onKeyDown={(event) => {
-                    if (!recordingShortcut) return
+                    if (!recordingShortcut || isComposingKey(event)) return
                     event.preventDefault()
                     if (event.key === 'Escape') {
                       setRecordingShortcut(false)
@@ -794,13 +835,13 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
         <SettingCard className={css.flat}>
           <SettingItem
             label={t('settings.computers.runtimeLabel')}
-            description={runtime.message}
+            description={runtime.canProvisionLocalContainer ? t('network.local') : canCreateComputer(runtime) ? t('lifecycle.bootstrapReady') : t('lifecycle.runtimeMissingBody')}
             control={(
               <div className={css.settingsRuntimeRight}>
-                <span className={css.settingsPermBadge} data-granted={runtime.available ? '' : undefined} data-cu-runtime-status="">
-                  {runtime.available
+                <span className={css.settingsPermBadge} data-granted={canCreateComputer(runtime) ? '' : undefined} data-cu-runtime-status="">
+                  {runtime.canProvisionLocalContainer
                     ? t('settings.computers.runtimeReady', { runtime: runtime.runtime ?? 'Docker' })
-                    : t('settings.computers.runtimeMissing')}
+                    : t(canCreateComputer(runtime) ? 'lifecycle.bootstrapReady' : 'settings.computers.runtimeMissing')}
                 </span>
                 <Button
                   size="sm"
@@ -814,21 +855,16 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
               </div>
             )}
           />
-          {!runtime.available && (
+          <ComputerSetup runtime={runtime} busy={saving || reprobing} onLifecycle={(request) => { void handleLifecycle(request) }} t={t} />
+          {!canCreateComputer(runtime) && (
             <div className={css.settingsStackedRow} data-cu-runtime-guidance="">
-              <ul className={css.runtimeOptionList}>
-                {runtime.installOptions.map(opt => (
-                  <li key={opt.id} className={css.runtimeOptionRow}>
-                    <span className={css.runtimeOptionName}>{opt.label}</span>
-                    {opt.command !== undefined && <code className={css.runtimeOptionCmd}>{opt.command}</code>}
-                  </li>
-                ))}
-              </ul>
+              <RuntimeOptions runtime={runtime} busy={saving || reprobing} onStart={(request) => { void handleLifecycle(request) }} t={t} />
             </div>
           )}
           <div className={css.settingsStackedRow}>
             <span className={css.giveFieldLabel}>{t('settings.computers.agentsLabel')}</span>
             <p className={css.settingsHint}>{t('settings.computers.agentsDesc')}</p>
+            {creating && <p className={css.settingsHint} role="status">{t('lifecycle.giving')}</p>}
             {agentsComputers.agents.length === 0 ? (
               <p className={css.settingsHint}>{t('settings.computers.agentsEmpty')}</p>
             ) : (
@@ -839,14 +875,14 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
                     <Switch
                       checked={agentRow.hasComputer}
                       label={agentRow.name}
-                      disabled={saving}
+                      disabled={saving || (!agentRow.hasComputer && !canCreateComputer(runtime))}
                       onChange={(checked) => {
                         if (checked) {
                           void handleLifecycle({
                             action: 'give',
                             residentId: agentRow.residentId,
                             sizePreset: agentsComputers.defaultSizePreset,
-                            source: agentsComputers.defaultSource,
+                            source: 'local-docker',
                           })
                         } else if (agentRow.environmentId !== undefined) {
                           setPendingRemoveAgent({
@@ -875,24 +911,6 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
                   options={deskSizeOptions(t)}
                   onChange={(value) => {
                     void patchSettings({ agentsComputers: { defaultSizePreset: value as DeskSizePreset } })
-                  }}
-                />
-              </span>
-            )}
-          />
-          <SettingItem
-            label={t('settings.computers.defaultSourceLabel')}
-            description={t('settings.computers.defaultSourceDesc')}
-            control={(
-              <span className={css.settingsSelect} data-cu-default-source="">
-                <Select
-                  ariaLabel={t('settings.computers.defaultSourceLabel')}
-                  placeholder={t('settings.computers.defaultSourceLabel')}
-                  value={agentsComputers.defaultSource}
-                  disabled={saving}
-                  options={deskSourceOptions(t)}
-                  onChange={(value) => {
-                    void patchSettings({ agentsComputers: { defaultSource: value as DeskProviderSource } })
                   }}
                 />
               </span>
@@ -956,7 +974,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
         </SettingCard>
       </SettingSection>
 
-      {errorNotice !== null && <p role="alert" className={css.settingsError}>{errorNotice}</p>}
+      {errorNotice !== null && <ErrorBar onDismiss={() => { setErrorNotice(null) }}>{errorNotice}</ErrorBar>}
       {savedNotice !== null && <p role="status" className={css.settingsSaved}>{savedNotice}</p>}
 
       {pendingRemoveAgent !== null && (

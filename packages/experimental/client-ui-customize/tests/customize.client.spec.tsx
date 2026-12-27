@@ -67,7 +67,8 @@ function mount(value: CustomizeModel, overrides: Partial<Record<keyof CustomizeC
     })),
     installExtensionFromSource: vi.fn(async () => ok),
     importMcpServersJson: vi.fn(async () => ok),
-    setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
+    setSkillOn: vi.fn(async () => ok), assignSkill: vi.fn(async () => ok), readSkillFile: vi.fn(async () => ({ ok: true, value: 'Companion content' })),
+    saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
     setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok), duplicateAutomationItem: vi.fn(async () => ok),
     testAutomation: vi.fn(async () => ok),
     ...overrides,
@@ -102,6 +103,34 @@ describe('Customize states', () => {
     expect(screen.queryByRole('button', { name: en.newSkill })).toBeNull()
   })
 
+  it('lists only the installed plugin’s bundled skills and switches and closes their instructions', () => {
+    mount(model({
+      plugins: [plugin({ pkg: '@test/web', rows: [{ rowId: 'tools', moduleName: '@test/tools' }] })],
+      skills: [
+        skill({ scope: 'plugin', providerModule: '@test/web' }),
+        skill({ id: 'two', scope: 'plugin', providerModule: '@test/tools', name: ['校验', 'audit'], body: 'Second instructions' }),
+        skill({ id: 'three', scope: 'plugin', providerModule: '@test/tools', name: ['检查', 'check'], body: '' }),
+        skill({ id: 'other', scope: 'plugin', providerModule: '@other/web', from: 'Web search' }),
+        skill({ id: 'private', scope: 'personal', providerModule: '@test/web' }),
+      ],
+    }))
+    fireEvent.click(screen.getByRole('button', { name: 'Web search' }))
+    const tab = screen.getByRole('tab', { name: /Skills/ })
+    expect(tab.textContent).toContain('3')
+    fireEvent.click(tab)
+    fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
+    expect(screen.getByText('Step one')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'audit' }))
+    expect(screen.queryByText('Step one')).toBeNull()
+    expect(screen.getByText('Second instructions')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'check' }))
+    expect(screen.queryByText('Second instructions')).toBeNull()
+    expect(screen.getByText(en.skillBodyUnavailable)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.close }))
+    expect(screen.queryByText(en.skillBodyUnavailable)).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'check' }))
+  })
+
   it('says on the tool and agent tabs of a plugin what will be listed there', () => {
     mount(model({ plugins: [plugin({ agents: [] })], agents: [] }))
     fireEvent.click(screen.getByRole('button', { name: 'Web search' }))
@@ -132,14 +161,13 @@ describe('Customize states', () => {
     expect(window.location.hash).toBe('#/plugins/plugins')
   })
 
-  it('shows loading, error with retry, and the offline notice', () => {
+  it('shows loading and an error with retry', () => {
     mount(model({ status: 'loading' }))
     expect(screen.getByLabelText(en.loading)).toBeTruthy()
     cleanup()
     const commands = mount(model({ status: 'error', online: false }))
     fireEvent.click(screen.getByRole('button', { name: en.retry }))
     expect(commands.reload).toHaveBeenCalled()
-    expect(screen.getByText(en.youAreOfflineChangesSync)).toBeTruthy()
   })
 })
 
@@ -275,6 +303,9 @@ describe('Marketplace results and templates', () => {
     // Click arXiv bundle -> opens full PluginPage directly, install works.
     fireEvent.click(screen.getByRole('button', { name: 'arXiv' }))
     expect(screen.getByRole('heading', { name: 'arXiv' })).toBeTruthy()
+    expect(screen.getByText(en.notInstalled)).toBeTruthy()
+    expect(screen.getByText(en.toolsAfterInstall)).toBeTruthy()
+    expect(screen.getByText('scholar')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: hinted(en.install) }))
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('arxiv') })
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
@@ -325,11 +356,13 @@ describe('Skills shelf & full SkillDetailPage', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.delete }))
     await waitFor(() => { expect(commands.deleteSkill).toHaveBeenCalledWith('s1') })
 
-    // Plugin-scoped skill is read-only and humanizes `@moonweaveai/orsus-*` source.
+    // Plugin-scoped skill is read-only (no dead Edit button), humanizes `@moonweaveai/orsus-*` source, renders Markdown, and toggles per-agent assignment.
     fireEvent.click(screen.getByRole('button', { name: 'pr-review' }))
-    expect(screen.getByRole('button', { name: en.edit })).toHaveProperty('disabled', true)
+    expect(screen.queryByRole('button', { name: en.edit })).toBeNull()
     expect(document.body.textContent).not.toContain('@moonweaveai/orsus-')
-    expect(screen.getByText('Git')).toBeTruthy()
+    expect(screen.getAllByText('Git').length).toBeGreaterThan(0)
+    fireEvent.click(within(screen.getByRole('region', { name: en['skill.agentAccess'] })).getByRole('switch', { name: 'Enable Atlas' }))
+    await waitFor(() => { expect(commands.assignSkill).toHaveBeenCalledWith('s2', 'a1', true) })
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
 
     // Create new skill via + Add menu.
@@ -529,10 +562,10 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     expect(screen.getByText('read_messages')).toBeTruthy()
     expect(screen.getByText('Read synced chat history')).toBeTruthy()
     expect(screen.getByText('legacy_tool')).toBeTruthy()
-    // Tools sub-tab renders full tool list without per-tool permission badges.
+    // Only structured entries with an explicit permission receive a badge.
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.tools) }))
     expect(screen.getByText('read_messages')).toBeTruthy()
-    expect(screen.queryByText(en.permRead)).toBeNull()
+    expect(screen.getByText(en.permRead)).toBeTruthy()
     // Settings sub-tab renders OneBot endpoint & mounted row config slots.
     fireEvent.click(screen.getByRole('tab', { name: en.settings }))
     expect(screen.getByText(/\/api\/automations\/onebot/)).toBeTruthy()
@@ -602,7 +635,8 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
       inspectExtensionSource: vi.fn(async () => ok),
       installExtensionFromSource: vi.fn(async () => ok),
       importMcpServersJson: vi.fn(async () => ok),
-      setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
+      setSkillOn: vi.fn(async () => ok), assignSkill: vi.fn(async () => ok), readSkillFile: vi.fn(async () => ({ ok: true, value: 'Companion content' })),
+      saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
       setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok), duplicateAutomationItem: vi.fn(async () => ok),
       testAutomation: vi.fn(async () => ok),
     }
@@ -631,6 +665,14 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     // Raw runtime plumbing and dedicated Feeds capability are never duplicated in Plugins.
     expect(screen.queryByText('Core Tools Runtime')).toBeNull()
     expect(screen.getByText('Messages')).toBeTruthy()
+    pickFilter(en['dir.filter.kind'], en['dir.tab.plugins'])
+    expect(screen.getByText('Messages')).toBeTruthy()
+    pickFilter(en.enabled)
+    expect(screen.getByRole('button', { name: en.channelsFeeds })).toBeTruthy()
+    pickFilter(en.enabled)
+    pickFilter(en['dir.filter.source'], en.community)
+    expect(screen.queryByRole('button', { name: en.channelsFeeds })).toBeNull()
+    pickFilter(en['dir.filter.source'], en.community)
     // Feeds pill mounts FeedPluginPage directly at full width with data-plugin-config and hides Customize's duplicate search box.
     expect(screen.getByPlaceholderText(en['dir.searchPlugins'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.channelsFeeds }))
@@ -657,7 +699,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
 })
 
 describe('Shelf cards and detail pages for uncommon item states', () => {
-  it('shows plugin errors, and installs an MCP server that is listed but not connected', async () => {
+  it('shows plugin errors, and opens setup for a listed but disconnected MCP template', async () => {
     const commands = mount(model({
       plugins: [
         plugin({ id: 'broken', name: 'Broken', error: 'operation-error', errorDetail: 'Failed to start' }),
@@ -671,7 +713,9 @@ describe('Shelf cards and detail pages for uncommon item states', () => {
     openTab(en['dir.tab.apps'])
     expect(screen.getAllByText(en['dir.mcpServer']).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: t('dir.connectName', { name: 'Figma' }) }))
-    await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('mcp:figma') })
+    expect(screen.getByRole('dialog', { name: t('connect.title', { name: 'Figma' }) })).toBeTruthy()
+    expect(screen.queryByText(en.quickTemplates)).toBeNull()
+    expect(commands.install).not.toHaveBeenCalled()
   })
 
   it('shows source and transport on plugin pages for a community plugin and a stdio connector', () => {
@@ -720,6 +764,15 @@ describe('Shelf cards and detail pages for uncommon item states', () => {
     await waitFor(() => { expect(commands.install).toHaveBeenCalledWith('remote-b') })
     fireEvent.click(screen.getByRole('button', { name: 'Remote B' }))
     expect(screen.getByRole('heading', { name: 'Remote B' })).toBeTruthy()
+  })
+
+  it('explains an unavailable skill body and disables copying it', () => {
+    mount(model({ skills: [skill({ scope: 'plugin', body: '' })] }))
+    openTab(en['dir.tab.skills'])
+    fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
+    const file = screen.getByRole('region', { name: en.skillFileLabel })
+    expect(within(file).getByText(en.skillBodyUnavailable)).toBeTruthy()
+    expect(within(file).getByRole('button', { name: en.copy })).toHaveProperty('disabled', true)
   })
 
   it('keeps the toolbar on the list and wraps detail back buttons', () => {
@@ -1017,7 +1070,8 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
       })),
       installExtensionFromSource: vi.fn(async () => ok),
       importMcpServersJson: vi.fn(async () => ok),
-      setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
+      setSkillOn: vi.fn(async () => ok), assignSkill: vi.fn(async () => ok), readSkillFile: vi.fn(async () => ({ ok: true, value: 'Companion content' })),
+      saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
       setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok), duplicateAutomationItem: vi.fn(async () => ok),
       testAutomation: vi.fn(async () => ok),
       ...overrides,
@@ -1407,10 +1461,13 @@ describe('Installing from the marketplace', () => {
     openTab(en['dir.tab.apps'])
     fireEvent.click(screen.getByRole('button', { name: 'Linear' }))
     fireEvent.click(screen.getByRole('button', { name: hinted(en.connect) }))
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByLabelText<HTMLInputElement>(en.name).value).toBe('linear')
-    fireEvent.click(within(within(dialog).getByRole('group', { name: en.connectorAuth })).getByRole('button', { name: en.connectorApiKey }))
-    expect(within(dialog).getByRole('button', { name: en.connectorApiKey }).getAttribute('aria-pressed')).toBe('true')
+    const dialog = screen.getByRole('dialog', { name: t('connect.title', { name: 'Linear' }) })
+    expect(within(dialog).getByLabelText<HTMLInputElement>(en.connectorUrl).value).toBe('https://mcp.linear.app/mcp')
+    const methods = within(dialog).getByRole('tablist', { name: en['connect.method'] })
+    expect(within(methods).getByRole('tab', { name: en.connectorOauth }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(within(methods).getByRole('tab', { name: en.connectorApiKey }))
+    expect(within(methods).getByRole('tab', { name: en.connectorApiKey }).getAttribute('aria-selected')).toBe('true')
+    expect(within(dialog).getByLabelText(en.connectorApiKey)).toBeTruthy()
   })
 
   it('narrows the marketplace to one kind', async () => {
@@ -1550,6 +1607,36 @@ describe('Connector test results and missing plugin details', () => {
 
   it('shows only the error code when the plugin error carries no detail', () => {
     render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ error: 'operation-error' })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
-    expect(within(screen.getByRole('alert')).getByText(t('pluginErrorCode', { code: 'operation-error' })).textContent).toBe('Code: operation-error')
+    const alert = screen.getByRole('alert')
+    expect(within(alert).getByText(t('pluginErrorCode', { code: 'operation-error' })).textContent).toBe('Code: operation-error')
+    expect(alert.querySelectorAll('svg')).toHaveLength(2)
+  })
+
+  it('surfaces companion skill file read failures and ignores stale responses in SkillDetailPage', async () => {
+    const first = Promise.withResolvers<Outcome>()
+    const readSkillFile = vi.fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ ok: false, key: 'reason.generic' })
+      .mockRejectedValueOnce(new Error('io error'))
+    window.history.replaceState(null, '', '#/plugins/skills')
+    mount(model({
+      skills: [skill({
+        files: [{ path: 'SKILL.md', size: 8 }, { path: 'guide.md', size: 40 }, { path: 'notes.md', size: 20 }],
+      })],
+    }), { readSkillFile })
+    fireEvent.click(screen.getByRole('button', { name: 'release-notes' }))
+    fireEvent.click(screen.getByRole('button', { name: /guide\.md/ }))
+    fireEvent.click(screen.getByRole('button', { name: /notes\.md/ }))
+    expect((await screen.findByRole('alert')).textContent).toContain(en['reason.generic'])
+    expect(screen.queryByText(en.skillBodyEmpty)).toBeNull()
+    await act(async () => {
+      first.resolve({ ok: true, value: 'Stale guide content' })
+      await first.promise
+    })
+    expect(screen.queryByText('Stale guide content')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /guide\.md/ }))
+    expect((await screen.findByRole('alert')).textContent).toContain(en['reason.generic'])
   })
 })

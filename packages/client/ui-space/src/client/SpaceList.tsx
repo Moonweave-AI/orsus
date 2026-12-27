@@ -1,7 +1,7 @@
 /** Searchable active and archived Space directory. */
 import { appLocale } from './format-locale.ts'
 import { useId, useState } from 'react'
-import {
+import { ErrorBar,
   Button,
   IconPlusOutlineRegular,
   IconSettingsOutlineRegular,
@@ -52,7 +52,7 @@ export function SpaceList({ spaces, currentId, actions, onOpen, onSettings, onCr
         items={[{ value: 'active', label: `${t('space.activeSpaces')} ${activeCount}`, id: `${id}-active`, panelId: `${id}-panel` },
           { value: 'archived', label: `${t('space.archivedSpaces')} ${spaces.length - activeCount}`, id: `${id}-archived`, panelId: `${id}-panel` }]} />
     </div>
-    {error !== undefined && <p className={css.error} role="alert">{error}</p>}
+    {error !== undefined && <ErrorBar>{error}</ErrorBar>}
     <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
       {matches.length === 0 ? query !== ''
         ? <EmptyState illustration="search-none" title={t('space.empty')} body={t('space.emptyBody')}

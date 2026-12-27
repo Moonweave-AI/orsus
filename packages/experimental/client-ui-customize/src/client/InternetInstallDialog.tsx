@@ -7,8 +7,8 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Globe, Plus, Sparkles, Trash2 } from 'lucide-react'
-import {
-  Dialog, IconWarningTriangleOutlineRegular, kit, Button,
+import { ErrorBar,
+  Dialog, kit, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { CheckedDialogFooter } from './CheckedDialogFooter.tsx'
 import type { Outcome, UniversalExtensionInstallInput } from './controller.ts'
@@ -20,7 +20,7 @@ import {
 } from './types.ts'
 import css from './Customize.module.css'
 
-const { Badge, Chip, I } = kit
+const { Badge, Chip } = kit
 
 /** One editable KEY=VALUE row in {@link EnvVarsEditor}. */
 export interface EnvRow {
@@ -378,8 +378,7 @@ export function AddFromInternetDialog({
     >
       <div className={css.form} data-fields="form">
         {failedOutcome !== null && (
-          <div className={css.banner} data-v="danger" role="alert">
-            <I icon={IconWarningTriangleOutlineRegular} size={14} />
+          <ErrorBar onDismiss={() => { setFailure(null) }}>
             <span>{t(failedOutcome.key)}</span>
             {failedOutcome.draftId !== undefined && <Badge>{t('pendingDraftRef', { id: failedOutcome.draftId })}</Badge>}
             {needsApproval && (
@@ -396,7 +395,7 @@ export function AddFromInternetDialog({
             {failedOutcome.rollback !== undefined && (
               <Button size="xs" variant="secondary" disabled={busy || inspecting} onClick={runRollback}>{t('rollbackAction')}</Button>
             )}
-          </div>
+          </ErrorBar>
         )}
         <kit.Field label={t('addFromInternetInputLabel')}>
           <textarea
@@ -482,7 +481,12 @@ export function AddFromInternetDialog({
   )
 }
 
-function splitCommandTokens(commandLine: string): { readonly command: string; readonly args: string[] } {
+/**
+ * Split a command line into an executable token and quote-unwrapped argument tokens.
+ * @param commandLine - raw command string with optional single- or double-quoted tokens.
+ * @returns executable command name and remaining arguments.
+ */
+export function splitCommandTokens(commandLine: string): { readonly command: string; readonly args: string[] } {
   const parts = commandLine.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
   const cleaned = parts.map(part =>
     (part.startsWith('"') && part.endsWith('"')) || (part.startsWith("'") && part.endsWith("'"))
@@ -663,10 +667,9 @@ export function AddMarketplaceDialog({
     >
       <div className={css.form} data-fields="form">
         {error !== null && (
-          <div className={css.banner} data-v="danger" role="alert">
-            <I icon={IconWarningTriangleOutlineRegular} size={14} />
+          <ErrorBar onDismiss={() => { setError(null) }}>
             <span>{error}</span>
-          </div>
+          </ErrorBar>
         )}
         <kit.Field label={t('addMarketplaceInputLabel')}>
           <kit.Input

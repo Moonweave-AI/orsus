@@ -78,6 +78,38 @@ class ControlPlaneFakeRemote extends FakeRemote implements EnvironmentViewRemote
 }
 
 describe('environment command lifetimes', () => {
+  it.each([true, false])('refreshes a stale offline warning after the desktop connects (engine available %s)', async (available) => {
+    const { model, remote, view } = renderControlPlane({ dockerRunning: false }, 'desktop')
+    await view.findByText(en['targets.dockerMissing'])
+    const reprobeContainerRuntime = vi.fn(async () => {
+      remote.plane = { ...remote.plane, dockerRunning: available }
+      return ok({ available })
+    })
+    Object.assign(remote, { reprobeContainerRuntime })
+    await act(async () => { model.desktopReady() })
+    expect(reprobeContainerRuntime).toHaveBeenCalledOnce()
+    expect(remote.controlPlane).toHaveBeenCalledTimes(2)
+    expect(view.queryByText(en['targets.dockerMissing']) !== null).toBe(!available)
+  })
+
+  it('rechecks once after a delayed pre-attachment probe and skips subsequent frames', async () => {
+    const remote = new ControlPlaneFakeRemote()
+    const first = Promise.withResolvers<Awaited<ReturnType<typeof remote.controlPlane>>>()
+    remote.controlPlane.mockReturnValueOnce(first.promise)
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    onTestFinished(() => { model.dispose() })
+    model.start()
+    await waitFor(() => { expect(remote.controlPlane).toHaveBeenCalledOnce() })
+    const frame = { type: 'frame' as const, data: 'AA==', width: 1, height: 1 }
+    remote.handle.emit(frame)
+    await waitFor(() => { expect(model.state.getSnapshot().connection).toBe('live') })
+    first.resolve(ok({ ...CONTROL_PLANE, dockerRunning: false }))
+    await waitFor(() => { expect(model.state.getSnapshot().controlPlane?.dockerRunning).toBe(true) })
+    remote.handle.emit(frame)
+    await model.refreshControlPlane()
+    expect(remote.controlPlane).toHaveBeenCalledTimes(2)
+  })
+
   it('preserves an in-flight target switch when its view mounts again', async () => {
     const remote = new ControlPlaneFakeRemote()
     const result = Promise.withResolvers<Awaited<ReturnType<typeof remote.switchTarget>>>()
@@ -142,13 +174,14 @@ function createFakeSshProfiles() {
   const remove = vi.fn(async (id: string) => {
     items = items.filter(item => item.id !== id)
   })
-  const test = vi.fn(async () => ({ ok: true, latencyMs: 24 }))
+  const test = vi.fn<SshProfilesRemote['test']>(async () => ({ ok: true, latencyMs: 24 }))
   const importConfig = vi.fn(async () => {
     const imported: SshProfileItem = { id: 'p-cfg', name: 'bastion', host: '192.168.1.9', port: 2222, username: 'ops' }
     items = [...items, imported]
     return { imported: 1, profiles: items }
   })
-  const remote: SshProfilesRemote = { list, save, remove, test, testDraft: test, importConfig }
+  const testDraft = vi.fn<SshProfilesRemote['testDraft']>(async () => ({ ok: true, latencyMs: 24 }))
+  const remote: SshProfilesRemote = { list, save, remove, test, testDraft, importConfig }
   return { remote, mocks: { list, save, remove, test, importConfig } }
 }
 
@@ -317,8 +350,12 @@ describe('EnvironmentTab unified control plane', () => {
     fireEvent.click(view.getByRole('button', { name: en['ssh.addNew'] }))
     fireEvent.change(view.getByLabelText(en['ssh.field.name']), { target: { value: 'staging' } })
     fireEvent.change(view.getByLabelText(en['ssh.field.host']), { target: { value: 'staging.internal' } })
-    fireEvent.change(view.getByLabelText(en['ssh.field.port']), { target: { value: '2200' } })
     fireEvent.change(view.getByLabelText(en['ssh.field.username']), { target: { value: 'deploy' } })
+    fireEvent.change(view.getByLabelText(en['ssh.field.port']), { target: { value: '65536' } })
+    fireEvent.click(view.getByRole('button', { name: en['ssh.save'] }))
+    expect(mocks.save).not.toHaveBeenCalled()
+    expect(view.getByText(en['ssh.badPort'])).toBeTruthy()
+    fireEvent.change(view.getByLabelText(en['ssh.field.port']), { target: { value: '2200' } })
     fireEvent.click(view.getByRole('button', { name: en['ssh.save'] }))
     await waitFor(() => { expect(mocks.save).toHaveBeenCalledOnce() })
     expect(document.body.textContent).toContain('deploy@staging.internal:2200')
@@ -454,6 +491,24 @@ describe('EnvironmentTab unified control plane', () => {
     await waitFor(() => { expect(view.container.querySelector('[data-step-in-banner]')).toBeNull() })
   })
 
+  it('numbers agent computers without a name instead of showing their ids', async () => {
+    const remote = new ControlPlaneFakeRemote()
+    const nameless = (id: string) => ({ id, kind: 'container' as const, label: '', provider: 'docker', active: false, state: 'running', health: 'healthy' as const })
+    remote.plane = { ...remote.plane, targets: [nameless('env_f9a2f337'), nameless('env_0b51c0aa')] }
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    onTestFinished(() => { model.dispose() })
+    model.start()
+    await waitFor(() => { expect(model.state.getSnapshot().controlPlane).toBeDefined() })
+    const pill = render(<EnvironmentTargetPill sessionId={SESSION} model={model}
+      onOpenWorkstation={vi.fn()} useView={bindSnapshotSelector(model.state)} t={makeTranslate(en)} />)
+    fireEvent.keyDown(pill.getByRole('button', { name: /^Work in/ }), { key: 'ArrowDown' })
+    fireEvent.click(pill.getByRole('menuitem', { name: 'Agent computer' }))
+    const group = pill.getByRole('menu', { name: 'Agent computer' })
+    expect(within(group).getByRole('menuitem', { name: /Agent computer 1/ })).toBeTruthy()
+    expect(within(group).getByRole('menuitem', { name: /Agent computer 2/ })).toBeTruthy()
+    expect(group.textContent).not.toContain('env_')
+  })
+
   it('offers exactly three device kinds and keeps setup actions inside Agent computer and SSH', async () => {
     const remote = new ControlPlaneFakeRemote()
     remote.plane = {
@@ -520,28 +575,18 @@ describe('EnvironmentTab unified control plane', () => {
     await waitFor(() => { expect(remote.switchTarget).toHaveBeenLastCalledWith(SESSION, 'container:own', expect.any(AbortSignal)) })
   })
 
-  it('saves a typed host alias as an ssh-config profile and binds the Session to it', async () => {
+  it('opens the add-host form from the device menu', async () => {
     const { remote: sshProfiles } = createFakeSshProfiles()
-    const save = vi.fn(sshProfiles.save.bind(sshProfiles))
-    const bindSession = vi.fn(async () => {})
     const model = new EnvironmentViewModel(SESSION, new ControlPlaneFakeRemote(), 'browser', () => {})
     onTestFinished(() => { model.dispose() })
     await model.refreshControlPlane()
-    const pill = render(<EnvironmentTargetPill sessionId={SESSION} model={model} sshProfiles={{ ...sshProfiles, save, bindSession }}
+    const pill = render(<EnvironmentTargetPill sessionId={SESSION} model={model} sshProfiles={sshProfiles}
       onOpenWorkstation={vi.fn()} useView={bindSnapshotSelector(model.state)} t={makeTranslate(en)} />)
     fireEvent.click(pill.getByRole('button', { name: 'Work in · Agent computer' }))
     fireEvent.click(pill.getByRole('menuitem', { name: 'SSH' }))
     fireEvent.click(pill.getByRole('menuitem', { name: 'Add SSH host' }))
-    const input = pill.getByRole('textbox', { name: 'Host alias' })
-    fireEvent.change(input, { target: { value: 'bad alias' } })
-    expect(input.getAttribute('aria-invalid')).toBe('true')
-    expect((pill.getByRole('button', { name: 'Add and select' }) as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.keyDown(input, { key: 'Escape' })
-    fireEvent.click(pill.getByRole('menuitem', { name: 'Add SSH host' }))
-    fireEvent.change(pill.getByRole('textbox', { name: 'Host alias' }), { target: { value: 'studio-03' } })
-    fireEvent.click(pill.getByRole('button', { name: 'Add and select' }))
-    await waitFor(() => { expect(bindSession).toHaveBeenCalledWith(SESSION, expect.any(String)) })
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: 'studio-03', host: 'studio-03', authMethod: 'ssh-config' }))
+    expect(pill.queryByRole('menu')).toBeNull()
+    expect(await pill.findByLabelText(en['ssh.field.host'])).toBeTruthy()
   })
 
   it('uses the reported device or execution provider while targets are loading', () => {
@@ -642,7 +687,7 @@ describe('EnvironmentTab unified control plane', () => {
     expect(shown).toHaveBeenCalledOnce()
   })
 
-  it('parses OpenSSH commands and ssh:// URIs, browses remote folders, and switches targets via EnvironmentTargetPill', async () => {
+  it('browses remote folders and connects the Session from the add-host form', async () => {
     expect(parseSshCommandString('ssh -p 2222 -i ~/.ssh/id_ed25519 -J bastion.ops -A dev@gpu.internal:/srv/app')).toEqual({
       host: 'gpu.internal',
       alias: 'gpu.internal',
@@ -698,16 +743,9 @@ describe('EnvironmentTab unified control plane', () => {
     await waitFor(() => { expect(mocks.list).toHaveBeenCalledOnce() })
 
     fireEvent.click(pill.getByRole('button', { name: en['ssh.addNew'] }))
-    const pasteInput = pill.getByLabelText(en['ssh.quickPaste.label'])
-    fireEvent.change(pasteInput, { target: { value: 'ssh -p 2222 -i ~/.ssh/prod_key ops@prod.example.com:/srv/work' } })
-    fireEvent.keyDown(pasteInput, { key: 'Enter', keyCode: 229 })
-    expect((pill.getByLabelText(en['ssh.field.host']) as HTMLInputElement).value).toBe('')
-    fireEvent.click(pill.getByRole('button', { name: en['ssh.quickPaste.apply'] }))
-
-    expect((pill.getByLabelText(en['ssh.field.host']) as HTMLInputElement).value).toBe('prod.example.com')
-    expect((pill.getByLabelText(en['ssh.field.port']) as HTMLInputElement).value).toBe('2222')
-    expect((pill.getByLabelText(en['ssh.field.username']) as HTMLInputElement).value).toBe('ops')
-    expect((pill.getByLabelText(en['ssh.field.workspace']) as HTMLInputElement).value).toBe('/srv/work')
+    for (const [field, value] of [['host', 'prod.example.com'], ['port', '2222'], ['username', 'ops'], ['workspace', '/srv/work']] as const) {
+      fireEvent.change(pill.getByLabelText(en[`ssh.field.${field}`]), { target: { value } })
+    }
 
     // Browse remote folders and select a folder.
     fireEvent.click(pill.getByRole('button', { name: en['ssh.browseDirs'] }))
@@ -738,29 +776,14 @@ describe('EnvironmentTab unified control plane', () => {
     expect(JSON.stringify(browseDirectories.mock.lastCall)).toContain('gpu.internal')
   })
 
-  it('fills the SSH form when Enter confirms a pasted command, not while an input method composes', async () => {
+  it('tests a saved profile from the list without a latency it did not measure', async () => {
     const { remote: sshProfiles, mocks } = createFakeSshProfiles()
+    mocks.test.mockResolvedValueOnce({ ok: true })
     const view = render(<SshProfileModal open onClose={() => {}} sshProfiles={sshProfiles} t={makeTranslate(en)} />)
     await waitFor(() => { expect(mocks.list).toHaveBeenCalledOnce() })
-    fireEvent.click(view.getByRole('button', { name: en['ssh.addNew'] }))
-    const paste = view.getByLabelText(en['ssh.quickPaste.label'])
-    const host = (): string => (view.getByLabelText(en['ssh.field.host']) as HTMLInputElement).value
-    fireEvent.change(paste, { target: { value: 'ssh ops@prod.example.com' } })
-
-    fireEvent.keyDown(paste, { key: 'Enter', isComposing: true })
-    fireEvent.keyDown(paste, { key: 'a' })
-    expect(host()).toBe('')
-
-    expect(fireEvent.keyDown(paste, { key: 'Enter' })).toBe(false)
-    expect(host()).toBe('prod.example.com')
-
-    mocks.test.mockResolvedValueOnce({ ok: true, latencyMs: 19 })
-    cleanup()
-    const listView = render(<SshProfileModal open onClose={() => {}} sshProfiles={sshProfiles} t={makeTranslate(en)} />)
-    await waitFor(() => { expect(mocks.list).toHaveBeenCalledTimes(2) })
-    fireEvent.click(listView.getByRole('button', { name: en['ssh.test'] }))
+    fireEvent.click(view.getByRole('button', { name: en['ssh.test'] }))
     await waitFor(() => { expect(document.body.textContent).toContain('Connected') })
-    expect(document.body.textContent).not.toContain('Connected (1 ms)')
+    expect(document.body.textContent).not.toContain('Connected (')
   })
 
   it('states a refused target switch when the tab connects a profile without a bind call', async () => {
@@ -786,7 +809,7 @@ describe('EnvironmentTab unified control plane', () => {
     fakeCtx.provide('remote' as never, { sshProfiles: { listProfiles, upsertProfile, testConnection, listRemoteDirectories } } as never)
     const view = render(<SshProfileModal open onClose={() => {}} sshProfiles={resolveSshProfilesRemote(fakeCtx)} t={makeTranslate(en)} />)
     fireEvent.click(await view.findByRole('button', { name: en['ssh.edit'] }))
-    const testNow = (): void => { fireEvent.click(view.getByRole('button', { name: en['ssh.step.handshakeRun'] })) }
+    const testNow = (): void => { fireEvent.click(view.getByRole('button', { name: en['ssh.test'] })) }
 
     // An unchanged form is the saved profile, whose last result the Host keeps.
     testNow()
@@ -797,18 +820,20 @@ describe('EnvironmentTab unified control plane', () => {
     }
     fireEvent.change(view.getByDisplayValue('/srv/work'), { target: { value: '' } })
     fireEvent.change(view.getByLabelText(en['ssh.field.host']), { target: { value: '10.0.0.99' } })
-    await waitFor(() => { expect(view.getByRole('button', { name: en['ssh.step.handshakeRun'] })).toHaveProperty('disabled', false) })
+    await waitFor(() => { expect(view.getByRole('button', { name: en['ssh.test'] })).toHaveProperty('disabled', false) })
     testNow()
-    const fields = { port: 22, username: 'ml', credentialRef: 'ORSUS_SSH_SECRET_1' }
+    const fields = { port: 22, username: 'ml' }
     await waitFor(() => { expect(testConnection).toHaveBeenLastCalledWith(expect.objectContaining({ host: '10.0.0.99', ...fields }), undefined) })
+    expect(testConnection.mock.lastCall?.[0 as never]).not.toHaveProperty('credentialRef')
     expect(testConnection.mock.lastCall?.[0 as never]).not.toHaveProperty('identityFile')
 
     // The result stands for the tested fields only, and browsing uses the fields on screen as well.
-    await waitFor(() => { expect(view.getAllByText(/17/).length).toBeGreaterThan(1) })
+    await waitFor(() => { expect(view.getByText(/17/)).toBeTruthy() })
     fireEvent.change(view.getByLabelText(en['ssh.field.host']), { target: { value: '10.0.0.7' } })
-    expect(view.getAllByText(/17/)).toHaveLength(1)
+    expect(view.queryByText(/17/)).toBeNull()
     fireEvent.click(view.getByRole('button', { name: en['ssh.browseDirs'] }))
     await waitFor(() => { expect(listRemoteDirectories).toHaveBeenCalledWith(expect.objectContaining({ host: '10.0.0.7', ...fields }), undefined) })
+    expect(listRemoteDirectories.mock.lastCall?.[0 as never]).not.toHaveProperty('credentialRef')
     expect(upsertProfile).not.toHaveBeenCalled()
 
     await waitFor(() => { expect(view.getByRole('button', { name: en['ssh.save'] })).toHaveProperty('disabled', false) })
@@ -888,6 +913,10 @@ describe('EnvironmentTab unified control plane', () => {
       undefined,
     )
     expect(saved.workspace).toBe('/srv/work')
+    expect(await adapter.importAlias?.('gpu')).toEqual(listed[0])
+    expect(importSshConfig).not.toHaveBeenCalled()
+    expect(await adapter.importAlias?.('missing')).toBeUndefined()
+    expect(importSshConfig).toHaveBeenCalledWith({ alias: 'missing' }, undefined)
     const tested = await adapter.test('ssh-1')
     expect(tested).toEqual({ ok: true, latencyMs: 17 })
     const imported = await adapter.importConfig()

@@ -188,12 +188,13 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
       }),
     })
     envCtx.provide('environments', envStub.service)
+    const importSshConfig = vi.fn()
     const bindSessionToSsh = vi.fn(async () => ({ sessionId: fake.agent.id, profileId: 'p1', alias: 'gpu', status: 'applied' }))
     envCtx.provide('sshProfiles' as never, {
       listProfiles: async () => [
         { id: 'p1', alias: 'gpu', host: '10.0.0.8', port: 22, username: 'ml', connectionState: 'disconnected', lastHealth: { ok: true, latencyMs: 14, remoteOs: 'linux' } },
       ],
-      bindSessionToSsh,
+      bindSessionToSsh, importSshConfig,
     } as never)
 
     const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
@@ -206,11 +207,16 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
 
     await controller.switchTarget(fake.agent, 'ssh:gpu', abort.signal)
     expect(bindSessionToSsh).toHaveBeenCalledWith(fake.agent, 'gpu', abort.signal)
+    expect(bindSessionToSsh.mock.contexts[0]).toBeDefined()
+    bindSessionToSsh.mockRejectedValueOnce(new Error('Connection refused'))
+    await expect(controller.switchTarget(fake.agent, 'ssh:gpu', abort.signal)).rejects.toThrow('Connection refused')
+    expect(importSshConfig).not.toHaveBeenCalled()
+    expect(bindSessionToSsh).toHaveBeenCalledTimes(2)
 
     await controller.switchTarget(fake.agent, 'container:own', abort.signal)
     expect(rebind).toHaveBeenCalledWith(
       fake.agent,
-      { mode: 'own', request: { profile: 'isolated', desktopProfile: 'gui' } },
+      { mode: 'own', request: { provider: 'docker', profile: 'isolated', desktopProfile: 'gui' } },
       expect.objectContaining({ source: 'command' }),
       'command',
     )
@@ -241,6 +247,28 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     expect(plane.targets.filter(item => item.label === 'devbox').map(item => item.id)).toEqual(['env_b825'])
   })
 
+  it('passes the exact selected desktop id when two records share the same owner and image', async () => {
+    const clock = createFakeClock(new Date())
+    const fake = agentOf('s-exact-target')
+    const envCtx = new Context()
+    ctx = envCtx
+    const rebind = vi.fn(async () => 'applied' as const)
+    envCtx.provide('environmentBindings', Object.assign(bindingsOf(new Map<Agent, Place>()), { rebind }))
+    provideRequestContext(envCtx)
+    const owner = { kind: 'resident', id: 'olive' }
+    const image = `orsus/env-gui@sha256:${'a'.repeat(64)}`
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [
+        { id: eid('old'), provider: 'docker', isolation: 'container', state: 'stopped', owner, image },
+        { id: eid('live'), provider: 'docker', isolation: 'container', state: 'running', owner, image },
+      ],
+    }).service)
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    await controller.switchTarget(fake.agent, 'live', new AbortController().signal)
+    expect(rebind).toHaveBeenCalledWith(fake.agent, { mode: 'own', request: { provider: 'docker', image } },
+      expect.objectContaining({ owner, environmentId: eid('live') }), 'command')
+  })
+
   it('rejects missing and destroyed device targets instead of reporting a successful switch', async () => {
     const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
     const places = new Map<Agent, Place>()
@@ -264,6 +292,60 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
     expect(rebind).not.toHaveBeenCalled()
     const { targets } = await controller.controlPlane(fake.agent, new AbortController().signal)
     expect(targets.find(target => target.id === 'this-machine')).toMatchObject({ kind: 'host', label: 'Host' })
+  })
+
+  it('reports a reachable engine separately from its default image and reuses the service probe', async () => {
+    const clock = createFakeClock(new Date())
+    const fake = agentOf('s-runtime-cache')
+    const envCtx = new Context()
+    ctx = envCtx
+    envCtx.provide('environmentBindings', bindingsOf(new Map<Agent, Place>()))
+    provideRequestContext(envCtx)
+    const probeRuntimeAvailability = vi.fn()
+    const cachedRuntimeAvailability = vi.fn(async () => ({
+      isolatedAvailable: true, runtimeStatus: 'image-missing', providers: [{ kind: 'docker', available: true }],
+    }))
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [], listProviders: () => ['host', 'docker'], cachedRuntimeAvailability, probeRuntimeAvailability,
+    }).service)
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    const plane = await controller.controlPlane(fake.agent, new AbortController().signal)
+    expect(plane.dockerRunning).toBe(true)
+    expect(cachedRuntimeAvailability).toHaveBeenCalledOnce()
+    expect(probeRuntimeAvailability).not.toHaveBeenCalled()
+  })
+
+  it('refreshes the control plane once when a live desktop wakes the managed engine', async () => {
+    const clock = createFakeClock(new Date())
+    const fake = agentOf('s-wake')
+    const envCtx = new Context()
+    ctx = envCtx
+    envCtx.provide('environmentBindings', bindingsOf(new Map<Agent, Place>()))
+    provideRequestContext(envCtx)
+    let running = false
+    const report = () => ({ isolatedAvailable: running, providers: [{ kind: 'docker', available: running }] })
+    const probeRuntimeAvailability = vi.fn(async () => {
+      running = true
+      return report()
+    })
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [], listProviders: () => ['host', 'docker'], cachedRuntimeAvailability: async () => report(),
+      peekRuntimeAvailability: report, probeRuntimeAvailability,
+    }).service)
+    envCtx.provide('containerRuntime' as never, {
+      reprobe: async () => {},
+      getStatus: async () => ({
+        localContainer: { status: 'available', runtime: 'Managed engine' }, canProvisionLocalContainer: true,
+        otherProviders: [], hasAlternativeIsolatedProvider: false, defaultSizePreset: 'medium',
+      }),
+    } as never)
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    const signal = new AbortController().signal
+    expect((await controller.controlPlane(fake.agent, signal)).dockerRunning).toBe(false)
+    await controller.reprobeContainerRuntime(fake.agent, signal)
+    expect((await controller.controlPlane(fake.agent, signal)).dockerRunning).toBe(true)
+    await controller.reprobeContainerRuntime(fake.agent, signal)
+    expect(probeRuntimeAvailability).toHaveBeenCalledOnce()
   })
 
   it('marks dockerRunning false when runtime availability probing throws', async () => {

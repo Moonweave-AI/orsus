@@ -8,7 +8,7 @@ import type { Branded } from '@moonweaveai/orsus-brand'
 import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type {
   CommentRequest, MergeRequest, MergeResult, ReplyRequest, ResolveRequest, ReviewDetail, ReviewFiles, ReviewItem, ReviewKey,
-  ReviewList, ReviewListRequest, ReviewProviderKind, SubmitRequest,
+  ReviewList, ReviewListRequest, ReviewNotice, ReviewProviderKind, SubmitRequest,
 } from './views.ts'
 
 export type * from './views.ts'
@@ -34,6 +34,8 @@ export type SourceItem = Omit<ReviewItem, 'group'>
 export interface SourcePage {
   /** Rows. */
   readonly items: readonly SourceItem[]
+  /** An independent query failed. The rows remain usable but must be refreshed on the next read. */
+  readonly notice?: ReviewNotice
   /** True when the source has more than it returned. */
   readonly more: boolean
 }
@@ -132,9 +134,10 @@ export interface CodeReviewService {
    * Find the review behind a pasted address.
    * @param actor - who asks.
    * @param url - the address.
+   * @param provider - restrict matching to the account selected in the source filter.
    * @returns the review it points at, or undefined.
    */
-  resolveLink(actor: ReviewActor, url: string): ReviewKey | undefined
+  resolveLink(actor: ReviewActor, url: string, provider?: string): ReviewKey | undefined
   /**
    * Read one review.
    * @param actor - who asks.

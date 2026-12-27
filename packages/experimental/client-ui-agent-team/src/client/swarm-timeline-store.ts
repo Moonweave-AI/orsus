@@ -179,6 +179,8 @@ export const EMPTY_SWARM_TIMELINE_STATE: SwarmTimelineState = Object.freeze({
 
 /** Interactive controls for querying, zooming, scrubbing, and paginating durable Swarm history. */
 export interface SwarmTimelineActions {
+  /** Coalesce work session updates with team events in live mode. */
+  readonly notifyLiveWaveActivity?: () => void
   /** Select a quick zoom preset (`live`, `15m`, `1h`, `24h`, `7d`, `all`). */
   readonly setPreset: (preset: Exclude<SwarmTimelinePreset, 'custom'>) => void
   /** Select a custom `[fromMs, toMs]` historical range from drag, resize handles, or wheel zoom. */

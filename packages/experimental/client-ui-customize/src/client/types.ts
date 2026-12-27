@@ -276,9 +276,13 @@ export interface SpaceEntity extends EntityBase {
 
 /** A written instruction an agent can load; `name` and `desc` are `[中文, English]`. */
 export interface SkillEntity extends EntityBase {
+  /** Loader module of a bundled skill in the current catalog. */
+  readonly providerModule?: string
   readonly name: readonly [string, string]
   readonly desc: readonly [string, string]
   readonly body: string
+  /** Files inside the skill directory (`SKILL.md` first, plus any companion files). */
+  readonly files?: readonly { readonly path: string; readonly size: number }[]
   readonly scope: 'space' | 'personal' | 'plugin'
   readonly on: boolean
   readonly agents: readonly string[]

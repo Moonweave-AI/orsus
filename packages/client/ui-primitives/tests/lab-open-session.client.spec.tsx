@@ -13,7 +13,51 @@ function request(services: Services, extra: Partial<kit.OpenSessionRequest> = {}
 }
 
 describe('openSessionWithPrompt', () => {
-  it('reopens an existing session in the catalog and binds its agent', async () => {
+  it('asks for the item\'s one work Session and continues it on the next start', async () => {
+    const known = new Map<string, string>()
+    const forWork = vi.fn(async ({ kind, ref }: { kind: string; ref: string }) => {
+      const key = `${kind}:${ref}`
+      const found = known.get(key)
+      if (found !== undefined) return { sessionId: found, created: false }
+      known.set(key, 'work-1')
+      return { sessionId: 'work-1', created: true }
+    })
+    const create = vi.fn(async () => 'fresh')
+    const prompt = vi.fn(async () => ({ ok: true }))
+    const services = { sessions: { forWork, create, binding: () => ({ session: { prompt } }) } }
+    const start = () => kit.openSessionWithPrompt(request(services, {
+      work: { kind: 'goal', ref: 'g1' },
+    }))
+    expect(await start()).toEqual({ id: 'work-1', created: true })
+    expect(await start()).toEqual({ id: 'work-1', created: false })
+    expect(create).not.toHaveBeenCalled()
+    expect(prompt).toHaveBeenLastCalledWith([{ type: 'text', text: 'Do it' }], 'queue')
+  })
+
+  it('keeps items of two Spaces apart and asks for another Session when the found one belongs to another agent', async () => {
+    const forWork = vi.fn(async ({ ref }: { ref: string }) =>
+      ({ sessionId: ref.includes('scout') ? 'mine' : 'theirs', created: false }))
+    const services = { sessions: { forWork, binding: () => ({ session: { prompt: vi.fn(async () => ({ ok: true })) } }) } }
+    const opened = await kit.openSessionWithPrompt(request(services, { work: {
+      kind: 'task', ref: 'CAN-1', spaceId: 'space-a', variant: 'scout', accepts: id => id !== 'theirs',
+    } }))
+    expect(opened).toEqual({ id: 'mine', created: false })
+    expect(forWork.mock.calls.map(([call]) => call.ref)).toEqual([
+      JSON.stringify(['space-a', 'CAN-1']),
+      JSON.stringify([JSON.stringify(['space-a', 'CAN-1']), 'scout']),
+    ])
+  })
+
+  it('gives a new Session for each start that names no item', async () => {
+    let made = 0
+    const forWork = vi.fn()
+    const services = { sessions: { forWork, create: vi.fn(async () => `new-${String(++made)}`) } }
+    expect((await kit.openSessionWithPrompt(request(services)))?.id).toBe('new-1')
+    expect((await kit.openSessionWithPrompt(request(services)))?.id).toBe('new-2')
+    expect(forWork).not.toHaveBeenCalled()
+  })
+
+  it('reopens an existing session in the catalog without reassigning its agent', async () => {
     const selectSession = vi.fn()
     const openSession = vi.fn()
     const bindAgent = vi.fn(async () => undefined)
@@ -22,13 +66,13 @@ describe('openSessionWithPrompt', () => {
       uiWorkspace: { openSession },
     }, { sessionId: ' s1 ', bindAgent })
     expect(await kit.openSessionWithPrompt(base)).toEqual({ id: 's1', created: false })
-    expect(bindAgent).toHaveBeenCalledWith('s1')
+    expect(bindAgent).not.toHaveBeenCalled()
     expect(selectSession).toHaveBeenCalledWith('s1')
     expect(openSession).toHaveBeenCalledWith('s1')
     expect(base.closePanel).toHaveBeenCalled()
   })
 
-  it('refreshes a catalog that lacks the session and replaces it when still missing', async () => {
+  it('refreshes a catalog that lacks the session without replacing history on failure', async () => {
     const refresh = vi.fn(async () => { throw new Error('offline') })
     const create = vi.fn(async () => 'new1')
     const prompt = vi.fn(async () => ({ ok: true }))
@@ -42,11 +86,79 @@ describe('openSessionWithPrompt', () => {
       },
       workspaces: { list: { getSnapshot: () => ({ items: [{ id: 'w1', path: ' /repo ' }] }) } },
     }, { sessionId: 'gone' }))
-    expect(result).toEqual({ id: 'new1', created: true })
+    expect(result).toEqual({ id: 'gone', created: false })
     expect(refresh).toHaveBeenCalled()
-    expect(create).toHaveBeenCalledWith({ workspaceId: 'w1' })
-    expect(rename).toHaveBeenCalledWith('Goal: ship')
+    expect(create).not.toHaveBeenCalled()
+    expect(rename).not.toHaveBeenCalled()
+    expect(prompt).not.toHaveBeenCalled()
+  })
+
+  it('queues an explicit continuation in the original session', async () => {
+    const prompt = vi.fn(async () => ({ ok: true }))
+    await kit.openSessionWithPrompt(request({
+      sessions: { binding: () => ({ session: { prompt } }) },
+    }, { sessionId: 's1', continueExisting: true }))
     expect(prompt).toHaveBeenCalledWith([{ type: 'text', text: 'Do it' }], 'queue')
+  })
+
+  it('uses the active Space mount and refuses a foreign continuation', async () => {
+    const create = vi.fn(async () => 'new')
+    const openSession = vi.fn()
+    const services = {
+      sessions: { create },
+      workspaces: { list: { getSnapshot: () => ({ items: [{ id: 'foreign', path: '/other' }] }) } },
+      uiWorkspace: { openSession, spaceScope: { getSnapshot: () => ({
+        activeSpaceId: 'mine', defaultWorkspaceId: 'here', allowedWorkspaceIds: new Set(['here']),
+        foreignWorkspaceIds: new Set(['foreign']), foreignSessionIds: new Set(['other']),
+      }) } },
+    }
+    await kit.openSessionWithPrompt(request(services))
+    expect(create).toHaveBeenCalledWith({ workspaceId: 'here' })
+    expect(await kit.openSessionWithPrompt(request(services, { sessionId: 'other', continueExisting: true }))).toBeUndefined()
+    expect(openSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a continuation if the active Space changes while the list refreshes', async () => {
+    let activeSpaceId = 'before'
+    const prompt = vi.fn()
+    const base = request({
+      uiWorkspace: { spaceScope: { getSnapshot: () => ({ activeSpaceId, foreignSessionIds: new Set() }) } },
+      sessions: {
+        list: { getSnapshot: () => ({ byId: {} }) },
+        refresh: async () => { activeSpaceId = 'after' },
+        binding: () => ({ session: { prompt } }),
+      },
+    }, { sessionId: 's1', continueExisting: true })
+    expect(await kit.openSessionWithPrompt(base)).toBeUndefined()
+    expect(prompt).not.toHaveBeenCalled()
+    expect(base.closePanel).not.toHaveBeenCalled()
+  })
+
+  it('resolves the work entity to its product transcript before opening it', async () => {
+    const openSession = vi.fn()
+    const read = vi.fn(async () => ({ ok: true, value: { sessionId: 'product' } }))
+    await kit.openSessionWithPrompt(request({
+      uiWorkspace: { openSession }, workspaceStore: { read },
+    }, { createViaStore: async () => 'entity' }))
+    expect(read).toHaveBeenCalledWith('session', 'entity')
+    expect(openSession).toHaveBeenCalledWith('product')
+  })
+
+  it('keeps the panel open when a continuation cannot be delivered or saved', async () => {
+    const base = request({}, { sessionId: 's1', continueExisting: true })
+    expect(await kit.openSessionWithPrompt(base)).toBeUndefined()
+    expect(base.closePanel).not.toHaveBeenCalled()
+  })
+
+  it('stops before binding or prompting after a lease ends during creation', async () => {
+    const lease = new AbortController()
+    const bindAgent = vi.fn()
+    const base = request({
+      sessions: { create: async () => { lease.abort(); return 's1' } },
+    }, { continueExisting: true, bindAgent, signal: lease.signal })
+    expect(await kit.openSessionWithPrompt(base)).toBeUndefined()
+    expect(bindAgent).not.toHaveBeenCalled()
+    expect(base.closePanel).not.toHaveBeenCalled()
   })
 
   it('creates through the session controller with the first workspace that has a path and seeds the draft when dispatch fails', async () => {

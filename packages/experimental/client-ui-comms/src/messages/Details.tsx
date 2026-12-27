@@ -15,27 +15,6 @@ import { ActivityLog } from './Flows.tsx'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import css from './Messages.module.css'
 
-const AGENT_PRESENCE_BRIDGE = Symbol.for('orsus.agentPresencePanel')
-
-type AgentPresenceBridgeRenderer = (params: {
-  readonly agentId: string
-  readonly agentName: string
-  readonly dmChannelId?: string | undefined
-  readonly onClose?: (() => void) | undefined
-}) => ReactNode
-
-function renderAgentPresenceBridge(params: {
-  readonly agentId: string
-  readonly agentName: string
-  readonly dmChannelId: string
-  readonly onClose: () => void
-}): ReactNode | undefined {
-  const host = globalThis as Record<symbol, AgentPresenceBridgeRenderer | undefined>
-  const renderPanel = host[AGENT_PRESENCE_BRIDGE]
-  if (typeof renderPanel !== 'function') return undefined
-  return renderPanel(params)
-}
-
 /** Props of {@link Details}. */
 export interface DetailsProps {
   readonly t: MessagesT
@@ -60,10 +39,13 @@ export interface DetailsProps {
   readonly viewer?: boolean | undefined
   readonly onMute: (muted: boolean) => void
   /** Hide or unhide the conversation for the viewer. */
+  readonly onClear?: (() => void) | undefined
   readonly onHide: (hidden: boolean) => void
   /** Work sessions of the conversation's agents that are not closed. */
   readonly sessions: readonly SessionEntity[]
   readonly onOpenSession?: ((sessionId: string) => void) | undefined
+  /** Opens a surface of the peer agent's own computer; absent when the Environment tab is not installed. */
+  readonly openComputer?: ((residentId: string, surface: ComputerSurface) => Promise<string | undefined>) | undefined
   /** Permission control of the conversation's agents. */
   readonly permissionControl?: ReactNode | undefined
   /** Opens the WeChat and QQ bridge configuration, when a destination exists. */
@@ -72,6 +54,43 @@ export interface DetailsProps {
   readonly waiting?: readonly string[] | undefined
   /** Reads the group's recorded changes; the section is left out when the history cannot be read. */
   readonly loadActivity?: ((groupId: string) => Promise<readonly ActivityEntry[] | undefined>) | undefined
+}
+
+/** What a person can open on an agent's computer. */
+export type ComputerSurface = 'desktop' | 'browser' | 'terminal' | 'files'
+
+const COMPUTER_SURFACES: readonly ComputerSurface[] = ['desktop', 'browser', 'terminal', 'files']
+
+/** The "Open computer" button of the agent in a direct message, with the state of its computer. */
+function ComputerSection({ t, agentId, state, open }: {
+  readonly t: MessagesT
+  readonly agentId: string
+  readonly state: 'running' | 'stopped' | 'none'
+  readonly open: NonNullable<DetailsProps['openComputer']>
+}) {
+  const [menu, setMenu] = useState(false)
+  const [refused, setRefused] = useState<string>()
+  return (
+    <section>
+      <Menu open={menu} onClose={() => { setMenu(false) }}
+        items={COMPUTER_SURFACES.map(id => ({ id, label: t(`computer.${id}`) }))}
+        onSelect={(id) => {
+          setMenu(false)
+          setRefused(undefined)
+          const surface = COMPUTER_SURFACES.find(entry => entry === id)
+          if (surface !== undefined) {
+            void open(agentId, surface).then(setRefused, () => { setRefused(t('cannotReachTheWorkspaceTry')) })
+          }
+        }}
+        anchor={(
+          <Button size="sm" variant="secondary" aria-expanded={menu} data-computer-button={agentId}
+            onClick={() => { setMenu(!menu) }}>
+            {t('computer.open')} · {t(`computer.state.${state}`)}
+          </Button>
+        )} />
+      {refused !== undefined && <p role="alert" className={css.caption}>{refused}</p>}
+    </section>
+  )
 }
 
 /** Status dot and label of a linked work session. */
@@ -87,13 +106,14 @@ const SESSION_LABELS = { running: 'sessionRunning', waiting: 'sessionWaiting', i
 export function Details(props: DetailsProps) {
   const {
     t, dir, self, group, pins, hidden, onClose, onEditOutcome, onInvite, onMakeLead, onRemove, onUnpin, onLeave,
-    onSearch, onMute, onHide, viewer, sessions, onOpenSession, permissionControl, onConfigureSources,
-    waiting = [], loadActivity,
+    onSearch, onMute, onHide, onClear, viewer, sessions, onOpenSession, permissionControl, onConfigureSources,
+    waiting = [], loadActivity, openComputer,
   } = props
   const dock = kit.usePanelDock()
   const isGroup = group.kind === 'group'
   const peer = dmPeer(group, self)
   const person = peer === undefined ? undefined : dir.person(peer)
+  const model = !isGroup && person?.kind === 'agent' ? personText(person, 'model') : ''
   const maxMembers = group.maxMembers ?? MAX_MEMBERS
   const full = group.members.length >= maxMembers
   const lead = leadOf(group)
@@ -125,24 +145,17 @@ export function Details(props: DetailsProps) {
         )
         : person?.kind === 'agent' && peer !== undefined
           ? (
-            renderAgentPresenceBridge({
-              agentId: peer,
-              agentName: dir.name(peer),
-              dmChannelId: group.id,
-              onClose,
-            }) ?? (
-              <section data-agent-presence-fallback={peer}>
-                <div className={css.mrow}>
-                  <PersonAvatar dir={dir} id={peer} size={44} />
-                  <span className={`${css.grow} ${css.col}`}>
-                    <span className={`${css.nm} ${css.row} ${css.gap1}`}>
-                      {dir.name(peer)}
-                      <Badge>{t('agent')}</Badge>
-                    </span>
+            <section>
+              <div className={css.mrow}>
+                <PersonAvatar dir={dir} id={peer} size={44} />
+                <span className={`${css.grow} ${css.col}`}>
+                  <span className={`${css.nm} ${css.row} ${css.gap1}`}>
+                    {dir.name(peer)}
+                    <Badge>{t('agent')}</Badge>
                   </span>
-                </div>
-              </section>
-            )
+                </span>
+              </div>
+            </section>
           )
           : (
             <section>
@@ -154,6 +167,16 @@ export function Details(props: DetailsProps) {
               </div>
             </section>
           )}
+      {!isGroup && person?.kind === 'agent' && person.status !== 'retired' && openComputer !== undefined
+        && (personText(person, 'computer') !== '' || (person.environment?.mode ?? 'own') === 'own')
+        && <ComputerSection key={person.id} t={t} agentId={person.id} open={openComputer}
+          state={personText(person, 'computer') === 'running' ? 'running' : personText(person, 'computer') === '' ? 'none' : 'stopped'} />}
+      {model !== '' && (
+        <section className={css.props}>
+          <span className={css.c3}>{t('agentModel')}</span>
+          <span>{model}</span>
+        </section>
+      )}
       {isGroup && (
         <section>
           <h3>
@@ -171,7 +194,7 @@ export function Details(props: DetailsProps) {
             const lastAgent = agentCount <= 1 && !dir.human(id)
             return (
               <div className={css.mrow} key={id}>
-                <PersonAvatar dir={dir} id={id} size={28} state={waiting.includes(id) ? 'waiting' : undefined} />
+                <PersonAvatar dir={dir} id={id} size={28} presence={waiting.includes(id)} />
                 <span className={`${css.grow} ${css.col}`} style={{ minWidth: 0 }}>
                   <span className={`${css.nm} ${css.row} ${css.gap1}`} style={{ minWidth: 0 }}>
                     <span className={css.trunc}>{dir.name(id)}</span>
@@ -274,6 +297,9 @@ export function Details(props: DetailsProps) {
             <Button variant="ghost" size="sm" icon={<EyeOff size={16} aria-hidden="true" />} onClick={() => { onHide(group.sec !== 'hidden') }}>
               {group.sec === 'hidden' ? t('unhideConversation') : t('hideConversation')}
             </Button>
+            {onClear !== undefined && (
+              <Button variant="danger-text" size="sm" onClick={onClear}>{t('clearHistory')}</Button>
+            )}
             {onConfigureSources !== undefined && (
               <Button variant="ghost" size="sm" icon={<IconLinkOutlineRegular size={16} />} onClick={onConfigureSources}>
                 {t('configureWeChatQQ')}

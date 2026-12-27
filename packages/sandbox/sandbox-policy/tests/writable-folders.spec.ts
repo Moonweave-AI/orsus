@@ -57,6 +57,13 @@ describe('adding a folder', () => {
     expect(added()?.folders).toEqual([folder])
   })
 
+  it('forgets added folders when a new machine job starts in the Session', async () => {
+    const { ctx, session, added } = await mounted()
+    await ctx.sandboxPolicy.allowWritableFolder(session, '~/backup')
+    session.append('session/grants-ended', {}, { ignorable: true })
+    expect(added()?.folders ?? []).toEqual([])
+  })
+
   it.each([
     ['relative', 'not-a-directory'],
     ['~/missing', 'not-a-directory'],

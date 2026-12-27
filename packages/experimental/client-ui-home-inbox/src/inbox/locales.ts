@@ -1,10 +1,13 @@
 /** `comms-inbox` dictionaries extracted from the design lab. */
 
+import { alertReasonsEn, alertReasonsZh } from '../alert-words.ts'
+
 /** Locale namespace of this page. */
 export const NS = 'comms-inbox'
 
 /** Simplified Chinese dictionary and key source. */
 export const zh = {
+  ...alertReasonsZh,
   'thisTime': '仅此一次',
   'thisSession': '本会话内',
   'hour': '1 小时内',
@@ -45,8 +48,6 @@ export const zh = {
   'retired': '{name}（已退役）',
   'previousItem': '上一项',
   'nextItem': '下一项',
-  'markRead': '标为已读',
-  'markUnread': '标为未读',
   'theAgentIsWaitingSo': '智能体在等你，不能稍后处理',
   'reschedule': '改期',
   'wakeNow': '现在唤醒',
@@ -59,6 +60,7 @@ export const zh = {
   'noHoldOff': '否，先不',
   'answer': '回答',
   'writeYourAnswer': '写下你的回答',
+  'notNow': '不用了',
   'answerTo': '回答：{question}',
   'answerEach': '请回答每一个问题。',
   'send': '发送',
@@ -70,10 +72,12 @@ export const zh = {
   'deniedPartly': '已拒绝 {n} 项，{rest} 项不能由你决定',
   'allowance.label': '允许：{label}',
   'allowance.scope.session': '本会话',
+  'allowance.scope.job': '本次任务',
   'allowance.scope.hour': '1 小时',
   'allowance.scope.once': '一次',
   'allowance.scope.always': '始终',
   'allowance.thisSession': '本会话内有效',
+  'allowance.thisJob': '本次任务内有效',
   'allowance.always': '撤销前一直有效',
   'allowance.minutesLeft': '还剩 {n} 分钟',
   'allowance.revoked': '已撤销',
@@ -115,6 +119,8 @@ export const zh = {
   'activity.accessRequested': '请求访问权限',
   'activity.accessApproved': '批准了你的访问申请',
   'activity.accessDeclined': '拒绝了你的访问申请',
+  'activity.docMentioned': '在页面中提到了你',
+  'activity.commentMentioned': '在评论中提到了你',
   'wave.gateTitle': '请先确认：{name}',
   'wave.confirmTitle': '请确认：{name}',
   'wave.gatePrompt': '继续之前请查看并确认：{request}',
@@ -391,6 +397,7 @@ export type CommsInboxKey = keyof typeof zh
 
 /** English dictionary, checked complete against the Chinese key set. */
 export const en = {
+  ...alertReasonsEn,
   'thisTime': 'This time',
   'thisSession': 'This session',
   'hour': '1 hour',
@@ -431,8 +438,6 @@ export const en = {
   'retired': '{name} (retired)',
   'previousItem': 'Previous item',
   'nextItem': 'Next item',
-  'markRead': 'Mark read',
-  'markUnread': 'Mark unread',
   'theAgentIsWaitingSo': 'The agent is waiting, so this cannot be snoozed',
   'reschedule': 'Reschedule',
   'wakeNow': 'Wake now',
@@ -445,6 +450,7 @@ export const en = {
   'noHoldOff': 'No, hold off',
   'answer': 'Answer',
   'writeYourAnswer': 'Write your answer',
+  'notNow': 'Not now',
   'answerTo': 'Answer: {question}',
   'answerEach': 'Answer every question first.',
   'send': 'Send',
@@ -456,10 +462,12 @@ export const en = {
   'deniedPartly': 'Denied {n}. {rest} could not be decided by you',
   'allowance.label': 'Allowance: {label}',
   'allowance.scope.session': 'This session',
+  'allowance.scope.job': 'This job',
   'allowance.scope.hour': '1 hour',
   'allowance.scope.once': 'Once',
   'allowance.scope.always': 'Always',
   'allowance.thisSession': 'Valid this session',
+  'allowance.thisJob': 'Valid during this job',
   'allowance.always': 'Valid until revoked',
   'allowance.minutesLeft': '{n} min left',
   'allowance.revoked': 'Revoked',
@@ -501,6 +509,8 @@ export const en = {
   'activity.accessRequested': 'Asked for access',
   'activity.accessApproved': 'Approved your access request',
   'activity.accessDeclined': 'Declined your access request',
+  'activity.docMentioned': 'Mentioned you in a page',
+  'activity.commentMentioned': 'Mentioned you in a comment',
   'wave.gateTitle': 'Confirm first: {name}',
   'wave.confirmTitle': 'Please confirm: {name}',
   'wave.gatePrompt': 'Please review and confirm before proceeding: {request}',

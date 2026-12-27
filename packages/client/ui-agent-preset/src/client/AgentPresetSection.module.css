@@ -241,18 +241,6 @@
   overflow-wrap: anywhere;
 }
 
-.cardId {
-  flex-shrink: 0;
-  max-width: 35%;
-  font-family: var(--dsw-font-mono);
-  font-size: var(--dsw-font-size-11);
-  line-height: 21px;
-  color: var(--dsw-text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .cardFoot {
   display: flex;
   align-items: center;

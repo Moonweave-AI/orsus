@@ -228,7 +228,7 @@ describe('P1-01, P1-16, P1-19, P1-24: Unified orsus:// chips, inline KaTeX, Comm
     const composer = screen.getByLabelText(en['comments.add']) as HTMLInputElement
     fireEvent.change(composer, { target: { value: 'Ping @sc' } })
     fireEvent.click(await screen.findByRole('option', { name: /Scout/ }))
-    expect(composer.value).toContain('orsus://agent/agent-scout')
+    expect(composer.value).toBe('Ping @Scout ')
     controller.dispose()
   })
 

@@ -9,13 +9,12 @@ import { describe, expect, it } from 'vitest'
 import { parseSshConfig } from '@moonweaveai/orsus-experimental-environment-ssh'
 
 describe('D02 single canonical SSH config parser', () => {
-  it('removes duplicate parseSshConfigHosts and module-level sshConfigCache from client-ui-environment-view', () => {
+  it('asks the SSH profile service for config hosts instead of reading the file itself', () => {
     const source = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8')
-    expect(source).toContain("from '@moonweaveai/orsus-experimental-environment-ssh'")
-    expect(source).not.toContain('function parseSshConfigHosts')
-    expect(source).not.toContain('let sshConfigCache')
-    expect(source).toContain('private sshConfigCache:')
-    expect(source).toContain('this.sshConfigCache = undefined')
+    expect(source).toContain('profiles.listConfigHosts(')
+    expect(source).not.toContain('parseSshConfig')
+    expect(source).not.toContain('sshConfigCache')
+    expect(source).not.toContain("'.ssh'")
   })
 
   it('delegates Host * inheritance and wildcard filtering to canonical parseSshConfig', () => {

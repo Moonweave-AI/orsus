@@ -47,6 +47,8 @@ kind: "package-reference"
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-user-approval)是每个受支持字段及其 JSDoc 的穷尽式真源。`setPolicy(agent, policy)` 切换运行中的 agent 的策略，并为它的下一个模型步骤排队一条「由用户更改」消息；`setApprovalPolicy(session, policy)` 是会话初始化使用的直接持久写入路径。
 
+当会话中启动另一项任务时，会话级许可结束（[core/session](../../core/session/README.zh.md) 的 `endsSessionGrants`）。此时请求带有 `jobScoped`，客户端提供“本次任务内允许”。
+
 ### 请求决定
 
 `request(req)` 指名 agent、工具、原因、可选的调用 id，以及一个中止信号。可选的 `displayReason` 提供本地化展示文案，不改写日志中的原因。可选的 `freshApproval: true`（或生效中的 `requireFreshApproval(sessionId, callId)` 注册）会将请求标为需要新的人工决定，使其不受策略放宽解除阻塞（`danger-full-access` 或 `setPolicy('never')`）影响，并通知界面与应答者不提供或持久化常驻授权。它要求当前处于尚未结束的轮次中：空闲或在轮次之间调用会在审计前抛出异常。中止会撤回问题——请求以 `cancelled` 结算，迟到的回答被丢弃。若任一审计事件在提交前失败，请求会被拒绝，而不会返回一项未记录的决定。`originOf(req)` 返回回答方为该请求报告的决定者与来源，使保存持久选择的调用方能写明是谁做的选择。

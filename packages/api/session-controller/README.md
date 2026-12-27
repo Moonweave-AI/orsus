@@ -10,6 +10,8 @@ Desktop analytics follows the [product collection policy](../../client/product-a
 
 ## Summary
 
+The readable title formatter removes generated automation UUID suffixes and keeps the preceding agent name.
+
 `@moonweaveai/orsus-api-session-controller` owns the Host `ctx.sessionController` service and the generated Client `session`, `skills`, and `fileReferences` Remote namespaces. It serves Session lifecycle and history, the Host-generation model catalog, human background-job kill, workspace-path opening, user-invocable skill discovery, and Agent-scoped file references. Use it through API Gateway when a Client needs operations addressed by a Session.
 
 ## Table of Contents
@@ -46,6 +48,8 @@ List rows carry `formatStatus` when available, so Clients can identify migration
 Host list generation yields between complete rows only when its configured work slice is exhausted; cheap remaining work returns without a forced yield. Request cancellation is checked per row and after each yield and rejects without partial results. Each row is synchronous; the list does not promise one cross-Session snapshot. A Session already queued as cold remains a cached row if it attaches during a yield: Client in-flight mutation replay corrects its availability, and sequenced projections supersede cached hints.
 
 Client list rows and resident Sessions use the current `sessionListMetadata` projection to reject stale blank-session hints; recency is the later of the summary timestamp and the projected last user prompt. When SessionManager creates an instance before its list row arrives, it reconciles blankness with metadata already retained for that Session. An opened conversation is therefore not reused by New Session even when an older list response still marks it blank.
+
+When opening a linked Files project, send `workspaceId` and `mountedProject: { spaceId, mountId }` without a Session id. The Gateway supplies the caller for this request. Direct calls without a peer cannot open a mounted project. The Host requires an existing directory, checks the current member and writer before creating the Agent, and binds the new Session to the Space before Workspace attachment. If access changes, reopen the project. Ordinary local and system launches omit `mountedProject`.
 
 `session.create` returns a Session for a new conversation, and its response names the Session actually used. A named `sessionId` is reused while it is blank (no turn has started and no human-authored message has been accepted), belongs to the requested directory, is an unarchived member of the requested Workspace, and is not written by another owner; a live Session is reused in place, and a persisted one is resumed while retaining its writer lock. The reused Session runs the requested `agentPreset`, or the configured default when the request names none: its recorded preset is not resolved, and a change is logged as `agent-preset/selected` before the Agent is published. A named Session that has started, fails the Workspace placement, or is written by another owner stays unchanged, and a new Session is created instead. A blank Session whose recorded preset locks selection is eligible only when the request explicitly names that same preset. A `sessionId` with no stored Session becomes the new Session's identity. A named Session in another directory fails with `session/conflict`, and one owned by subagent routing with `session/agent-busy`; both checks precede preset resolution. Creations naming one identity run in arrival order, including their preset resolution, and each response reports the preset its own request left the Session running. `session.list` includes persisted blanks using cached metadata, without opening cold log bodies.
 
@@ -85,6 +89,8 @@ The controller composes `ArchivedSessionGate` through `ctx.plugin`: it loads onc
 The Host-only `openAuthorizedWorkspacePath` method also accepts an asynchronous domain validator that returns a final synchronous grant check. It verifies the same filesystem mapping, waits for domain validation, checks cancellation, runs that final check and immediately invokes the existing native adapter. The project controller uses it to recheck its actor, mount writer, canonical file and loaded digest after asynchronous path verification. This callback is not a Remote parameter; the ordinary `openWorkspacePath` signature and behavior remain unchanged.
 
 Host plugins that manage their own Agent lifetimes can call `createOwnedSession(owner, signal)`. It creates a fresh Session with the controller's default directory and Agent setup. The returned handle disposes that exact Agent, and the signal cancels creation.
+
+`session.forWork` returns the one Session of a task, goal, automation, computer job, side chat or CLI worker, creating it on first use. `session.openIssue` says which folder, agent preset or model a stored Session lacks, and `session.repair` replaces the missing folder or preset.
 
 <a id="client-references"></a>
 ## Client references

@@ -278,11 +278,24 @@ describe('DesktopScreenHostBridge', () => {
       activity: {
         kind: 'move',
         point: { x: 510, y: 310 },
-        label: 'move',
         agentName: 'Atlas',
         agentColor: '#0ea5e9',
       },
     })
+
+    // Setting a value types, a secondary action clicks, and the display's origin travels with the position.
+    for (const [method, kind] of [['setValue', 'type'], ['performSecondaryAction', 'click']] as const) {
+      emitRoot(ctx, 'cua/activity', { method, x: 1, y: 2, displayOrigin: { x: 1920, y: 0 } })
+      expect(ipc.sent).toContainEqual({
+        type: 'screen.overlay', activity: { kind, point: { x: 1, y: 2 }, displayOrigin: { x: 1920, y: 0 } },
+      })
+    }
+
+    // Looking at the screen shows reading; a result shows thinking until the next action.
+    emitRoot(ctx, 'cua/activity', { method: 'getState' })
+    expect(ipc.sent).toContainEqual({ type: 'screen.overlay', activity: { kind: 'read' } })
+    bus.emit('session/event', { id: 'sess-1' }, { type: 'tool/result', data: { message: {} } })
+    expect(ipc.sent).toContainEqual({ type: 'screen.overlay', activity: { kind: 'think' } })
 
     // The guard owns the state transition after the shared decision settles.
     activeSession = { id: 'screen-1', spec: { session: 'sess-1' }, state: { kind: 'review', approval: 'appr-1' }, hidden: false }
@@ -423,8 +436,11 @@ describe('DesktopScreenHostBridge', () => {
     } | undefined
     const provider: { current?: { displayUnderPointer(): unknown } } = {}
 
+    const work = {}
+    ctx.provide('sessions' as never, { get: () => work } as never)
+    const create = vi.fn(async () => ({ sessionId: 'sess-1' }))
     ctx.provide('sessionController' as never, {
-      create: async () => ({ sessionId: 'sess-1' }),
+      create,
       prompt: async (request: { content: readonly { text: string }[] }) => {
         prompts.push(request.content[0]?.text ?? '')
         return { accepted: true }
@@ -505,6 +521,8 @@ describe('DesktopScreenHostBridge', () => {
 
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'send', text: 'Second task' }, timestamp: 5 })
     await vi.waitFor(() => { expect(prompts).toEqual(['First task', 'Second task']) })
+    expect(create).toHaveBeenCalledOnce()
+    expect(activeSession?.spec.session).toBe('sess-1')
     expect(activeSession?.id).toBe('screen-2')
     expect(activeSession?.state.kind).toBe('working')
 
@@ -532,9 +550,12 @@ describe('DesktopScreenHostBridge', () => {
     }))
     expect(activeSession?.hidden).toBe(false)
 
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'stop' }, timestamp: 7 })
+    await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('finished') })
     // 5. Hide/openConversation on ready/finished closes quietly WITHOUT flashing barVisible: true finished.
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'newTask' }, timestamp: 7 })
     await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('ready') })
+    expect(create).toHaveBeenCalledOnce()
     const beforeClose = ipc.sent.length
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'openConversation' }, timestamp: 8 })
     await vi.waitFor(() => {
@@ -552,6 +573,9 @@ describe('DesktopScreenHostBridge', () => {
       barVisible: false,
     }))
 
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open' }, timestamp: 9 })
+    await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('ready') })
+    expect(create).toHaveBeenCalledOnce()
     await bridge.dispose()
   })
 
@@ -630,7 +654,7 @@ describe('DesktopScreenHostBridge', () => {
     await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('working') })
     expect(lastState()).toMatchObject({ sessionId: 'sess-1', live: { task: 'Email Yuki the deck' } })
 
-    // Reasoning wins over the answer text, and long text keeps its end.
+    // Only visible text appears in the floating panel.
     emitSessionEvent('assistant/message', {
       message: { role: 'assistant', content: [
         { type: 'reasoning', text: 'I opened Mail first. The Send button sits at the top right of the draft window.' },
@@ -638,12 +662,13 @@ describe('DesktopScreenHostBridge', () => {
       ] },
     })
     expect(lastState()).toMatchObject({
-      live: { task: 'Email Yuki the deck', thought: '…s at the top right of the draft window.' },
+      live: { task: 'Email Yuki the deck', thought: 'Sending now.' },
     })
     emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'Checking the recipients.' } })
     expect(lastState()).toMatchObject({ live: { thought: 'Checking the recipients.' } })
     // Messages without readable text keep the previous thought.
     const beforeUnreadable = ipc.sent.length
+    emitSessionEvent('assistant/message', { message: { content: [{ type: 'reasoning', text: 'Internal' }] } })
     emitSessionEvent('assistant/message', { message: 'not a message' })
     emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 7 } })
     emitSessionEvent('assistant/message', 'not data')
@@ -660,12 +685,16 @@ describe('DesktopScreenHostBridge', () => {
     })
     emitRoot(ctx, 'cua/activity', { sessionId: 'sess-1', method: 'annotate', targetLabel: 'Note' })
     expect(lastState()).toMatchObject({ live: { operation: { kind: 'click', target: 'Send' } } })
+    const beforeForeign = ipc.sent.length
+    emitRoot(ctx, 'cua/activity', { sessionId: 'other', method: 'screenshot' })
+    expect(ipc.sent).toHaveLength(beforeForeign)
     emitRoot(ctx, 'cua/activity', { sessionId: 'sess-1', method: 'screenshot' })
-    expect(lastState()).toMatchObject({ live: { operation: { kind: 'look' } } })
+    expect(lastState()).toMatchObject({ live: { operation: { kind: 'capture' } } })
     expect((lastState() as { readonly live: { readonly operation: object } }).live.operation).not.toHaveProperty('target')
 
     // A new turn keeps the task and drops the previous thought and operation.
     emitSessionEvent('turn/start', {})
+    expect((lastState() as { readonly live: object }).live).toEqual({ task: 'Email Yuki the deck' })
     emitSessionEvent('assistant/message', { message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } })
     expect(lastState()).toMatchObject({ live: { task: 'Email Yuki the deck', thought: 'Done.' } })
     expect((lastState() as { readonly live: object }).live).not.toHaveProperty('operation')
@@ -687,6 +716,7 @@ describe('DesktopScreenHostBridge', () => {
     // Finishing drops the live progress.
     emitSessionEvent('turn/end', { reason: { kind: 'completed' } })
     await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('finished') })
+    expect(lastState()).toMatchObject({ state: { summary: 'Done.' }, barVisible: true })
     expect(lastState()).not.toHaveProperty('live')
     emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'Late text.' } })
     expect(lastState()).not.toHaveProperty('live')
@@ -725,5 +755,41 @@ describe('DesktopScreenHostBridge without an injected channel', () => {
       else Object.defineProperty(process, 'send', original)
     }
     expect(process.listenerCount('message')).toBe(before)
+  })
+
+  it('publishes commands, questions and screenshot steps, and keeps a stopped hidden task on screen', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    let active = { id: 'screen-1', spec: { session: 's1' }, state: { kind: 'working' }, hidden: true }
+    const close = vi.fn(async () => {})
+    const stop = vi.fn(async () => { active = { ...active, state: { kind: 'finished' } } })
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}), resolveWithModelCheck: async () => ({}), open: async () => ({ id: 'screen-1' }),
+      list: () => [active], findBySession: () => active, close, stop,
+    } as never)
+    ctx.provide('attachments' as never, {
+      readImageRequest: async () => ({ data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' }),
+    } as never)
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
+    const event = (type: string, data: unknown) => {
+      const bus: { emit(name: string, session: unknown, value: unknown): void } = ctx.root
+      bus.emit('session/event', { id: 's1' }, { type, data })
+    }
+    const live = () => (ipc.sent.at(-1) as { live?: { operation?: unknown; picture?: { url: string } } }).live
+
+    event('tool/call', { name: 'bash', callId: 'c1', arguments: '{}' })
+    expect(live()?.operation).toEqual({ kind: 'command' })
+    event('tool/call', { name: 'ask_user_question', callId: 'c2', arguments: '{"questions":[{"question":"Which folder?"}]}' })
+    expect(live()?.operation).toEqual({ kind: 'ask', target: 'Which folder?' })
+    event('tool/result', { message: { toolCallId: 'c2', content: [] } })
+    expect(live()?.operation).toBeUndefined()
+    event('tool/result', { message: { toolCallId: 'c3', content: [{ type: 'image', attachment: { attachmentId: 'a1' } }] } })
+    await vi.waitFor(() => { expect(live()?.picture?.url).toBe('data:image/png;base64,AQID') })
+
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'stop' } })
+    await vi.waitFor(() => { expect(stop).toHaveBeenCalledOnce() })
+    expect(close).not.toHaveBeenCalled()
+    await bridge.dispose()
+    await ctx.fiber.dispose()
   })
 })

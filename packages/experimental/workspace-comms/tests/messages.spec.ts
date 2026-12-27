@@ -17,6 +17,181 @@ async function withConversation(options: { historyWindow?: number } = {}) {
 }
 
 describe('message kind', () => {
+  it('deletes own messages for everybody, hides others from one view, and undoes both', async () => {
+    const { host, actor, conv, id } = await withConversation()
+    const member = host.human(host.member)
+    const theirs = await host.act(member, 'sendMessage', { conv, text: 'Mine' })
+    if (!theirs.ok) throw new Error('sendMessage')
+    const other = (theirs.value as { id: string }).id
+    expect((await host.act(member, 'removeMessages', { ids: [other, id] })).ok).toBe(true)
+    expect(host.domain.get('message', other as never, actor)?.['text']).toBe('')
+    expect(host.domain.get('message', id as never, actor)?.['text']).toBe('Hello team')
+    expect(host.domain.get('group', conv as never, member)?.['removed']).toEqual([id])
+    expect((await host.act(member, 'restoreMessages', { ids: [other], own: [id] })).ok).toBe(true)
+    expect(host.domain.get('message', other as never, actor)?.['text']).toBe('Mine')
+    expect(host.domain.get('group', conv as never, member)?.['removed'] ?? []).toEqual([])
+  })
+
+  it('clears only one member’s view and keeps the underlying message', async () => {
+    const { host, actor, conv, id } = await withConversation()
+    expect((await host.act(actor, 'clearGroupHistory', { id: conv, through: id })).ok).toBe(true)
+    expect(host.domain.get('group', conv as never, actor)?.['clearedThrough']).toMatchObject({ id })
+    expect(host.domain.get('group', conv as never, host.human(host.member))?.['clearedThrough']).toBeUndefined()
+    expect(host.domain.get('message', id as never, actor)?.['text']).toBe('Hello team')
+    expect((await host.act(actor, 'clearGroupHistory', { id: conv, through: 'missing' })).ok).toBe(false)
+  })
+
+  it('includes dialogue in a selected session excerpt and excludes private blocks', async () => {
+    const dispose = vi.fn()
+    let eventCount = 3
+    const original = 'Question 🐾\n\nassistant\nQuoted text'
+    let question = original
+    let answer = 'Answer\n\nuser\nAnother paragraph'
+    const host = await setup({
+      beforeComms: async (ctx) => {
+        ctx.provide('sessionPersistence' as never, {
+          stat: async () => ({ eventCount }),
+          open: async () => ({
+            [Symbol.asyncDispose]: dispose,
+            read: async () => ({ events: [
+              { type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: question }] } },
+              {
+                type: 'assistant/message',
+                data: {
+                  message: { role: 'assistant', content: [{ type: 'thinking', text: 'private' }, { type: 'text', text: answer }] },
+                },
+              },
+              { type: 'tool/result', data: { text: 'private' } },
+            ] }),
+          }),
+        } as never)
+      },
+    })
+    const actor = host.human(host.owner)
+    await host.ctx.spaceRoot.bindSession(host.space.id, 'prod')
+    const made = await host.act(actor, 'createSession', { agent: 'scout', title: 'Research', sessionId: 'prod' })
+    const group = await host.act(actor, 'createGroup', { name: 'Research', members: ['scout', host.member] })
+    if (!made.ok || !group.ok) throw new Error('setup')
+    const input = { conv: group.value, id: made.value }
+    await host.ctx.spaceRoot.noteSessionStarter(host.space.id, 'prod', host.owner)
+    for (const caller of [host.agent('scout'), host.human(host.member), host.human(host.third)]) {
+      expect((await host.act(caller, 'previewSessionReference', input)).ok).toBe(false)
+    }
+    expect(dispose).not.toHaveBeenCalled()
+    const previewed = await host.act(actor, 'previewSessionReference', input)
+    if (!previewed.ok) throw new Error(JSON.stringify(previewed))
+    const first = 'Research\n\n'
+    const second = first + 'user\n' + original + '\n\n'
+    const shown = { excerpt: second + 'assistant\n' + answer, excerptRoleOffsets: [first.length, second.length] }
+    expect(previewed.value).toMatchObject({ ...shown, range: { earlierEvents: 0, textLimited: false } })
+    const prior = answer
+    eventCount = 203
+    question = '🐾'
+    answer = 'x'.repeat(8191)
+    expect(await host.act(actor, 'previewSessionReference', input)).toMatchObject({
+      ok: true, value: { range: { earlierEvents: 3, textLimited: true }, excerpt: first + 'assistant\n' + answer },
+    })
+    eventCount = 3
+    question = 'y'
+    expect(await host.act(actor, 'previewSessionReference', input)).toMatchObject({
+      ok: true, value: { range: { earlierEvents: 0, textLimited: false } },
+    })
+    question = original
+    answer = prior
+    const { preview } = previewed.value as { preview: string }
+    const refs = [{ kind: 'session', id: made.value, preview }]
+    const request = { conv: group.value, text: 'Summarize', refs }
+    expect((await host.act(actor, 'sendMessage', { ...request, refs: [{ kind: 'session', id: made.value }] })).ok).toBe(false)
+    expect(host.ctx.spaceChat.messages(group.value as never, host.ref(host.member))).toHaveLength(0)
+    expect((await host.act(actor, 'sendMessage', request)).ok).toBe(true)
+    const message = host.ctx.spaceChat.messages(group.value as never, host.ref(host.owner)).at(-1)
+    if (message === undefined) throw new Error('expected sent message')
+    const excerpt = message.refs[0]?.excerpt
+    const read = (id: string, space = host.space.id) => host.domain.get('message', message.id as never, host.human(id, space))?.['refs']
+    expect(message.refs[0]).toMatchObject(shown)
+    expect(message.refs[0]).not.toHaveProperty('range')
+    expect(read(host.member)).toMatchObject([{ kind: 'session', ...shown }])
+    expect(JSON.stringify(read(host.member, host.other.id)) ?? '').not.toContain('Question')
+    expect(read(host.third)).toBeUndefined()
+    expect(excerpt).toContain('Question')
+    expect(excerpt).toContain('Answer')
+    expect(excerpt).not.toContain('private')
+    expect(dispose).toHaveBeenCalledTimes(5)
+    await host.ctx.spaceRoot.bindSession(host.other.id, 'prod')
+    expect(JSON.stringify(read(host.member)) ?? '').not.toContain('Question')
+    expect(JSON.stringify(read(host.member)) ?? '').not.toContain('excerptRoleOffsets')
+    expect((await host.act(actor, 'sendMessage', { conv: group.value, text: 'Unauthorized', refs })).ok).toBe(false)
+    expect(dispose).toHaveBeenCalledTimes(5)
+  })
+
+  it('lists and previews unbound Home conversations only for their sender and active Space', async () => {
+    const list = vi.fn(async () => ({ items: [
+      { sessionId: 'session-home', blank: false, projections: { values: { title: 'Home-flow-alpha' } } },
+      { sessionId: 'session-bound', blank: false },
+      { sessionId: 'session-other', blank: false },
+      { sessionId: 'session-blank', blank: true },
+      { sessionId: 'session-child', blank: false, origin: 'subagent' },
+      { sessionId: 'resident-chat', blank: false },
+      { sessionId: 'session-foreign', blank: false },
+    ] }))
+    const read = vi.fn(async () => ({ [Symbol.dispose]: vi.fn(), events: [
+      { type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'QA question' }] } },
+    ] }))
+    const host = await setup({ beforeComms: async (ctx) => {
+      ctx.provide('sessionController' as never, { list } as never)
+      ctx.provide('sessionQuery' as never, { observeSession: read } as never)
+    } })
+    const actor = host.human(host.owner)
+    for (const item of (await list()).items) {
+      const space = item.sessionId === 'session-foreign' ? host.other : host.space
+      await host.ctx.spaceRoot.bindSession(space.id, item.sessionId)
+      await host.ctx.spaceRoot.noteSessionStarter(space.id, item.sessionId, item.sessionId === 'session-other' ? host.member : host.owner)
+    }
+    const bound = await host.act(actor, 'createSession', { agent: 'scout', title: 'Existing', sessionId: 'session-bound' })
+    const group = await host.act(actor, 'createGroup', { name: 'Research', members: ['scout', host.member] })
+    if (!bound.ok || !group.ok) throw new Error('setup')
+    const conv = group.value
+    const id = 'product:session-home'
+    const listing = await host.act(actor, 'listSessionReferences', { conv })
+    if (!listing.ok) throw new Error(JSON.stringify(listing))
+    expect(listing.value).toEqual([{ id: bound.value, title: 'Existing', agent: 'scout' }, { id, title: 'Home-flow-alpha' }])
+    expect((await host.act(host.human(host.third), 'listSessionReferences', { conv })).ok).toBe(false)
+    expect((await host.act(host.human(host.member), 'previewSessionReference', { conv, id })).ok).toBe(false)
+    for (const hidden of ['session-other', 'session-blank', 'session-child', 'resident-chat', 'session-foreign', 'session-unknown']) {
+      expect((await host.act(actor, 'previewSessionReference', { conv, id: 'product:' + hidden })).ok).toBe(false)
+    }
+    expect(read).not.toHaveBeenCalled()
+    const shown = await host.act(actor, 'previewSessionReference', { conv, id })
+    if (!shown.ok) throw new Error(JSON.stringify(shown))
+    expect(shown.value).toMatchObject({ excerpt: 'Home-flow-alpha\n\nuser\nQA question', excerptRoleOffsets: [17] })
+    const refs = [{ kind: 'session', id, preview: (shown.value as { preview: string }).preview }]
+    const message = await host.act(actor, 'sendMessage', { conv, text: 'Read this', refs })
+    if (!message.ok) throw new Error(JSON.stringify(message))
+    const mid = (message.value as { id: string }).id
+    const visible = () => host.domain.get('message', mid as never, host.human(host.member))?.['refs']
+    expect(visible()).toMatchObject([{ id, excerpt: 'Home-flow-alpha\n\nuser\nQA question' }])
+    await host.ctx.spaceRoot.bindSession(host.other.id, 'session-home')
+    expect(JSON.stringify(visible())).not.toContain('QA question')
+    expect((await host.act(actor, 'sendMessage', { conv, text: 'Changed', refs })).ok).toBe(false)
+  })
+
+  it('resolves work session metadata and rejects missing references before posting', async () => {
+    const { host, actor, conv } = await withConversation()
+    const made = await host.act(actor, 'createSession', { agent: 'scout', title: 'Research' })
+    if (!made.ok) throw new Error('createSession')
+    const check = await host.act(actor, 'previewSessionReference', { conv, id: made.value })
+    if (!check.ok) throw new Error(JSON.stringify(check))
+    const refs = [{ kind: 'session', id: made.value, preview: (check.value as { preview: string }).preview }]
+    const sent = await host.act(actor, 'sendMessage', { conv, text: 'See this', refs })
+    expect(sent.ok).toBe(true)
+    const posted = host.ctx.spaceChat.messages(conv as never, host.ref(host.owner)).at(-1)
+    expect(posted?.refs[0]).toMatchObject({ kind: 'session', id: made.value, excerpt: expect.stringContaining('Research') })
+    expect((await host.act(actor, 'previewSessionReference', { conv, id: 'missing' })).ok).toBe(false)
+    expect((await host.act(actor, 'inviteToGroup', { id: conv, person: host.third })).ok).toBe(true)
+    // No session stands behind this entry, so a new member needs no second confirmation.
+    expect((await host.act(actor, 'sendMessage', { conv, text: 'Recipients changed', refs })).ok).toBe(true)
+  })
+
   it('sends a message and reports the delivery counts', async () => {
     const { host, actor, conv, id } = await withConversation()
     const entity = host.domain.get('message', id as never, actor)
@@ -252,7 +427,7 @@ describe('message kind', () => {
       workspace: host.domain,
       deliverAnswer: () => true,
       now: () => host.clock.now().getTime(),
-      limits: { historyWindow: 200, inboxWindow: 500 },
+      limits: { sessionExcerptChars: 8192, historyWindow: 200, inboxWindow: 500 },
     }
 
     // Human author mentioning self via email local-part + two multi-word agents + duplicate mention + typed mentions.

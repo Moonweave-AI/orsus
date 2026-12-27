@@ -98,15 +98,16 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
   }
   const firstKey = groups.find(g => g.tasks.length > 0)?.key ?? groups[0]?.key ?? 'todo'
   const onKey = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement).closest('input,textarea')) return
+    if (isComposingKey(e) || (e.target as HTMLElement).closest('input,textarea,[contenteditable]')) return
     const key = e.key.toLowerCase()
-    const plain = !e.metaKey && !e.ctrlKey
-    if (key === 'j' || key === 'arrowdown') { e.preventDefault(); move(1, e.shiftKey) }
-    else if (key === 'k' || key === 'arrowup') { e.preventDefault(); move(-1, e.shiftKey) }
-    else if (key === 'x' && focus !== null && !readOnly) { e.preventDefault(); toggleSel(focus) }
-    else if ((key === 'enter' || key === ' ') && focus !== null && (e.target as HTMLElement).closest('[data-cell]') === null) { e.preventDefault(); ops.open(focus) }
-    else if (key === 'escape') { if (sel.size > 0) { e.stopPropagation(); setSel(new Set()) } }
-    else if (key === 'a' && !plain && !readOnly) { e.preventDefault(); setSel(new Set(flat)) }
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey
+    const mod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && !e.nativeEvent.getModifierState('AltGraph')
+    if ((key === 'j' || key === 'arrowdown') && plain) { e.preventDefault(); move(1, e.shiftKey) }
+    else if ((key === 'k' || key === 'arrowup') && plain) { e.preventDefault(); move(-1, e.shiftKey) }
+    else if (key === 'x' && plain && focus !== null && !readOnly) { e.preventDefault(); toggleSel(focus) }
+    else if ((key === 'enter' || key === ' ') && plain && focus !== null && (e.target as HTMLElement).closest('[data-cell]') === null) { e.preventDefault(); ops.open(focus) }
+    else if (key === 'escape' && plain) { if (sel.size > 0) { e.stopPropagation(); setSel(new Set()) } }
+    else if (key === 'a' && mod && !readOnly) { e.preventDefault(); setSel(new Set(flat)) }
     else if (key === 'c' && plain && !readOnly) { e.preventDefault(); setComposing(firstKey) }
     else if (!readOnly && focus !== null && sel.size === 0 && ['s', 'p', 'a', 'd', 'l'].includes(key) && plain) {
       e.preventDefault()
@@ -231,12 +232,12 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
   return (
     <div className={css['pj-row']} role="option" aria-selected={selected} data-row={x.id} data-sel={selected} data-focus={focused} data-peek={peeked} data-any={anySel} data-done={x.status === 'done' || x.status === 'canceled'} onClick={() => { onFocus(); ops.open(x.id) }}>
       <button type="button" className={css['pj-chk']} tabIndex={tab} aria-label={t('selectTask')} aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onToggle(e.shiftKey) }}><kit.Check on={selected} /></button>
-      <FieldPop kind="prio" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (
-        <button type="button" ref={ref} className={css['pj-cell']} data-cell="prio" tabIndex={tab} aria-label={`${t('priority')}: ${prioLabel(t, x.prio)}`} onClick={stop(toggle)}><PrioIcon prio={x.prio} /></button>
+      <FieldPop kind="prio" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle, open }) => (
+        <button type="button" ref={ref} className={css['pj-cell']} data-cell="prio" tabIndex={tab} aria-expanded={open} aria-label={`${t('priority')}: ${prioLabel(t, x.prio)}`} onClick={stop(toggle)}><PrioIcon prio={x.prio} /></button>
       )} />
       <span className={cx(css['pj-id'], css['mono'], css['c3'], css['tnum'])}>{x.id}</span>
-      <FieldPop kind="status" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (
-        <button type="button" ref={ref} className={css['pj-cell']} data-cell="status" tabIndex={tab} aria-label={`${t('status')}: ${statusLabel(t, x.status)}`} onClick={stop(toggle)}><StatusIcon status={x.status} /></button>
+      <FieldPop kind="status" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle, open }) => (
+        <button type="button" ref={ref} className={css['pj-cell']} data-cell="status" tabIndex={tab} aria-expanded={open} aria-label={`${t('status')}: ${statusLabel(t, x.status)}`} onClick={stop(toggle)}><StatusIcon status={x.status} /></button>
       )} />
       <span className={cx(css['pj-title'], css['t-ui'], css['trunc'])}>{x.title[0]}</span>
       {x.subs !== undefined && x.subs.length > 0 && (
@@ -250,23 +251,37 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
       )}
       <span className={css['pj-flags']}>
         {x.blocked === true && x.status !== 'done' && x.status !== 'canceled' && <kit.Badge v="danger"><ShieldAlert size={12} />{t('blocked')}</kit.Badge>}
-        {x.by !== undefined && creator?.kind === 'agent' && <span className={cx(css['c3'], css['pj-by'])} title={t('createdByP1', { p1: name(creator) })}><Bot size={14} /></span>}
+        {(x.byAgent === true || (x.by !== undefined && creator?.kind === 'agent')) && (() => {
+          const agentLabel = x.byAgent === true && creator?.kind !== 'agent' ? t('agent') : name(creator)
+          const forId = x.forMember ?? (x.byAgent === true ? x.by : undefined)
+          const forLabel = forId !== undefined ? name(personOf(forId)) : ''
+          const tip = forLabel !== ''
+            ? `${t('createdByP1', { p1: agentLabel })} · ${t('forMember', { name: forLabel })}`
+            : t('createdByP1', { p1: agentLabel })
+          return <span className={cx(css['c3'], css['pj-by'])} title={tip}><Bot size={14} /></span>
+        })()}
         {x.recurring === true && <span className={css['c3']} title={t('repeatsWeekly')}><Repeat size={14} /></span>}
       </span>
       <span className={css['pj-labels']}>
         <LabelPicker value={x.labels} onChange={(v) => { ops.patch(x.id, { labels: v }) }}
-          trigger={({ ref, onClick }) => (
-            <button type="button" ref={ref} className={css['pj-labelbtn']} data-cell="label" tabIndex={tab} aria-label={`${t('labels')}: ${labelNames}`} onClick={stop(onClick)}>
+          trigger={({ ref, onClick, open }) => (
+            <button type="button" ref={ref} className={css['pj-labelbtn']} data-cell="label" tabIndex={tab} aria-expanded={open} aria-label={`${t('labels')}: ${labelNames}`} onClick={stop(onClick)}>
               {x.labels.slice(0, 2).map(id => <span key={id} className={css['pj-label']}><LabelDot color={labelOf(id)?.hue ?? 'var(--dsw-text-3)'} />{labelOf(id)?.name[0] ?? id}</span>)}
               {x.labels.length > 2 && <span className={cx(css['pj-label'], css['c3'])}>+{x.labels.length - 2}</span>}
               {x.labels.length === 0 && <span className={cx(css['pj-label'], css['pj-labelempty'])}><Tag size={12} /></span>}
             </button>
           )} />
       </span>
+      <FieldPop kind="due" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle, open }) => (
+        <button type="button" ref={ref} className={cx(css['pj-due'], css['tnum'])} data-cell="due" tabIndex={tab} aria-expanded={open} data-tone={tone} aria-label={`${t('dueDate')}: ${x.due === null ? t('none') : dueText(x.due)}`} onClick={stop(toggle)}>{x.due === null ? <span className={css['pj-dueempty']}>—</span> : dueText(x.due)}</button>
+      )} />
+      <FieldPop kind="assignee" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle, open }) => (
+        <button type="button" ref={ref} className={css['pj-cell']} data-cell="assignee" tabIndex={tab} aria-expanded={open} aria-label={`${t('assignee')}: ${person === undefined ? t('unassigned') : name(person)}`} onClick={stop(toggle)}><Who id={x.assignee} size={20} /></button>
+      )} />
       <span className={css['pj-acts']} data-flip={x.assignee !== null} onClick={(e) => { e.stopPropagation() }}>
         <kit.IconButton icon={G.panelRight} size="xs" label={t('openInSidePeek')} onClick={() => { ops.open(x.id) }} />
         {!work.readOnly && person?.kind === 'agent' && x.status !== 'done' && x.status !== 'canceled' && !hasRunningRun && <kit.IconButton icon={G.play} size="xs" label={t('startARunWithP1', { p1: name(person) })} onClick={() => { ops.open(x.id, true) }} />}
-        <kit.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick }) => <kit.IconButton icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} ref={ref} />}
+        <kit.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick, open }) => <kit.IconButton aria-expanded={open} icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} ref={ref} />}
           items={[
             { id: 'link', label: t('copyLink'), icon: G.copy, onSelect: () => { void navigator.clipboard.writeText(`#/projects/${x.id}`) } },
             ...work.readOnly ? [] : [
@@ -276,12 +291,6 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
             ] satisfies kit.MenuEntry[],
           ]} />
       </span>
-      <FieldPop kind="due" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (
-        <button type="button" ref={ref} className={cx(css['pj-due'], css['tnum'])} data-cell="due" tabIndex={tab} data-tone={tone} aria-label={`${t('dueDate')}: ${x.due === null ? t('none') : dueText(x.due)}`} onClick={stop(toggle)}>{x.due === null ? <span className={css['pj-dueempty']}>—</span> : dueText(x.due)}</button>
-      )} />
-      <FieldPop kind="assignee" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (
-        <button type="button" ref={ref} className={css['pj-cell']} data-cell="assignee" tabIndex={tab} aria-label={`${t('assignee')}: ${person === undefined ? t('unassigned') : name(person)}`} onClick={stop(toggle)}><Who id={x.assignee} size={20} /></button>
-      )} />
     </div>
   )
 }

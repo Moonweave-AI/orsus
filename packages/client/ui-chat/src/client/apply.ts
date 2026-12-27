@@ -566,16 +566,23 @@ export function apply(ctx: Context): void {
         return {
           handBack: () => {
             const current = tracker.takeover.getSnapshot()
-            tracker.clearTakeover()
+            if (current?.handBack === 'pending') return
             const detail = {
               sessionId,
               ...(current?.takeoverId === undefined ? {} : { takeoverId: current.takeoverId }),
             }
             const service = readOptionalScreenService(ctx)
-            if (service?.handBack !== undefined) {
-              void Promise.resolve(service.handBack(detail)).catch(() => {
-                // Screen-bar controller surfaces hand-back errors.
-              })
+            // Without a service the strip leaves when the log records the return.
+            if (current !== null && service?.handBack !== undefined) {
+              const giveBack = service.handBack.bind(service)
+              tracker.setHandBack('pending', current.takeoverId)
+              void (async () => { await giveBack(detail) })().then(
+                () => { tracker.clearTakeover(current.takeoverId) },
+                (error: unknown) => {
+                  ctx.logger.warn(error, 'ui-chat: giving control back failed')
+                  tracker.setHandBack('failed', current.takeoverId)
+                },
+              )
             }
             dispatchWindowEvent(COMPUTER_TAKEOVER_HAND_BACK_EVENT, detail)
           },

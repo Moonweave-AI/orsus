@@ -4,6 +4,7 @@
  * into unified nodes, aggregated edges, communities, adjacency maps, and the filtered list.
  */
 
+import { formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerClientAcl,
   MemoryExplorerConsolidationRun,
@@ -454,7 +455,7 @@ export function projectMemoryModel(
       }
       const comm: MemoryGraphCommunity = {
         id: rawComm.id,
-        label: cleanLabel.length > 0 ? cleanLabel : (entityMeta.get(memberNodeIds[0]?.slice(4) ?? '')?.name ?? rawComm.id),
+        label: cleanLabel.length > 0 ? cleanLabel : (entityMeta.get(memberNodeIds[0]?.slice(4) ?? '')?.name ?? formatUiPrimitiveText('gone.topic')),
         summary: formatCleanMemoryText(rawComm.summary),
         colorIndex: rawComm.colorIndex,
         nodeIds: memberNodeIds,

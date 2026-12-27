@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-使用本包可为采用 Node 内置 `fetch` 的 Harness 请求应用一份出站 HTTP 代理策略，包括 LLM（大语言模型）、web 搜索与 HTTP MCP 流量。启动器只读取一次标准代理环境变量，普通 `fetch` 调用方无需额外引入或改动。loopback 流量保持直连；不受支持的代理 URL 会被报告，并针对受影响的协议跳过。公共辅助函数可让调用方路由采用自有代理设置的传输、准备子进程环境，或为隔离回放清除代理变量。
+使用本包可为采用 Node 内置 `fetch` 的 Harness 请求应用一份出站 HTTP 代理策略，包括 LLM（大语言模型）、web 搜索与 HTTP MCP 流量。启动器只读取一次标准代理环境变量；变量未指定代理时，进程运行期间跟随操作系统代理。普通 `fetch` 调用方无需额外引入或改动。loopback 流量保持直连；不受支持的代理 URL 会被报告，并针对受影响的协议跳过。公共辅助函数可让调用方路由采用自有代理设置的传输、准备子进程环境，或为隔离回放清除代理变量。
 
 ## 目录
 
@@ -51,6 +51,10 @@ kind: "package-reference"
 
 loopback 始终被绕过——`localhost`、整个 `127.0.0.0/8` 段、`::1`、`0.0.0.0`，以及它们的 IPv4 映射写法。否则 Harness 自己的 Web UI、Connection 传输以及每一个本地测试服务器都会经由代理并形成回环。发布出去的绕过列表只包含读取环境的消费者能匹配的四个字面量条目；`proxyForUrl` 自行识别整个网段，因为列表条目无法表达一个范围。
 
+### 系统代理
+
+当未设置 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`（且 `ORSUS_DISABLE_SYSTEM_PROXY` 不为 `1`）时，启动器为环境打上标记，本包按请求发生时 macOS、Windows 或 GNOME 的代理进行路由：上次读取超过三秒就重新读取设置，因此打开、更改或关闭代理或 VPN 应用无需重启即可跟随。支持 HTTP(S)、SOCKS5（由代理解析名称）、例外列表，以及只指向一个代理的 PAC 文件；需要执行脚本的 PAC 文件会使请求直连，并报告一次。进行中的请求沿原路由完成，`proxyEnvironmentForChild()` 向之后的子进程提供当前值。由环境指定的代理永远不会被系统代理替换。
+
 ### 失败处理
 
 本包无法使用的代理值——SOCKS 或 PAC URL、无法解析的字符串、不受支持的协议——会被报告并跳过，该 scheme 转为直连。该变量可能是用户为其他工具导出的，不应因此阻止 agent（智能体）启动。
@@ -59,6 +63,8 @@ loopback 始终被绕过——`localhost`、整个 `127.0.0.0/8` 段、`::1`、`
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
+
+环境出站服务读取 `systemRouteEnv`（在手动 HTTP(S) 条目之外加入 macOS、Windows 和 GNOME 的 SOCKS 与 PAC 设置），并对自己的隧道应用 `bypassesProxy`。同一套 SOCKS5 与 PAC 代码（`src/socks.ts`、`src/pac.ts`）也供全局调度器跟随系统代理使用。
 
 ### 设计理念
 
@@ -104,7 +110,7 @@ loopback 始终被绕过——`localhost`、整个 `127.0.0.0/8` 段、`::1`、`
 
 这些限制界定了本包不适用的场景，属于当前的包级约束。
 
-- **不支持 SOCKS、PAC 或操作系统代理探测**——只接受来自环境的 `http(s)://` 代理 URL。不会读取 macOS 或 Windows 的系统代理设置，因此仅在代理软件里拨了开关的用户仍须导出环境变量；SOCKS URL 会被报告，且该协议保持直连，不会借用另一协议的代理。
+- **代理协议**——由环境变量指定的代理必须是 HTTP 或 HTTPS。SOCKS5 与 PAC 仅作为系统设置生效；从不执行 PAC 脚本，也不支持自动发现（WPAD）、KDE 设置和 SOCKS4。`node:http` 调用与 WebSocket 客户端不经过该调度器。
 - **不支持自定义证书颁发机构**——做 TLS 拦截的企业代理需要在启动前为进程设置 `NODE_EXTRA_CA_CERTS`，本包既不设置也不校验它。
 - **spawn 出的子进程只在足够新的运行时上遵循策略，且仅当它继承的每个值都是 Node 接受的**——它通过 Node 的 `NODE_USE_ENV_PROXY` 读取已发布的环境（22.21+、24+），而 engines 范围允许 22.19 与 22.20，在这两个版本上这样的子进程保持直连。若用户环境里还有 SOCKS 或其他被拒的代理，所有子 Node 都保持直连：不设置该标志，子进程才起得来。子进程还会按 Node 自己的 `NO_PROXY` 规则匹配绕过条目，其分隔符与 IPv4 区间处理与本包不同。本进程内不依赖任何 Node 版本：每一次进程内请求都会落到全局 dispatcher。
 - **遥测按设计直连**——OTLP 导出器通过 `node:http` 投递，全局 dispatcher 触及不到。要让它走代理，要么依赖 `http.Agent` 的 `proxyEnv`，而该选项晚于本项目支持的最低 Node 版本；要么改用 SDK 的 `fetch` 传输，但它没有压缩能力，而随附配置启用了 gzip。遥测是唯一一条丢失后不会让用户付出任何代价的通道，因此维持原状；`ORSUS_TELEMETRY_MODE=DISABLED` 可关闭它。

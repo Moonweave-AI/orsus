@@ -1,6 +1,6 @@
 /** Define a database with its first columns and icon. */
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { Select, Button, IconPlusOutlineRegular, IconTrashOutlineRegular, Input, Sheet } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Select, Button, IconPlusOutlineRegular, IconTrashOutlineRegular, Input, Sheet } from '@moonweaveai/orsus-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { SpaceActions } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -54,7 +54,7 @@ export function SpaceDatabaseDefine({ t, create, onClose }: {
     footer={<><Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>{t('confirm.cancel')}</Button>
       <Button type="submit" form={form} size="sm" variant="primary" disabled={busy || !title.trim()}>{t('create.action')}</Button></>}>
     <form className={css.settingsForm} id={form} onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      {failed && <p className={css.error} role="alert">{t('space.actionError')}</p>}
+      {failed && <ErrorBar>{t('space.actionError')}</ErrorBar>}
       <label htmlFor={`${form}-title`}>{t('space.databaseName')}</label>
       <Input data-modal-autofocus id={`${form}-title`} value={title} onChange={(event) => { setTitle(event.target.value) }} required
         maxLength={300} disabled={busy} />

@@ -60,11 +60,11 @@
   - `SshProfileModal.tsx` 提供 Antigravity 风格四阶段实时连接步进器与远程目录浏览；`EnvironmentTargetPill.tsx` 挂载于 `conversation.session.header.actions`，支持 Codex 风格一键切换本机/容器/SSH，并配套 `Cmd+K` 命令面板指令（`command:connect-ssh`、`command:open-workstation`）。
 - **按 Agent 专属虚拟桌面容器（xAI Grok Bot + OpenAI ChatGPT Dots）**：
   - 基于本地多阶段 Colima Docker 镜像 **`orsus/env-core:local`** 与 **`orsus/env-gui:local`**（`build-local.sh`），配合可插拔 `sandbox-adapters.ts`（Docker、SSH-Docker、K8s、MicroVM）、`scope: 'owner'` 持久化 `/workspace` 与浏览器配置卷，以及实时 `DockerEnvironmentProvider` `snapshot` + `restore` 快照回滚（保留容器权限的 `tar --numeric-owner`）。
-  - `AgentPresencePanel.tsx` 渲染 Grok-Bot / Dots 风格的 **`<Agent> 的专属云电脑`** 16:10 实时画中画工作站卡片，展示执行目标徽章、运行/待机遥测与五入口快速启动栏（`browser`、`desktop`、`terminal`、`files`、`snapshot`），点击进入四模式工作站控制台（`Browser`/`Desktop`/`Terminal`/`Files`）并支持 Grok-Bot 零 token 例程固化（`@Remote compileRoutine`）。
+  - 在智能体资料页（侧边预览或完整页面）以及与它的私信详情中，可以在当前页面旁打开它的电脑：**打开电脑**按钮显示电脑正在运行、已停止还是尚未创建，并提供桌面、浏览器、终端与文件（`client-ui-environment-view` 的 `openResidentComputer`）。此操作打开或恢复智能体的主会话，并为还没有电脑的智能体分配一台。
 
 ## 权威子系统 6：主动运行时、同构扩展、无损更新、富输出、深度记忆与多 Harness 集群
 
-- **7×24 主动运行时（`heartbeat`、`intervention`、`duty`、`apps/desktop/src/presence.ts`、`client-ui-home-inbox`、`client-ui-environment-view`）**：打通全部 5 类事件源（消息、心跳、定时任务、钩子、Webhook）、基于 Electron `powerMonitor` 的空闲/全屏打断门控、主动冷启动简报卡片、可中断异步子会话、右上角 `活动` 动态流、`AgentPresencePanel` 以及支持暂停/恢复的分屏接管。
+- **7×24 主动运行时（`heartbeat`、`intervention`、`duty`、`apps/desktop/src/presence.ts`、`client-ui-home-inbox`、`client-ui-environment-view`）**：打通全部 5 类事件源（消息、心跳、定时任务、钩子、Webhook）、基于 Electron `powerMonitor` 的空闲/全屏打断门控、主动冷启动简报卡片、可中断异步子会话、支持暂停/恢复的分屏接管。
 - **分类扩展与 100% 同构安装器（`client-ui-customize`、`workspace-people`、`plugin-market`、`skill-filesystem`、`capability-catalog`）**：废弃 `SourceDialog`，按语义领域对能力分组，支持注册外部插件市场、在磁盘上开关与删除规范 `SKILL.md`、对称执行 MCP/插件常驻授权，并向模型暴露同构的 `capability_request` 工具。
 - **无损自动更新与零重置迁移（`apps/desktop`、`apps/desktop-host`、`home-paths`、`ui-settings-general`、`ui-sidebar`）**：在设置页内联挂载 `UpdateStatusCard`，支持 macOS/Windows 应用更新并重启，更新前备份 `.credentials.yaml`、`settings.json`、`orsus.sqlite`、`sessions/`、`memory/` 与 `skills/`，在跨版本启动时完整保留已迁移的 Cantilune/Orsus 凭证、引导状态与 SQLite 数据。
 - **GPT 级富交互输出块（`ui-primitives/markdown`、`client-ui-comms`、`core/system-prompt`、`bundle/web-app`）**：提供声明式富排版块（`callout`、`timeline`、`data-table`、`bento/columns`、`accordion`、`diff`、`carousel` 与通用 Markdown `tabs`），组件内部完整解析 `orsus://` 引用，为沟通页注入 `MarkdownDelegateProvider`，加固 HTML 产物 iframe，并在系统提示词装配中注入精简的 `RICH_LAYOUT_GUIDANCE`。

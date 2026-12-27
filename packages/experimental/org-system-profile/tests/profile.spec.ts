@@ -249,13 +249,12 @@ describe('organization system profile bundle', () => {
     expect(prefix).toContain('memory_recall')
     expect(prefix).toContain('fan_out_harnesses')
     expect(row('worktree').name).toBe('@moonweaveai/orsus-experimental-worktree')
-    const mountedIds = new Set(rows.map(entry => entry.id))
-    expect(mountedIds.has('subagent-claude-code')).toBe(false)
-    expect(mountedIds.has('subagent-codex')).toBe(false)
+    // Installed command-line agents work without a plugin of their own.
+    for (const id of ['subagent-claude-code', 'subagent-codex']) expect(row(id).config).toEqual({ forwardApprovals: true })
     expect(row('subagent-acp-opencode').config).toEqual({ preset: 'opencode', permission: 'orsus-approval' })
     expect(row('subagent-acp-antigravity').config).toEqual({ preset: 'antigravity', permission: 'orsus-approval' })
     expect(row('subagent-acp-gemini').config).toEqual({ preset: 'gemini-cli', permission: 'orsus-approval' })
-    expect(row('heartbeat').config).toEqual({ enableDefaultAgendas: true })
+    expect(row('heartbeat').config).toEqual({ enableDefaultAgendas: true, dreamerAutoEnabled: false })
     const standardOverride = parsed.find(entry => entry.id === 'preset-standard')
     const standardPlugins = (standardOverride?.config?.plugins ?? []) as readonly { id?: string }[]
     expect(standardPlugins.some(entry => entry.id === 'persona')).toBe(false)

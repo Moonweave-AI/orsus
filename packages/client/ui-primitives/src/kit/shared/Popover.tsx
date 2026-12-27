@@ -1,7 +1,9 @@
 /** Portal popover anchored to an element, and the Dropdown button built on it. */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { focusWithoutRing } from '../../focus.ts'
 import { useOverlayDocument, windowOf } from '../../overlay-document.ts'
+import { overlayTopMargin } from '../../overlay-top-margin.ts'
 import { cx } from '../cx.ts'
 import css from '../kit.module.css'
 import { isComposingKey } from '../../keyboard-composition.ts'
@@ -41,23 +43,25 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
   const overlayDocument = useOverlayDocument()
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
-  const [pos, setPos] = useState<{ top: number; left: number; w: number | undefined; origin: string } | null>(null)
+  const [pos, setPos] = useState<{ top: number; left: number; w: number | undefined; maxH: number; origin: string } | null>(null)
   useLayoutEffect(() => {
     if (!open || anchor.current === null || ref.current === null) return
     const view = windowOf(anchor.current)
     const place = () => {
       if (anchor.current === null || ref.current === null) return
       const a = anchor.current.getBoundingClientRect()
+      const topMargin = overlayTopMargin(8, view.document)
+      const maxH = Math.max(120, view.innerHeight - topMargin - 8)
       const rawW = matchWidth === true ? a.width : width
       const w = rawW === undefined ? undefined : Math.min(rawW, Math.max(0, view.innerWidth - 16))
       // Layout size: the opening animation scales the rendered box.
       const popWidth = w ?? ref.current.offsetWidth
-      const height = ref.current.offsetHeight
-      const left = Math.max(8, Math.min(align === 'end' ? a.right - popWidth : a.left, view.innerWidth - popWidth - 8))
+      const height = Math.min(ref.current.offsetHeight, maxH)
+      const left = Math.max(8, Math.min(align === 'end' ? a.right - popWidth : a.left, Math.max(8, view.innerWidth - popWidth - 8)))
       const below = a.bottom + 4
-      const flip = below + height > view.innerHeight - 8 && a.top > view.innerHeight - a.bottom
-      const top = Math.max(8, Math.min(flip ? a.top - 4 - height : below, view.innerHeight - height - 8))
-      setPos({ top, left, w, origin: `${flip ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}` })
+      const flip = below + height > view.innerHeight - 8 && a.top - topMargin > view.innerHeight - a.bottom
+      const top = Math.max(topMargin, Math.min(flip ? a.top - 4 - height : below, Math.max(topMargin, view.innerHeight - height - 8)))
+      setPos({ top, left, w, maxH, origin: `${flip ? 'bottom' : 'top'} ${align === 'end' ? 'right' : 'left'}` })
     }
     // Moving between menu levels changes the popover's size while it stays open.
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place)
@@ -72,8 +76,10 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
     if (!open) return
     const trigger = anchor.current
     const focusFirst = () => {
-      const target = ref.current?.querySelector<HTMLElement>('[data-sel-search] input') ?? ref.current?.querySelector<HTMLElement>(`[aria-selected="true"],${MENU_ROLES},[role="option"]`)
-      target?.focus()
+      const searchInput = ref.current?.querySelector<HTMLElement>('[data-sel-search] input')
+      if (searchInput != null) { searchInput.focus(); return }
+      const target = ref.current?.querySelector<HTMLElement>(`[aria-checked="true"],[aria-selected="true"],${MENU_ROLES},[role="option"]`)
+      if (target != null) focusWithoutRing(target)
     }
     const raf = requestAnimationFrame(() => {
       focusFirst()
@@ -157,6 +163,7 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
           left: pos?.left ?? -9999,
           width: pos?.w,
           maxWidth: 'calc(100vw - 16px)',
+          ...(pos === null ? {} : { maxHeight: pos.maxH }),
           transformOrigin: pos?.origin,
           visibility: pos === null ? 'hidden' : 'visible',
         }}>

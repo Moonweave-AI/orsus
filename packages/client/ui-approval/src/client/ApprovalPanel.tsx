@@ -1,13 +1,16 @@
 /** Inline approval card for one pending approval waterfall. */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, IconShieldOutlineMedium, IconShieldOutlineRegular, isHtmlElement, keyHint, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconShieldOutlineMedium, IconShieldOutlineRegular, isHtmlElement, keyHint, kit, toolDisplayName, pluginDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import { requestWords } from './request-words.ts'
 import { reviewShortcut } from './review-shortcut.ts'
-import type { ApprovalComposerProps, ApprovalGrantScope, PendingApproval } from './contract/slots.ts'
+import type { ApprovalComposerProps, ApprovalGrantScope, ApprovalRequester, PendingApproval } from './contract/slots.ts'
 import type { ApprovalCardTranslate } from './ApprovalCardView.tsx'
 import { ComputerActReviewCard } from './ComputerActReviewCard.tsx'
 import { resolveApprovalRisk } from './risk.ts'
 import css from './ApprovalPanel.module.css'
+
+/** Longest reason, in characters, that serves as the card's title. */
+const HEADLINE_LENGTH = 72
 
 /**
  * Render every approval pending in the matched request's Session, oldest first. Only the first card takes
@@ -20,8 +23,42 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
   const live = props.usePendingApprovals(list => list)
   const inSession = live.filter(pending => pending.sessionId === matched.sessionId)
   const shown = inSession.includes(matched) ? inSession : [matched, ...inSession]
+  // Waiting requests of the first card's tool can be allowed together; each is still decided on its own.
+  const alike = shown.filter(pending => pending.toolName === shown[0]?.toolName && pending.computerAct === undefined
+    && !pending.locked && props.canApprove?.(pending) !== false)
+  const [allowing, setAllowing] = useState(false)
+  const [queueFailure, setQueueFailure] = useState<'denied' | 'failed' | null>(null)
+  const allowAlike = (): void => {
+    if (allowing) return
+    setAllowing(true)
+    setQueueFailure(null)
+    void (async () => {
+      for (const pending of alike) {
+        if (props.allowPendingInteraction !== undefined && !(await props.allowPendingInteraction())) {
+          setQueueFailure('denied')
+          return
+        }
+        if (pending.answerable) await pending.answer('allowed-once')
+      }
+    })().catch(() => {
+      setQueueFailure('failed')
+    }).finally(() => { setAllowing(false) })
+  }
   return (
     <div className={css.stack}>
+      {shown.length > 1 && (
+        <div className={css.queue}>
+          <span>{props.t('waitingCount', { count: shown.length })}</span>
+          {alike.length > 1 && (
+            <Button size="xs" variant="secondary" disabled={allowing} onClick={allowAlike}>
+              {props.t('allowAlike', { count: alike.length })}
+            </Button>
+          )}
+        </div>
+      )}
+      {queueFailure !== null && (
+        <ErrorBar onDismiss={() => { setQueueFailure(null) }}>{props.t(queueFailure)}</ErrorBar>
+      )}
       {shown.map((approval, index) => (
         <ApprovalRequestCard
           key={approval.key}
@@ -30,6 +67,7 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
           detail={approval.callId === undefined || approval.computerAct !== undefined
             ? null
             : props.renderSlot('conversation.approval.detail', { callId: approval.callId })}
+          requester={props.requesterOf?.(approval)}
           shortcuts={index === 0}
           locked={approval.locked || props.canApprove?.(approval) === false}
           t={props.t}
@@ -51,6 +89,8 @@ export interface ApprovalRequestCardProps {
   readonly reason: string | undefined
   /** Full content of the call, shown while the details are open. */
   readonly detail: ReactNode
+  /** Agent shown when the request names none. */
+  readonly requester?: ApprovalRequester | undefined
   /** One-line form of the content for the collapsed card; defaults to `detail`. */
   readonly preview?: ReactNode
   /** Further command shown beside the decisions. */
@@ -85,7 +125,7 @@ export interface ApprovalRequestCardProps {
  */
 export function ApprovalRequestCard({
   pending, reason, detail, preview = detail, action: extraAction, shortcuts = true, grants, locked, t, guard, applyScopeGrant,
-  loadCropImage, onTakeControl, review,
+  loadCropImage, onTakeControl, review, requester,
 }: ApprovalRequestCardProps) {
   const [answered, setAnswered] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -163,8 +203,9 @@ export function ApprovalRequestCard({
   }
   const actorName = pending.actorName !== undefined && pending.actorName.trim() !== ''
     ? pending.actorName.trim()
-    : t('agentActor')
-  const consequence = reason ?? pending.riskReason ?? t(`what.${action}`, { toolName: pending.toolName })
+    : requester?.name ?? t('agentActor')
+  const actorId = pending.agentId ?? requester?.id
+  const consequence = reason ?? pending.riskReason ?? t(`what.${action}`, { toolName: toolDisplayName(pending.toolName) })
   const rows: [string, ReactNode][] = [[t('scope'), t('scope.once')]]
   if (tier !== undefined) rows.push([t('tier'), <span key="tier">{t('riskTier', { tier })}</span>])
   if (pending.impactScope !== undefined && pending.impactScope !== '') {
@@ -174,7 +215,7 @@ export function ApprovalRequestCard({
     rows.push([t('matchedRule'), <span key="matchedRule" className={css.command}>{pending.matchedRule}</span>])
   }
   if (pending.pluginId !== undefined && pending.pluginId !== '') {
-    rows.push([t('plugin'), <span key="plugin" className={css.command}>{pending.pluginId}</span>])
+    rows.push([t('plugin'), <span key="plugin" className={css.command}>{pluginDisplayName(pending.pluginId)}</span>])
   }
   const hasDetails = detail !== null
     || tier !== undefined
@@ -193,6 +234,8 @@ export function ApprovalRequestCard({
         : t('risk.low')
   const words = requestWords(pending.toolName, consequence)
   const compactReason = consequence.replace(/\s+/gu, ' ').trim()
+  // One short sentence says what will happen better than the tool's name; a longer text stays below the title.
+  const sentenceIsTitle = words === undefined && compactReason !== '' && compactReason.length <= HEADLINE_LENGTH
   const decisions = (denyLabel: string, allowLabel: string): ReactNode => (
     <>
       {extraAction}
@@ -208,7 +251,7 @@ export function ApprovalRequestCard({
       )}
       {offered.includes('session') && (
         <Button size="sm" variant="secondary" disabled={answered} onClick={() => { answer('allowed-once', 'session') }}>
-          {t('allowSession')}
+          {t(pending.jobScoped ? 'allowJob' : 'allowSession')}
         </Button>
       )}
       <Button size="sm" variant={shortcuts ? 'primary' : 'secondary'} disabled={answered} onClick={() => { answer('allowed-once', 'once') }}>
@@ -237,7 +280,7 @@ export function ApprovalRequestCard({
             sessionId={pending.sessionId}
             payload={pending.computerAct}
             actorName={actorName}
-            agentId={pending.agentId}
+            agentId={actorId}
             titleId={titleId}
             keyHints={shortcuts}
             disabled={answered}
@@ -254,7 +297,7 @@ export function ApprovalRequestCard({
           <section className={css.review} data-risk={risk} data-approval-review="">
             <div className={css.reviewHead}>
               <span className={css.reviewTile} aria-hidden="true">
-                <kit.PersonAvatar id={pending.agentId} name={actorName} kind="agent" size={24} />
+                <kit.PersonAvatar id={actorId} name={actorName} kind="agent" size={24} />
               </span>
               <div className={css.reviewText}>
                 <h3 id={titleId} className={css.reviewTitle}>{consequence}</h3>
@@ -281,11 +324,13 @@ export function ApprovalRequestCard({
             <div className={css.body}>
               <div className={css.headerRow}>
                 <span className={css.tile} aria-hidden="true">
-                  <kit.PersonAvatar id={pending.agentId} name={actorName} kind="agent" size={24} />
+                  <kit.PersonAvatar id={actorId} name={actorName} kind="agent" size={24} />
                 </span>
                 <div className={css.headerMain}>
                   <span className={css.actorName}>{actorName}</span>
-                  <h3 id={titleId} className={css.headline}>{words?.title ?? t('escalation', { toolName: pending.toolName })}</h3>
+                  <h3 id={titleId} className={css.headline}>
+                    {words?.title ?? (sentenceIsTitle ? compactReason : t('escalation', { toolName: toolDisplayName(pending.toolName) }))}
+                  </h3>
                 </div>
                 <div className={css.headerMeta}>
                   <span className={css.risk} data-risk={risk}>{riskLabel}</span>
@@ -304,7 +349,7 @@ export function ApprovalRequestCard({
               {!expanded && (
                 <div className={css.previewRow}>
                   {words === undefined
-                    ? <p className={css.reasonCompact} title={compactReason}>{compactReason}</p>
+                    ? !sentenceIsTitle && <p className={css.reasonCompact} title={compactReason}>{compactReason}</p>
                     : (
                       <>
                         {words.sent !== '' && <p className={`${css.reasonCompact} ${css.sent}`}>{words.sent}</p>}
@@ -345,7 +390,7 @@ export function ApprovalRequestCard({
             )}
           </section>
         )}
-        {failure !== null && <p className={css.failure} role="alert">{t(failure)}</p>}
+        {failure !== null && <ErrorBar>{t(failure)}</ErrorBar>}
       </div>
     </div>
   )

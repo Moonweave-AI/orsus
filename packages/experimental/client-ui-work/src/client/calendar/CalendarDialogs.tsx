@@ -44,6 +44,8 @@ export interface CalendarOverlaysProps {
   readonly onSetCancel: (ids: string[] | null) => void
   readonly onSetMore: (more: null | 'ics' | 'task' | 'milestones' | 'activity' | 'labels') => void
   readonly onSetMsProject: (projectId: Id) => void
+  readonly onOpenDayView?: ((dayOff: number) => void) | undefined
+  readonly onReserveTaskToday?: ((task: Task) => void) | undefined
 }
 
 /**
@@ -54,7 +56,7 @@ export interface CalendarOverlaysProps {
 export function CalendarOverlays({
   useShared, cursor, nowHour, soleProject, tasks, allBlocks, peekId, popover, editBlock, editDay,
   del, cancel, more, msProject, openDoc, onSetPeekId, onSetPopover, onSetEditBlock,
-  onSetDel, onSetCancel, onSetMore, onSetMsProject,
+  onSetDel, onSetCancel, onSetMore, onSetMsProject, onOpenDayView, onReserveTaskToday,
 }: CalendarOverlaysProps) {
   const t = useT(); const d = useDo(); const nm = useName(); const personOf = usePersonOf(); const work = useWork()
   const peeked = tasks.find(x => x.id === peekId)
@@ -109,6 +111,15 @@ export function CalendarOverlays({
         target={popover} allBlocks={allBlocks} tasks={tasks} nowHour={nowHour}
         onClose={() => { onSetPopover(null) }} onEdit={onSetEditBlock}
         onDuplicate={duplicateBlock} onDelete={deleteBlock} onOpenTask={onSetPeekId}
+        onOpenMilestone={(pid) => { onSetMsProject(pid); onSetMore('milestones') }}
+        onOpenProject={(pid) => {
+          if (typeof window !== 'undefined') window.location.hash = `#/projects/project/${encodeURIComponent(pid)}`
+        }}
+        onOpenSchedule={(sid) => {
+          if (typeof window !== 'undefined') window.location.hash = `#/automations/${encodeURIComponent(sid)}`
+        }}
+        onOpenDayView={onOpenDayView}
+        onReserveTaskToday={onReserveTaskToday}
       />
 
       {!work.readOnly && editBlock !== null && (

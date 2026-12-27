@@ -10,7 +10,7 @@ import type {
 } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { InboxState } from '@moonweaveai/orsus-agent/types'
 import type { PendingSubmission } from '@moonweaveai/orsus-api-session-controller/client'
-import {
+import { ErrorBar,
   EmptyState, Button, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { isAtOrOutside } from '../contract/group-tree.ts'
@@ -26,6 +26,7 @@ import { selectChatOrigin } from './chat-origin.ts'
 import { fileMediaUrl, resolveWorkspacePath } from '@moonweaveai/orsus-util-workspace-path'
 import a11yCss from './accessibility.module.css'
 import css from './ChatView.module.css'
+import { OpenFailure } from './OpenFailure.tsx'
 
 /** Host/OS refusal text for the file-open dialog; empty throws keep a locale fallback. */
 function openFailureMessage(error: unknown, fallback: string): string {
@@ -204,7 +205,7 @@ export function ChatView({
     desiredNavigation.current = openState === 'open' ? destination : null
     navigationAttempt.current = null
     setLoadedDestination(null)
-    setNavigationError(null)
+    if (destination !== null || openState !== 'open') setNavigationError(null)
     return () => { desiredNavigation.current = null }
   }, [destination, openState])
   useEffect(() => {
@@ -212,9 +213,9 @@ export function ChatView({
     navigationAttempt.current = destination
     void loadThrough(destination.seq).then(() => {
       if (desiredNavigation.current === destination) setLoadedDestination(destination)
-    }, (error: unknown) => {
+    }, () => {
       if (desiredNavigation.current !== destination) return
-      setNavigationError(openFailureMessage(error, t('navigation.failed')))
+      setNavigationError(t('navigation.failed'))
       acknowledgeNavigation(destination)
     })
   }, [destination, openState, loadingOlder, loadThrough, acknowledgeNavigation, t])
@@ -410,7 +411,7 @@ export function ChatView({
 
   return (
     <div className={css.frame}>
-      {navigationError === null ? null : <p role="alert">{navigationError}</p>}
+      {navigationError === null ? null : <ErrorBar onDismiss={() => { setNavigationError(null) }}>{navigationError}</ErrorBar>}
       {!scoped && scroll.initialized && (
         <TurnNavigator
           items={railItems}
@@ -426,15 +427,7 @@ export function ChatView({
             data-chat-motion={deferCompletedTurns && scroll.initialized
               && (running || motionTail || pendingInputs.length > 0) ? '' : undefined}>
             {openState === 'loading' && <div className={css.hint}>{t('chat.loadingHistory')}</div>}
-            {openState === 'error' && openError !== null && (entries.length === 0
-              ? <div role="alert">
-                <EmptyState illustration="error" title={t('chat.loadErrorTitle')}
-                  body={t('chat.loadError', { message: openError.message, code: openError.code })} />
-              </div>
-              : <div className={css.openError}>
-                {t('chat.loadError', { message: openError.message, code: openError.code })}
-              </div>
-            )}
+            {openState === 'error' && openError !== null && <OpenFailure error={openError} empty={entries.length === 0} t={t} />}
             {hasMore && (!scoped || entries.length === 0) && (
               <div className={css.older}>
                 <Button variant="secondary" size="sm" disabled={loadingOlder} onClick={scroll.loadEarlier}>

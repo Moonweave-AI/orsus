@@ -47,3 +47,9 @@ it('honors the host navigation projection even when a readable report has an unr
   expect(snapshot.pages.some(page => page.id === hiddenParentReport.page.id)).toBe(true)
   expect(ordinaryNavigationPages(undefined)).toEqual([])
 })
+
+it('never lists the internal records behind agent personas', () => {
+  const page = (id: string, organizationRole: string | null) => ({ id, kind: 'organization', organizationRole, lifecycle: 'active' })
+  const pages = [page('persona', 'index'), page('folder', 'folder')] as never
+  expect(ordinaryNavigationPages({ pages, taskMeta: [] }).map(item => item.id)).toEqual(['folder'])
+})

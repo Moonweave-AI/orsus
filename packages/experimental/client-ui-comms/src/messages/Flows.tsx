@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
+import { ErrorBar,
   ConfirmDialog, Dialog, EntityRichText, IconArrowLeftOutlineRegular, IconChevronDownOutlineRegular, IconPlusOutlineRegular,
   IconSearchOutlineRegular, Menu, QuietArea, SettingRow, SettingsDialog, kit,
   isComposingKey,
@@ -59,7 +59,7 @@ export function AddMember({ t, dir, group, note, onInvite, onClose }: AddMemberP
       </div>
       <div className={css.candidates}>
         {full && <p className={`${css.caption} ${css.c3}`}>{t('theGroupIsFullRemove')}</p>}
-        {note !== '' && <p className={css.caption} role="alert">{note}</p>}
+        {note !== '' && <ErrorBar>{note}</ErrorBar>}
         {list.map(person => (
           <button key={person.id} type="button" className={css.sugRow} disabled={full}
             aria-label={t('addPerson', { name: person.name })} onClick={() => { onInvite(person.id) }}>

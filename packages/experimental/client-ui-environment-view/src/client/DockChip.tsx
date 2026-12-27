@@ -4,11 +4,13 @@
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view/client/DockChip
  */
 
-import { Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { ActivityGlyph, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { useEffect, type ReactNode } from 'react'
 import { Monitor } from 'lucide-react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { DeskItem, DeskSignInState, DeskThumbnailFrame } from '../types.ts'
+import { deskStateKey } from './DeskStrip.tsx'
+import { deskTitle } from './desk-title.ts'
 import type { EnvironmentViewModel, EnvironmentViewState } from './model.ts'
 import type { EnvironmentViewKey, NS } from './locales.ts'
 import type { EnvironmentTranslate } from './SshProfileModal.tsx'
@@ -36,16 +38,16 @@ export interface DockChipProps {
 export function DockChip(props: DockChipProps): ReactNode {
   const { activeDesk, signIn, thumbnail, onOpenDock, t } = props
   const needsSignIn = signIn?.active === true
+  const runState = activeDesk?.runState ?? 'idle'
   const statusKey = needsSignIn
     ? 'dockSize.chipStatusSignIn'
-    : activeDesk?.runState === 'working'
+    : runState === 'working'
       ? 'dockSize.chipStatusLive'
-      : 'dockSize.chipStatusIdle'
-  const label = activeDesk === undefined || activeDesk.place === 'mine'
-    ? t('strip.thisComputer')
-    : activeDesk.place === 'tab'
-      ? activeDesk.title?.trim() || t('strip.browserTab')
-      : activeDesk.agentName ? t('strip.agentComputer', { agent: activeDesk.agentName }) : activeDesk.label
+      : runState === 'idle' ? 'dockSize.chipStatusIdle' : deskStateKey(runState)
+  const activity = needsSignIn || runState === 'asking' || runState === 'signin'
+    ? 'needsYou'
+    : runState === 'working' ? 'thinking' : runState === 'paused' ? 'paused' : undefined
+  const label = activeDesk === undefined ? t('strip.thisComputer') : deskTitle(activeDesk, t)
 
   return (
     <Button
@@ -71,6 +73,7 @@ export function DockChip(props: DockChipProps): ReactNode {
       )}
       <span className={css.dockChipLabel}>{label}</span>
       <span className={css.dockChipStatus} data-status={needsSignIn ? 'signin' : activeDesk?.runState ?? 'idle'}>
+        {activity !== undefined && <ActivityGlyph kind={activity} size={11} />}
         {t(statusKey)}
       </span>
     </Button>

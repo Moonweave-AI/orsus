@@ -1,6 +1,6 @@
 /** General Settings control for shared developer-tool visibility and previews. */
 import { useState } from 'react'
-import { Switch } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Switch } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import css from './DeveloperToolsRow.module.css'
@@ -25,7 +25,7 @@ export function DeveloperToolsRow({ useDeveloperTools, setEnabled, t }:
     <div>
       <div className={css.title}>{t('developerTools.title')}</div>
       <div className={css.description}>{t('developerTools.description')}</div>
-      {failed && <div role="alert">{t('developerTools.error')}</div>}
+      {failed && <ErrorBar>{t('developerTools.error')}</ErrorBar>}
     </div>
     <Switch checked={enabled} disabled={busy} label={t('developerTools.title')}
       onChange={(next) => {

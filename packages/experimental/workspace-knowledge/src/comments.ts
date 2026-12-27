@@ -15,6 +15,7 @@ import {
   type ActionDefinition, type EntityFilter, type EntityPage, type EntityRefResolution, type EntitySummary,
   type InferObject, type KindAdapter, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { mentionedIds, notifyMentions } from './mention-notices.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import type { AttachmentRow, CommentAnchorRow, GoalCommentRow } from './schema.ts'
 import { pageById } from './paging.ts'
@@ -97,15 +98,39 @@ export function resolveAnchors(
   return out
 }
 
+/** Synthetic author id recorded in the Space ledger when an unbound agent session comments on a ledger page. */
+const UNBOUND_LEDGER_AGENT = 'orsus-agent'
+
+function ledgerCommentAuthor(actor: WorkspaceActor): string {
+  return actor.agentAuthored === true ? UNBOUND_LEDGER_AGENT : actor.id
+}
+
+function actorForMember(actor: WorkspaceActor): string | undefined {
+  if (actor.kind === 'agent') return actor.forMember !== undefined && actor.forMember !== actor.id ? actor.forMember : undefined
+  if (actor.agentAuthored === true) return actor.forMember
+  return undefined
+}
+
 function entity(ports: KnowledgePorts, comment: Comment): WorkspaceEntity {
   const page = ports.space.getPage(comment.pageId)!
   const moved = ports.domain.table('comment_anchor').get(comment.id)
   const shown = anchorOf(comment, moved)
+  const isUnboundAgent = comment.authorId === UNBOUND_LEDGER_AGENT
+  const isResidentAuthor = ports.residents?.get(comment.authorId) !== undefined
+  const signer = ports.domain.table('comment_signer').get(comment.id)
+  const recorded = typeof comment.accessPrincipalId === 'string' && comment.accessPrincipalId.trim() !== ''
+    && comment.accessPrincipalId !== comment.authorId
+    && ports.residents?.get(comment.accessPrincipalId) === undefined
+    ? comment.accessPrincipalId
+    : undefined
+  const accessMember = signer === undefined ? recorded : signer.forMember
   return {
     id: EntityId(comment.id),
     rev: Math.max(commentRev(comment), moved?.rev ?? 0),
     on: { kind: page.kind === 'task' ? 'task' : 'doc', id: comment.pageId },
     by: comment.authorId,
+    ...(isUnboundAgent ? { agentAuthored: true } : {}),
+    ...((isUnboundAgent || isResidentAuthor) && accessMember !== undefined ? { forMember: accessMember } : {}),
     text: comment.body,
     at: Date.parse(comment.createdAt),
     ...comment.editedAt === null ? {} : { edited: true },
@@ -153,6 +178,8 @@ function findPublic(ports: KnowledgePorts, id: string, actor: WorkspaceActor): P
 function goalEntity(row: GoalCommentRow): WorkspaceEntity {
   return {
     id: EntityId(row.id), rev: row.rev, on: { kind: row.kind ?? 'goal', id: row.goalId }, by: row.by, text: row.text, at: row.at,
+    ...row.agentAuthored === true ? { agentAuthored: true } : {},
+    ...row.forMember === undefined ? {} : { forMember: row.forMember },
     ...row.edited === true ? { edited: true } : {},
     ...row.resolved === undefined ? {} : { resolved: true, resolvedBy: row.resolved.by },
     ...row.parent === undefined ? {} : { parent: row.parent },
@@ -473,21 +500,50 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
           target: { kind: COMMENT_KIND, id: EntityId(on.id), label },
           text: { key: 'comment.created', params: { title: label } },
           async apply() {
+            const forMember = actorForMember(actor)
             if (!on.ledger) {
               const row: GoalCommentRow = {
                 id: input.id ?? `gc-${randomUUID()}`, spaceId: actor.spaceId, kind: onRef.kind === 'task' ? 'task' : 'goal', goalId: onRef.id, by: actor.id, text: input.text, at: ports.now(), rev: input.id === undefined ? 1 : ports.now(),
+                ...actor.agentAuthored === true ? { agentAuthored: true } : {},
+                ...forMember === undefined ? {} : { forMember },
                 ...input.parent === undefined ? {} : { parent: input.parent },
               }
               await putGoal(row)
               await workspace.indexEntityRefs(actor.spaceId, { kind: COMMENT_KIND, id: row.id, title: label }, [input.text])
               return { value: { id: row.id }, patches: [patch(row.id, row.rev)] }
             }
+            const accessId = forMember !== undefined && ports.space.getPrincipal(forMember) !== undefined
+              ? forMember
+              : spaceActorId(ports, actor)
+            // A reply stays on the revision of the comment it answers, which an edit of the page leaves behind.
+            const answered = input.parent === undefined ? undefined : ledgerComment(ports, input.parent, actor)
+            const revisionId = answered?.revisionId ?? ports.space.getPage(onRef.id)!.headRevisionId
+            // The ledger takes a selection only for a block of its revision. A page stored as text has one block of its
+            // own, so the editor's selection is then kept beside the comment.
+            const stored = input.anchor !== undefined && answered === undefined
+              && ports.space.listRevisions(onRef.id).find(row => row.id === revisionId)?.blocks.some(block => block.id === input.anchor!.block) === true
+            const anchor = stored ? input.anchor : undefined
+            // An agent picked from the list is asked to reply, as one typed as `@name` is.
+            const picked = actor.kind === 'human' && actor.agentAuthored !== true
+              ? mentionedIds(input.text, 'agent').find(id => ports.space.listAgents(actor.spaceId).some(agent => agent.id === id && agent.status === 'active'))
+              : undefined
             const { comment } = await guard(() => ports.space.addComment({
-              pageId: onRef.id, revisionId: ports.space.getPage(onRef.id)!.headRevisionId, authorId: actor.id, body: input.text, parentId: input.parent ?? null,
-              anchor: input.anchor === undefined ? '' : `${input.anchor.block}:${input.anchor.from}-${input.anchor.to}`,
-              anchorUnit: input.anchor === undefined ? 'none' : 'char',
-              selection: input.anchor === undefined ? null : { quote: input.anchor.quote, ranges: [{ blockId: input.anchor.block, start: input.anchor.from, end: input.anchor.to }] },
-            }, spaceActorId(ports, actor)))
+              pageId: onRef.id, revisionId, authorId: ledgerCommentAuthor(actor), body: input.text, parentId: input.parent ?? null,
+              anchor: anchor === undefined ? '' : `${anchor.block}:${anchor.from}-${anchor.to}`,
+              anchorUnit: anchor === undefined ? 'none' : 'char',
+              selection: anchor === undefined ? null : { quote: anchor.quote, ranges: [{ blockId: anchor.block, start: anchor.from, end: anchor.to }] },
+              ...picked === undefined ? {} : { mentionedPrincipalIds: [picked] },
+            }, accessId))
+            if (input.anchor !== undefined && !stored && answered === undefined) {
+              const row: CommentAnchorRow = { commentId: comment.id, spaceId: actor.spaceId, ...input.anchor, detached: false, rev: commentRev(comment) }
+              await ports.domain.transaction((tx) => { tx.table('comment_anchor').put(comment.id, row) })
+            }
+            await notifyMentions(ports, actor, onRef.id, 'comment', input.text)
+            if (actor.kind === 'agent' || actor.agentAuthored === true) {
+              await ports.domain.transaction((tx) => {
+                tx.table('comment_signer').put(comment.id, { commentId: comment.id, ...forMember === undefined ? {} : { forMember } })
+              })
+            }
             await workspace.indexEntityRefs(actor.spaceId, { kind: COMMENT_KIND, id: comment.id, title: label }, [input.text])
             return { value: { id: comment.id }, patches: [patch(comment.id, commentRev(comment))] }
           },
@@ -548,8 +604,9 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
               await workspace.indexEntityRefs(actor.spaceId, { kind: COMMENT_KIND, id: next.id, title: commentTarget.label }, [input.text])
               return { value: null, patches: [patch(next.id, next.rev)] }
             }
-            const next = await guard(() => ports.space.editComment(input.id, input.text, actor.id, before.comment.body, spaceActorId(ports, actor)))
+            const next = await guard(() => ports.space.editComment(input.id, input.text, ledgerCommentAuthor(actor), before.comment.body, spaceActorId(ports, actor)))
             await workspace.indexEntityRefs(actor.spaceId, { kind: COMMENT_KIND, id: input.id, title: commentTarget.label }, [input.text])
+            await notifyMentions(ports, actor, before.comment.pageId, 'comment', input.text, previous)
             return { value: null, patches: [patch(input.id, commentRev(next))] }
           },
           inverse: () => ({ action: 'editComment', input: { id: input.id, text: previous } }),
@@ -609,7 +666,7 @@ export function registerComments(workspace: WorkspaceDomainService, ports: Knowl
               })
               return { value: null, patches: [patch(input.id, before.row.rev + 1, 'drop')] }
             }
-            const next = await guard(() => ports.space.deleteComment(input.id, actor.id, spaceActorId(ports, actor)))
+            const next = await guard(() => ports.space.deleteComment(input.id, ledgerCommentAuthor(actor), spaceActorId(ports, actor)))
             return { value: null, patches: [patch(input.id, commentRev(next), 'drop')] }
           },
           inverse: () => {

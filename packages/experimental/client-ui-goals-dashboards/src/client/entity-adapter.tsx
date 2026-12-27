@@ -16,7 +16,7 @@ import {
   EntityHoverFrame,
   EntityRichText,
   matchesEntityQuery,
-  type EntityStatusTone,
+  type EntityStatusTone, formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { truncateEntitySafeText } from '@moonweaveai/orsus-entity-ref/types'
 import type { WorkspaceState, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
@@ -172,7 +172,7 @@ function buildGoalSnapshot(store: WorkspaceStore, goal: GoalEntity, t: GoalsTran
     status: goal.trashedAt !== undefined ? 'deleted' : 'ready',
     kind: 'goal',
     id: goal.id,
-    title: goal.title.trim() || goal.id,
+    title: goal.title.trim() || formatUiPrimitiveText('gone.goal'),
     subtitle: subtitleParts.join(' · '),
     badge,
     icon: 'goal',
@@ -220,7 +220,7 @@ export function registerGoalEntityAdapter(
         out.push({
           kind: 'goal',
           id: goal.id,
-          title: goal.title.trim() || goal.id,
+          title: goal.title.trim() || formatUiPrimitiveText('gone.goal'),
           subtitle: [healthLabelOf(t, health), ownerName ?? t('owner.none')].join(' · '),
           badge: t('progress', { percent }),
           icon: 'goal',

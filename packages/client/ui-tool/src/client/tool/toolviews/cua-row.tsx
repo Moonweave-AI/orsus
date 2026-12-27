@@ -1,8 +1,9 @@
 /** Keyed toolview for Computer Use (`cua`, `computer`, and built-in `browser_*`) step frames. */
 
 import type { Context } from '@moonweaveai/cordis'
+import { useCallback, useState } from 'react'
 import {
-  IconFollowsystemOutlineRegular, IconGlobeOutlineRegular,
+  ActivityGlyph, activityOfMethod, IconFollowsystemOutlineRegular, IconGlobeOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-locale/client'
@@ -78,6 +79,27 @@ function createDockHandlers(ctx: Context): {
   }
 }
 
+const STEPS_FOLDED_KEY = 'orsus.computerSteps.folded'
+
+function readStepsFolded(): boolean {
+  try { return globalThis.localStorage.getItem(STEPS_FOLDED_KEY) === '1' } catch (_error) {
+    // Restricted storage keeps the default: steps open.
+    return false
+  }
+}
+
+/** Disclosure of one computer step: open until the reader folds a step, which later steps remember. */
+function useStepDisclosure(): ReturnType<ToolCallViewProps['useDisclosure']> {
+  const [expanded, setOpen] = useState(() => !readStepsFolded())
+  const setExpanded = useCallback((open: boolean) => {
+    setOpen(open)
+    try { globalThis.localStorage.setItem(STEPS_FOLDED_KEY, open ? '0' : '1') } catch (_error) {
+      // Restricted storage only loses the remembered choice.
+    }
+  }, [])
+  return { expanded, setExpanded, toggle: () => { setExpanded(!expanded) } }
+}
+
 /**
  * Conversation tool row rendering a Computer Use or Browser step frame card derived purely from
  * raw Session events and persisted `CuaResultMeta`.
@@ -85,15 +107,18 @@ function createDockHandlers(ctx: Context): {
  * @returns Collapsible tool row with embedded {@link CuaStepFrameCard}.
  */
 export function CuaStepRow({
-  toolName, block, sessionId, loadImage, inspect, useDisclosure, t, tc, onFocusStepFrame, onBackToLive,
+  toolName, block, sessionId, loadImage, inspect, t, tc, onFocusStepFrame, onBackToLive,
 }: CuaRowProps) {
   const model = toolRowModel(toolName, block)
   const stepModel = cuaStepFrameModel(toolName, block)
   const surface = stepModel?.surface ?? classifyComputerSurface(toolName) ?? 'computer'
   const title = surface === 'browser' ? tc('title.browser') : tc('title.computer')
-  const icon = surface === 'browser'
-    ? <IconGlobeOutlineRegular size={14} />
-    : <IconFollowsystemOutlineRegular size={14} />
+  // A running step moves like the screen bar does; a finished one keeps the surface's still icon.
+  const icon = model.state === 'running'
+    ? <ActivityGlyph kind={activityOfMethod(stepModel?.method ?? toolName)} />
+    : surface === 'browser'
+      ? <IconGlobeOutlineRegular size={14} />
+      : <IconFollowsystemOutlineRegular size={14} />
   const summaryParts = stepModel === null
     ? [model.summary]
     : [stepModel.method, stepModel.targetApp, stepModel.targetLabel]
@@ -101,7 +126,7 @@ export function CuaStepRow({
 
   return (
     <ToolRow
-      useDisclosure={useDisclosure}
+      useDisclosure={useStepDisclosure}
       t={t}
       variant={model.variant}
       toolName={toolName}

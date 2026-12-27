@@ -50,3 +50,17 @@ describe('Browser address policy', () => {
     expect(parseBrowserAddress('https://example.test', 'null')).toMatchObject({ ok: true })
   })
 })
+
+describe('words typed into the address bar', () => {
+  const search = 'https://search.example/?q='
+
+  it('searches for words and leaves addresses alone', () => {
+    expect(parseBrowserAddress('天气 上海', undefined, search))
+      .toMatchObject({ ok: true, target: { url: `${search}${encodeURIComponent('天气 上海')}` } })
+    expect(parseBrowserAddress('orsus', undefined, search)).toMatchObject({ target: { url: `${search}orsus` } })
+    for (const address of ['example.com', 'localhost:5173', 'intranet:8080/x', 'http://wiki/']) {
+      expect(parseBrowserAddress(address, undefined, search)).toMatchObject({ ok: true,
+        target: { url: expect.not.stringContaining(search) as string } })
+    }
+  })
+})

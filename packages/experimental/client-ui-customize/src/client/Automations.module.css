@@ -14,7 +14,7 @@
 .filterRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-inline: 24px; }
 .search { width: 240px; max-width: 100%; }
 .link { padding: 0; border: 0; background: none; font: inherit; color: var(--dsw-accent-text); text-align: left; cursor: pointer; }
-.link:focus-visible, .open:focus-visible, .sort:focus-visible, .groupToggle:focus-visible, .card:focus-visible, .value:focus-visible, .wayCard:focus-visible { outline-style: solid; outline-offset: 2px; }
+.link:focus-visible, .open:focus-visible, .sort:focus-visible, .groupToggle:focus-visible, .card:focus-visible, .value:focus-visible { outline-style: solid; outline-offset: 2px; }
 
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); color: var(--dsw-text-2); }
 .notice[data-v='danger'] { background: var(--dsw-danger-bg); color: var(--dsw-danger-fg); }
@@ -86,16 +86,9 @@
 .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); }
 
 /* Create automation: description box, then templates beside the flow of the pointed one */
-.create { display: flex; flex-direction: column; gap: 20px; box-sizing: border-box; width: 100%; max-width: 960px; margin-inline: auto; padding: 40px 24px 48px; }
-.createHead { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
-.createTitle { margin: 0; font-size: var(--dsw-font-size-20, 20px); font-weight: 600; color: var(--dsw-text-1); }
+.create { display: flex; flex-direction: column; gap: 20px; box-sizing: border-box; width: 100%; max-width: 960px; margin-inline: auto; padding: 20px 24px 48px; }
 .lead { margin: 2px 0 0; font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); overflow-wrap: anywhere; }
-.wayGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; }
-.wayCard { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 16px; border: 0; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); font: inherit; text-align: left; color: var(--dsw-text-1); cursor: pointer; transition: background var(--dsw-dur-color); }
-@media (hover: hover) { .wayCard:hover { background: var(--dsw-state-hover); } }
-.wayCard[data-active] { background: color-mix(in srgb, var(--dsw-text-1) 5%, var(--dsw-bg-raised)); }
-.wayTitle { margin-top: 4px; font-size: var(--dsw-font-size-15); line-height: 20px; font-weight: 600; }
-.wayBody { font-size: var(--dsw-font-size-13); line-height: 19px; color: var(--dsw-text-3); }
+.wayGrid { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .createSplit { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 24px; align-items: start; }
 .createMain { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .templateBlock { display: flex; flex-direction: column; gap: 12px; }
@@ -200,7 +193,7 @@ button.instruction:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--dsw-f
 }
 
 @container automations (width < 680px) {
-  .wayGrid, .cards, .stripCards { grid-template-columns: minmax(0, 1fr); }
+  .cards, .stripCards { grid-template-columns: minmax(0, 1fr); }
   .table { --rule-columns: minmax(0, 1fr) 100px 56px; padding-inline: 12px; }
   .row > [data-col='runs'], .headRow > [data-col='runs'], .description { display: none; }
   .viewBar, .statsRow, .strip, .filterRow { padding-inline: 12px; }

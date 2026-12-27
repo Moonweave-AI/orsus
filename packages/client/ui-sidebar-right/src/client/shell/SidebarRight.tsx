@@ -3,8 +3,8 @@
  *
  * The frame owns the right column's geometry; this package owns one content
  * tree at the column width, or filling the row under the Conversation when the
- * frame reports a narrow Session column. The expanded mode takes all but a
- * narrow Conversation column; in the bottom row it makes the panel taller.
+ * frame reports a narrow Session column. Fullscreen covers the frame without
+ * moving the mounted tools into another container.
  *
  * Docked content stays mounted while collapsed, hidden. An opening takes its
  * track at once and fades the panel in.
@@ -25,7 +25,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
-import { EmptyState, IconMaximizeOutlineRegular, IconMinimizeOutlineRegular, popupSelector, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { EmptyState, IconMaximizeOutlineRegular, IconMinimizeOutlineRegular, isComposingKey, popupSelector, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@moonweaveai/orsus-client-ui-slots'
@@ -243,7 +243,7 @@ function bodiesFor(panel: PanelProps, tools: ToolWindows): TabRenderer {
         windowDocument={windowDocument}
         seat="sidebar.right.pane.tab"
         fallback={<div data-sidebar-right-unavailable>
-          <EmptyState compact illustration="apps" title={t('tab.unavailableTitle')} body={t('tab.unavailable')} />
+          <EmptyState compact centered illustration="apps" title={t('tab.unavailableTitle')} body={t('tab.unavailable')} />
         </div>}
       />
     )
@@ -308,10 +308,10 @@ function SidebarPanel(panel: PanelProps & { width: number }): ReactNode {
   return (
     <div
       className={css.panel}
-      style={{ width: below ? undefined : width }}
+      style={{ width: wide ? '100%' : below ? undefined : width }}
       onKeyDown={(event) => {
         // Escape restores an expanded panel and closes one at its own width, unless a field, dialog or menu inside takes the key.
-        if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Element)
+        if (event.key !== 'Escape' || isComposingKey(event) || event.defaultPrevented || !(event.target instanceof Element)
           || event.target.closest(`input,textarea,[contenteditable],[role=dialog],${popupSelector}`)) return
         event.preventDefault()
         if (wide) {
@@ -324,7 +324,7 @@ function SidebarPanel(panel: PanelProps & { width: number }): ReactNode {
         requestAnimationFrame(() => { frame.querySelector<HTMLElement>('[data-sidebar-right-toggle]')?.focus() })
       }}
       data-sidebar-right-session={sessionId}
-      data-sidebar-right-panel={below ? 'bottom' : 'push'}
+      data-sidebar-right-panel={wide ? 'fullscreen' : below ? 'bottom' : 'push'}
       data-sidebar-right-open={expanded || undefined}
       // Dockkit hides individual docked hosts; floating descendants remain accessible.
       aria-hidden={(!expanded && surface.layout.floats.length === 0) || undefined}
@@ -420,6 +420,20 @@ export function RightbarSeat({
   useLayoutEffect(() => active
     ? () => { syncPresentation({ shown: false, wide: false }) }
     : undefined, [syncPresentation, active])
+
+  // A click on non-focusable chrome can leave focus on the window instead of the tool.
+  useEffect(() => {
+    if (!shown || !wide) return
+    const restore = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented || isComposingKey(event)) return
+      if (event.target !== document.body && event.target !== document && event.target !== window
+        && !(event.target instanceof Element && event.target.closest('[data-sidebar-right-toggle]'))) return
+      event.preventDefault()
+      toggleFullscreen()
+    }
+    window.addEventListener('keydown', restore)
+    return () => { window.removeEventListener('keydown', restore) }
+  }, [shown, wide, toggleFullscreen])
 
   // The Tab domain is not synced here: the controller adopted this session's
   // store as the runtime minted it and reconciles on the store's own commits,

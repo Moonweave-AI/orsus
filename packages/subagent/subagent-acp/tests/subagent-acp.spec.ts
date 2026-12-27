@@ -711,6 +711,19 @@ describe('orsus-subagent-acp', () => {
     )
   })
 
+  it('says that nobody is signed in when the agent refuses a session for that reason', async () => {
+    await expect(startAcpRun(request(), {
+      command: process.execPath,
+      args: [mockServer],
+      cwd: process.cwd(),
+      permission: 'reject',
+      env: { MOCK_AUTH_REQUIRED: '1' },
+      disposeEofGraceMs: 1000,
+      disposeGraceMs: 100,
+      spawn: spawnSubprocess,
+    })).rejects.toThrow(`subagent-acp: ${expectedFailure('stage: new-session; category: sign-in')}`)
+  })
+
   it('reaps a child whose session/new response omits the session id', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'acp-malformed-session-'))
     const flushed = join(tmp, 'flushed')

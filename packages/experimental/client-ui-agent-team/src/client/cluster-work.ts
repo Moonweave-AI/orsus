@@ -197,32 +197,6 @@ export interface ClusterRecordedStep {
   readonly status: 'running' | 'ok' | 'error'
 }
 
-/**
- * Recorded steps of one agent. Spans with the same text that touch each other are one step, only the latest step
- * can still be going on.
- * @param spans - the agent's trace spans.
- * @returns steps in time order.
- */
-export function recordedSteps(spans: SwarmViewModel['spans']): readonly ClusterRecordedStep[] {
-  const steps: ClusterRecordedStep[] = []
-  for (const span of spans.toSorted((a, b) => a.startMs - b.startMs)) {
-    const endMs = span.status === 'running' ? undefined : span.endMs
-    const last = steps.at(-1)
-    if (last !== undefined && last.label === span.label && span.startMs <= (last.endMs ?? Number.POSITIVE_INFINITY) + MERGE_GAP_MS) {
-      const running = last.status === 'running' && span.status === 'running'
-      const ends = [last.endMs, endMs].filter(end => end !== undefined)
-      steps[steps.length - 1] = {
-        id: last.id, label: last.label, startMs: last.startMs,
-        ...(running || ends.length === 0 ? {} : { endMs: Math.max(...ends) }),
-        status: last.status === 'error' || span.status === 'error' ? 'error' : running ? 'running' : 'ok',
-      }
-      continue
-    }
-    steps.push({ id: span.id, label: span.label, startMs: span.startMs, ...(endMs === undefined ? {} : { endMs }), status: span.status })
-  }
-  return steps.map((step, index) => step.status === 'running' && index < steps.length - 1 ? { ...step, status: 'ok' } : step)
-}
-
 /** One row of the trace list. */
 export interface ClusterTraceRow {
   readonly span: SwarmViewModel['spans'][number]
@@ -323,18 +297,17 @@ export function laneSegments(input: LaneSegmentInput): readonly ClusterTimelineS
       state: step.status === 'error' ? 'error' : running && input.working ? 'running' : 'done',
     })
   }
-  if (segments.length === 0) {
-    for (const run of input.runs) {
-      if (run.startedAt === undefined) continue
-      const live = run.status === 'running'
-      const endedAt = run.endedAt ?? run.result?.endedAt
-      if (!live && endedAt === undefined) continue
-      push({
-        id: `run:${run.id}`, label: run.title, startMs: run.startedAt,
-        endMs: Math.max(run.startedAt, live ? workEnd : endedAt ?? run.startedAt),
-        state: run.status === 'failed' ? 'error' : live && input.working ? 'running' : 'done',
-      })
-    }
+  for (const run of input.runs) {
+    if (input.steps.some(step => step.id === run.id || step.id === `run:${run.id}`)) continue
+    if (run.startedAt === undefined) continue
+    const live = run.status === 'running'
+    const endedAt = run.endedAt ?? run.result?.endedAt
+    if (!live && endedAt === undefined) continue
+    push({
+      id: `run:${run.id}`, label: run.title, startMs: run.startedAt,
+      endMs: Math.max(run.startedAt, live ? workEnd : endedAt ?? run.startedAt),
+      state: run.status === 'failed' ? 'error' : live && input.working ? 'running' : 'done',
+    })
   }
   if (input.working && !segments.some(segment => segment.state === 'running') && input.currentTitle !== undefined) {
     push({ id: `now:${agent.id}`, label: input.currentTitle, startMs: nowMs, endMs: nowMs, state: 'running' })

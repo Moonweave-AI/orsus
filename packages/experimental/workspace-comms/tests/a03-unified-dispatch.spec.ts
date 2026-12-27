@@ -27,7 +27,7 @@ async function attachUnified(host: Awaited<ReturnType<typeof setup>>) {
     workspace: host.domain,
     deliverAnswer: () => true,
     now: () => host.clock.now().getTime(),
-    limits: { historyWindow: 200, inboxWindow: 500 },
+    limits: { sessionExcerptChars: 8192, historyWindow: 200, inboxWindow: 500 },
   }
   const coordinator = createMissionScheduler(host.ctx, c)
   return { existing, coordinator, ownsDispose: true }

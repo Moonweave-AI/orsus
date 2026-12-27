@@ -13,7 +13,7 @@ import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus
 import type { JobsSnapshot } from '@moonweaveai/orsus-api-job-controller/client'
 import type {} from '@moonweaveai/orsus-api-job-controller/client'
 import type {} from '@moonweaveai/orsus-api-remotes/client'
-import type { SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
+import type { SessionListState, SessionReference } from '@moonweaveai/orsus-api-session-controller/client'
 import type { ModelSelectionProjection } from '@moonweaveai/orsus-api-session-controller/types'
 import type {} from '@moonweaveai/orsus-api-workspace-controller/client'
 import type {} from '@moonweaveai/orsus-api-workspace-files/client'
@@ -31,15 +31,17 @@ import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TodoItem } from '@moonweaveai/orsus-tool-todo/client'
 import { sessionFileAddress } from '@moonweaveai/orsus-util-workspace-path'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { en, NS, zh, type WorkbenchLocaleKey } from './locales.ts'
 import { ArtifactsGlyph, ArtifactsTab, ArtifactsTitle, type ArtifactsInjected } from './ArtifactsTab.tsx'
 import { fetchDraftLimits } from './api.ts'
+import { createSideChatStore } from './side-chat-store.ts'
 import { createDraftStore } from './drafts.ts'
 import { decodeFileText } from './editor-text.ts'
 import { EnvironmentContext } from './EnvironmentContext.tsx'
 import { OverviewLauncher, type OverviewLauncherInjected, type SummaryChangesOwnerProps } from './OverviewLauncher.tsx'
 import { followSession } from './follow-session.ts'
-import { EMPTY_FACTS, latestQuestionSource, summaryFactsSource, type SummaryFacts } from './summary-facts.ts'
+import { EMPTY_FACTS, latestExchangeSource, summaryFactsSource, type SummaryFacts } from './summary-facts.ts'
 import type { SummaryLocation } from './SummaryPages.tsx'
 import { ReviewTab, ReviewTabTitle, type ReviewTabInjected } from './ReviewTab.tsx'
 import {
@@ -263,7 +265,14 @@ export function apply(ctx: Context): void {
     inject: (): StartGuideInjected => ({
       watchJobs: sessionId => ctx.get('jobs')?.watchRows(sessionId) ?? (() => undefined),
       observeJob: (sessionId, job) => ctx.get('jobs')?.observe(sessionId, job) ?? (() => undefined),
-      hooks: { jobs: ctx.get('jobs')?.state ?? EMPTY_JOBS },
+      hasTool: kind => ctx.sidebarRightTabs.get(kind) !== undefined,
+      hooks: {
+        jobs: ctx.get('jobs')?.state ?? EMPTY_JOBS,
+        tabTypes: {
+          subscribe: listener => ctx.sidebarRightTabs.subscribe(listener),
+          getSnapshot: () => ctx.sidebarRightTabs.guide(),
+        },
+      },
       searchFiles: async (sessionId, query, signal) => {
         const result = await ctx.remote.fileReferences.list(sessionId, query, signal)
         return result.ok ? result.value.filter(candidate => candidate.kind === 'file').map(candidate => candidate.path) : []
@@ -305,9 +314,33 @@ export function apply(ctx: Context): void {
     if (!selected.ok) throw selected.error
   }
   /** Parallel Sessions by tab lifetime; a body that mounts again, such as in its own window, keeps its Session. */
-  const sideChats = new WeakMap<AbortSignal, Promise<SessionReference>>()
-  const openSideChat = async (parentSessionId: SessionId, tabSignal: AbortSignal): Promise<SessionReference> => {
-    const allWorkspaces = ctx.workspaces.list.getSnapshot().items
+  const sideChats = new WeakMap<AbortSignal, { opening: Promise<SessionReference>; controller: AbortController }>()
+  const openSideChat = async (parentSessionId: SessionId, tabSignal: AbortSignal, saved?: SessionId): Promise<SessionReference> => {
+    const list = ctx.workspaces.list
+    tabSignal.throwIfAborted()
+    const initial = list.getSnapshot()
+    if (initial.phase === 'pending' && initial.state !== 'error') {
+      await new Promise<void>((resolve) => {
+        const abort = (): void => { stop(); resolve() }
+        const stop = list.subscribe(() => {
+          const snapshot = list.getSnapshot()
+          if (snapshot.phase === 'pending' && snapshot.state !== 'error') return
+          stop()
+          tabSignal.removeEventListener('abort', abort)
+          resolve()
+        })
+        tabSignal.addEventListener('abort', abort, { once: true })
+        const settled = list.getSnapshot()
+        if (tabSignal.aborted || settled.phase !== 'pending' || settled.state === 'error') {
+          stop()
+          tabSignal.removeEventListener('abort', abort)
+          resolve()
+        }
+      })
+    }
+    tabSignal.throwIfAborted()
+    const { items: allWorkspaces, deletedSessionIds, archivedSessionIds, state } = list.getSnapshot()
+    if (state === 'error') throw new Error('Workspace list unavailable')
     const scope = ctx.uiWorkspace.spaceScope.getSnapshot()
     const parentWorkspaceId = allWorkspaces
       .find(workspace => workspace.sessionIds.includes(parentSessionId))?.workspaceId
@@ -319,7 +352,33 @@ export function apply(ctx: Context): void {
       ? (scope.defaultWorkspaceId ?? ctx.uiWorkspace.spaceScope.filterWorkspaces(allWorkspaces)[0]?.workspaceId)
       : undefined
     const workspaceId = parentAdmitted ? parentWorkspaceId : scopedFallback
-    const childId = await ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
+    if (saved !== undefined) {
+      const childWorkspaceId = allWorkspaces.find(workspace => workspace.sessionIds.includes(saved))?.workspaceId
+      // A Session the Host records as this parent's side chat belongs here even when the Host filed it in another Workspace,
+      // as it does for a parent outside every Workspace.
+      const values: Readonly<Record<string, unknown>> | undefined =
+        (ctx.sessions.list.getSnapshot() as Partial<SessionListState>).projectionsBySession?.[saved]?.values
+      const work = values?.['sessionWork'] as { readonly ref?: string } | null | undefined
+      const ownSideChat = work?.ref?.startsWith(`${parentSessionId}#`) === true
+      if (typeof saved !== 'string' || !saved || saved === parentSessionId || (!ownSideChat && childWorkspaceId !== workspaceId)
+        || deletedSessionIds?.includes(saved) || archivedSessionIds.includes(saved)
+        || (scope.activeSpaceId !== null && (workspaceId === undefined || !scope.allowedWorkspaceIds.has(workspaceId)
+          || scope.foreignWorkspaceIds.has(workspaceId)))) throw new Error('Side chat outside the active workspace')
+      const reference = ctx.sessions.retain(saved, { source: 'workbenchSideChat', signal: tabSignal })
+      try {
+        await reference.ready
+        tabSignal.throwIfAborted()
+      } catch (error) {
+        reference.release()
+        throw error
+      }
+      tabSignal.addEventListener('abort', () => { reference.release() }, { once: true })
+      return reference
+    }
+    // The parent is part of the side chat's identity, so the Host can list a Session's side chats after a restart.
+    const { sessionId: childId } = await ctx.sessions.forWork({
+      kind: 'side-chat', ref: `${parentSessionId}#${randomUUID()}`, ...(workspaceId === undefined ? {} : { workspaceId }),
+    })
     // A Session that its tab cannot show, or that would answer as another agent, is not left behind empty.
     try {
       await followParentAgent(parentSessionId, childId)
@@ -456,19 +515,38 @@ export function apply(ctx: Context): void {
     name: 'sidebar.right.pane.tab',
     key: SIDE_CHAT_TAB_ID,
     locale: NS,
+    store: createSideChatStore(),
     children: { 'workbench.sidechat.conversation': { kind: 'single', scope: 'session' } },
     inject: (): SideChatInjected => ({
-      openParallelSession: (parentSessionId, tabSignal) => {
+      openSideChatPages: parent => ctx.sidebarRight.openTabs.getSnapshot()
+        .filter(tab => tab.sessionId === parent && tab.kind === 'side-chat')
+        .map(tab => tab.contentId),
+      openParallelSession: (parentSessionId, tabSignal, saved) => {
         const opened = sideChats.get(tabSignal)
-        if (opened !== undefined) return opened
-        const opening = openSideChat(parentSessionId, tabSignal)
-        sideChats.set(tabSignal, opening)
-        opening.catch(() => { sideChats.delete(tabSignal) })
+        if (opened !== undefined) return opened.opening
+        const controller = new AbortController()
+        const opening = openSideChat(parentSessionId, AbortSignal.any([tabSignal, controller.signal]), saved)
+        sideChats.set(tabSignal, { opening, controller })
+        opening.catch(() => {
+          if (sideChats.get(tabSignal)?.opening === opening) sideChats.delete(tabSignal)
+        })
         return opening
+      },
+      releaseParallelSession: (tabSignal) => {
+        sideChats.get(tabSignal)?.controller.abort()
+        sideChats.delete(tabSignal)
       },
       latestQuestion: (childSessionId) => {
         const events = ctx.sessions.binding(childSessionId)?.eventSource
-        return events === undefined ? undefined : latestQuestionSource(events)
+        return events === undefined ? undefined : latestExchangeSource(events)
+      },
+      isRemoved: (childSessionId) => {
+        const { archivedSessionIds, deletedSessionIds } = ctx.workspaces.list.getSnapshot()
+        return archivedSessionIds.includes(childSessionId) || deletedSessionIds?.includes(childSessionId) === true
+      },
+      renameSideChat: async (childSessionId, title) => {
+        const renamed = await ctx.remote.session.rename({ sessionId: childSessionId, title })
+        if (!renamed.ok) throw renamed.error
       },
       moveToMain: draftInSession,
       openInMainView: (childSessionId) => {

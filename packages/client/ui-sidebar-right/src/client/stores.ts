@@ -150,6 +150,10 @@ function planFocusPane(state: LayoutState, paneId: PaneId): readonly LayoutOp[] 
   return state.activePaneId === paneId ? [] : [{ type: 'focusPane', paneId }]
 }
 
+function present(state: LayoutState, expanded: boolean): readonly LayoutOp[] {
+  return expanded ? planSetExpanded(state, true) : [...planSetMode(state, 'push'), ...planSetExpanded(state, false)]
+}
+
 /**
  * Plan a tab's arrival in a docked pane: a page arriving where its kind's page
  * already shows merges into it, anything else plans as the kit does.
@@ -263,10 +267,10 @@ export function createSidebarRightStore(
       // after a session switch sees the collapsed empty column rather than nothing.
       open: (d, sessionId: string) => { d.bySession = seat(d, sessionId, surface => surface) },
       setExpanded: (d, sessionId: string, expanded: boolean) => {
-        d.bySession = seat(d, sessionId, s => advance(s, state => planSetExpanded(state, expanded), seed))
+        d.bySession = seat(d, sessionId, s => advance(s, state => present(state, expanded), seed))
       },
       toggleExpanded: (d, sessionId: string) => {
-        d.bySession = seat(d, sessionId, s => advance(s, state => planSetExpanded(state, !state.expanded), seed))
+        d.bySession = seat(d, sessionId, s => advance(s, state => present(state, !state.expanded), seed))
       },
       // Switching presentation is recorded like any other change, so stepping
       // back through the sequence puts the surface back the way it was drawn.
@@ -355,7 +359,7 @@ export function createSidebarRightStore(
           if (!soleDockedTab(state, tabId)) return [{ type: 'closeTab', tabId }]
           // The collapse also leaves the expanded mode: the reopened column shows
           // only the reseeded default page, which never earns that width.
-          return [{ type: 'closeTab', tabId }, ...planSetMode(state, 'push'), ...planSetExpanded(state, false)]
+          return [{ type: 'closeTab', tabId }, ...present(state, false)]
         }, seed))
       },
       focusTab: (d, sessionId: string, tabId: TabId) => {

@@ -13,6 +13,7 @@ import SpaceRegistry, { SpaceStateError } from '@moonweaveai/orsus-space'
 import { snapshotJsonValue, type JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { intersectPreset } from './gates.ts'
+import { sessionDomainActor, sessionLedgerActor, type SessionDomainActor } from './session-member.ts'
 import { nativeReviewObservation } from './native-review-observation.ts'
 import { selectNativeConversationContext } from './native-conversation-context.ts'
 import type {} from './native-conversation-context.ts'
@@ -225,7 +226,7 @@ async function ensureDelegatedSubagentWorkSet(
           : activeVisible.length === 1 ? activeVisible[0]?.id : undefined
     if (spaceId === undefined) return
     parentSet = await registry.bindWorkSet({
-      spaceId, authorizedBy: 'owner', aiMemberId: null, runId: null,
+      spaceId, authorizedBy: sessionLedgerActor(ctx, registry, root, spaceId), aiMemberId: null, runId: null,
       sessionId: String(root.id), purpose: 'conversation', spaceReadable: true, spaceWritable: true,
       readablePageIds: [], writablePageIds: [], searchRootIds: [], includeChildren: false, followReferences: false,
       toolPreset: permissions.current(root.session), maxTokens: null, instruction: null,
@@ -252,43 +253,35 @@ async function ensureDelegatedSubagentWorkSet(
   }
 }
 
-interface WorkspaceDomainActor {
-  readonly kind: 'human' | 'agent'
-  readonly id: string
-  readonly spaceId: string
-}
-
 interface WorkspaceDomainQueryFace {
   query(
     kind: string,
     filter: { readonly limit?: number },
-    actor: WorkspaceDomainActor,
+    actor: SessionDomainActor,
   ): { readonly items: readonly Record<string, JsonValue>[]; readonly nextCursor: string | null }
   get?(
     kind: string,
     id: string,
-    actor: WorkspaceDomainActor,
+    actor: SessionDomainActor,
   ): Record<string, JsonValue> | undefined
   act?(
     action: string,
     input: Record<string, JsonValue>,
-    actor: WorkspaceDomainActor,
-  ): Promise<{ readonly ok: boolean; readonly value?: JsonValue; readonly error?: { readonly message?: string; readonly code?: string } }>
+    actor: SessionDomainActor,
+    options?: { readonly sessionId: string },
+  ): Promise<{
+    readonly ok: boolean
+    readonly value?: JsonValue
+    readonly status?: string
+    readonly itemId?: string
+    readonly error?: { readonly message?: string; readonly code?: string }
+  }>
 }
 
 function workspaceDomainOf(ctx: Context): WorkspaceDomainQueryFace | undefined {
   const raw: unknown = ctx.get('workspaceDomain' as string)
   if (typeof raw !== 'object' || raw === null || !('query' in raw) || typeof raw.query !== 'function') return undefined
   return raw as WorkspaceDomainQueryFace
-}
-
-function fallbackActorForSpace(registry: SpaceRegistry, spaceId: string): WorkspaceDomainActor {
-  const active = registry.listMembers(spaceId).filter(member => member.status === 'active')
-  const principal = active.find(member => member.role === 'owner')
-    ?? active.find(member => member.role === 'admin')
-    ?? active.find(member => member.role === 'member')
-    ?? active[0]
-  return { kind: 'human', id: principal?.principalId ?? 'owner', spaceId }
 }
 
 function formatV7Task(item: Record<string, JsonValue>, spaceId: string): Record<string, JsonValue> {
@@ -351,7 +344,7 @@ function lookupV7Entity(
   domain: WorkspaceDomainQueryFace,
   kind: 'task' | 'project' | 'person' | 'doc',
   id: string,
-  actor: WorkspaceDomainActor,
+  actor: SessionDomainActor,
 ): Record<string, JsonValue> | undefined {
   const trimmed = id.trim()
   if (trimmed === '') return undefined
@@ -418,7 +411,7 @@ async function applyV7TaskPatch(
   act: NonNullable<WorkspaceDomainQueryFace['act']>,
   taskId: string,
   patch: Record<string, JsonValue>,
-  actor: WorkspaceDomainActor,
+  actor: SessionDomainActor,
   spaceId: string,
 ): Promise<JsonValue | undefined> {
   const updated = await act('updateTask', { id: taskId, patch }, actor)
@@ -432,6 +425,7 @@ async function applyV7TaskPatch(
 async function tryV7WorkspaceOperation(
   ctx: Context,
   registry: SpaceRegistry,
+  agent: Agent,
   operation: OrsusOperation,
   fields: Record<string, JsonValue>,
   spaceId: string,
@@ -439,7 +433,7 @@ async function tryV7WorkspaceOperation(
 ): Promise<JsonValue | undefined> {
   const domain = workspaceDomainOf(ctx)
   if (domain === undefined) return undefined
-  const actor = fallbackActorForSpace(registry, spaceId)
+  const actor = sessionDomainActor(ctx, registry, agent, spaceId)
 
   if (operation === 'taskQuery') {
     const view = fields['view']
@@ -516,7 +510,18 @@ async function tryV7WorkspaceOperation(
   }
 
   if (typeof domain.act !== 'function') return undefined
-  const act = domain.act.bind(domain)
+  const run = domain.act.bind(domain)
+  // A waiting or refused action is told to the agent; read as "nothing happened" it would be tried another way.
+  const act: typeof run = async (action, input, by) => {
+    const done = await run(action, input, by, { sessionId: String(agent.id) })
+    if (!done.ok && done.status === 'pending') {
+      throw new SpaceStateError('page/forbidden', `Action '${action}' waits for a person's approval in the Inbox (item ${String(done.itemId)}). Do not repeat it.`)
+    }
+    if (!done.ok && done.status === 'forbidden') {
+      throw new SpaceStateError('page/forbidden', `Action '${action}' is not permitted for this Session.`)
+    }
+    return done
+  }
 
   if (operation === 'taskApply') {
     assertMutation()
@@ -549,7 +554,7 @@ async function tryV7WorkspaceOperation(
         ...prio === undefined ? {} : { prio },
         ...assigneeId === undefined ? {} : { assignee: assigneeId },
       }
-      const created = await domain.act('createTask', createPayload, actor)
+      const created = await act('createTask', createPayload, actor)
       if (!created.ok) return undefined
       const createdId = typeof created.value === 'string'
         ? created.value
@@ -604,7 +609,7 @@ async function tryV7WorkspaceOperation(
     const projectId = typeof fields['projectId'] === 'string' ? fields['projectId'].trim() : ''
     if (action === 'update' && projectId !== '' && lookupV7Entity(domain, 'project', projectId, actor) !== undefined) {
       if (typeof projectInput?.['title'] === 'string' && projectInput['title'].trim() !== '') {
-        await domain.act('renameProject', { id: projectId, name: projectInput['title'].trim() }, actor)
+        await act('renameProject', { id: projectId, name: projectInput['title'].trim() }, actor)
       }
       const patch: Record<string, JsonValue> = {}
       if (typeof projectInput?.['description'] === 'string') patch['description'] = projectInput['description']
@@ -615,7 +620,7 @@ async function tryV7WorkspaceOperation(
         patch['members'] = projectInput['memberPersonIds'].filter((value): value is string => typeof value === 'string')
       }
       if (Object.keys(patch).length > 0) {
-        await domain.act('updateProject', { id: projectId, patch }, actor)
+        await act('updateProject', { id: projectId, patch }, actor)
       }
       const stored = lookupV7Entity(domain, 'project', projectId, actor)
       if (stored === undefined) return undefined
@@ -637,11 +642,11 @@ async function tryV7WorkspaceOperation(
       : (typeof props?.['title'] === 'string' && props['title'].trim() !== '' ? props['title'].trim() : undefined)
     let touched = false
     if (nextTitle !== undefined) {
-      const renamed = await domain.act('renameDoc', { id: nodeId, title: nextTitle }, actor)
+      const renamed = await act('renameDoc', { id: nodeId, title: nextTitle }, actor)
       if (renamed.ok) touched = true
     }
     if (typeof fields['text'] === 'string') {
-      const written = await domain.act('writeDoc', { id: nodeId, text: fields['text'] }, actor)
+      const written = await act('writeDoc', { id: nodeId, text: fields['text'] }, actor)
       if (written.ok) touched = true
     }
     if (!touched) return undefined
@@ -672,6 +677,7 @@ function queryTextOf(fields: Record<string, JsonValue>): string {
 function fallbackV7QueryResult(
   ctx: Context,
   registry: SpaceRegistry,
+  agent: Agent,
   operation: OrsusOperation,
   fields: Record<string, JsonValue>,
   spaceId: string,
@@ -700,7 +706,7 @@ function fallbackV7QueryResult(
     : 50
   let rawItems: readonly Record<string, JsonValue>[]
   try {
-    rawItems = domain.query(kind, { limit: Math.max(limit * 2, 100) }, fallbackActorForSpace(registry, spaceId)).items
+    rawItems = domain.query(kind, { limit: Math.max(limit * 2, 100) }, sessionDomainActor(ctx, registry, agent, spaceId)).items
   } catch {
     return result
   }
@@ -855,8 +861,9 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
   const authorize = (): void => {
     if (closing) throw new SpaceStateError('page/forbidden', 'native conversation access is closing')
     const delegated = registry.getSessionWorkSet(String(agent.id))
-    if (agent.session.header.origin === 'subagent' && delegated?.authorizedBy === 'owner'
-      && delegated.aiMemberId === null && delegated.purpose === null) {
+    if (agent.session.header.origin === 'subagent' && delegated !== undefined
+      && delegated.aiMemberId === null && delegated.purpose === null
+      && delegated.authorizedBy === sessionLedgerActor(ctx, registry, agent, delegated.spaceId)) {
       assertHelperScope(ctx, registry, agent.session, delegated)
       if (registry.getSpace(delegated.spaceId)?.lifecycle !== 'active') throw new SpaceStateError('page/forbidden', 'The delegated logical space is unavailable.')
       return
@@ -972,12 +979,23 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
     assertSpace(spaceId)
     const permissions = ctx.get('permissionPresets')
     if (permissions === undefined) throw new Error('native conversations require permission presets')
+    const actorId = sessionLedgerActor(ctx, registry, agent, spaceId)
+    const role = actorId === 'owner' ? 'owner' : registry.listMembers(spaceId).find(member => member.principalId === actorId)?.role
+    const assertNotViewer = (): void => {
+      if (role === 'guest') throw new SpaceStateError('page/forbidden', 'the member of this Session may only read this logical space')
+    }
+    const assertManager = (): void => {
+      if (role !== 'owner' && role !== 'admin') {
+        throw new SpaceStateError('page/forbidden', 'only an owner or admin of this logical space may change its team or settings')
+      }
+    }
     let set = registry.getSessionWorkSet(String(agent.id))
     if (agent.session.header.origin === 'subagent' && (set?.spaceId !== spaceId || set.purpose !== null)) {
       throw new SpaceStateError('page/forbidden', 'Delegated operations must remain inside their retained work set.')
     }
-    if (agent.session.header.origin !== 'subagent' && (set?.spaceId !== spaceId || set.toolPreset !== permissions.current(agent.session))) {
-      set = await registry.bindWorkSet({ spaceId, authorizedBy: 'owner', aiMemberId: null, runId: null,
+    if (agent.session.header.origin !== 'subagent' && (set?.spaceId !== spaceId || set.toolPreset !== permissions.current(agent.session)
+      || set.purpose === 'conversation' && set.authorizedBy !== actorId)) {
+      set = await registry.bindWorkSet({ spaceId, authorizedBy: actorId, aiMemberId: null, runId: null,
         sessionId: String(agent.id), purpose: 'conversation', spaceReadable: true, spaceWritable: true,
         readablePageIds: [], writablePageIds: [], searchRootIds: [], includeChildren: false, followReferences: false,
         toolPreset: permissions.current(agent.session), maxTokens: null, instruction: null })
@@ -990,22 +1008,22 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
       assertSpace(spaceId)
       if (registry.getPage(pageId)?.spaceId !== spaceId) throw new SpaceStateError('page/forbidden', 'the page belongs to another logical space')
       registry.assertWorkSetPage(workSetId, pageId, 'read')
-      registry.assertPageAction(pageId, 'owner', 'read', revisionId)
+      registry.assertPageAction(pageId, actorId, 'read', revisionId)
     }
     const assertWrite = (pageId: string): void => {
       assertMutation(); assertRead(pageId)
       registry.assertWorkSetPage(workSetId, pageId, 'write')
-      registry.assertPageAction(pageId, 'owner', 'write')
+      registry.assertPageAction(pageId, actorId, 'write')
     }
     const assertDestination = (id: string, parentId: string | null): void => {
-      assertMutation(); assertSpace(id)
+      assertMutation(); assertSpace(id); assertNotViewer()
       if (id !== spaceId) throw new SpaceStateError('page/forbidden', 'the destination belongs to another logical space')
       if (parentId !== null) assertWrite(parentId)
       else if (agent.session.header.origin === 'subagent' && !set.spaceWritable) throw new SpaceStateError('page/forbidden', 'The delegated scope does not permit root creation.')
     }
-    const checkEditPolicy = (id: string): void => { assertEditPolicy(id, editConfirmed) }
+    const checkEditPolicy = (id: string): void => { assertNotViewer(); assertEditPolicy(id, editConfirmed) }
     const assertEdit = (pageId: string): void => { assertWrite(pageId); checkEditPolicy(spaceId) }
-    const content = createContentCapabilities(registry, { spaceId, actorId: 'owner', assertRead, assertWrite, assertDestination,
+    const content = createContentCapabilities(registry, { spaceId, actorId, assertRead, assertWrite, assertDestination,
       assertSpace(id, action) { if (id !== null) assertSpace(id); if (action !== 'read') assertMutation() },
       assertRestore(pageId) { assertMutation(); registry.assertWorkSetRestorablePage(workSetId, pageId) },
       readRevision(pageId, revisionId) {
@@ -1014,41 +1032,41 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
         if (revision === undefined) throw new SpaceStateError('page/not-found', 'the requested page revision is unavailable')
         return revision
       } })
-    const dataAuthority: NativeDataAuthority = { spaceId, actorId: 'owner', workSetId,
+    const dataAuthority: NativeDataAuthority = { spaceId, actorId, workSetId,
       assertRead, assertWrite: assertEdit, assertMutation, assertCurrent: authorize,
       selectVersion: (pageId, versionId) => registry.resolveWorkSetRevision(workSetId, pageId, versionId)?.id }
     const data = nativeDataCapabilities(ctx, agent.session, dataAuthority)
-    const reviewStatus = (taskId: string, sourceRunId: string | null) => nativeReviewObservation(ctx, 'owner', taskId, sourceRunId,
+    const reviewStatus = (taskId: string, sourceRunId: string | null) => nativeReviewObservation(ctx, actorId, taskId, sourceRunId,
       reference => nativeDataReferenceReadable(ctx, agent.session, dataAuthority, reference))
-    const graph = nativeGraphCapabilities(ctx, { spaceId, actorId: 'owner', scopeKey: `${agent.id}:${workSetId}`, selectVersion: id => registry.resolveWorkSetRevision(workSetId, id)?.id,
+    const graph = nativeGraphCapabilities(ctx, { spaceId, actorId, scopeKey: `${agent.id}:${workSetId}`, selectVersion: id => registry.resolveWorkSetRevision(workSetId, id)?.id,
       assertCurrent: authorize, assertRead,
       canReadVersion: (id, revision) => registry.resolveWorkSetRevision(workSetId, id, revision) !== undefined, assertWrite: assertEdit })
     return { ...content, ...data.execution, ...graph.execution,
-      ...createNativeProjectExecution({ registry, graph: ctx.projectGraph, graphScopeKey: `${agent.id}:${workSetId}`, graphSelectVersion: id => registry.resolveWorkSetRevision(workSetId, id)?.id, graphCanReadVersion: (id, revision) => registry.resolveWorkSetRevision(workSetId, id, revision) !== undefined, spaceId, actorId: 'owner', assertRead, assertWrite: assertEdit,
+      ...createNativeProjectExecution({ registry, graph: ctx.projectGraph, graphScopeKey: `${agent.id}:${workSetId}`, graphSelectVersion: id => registry.resolveWorkSetRevision(workSetId, id)?.id, graphCanReadVersion: (id, revision) => registry.resolveWorkSetRevision(workSetId, id, revision) !== undefined, spaceId, actorId, assertRead, assertWrite: assertEdit,
         assertDestination: (id, parent) => { assertDestination(id, parent); checkEditPolicy(id) },
-        assertManageSpace: (id) => { assertSpace(id); checkEditPolicy(id) } }),
-      ...createNativeWorkExecution({ registry, spaceId, actorId: 'owner', workSetId, executingAgentId: null,
+        assertManageSpace: (id) => { assertSpace(id); assertManager(); checkEditPolicy(id) } }),
+      ...createNativeWorkExecution({ registry, spaceId, actorId, workSetId, executingAgentId: null,
         reviewAuthority: 'none', assertWrite, assertDestination, verifyDataEvidence: data.verifyDataEvidence,
         reviewStatus }),
-      ...createNativeTeamExecution({ registry, spaceId, actorId: 'owner', assertSpace, assertRead,
-        assertManageTeam: checkEditPolicy,
+      ...createNativeTeamExecution({ registry, spaceId, actorId, assertSpace, assertRead,
+        assertManageTeam: (id) => { assertManager(); checkEditPolicy(id) },
         assertProfile: (profile) => { assertProfilePermissions(profile.toolPreset) },
         createAgent: request => registry.createDirectoryAgent(spaceId, request),
-        undoActivity: request => registry.undoActivity({ spaceId, actorId: 'owner', source: 'agent', ...request }) }),
-      ...createNativeAgencyExecution({ registry, spaceId, actorId: 'owner', workSetId, executingAgentId: null,
+        undoActivity: request => registry.undoActivity({ spaceId, actorId, source: 'agent', ...request }) }),
+      ...createNativeAgencyExecution({ registry, spaceId, actorId, workSetId, executingAgentId: null,
         assertRead, assertWrite, ...runtime, verifyDataEvidence: data.verifyDataEvidence,
         dispatch: (...args) => runtime.dispatch(...args, requestId) }),
       reviewRequest: runtime.reviewRequest, projectRun: runtime.projectRun,
       taskApply: (args, signal) => {
         checkEditPolicy(spaceId)
-        return createNativeWorkExecution({ registry, spaceId, actorId: 'owner', workSetId, executingAgentId: null,
+        return createNativeWorkExecution({ registry, spaceId, actorId, workSetId, executingAgentId: null,
           reviewAuthority: 'none', assertWrite: assertEdit, verifyDataEvidence: data.verifyDataEvidence,
           reviewStatus,
           assertDestination: (id, parent) => { assertDestination(id, parent); checkEditPolicy(id) } }).taskApply(args, signal)
       },
       taskPlan: (args, signal) => {
         checkEditPolicy(spaceId)
-        return createNativeWorkExecution({ registry, spaceId, actorId: 'owner', workSetId, executingAgentId: null,
+        return createNativeWorkExecution({ registry, spaceId, actorId, workSetId, executingAgentId: null,
           reviewAuthority: 'none', assertWrite: assertEdit, verifyDataEvidence: data.verifyDataEvidence, assertDestination,
           reviewStatus }).taskPlan(args, signal)
       },
@@ -1106,7 +1124,17 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
           assertProfilePermissions(member.toolPreset)
         }
         if (operation === 'spaceQuery' && fields['view'] === 'list') {
-          const spaces = registry.visibleSpaces('owner').sort((left, right) => left.id.localeCompare(right.id))
+          const rights = new Map<string, string>()
+          for (const space of registry.visibleSpaces('owner')) {
+            try {
+              const actorId = sessionLedgerActor(ctx, registry, agent, space.id)
+              if (actorId === 'owner' || registry.visibleSpaces(actorId).some(seen => seen.id === space.id)) rights.set(space.id, actorId)
+            } catch (error) {
+              if (!(error instanceof SpaceStateError)) throw error
+            }
+          }
+          const spaces = registry.visibleSpaces('owner').filter(space => rights.has(space.id))
+            .sort((left, right) => left.id.localeCompare(right.id))
           const cursor = fields['cursor']
           const start = typeof cursor === 'string' ? Math.max(0, spaces.findIndex(space => space.id === cursor) + 1) : 0
           const limit = typeof fields['limit'] === 'number' ? fields['limit'] : 50
@@ -1117,7 +1145,7 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
           return json({ items: selected.map(space => ({ spaceId: space.id, title: space.title, revision: space.revision,
             dataRoot: { sourceKind: 'space', scopeId: space.id, objectId: 'root' },
             sessionRoot: { sourceKind: 'session', scopeId: space.id, objectId: 'root' },
-            fileRoots: registry.snapshot(space.id, 'owner').mounts.filter(mount => mount.status === 'active').map(mount =>
+            fileRoots: registry.snapshot(space.id, rights.get(space.id) ?? 'owner').mounts.filter(mount => mount.status === 'active').map(mount =>
               ({ sourceKind: 'files', scopeId: mount.id, objectId: 'root', name: mount.label })),
             status: space.archived ? 'archived' : 'active', homeNodeId: space.homeNodeId })), total: spaces.length,
           conversation: { modelId,
@@ -1156,7 +1184,7 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
           rawResult = await bound[operation](normalizedArgs, signal, call)
         } catch (error) {
           if (isNotFoundError(error)) {
-            const bridged = await tryV7WorkspaceOperation(ctx, registry, operation, normalizedFields, spaceId, assertMutation)
+            const bridged = await tryV7WorkspaceOperation(ctx, registry, agent, operation, normalizedFields, spaceId, assertMutation)
             if (bridged !== undefined) {
               rawResult = bridged
             } else {
@@ -1183,7 +1211,7 @@ export function ordinaryConversationExecution(ctx: Context, registry: SpaceRegis
             rawResult = await confirmedBound[operation](normalizedArgs, signal, call)
           }
         }
-        const result = fallbackV7QueryResult(ctx, registry, operation, normalizedFields, spaceId, rawResult)
+        const result = fallbackV7QueryResult(ctx, registry, agent, operation, normalizedFields, spaceId, rawResult)
         const value = result !== null && typeof result === 'object' && !Array.isArray(result) ? result : null
         const resource = value?.['executionResource']
         const resourceProjectId = resource !== null && typeof resource === 'object' && !Array.isArray(resource)

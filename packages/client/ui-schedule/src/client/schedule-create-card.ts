@@ -7,6 +7,7 @@
  * replay of arbitrary logged arguments, so every step narrows wire JSON and
  * returns empty rather than throwing.
  */
+import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ScheduleId, ScheduleRecord } from '@moonweaveai/orsus-schedule/client'
 import type { ToolCallViewProps } from '@moonweaveai/orsus-client-ui-tool/client'
 import { taskName } from './schedule-format.ts'
@@ -136,7 +137,7 @@ function pendingTitle(argsRaw: string): string | undefined {
 /**
  * Derive the transcript card of one `schedule_create` call.
  * @param block - raw call or result block carried by the Session journal.
- * @param toolName - wire Tool name, used when no task title is available.
+ * @param toolName - wire Tool name, whose title stands in when no task title is available.
  * @returns the created task, its title, and the settled result text.
  */
 export function scheduleCreateCardModel(block: ToolBlock, toolName: string): ScheduleCreateCardModel {
@@ -151,7 +152,7 @@ export function scheduleCreateCardModel(block: ToolBlock, toolName: string): Sch
   return {
     task,
     ...(task !== undefined && isRecord(value) && value.reviewRequired === true ? { reviewRequired: true } : {}),
-    title: task === undefined ? pendingTitle(argsRaw) ?? toolName : taskName(task),
+    title: task === undefined ? pendingTitle(argsRaw) ?? toolDisplayName(toolName) : taskName(task),
     output,
   }
 }

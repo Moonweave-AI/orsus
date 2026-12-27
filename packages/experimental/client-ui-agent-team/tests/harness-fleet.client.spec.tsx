@@ -9,7 +9,6 @@ import { en, zh } from '../src/client/locales.ts'
 import {
   createHarnessFleetController,
   createHarnessFleetMonitor,
-  EMPTY_HARNESS_FLEET_STATE,
   followFleetStream,
   toReadOnlyFleetActions,
   type HarnessFleetActions,
@@ -19,7 +18,6 @@ import {
   type HarnessFleetFanOutGroup,
   type HarnessFleetRemoteClient,
   type HarnessFleetRunRecord,
-  type HarnessFleetState,
 } from '../src/client/harness-fleet-store.ts'
 import { SwarmComposerTrack } from '../src/client/SwarmComposerTrack.tsx'
 
@@ -40,6 +38,7 @@ function missingCli(
     family: entry.id,
     providerName: entry.id,
     custom: false,
+    enabled: true,
     capabilities: {
       streaming: true,
       worktree: true,
@@ -67,6 +66,7 @@ const PROBED_HARNESSES: readonly HarnessFleetDescriptor[] = [
     args: [],
     providerName: 'spawn',
     custom: false,
+    enabled: true,
     capabilities: {
       streaming: true,
       worktree: true,
@@ -159,6 +159,7 @@ const SAMPLE_HARNESSES: readonly HarnessFleetDescriptor[] = [
     args: ['acp'],
     providerName: 'my-acp',
     custom: true,
+    enabled: true,
     capabilities: {
       streaming: true,
       worktree: true,
@@ -203,6 +204,7 @@ const SAMPLE_RUNS: readonly HarnessFleetRunRecord[] = [
     worktreePath: '/Users/dev/.orsus/worktrees/abc123/harness-claude-code-abc123',
     worktreeBranch: 'harness-claude-code-abc123',
     workspaceLabel: 'Main Repo',
+    conversation: 'session:ses-lead',
     sessionId: 'fleet-ses-1',
     mode: 'compare',
     outputPreview: 'Implemented sliding window limiter',
@@ -228,6 +230,7 @@ const SAMPLE_RUNS: readonly HarnessFleetRunRecord[] = [
     worktreePath: '/Users/dev/.orsus/worktrees/abc123/harness-orsus-def456',
     worktreeBranch: 'harness-orsus-def456',
     workspaceLabel: 'Main Repo',
+    conversation: 'session:ses-lead',
     sessionId: 'fleet-ses-2',
     mode: 'compare',
     outputPreview: 'Drafting token bucket...',
@@ -503,85 +506,22 @@ describe('Harness Fleet Console UI & Store (Paradev + Paseo)', () => {
     }
   })
 
-  it('shows a paused run as paused and does not count it as working', () => {
-    const paused: HarnessFleetState = {
-      ...EMPTY_HARNESS_FLEET_STATE,
-      connected: true,
-      harnesses: SAMPLE_HARNESSES,
-      runs: SAMPLE_RUNS.map(run => run.runId === 'hrun-2' ? { ...run, status: 'paused' as const } : run),
-    }
-    const { container } = render(
-      <SwarmComposerTrack
-        sessionId={'ses-lead' as SessionId}
-        useSessionStatus={select => select(new Map())}
-        useProjection={() => undefined}
-        useHarnessFleet={select => select(paused)}
-        openSession={vi.fn()}
-        openFleet={vi.fn()}
-        t={t}
-      />,
-    )
-    const pill = container.querySelector('[data-track-pill="fleet:hrun-2"]')
-    expect(pill?.getAttribute('data-track-state')).toBe('paused')
-    expect(pill?.textContent).toContain(en['track.paused'])
-    expect(container.querySelector('[data-track-toggle="true"]')?.textContent).toBe(en['track.title'])
-  })
-
-  it('hides SwarmComposerTrack completely when idle and renders compact live pills when active', () => {
+  it('hides SwarmComposerTrack while idle and lists running subagents only, never CLI workers', () => {
     const openSession = vi.fn()
-    const openFleet = vi.fn()
     const sessionId = 'ses-lead' as SessionId
+    const { container: idle } = render(<SwarmComposerTrack sessionId={sessionId}
+      useSessionStatus={select => select(new Map())} useProjection={() => undefined} openSession={openSession} t={t} />)
+    expect(idle.firstChild).toBeNull()
 
-    // 1. Idle -> renders null!
-    const { container: idleContainer } = render(
-      <SwarmComposerTrack
-        sessionId={sessionId}
-        useSessionStatus={select => select(new Map())}
-        useProjection={() => undefined}
-        useHarnessFleet={select => select(EMPTY_HARNESS_FLEET_STATE)}
-        openSession={openSession}
-        openFleet={openFleet}
-        t={t}
-      />,
-    )
-    expect(idleContainer.firstChild).toBeNull()
-
-    // 2. Active parallel workspace runs -> shows collapsible live pills with diff stats!
-    const activeState: HarnessFleetState = {
-      ...EMPTY_HARNESS_FLEET_STATE,
-      connected: true,
-      harnesses: SAMPLE_HARNESSES,
-      runs: SAMPLE_RUNS,
-      diffsByRunId: { 'hrun-1': SAMPLE_DIFF },
-    }
-    const { container } = render(
-      <SwarmComposerTrack
-        sessionId={sessionId}
-        useSessionStatus={select => select(new Map())}
-        useProjection={() => undefined}
-        useHarnessFleet={select => select(activeState)}
-        openSession={openSession}
-        openFleet={openFleet}
-        t={t}
-      />,
-    )
-
-    expect(container.querySelector('[data-composer-subagents-track="true"]')).not.toBeNull()
-    const reviewPill = container.querySelector('[data-track-pill="fleet:hrun-1"]')
-    const runningPill = container.querySelector('[data-track-pill="fleet:hrun-2"]')
-    expect(reviewPill?.textContent).toContain('Claude Code')
-    expect(reviewPill?.textContent).toContain('+8')
-    expect(reviewPill?.textContent).toContain('-2')
-    expect(runningPill?.textContent).toContain('Orsus Native')
-    expect(runningPill?.textContent).toContain('working')
-
-    fireEvent.click(reviewPill as Element)
-    expect(openSession).toHaveBeenCalledWith('fleet-ses-1', undefined)
-
-    fireEvent.click(container.querySelector('[data-track-open-fleet="true"]') as Element)
-    expect(openFleet).toHaveBeenCalledTimes(1)
-
-    // Collapsible toggle hides pills cleanly.
+    const team = { members: [{ id: 'ses-child' as SessionId, name: 'tax-rules', phase: 'active' }] }
+    const { container } = render(<SwarmComposerTrack sessionId={sessionId}
+      useSessionStatus={select => select(new Map([['ses-child' as SessionId, { running: true }]]) as never)}
+      useProjection={((_key: string, select: (value: unknown) => unknown) => select(team)) as never}
+      openSession={openSession} t={t} />)
+    const pill = container.querySelector('[data-track-pill="subagent:ses-child"]')
+    expect(pill?.textContent).toContain('tax-rules')
+    fireEvent.click(pill as Element)
+    expect(openSession).toHaveBeenCalledWith('ses-child', sessionId)
     fireEvent.click(container.querySelector('[data-track-toggle="true"]') as Element)
     expect(container.querySelector('[data-track-pills="true"]')).toBeNull()
   })

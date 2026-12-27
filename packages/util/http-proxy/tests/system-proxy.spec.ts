@@ -1,7 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { detectSystemProxyEnv } from '../src/index.ts'
+import { detectSystemProxyEnv, systemRouteEnv } from '../src/index.ts'
 
 describe('detectSystemProxyEnv', () => {
+  it('names SOCKS and PAC routes of all three systems for a caller that can use them', () => {
+    const exceptions = 'a.example;<local>'
+    const win = (line: string): string => `    ProxyEnable    REG_DWORD    0x1\n${line}\n    ProxyOverride    REG_SZ    ${exceptions}`
+    expect(systemRouteEnv('win32', win('    ProxyServer    REG_SZ    socks=127.0.0.1:1080')))
+      .toEqual({ ALL_PROXY: 'socks5h://127.0.0.1:1080', NO_PROXY: 'a.example' })
+    expect(systemRouteEnv('win32', win('    ProxyServer    REG_SZ    socks5://127.0.0.1:1080')))
+      .toEqual({ ALL_PROXY: 'socks5h://127.0.0.1:1080', NO_PROXY: 'a.example' })
+    expect(detectSystemProxyEnv('win32', () => win('    ProxyServer    REG_SZ    socks5://127.0.0.1:1080'))).toEqual({})
+    expect(systemRouteEnv('win32', '    AutoConfigURL    REG_SZ    \r\n    ProxyEnable    REG_DWORD    0x0\r\n    ProxyOverride    REG_SZ    <local>'))
+      .toEqual({})
+    expect(systemRouteEnv('win32', '    AutoConfigURL    REG_SZ    http://127.0.0.1/p.pac')).toEqual({ PAC_URL: 'http://127.0.0.1/p.pac' })
+    expect(systemRouteEnv('win32', '    AutoConfigURL    REG_SZ    http://127.0.0.1/p.pac\r\n    ProxyOverride    REG_SZ    a.example;<local>'))
+      .toEqual({ PAC_URL: 'http://127.0.0.1/p.pac', NO_PROXY: 'a.example' })
+    expect(systemRouteEnv('linux', "org.gnome.system.proxy mode 'auto'\norg.gnome.system.proxy autoconfig-url 'file:///p.pac'"))
+      .toEqual({ PAC_URL: 'file:///p.pac' })
+    expect(systemRouteEnv('darwin', '<dictionary> {\n  SOCKSEnable : 1\n  SOCKSProxy : 127.0.0.1\n  SOCKSPort : 1080\n}'))
+      .toEqual({ ALL_PROXY: 'socks5h://127.0.0.1:1080' })
+    expect(() => systemRouteEnv('darwin', '<dictionary> {\n  SOCKSEnable : 1\n}')).toThrow('Incomplete proxy address')
+    expect(() => systemRouteEnv('darwin', '')).toThrow('Missing system proxy settings')
+  })
+
   it('parses enabled macOS scutil --proxy HTTP, HTTPS, and normalized ExceptionsList', () => {
     const sample = `<dictionary> {
   ExceptionsList : <array> {

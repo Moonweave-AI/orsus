@@ -470,6 +470,50 @@ Host Remote controller for the Orca-style Harness Fleet Console. Delegates all s
 @Remote async fanOutRuns( request: HarnessFanOutRequest, signal: AbortSignal, ): Promise<HarnessFanOutGroup>
 
 /**
+ * Send a message to a worker: steer it while it works, or start its next turn when it has finished.
+ * @param runId - target worker.
+ * @param message - the member's message.
+ * @param signal - request cancellation signal.
+ * @returns acceptance receipt.
+ */
+@Remote async sendToRun(runId: string, message: string, signal: AbortSignal): Promise<HarnessSteerResult>
+
+/**
+ * Choose one worker's model; `null` is the CLI's own default.
+ * @param runId - target worker.
+ * @param model - model id or `null`.
+ * @param signal - request cancellation signal.
+ * @returns the updated record.
+ */
+@Remote async setRunModel(runId: string, model: string | null, signal: AbortSignal): Promise<HarnessRunRecord>
+
+/**
+ * The member lets one worker read the conversation it belongs to, or stops that.
+ * @param runId - target worker.
+ * @param allowed - the member's choice.
+ * @param signal - request cancellation signal.
+ * @returns the updated record.
+ */
+@Remote async setConversationAccess(runId: string, allowed: boolean, signal: AbortSignal): Promise<HarnessRunRecord>
+
+/**
+ * One worker's conversation so far.
+ * @param runId - target worker.
+ * @param signal - request cancellation signal.
+ * @returns transcript entries in order.
+ */
+@Remote runTranscript(runId: string, signal: AbortSignal): Promise<readonly HarnessTranscriptItem[]>
+
+/**
+ * Store the member's choices for one CLI agent.
+ * @param harnessId - target CLI agent.
+ * @param settings - fields to change.
+ * @param signal - request cancellation signal.
+ * @returns the updated descriptor.
+ */
+@Remote async updateHarnessSettings(harnessId: string, settings: HarnessSettings, signal: AbortSignal): Promise<HarnessDescriptor>
+
+/**
  * Deliver a mid-run steering instruction to an active or queued run.
  * @param runId - Target run identifier.
  * @param message - Steering instruction text.
@@ -669,6 +713,43 @@ setSlotUsage(harnessId: string, activeSlots: number, maxSlots: number): void
  * @returns Configured slot limit, or `undefined` to inherit the scheduler default.
  */
 getMaxConcurrentOverride(harnessId: string): number | undefined
+
+/**
+ * Store the member's choices for one CLI agent.
+ * @param id - harness identifier.
+ * @param patch - fields to change; `null` clears a choice.
+ * @returns the updated descriptor.
+ */
+updateSettings(id: string, patch: HarnessSettings): Promise<HarnessDescriptor>
+
+/**
+ * Remember the models a CLI offered, so the member can choose one.
+ * @param id - harness identifier.
+ * @param models - the offered models.
+ */
+reportModels(id: string, models: readonly HarnessModelOption[]): void
+
+/**
+ * The program of one CLI on this computer.
+ * @param id - harness identifier.
+ * @returns the path the last check found, or the one found now; `undefined` when not installed.
+ */
+executableOf(id: string): string | undefined
+
+/**
+ * The argv that starts one built-in or user-added CLI on this computer.
+ * @param id - harness identifier.
+ * @param extra - arguments after the fixed ones.
+ * @returns argv, or `undefined` when the CLI is not installed.
+ */
+launchCommand(id: string, extra: readonly string[] = []): string[] | undefined
+
+/**
+ * How a one-shot CLI takes its prompt.
+ * @param id - harness identifier.
+ * @returns the prompt, model and reading-mode flags, or `undefined` when the CLI reads the prompt from standard input.
+ */
+promptFlags(id: string): { readonly promptArgs: readonly string[] readonly modelFlag?: string | undefined readonly readOnlyArgs?: readonly string[] | undefined readonly noRepositoryArgs?: readonly string[] | undefined } | undefined
 ```
 
 Source: [`packages/subagent/subagent/src/harness-registry.ts`](../../packages/subagent/subagent/src/harness-registry.ts)
@@ -766,11 +847,52 @@ async resumeRun(runId: string): Promise<boolean>
 async steerRun(runId: string, message: string): Promise<boolean>
 
 /**
+ * Send a message to a worker: steer it while it works, or start its next turn when it has finished.
+ * @param runId - target worker.
+ * @param message - the person's or agent's message.
+ * @returns `true` when the message was accepted.
+ */
+async sendToRun(runId: string, message: string): Promise<boolean>
+
+/**
+ * One worker's conversation so far.
+ * @param runId - target worker.
+ * @returns the transcript in order; empty for an unknown id.
+ */
+transcript(runId: string): readonly HarnessTranscriptItem[]
+
+/**
+ * Choose the model of one worker's next turns. After the CLI refused a model, choosing its default also
+ * removes that model from the member's settings and runs the refused turn again.
+ * @param runId - target worker.
+ * @param model - model id, or `null` for the CLI's own default.
+ * @returns the updated record.
+ */
+async setRunModel(runId: string, model: string | null): Promise<HarnessRunRecord>
+
+/**
+ * Let one worker read the conversation it belongs to, or stop that. It takes effect with the worker's next turn.
+ * Only the member calls this; no tool does.
+ * @param runId - target worker.
+ * @param allowed - the member's choice.
+ * @returns the updated record.
+ */
+setConversationAccess(runId: string, allowed: boolean): HarnessRunRecord
+
+/**
+ * Record that the conversation's Session log holds the result of a worker's last turn.
+ * @param runId - target worker.
+ */
+resultReported(runId: string): void
+
+/**
  * Cancel a queued, paused, or running harness task and release its execution slot.
  * @param runId - Target run identifier.
+ * @param stoppedBy - `person` or `restart` when the conversation of the run has not asked for the stop and
+ *   must hear of it; omitted when the agent itself stops it.
  * @returns `true` if the run was active and cancelled.
  */
-async cancelRun(runId: string): Promise<boolean>
+async cancelRun(runId: string, stoppedBy?: 'person' | 'restart'): Promise<boolean>
 
 /**
  * Capture or return the latest structured Git diff summary for a run.

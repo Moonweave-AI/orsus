@@ -56,6 +56,8 @@ describe('file actions', () => {
     expect(nameProblem(fs, null, ' ')).toBe('empty')
     expect(nameProblem(fs, null, 'a/b')).toBe('invalid')
     expect(nameProblem(fs, null, '..')).toBe('invalid')
+    expect(['CON', 'aux.md', 'lpt9', 'a.'].map(name => nameProblem(fs, null, name))).toEqual(Array(4).fill('reserved'))
+    expect(nameProblem(fs, null, 'console.md')).toBeNull()
     expect(nameProblem(fs, null, 'x'.repeat(121))).toBe('long')
     expect(nameProblem(fs, null, 'a.MD')).toBe('dup')
     expect(nameProblem(fs, null, 'a.md', 'a')).toBeNull()

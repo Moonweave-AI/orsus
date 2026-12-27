@@ -739,6 +739,7 @@ test('retries the folder catalog, mounts a saved workspace, and detaches its sou
     const earlier = 'Keep the previous Work conversation open.'
     retainedConversation(mock, sessionId, 'Retained Work conversation', earlier)
     mock.load({ unary: {
+      'session/openIssue': { ok: true, value: { issue: null } },
       'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } },
     } })
 
@@ -1125,10 +1126,11 @@ test('saves title metadata and confirms column removal after a stale schema', as
     const titleEditor = within(titleForm)
     fireEvent.change(titleName, { target: { value: 'Observation' } })
     fireEvent.click(titleEditor.getByRole('button', { name: en['page.icon'] }))
-    fireEvent.click(titleEditor.getByRole('button', { name: en['icon.named'].replace('{name}', 'Clock') }))
+    fireEvent.change(titleEditor.getByRole('searchbox'), { target: { value: 'clock' } })
+    fireEvent.click(titleEditor.getByRole('button', { name: 'time' }))
     fireEvent.click(titleEditor.getByRole('button', { name: en['body.save'] }))
     await table.findByRole('columnheader', { name: 'Observation' }, { timeout: 5000 })
-    const titleMetadata = { titleName: 'Observation', titleIcon: 'icon:IconClockOutlineRegular' }
+    const titleMetadata = { titleName: 'Observation', titleIcon: 'icon:lucide:clock:default' }
     expect(snapshot().views.find(item => item.id === view.id)).toMatchObject({ ...titleMetadata, sortPropertyId: reading.id })
 
     fireEvent.click(table.getByRole('button', { name: columnActions(reading.name) }))
@@ -1293,6 +1295,7 @@ test('opens a new Workspace conversation through the Space panel action', async 
       sessionId: currentId, cwd: workspacePath, agentAvailable: true, updatedAt: Date.parse(instant), running: false, blank: true,
       projections: { kind: 'sequenced', asOfSeq: -1, values: {} },
     }] } },
+    'session/openIssue': { ok: true, value: { issue: null } },
     'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } },
     'schedule/list': { ok: true, value: [] },
   } })
@@ -1343,6 +1346,7 @@ test('sends an ordinary Work prompt and opens its assistant without a Space', as
   mock.load({ unary: {
     'space/listSpaces': { ok: true, value: { spaces: [] } },
     'space/bindings': { ok: true, value: { bindings: [], managedSessionIds: [], executionSessionIds: [] } },
+    'session/openIssue': { ok: true, value: { issue: null } },
     'commands/list': { ok: true, value: [] }, 'skills/list': { ok: true, value: { skills: [] } },
     'session/prompt': prompt,
   } })

@@ -20,6 +20,8 @@ export interface MemoryToolbarProps {
   readonly t: KnowledgeTranslate
   readonly title: string
   readonly itemCount?: number | undefined
+  /** Older memories are not loaded yet, so the count is a lower bound. */
+  readonly more?: boolean | undefined
   readonly filters: MemoryWorkspaceFilters
   readonly inspectorOpen: boolean
   readonly kindCounts: Readonly<Record<MemoryExplorerKind, number>>
@@ -70,6 +72,7 @@ export function MemoryToolbar({
   t,
   title,
   itemCount,
+  more = false,
   filters,
   inspectorOpen,
   kindCounts,
@@ -81,7 +84,6 @@ export function MemoryToolbar({
   const filtering = hasActiveWorkspaceFilters(filters)
   const isSpecialSection = filters.section === 'review'
     || filters.section === 'sources'
-    || filters.section === 'models'
     || filters.section === 'procedures'
 
   const [filterOpen, setFilterOpen] = useState(false)
@@ -156,7 +158,7 @@ export function MemoryToolbar({
     <header className={css.toolbar}>
       <div className={css.toolbarLeft}>
         <h1 className={css.toolbarTitle}>{title}</h1>
-        {itemCount !== undefined && <span className={css.toolbarCount}>{itemCount.toLocaleString()}</span>}
+        {itemCount !== undefined && <span className={css.toolbarCount}>{itemCount.toLocaleString()}{more && '+'}</span>}
       </div>
 
       <div className={css.toolbarRight}>
@@ -179,7 +181,7 @@ export function MemoryToolbar({
           </Tooltip>
         )}
 
-        {!isSpecialSection && filters.section !== 'entities' && (
+        {!isSpecialSection && filters.section !== 'entities' && filters.section !== 'models' && (
           <Tooltip label={t('memory.toolbar.display')} side="bottom" portal>
             <Button
               ref={displayBtnRef}
@@ -294,7 +296,7 @@ export function MemoryToolbar({
             <Input
               id="mem-filter-asof"
               type="datetime-local"
-              className={css.fieldFull as string}
+              className={css.fieldFull}
               aria-label={t('memory.filter.asOf')}
               value={toLocalDateTimeInput(filters.asOf)}
               onChange={(e) => {

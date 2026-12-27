@@ -80,3 +80,9 @@ export type AsyncTaskId = Branded<'AsyncTaskId'>
 export function AsyncTaskId(value: string): AsyncTaskId {
   return value as AsyncTaskId
 }
+
+/** Charter duty that the "Works on its own" setting of an agent writes. */
+export const WORKS_ALONE_DUTY_ID = 'works-alone'
+
+/** A reply that starts with this asks a person for something; only such replies reach the Inbox. */
+export const NEEDS_PERSON_PREFIX = 'NEEDS YOU:'

@@ -115,6 +115,7 @@ describe('Workspace Space Isolation (#16a)', () => {
     viewStore.actions.setGroupExpanded('ws-personal', true)
     viewStore.actions.setGroupExpanded('', true)
 
+    const renderRelated = vi.fn(() => null)
     const browserProps: WorkspaceBrowserProps = {
       ...allowAllAccess,
       wide: true,
@@ -152,11 +153,12 @@ describe('Workspace Space Isolation (#16a)', () => {
       unarchiveSession: vi.fn(async () => {}),
       insertWorkspaceBefore: vi.fn(async () => {}),
       createWorkspace: vi.fn(async () => wsTest),
-      renderSlot: () => null,
+      renderSlot: renderRelated,
       t,
     }
 
     render(<WorkspaceBrowser {...browserProps} />)
+    expect(renderRelated).toHaveBeenCalledWith('sidebar.workspaces.related', { spaceId: 'space-test' })
 
     // In Test (primary Space): Test workspace + Test Work + Test Child + Legacy Chat are shown; Personal is strictly hidden.
     expect(screen.getByText('Test Root')).toBeTruthy()
@@ -202,6 +204,7 @@ describe('Workspace Space Isolation (#16a)', () => {
       query: '',
     })
     const managerProps: SessionManagerProps = {
+      renderSlot: renderRelated,
       ...allowAllAccess,
       t,
       usePanelInfo,
@@ -233,6 +236,7 @@ describe('Workspace Space Isolation (#16a)', () => {
       request: vi.fn(),
     }
     render(<SessionManager {...managerProps} />)
+    expect(renderRelated).toHaveBeenCalledWith('workspace.manager.related', { spaceId: 'space-personal' })
     expect(screen.queryByText('Test Work')).toBeNull()
     expect(screen.queryByText('Legacy Chat')).toBeNull()
 
@@ -365,7 +369,7 @@ describe('Workspace Space Isolation (#16a)', () => {
     await ctx.fiber.dispose()
   })
 
-  it('excludes blank/untitled unowned legacy stubs and resident-* sessions while mapping opaque workspace names cleanly', () => {
+  it('admits untitled history but excludes blank legacy stubs and resident-* sessions while mapping opaque workspace names cleanly', () => {
     const wsPrimary = ws('ws-primary', '/home/.orsus/workspaces/550e8400-e29b-41d4-a716-446655440000', ['sess-owned'], '550e8400-e29b-41d4-a716-446655440000')
     const sessions: SessionListState = {
       ids: [
@@ -399,9 +403,9 @@ describe('Workspace Space Isolation (#16a)', () => {
     }
 
     const filtered = filterSessionsForSpace(sessions, [wsPrimary], primaryScope)
-    expect(filtered.ids).toEqual([sid('sess-owned'), sid('legacy-titled')])
+    expect(filtered.ids).toEqual([sid('sess-owned'), sid('legacy-titled'), sid('legacy-untitled')])
     expect(isSessionAdmittedInSpace(sid('legacy-blank'), sessions, [wsPrimary], primaryScope)).toBe(false)
-    expect(isSessionAdmittedInSpace(sid('legacy-untitled'), sessions, [wsPrimary], primaryScope)).toBe(false)
+    expect(isSessionAdmittedInSpace(sid('legacy-untitled'), sessions, [wsPrimary], primaryScope)).toBe(true)
     expect(isSessionAdmittedInSpace(sid('resident-11111111-1111-4111-8111-111111111111'), sessions, [wsPrimary], primaryScope)).toBe(false)
 
     expect(formatWorkspaceDisplayLabel('default-workspace', '默认工作区')).toBe('默认工作区')

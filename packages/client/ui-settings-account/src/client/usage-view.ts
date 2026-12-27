@@ -1,5 +1,6 @@
 /** Bucket local usage into the account page's charts. */
 
+import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/readable-names'
 import type { UsageCall, UsageDay, UsageMessage, UsagePoint, UsageReport as ScannedUsage } from '@moonweaveai/orsus-api-session-controller/types'
 
 export type { UsageCall, UsageDay, UsageMessage, UsagePoint }
@@ -51,23 +52,6 @@ export interface UsagePart {
   readonly value: number
 }
 
-const OPAQUE_CHAT_TITLE_RE = new RegExp(
-  '^(?:'
-  + '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-  + '|[0-9a-f]{32}'
-  + '|(?:resident|session|ses|sess|local-owner|account)-.+'
-  + '|chat:.+'
-  + '|default-workspace'
-  + ')$',
-  'iu',
-)
-
-function cleanUsageTitle(raw: string | undefined): string {
-  if (raw === undefined) return ''
-  const trimmed = raw.trim()
-  return trimmed === '' || OPAQUE_CHAT_TITLE_RE.test(trimmed) ? '' : trimmed
-}
-
 /** One chat in the usage ranking. Subagent children sit under their parent. */
 export interface UsageChat {
   readonly id: string
@@ -96,7 +80,7 @@ export function rankedChats(report: Pick<UsageReport, 'points'>): UsageChat[] {
     cacheMiss: number
   }>()
   for (const point of report.points) {
-    const cleanTitle = cleanUsageTitle(point.title)
+    const cleanTitle = formatReadableSessionTitle(point.title)
     const chat = chats.get(point.sessionId) ?? {
       id: point.sessionId, title: cleanTitle, parentId: point.parentId,
       tokens: 0, models: new Map<string, number>(), cacheHit: 0, cacheMiss: 0,

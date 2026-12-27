@@ -4,6 +4,7 @@
  * @module @moonweaveai/orsus-experimental-environment-docker/config
  */
 
+import { createHash } from 'node:crypto'
 import { isAbsolute, join, parse, resolve } from 'node:path'
 import { volumeMountPathProblem } from '@moonweaveai/orsus-experimental-environment'
 import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/orsus-remote-helper'
@@ -11,6 +12,7 @@ import z from '@moonweaveai/schemastery'
 import { formatIpv4Block, parseIpv4Block } from './network-subnets.ts'
 import { socketRootLengthProblem } from './socket-directory.ts'
 import { FRAME_MAX_PAYLOAD_BYTES } from './tunnel-frames.ts'
+import { WSL_ENGINE_PIPE } from './wsl-engine.ts'
 import type {
   ContainerRuntimeKind,
   ContainerSizePresetConfig,
@@ -198,6 +200,20 @@ export interface Config {
   requestTimeoutMs: number
   /** Deadline of one image pull in milliseconds. */
   pullTimeoutMs: number
+  /** Pin file of the release's computer image; empty reads the Desktop runtime's own `computer-image.json`. */
+  computerImagePin: string
+  /** Directory of downloaded computer images and of the engine's state; empty is `<home>/.orsus/computer`. */
+  computerDirectory: string
+  /** Tries of one computer image download, each resuming where the last stopped. */
+  imageDownloadAttempts: number
+  /** Linux: time allowed for the rootless Podman service Orsus starts to answer. */
+  engineStartTimeoutMs: number
+  /** Windows: name of the WSL2 distribution Orsus creates for agent computers. */
+  wslDistribution: string
+  /** Windows: distribution downloaded under that name. */
+  wslSource: string
+  /** Windows: time allowed for one whole setup, downloads included. */
+  wslSetupTimeoutMs: number
   /** Seconds a container gets to stop before it is killed. */
   stopTimeoutSeconds: number
   /** Maximum JSON payload bytes per helper frame. */
@@ -285,6 +301,13 @@ export const Config: z<ConfigInput, Config> = z.object({
   tmpfsSizeMiB: z.number().step(1).default(256),
   requestTimeoutMs: z.number().step(1).default(30_000),
   pullTimeoutMs: z.number().step(1).default(600_000),
+  computerImagePin: z.string().default(''),
+  computerDirectory: z.string().default(''),
+  imageDownloadAttempts: z.number().step(1).default(5),
+  engineStartTimeoutMs: z.number().step(1).default(60_000),
+  wslDistribution: z.string().default('orsus-computer'),
+  wslSource: z.string().default('Ubuntu-24.04'),
+  wslSetupTimeoutMs: z.number().step(1).default(1_800_000),
   stopTimeoutSeconds: z.number().step(1).default(10),
   maxFrameBytes: z.number().step(1).default(4 * 1024 * 1024),
   maxPending: z.number().step(1).default(32),
@@ -332,6 +355,13 @@ export const CONFIG_KEYS: readonly string[] = [
   'tmpfsSizeMiB',
   'requestTimeoutMs',
   'pullTimeoutMs',
+  'computerImagePin',
+  'computerDirectory',
+  'imageDownloadAttempts',
+  'engineStartTimeoutMs',
+  'wslDistribution',
+  'wslSource',
+  'wslSetupTimeoutMs',
   'stopTimeoutSeconds',
   'maxFrameBytes',
   'maxPending',
@@ -510,6 +540,11 @@ function resolveUser(value: string): string {
   return value
 }
 
+function wslName(key: string, value: string): string {
+  if (!/^[\w.-]{1,64}$/u.test(value)) fail(`\`${key}\` must be a WSL distribution name`)
+  return value
+}
+
 /**
  * Validate a loaded configuration and resolve every omitted path from Host facts.
  * @param config - loader-validated configuration.
@@ -539,6 +574,10 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   if (dataStreams === 'sockets' && host.platform === 'win32') fail('`dataStreams: sockets` needs a POSIX Host; use `admin-only` on Windows')
   const lengthProblem = dataStreams === 'sockets' ? socketRootLengthProblem(socketRoot, host.platform) : undefined
   if (lengthProblem !== undefined) fail(`\`socketRoot\`: ${lengthProblem}`)
+  const computerDirectory = hostAbsolutePath(
+    'computerDirectory',
+    config.computerDirectory !== '' ? config.computerDirectory : join(host.homeDir, '.orsus', 'computer'),
+  )
   const resolvedSocket = resolveSocketPath(config.socketPath, host)
   const probeOrder = resolveProbeOrder(config.probeOrder)
   const customSockets = resolveCustomSockets(config.customSockets, probeOrder)
@@ -560,6 +599,15 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     networkSubnetPrefix: integer('networkSubnetPrefix', config.networkSubnetPrefix, subnetRange.prefix, MAX_SUBNET_PREFIX),
     networkSubnetAttempts: integer('networkSubnetAttempts', config.networkSubnetAttempts, 1, 1000),
     dataStreams,
+    dataStreamsAuto: config.dataStreams === '',
+    computer: {
+      imagePinFile: config.computerImagePin === '' ? '' : hostAbsolutePath('computerImagePin', config.computerImagePin),
+      cacheDirectory: join(computerDirectory, 'images'),
+      downloadAttempts: integer('imageDownloadAttempts', config.imageDownloadAttempts, 1, 100),
+      markerFile: join(computerDirectory, 'engine-state'),
+      linuxSocket: join(computerDirectory, 'engine.sock'),
+      startTimeoutMs: integer('engineStartTimeoutMs', config.engineStartTimeoutMs, 1, MAX_TIMER_MS),
+    },
     socketRoot,
     socketRootIsDefault: config.socketRoot === '',
     relayCommand: resolveRelayCommand(config.relayCommand),
@@ -587,6 +635,13 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
     tmpfsSizeMiB: integer('tmpfsSizeMiB', config.tmpfsSizeMiB, 1, 65_536),
     requestTimeoutMs: integer('requestTimeoutMs', config.requestTimeoutMs, 1, MAX_TIMER_MS),
     pullTimeoutMs: integer('pullTimeoutMs', config.pullTimeoutMs, 1, MAX_TIMER_MS),
+    wsl: {
+      distribution: wslName('wslDistribution', config.wslDistribution),
+      source: wslName('wslSource', config.wslSource),
+      setupTimeoutMs: integer('wslSetupTimeoutMs', config.wslSetupTimeoutMs, 1, MAX_TIMER_MS),
+      // Named pipes are shared by all users of the PC; WSL distributions belong to one.
+      pipePath: `${WSL_ENGINE_PIPE}-${createHash('sha256').update(host.homeDir).digest('hex').slice(0, 8)}`,
+    },
     stopTimeoutSeconds: integer('stopTimeoutSeconds', config.stopTimeoutSeconds, 0, 3600),
     maxFrameBytes: integer('maxFrameBytes', config.maxFrameBytes, 1, 64 * 1024 * 1024),
     maxPending: integer('maxPending', config.maxPending, 1, 128),

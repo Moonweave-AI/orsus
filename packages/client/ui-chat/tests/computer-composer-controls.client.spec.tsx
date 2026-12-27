@@ -422,6 +422,15 @@ describe('CU-16 composer components & slot wiring', () => {
       expect(setStayPaused).toHaveBeenCalledWith({ sessionId: SID, takeoverId: 'tk-live', pinned: true })
       expect(pauseEvents).toEqual([{ sessionId: SID, takeoverId: 'tk-live', pinned: true }])
 
+      // A failed hand-back keeps the strip and says so.
+      handBack.mockRejectedValueOnce(new Error('offline'))
+      fireEvent.click(view.container.querySelector('[data-takeover-hand-back]')!)
+      await waitFor(() => {
+        expect(view.container.querySelector('[data-computer-takeover-bar] [role="alert"]')).not.toBeNull()
+      })
+      handBack.mockClear()
+      handBackEvents.length = 0
+
       fireEvent.click(view.container.querySelector('[data-takeover-hand-back]')!)
       expect(handBack).toHaveBeenCalledWith({ sessionId: SID, takeoverId: 'tk-live' })
       expect(handBackEvents).toEqual([{ sessionId: SID, takeoverId: 'tk-live' }])

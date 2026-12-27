@@ -348,6 +348,28 @@ export type EgressErrorCode =
   | 'EGRESS_INPUT_INVALID'
   | 'EGRESS_UPSTREAM_ERROR'
   | 'EGRESS_CLOSED'
+  | 'EGRESS_VPN_CONSENT_REQUIRED'
+
+/** Why a computer cannot reach the internet, for the person to act on. */
+export type EgressNetworkCause =
+  | 'vpn-consent'
+  | 'proxy-dns-consent'
+  | 'proxy-unreachable'
+  | 'proxy-refused'
+  | 'proxy-unsupported'
+  | 'pac-unsupported'
+  | 'settings-unreadable'
+  | 'offline'
+
+/** How environments on this PC reach the internet at the moment. */
+export interface EgressNetworkStatus {
+  /** `direct` follows the operating system's routes; `vpn` does so through a tunnel; `none` has no route. */
+  readonly route: 'direct' | 'proxy' | 'vpn' | 'none'
+  /** Present exactly when `route` is `none`. */
+  readonly cause?: EgressNetworkCause
+  /** Whether the person allowed computers to use a VPN's stand-in addresses. */
+  readonly vpnConsent: boolean
+}
 
 /** One structured egress audit event (never carries secret values or Host paths). */
 export interface EgressAuditEvent {
@@ -516,6 +538,28 @@ export type DnsResolver = (hostname: string, signal?: AbortSignal) => Promise<re
  * Satisfies `@moonweaveai/orsus-experimental-environment-docker`'s `EgressSeam` directly.
  */
 export interface EgressService {
+  /**
+   * Read the Host's current proxy settings and describe the route, without contacting an external service.
+   * @returns the route, the cause when there is none, and the stored VPN permission.
+   */
+  networkStatus(): Promise<EgressNetworkStatus>
+
+  /**
+   * Store or withdraw the person's permission to use a VPN's stand-in addresses (`198.18.0.0/15`). Call only for the
+   * person's own action; no model tool may reach it. Withdrawal closes the connections that relied on it.
+   * @param allowed - the person's choice.
+   * @returns resolution once the choice is stored.
+   */
+  setVpnConsent(allowed: boolean): Promise<void>
+
+  /**
+   * The proxy the Host uses for one URL, for Host-side installation steps that run outside this process.
+   * @param url - requested URL.
+   * @returns the proxy URL with any credentials, or undefined for a direct connection.
+   * @throws EgressError `EGRESS_UPSTREAM_ERROR` when the configured route cannot be used.
+   */
+  hostProxy(url: URL): Promise<string | undefined>
+
   /**
    * Resolve a caller policy request into normalized, explicit policy fields using validated plugin config.
    * @param request - optional posture and domain overrides.

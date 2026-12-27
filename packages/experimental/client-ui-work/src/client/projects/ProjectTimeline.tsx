@@ -81,6 +81,7 @@ export function ProjectTimeline({
   )
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<ProjectGroupKind>>(() => new Set())
   const [hoveredKey, setHoveredKey] = useState<string | null>(null)
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null)
 
   const toggleSteps = (projectId: string): void => {
     const next = new Set(openStepIds)
@@ -209,7 +210,7 @@ export function ProjectTimeline({
                   const hasSteps = s.datedTasks.length > 0
                   const stepsOpen = hasSteps && openStepIds.has(p.id)
                   const rowKey = `p:${p.id}`
-                  const hot = hoveredKey === rowKey
+                  const hot = hoveredKey === rowKey || openMenuKey === rowKey
                   const barLeft = pctOf(s.startDay)
                   const barWidth = widthPctOf(s.startDay, s.endDay)
                   const lateLeft = pctOf(s.endDay + 1)
@@ -223,7 +224,7 @@ export function ProjectTimeline({
                     <div key={p.id} className={css['pj-contents']}>
                       <div
                         className={css['pj-pr-row-l']}
-                        data-hot={hot || stepsOpen || undefined}
+                        data-hot={hot || undefined}
                         data-archived={s.archived || undefined}
                         onMouseEnter={() => { setHoveredKey(rowKey) }}
                         onMouseLeave={() => { setHoveredKey(prev => (prev === rowKey ? null : prev)) }}
@@ -274,13 +275,14 @@ export function ProjectTimeline({
                           onViewTasks={onViewTasks}
                           onMilestones={onMilestones}
                           onEdit={onEdit}
+                          onOpenChange={(open) => { setOpenMenuKey(prev => (open ? rowKey : prev === rowKey ? null : prev)) }}
                           ro={ro}
                         />
                       </div>
 
                       <div
                         className={css['pj-pr-row-r']}
-                        data-hot={hot || stepsOpen || undefined}
+                        data-hot={hot || undefined}
                         onMouseEnter={() => { setHoveredKey(rowKey) }}
                         onMouseLeave={() => { setHoveredKey(prev => (prev === rowKey ? null : prev)) }}
                       >

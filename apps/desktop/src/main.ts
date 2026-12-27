@@ -64,6 +64,7 @@ import {
   applyDownloadedArtifact,
   resolveGitHubReleaseUpdaterConfig,
 } from './github-release-updater.ts'
+import { environmentProxy } from './update-fetch.ts'
 import { readForegroundWindowState, readSystemIdleTime } from './presence.ts'
 import {
   beginPendingUpdateVerification,
@@ -569,8 +570,11 @@ async function main(): Promise<void> {
   let hostUrl: string | undefined
   let hostCookie: string | undefined
   const browserGuests = new DesktopBrowserGuests(() => hostUrl)
+  browserGuests.onShareChanged((change) => { agentTabViews?.sharingChanged(change) })
+  browserGuests.onAgentIdle((sessionId) => { agentTabViews?.agentIdle(sessionId) })
   const ensureAgentTabViews = (): DesktopAgentTabViews => {
     agentTabViews ??= new DesktopAgentTabViews({
+      shared: browserGuests,
       hostUrl: () => hostUrl,
       getDockWindow: () => {
         const win = currentMainWindow()
@@ -873,10 +877,18 @@ async function main(): Promise<void> {
     return startup
   }
 
+  const givenProxy = environmentProxy(process.env)
+  const updateSession = givenProxy === undefined ? undefined : session.fromPartition('orsus-updates')
+  if (givenProxy !== undefined) await updateSession?.setProxy(givenProxy)
+  const updateFetch: typeof fetch = (input, init) => {
+    const url = input instanceof URL ? input.href : input
+    return updateSession === undefined ? net.fetch(url, init) : updateSession.fetch(url, init)
+  }
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
   const updateChannel = desktopUpdateChannel(manifest)
   const githubUpdater = new GitHubReleaseUpdater(resolveGitHubReleaseUpdaterConfig(process.env, manifest, {
     allowPrerelease: updateChannel === 'nightly',
+    fetchImpl: updateFetch,
     launchInstaller: async (artifact) => {
       await applyDownloadedArtifact(artifact, {
         unattended: true,
@@ -931,6 +943,7 @@ async function main(): Promise<void> {
         updateStopFailure = undefined
         await backend.stop()
         updateStoppedHost = true
+        await stopSearxng?.().catch((searxngError: unknown) => { console.error(searxngError) })
         // The backend's async cleanup callback can assign this after the reset above.
         const stopFailure = updateStopFailure as DesktopHostUncleanExitError | undefined
         if (stopFailure !== undefined) throw new DesktopUpdatePreparationError('stop-failed', locale.messages.updateStopFailed, stopFailure.message)
@@ -1060,6 +1073,10 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.browserRelease, (event, lease: unknown) => {
     assertProductSender(event)
     return browserGuests.release(event.sender, lease)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserControl, (event, request: unknown) => {
+    assertProductSender(event)
+    browserGuests.control(event.sender, request)
   })
 
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
@@ -1903,6 +1920,7 @@ async function main(): Promise<void> {
       updateDialog.dispose()
       mandatoryUI?.dispose()
       // Installation preparation already awaited Platform storage cleanup.
+      void stopSearxng?.().catch((error: unknown) => { console.error(error) })
       void platformView.dispose().catch((error: unknown) => { console.error(error) })
       return
     }

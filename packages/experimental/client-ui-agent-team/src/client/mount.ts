@@ -12,6 +12,7 @@ import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import {
   createOrgSnapshotStore,
   createSwarmModeRegistry,
@@ -29,7 +30,7 @@ import {
   type SwarmTimelineActions,
 } from './swarm-timeline-store.ts'
 import {
-  createHarnessFleetMonitor,
+  createHarnessFleetController,
   type HarnessFleetReadActions,
 } from './harness-fleet-store.ts'
 import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
@@ -158,7 +159,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
 
   const orgStore = createOrgSnapshotStore(ctx, { deferPageKinds: true })
   const timeline = createSwarmTimelineController(ctx, { lazy: true })
-  const harnessFleet = createHarnessFleetMonitor(ctx)
+  const harnessFleet = createHarnessFleetController(ctx)
   const swarmModes = createSwarmModeRegistry()
   const observatoryScope = createSnapshotStore<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
   const observatoryUi = createSnapshotStore<SwarmObservatoryUiState>(DEFAULT_OBSERVATORY_UI_STATE)
@@ -274,14 +275,29 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     return items[0]?.workspaceId
   }
 
+  const blankMission = (list: ReturnType<typeof sessions.list.getSnapshot>, prefix: string): SessionId | undefined =>
+    Object.values(list.byId).find((summary) => {
+      const work = list.projectionsBySession[summary.id]?.values['sessionWork'] as { readonly ref?: string } | null | undefined
+      return summary.blank && work?.ref?.startsWith(prefix) === true
+    })?.id
+
   const createSwarmSession = async (options?: {
     readonly teamId?: string
     readonly agentIds?: readonly string[]
+    readonly workRef?: string
   }): Promise<SessionId> => {
     const workspaceId = resolveActiveWorkspaceId()
-    const createdId = await sessions.create(
-      workspaceId === undefined ? {} : { workspaceId: workspaceId as never },
-    )
+    const location = workspaceId === undefined ? {} : { workspaceId: workspaceId as never }
+    // A mission is one item of work with one Session: a mission nobody has said anything in yet is opened again.
+    // One agent has its own Session in each Space, in that Space's folder.
+    const space = ctx.uiWorkspace.spaceScope.getSnapshot().activeSpaceId
+    const newMission = `mission:${space ?? ''}:`
+    const unused = options?.workRef === undefined ? blankMission(sessions.list.getSnapshot(), newMission) : undefined
+    const createdId = unused ?? (await sessions.forWork({
+      kind: 'chat',
+      ref: options?.workRef === undefined ? `${newMission}${randomUUID()}` : JSON.stringify([space, options.workRef]),
+      ...location,
+    })).sessionId
     if (options?.agentIds !== undefined && options.agentIds.length > 0) {
       swarmModes.setCrew(createdId, options.agentIds, options.teamId)
     } else if (options?.teamId !== undefined) {
@@ -424,8 +440,6 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       }
       observatoryScope.set(waveScope)
       cluster.actions.setScope(waveScope)
-      // A team wave is one mission of the map.
-      if (detail.waveId !== undefined) cluster.actions.selectMission(`wave:${detail.waveId}`)
       cluster.actions.setTab(detail.waveId === undefined ? 'live' : 'map')
       const currentUi = observatoryUi.getSnapshot()
       if (currentUi.tab !== 'detail') observatoryUi.set({ ...currentUi, tab: 'detail' })
@@ -460,7 +474,6 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       const scope: SwarmObservatoryScope = { kind: 'session', sessionId: leadId }
       observatoryScope.set(scope)
       cluster.actions.setScope(scope)
-      cluster.actions.selectMission(null)
       cluster.actions.setTab(tab)
       openSwarmPage()
     },
@@ -480,6 +493,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   }
 
   const timelineActions: SwarmTimelineActions = {
+    notifyLiveWaveActivity: timeline.notifyLiveWaveActivity,
     setPreset: timeline.setPreset,
     setRange: timeline.setRange,
     setPlayhead: timeline.setPlayhead,
@@ -494,9 +508,6 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   })
 
   const composerTrackActions: SwarmComposerTrackInjected = {
-    hooks: {
-      harnessFleet: harnessFleet.store,
-    },
     openSession(targetSessionId: SessionId, parentSessionId?: SessionId): void {
       ctx.get('layout')?.selectPanel(null)
       if (parentSessionId !== undefined && parentSessionId !== targetSessionId) {
@@ -508,12 +519,6 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         return
       }
       ctx.uiWorkspace.openSession(targetSessionId)
-    },
-    openFleet(): void {
-      const current = observatoryUi.getSnapshot()
-      observatoryUi.set({ ...current, activeMode: 'harnessFleet' })
-      cluster.actions.setDetailsSection('engines')
-      openSwarmPage()
     },
   }
 
@@ -565,11 +570,11 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   )
 
   ctx.slots.inject(
-    'conversation.composer.dock',
+    'conversation.input.dock',
     () => ctx.slots.register({
-      name: 'conversation.composer.dock',
+      name: 'conversation.input.dock',
       id: 'agent-team-subagents-track',
-      order: -5,
+      order: 15,
       locale: NS,
       inject: () => composerTrackActions,
     }, SwarmComposerTrack),

@@ -64,7 +64,15 @@ export function createMessagesContainer(store: WorkspaceStore, viewer: () => str
   for (const kind of ['project', 'file']) void store.load(kind as KindName).catch((_absentKind: unknown) => undefined)
   return {
     hooks,
-    act: (name, input) => store.act(name, input),
+    // A conversation the reader has open shows no number while the Host records the read.
+    act: (name, input) => {
+      const read = name === 'markGroupRead'
+        ? hooks.groups.getSnapshot().items.find(group => group.id === (input as { readonly id?: unknown }).id)
+        : undefined
+      return read === undefined
+        ? store.act(name, input)
+        : store.act(name, input, { optimistic: [{ kind: 'group', id: read.id, value: { ...read, unread: 0 } }] })
+    },
     reload: () => { void store.refetch() },
     loadActivity: async (groupId) => {
       const read = await store.activity({ entityKind: 'group', entityId: groupId as EntityId, limit: 12 })

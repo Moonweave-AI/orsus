@@ -6,6 +6,7 @@
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { CategoryHue } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HarnessFleetState } from './harness-fleet-store.ts'
+import type { SwarmTrace, SwarmWorkSet, SwarmWorkSearch } from './work-types.ts'
 import type { OrgInboxQuestion, OrgSnapshot, SwarmObservatoryScope, SwarmSpaceScope } from './org-swarm-store.ts'
 import type { SwarmTimelineState } from './swarm-timeline-store.ts'
 
@@ -57,6 +58,7 @@ export interface ClusterAgentActivity {
   readonly state: 'working' | 'idle' | 'paused' | 'refused' | 'archived'
   readonly sessionId?: SessionId
   readonly task?: { readonly runId: string; readonly taskId: string; readonly title: string }
+  readonly waiting?: true
 }
 
 /** Structural client interface for `ctx.remote.residentProfile`. */
@@ -120,7 +122,6 @@ export interface ClusterPageState {
   readonly zoomWindow: ClusterZoomWindow
   readonly statusFilter: ClusterStatusFilter
   readonly selectedAgentId: string | null
-  readonly selectedMissionId: string | null
   readonly detailsSection: ClusterDetailsSection | null
   readonly showAllFinished: boolean
   readonly queueOrder: readonly string[]
@@ -131,6 +132,21 @@ export interface ClusterPageState {
   readonly activities: readonly ClusterAgentActivity[]
   readonly fleet: HarnessFleetState
   readonly timeline: SwarmTimelineState
+  /** The Host's one set of work items; null until it has answered. */
+  readonly work: SwarmWorkSet | null
+  /** Set when the Host refused or could not answer before any set arrived. */
+  readonly workFailed: boolean
+  /** Answer of the last search over every trace. */
+  readonly search: ClusterWorkSearch | null
+  /** Traces of the items unfolded on the graph, by item identity. */
+  readonly traces: Readonly<Record<string, SwarmTrace>>
+}
+
+/** One search over every trace and what the Host found. */
+export interface ClusterWorkSearch extends SwarmWorkSearch {
+  readonly query: string
+  readonly kind: string | undefined
+  readonly pages: number
 }
 
 /** Inline question or approval item blocking an agent and answerable on Live / Map. */
@@ -251,43 +267,6 @@ export interface ClusterFinishedItem {
   readonly files?: readonly { readonly name: string; readonly added?: number; readonly deleted?: number }[]
 }
 
-/** One positioned node in the left-to-right `Map` mission graph. */
-export interface ClusterMapNode {
-  readonly id: string
-  readonly kind: 'mission' | 'step' | 'fold'
-  /** Set on a fold card: which fold it opens and whether it is open. */
-  readonly foldKey?: string
-  readonly expanded?: boolean
-  readonly column: number
-  readonly row: number
-  readonly x: number
-  readonly y: number
-  /** Height the layout reserved for the node. */
-  readonly height: number
-  readonly title: string
-  readonly subtitle: string
-  readonly body?: string
-  /** `started` is a task in progress that no agent runs at this moment. */
-  readonly state: 'root' | 'done' | 'running' | 'started' | 'waiting' | 'pending' | 'error'
-  readonly agentId?: string
-  readonly avatarSeed?: string
-  readonly actorKind?: 'agent' | 'human'
-  readonly actorName?: string
-  readonly sessionId?: SessionId
-  readonly leadSessionId?: SessionId
-  readonly addedLines?: number
-  readonly deletedLines?: number
-  readonly files?: readonly string[]
-  readonly prompt?: ClusterInlinePrompt
-}
-
-/** One dependency between two cards of the `Map` canvas. */
-export interface ClusterMapEdge {
-  readonly id: string
-  readonly fromId: string
-  readonly toId: string
-}
-
 /** Waiting or active work item rendered in the `Queue` tab. */
 export interface ClusterQueueItem {
   readonly id: string
@@ -303,6 +282,8 @@ export interface ClusterQueueItem {
   readonly assigneeName?: string
   readonly assigneeAvatar?: string
   readonly projectName?: string
+  /** Session of a queue row that is not a task. */
+  readonly sessionId?: string
   readonly blockedBy: readonly string[]
   readonly writableTask: boolean
   readonly canReorder: boolean
@@ -317,8 +298,13 @@ export interface ClusterPageActions {
   readonly stepZoom: (direction: 'in' | 'out') => void
   readonly setStatusFilter: (filter: ClusterStatusFilter) => void
   readonly selectAgent: (agentId: string | null) => void
-  readonly selectMission: (missionId: string | null) => void
   readonly setDetailsSection: (section: ClusterDetailsSection | null) => void
+  /** Read what one work item did, for the graph. */
+  readonly loadTrace: (itemId: string) => void
+  /** Search names, tool calls, and files of all work; empty words and no kind end the search. */
+  readonly searchWork: (query: string, kind: string | undefined, pages: number) => void
+  /** Send a change of plan to the lead of a mission; resolves `false` when it did not arrive. */
+  readonly sendPlanWish: (mission: ClusterMissionGroup, text: string) => Promise<boolean>
   readonly setShowAllFinished: (showAll: boolean) => void
   readonly reorderQueue: (orderedIds: readonly string[]) => Promise<void>
   readonly startNewMission: () => Promise<void>
@@ -332,7 +318,6 @@ export interface ClusterPageActions {
   /** Resolves `false` when the answer did not go through; the page shows why. */
   readonly decidePrompt: (prompt: ClusterInlinePrompt, decision: 'allow' | 'deny', answerText?: string, choice?: string) => Promise<boolean>
   readonly sendAgentMessage: (agent: ClusterAgentItem, text: string) => Promise<boolean>
-  readonly sendPlanWish: (mission: ClusterMissionGroup | undefined, text: string, targetAgentId: string | null) => Promise<boolean>
   readonly stopAgentWork: (agent: ClusterAgentItem) => Promise<void>
   readonly toggleAgentPaused: (agent: ClusterAgentItem) => Promise<void>
   readonly assignQueueTask: (taskId: string, assigneeId: string | null) => Promise<void>

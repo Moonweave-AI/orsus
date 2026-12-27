@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Dialog, IconCloseOutlineMedium, QuietField, SettingRow, kit, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, IconCloseOutlineMedium, QuietField, SettingRow, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, IconButton } from './ui.ts'
 import type { MessagesT } from './types.ts'
 import type { GroupEntity } from './entities.ts'
@@ -107,12 +107,11 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
                 const waiting = groups.some(item => item.needs && item.attn === person.id)
                 const agent = !dir.human(person.id)
                 const paused = agent && person.paused === true
-                const state: kit.AvState | undefined = waiting ? 'waiting' : undefined
                 const statusLabel = waiting ? t('waitingForYou') : paused ? t('paused') : ''
                 return (
                   <button type="button" key={person.id} className={css.sugRow} role="option" aria-selected={false}
                     data-active={index === active} onMouseEnter={() => { setActive(index) }} onClick={() => { add(person.id) }}>
-                    <PersonAvatar dir={dir} id={person.id} size={28} state={state} activity={!waiting && paused ? 'paused' : undefined} />
+                    <PersonAvatar dir={dir} id={person.id} size={28} presence={waiting || paused} />
                     <span className={`${css.grow} ${css.col}`}>
                       <span className={`${css.ui} ${css.c1}`}>{person.name}</span>
                       {role !== '' && <span className={`${css.caption} ${css.c3}`}>{role}</span>}

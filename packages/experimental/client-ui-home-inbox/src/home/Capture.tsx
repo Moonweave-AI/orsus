@@ -1,14 +1,14 @@
 /**
  * Unified Home composer: hand over a task (Capture with duplicate warning, shortcut, project, assignee, and due date)
- * or ask an agent in a new Session, plus starter suggestion chips when the workspace has no data yet.
+ * or ask an agent in a Work Session, plus starter suggestion chips when the workspace has no data yet.
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/Capture
  */
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, kit, popupSelector } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconPlusOutlineRegular, isComposingKey, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { NO_CAPTURE_SHORTCUT, type CaptureShortcut } from './capture-shortcut.ts'
 import { CAPTURE_TITLE_MAX, type CaptureInput, type HomeFields } from './entity.ts'
-import { IconArrowUpSend, IconMessageCircle } from './icons.tsx'
+import { IconArrowUpSend } from './icons.tsx'
 import { DUE_CHOICES, dueInstant, type DueChoice, type HomeTranslate } from './model.ts'
 import css from './Home.module.css'
 
@@ -44,7 +44,7 @@ export interface CaptureProps {
   readonly giveWork?: GiveWorkRequest | undefined
   /** File the task; resolves true once it was filed. */
   readonly onCapture: (input: CaptureInput) => Promise<boolean>
-  /** Open a new Session with the typed question/prompt and chosen agent. */
+  /** Open a Work Session with the typed question/prompt and chosen agent. */
   readonly onAsk?: ((input: HomeAskInput) => Promise<boolean> | void) | undefined
   /** Create a project inline from the project picker; resolves to the created project id. */
   readonly onCreateProject?: ((name: string) => Promise<string | undefined>) | undefined
@@ -94,7 +94,7 @@ export function resolveCaptureProject(
 
 /**
  * Render the unified composer and quick-capture bar.
- * @param props - copy, member, pickers' choices, and the filing/asking callbacks.
+ * @param props - copy, member, pickers' choices, and the filing and sending callbacks.
  * @returns the composer form.
  */
 export function Capture({
@@ -105,16 +105,18 @@ export function Capture({
   const [project, setProject] = useState(INBOX)
   const [who, setWho] = useState(ME)
   const [due, setDue] = useState<DueChoice>('today')
-  const [focus, setFocus] = useState(false)
+  const [taskMode, setTaskMode] = useState(false)
+  const work = onAsk !== undefined && !taskMode
   const [problem, setProblem] = useState<'empty' | 'long' | 'ask' | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
-  const [asking, setAsking] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
+  const [sending, setSending] = useState(false)
+  const input = useRef<HTMLTextAreaElement>(null)
   const seenRequest = useRef(shortcut.request)
   const seenGiveWork = useRef(giveWork?.nonce ?? 0)
 
   useEffect(() => {
     if (shortcut.request === seenRequest.current) return
+    setTaskMode(true)
     seenRequest.current = shortcut.request
     input.current?.focus()
   }, [shortcut.request])
@@ -123,23 +125,26 @@ export function Capture({
     if (giveWork === undefined || giveWork.nonce === seenGiveWork.current) return
     seenGiveWork.current = giveWork.nonce
     setWho(`agent:${giveWork.agentId}`)
-    setFocus(true)
+    setTaskMode(false)
     input.current?.focus()
   }, [giveWork])
 
   const duplicate = useMemo(() => {
     const wanted = text.trim().toLowerCase()
-    return wanted === '' ? undefined : openTitles.find(task => task.title.trim().toLowerCase() === wanted)
-  }, [text, openTitles])
+    return work || wanted === '' ? undefined : openTitles.find(task => task.title.trim().toLowerCase() === wanted)
+  }, [text, openTitles, work])
 
   const submit = (event: FormEvent): void => {
     event.preventDefault()
+    if (locked !== undefined || sending) return
+    if (work) { handleAsk(); return }
     const title = text.trim()
     if (title === '') { setProblem('empty'); return }
     if (title.length > CAPTURE_TITLE_MAX) { setProblem('long'); return }
     if (duplicate !== undefined && !acknowledged) { setAcknowledged(true); return }
     const assignee = parseCaptureAssignee(who)
     const dueAt = dueInstant(due, now)
+    setSending(true)
     void onCapture({
       title,
       ...project === INBOX ? {} : { projectId: project },
@@ -150,7 +155,7 @@ export function Capture({
       setText(current => current === text ? '' : current)
       setProblem(null)
       setAcknowledged(false)
-    })
+    }).finally(() => { setSending(false) })
   }
 
   const handleAsk = (): void => {
@@ -159,17 +164,17 @@ export function Capture({
     if (prompt === '') { setProblem('empty'); input.current?.focus(); return }
     const assignee = parseCaptureAssignee(who)
     const agentId = assignee?.kind === 'agent' ? assignee.id : undefined
-    setAsking(true)
-    void Promise.resolve(onAsk({
+    setSending(true)
+    void Promise.resolve().then<boolean | void>(() => onAsk({
       prompt,
       ...(agentId === undefined ? {} : { agentId }),
       ...(project === INBOX ? {} : { projectId: project }),
     })).then((opened) => {
       if (opened === false) { setProblem('ask'); return }
-      setText('')
+      setText(current => current === text ? '' : current)
       setProblem(null)
       setAcknowledged(false)
-    }, () => { setProblem('ask') }).finally(() => { setAsking(false) })
+    }, () => { setProblem('ask') }).finally(() => { setSending(false) })
   }
 
   const projects: kit.Opt<string>[] = [
@@ -194,30 +199,33 @@ export function Capture({
     })
   }
   const assignees: kit.Opt<string>[] = [
-    { id: ME, label: t('capture.unassigned'), sub: t('capture.unassignedHint') },
-    ...choices.people.map(row => ({ id: `person:${row.id}`, label: row.id === viewer ? t('capture.me') : row.name })),
+    { id: ME, label: work ? t('capture.defaultAgent') : t('capture.unassigned'), sub: work ? t('capture.askHint') : t('capture.unassignedHint') },
+    ...work ? [] : choices.people.map(row => ({ id: `person:${row.id}`, label: row.id === viewer ? t('capture.me') : row.name })),
     ...choices.agents.map(row => ({ id: `agent:${row.id}`, label: row.name, ...row.role === undefined ? {} : { sub: row.role } })),
   ]
   const dueLabel: Record<DueChoice, string> = {
     none: t('due.none'), today: t('due.today'), tomorrow: t('due.tomorrow'), monday: t('due.monday'),
   }
-  const near = text.length > CAPTURE_TITLE_MAX - 40
+  const near = !work && text.length > CAPTURE_TITLE_MAX - 40
   const hint = locked ?? (shortcut.keys.length > 0 ? t('capture.shortcutHint', { keys: shortcut.keys.join(' ') }) : undefined)
-  const placeholder = locked ?? t(fresh === true ? 'capture.placeholderFresh' : 'capture.placeholder')
+  const placeholder = locked ?? t(!work ? 'capture.taskPlaceholder' : fresh === true ? 'capture.placeholderFresh' : 'capture.placeholder')
   const hasDraft = text.trim() !== ''
 
   return (
-    <form className={css.capw} onSubmit={submit} onFocus={() => { setFocus(true) }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget) && document.querySelector(popupSelector) === null) setFocus(false)
-      }}>
+    <form className={css.capw} onSubmit={submit}>
       <div className={css.composer} data-err={problem !== null}>
-        <span className={css.composerPlus} aria-hidden="true"><IconPlusOutlineRegular size={16} /></span>
-        <input
+        <textarea
+          rows={1}
           ref={input}
           aria-keyshortcuts={shortcut.aria}
           value={text}
-          maxLength={CAPTURE_TITLE_MAX + 40}
+          maxLength={work ? undefined : CAPTURE_TITLE_MAX + 40}
+          onKeyDown={(event) => {
+            // Enter sends; Shift+Enter breaks a line, which a task title does not take.
+            if (event.key !== 'Enter' || isComposingKey(event) || (event.shiftKey && work)) return
+            event.preventDefault()
+            event.currentTarget.form?.requestSubmit()
+          }}
           placeholder={placeholder}
           aria-label={t('capture.label')}
           disabled={locked !== undefined}
@@ -230,6 +238,17 @@ export function Capture({
           </span>
         )}
         <div className={css.composerControls}>
+          {onAsk !== undefined && (
+            <kit.SelectMenu ariaLabel={t('capture.mode')} size="sm" matchWidth={false} width={200}
+              value={work ? 'work' : 'task'}
+              onChange={(next) => {
+                setTaskMode(next === 'task')
+                if (next === 'work' && who.startsWith('person:')) setWho(ME)
+                setProblem(null)
+                setAcknowledged(false)
+              }}
+              options={[{ id: 'work', label: t('capture.work') }, { id: 'task', label: t('capture.submit') }]} />
+          )}
           <kit.Picker<string> ariaLabel={t('capture.project')} size="sm" matchWidth={false} width={220} searchable
             searchPlaceholder={t('capture.projectSearch')} emptyLabel={t('capture.noMatches')}
             value={[project]} onChange={onProjectChange} options={projects}
@@ -237,19 +256,18 @@ export function Capture({
             summary={selected => (selected[0] as { label: string } | undefined)?.label ?? t('capture.projectNone')} />
           <kit.SelectMenu ariaLabel={t('capture.assignee')} size="sm" matchWidth={false} width={200} numberKeys value={who}
             onChange={setWho} options={assignees} />
-          {onAsk !== undefined && (
-            <Button variant="ghost" size="sm" type="button" disabled={locked !== undefined} loading={asking}
-              title={locked ?? t('capture.askHint')} icon={<IconMessageCircle size={14} />} onClick={handleAsk}>
-              {t('capture.ask')}
-            </Button>
+          {!work && (
+            <kit.SelectMenu ariaLabel={t('capture.due')} size="sm" matchWidth={false} width={180} numberKeys value={due}
+              onChange={(next) => { setDue(next) }} options={DUE_CHOICES.map(choice => ({ id: choice, label: dueLabel[choice] }))} />
           )}
           <button
             type="submit"
             className={css.sendBtn}
             data-active={hasDraft || undefined}
-            disabled={locked !== undefined}
-            title={hint}
-            aria-label={duplicate !== undefined && !acknowledged ? t('capture.check') : t('capture.submit')}
+            disabled={locked !== undefined || sending}
+            aria-busy={sending || undefined}
+            title={locked ?? (work ? t('capture.askHint') : hint)}
+            aria-label={work ? t('capture.ask') : duplicate !== undefined && !acknowledged ? t('capture.check') : t('capture.submit')}
           >
             <IconArrowUpSend size={16} />
           </button>
@@ -267,15 +285,11 @@ export function Capture({
           })}
         </p>
       )}
-      <div className={css.pick} data-hidden={!(focus || hasDraft)}>
-        <kit.SelectMenu ariaLabel={t('capture.due')} size="sm" matchWidth={false} width={180} numberKeys value={due}
-          onChange={(next) => { setDue(next) }} options={DUE_CHOICES.map(choice => ({ id: choice, label: dueLabel[choice] }))} />
-      </div>
-      {fresh === true && !hasDraft && (
+      {fresh === true && !taskMode && !hasDraft && (
         <div className={css.starters}>
           {STARTER_KEYS.map(key => (
             <Button key={key} variant="secondary" size="md" type="button" disabled={locked !== undefined}
-              onClick={() => { setText(t(key)); setFocus(true); input.current?.focus() }}>
+              onClick={() => { setText(t(key)); setTaskMode(false); input.current?.focus() }}>
               {t(key)}
             </Button>
           ))}

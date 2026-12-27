@@ -13,7 +13,10 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { NS } from './locales.ts'
+import { workName } from './work-set.ts'
+import type { SwarmWorkItem } from './work-types.ts'
 import { LIVE_NOW_RATIO, type ClusterDerivedView } from './cluster-model.ts'
 import type {
   ClusterAgentItem,
@@ -24,7 +27,7 @@ import type {
 } from './cluster-types.ts'
 import { ClusterDetailPanel, type ClusterDrafts } from './ClusterDetailPanel.tsx'
 import { clockTime } from './cluster-format.ts'
-import { MIN_LABEL_WIDTH, placeSegments, type LanePlacement } from './cluster-work.ts'
+import { MIN_LABEL_WIDTH, OTHER_WORK, placeSegments, type LanePlacement } from './cluster-work.ts'
 import css from './ClusterPage.module.css'
 
 /** Props for {@link ClusterLiveView}. */
@@ -48,6 +51,30 @@ function pctInWindow(ms: number, startMs: number, endMs: number): number {
 const MISSION_ICONS = {
   folder: conceptIcons.project, chat: conceptIcons.message, target: conceptIcons.goal, rocket: conceptIcons.cluster,
 } as const
+
+/** One open item nobody is assigned to; it opens its Session, or the page that holds the record. */
+function UnassignedRow({ item, actions, t }: {
+  readonly item: SwarmWorkItem
+  readonly actions: ClusterPageActions
+  readonly t: TranslateNS<typeof NS>
+}) {
+  const open = item.sessionId !== undefined
+    ? () => { void actions.openAgentSession(item.sessionId as SessionId) }
+    : item.kind === 'goal'
+      ? () => { actions.navigateSource('goal', item.id.slice('goal:'.length)) }
+      : item.kind === 'task' || item.kind === 'project' ? () => { actions.navigateSource('task', item.taskId ?? '') } : undefined
+  const content = (
+    <>
+      <span className={css.unassignedName}>{workName(item, t)}</span>
+      <span className={css.unassignedMeta}>
+        {`${t(`work.kind.${item.kind}`)} · ${t(`work.state.${item.state}`)}`}
+      </span>
+    </>
+  )
+  return open === undefined
+    ? <div className={css.unassignedRow}>{content}</div>
+    : <button type="button" className={css.unassignedRow} onClick={open}>{content}</button>
+}
 
 function MissionGlyph({ kind }: { readonly kind: ClusterMissionGroup['iconKind'] }) {
   const Icon = MISSION_ICONS[kind]
@@ -297,7 +324,9 @@ export function ClusterLiveView({
   const { missions, freeAgents, finishedToday, selectedAgent, rulerTicks, windowStartMs, windowEndMs } = derived
   // With a status chosen, missing agents say nothing about the team: they are only in another state.
   const narrowed = statusFilter !== 'all' && derived.allAgents.length > 0
-  const nobody = missions.length === 0 && freeAgents.length === 0
+  // Unassigned work belongs to no agent's state, so a chosen status hides it.
+  const unassigned = statusFilter === 'all' ? derived.unassigned : []
+  const nobody = missions.length === 0 && freeAgents.length === 0 && unassigned.length === 0
   const visibleFinished = showAllFinished ? finishedToday : finishedToday.slice(0, 4)
   const ruler = useMeasured<HTMLDivElement>(clearOfNow)
   const renderLaneRows = (agents: readonly ClusterAgentItem[]) => agents.map(agent => (
@@ -377,6 +406,16 @@ export function ClusterLiveView({
               </section>
             )}
 
+            {unassigned.length > 0 && (
+              <section className={css.missionSection} aria-label={t('unowned')}>
+                <div className={css.missionGroupHead}>
+                  <span className={css.missionTitle}>{t('unowned')}</span>
+                  <span className={css.missionProgress}>{unassigned.length}</span>
+                </div>
+                {unassigned.map(item => <UnassignedRow key={item.id} item={item} actions={actions} t={t} />)}
+              </section>
+            )}
+
             <span
               className={css.nowLine}
               style={{ left: `calc(var(--cluster-who-w, 236px) + (100% - var(--cluster-who-w, 236px)) * ${LIVE_NOW_RATIO.toFixed(4)})` }}
@@ -426,6 +465,7 @@ export function ClusterLiveView({
 
       <ClusterDetailPanel
         key={selectedAgent?.id ?? ''} agent={selectedAgent} readOnly={readOnly} actions={actions} t={t} drafts={drafts}
+        mission={missions.find(mission => mission.id === selectedAgent?.missionId && mission.id !== OTHER_WORK)}
         offerMission={!nobody || narrowed}
       />
     </div>

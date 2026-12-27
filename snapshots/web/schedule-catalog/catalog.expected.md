@@ -1,3 +1,9 @@
+- 'button "Linked session Active schedule catalog: open original session"': Active schedule catalog
+
+- button "3 scheduled tasks Active schedule catalog"
+
+- paragraph: The active reminders are available in the session header.
+
 - list "Active reminders":
   - listitem:
     - 'button "Open reminder details: Review overdue deployment"': Review overdue deployment

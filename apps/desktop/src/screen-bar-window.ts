@@ -70,7 +70,7 @@ const EXTENDED_BAR_IPC = {
 const SCREEN_BAR_ORB_SIZE = 56
 
 /** States in which the bar rests as its icon unless the pointer is on it. */
-const DOCKABLE_KINDS: ReadonlySet<ScreenState['kind']> = new Set(['working', 'paused', 'finished'])
+const DOCKABLE_KINDS: ReadonlySet<ScreenState['kind']> = new Set(['working', 'paused'])
 
 const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibility', 'input-monitoring', 'microphone'])
 
@@ -121,6 +121,8 @@ export interface ScreenDisplayFacade {
   getAllDisplays(): readonly ScreenDisplayInfo[]
   /** Pointer position in screen coordinates; without it the bar docks only when collapsed explicitly. */
   getCursorScreenPoint?(): { readonly x: number; readonly y: number }
+  /** Electron's DIP to physical conversion; Windows and Linux only. */
+  dipToScreenPoint?(point: { x: number; y: number }): { readonly x: number; readonly y: number }
   on(event: 'display-added' | 'display-removed' | 'display-metrics-changed', listener: (...args: unknown[]) => void): unknown
   off(event: 'display-added' | 'display-removed' | 'display-metrics-changed', listener: (...args: unknown[]) => void): unknown
 }
@@ -275,7 +277,9 @@ export function computeScreenBarBounds(
 ): ScreenOverlayBounds {
   const clampedSheet = Math.max(0, Math.min(layout.maxSheetHeight, Math.round(Number.isFinite(sheetHeight) ? sheetHeight : 0)))
   const width = Math.min(layout.pillWidth, Math.max(1, Math.round(display.workArea.width)))
-  const height = layout.pillHeight + clampedSheet
+  // A small screen at high scaling is shorter than the pill plus the tallest sheet.
+  const height = Math.min(layout.pillHeight + clampedSheet, Math.max(layout.pillHeight,
+    Math.round(display.workArea.height) - layout.topMargin))
   const minX = Math.round(display.workArea.x)
   const maxX = Math.max(minX, Math.round(display.workArea.x + display.workArea.width - width))
   let rawX: number
@@ -582,6 +586,8 @@ export class ScreenBarWindow {
     })
     if (this.platform === 'darwin') {
       window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+    } else if (this.platform === 'linux') {
+      window.setVisibleOnAllWorkspaces(true)
     }
     window.setContentProtection(true)
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -1280,7 +1286,8 @@ export class ScreenBarWindow {
     }
     if (command.action === 'snapPosition') {
       this.setSnapPosition(command.position, command.displayId ?? this.displayId)
-    } else if (command.action === 'hide' || command.action === 'openConversation') {
+    } else if (command.action === 'hide' || (command.action === 'openConversation' && this.state.kind !== 'finished')) {
+      // A finished result stays until the person closes it, also while Orsus is open.
       this.hide()
     } else if (command.action === 'show') {
       this.show()

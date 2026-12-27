@@ -29,7 +29,7 @@ When the Desktop profile runs with Electron IPC, authorized host browser tools a
 
 The role templates use the `resident` Agent preset. It offers the bundled skills, the skill reader, shell, file, file search and web tools, and Session task tracking. Each approved charter selects its plugins, skills and configured MCP servers, and [plugin permissions](../autonomy/README.md) decide which calls run.
 
-The automation rule creator uses a dedicated persona to draft the event, conditions and actions. The user reviews the proposal and selects its Space before enabling it.
+The automation rule creator uses a dedicated persona to draft the event, conditions and actions. The user reviews the proposal and selects its Space before enabling it. The locked `automation-rule` preset drafts schedules and resident instructions with tool execution disabled.
 
 ### Install into a profile
 
@@ -86,6 +86,8 @@ On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows an
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
+
+Docker environments use the [Host egress service](../environment-egress/README.md) through the administrative tunnel. If that service is missing, the profile refuses outbound provisioning instead of assigning an unrestricted bridge.
 
 <details>
 <summary>Implementation internals — click to expand</summary>

@@ -73,12 +73,13 @@ import { listChildren as listSubagentChildren, listDescendants as listSubagentDe
 import type { SubagentDescendantListEntry } from './list-children.ts'
 import { installSubagentArchiveAdmission } from './archive-admission.ts'
 import type { SubagentCatalogEntry } from './projection-types.ts'
-import { subagentIdentityProjectionDefinition, subagentTimingProjectionDefinition } from './projection.ts'
+import { cliWorkerResultsProjectionDefinition, subagentIdentityProjectionDefinition, subagentTimingProjectionDefinition } from './projection.ts'
 import { subagentCatalogProjectionDefinition } from './catalog.ts'
 import { deliverSubagentPrompt } from './internal.ts'
 import { HarnessRegistry } from './harness-registry.ts'
 import { HarnessScheduler } from './harness-scheduler.ts'
 import { HarnessFleetController } from './harness-fleet-controller.ts'
+import { connectHarnessConversations } from './harness-conversation.ts'
 
 export type {} from './catalog.ts'
 export * from './out-of-process.ts'
@@ -115,6 +116,11 @@ export type {
 } from './harness-scheduler.ts'
 export { HarnessFleetController, type HarnessFleetControllerConfig } from './harness-fleet-controller.ts'
 export { createOrsusNativeAdapter } from './harness-native.ts'
+export { cliMentions } from './harness-conversation.ts'
+export { isModelRefusal } from './harness-model.ts'
+export { hideSecrets, readableConversation, type SharedConversation } from './harness-share.ts'
+export { HARNESS_CATALOG, type HarnessCatalogEntry } from './harness-catalog.ts'
+export { findExecutable, hostArgv, installFolders, launchArgv, type HarnessPlatform } from './harness-detect.ts'
 export { AssistantOutputFold, finalAssistantOutput } from './assistant-output.ts'
 export { SubagentRunId } from './types.ts'
 export type {
@@ -264,6 +270,7 @@ export class SubagentRuntime extends TypertRemoteService {
       projectionCtx.sessionProjections.register(subagentCatalogProjectionDefinition)
       projectionCtx.sessionProjections.register(subagentTimingProjectionDefinition)
       projectionCtx.sessionProjections.register(subagentIdentityProjectionDefinition)
+      projectionCtx.sessionProjections.register(cliWorkerResultsProjectionDefinition)
     })
     // Archive admission: this runtime is the owner that knows which live
     // children descend from a Session and how a parent stops them.
@@ -271,6 +278,7 @@ export class SubagentRuntime extends TypertRemoteService {
     if (ctx.get('harnessRegistry') === undefined) ctx.plugin(HarnessRegistry)
     if (ctx.get('harnessScheduler') === undefined) ctx.plugin(HarnessScheduler)
     if (ctx.get('harnessFleet') === undefined) ctx.plugin(HarnessFleetController)
+    connectHarnessConversations(ctx)
   }
 
   /**

@@ -21,6 +21,10 @@ export interface GoalMovement {
   readonly improved: boolean
   readonly withinWeek: boolean
   readonly by?: string | undefined
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Human member on whose behalf an agent recorded the change. */
+  readonly forMember?: string | undefined
   readonly note?: string | undefined
 }
 
@@ -129,7 +133,7 @@ export function movementsOf(
             deltaText: `${sign}${fmtNumber(delta)}${suffix}`,
             improved,
             withinWeek: now - point.at <= WEEK_MS,
-            by: point.by,
+            by: point.by, agentAuthored: point.agentAuthored, forMember: point.forMember,
             note: point.note,
           })
         }

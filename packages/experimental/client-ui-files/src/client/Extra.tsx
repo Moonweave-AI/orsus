@@ -2,21 +2,21 @@
 import { k } from './cx.ts'
 import { Button, IconButton, I, EmptyState, Chip, SelectMenu, AgentAvatar, SkeletonRows } from './kit.ts'
 import { Dialog } from './dialogs.tsx'
-import { reasonText, runtime, useT, useToasts } from './runtime.tsx'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check as CheckIcon, FileUp, History, RotateCcw, Search, TriangleAlert, Undo2, Upload, X } from 'lucide-react'
+import { currentSpaceId, pushToast, reasonText, runtime, useT, useToasts } from './runtime.tsx'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react'
+import { FileUp, FolderUp, History, RotateCcw, Search, TriangleAlert, Undo2, Upload, X } from 'lucide-react'
 import { MAX_EDIT, fmtSize, pathStr, type FNode } from './data.ts'
 import { FIcon, downloadBlob, mimeOf } from './parts.tsx'
-import { agentDisplayName, createNode, ensureBody, fileActivity, purgeNode, restoreNode, setFsState, undoFileActivity, useFs, useTrash, writeNode, type FsState } from './store.ts'
-import { isComposingKey, relativeTimeFormat } from '@moonweaveai/orsus-client-ui-primitives'
+import { agentDisplayName, createNode, ensureBody, fileActivity, nameProblem, purgeNode, type NameProblem, restoreNode, requestOpenEntity, setFsState, undoFileActivity, useFs, useTrash, writeNode, type FsState } from './store.ts'
+import { ErrorBar, isComposingKey, relativeTimeFormat } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 
 /** Message for a name problem returned by `nameProblem`. */
 export function useProblemText() {
   const t = useT()
-  return (p: 'empty' | 'invalid' | 'long' | 'dup') => ({
+  return (p: NameProblem) => ({
     empty: t('nameCannotBeEmpty'), invalid: t('nameCannotContain'),
-    long: t('nameCanBeAtMost'), dup: t('somethingWithThatNameAlready'),
+    long: t('nameCanBeAtMost'), dup: t('somethingWithThatNameAlready'), reserved: t('nameReserved'),
   })[p]
 }
 
@@ -54,7 +54,7 @@ export function AgentReviewBar({ s, file, onReview }: { s: FsState; file: string
 
 /** Line diff of an agent's change against the body before it wrote. */
 export function ReviewDialog({ s, file, onClose }: { s: FsState; file: string; onClose: () => void }) {
-  const t = useT(); const f = s.fs.find(x => x.id === file); const base = (s.base[file] ?? '').split('\n'); const now = (f?.body ?? '').split('\n')
+  const t = useT(); const f = s.fs.find(x => x.id === file); const base = (s.base[file] ?? '').split(/\r?\n/); const now = (f?.body ?? '').split(/\r?\n/)
   if (!f) return null
   return (
     <Dialog title={t('sChangeTo', { p1: reviewOf(s, file)?.name ?? '', name: f.name })} size="lg" onClose={onClose} footer={<Button variant="ghost" onClick={onClose}>{t('done')}</Button>}>
@@ -126,50 +126,428 @@ export function SearchFiles({ s, onClose, onOpen, q0 = '' }: { s: FsState; onClo
   )
 }
 
-/** Largest file the upload dialog sends, matching the Host `maxInlineBytes` limit (1.5 MB). */
-const MAX_UPLOAD = MAX_EDIT
-interface Up { file: File; state: 'ok' | 'dup' | 'big' | 'bad' }
+// The dialog shows its drop hint only with a handler; the drop itself is read with directories by the wrapper.
+const ignoreFlatFiles = (): void => {}
+
 const TEXT_NAME = /\.(md|markdown|txt|csv|html?|json|ya?ml|tsx?|jsx?|css|log|toml|xml|sh|py)$/i
-/** Upload dialog: pick or drop text files; each row shows its result, a replace or keep-both choice for a name that exists, the size limit, and unsupported types. */
-export function UploadDialog({ s, dir, onClose }: { s: FsState; dir: string | null; onClose: () => void }) {
-  const t = useT(); const { push } = useToasts()
-  const [files, setFiles] = useState<File[]>([])
-  const [choice, setChoice] = useState<Record<string, 'replace' | 'both' | 'skip'>>({})
-  const items: Up[] = files.map(file => ({ file, state: file.size > MAX_UPLOAD ? 'big' : !TEXT_NAME.test(file.name) ? 'bad' : s.fs.some(f => f.parent === dir && f.name === file.name) ? 'dup' : 'ok' }))
-  const ok = items.filter(u => u.state === 'ok' || (u.state === 'dup' && (choice[u.file.name] ?? 'both') !== 'skip'))
-  const go = async () => {
-    let done = 0
-    for (const u of ok) {
-      const body = await u.file.text()
-      if (new TextEncoder().encode(body).byteLength > MAX_UPLOAD) {
-        push({ v: 'warning', title: t('file.too-large') })
-        continue
-      }
-      const dup = s.fs.find(f => f.parent === dir && f.name === u.file.name)
-      if (u.state === 'dup' && choice[u.file.name] === 'replace' && dup) { if ((await writeNode(dup.id, body)).ok) done++ }
-      else if (await createNode('file', u.state === 'dup' ? freeName(s.fs, dir, u.file.name) : u.file.name, dir, body)) done++
+const MAX_PREVIEW_UPLOAD_ROWS = 100
+const importKey = (parent: string | null, name: string) => JSON.stringify([parent, name.toLowerCase()])
+
+/** One file or empty folder queued for copy import into the active Space. */
+export type ImportEntry = { path: string; name: string; file: File | null }
+type DirectoryPicker = { showDirectoryPicker?: (options: { mode: 'read' }) => Promise<FileSystemDirectoryHandle> }
+
+interface WebkitEntry {
+  readonly isFile: boolean
+  readonly isDirectory: boolean
+  readonly name: string
+  file?: (success: (file: File) => void, error?: (err: unknown) => void) => void
+  createReader?: () => {
+    readEntries: (success: (entries: readonly WebkitEntry[]) => void, error?: (err: unknown) => void) => void
+  }
+}
+
+/**
+ * Check whether a DragEvent carries external OS files rather than an internal workbench row or tab.
+ * @param dt - drag event DataTransfer object.
+ * @returns true when external files or folders are being dragged.
+ */
+export function hasExternalFiles(dt: DataTransfer | null): boolean {
+  if (!dt) return false
+  const types = Array.from(dt.types)
+  if (types.includes('application/x-fl-file') || types.includes('application/x-fl-tab')) return false
+  return types.includes('Files')
+}
+
+/** The file or folder behind one dropped item, where the browser tells. */
+function droppedEntry(item: DataTransferItem): WebkitEntry | null {
+  const reader = item as { webkitGetAsEntry?: () => WebkitEntry | null }
+  return reader.webkitGetAsEntry?.() ?? null
+}
+
+async function readAllDirectoryEntries(reader: NonNullable<ReturnType<NonNullable<WebkitEntry['createReader']>>>): Promise<WebkitEntry[]> {
+  const all: WebkitEntry[] = []
+  for (;;) {
+    const batch = await new Promise<readonly WebkitEntry[]>((resolve, reject) => {
+      reader.readEntries(resolve, (err) => { reject(err instanceof Error ? err : new Error('Directory read failed')) })
+    })
+    if (batch.length === 0) break
+    all.push(...batch)
+  }
+  return all
+}
+
+async function walkWebkitEntry(entry: WebkitEntry, path: string, out: ImportEntry[]): Promise<void> {
+  if (entry.isFile && entry.file) {
+    const read = entry.file.bind(entry)
+    const file = await new Promise<File>((resolve, reject) => {
+      read(resolve, (err) => { reject(err instanceof Error ? err : new Error('File read failed')) })
+    })
+    out.push({ name: entry.name || file.name, path, file })
+    return
+  }
+  if (entry.isDirectory && entry.createReader) {
+    const children = await readAllDirectoryEntries(entry.createReader())
+    if (children.length === 0) {
+      out.push({ name: entry.name, path, file: null })
+      return
     }
-    if (done > 0) {
-      push({ v: 'success', title: t('uploadedFiles', { length: done }) })
-      onClose()
+    for (const child of children) {
+      await walkWebkitEntry(child, `${path}/${child.name}`, out)
     }
   }
+}
+
+/**
+ * Extract files and nested directories (including >100-item directories and empty directories) from a drop or paste DataTransfer.
+ * @param dt - drop or clipboard DataTransfer.
+ * @returns flat list of import entries preserving relative folder paths.
+ */
+export async function extractTransferEntries(dt: DataTransfer | null): Promise<ImportEntry[]> {
+  if (!dt) return []
+  const rawFiles = Array.from(dt.files)
+  const webkitRoots: WebkitEntry[] = []
+  for (const item of Array.from(dt.items)) {
+    if (item.kind !== 'file') continue
+    const entry = droppedEntry(item)
+    if (entry) webkitRoots.push(entry)
+  }
+  if (webkitRoots.length > 0) {
+    const out: ImportEntry[] = []
+    for (const root of webkitRoots) {
+      await walkWebkitEntry(root, root.name, out)
+    }
+    if (out.length > 0) return out
+  }
+  return rawFiles.map((file) => {
+    const fallbackName = file.name || `pasted-${Date.now()}.png`
+    const normalized = file.name ? file : new File([file], fallbackName, { type: file.type, lastModified: file.lastModified })
+    return {
+      file: normalized,
+      name: normalized.name,
+      path: (normalized.webkitRelativePath || normalized.name).replaceAll('\\', '/'),
+    }
+  })
+}
+
+// A non-empty folder is implicit in its descendants. Only an empty leaf needs its own create.
+async function readFolder(root: FileSystemDirectoryHandle, active: () => boolean): Promise<ImportEntry[]> {
+  const entries: ImportEntry[] = []
+  const visit = async (folder: FileSystemDirectoryHandle, path: string): Promise<void> => {
+    let empty = true
+    for await (const child of folder.values()) {
+      if (!active()) return
+      empty = false
+      const childPath = path + '/' + child.name
+      if (child.kind === 'directory') await visit(child, childPath)
+      else entries.push({ name: child.name, path: childPath, file: await child.getFile() })
+      if (!active()) return
+    }
+    if (empty) entries.push({ name: folder.name, path, file: null })
+  }
+  await visit(root, root.name)
+  return entries
+}
+
+/** Import copies through the workspace's text actions or the Host's create-only byte upload. */
+export function UploadDialog({ s, dir, onClose, initialEntries, autoStart = false }: {
+  s: FsState
+  dir: string | null
+  onClose: () => void
+  initialEntries?: readonly ImportEntry[] | undefined
+  autoStart?: boolean | undefined
+}) {
+  const t = useT(); const { push } = useToasts()
+  const rt = runtime()
+  const [progress, setProgress] = useState<{ path: string; count: number; total: number } | null>(null)
+  const [failed, setFailed] = useState<Set<ImportEntry>>(new Set())
+  const [scanning, setScanning] = useState(false)
+  const [readFailed, setReadFailed] = useState(false)
+  const scan = useRef<AbortController | null>(null)
+  const autoStarted = useRef(false)
+  const busy = progress !== null || scanning
+  const batch = useRef<{ completed: Set<number>; path: string } | null>(null)
+  useEffect(() => () => { batch.current = null; scan.current?.abort() }, [])
+  const close = () => {
+    scan.current?.abort()
+    const pending = batch.current
+    batch.current = null
+    if (pending) push({ v: 'warning', title: t('uploadStopped', { count: pending.completed.size, name: pending.path }) })
+    onClose()
+  }
+  const [files, setFiles] = useState<ImportEntry[]>(() => (initialEntries ? [...initialEntries] : []))
+  const picker = window as Window & DirectoryPicker
+  const choose = picker.showDirectoryPicker?.bind(picker)
+  const pickFolder = async () => {
+    if (!choose || busy || scan.current) return
+    const controller = new AbortController()
+    scan.current = controller
+    const space = currentSpaceId()
+    const scope = rt.memberScope?.()
+    const active = () => !controller.signal.aborted && rt === runtime() && currentSpaceId() === space && rt.memberScope?.() === scope
+    setScanning(true)
+    setReadFailed(false)
+    let selected = false
+    try {
+      const root = await choose({ mode: 'read' })
+      if (!active()) return
+      selected = true
+      const entries = await readFolder(root, active)
+      if (active()) setFiles(previous => [...previous, ...entries])
+    } catch (error) {
+      if (active() && (selected || !(error instanceof DOMException && error.name === 'AbortError'))) setReadFailed(true)
+    } finally {
+      scan.current = null
+      if (!controller.signal.aborted) setScanning(false)
+    }
+  }
+  const [choice, setChoice] = useState<Record<string, 'replace' | 'both' | 'skip'>>({})
+  const add = (picked: File[]) => {
+    if (busy) return
+    const entries = picked.map(file => ({
+      file,
+      name: file.name,
+      path: (file.webkitRelativePath || file.name).replaceAll('\\', '/'),
+    }))
+    setFiles(previous => [...previous, ...entries])
+  }
+  const items = useMemo(() => {
+    const encoder = new TextEncoder()
+    return files.map((entry, index) => {
+      const { file, name } = entry
+      const path = entry.path.replaceAll('\\', '/')
+      const parts = path.split('/')
+      const hasLongSegment = parts.some(part => part.length > 120)
+      const binary = file !== null && (!TEXT_NAME.test(name) || file.size > MAX_EDIT || (hasLongSegment && Boolean(rt.importBytes)))
+      const invalidSegment = (part: string): boolean => {
+        const problem = nameProblem([], null, part)
+        if (problem === 'long' && rt.importBytes && file !== null) return encoder.encode(part).byteLength > 255
+        return problem !== null
+      }
+      const invalid = parts.some(part => invalidSegment(part) || part !== part.trim() || Array.from(part).some(char => char.charCodeAt(0) < 32))
+        || parts.at(-1) !== name || (file !== null && (file.name !== name || /\.(?:exe|msi|com|scr|bat|cmd)$/iu.test(name)))
+      const dup = parts.length === 1 ? s.fs.find(f => f.parent === dir && f.name.toLowerCase() === name.toLowerCase()) : undefined
+      const state = invalid ? 'bad' : binary && !rt.importBytes ? file.size > MAX_EDIT ? 'big' : 'bad' : dup ? 'dup' : 'ok'
+      return { entry, file, index, path, parts, state, binary, dup }
+    })
+  }, [files, dir, s.fs, rt.importBytes])
+  const ok = items.filter(u => u.state === 'ok' || (u.state === 'dup' && choice[u.path] !== 'skip'))
+  const go = async () => {
+    if (busy || batch.current || s.role === 'viewer' || !ok.length) return
+    const completed = new Set<number>()
+    const run = { completed, path: '' }
+    batch.current = run
+    const space = currentSpaceId()
+    const scope = rt.memberScope?.()
+    const sameSpace = () => currentSpaceId() === space && rt.memberScope?.() === scope
+    const active = () => batch.current === run && rt === runtime() && sameSpace()
+    const parents = new Map<string, string>()
+    const reserved = new Set<string>()
+    let sync = false
+    try {
+      for (const u of ok) {
+        if (!active()) return
+        const { file, path, parts, binary, dup } = u
+        run.path = path
+        setProgress({ path, count: completed.size, total: ok.length })
+        try {
+          let body: string | undefined
+          let decodeFallbackToBytes = false
+          if (!binary && file) {
+            try {
+              body = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
+            } catch (_nonUtf8Err) {
+              if (rt.importBytes) decodeFallbackToBytes = true
+              else throw _nonUtf8Err
+            }
+          }
+          if (!active()) return
+          if (body !== undefined && new TextEncoder().encode(body).byteLength > MAX_EDIT) {
+            if (rt.importBytes && file) {
+              body = undefined
+              decodeFallbackToBytes = true
+            } else {
+              push({ v: 'warning', title: t('file.too-large') })
+              continue
+            }
+          }
+          if (dup && dup.kind !== 'folder' && choice[path] === 'replace' && body !== undefined) {
+            if ((await writeNode(dup.id, body)).ok) completed.add(u.index)
+            continue
+          }
+          const needsByteUpload = Boolean(file && (binary || decodeFallbackToBytes) && rt.importBytes)
+          let parent = dir
+          let key = ''
+          let prefix = ''
+          // A byte upload needs its parent directories too: the Host creates the file only inside an existing one.
+          for (const segment of parts.slice(0, -1)) {
+            key += segment.toLowerCase() + '/'
+            const found = s.fs.find(f => f.parent === parent && f.name.toLowerCase() === segment.toLowerCase())
+            if (found && found.kind !== 'folder') throw new Error(t('file.exists'))
+            prefix += (found?.name ?? segment) + '/'
+            const id: string | null = parents.get(key) ?? found?.id ?? await createNode('folder', segment, parent)
+            if (!id) throw new Error(t('refreshFailed'))
+            if (!active()) return
+            parents.set(key, id)
+            parent = id
+          }
+          const name = freeName(s.fs, parent, u.entry.name, reserved)
+          if (!file) {
+            if (!await createNode('folder', name, parent)) continue
+          } else if (body !== undefined && !needsByteUpload) {
+            if (!await createNode('file', name, parent, body)) continue
+          } else {
+            if (!rt.importBytes || (dir !== null && !s.fs.some(f => f.id === dir && f.kind === 'folder'))) throw new Error(t('refreshFailed'))
+            const root = pathStr(s.fs, dir)
+            await rt.importBytes((root ? root + '/' : '') + prefix + name, file)
+            sync = true
+          }
+          reserved.add(importKey(parent, name))
+          completed.add(u.index)
+        } catch (error) {
+          void error
+          // Failed rows remain visible for an explicit retry after checking the destination.
+        }
+      }
+      if (!active()) return
+      setFailed(new Set(ok.filter(u => !completed.has(u.index)).map(u => u.entry)))
+      if (completed.size > 0) {
+        push({ v: 'success', title: t(ok.some(u => !u.file && completed.has(u.index)) ? 'uploadedEntries' : 'uploadedFiles', { length: completed.size }) })
+        setFiles(previous => previous.filter((_, index) => !completed.has(index)))
+        if (completed.size === ok.length && !items.some(item => item.state === 'bad' || item.state === 'big')) onClose()
+      }
+    } finally {
+      if (batch.current === run) {
+        batch.current = null
+        setProgress(null)
+      }
+      // Refresh confirmed byte copies independently of the dialog, including after a stop.
+      if (sync && sameSpace()) {
+        try {
+          if (rt === runtime() && !(await rt.ws.act('syncFiles', {})).ok) throw new Error(t('refreshFailed'))
+          if (sameSpace() && rt === runtime()) await rt.ws.refetch('file')
+        } catch (error) {
+          void error
+          if (sameSpace()) push({ v: 'warning', title: t('refreshNeeded') })
+        }
+      }
+    }
+  }
+  useEffect(() => {
+    if (!autoStart || autoStarted.current || items.length === 0 || s.role === 'viewer') return
+    if (items.every(item => item.state === 'ok')) {
+      autoStarted.current = true
+      void go()
+    }
+  }, [autoStart, items, s.role])
   const dest = dir ? s.fs.find(f => f.id === dir)?.name ?? '' : t('theFilesRoot')
+  const shownItems = items.slice(0, MAX_PREVIEW_UPLOAD_ROWS)
+  const hiddenCount = items.length - shownItems.length
+  // React events bubble from the dialog to the page's own drop targets, which would restart the import elsewhere.
+  const dropHere = (event: ReactDragEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.type !== 'drop' || busy) return
+    const folders = Array.from(event.dataTransfer.items).some(item => droppedEntry(item)?.isDirectory === true)
+    if (!folders) { add(Array.from(event.dataTransfer.files)); return }
+    void extractTransferEntries(event.dataTransfer).then(
+      (entries) => { setFiles(previous => [...previous, ...entries]) },
+      () => { setReadFailed(true) },
+    )
+  }
   return (
-    <Dialog title={t('uploadFiles')} description={t('uploadingToUpToMb', { p1: dest })} onClose={onClose} size="md" onFiles={dropped => setFiles(p => [...p, ...dropped])}
-      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon={<Upload size={16} />} disabled={ok.length === 0} onClick={() => { void go() }}>{ok.length > 0 ? t('upload', { length: ok.length }) : t('upload2')}</Button></>}>
-      <label className={k('fl-pick')}><input type="file" multiple onChange={(e) => { const picked = [...(e.target.files ?? [])]; setFiles(p => [...p, ...picked]); e.target.value = '' }} /><I icon={FileUp} size={16} />{t('chooseFilesOrDropThem')}</label>
-      <div className={k('col')} role="list">{items.map(u => (
-        <div key={u.file.name} role="listitem" className={k('fl-upload-row')}>
-          <I icon={u.state === 'ok' ? CheckIcon : u.state === 'dup' ? FileUp : TriangleAlert} size={14} />
-          <div className={k('col grow')} style={{ minWidth: 0 }}><span className={k('t-ui-reg c1 trunc')} title={u.file.name}>{u.file.name}</span><span className={k('t-caption trunc')} style={{ color: u.state === 'big' || u.state === 'bad' ? 'var(--dsw-danger-fg)' : 'var(--dsw-text-3)' }}>{fmtSize(u.file.size)}{u.state === 'big' && ` · ${t('overMbCannotUpload')}`}{u.state === 'bad' && ` · ${t('onlyTextFilesCanBeUploaded')}`}{u.state === 'dup' && ((choice[u.file.name] ?? 'both') === 'both' ? ` → ${freeName(s.fs, dir, u.file.name)}` : ` · ${t('aFileWithThisName')}`)}</span></div>
-          {u.state === 'dup' && <SelectMenu<'replace' | 'both' | 'skip'> quiet ariaLabel={t('nameConflict')} matchWidth={false} value={choice[u.file.name] ?? 'both'} onChange={v => setChoice({ ...choice, [u.file.name]: v })} options={[{ id: 'both', label: t('keepBoth') }, { id: 'replace', label: t('replace') }, { id: 'skip', label: t('skip') }]} />}
-          <IconButton size="xs" icon={X} label={t('removeUpload', { name: u.file.name })} onClick={() => { setFiles(previous => previous.filter(file => file !== u.file)) }} />
-        </div>))}</div>
-    </Dialog>
+    <div className={k('fl-drop-scope')} onDragOver={dropHere} onDrop={dropHere}>
+      <Dialog title={t('uploadFiles')} description={t('uploadingToUpToMb', { p1: dest })} onClose={close} size="md" onFiles={ignoreFlatFiles}
+        footer={<><Button variant="ghost" onClick={close}>{t('cancel')}</Button>{!busy && <Button variant="primary" icon={<Upload size={16} />} disabled={s.role === 'viewer' || ok.length === 0} onClick={() => { void go() }}>{ok.length > 0 ? t('upload', { length: ok.length }) : t('upload2')}</Button>}</>}>
+        {scanning ? <div role="status">{t('uploadReading')}</div> : progress ? <div className={k('col')} role="status">
+          <span>{t('uploadProgress', { count: progress.count, total: progress.total })}</span>
+          <span className={k('t-caption trunc')} title={progress.path}>{progress.path}</span>
+          <span className={k('t-caption')}>{t('uploadStopHint')}</span>
+        </div> : <>
+          {readFailed && <ErrorBar>{t('uploadReadFailed')}</ErrorBar>}
+          {files.some(file => failed.has(file)) && <ErrorBar>{t('uploadRetryHint')}</ErrorBar>}
+          <label className={k('fl-pick')}><input type="file" multiple onChange={(e) => { const picked = [...(e.target.files ?? [])]; add(picked); e.target.value = '' }} /><I icon={FileUp} size={16} />{t('chooseFilesOrDropThem')}</label>
+          {choose ? <Button variant="ghost" icon={<FolderUp size={16} />} onClick={() => { void pickFolder() }}>{t('importFolder')}</Button> : <>
+            <label className={k('fl-pick')}><input type="file" multiple ref={(input) => { input?.setAttribute('webkitdirectory', '') }}
+              onChange={(e) => { add(Array.from(e.target.files ?? [])); e.target.value = '' }} /><I icon={FolderUp} size={16} />{t('importFolder')}</label>
+            <span className={k('t-caption')}>{t('uploadNoEmptyFolders')}</span>
+          </>}
+          <div className={k('col')} role="list">{shownItems.map(u => (
+            <div key={JSON.stringify([u.path, u.index])} role="listitem" className={k('fl-upload-row')}>
+              <I icon={failed.has(u.entry) || u.state === 'bad' || u.state === 'big' ? TriangleAlert : u.file ? FileUp : FolderUp} size={14} />
+              <div className={k('col grow')} style={{ minWidth: 0 }}><span className={k('t-ui-reg c1 trunc')} title={u.path}>{u.path}</span><span className={k('t-caption trunc')} style={{ color: u.state === 'big' || u.state === 'bad' ? 'var(--dsw-danger-fg)' : 'var(--dsw-text-3)' }}>{u.file ? fmtSize(u.file.size) : t('uploadEmptyFolder')}{failed.has(u.entry) && ` · ${t('uploadUnconfirmed')}`}{u.state === 'big' && ` · ${t('overMbCannotUpload')}`}{u.state === 'bad' && ` · ${t('importUnsupported')}`}{u.state === 'dup' && ((choice[u.path] ?? 'both') === 'both' ? ` → ${freeName(s.fs, dir, u.entry.name)}` : ` · ${t('aFileWithThisName')}`)}</span></div>
+              {u.state === 'dup' && <SelectMenu<'replace' | 'both' | 'skip'> quiet ariaLabel={t('nameConflict')} matchWidth={false} value={choice[u.path] ?? 'both'} onChange={v => setChoice({ ...choice, [u.path]: v })} options={[{ id: 'both', label: t('keepBoth') }, ...!u.file || u.binary || u.dup?.kind === 'folder' ? [] : [{ id: 'replace' as const, label: t('replace') }], { id: 'skip', label: t('skip') }]} />}
+              <IconButton size="xs" icon={X} label={t('removeUpload', { name: u.path })} onClick={() => { setFiles(previous => previous.filter(entry => entry !== u.entry)) }} />
+            </div>))}{hiddenCount > 0 && <div className={k('t-caption c3')} style={{ padding: '8px 0' }}>{t('uploadMoreItems', { count: hiddenCount })}</div>}</div></>}
+      </Dialog>
+    </div>
   )
 }
-const freeName = (fs: FNode[], dir: string | null, name: string) => { const dot = name.lastIndexOf('.'); let n = 2; let out = name; while (fs.some(f => f.parent === dir && f.name === out)) { out = dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`; n++ } return out }
+function freeName(fs: FNode[], dir: string | null, name: string, reserved = new Set<string>()): string {
+  const dot = name.lastIndexOf('.')
+  let out = name
+  for (let n = 2; reserved.has(importKey(dir, out)) || fs.some(f => f.parent === dir && f.name.toLowerCase() === out.toLowerCase()); n++) {
+    out = dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`
+  }
+  return out
+}
+
+/** Props returned by {@link useExternalFileDrop} for an external-file drop container. */
+export interface ExternalFileDropHandlers<E extends HTMLElement = HTMLElement> {
+  readonly 'data-ext-over': true | undefined
+  readonly onDragOver: (event: ReactDragEvent<E>) => void
+  readonly onDragLeave: (event: ReactDragEvent<E>) => void
+  readonly onDrop: (event: ReactDragEvent<E>) => void
+}
+
+/**
+ * Track external file drag-over state and extract dropped entries with read-only toast feedback.
+ * @param options - current Files state, optional drop-event propagation stop flag, and drop preparation callback.
+ * @returns data attribute and drag/drop event handlers for the container element.
+ */
+export function useExternalFileDrop<E extends HTMLElement = HTMLElement>(options: {
+  readonly state: Pick<FsState, 'role' | 'mountedFolder'>
+  readonly stopDropPropagation?: boolean | undefined
+  readonly onAcceptedDrop: (event: ReactDragEvent<E>) => (entries: readonly ImportEntry[]) => void
+}): ExternalFileDropHandlers<E> {
+  const { state, stopDropPropagation, onAcceptedDrop } = options
+  const t = useT()
+  const [extDragOver, setExtDragOver] = useState(false)
+  const readOnly = state.role === 'viewer' || state.mountedFolder?.access === 'read'
+  return {
+    'data-ext-over': extDragOver || undefined,
+    onDragOver: (e) => {
+      if (!hasExternalFiles(e.dataTransfer)) return
+      e.preventDefault()
+      if (!readOnly) {
+        e.dataTransfer.dropEffect = 'copy'
+        if (!extDragOver) setExtDragOver(true)
+      }
+    },
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setExtDragOver(false)
+    },
+    onDrop: (e) => {
+      if (!hasExternalFiles(e.dataTransfer)) return
+      e.preventDefault()
+      if (stopDropPropagation === true) e.stopPropagation()
+      setExtDragOver(false)
+      if (readOnly) {
+        pushToast({
+          v: 'warning',
+          title: state.role === 'viewer'
+            ? t('act.viewer')
+            : t('dropReadOnlyRefused', { name: state.mountedFolder?.title || t('localFiles') }),
+        })
+        return
+      }
+      const handleEntries = onAcceptedDrop(e)
+      void extractTransferEntries(e.dataTransfer).then((entries) => {
+        handleEntries(entries)
+      }, () => { pushToast({ v: 'warning', title: t('uploadReadFailed') }) })
+    },
+  }
+}
 
 /**
  * Return an action that opens the real Directory Picker to link a local folder into the active Space, falling back to Space folder settings when no direct picker is bound.
@@ -185,15 +563,25 @@ export function useMountFolder(onMounted?: () => void): () => Promise<boolean> {
       try {
         const mounted = await rt.mountLocalFolder()
         if (mounted !== null) {
-          setFsState({ noDirectory: false, mountedFolder: mounted })
+          if (mounted.secondary) {
+            setFsState({ linkedFolder: mounted })
+          } else {
+            setFsState({ noDirectory: false, mountedFolder: mounted, linkedFolder: null })
+            if (!mounted.refreshFailed) requestOpenEntity('folder', '')
+          }
+          rt.openFilesPage()
           onMounted?.()
-          push({ v: 'success', title: t('folderMounted', { name: mounted.title || mounted.path }) })
+          const name = mounted.title && !/^[a-f0-9-]{36}$/iu.test(mounted.title) ? mounted.title : t('localFiles')
+          push(mounted.alreadyLinked
+            ? { v: 'info', title: t('folderAlreadyLinked', { name }) }
+            : mounted.refreshFailed
+              ? { v: 'warning', title: t('folderRefreshWarning', { name }) }
+              : { v: 'success', title: t('folderMounted', { name }) })
           return true
         }
         return false
       } catch (error) {
-        void error
-        push({ v: 'warning', title: t('folderMountFailed') })
+        push({ v: 'warning', title: error instanceof Error && error.name === 'SpaceMountError' ? error.message : t('folderMountFailed') })
         return false
       }
     }
@@ -260,7 +648,7 @@ export function FilesTrash({ onClose }: { onClose: () => void }) {
   }
   return (
     <Dialog title={t('recentlyDeleted')} description={t('filesStayHereForDays')} onClose={onClose} size="md" footer={<Button variant="ghost" onClick={onClose}>{t('done')}</Button>}>
-      {errorText !== null && <div className={k('fl-tr-err')} role="alert">{errorText}</div>}
+      {errorText !== null && <ErrorBar>{errorText}</ErrorBar>}
       {trash.roots.length === 0 ? <EmptyState compact illustration="trash" title={t('nothingRecentlyDeleted')} body={t('deletedFilesLandHereFirst')} /> : (
         <div className={k('col')} role="list">{trash.roots.map((f) => {
           const originPath = f.parent === null ? t('filesRoot') : (pathStr(allNodes, f.parent) || t('filesRoot'))
@@ -379,7 +767,7 @@ export function FileVersionsDialog({ fileId, onClose }: { readonly fileId: strin
             </span>
           </div>
         </div>
-        {errorText !== null && <div className={k('fl-tr-err')} role="alert">{errorText}</div>}
+        {errorText !== null && <ErrorBar>{errorText}</ErrorBar>}
         {file.written !== undefined && canRestoreBefore && (
           <div className={k('fl-ver-card')}>
             <div className={k('row gap2')}>

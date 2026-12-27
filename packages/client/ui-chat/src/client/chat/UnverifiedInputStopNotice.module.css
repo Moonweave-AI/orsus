@@ -6,10 +6,12 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-  width: 100%;
+  width: calc(100% - 2 * var(--dsw-composer-side-clearance, 0px));
+  max-width: var(--dsw-composer-card-max-width, 100%);
+  margin: 0 auto;
   box-sizing: border-box;
   padding: 10px 12px;
-  border-radius: var(--dsw-radius-12);
+  border-radius: var(--dsw-radius-16);
   background: var(--dsw-warn-bg);
   color: var(--dsw-warn-fg);
   font-size: var(--dsw-font-size-12);

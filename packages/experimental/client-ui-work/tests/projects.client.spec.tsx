@@ -73,8 +73,8 @@ describe('Projects & tasks page', () => {
     expect(failed.refetch).toHaveBeenCalled()
     const empty = containerProps({ project: ready([project()]), task: ready([]), label: ready([]), view: ready([]), milestone: ready([]) })
     view.rerender(<ProjectsContainer {...empty} />)
-    expect(screen.getByText('No tasks yet')).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: /New task/ }).length).toBeGreaterThan(1)
+    expect(screen.getByRole('heading', { name: 'No tasks yet' }).parentElement?.textContent).toBe('No tasks yet')
+    expect(screen.getAllByRole('button', { name: /New task/ })).toHaveLength(1)
     expect(props.load).toHaveBeenCalled()
   })
 
@@ -216,5 +216,30 @@ describe('Projects & tasks page', () => {
     fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'B' } })
     fireEvent.click(screen.getByText('Create task'))
     await waitFor(() => { expect(toasts.some(toast => toast.title === 'Refused')).toBe(true) })
+  })
+
+  it('ignores Chinese IME keyCode 229, Windows Alt/AltGr shortcuts, and background keys behind an open dialog', () => {
+    mount()
+    const listbox = screen.getByRole('listbox', { name: 'Task list' })
+    listbox.focus()
+
+    // Chinese IME keyCode 229 and Alt+C must not trigger inline quick-create; Windows AltGr+A must not select all rows.
+    fireEvent.keyDown(listbox, { key: 'c', keyCode: 229 })
+    fireEvent.keyDown(listbox, { key: 'c', altKey: true })
+    expect(screen.queryByLabelText('New task title')).toBeNull()
+    fireEvent.keyDown(listbox, { key: 'a', ctrlKey: true, altKey: true })
+    expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).toBeNull()
+
+    // While a modal dialog is open, pressing 'c' on document.body must not open inline quick-create behind it.
+    openNewTask()
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'c' })
+    expect(screen.queryByLabelText('New task title')).toBeNull()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+    // On the Projects tab, '/' with IME keyCode 229 must not steal focus into project search.
+    fireEvent.click(screen.getByRole('tab', { name: /Projects/ }))
+    fireEvent.keyDown(document.body, { key: '/', keyCode: 229 })
+    expect(screen.queryByPlaceholderText('Search projects…')).toBeNull()
   })
 })

@@ -80,6 +80,8 @@ kind: "package-reference"
 
 持久选择放行的每次调用都会记入 Session，带 `source: 'allowance'`，并在已知时带 `by`，即授予它的人：回答方报告的人；若卡片回答时未指明任何人，则为该 Session 的唯一所有者。新许可覆盖到的未决收件箱审批，记录为由该许可及其授予人批准。无法指明任何成员时，许可不存储 `by`，日志条目也不带它，且该许可不会结束任何未决收件箱条目。
 
+会话中启动另一项任务时，该会话记住的模式和工作许可结束（[core/session](../../core/session/README.zh.md) 的 `endsSessionGrants`）。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

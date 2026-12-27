@@ -177,8 +177,18 @@ export function apply(ctx: Context, config: Config): void {
           signal: request.signal,
         }, {
           cwd,
-          ...resolved.model === undefined ? {} : { model: resolved.model },
+          // The worker's model wins over the one the deployment fixed.
+          ...(request.descriptor.model ?? resolved.model) === undefined ? {} : { model: request.descriptor.model ?? resolved.model },
           permissionMode: resolved.permissionMode,
+          // `never` asks nobody; a worker follows its own permission mode and asks through the bridge below.
+          ...resolved.permissionMode !== 'never' ? {} : {
+            threadParams: {
+              approvalPolicy: (request.permissionMode ?? 'ask') === 'ask' ? 'untrusted' : 'on-request',
+              sandbox: 'workspace-write',
+            },
+          },
+          ...scope.get('harnessRegistry')?.executableOf('codex') === undefined
+            ? {} : { executable: scope.get('harnessRegistry')?.executableOf('codex') },
           env: { ...resolved.env, ...(request.env ?? {}) },
           disposeGraceMs: resolved.disposeGraceMs,
           harnessId: request.descriptor.id,

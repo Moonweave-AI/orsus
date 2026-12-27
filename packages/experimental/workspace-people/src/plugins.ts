@@ -27,7 +27,7 @@ import { lifecycleFor, personEntity } from './people.ts'
 import {
   PERSON_KIND, PLUGIN_KIND, bump, dropPatch, entityHref, forbidden, humanTitle, invalid, managesSpace, pageOf, putPatch,
   requireManager, resolveFromEntities, revOf, translate, withInFlightPerson, approverPrincipalFor,
-  configuredResidentPresetId, type PeopleEnv,
+  inResidentPresetScope, type PeopleEnv,
 } from './support.ts'
 import { carriesHiddenValue, hideArguments, hideSourceSecrets, hideTextSecrets, withoutSecrets } from './secret-input.ts'
 
@@ -403,7 +403,7 @@ const STAGE2_CORE_CAPABILITIES: readonly LiveStage2Capability[] = [
       id: EntityId('autonomy-heartbeat'), kind: 'plugin', group: 'capability', category: 'data-ops',
       tags: ['data-ops', 'heartbeat', 'autonomy', 'learning'],
       tier: 'core', installed: true, on: true, access: true,
-      name: 'Heartbeat & harness learning', titleLocalized: { en: 'Heartbeat & harness learning', zh: '心跳巡检与自学习' }, desc: 'Idle-budget periodic agenda scheduling and safe skill/charter self-improvement loops.',
+      name: 'Works on its own & skill learning', titleLocalized: { en: 'Works on its own & skill learning', zh: '主动做事与自学习' }, desc: 'Lets agents look after things on a schedule and suggest improvements to their own skills.',
       tools: [],
     },
   },
@@ -838,32 +838,7 @@ async function readToolsFromRegistry(ctx: PeopleEnv['ctx']): Promise<ToolScan> {
 
   scanScope()
 
-  const rawPresets: unknown = ctx.get('agentPresets' as string)
-  if (
-    typeof rawPresets === 'object' && rawPresets !== null
-    && 'compositionInventory' in rawPresets && typeof rawPresets.compositionInventory === 'function'
-    && 'acquireScope' in rawPresets && typeof rawPresets.acquireScope === 'function'
-  ) {
-    try {
-      const presetId = configuredResidentPresetId(ctx)
-      type PresetEntry = { readonly id?: unknown; readonly broken?: unknown }
-      const inventory = await (
-        Reflect.apply(rawPresets.compositionInventory, rawPresets, []) as Promise<readonly PresetEntry[]>
-      )
-      const preset = inventory.find(entry => entry.id === presetId)
-      if (preset !== undefined && preset.broken === undefined) {
-        type AcquiredScope = { readonly key: unknown } & AsyncDisposable
-        const scope = await (Reflect.apply(rawPresets.acquireScope, rawPresets, [presetId]) as Promise<AcquiredScope>)
-        try {
-          scanScope(scope.key)
-        } finally {
-          await scope[Symbol.asyncDispose]()
-        }
-      }
-    } catch (_error) {
-      // Preset scope may not be ready during early startup; global tools still load.
-    }
-  }
+  await inResidentPresetScope(ctx, (scopeKey) => { scanScope(scopeKey) })
 
   return { schemas, attested }
 }
@@ -1592,12 +1567,38 @@ function holdersOf({ ctx }: PeopleEnv, actor: WorkspaceActor, plugin: string, ca
   })
 }
 
-/** A plugin manager report as a manager reads it: credentials hidden and the home directory written as `~`. */
-function shownDetail(detail: string): string {
-  const home = homedir()
-  // A root home directory would rewrite every path separator.
-  // Windows reports also write the home directory with forward slashes, as in a `file:` address.
-  return hideTextSecrets(home.length > 1 ? detail.replaceAll(home, '~').replaceAll(home.replaceAll('\\', '/'), '~') : detail)
+function isRootHomeDir(home: string): boolean {
+  return home.length <= 1 || /^\/+$/u.test(home) || /^[A-Za-z]:[\\/]*$/u.test(home)
+}
+
+function escapeRegExpText(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+}
+
+/**
+ * Redact credentials and replace `home` with `~` in a plugin manager diagnostic string across POSIX and Windows path styles.
+ * @param detail - raw diagnostic text.
+ * @param home - home directory path (`homedir()` by default).
+ * @param platform - target host platform (`process.platform` by default).
+ * @returns redacted diagnostic string.
+ */
+export function shownDetail(detail: string, home = homedir(), platform: NodeJS.Platform = process.platform): string {
+  // A root home directory (`/` or `C:\`) would rewrite every root path.
+  if (isRootHomeDir(home)) return hideTextSecrets(detail)
+  const cleanHome = home.replace(/[\\/]+$/u, '')
+  if (isRootHomeDir(cleanHome)) return hideTextSecrets(detail)
+  const isWinHome = platform === 'win32' || /^[A-Za-z]:[\\/]/u.test(cleanHome) || cleanHome.includes('\\')
+  if (isWinHome) {
+    // Match Windows home paths case-insensitively with either `\` or `/` separators (including `file:///c:/...`).
+    const pattern = cleanHome
+      .split(/[\\/]+/u)
+      .map(escapeRegExpText)
+      .join('[\\\\/]+')
+    const re = new RegExp(`${pattern}(?=[\\\\/'"\\s):,;]|$)`, 'giu')
+    return hideTextSecrets(detail.replace(re, '~'))
+  }
+  const re = new RegExp(`${escapeRegExpText(cleanHome)}(?=[/'"\\s):,;]|$)`, 'gu')
+  return hideTextSecrets(detail.replace(re, '~'))
 }
 
 /** A connection test's result with the text of a failure as {@link shownDetail} gives it. */

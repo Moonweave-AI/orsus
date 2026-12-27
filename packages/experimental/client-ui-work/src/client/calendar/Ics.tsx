@@ -4,8 +4,8 @@
  */
 
 import { useMemo, useRef, useState } from 'react'
-import { Copy, Download, TriangleAlert, Upload } from 'lucide-react'
-import { Button, Dialog, QuietArea, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Copy, Download, Upload } from 'lucide-react'
+import { ErrorBar, Button, Dialog, QuietArea, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { storeResultError, useDo, useT, useWork, type Block } from '../projects/model.tsx'
 import css from '../projects/projects.module.css'
 
@@ -317,7 +317,7 @@ export function IcsDialog({ onClose }: { readonly onClose: () => void }) {
         control={<Segmented aria-label={t('cal.direction')} value={mode} onChange={(nextMode) => { setMode(nextMode); setActionErr('') }} items={[{ id: 'export', label: t('cal.export') }, { id: 'import', label: t('cal.import2') }]} />}
       />
       {actionErr !== '' && (
-        <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{actionErr}</p>
+        <ErrorBar onDismiss={() => { setActionErr('') }}>{actionErr}</ErrorBar>
       )}
       {mode === 'export' ? (
         <pre className={cx(css['pj-pre'], css['mono'])} aria-label={t('cal.preview')}>
@@ -344,7 +344,7 @@ export function IcsDialog({ onClose }: { readonly onClose: () => void }) {
             </ul>
           )}
           {src.trim() !== '' && ev.length === 0 && (
-            <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{t('cal.noVeventFound')}</p>
+            <ErrorBar>{t('cal.noVeventFound')}</ErrorBar>
           )}
         </>
       )}

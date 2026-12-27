@@ -1,6 +1,6 @@
 /** Scope controls for sharing published Space documents. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { SkeletonRows, Button, IconCopyOutlineRegular, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, SkeletonRows, Button, IconCopyOutlineRegular, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceManagementFlows.module.css'
@@ -95,7 +95,7 @@ export function SpacePublicLink({ audience, spaceName, revisionId, title, hasDra
 
   if (link === undefined) return <div aria-busy={!failure}>
     {failure ? <>
-      <p role="alert">{t('space.publicLinkError')}</p>
+      <ErrorBar>{t('space.publicLinkError')}</ErrorBar>
       <Button size="sm" variant="ghost" onClick={() => { setFailure(false); setRetry(value => value + 1) }}>{t('editor.retry')}</Button>
     </> : <SkeletonRows rows={2} label={t('space.publicLinkLoading')} />}
   </div>
@@ -146,6 +146,6 @@ export function SpacePublicLink({ audience, spaceName, revisionId, title, hasDra
     </div>}
     {link.available && link.enabled && <p>{t('space.publicLinkScopeHelp')}</p>}
     {copy !== undefined && <p role="status">{t(copy === 'copied' ? 'space.publicLinkCopied' : 'space.publicLinkCopyFailed')}</p>}
-    {failure && <p role="alert">{t('space.publicLinkError')}</p>}
+    {failure && <ErrorBar>{t('space.publicLinkError')}</ErrorBar>}
   </section>
 }

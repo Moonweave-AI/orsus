@@ -6,10 +6,11 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { join, posix as posixPath, resolve, win32 as win32Path } from 'node:path'
 import type {} from '@moonweaveai/orsus-skill'
+import { sameHostPath, stripWin32NamespacePrefix } from '@moonweaveai/orsus-space'
 import { ResidentId, SKILL_PLUGIN_ID, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
 import { amendWithApproval } from './charterAutonomy.ts'
 import {
@@ -22,8 +23,8 @@ import {
   normalizeExtensionCategory, type ExtensionDomainCategory,
 } from './plugins.ts'
 import {
-  PERSON_KIND, SKILL_KIND, bump, entityHref, humanTitle, invalid, pageOf, putPatch, resolveFromEntities, revOf,
-  withInFlightPerson, approverPrincipalFor, type PeopleDomain, type PeopleEnv,
+  PERSON_KIND, SKILL_KIND, bump, entityHref, humanTitle, inResidentPresetScope, invalid, pageOf, putPatch,
+  resolveFromEntities, revOf, withInFlightPerson, approverPrincipalFor, type PeopleDomain, type PeopleEnv,
 } from './support.ts'
 import { resolveExtensionHomeDir, writeSkillFileAtomic } from '@moonweaveai/orsus-plugin-manager/extension-source'
 
@@ -71,8 +72,22 @@ async function withKeyedLock<T>(locks: Map<string, Promise<void>>, lockKey: stri
   }
 }
 
+/**
+ * Normalize a filesystem path into a platform-canonical lock key so Windows paths differing only in
+ * drive/segment casing or `\\?\` extended-length prefixes serialize on the same mutex.
+ * @param targetPath - path to normalize.
+ * @param platform - target host platform (`process.platform` by default).
+ * @returns canonical mutex key.
+ */
+export function normalizeSkillLockKey(targetPath: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32') {
+    return win32Path.resolve(stripWin32NamespacePrefix(targetPath)).toLowerCase()
+  }
+  return resolve(targetPath)
+}
+
 async function withDisabledOverrideLock<T>(disabledFile: string, work: () => Promise<T>): Promise<T> {
-  return await withKeyedLock(getLockMap(DISABLED_OVERRIDE_LOCKS_KEY), resolve(disabledFile), work)
+  return await withKeyedLock(getLockMap(DISABLED_OVERRIDE_LOCKS_KEY), normalizeSkillLockKey(disabledFile), work)
 }
 
 async function withSkillWriteLocks<T>(keys: readonly string[], work: () => Promise<T>): Promise<T> {
@@ -164,8 +179,8 @@ function trashMarkerName(entryName: string): string {
   return `.${digest}${TRASH_COMMITTED_SUFFIX}`
 }
 
-function sameRootId(a: VerifiedStagingRoot, b: VerifiedStagingRoot): boolean {
-  return a.dev === b.dev && a.ino === b.ino && a.realStaging === b.realStaging
+function sameRootId(a: VerifiedStagingRoot, b: VerifiedStagingRoot, platform: NodeJS.Platform = process.platform): boolean {
+  return a.dev === b.dev && a.ino === b.ino && sameHostPath(a.realStaging, b.realStaging, platform)
 }
 
 async function matchesCommittedDirectory(candidatePath: string, dev: string, ino: string): Promise<boolean> {
@@ -215,12 +230,34 @@ export async function stashUnrestoredSkillManifest(
   }
 }
 
-async function verifyStagingRoot(homeDir: string, stagingRoot: string): Promise<VerifiedStagingRoot | undefined> {
+/**
+ * Verify that `realStaging` resolves to the direct `.skills-trash-staging` child of `realHome` on `platform`,
+ * tolerating Windows drive-letter case differences and `\\?\` extended-length prefixes.
+ * @param realHome - resolved realpath of the Orsus home directory.
+ * @param realStaging - resolved realpath of the trash staging directory.
+ * @param platform - target host platform (`process.platform` by default).
+ * @returns true when `realStaging` is the expected direct child of `realHome`.
+ */
+export function isExpectedStagingRealPath(
+  realHome: string,
+  realStaging: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const pathMod = platform === 'win32' ? win32Path : posixPath
+  const cleanHome = platform === 'win32' ? stripWin32NamespacePrefix(realHome) : realHome
+  return sameHostPath(realStaging, pathMod.join(cleanHome, TRASH_STAGING_DIRNAME), platform)
+}
+
+async function verifyStagingRoot(
+  homeDir: string,
+  stagingRoot: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<VerifiedStagingRoot | undefined> {
   try {
     const stat = await lstat(stagingRoot, { bigint: true })
     if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined
     const [realHome, realStaging] = await Promise.all([realpath(homeDir), realpath(stagingRoot)])
-    if (realStaging !== join(realHome, TRASH_STAGING_DIRNAME)) return undefined
+    if (!isExpectedStagingRealPath(realHome, realStaging, platform)) return undefined
     return { dev: stat.dev.toString(), ino: stat.ino.toString(), realStaging }
   } catch (_statError: unknown) {
     // Missing or unreadable staging root cannot be verified safe for staging or deletion.
@@ -284,8 +321,12 @@ async function writeTrashCommittedMarker(
   }
 }
 
-async function sweepTrashStaging(homeDir: string, stagingRoot: string): Promise<void> {
-  const rootId = await verifyStagingRoot(homeDir, stagingRoot)
+async function sweepTrashStaging(
+  homeDir: string,
+  stagingRoot: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  const rootId = await verifyStagingRoot(homeDir, stagingRoot, platform)
   if (rootId === undefined) return
   let entries: string[]
   try {
@@ -294,7 +335,8 @@ async function sweepTrashStaging(homeDir: string, stagingRoot: string): Promise<
     // Keep staging directory for a later retry when unreadable.
     return
   }
-  const resolvedRoot = resolve(stagingRoot)
+  const pathMod = platform === 'win32' ? win32Path : posixPath
+  const resolvedRoot = pathMod.resolve(platform === 'win32' ? stripWin32NamespacePrefix(stagingRoot) : stagingRoot)
   const entrySet = new Set(entries)
   for (const name of entries) {
     if (!name.endsWith(TRASH_COMMITTED_SUFFIX)) continue
@@ -302,12 +344,15 @@ async function sweepTrashStaging(homeDir: string, stagingRoot: string): Promise<
     const marker = await readCommittedTrashMarker(markerPath, name)
     if (marker === undefined) continue
     const candidatePath = join(stagingRoot, marker.entry)
-    if (dirname(resolve(candidatePath)) !== resolvedRoot) continue
-    if (activeTrashStagePaths.has(resolve(candidatePath))) continue
+    const candidateParent = pathMod.dirname(
+      pathMod.resolve(platform === 'win32' ? stripWin32NamespacePrefix(candidatePath) : candidatePath),
+    )
+    if (!sameHostPath(candidateParent, resolvedRoot, platform)) continue
+    if (activeTrashStagePaths.has(normalizeSkillLockKey(candidatePath, platform))) continue
     if (!entrySet.has(marker.entry)) {
       try {
-        const latestRoot = await verifyStagingRoot(homeDir, stagingRoot)
-        if (latestRoot === undefined || !sameRootId(rootId, latestRoot)) return
+        const latestRoot = await verifyStagingRoot(homeDir, stagingRoot, platform)
+        if (latestRoot === undefined || !sameRootId(rootId, latestRoot, platform)) return
         await rm(markerPath, { force: true })
       } catch (_rmMarkerError: unknown) {
         // Retain orphaned marker until cleanup succeeds.
@@ -316,8 +361,8 @@ async function sweepTrashStaging(homeDir: string, stagingRoot: string): Promise<
     }
     try {
       if (!await matchesCommittedDirectory(candidatePath, marker.dev, marker.ino)) continue
-      const latestRoot = await verifyStagingRoot(homeDir, stagingRoot)
-      if (latestRoot === undefined || !sameRootId(rootId, latestRoot)) return
+      const latestRoot = await verifyStagingRoot(homeDir, stagingRoot, platform)
+      if (latestRoot === undefined || !sameRootId(rootId, latestRoot, platform)) return
       if (!await matchesCommittedDirectory(candidatePath, marker.dev, marker.ino)) continue
       await rm(candidatePath, { recursive: true, force: true })
       await rm(markerPath, { force: true })
@@ -845,8 +890,28 @@ const skillNameField: SemanticField<string | [string, string]> = {
   },
 }
 
-/** The kebab-case id and registry name of a skill name. */
-export const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x'
+const WINDOWS_RESERVED_SKILL_SLUG = /^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])$/iu
+
+/**
+ * Derive the kebab-case id and registry name of a skill name, avoiding Windows reserved DOS device names.
+ * @param text - raw display name.
+ * @returns filesystem-safe kebab-case slug.
+ */
+export const slug = (text: string): string => {
+  const ascii = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x'
+  return WINDOWS_RESERVED_SKILL_SLUG.test(ascii) ? `${ascii}-skill` : ascii
+}
+
+function registrySkillSlug(domain: PeopleDomain, spaceId: string, id: string, row: SkillRecord): string {
+  const base = slug(row.name[1])
+  if (base === id) return id
+  for (const [otherId, other] of scopedTable(domain.table('skill'), spaceId).entries()) {
+    if (otherId !== id && other.trashed !== true && (otherId === base || slug(other.name[1]) === base)) {
+      return id
+    }
+  }
+  return base
+}
 
 const bi = (value: string | readonly [string, string]): [string, string] => typeof value === 'string' ? [value, value] : [value[0], value[1]]
 
@@ -885,6 +950,149 @@ function resolveMetaWithDisk(id: string, meta: SkillRuntimeMeta | undefined): Sk
   }
 }
 
+type SkillFileEntry = {
+  path: string
+  size: number
+}
+
+function listSkillFilesSync(dirPath: string | undefined, bodyText: string): SkillFileEntry[] {
+  const fallback = (): SkillFileEntry[] => [{ path: 'SKILL.md', size: Buffer.byteLength(bodyText, 'utf8') }]
+  if (dirPath === undefined || dirPath === '' || !existsSync(dirPath)) return fallback()
+  try {
+    const rootStat = lstatSync(dirPath)
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return fallback()
+    const found: SkillFileEntry[] = []
+    const walk = (absDir: string, relPrefix: string, depth: number): void => {
+      if (depth > 3 || found.length >= 48) return
+      let entries: string[]
+      try {
+        entries = readdirSync(absDir).sort((a, b) => a.localeCompare(b))
+      } catch (_readDirErr: unknown) {
+        return
+      }
+      for (const entry of entries) {
+        if (found.length >= 48) break
+        if (entry === '' || entry.startsWith('.')) continue
+        const full = join(absDir, entry)
+        const rel = relPrefix === '' ? entry : `${relPrefix}/${entry}`
+        try {
+          const st = lstatSync(full)
+          if (st.isSymbolicLink()) continue
+          if (st.isDirectory()) {
+            walk(full, rel, depth + 1)
+          } else if (st.isFile()) {
+            found.push({ path: rel, size: st.size })
+          }
+        } catch (_statErr: unknown) {
+          continue
+        }
+      }
+    }
+    walk(dirPath, '', 0)
+    if (found.length === 0) return fallback()
+    found.sort((a, b) => (a.path === 'SKILL.md' ? -1 : b.path === 'SKILL.md' ? 1 : a.path.localeCompare(b.path)))
+    return found
+  } catch (_listErr: unknown) {
+    return fallback()
+  }
+}
+
+function humanizeSkillOrigin(provider: string, source: string): string {
+  if (provider === 'orsus-office') return 'Office'
+  if (provider === 'filesystem') {
+    switch (source) {
+      case 'user-agents': return '~/.agents/skills'
+      case 'user-orsus': return '~/.orsus/skills'
+      case 'project-agents': return '.agents/skills'
+      case 'project-orsus': return '.orsus/skills'
+      default: return 'Local skills'
+    }
+  }
+  if (provider.startsWith('orsus-')) return humanizePackageName(`@moonweaveai/${provider}`)
+  return humanizePackageName(provider)
+}
+
+/**
+ * Check whether a skill companion file path is a safe relative POSIX path on macOS, Windows, and Linux.
+ * @param relativePath - relative file path requested under a skill directory.
+ * @returns true when `relativePath` contains no traversal, control/illegal Win32 characters,
+ * trailing dots/spaces, or reserved DOS device stems.
+ */
+export function isSafeSkillRelativePath(relativePath: string): boolean {
+  if (
+    relativePath === ''
+    || relativePath.startsWith('/')
+    || relativePath.includes('\\')
+    || relativePath.includes(':')
+    || /[\u0000-\u001f*?"<>|]/u.test(relativePath)
+  ) {
+    return false
+  }
+  for (const part of relativePath.split('/')) {
+    if (part === '' || part === '.' || part === '..' || part.endsWith('.') || part.endsWith(' ')) return false
+    const stem = part.replace(/\..*$/su, '').toLowerCase()
+    if (WINDOWS_RESERVED_SKILL_SLUG.test(stem)) return false
+  }
+  return true
+}
+
+/**
+ * Check whether resolved realpath `candidate` lies strictly inside `realRoot` on `platform`,
+ * tolerating Windows drive-letter casing and `\\?\` extended-length prefixes when `candidate` exceeds 260 characters.
+ * @param realRoot - resolved realpath of the confined skill directory.
+ * @param candidate - resolved realpath of the target companion file.
+ * @param platform - target host platform (`process.platform` by default).
+ * @returns true when `candidate` is strictly inside `realRoot`.
+ */
+export function isWithinConfinedRoot(
+  realRoot: string,
+  candidate: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const pathMod = platform === 'win32' ? win32Path : posixPath
+  const cleanRoot = platform === 'win32' ? stripWin32NamespacePrefix(realRoot) : realRoot
+  const cleanCandidate = platform === 'win32' ? stripWin32NamespacePrefix(candidate) : candidate
+  const relFromRoot = pathMod.relative(cleanRoot, cleanCandidate)
+  return relFromRoot !== ''
+    && relFromRoot !== '..'
+    && !relFromRoot.startsWith(`..${pathMod.sep}`)
+    && !pathMod.isAbsolute(relFromRoot)
+}
+
+async function readConfinedUtf8File(
+  rootDir: string,
+  relativePath: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<string | undefined> {
+  if (!isSafeSkillRelativePath(relativePath)) {
+    return undefined
+  }
+  try {
+    const rootStat = await lstat(rootDir)
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return undefined
+    let step = rootDir
+    for (const part of relativePath.split('/')) {
+      step = join(step, part)
+      const stepStat = await lstat(step)
+      if (stepStat.isSymbolicLink()) return undefined
+    }
+    const [realRoot, candidate] = await Promise.all([
+      realpath(rootDir),
+      realpath(step),
+    ])
+    if (!isWithinConfinedRoot(realRoot, candidate, platform)) {
+      return undefined
+    }
+    const st = await lstat(candidate)
+    if (st.isSymbolicLink() || !st.isFile() || st.size > SKILL_BODY_MAX * 2) return undefined
+    const bytes = await readFile(candidate)
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return text.slice(0, SKILL_BODY_MAX)
+  } catch (_readErr: unknown) {
+    return undefined
+  }
+}
+
 function entityOf(
   domain: PeopleDomain,
   spaceId: string,
@@ -917,6 +1125,7 @@ function entityOf(
     name: row.name,
     desc: row.desc,
     body: fullBody,
+    files: listSkillFilesSync(isBuiltinOverride(id, row) ? undefined : canonicalSkillDir(id), fullBody),
     scope: row.scope,
     category,
     tags,
@@ -1098,7 +1307,7 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
     const skills = ctx.get('skills')
     if (row === undefined || skills === undefined || row.trashed === true || !row.on || row.draft === true) return
     if (isBuiltinOverride(id, row)) return
-    const skillName = slug(row.name[1])
+    const skillName = registrySkillSlug(domain, spaceId, id, row)
     let disabled: Set<string>
     try {
       disabled = readDisabledSkillOverridesStrict()
@@ -1117,9 +1326,10 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
       ...(meta?.version === undefined ? {} : { version: meta.version }),
       ...(meta?.digest === undefined ? {} : { digest: meta.digest }),
     }
+    const description = row.desc[1].trim() || row.desc[0].trim() || row.name[1].trim() || row.name[0].trim() || id
     live.set(physicalKey, skills.register({
       name: skillName,
-      description: row.desc[1],
+      description,
       content: fullBody,
       source: PROVIDER,
       provider: PROVIDER,
@@ -1224,6 +1434,25 @@ function recordFromBuiltinEntity(spaceId: string, entity: WorkspaceEntity): Skil
   }
 }
 
+// A toggle record may predate the current bundle or hold only the KV prefix.
+function storedSkillView(
+  registrar: SkillRegistrarHandle, catalog: SkillCatalog | undefined, id: string, row: SkillRecord,
+): WorkspaceEntity {
+  const entity = registrar.entityOf(row.spaceId, id, row)
+  if (!isBuiltinOverride(id, row)) return entity
+  const bundled = catalog?.rows().find(item => item.id === id && (row.from === undefined || item['from'] === row.from))
+    ?? catalog?.rows().find(item => item.id === id)
+  const body = bundled?.['body']
+  const providerModule = bundled?.['providerModule']
+  const files = bundled?.['files']
+  return {
+    ...entity,
+    ...(typeof providerModule === 'string' ? { providerModule } : {}),
+    ...(typeof body === 'string' && (body !== '' || typeof providerModule === 'string') ? { body } : {}),
+    ...(Array.isArray(files) ? { files } : {}),
+  }
+}
+
 function registerSkillActions(
   env: PeopleEnv,
   registrar: SkillRegistrarHandle,
@@ -1264,10 +1493,10 @@ function registerSkillActions(
     extraPatches: readonly EntityPatch[] = [],
     options: { readonly builtinOverride?: boolean } = {},
   ) => {
-    const skillNameSlug = slug(row.name[1])
+    const skillNameSlug = registrySkillSlug(domain, row.spaceId, id, row)
     const lockKeys = [
-      resolve(canonicalSkillDir(id)),
-      ...(skillNameSlug === id ? [] : [resolve(canonicalSkillDir(skillNameSlug))]),
+      normalizeSkillLockKey(canonicalSkillDir(id)),
+      ...(skillNameSlug === id ? [] : [normalizeSkillLockKey(canonicalSkillDir(skillNameSlug))]),
       scopedKey(row.spaceId, id),
     ]
     return await withSkillWriteLocks(lockKeys, async () => {
@@ -1299,7 +1528,7 @@ function registerSkillActions(
         const dirExisted = existsSync(skillDir)
         const stagedEntryName = `${id}-${randomUUID()}`
         const stagedTrashDir = join(stagingRoot, stagedEntryName)
-        const stagedKey = resolve(stagedTrashDir)
+        const stagedKey = normalizeSkillLockKey(stagedTrashDir)
         const overrideUpdates = skillNameSlug === id
           ? [{ slug: id, disabled: false }]
           : [{ slug: id, disabled: false }, { slug: skillNameSlug, disabled: false }]
@@ -1467,7 +1696,7 @@ function registerSkillActions(
       if (catalog !== undefined) await catalog.refresh()
       return {
         value: id,
-        patches: [putPatch(SKILL_KIND, registrar.entityOf(persistedRow.spaceId, id, persistedRow)), ...extraPatches],
+        patches: [putPatch(SKILL_KIND, storedSkillView(registrar, catalog, id, persistedRow)), ...extraPatches],
       }
     })
   }
@@ -1518,7 +1747,18 @@ function registerSkillActions(
               ...input.draft === undefined ? {} : { draft: input.draft },
             }, metaPatch)
             for (const agentId of initialAgents) {
-              await syncSkillToResidentCharter(env, actor, agentId, slug(label[1]), true)
+              const registeredSlug = registrySkillSlug(domain, actor.spaceId, minted.id, {
+                spaceId: actor.spaceId,
+                name: label,
+                desc: input.desc ?? ['', ''],
+                body: fullBody,
+                scope: input.scope ?? 'space',
+                on: input.on ?? true,
+                agents: initialAgents,
+                updatedAt: 0,
+                by: actor.id,
+              })
+              await syncSkillToResidentCharter(env, actor, agentId, registeredSlug, true)
             }
             return result
           },
@@ -1572,27 +1812,79 @@ function registerSkillActions(
       summary: 'Assign or unassign a skill for a specific active agent and synchronize its resident charter.',
       input: assignInput,
       plan(input, actor) {
-        const before = need(domain, actor, input.id)
+        const existing = rowOf(domain, actor, input.id)
+        const builtinEntity = existing === undefined ? catalog?.rows().find(item => item.id === input.id) : undefined
+        if (existing === undefined && builtinEntity === undefined) {
+          throw invalid('skill.not-found', { id: input.id })
+        }
+        const before = existing ?? recordFromBuiltinEntity(actor.spaceId, builtinEntity as WorkspaceEntity)
+        const builtinOverride = existing === undefined || isBuiltinOverride(input.id, before)
         const agent = ctx.residents.get(ResidentId(input.agent))
         if (agent === undefined || agent.state === 'archived' || agent.charter.personaPage.spaceId !== actor.spaceId) {
           throw invalid('person.not-found', { id: input.agent })
         }
         const assign = input.assign !== false
         const held = before.agents.includes(input.agent)
-        const skillSlug = slug(before.name[1])
+        const skillSlug = builtinOverride ? input.id : registrySkillSlug(domain, actor.spaceId, input.id, before)
         return {
           target: target(input.id, before.name[1]),
           text: { key: assign ? 'people.skill-assigned' : 'people.skill-unassigned', params: { name: before.name[1], agent: agent.name } },
           apply: async () => {
-            const latest = need(domain, actor, input.id)
+            const currentRow = rowOf(domain, actor, input.id)
+            const latest = currentRow ?? before
+            const latestBuiltin = currentRow === undefined ? builtinOverride : isBuiltinOverride(input.id, currentRow)
             const nextAgents = assign
               ? [...new Set([...latest.agents, input.agent])]
               : latest.agents.filter(id => id !== input.agent)
-            const res = await mutate(input.id, latest, { agents: nextAgents }, actor)
+            const nextBy = latestBuiltin ? 'system' : actor.id
+            const res = await write(
+              input.id,
+              { ...latest, agents: nextAgents, updatedAt: Date.now(), by: nextBy },
+              undefined,
+              [],
+              { builtinOverride: latestBuiltin },
+            )
             await syncSkillToResidentCharter(env, actor, input.agent, skillSlug, assign)
             return res
           },
           inverse: () => ({ action: 'assignSkill', input: { id: input.id, agent: input.agent, assign: held } }),
+        }
+      },
+    }),
+    workspace.registerAction('readSkillFile', {
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: SKILL_KIND,
+      summary: 'Read SKILL.md or a companion text file belonging to a workspace or bundled skill.',
+      input: sk.object({
+        id: skillIdField,
+        path: sk.string({ max: 260 }),
+      }),
+      plan(input, actor) {
+        const stored = rowOf(domain, actor, input.id)
+        const builtin = catalog?.rows().find(item => item.id === input.id)
+        if (stored === undefined && builtin === undefined) {
+          throw invalid('skill.not-found', { id: input.id })
+        }
+        const label = stored !== undefined ? stored.name[1] : input.id
+        return {
+          target: target(input.id, label),
+          text: { key: 'people.skill-updated', params: { name: label } },
+          apply: async () => {
+            const rel = input.path.trim()
+            if (!isSafeSkillRelativePath(rel)) throw invalid('skill.not-found', { id: `${input.id}/${rel}` })
+            if (rel === 'SKILL.md') {
+              const view = stored !== undefined
+                ? storedSkillView(registrar, catalog, input.id, stored)
+                : builtin
+              const content = typeof view?.['body'] === 'string' ? view['body'] : ''
+              return { value: content, patches: [] }
+            }
+            const isBuiltin = stored === undefined || isBuiltinOverride(input.id, stored)
+            const text = isBuiltin
+              ? await catalog?.readFile?.(input.id, rel)
+              : await readConfinedUtf8File(canonicalSkillDir(input.id), rel)
+            if (text === undefined) throw invalid('skill.not-found', { id: `${input.id}/${rel}` })
+            return { value: text, patches: [] }
+          },
         }
       },
     }),
@@ -1636,6 +1928,16 @@ export interface SkillCatalog {
   refresh(): Promise<void>
   /** Built-in/plugin skills (`scope: 'plugin'`), excluding workspace-people's own stored skills. */
   rows(): readonly WorkspaceEntity[]
+  /** Read a companion UTF-8 text file of a catalog skill by relative path. */
+  readFile?(id: string, relativePath: string): Promise<string | undefined>
+}
+
+async function withOptionalPresetScope<T>(
+  ctx: PeopleEnv['ctx'],
+  work: (scopeKey?: unknown) => Promise<T>,
+): Promise<T> {
+  const scoped = await inResidentPresetScope(ctx, work)
+  return scoped === undefined ? await work(undefined) : scoped.value
 }
 
 /**
@@ -1645,54 +1947,110 @@ export interface SkillCatalog {
  */
 export async function loadSkillCatalog({ ctx }: PeopleEnv): Promise<SkillCatalog> {
   let pluginSkills: WorkspaceEntity[] = []
+  let resourceDirs = new Map<string, string>()
+  let shareableIds = new Set<string>()
+  let revision = 0
+  // `custom` folders are named in the configuration of the installation, such as the skills shipped with the presets.
+  const shareableSources = new Set(['bundled', 'custom', 'user-orsus', 'user-agents'])
   const catalog: SkillCatalog = {
     async refresh() {
+      const current = ++revision
       const skills = ctx.get('skills')
-      const listed = typeof skills?.list === 'function' ? await skills.list() : []
-      pluginSkills = listed
-        .filter(summary => summary.provider !== PROVIDER)
-        .map((summary): WorkspaceEntity => {
-          const from = humanizePackageName(summary.provider)
-          const rawMetadata = 'metadata' in summary && typeof summary.metadata === 'object' && summary.metadata !== null
-            ? summary.metadata as Record<string, unknown>
-            : undefined
-          const rawCategory = typeof rawMetadata?.['category'] === 'string' ? rawMetadata['category'] : undefined
-          const rawTags = typeof rawMetadata?.['tags'] === 'string'
-            ? rawMetadata['tags'].split(',').map(tag => tag.trim()).filter(Boolean)
-            : []
-          const category = normalizeExtensionCategory(rawCategory) ?? classifyExtensionCategory({
-            id: summary.name,
-            name: summary.name,
-            desc: `${summary.description} ${summary.whenToUse ?? ''}`,
-            target: summary.provider,
-            keywords: rawTags,
-          })
-          const tags = deriveExtensionTags({
-            id: summary.name,
-            name: summary.name,
-            category,
-            scope: 'plugin',
-            from: summary.provider,
-            keywords: ['skill', ...rawTags],
-          })
-          return {
-            id: EntityId(summary.name),
-            rev: 1,
-            name: [summary.name, summary.name],
-            desc: [summary.description, summary.description],
-            body: summary.whenToUse ?? '',
-            scope: 'plugin',
-            category,
-            tags,
-            from,
-            on: true,
-            agents: [],
-            updatedAt: 0,
-            by: 'system',
-          }
-        })
+      if (skills === undefined || typeof skills.list !== 'function') {
+        if (current === revision) {
+          pluginSkills = []
+          resourceDirs = new Map()
+          shareableIds = new Set()
+        }
+        return
+      }
+      const nextDirs = new Map<string, string>()
+      const nextShareable = new Set<string>()
+      const rows = await withOptionalPresetScope(ctx, async (scopeKey) => {
+        const viewOpts = scopeKey === undefined ? {} : { scope: scopeKey as never }
+        const listed = await skills.list(viewOpts)
+        return await Promise.all(listed
+          .filter(summary => summary.provider !== PROVIDER)
+          .map(async (summary): Promise<WorkspaceEntity> => {
+            // Ephemeral runtime and project-cwd skills are never shared across Spaces.
+            const mayShareBody = shareableSources.has(summary.source)
+            if (mayShareBody) nextShareable.add(summary.name)
+            const definition = mayShareBody
+              ? await skills.get(summary.name, viewOpts).catch(() => undefined)
+              : undefined
+            const loaded = definition !== undefined && definition.provider === summary.provider ? definition : undefined
+            const providerModule = summary.source === 'bundled' ? skills.contributingModule(summary) : undefined
+            const from = humanizeSkillOrigin(summary.provider, summary.source)
+            const dirBase = loaded?.resourceBase?.kind === 'directory'
+              ? loaded.resourceBase.path
+              : (mayShareBody && summary.resourceBase?.kind === 'directory' ? summary.resourceBase.path : undefined)
+            if (dirBase !== undefined) nextDirs.set(summary.name, dirBase)
+            const body = loaded?.content ?? ''
+            const files = listSkillFilesSync(dirBase, body)
+            const rawMetadata = loaded?.metadata ?? ('metadata' in summary && typeof summary.metadata === 'object' && summary.metadata !== null
+              ? summary.metadata as Record<string, unknown>
+              : undefined)
+            const rawCategory = typeof rawMetadata?.['category'] === 'string' ? rawMetadata['category'] : undefined
+            const rawTags = typeof rawMetadata?.['tags'] === 'string'
+              ? rawMetadata['tags'].split(',').map(tag => tag.trim()).filter(Boolean)
+              : []
+            const category = normalizeExtensionCategory(rawCategory) ?? classifyExtensionCategory({
+              id: summary.name,
+              name: summary.name,
+              desc: `${summary.description} ${summary.whenToUse ?? ''}`,
+              target: summary.provider,
+              keywords: rawTags,
+            })
+            const tags = deriveExtensionTags({
+              id: summary.name,
+              name: summary.name,
+              category,
+              scope: 'plugin',
+              from,
+              keywords: ['skill', ...rawTags],
+            })
+            return {
+              id: EntityId(summary.name),
+              rev: 1,
+              name: [summary.name, summary.name],
+              desc: [summary.description, summary.description],
+              body,
+              files,
+              ...(providerModule === undefined ? {} : { providerModule }),
+              scope: 'plugin',
+              category,
+              tags,
+              from,
+              on: true,
+              agents: [],
+              updatedAt: 0,
+              by: 'system',
+            }
+          }))
+      })
+      if (current === revision) {
+        pluginSkills = rows
+        resourceDirs = nextDirs
+        shareableIds = nextShareable
+      }
     },
     rows: () => pluginSkills,
+    async readFile(id, relativePath) {
+      if (!isSafeSkillRelativePath(relativePath) || !shareableIds.has(id)) return undefined
+      const dir = resourceDirs.get(id)
+      if (dir !== undefined) {
+        return await readConfinedUtf8File(dir, relativePath)
+      }
+      const skills = ctx.get('skills')
+      if (skills !== undefined && typeof skills.readResource === 'function') {
+        const viaProvider = await withOptionalPresetScope(ctx, async (scopeKey) => {
+          const viewOpts = scopeKey === undefined ? {} : { scope: scopeKey as never }
+          return await skills.readResource(id, relativePath, viewOpts).catch(() => undefined)
+        })
+        if (viaProvider !== undefined) return viaProvider.slice(0, SKILL_BODY_MAX)
+      }
+      return undefined
+    },
   }
   await catalog.refresh()
   return catalog
@@ -1740,7 +2098,7 @@ export function registerSkills(
         summarize: summarizeSkill,
         resolveRef(query, actor) {
           const stored = [...scopedTable(domain.table('skill'), actor.spaceId).entries()]
-            .map(([id, row]) => registrar.entityOf(actor.spaceId, id, row))
+            .map(([id, row]) => storedSkillView(registrar, catalog, id, row))
           const storedIds = new Set(stored.map(row => row.id))
           const builtin = (catalog?.rows() ?? []).filter(row => !storedIds.has(row.id))
           return resolveFromEntities(SKILL_KIND, [...stored, ...builtin], summarizeSkill, query, {
@@ -1755,14 +2113,14 @@ export function registerSkills(
       },
       list(filter, actor) {
         const stored = [...scopedTable(domain.table('skill'), actor.spaceId).entries()]
-          .map(([id, row]) => registrar.entityOf(actor.spaceId, id, row))
+          .map(([id, row]) => storedSkillView(registrar, catalog, id, row))
         const storedIds = new Set(stored.map(row => row.id))
         const builtin = (catalog?.rows() ?? []).filter(row => !storedIds.has(row.id))
         return pageOf([...stored, ...builtin], filter)
       },
       get(id, actor) {
         const row = rowOf(domain, actor, id)
-        if (row !== undefined) return registrar.entityOf(actor.spaceId, id, row)
+        if (row !== undefined) return storedSkillView(registrar, catalog, id, row)
         return catalog?.rows().find(item => item.id === id)
       },
     }),

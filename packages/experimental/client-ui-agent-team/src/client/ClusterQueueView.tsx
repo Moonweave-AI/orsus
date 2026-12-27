@@ -19,6 +19,19 @@ import type { ClusterDerivedView } from './cluster-model.ts'
 import type { ClusterAgentItem, ClusterPageActions, ClusterQueueItem } from './cluster-types.ts'
 import css from './ClusterPage.module.css'
 
+/** Where the folded groups of the queue are remembered; every group starts open. */
+const FOLD_KEY = 'orsus.swarm.queue.folded'
+
+function readFolded(): ReadonlySet<string> {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(FOLD_KEY) ?? '[]')
+    return new Set(Array.isArray(stored) ? stored.filter(entry => typeof entry === 'string') : [])
+  } catch (_unreadable: unknown) {
+    // Blocked or damaged storage only loses the remembered folds.
+    return new Set()
+  }
+}
+
 /** Props for {@link ClusterQueueView}. */
 export interface ClusterQueueViewProps {
   readonly derived: ClusterDerivedView
@@ -211,7 +224,13 @@ function QueueRow({
 export function ClusterQueueView({ derived, readOnly, actions, t }: ClusterQueueViewProps) {
   const { queueItems, allAgents } = derived
   const [draggingId, setDraggingId] = useState<string | null>(null)
-  const [showDone, setShowDone] = useState(false)
+  const [folded, setFolded] = useState<ReadonlySet<string>>(readFolded)
+  const fold = (group: string): void => {
+    const next = new Set(folded)
+    if (!next.delete(group)) next.add(group)
+    setFolded(next)
+    window.localStorage.setItem(FOLD_KEY, JSON.stringify([...next]))
+  }
 
   const waiting = queueItems.filter(item => item.stage === 'waiting')
   const inProgress = queueItems.filter(item => item.stage === 'in_progress')
@@ -249,15 +268,22 @@ export function ClusterQueueView({ derived, readOnly, actions, t }: ClusterQueue
     </div>
   )
 
+  const head = (group: string, title: string, count: number) => (
+    <div className={css.queueSectionHead}>
+      <Button variant="ghost" size="xs" aria-expanded={!folded.has(group)} onClick={() => { fold(group) }}>
+        <IconChevronDownOutlineMedium size={14} className={folded.has(group) ? css.queueFolded : undefined} />
+        <strong>{title}</strong>
+      </Button>
+      <span className={css.finishedCount}>{count}</span>
+    </div>
+  )
+
   return (
     <div className={css.queueBody} data-cluster-tab="queue">
       <div className={css.queueContainer}>
         <section className={css.queueSection} aria-label={t('cluster.waitingQueue')}>
-          <div className={css.queueSectionHead}>
-            <strong>{t('cluster.waitingQueue')}</strong>
-            <span className={css.finishedCount}>{waiting.length}</span>
-          </div>
-          {waiting.length === 0 ? (
+          {head('waiting', t('cluster.waitingQueue'), waiting.length)}
+          {folded.has('waiting') ? null : waiting.length === 0 ? (
             <p className={css.quietEmpty}>{t('cluster.noWaitingTasks')}</p>
           ) : (
             <div className={css.queueList}>
@@ -283,28 +309,12 @@ export function ClusterQueueView({ derived, readOnly, actions, t }: ClusterQueue
           )}
         </section>
 
-        {inProgress.length > 0 && (
-          <section className={css.queueSection} aria-label={t('cluster.inProgress')}>
-            <div className={css.queueSectionHead}>
-              <strong>{t('cluster.inProgress')}</strong>
-              <span className={css.finishedCount}>{inProgress.length}</span>
-            </div>
-            {renderStaticQueueList(inProgress)}
+        {([['inProgress', t('cluster.inProgress'), inProgress], ['completed', t('cluster.completed'), completed]] as const).map(([group, title, items]) => (
+          <section key={group} className={css.queueSection} aria-label={title}>
+            {head(group, title, items.length)}
+            {!folded.has(group) && items.length > 0 && renderStaticQueueList(items)}
           </section>
-        )}
-
-        {completed.length > 0 && (
-          <section className={css.queueSection} aria-label={t('cluster.completed')}>
-            <div className={css.queueSectionHead}>
-              <strong>{t('cluster.completed')}</strong>
-              <span className={css.finishedCount}>{completed.length}</span>
-              <Button variant="ghost" size="xs" onClick={() => { setShowDone(v => !v) }}>
-                {t(showDone ? 'task.collapse' : 'cluster.showAll')}
-              </Button>
-            </div>
-            {showDone && renderStaticQueueList(completed)}
-          </section>
-        )}
+        ))}
       </div>
     </div>
   )

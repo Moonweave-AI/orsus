@@ -1,0 +1,2 @@
+.image { display: block; flex: none; border-radius: var(--dsw-radius-4); object-fit: cover; }
+.emoji { line-height: 1; }

@@ -164,6 +164,33 @@ describe('home shell commands', () => {
     status: 'ready', refreshing: false, byId: new Map(), items: [{ id: 'me', ...home(patch) }],
   })
 
+  it('sends consecutive Home prompts to one visible work session within a member lease', async () => {
+    const shell = shellServices()
+    const openSession = vi.fn()
+    const create = vi.fn(async () => 's1')
+    const prompt = vi.fn(async () => ({ ok: true }))
+    const { runtime, store } = await setup(false, { ...shell.services(), uiWorkspace: { openSession } })
+    Object.defineProperties(runtime.sessions, {
+      create: { value: create },
+      selectSession: { value: vi.fn() },
+      binding: { value: () => ({ session: { prompt } }) },
+    })
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    act(() => { store.publish('home', readyHome()) })
+    const input = await slot.view.findByLabelText<HTMLInputElement>(en['capture.label'])
+    for (const text of ['Review the plan', 'Explain the first step']) {
+      fireEvent.change(input, { target: { value: text } })
+      await act(async () => { fireEvent.submit(input.closest('form')!) })
+      expect(input.value).toBe('')
+      expect(prompt).toHaveBeenLastCalledWith([{ type: 'text', text }], 'queue')
+      expect(openSession).toHaveBeenLastCalledWith('s1')
+      expect(shell.selectPanel).toHaveBeenLastCalledWith(null)
+      act(() => { shell.sessions.set({ byId: { s1: { id: 's1', blank: false, retainedBy: {} } } }) })
+    }
+    expect(create).toHaveBeenCalledOnce()
+    expect(prompt).toHaveBeenCalledTimes(2)
+  })
+
   it('loads the home kind, renders it through the main slot, and reloads on the refresh interval and on inbox changes', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     try {
@@ -379,21 +406,12 @@ describe('home shell commands', () => {
     expect(slot.view.getAllByText(/Created task.*Ship/).length).toBeGreaterThan(0)
   })
 
-  it('opens an Inbox entry of the activity panel on the Inbox page and a Session entry in that Session', async () => {
+  it('adds no button to the top right and focuses an Inbox item on request', async () => {
     const shell = shellServices()
-    const openSession = vi.fn()
-    const { runtime } = await setup(false, { ...shell.services(), uiWorkspace: { openSession } })
-    const entry = await vi.waitFor(() => {
-      const found = runtime.slots.entries('sidebar.right.chrome.leading')[0]
-      expect(found).toBeDefined()
-      return found!
-    })
-    const props = entry.inject!() as {
-      onOpenTarget: (target: { kind: 'inbox'; itemId: string } | { kind: 'session'; sessionId: string }) => void
-    }
-    props.onOpenTarget({ kind: 'session', sessionId: 's-7' })
-    expect(openSession).toHaveBeenCalledWith('s-7')
-    props.onOpenTarget({ kind: 'inbox', itemId: 'item-9' })
+    const { runtime } = await setup(false, { ...shell.services() })
+    await vi.waitFor(() => { expect(runtime.ctx.get('uiCommsOpenInboxItem')).toBeTypeOf('function') })
+    expect(runtime.slots.entries('sidebar.right.chrome.leading')).toHaveLength(0)
+    runtime.ctx.get('uiCommsOpenInboxItem')!('item-9')
     expect(shell.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
     const inbox = runtime.slots.entries('main').find(candidate => 'key' in candidate.options && candidate.options.key === INBOX_PANEL)
     const focused: string[] = []

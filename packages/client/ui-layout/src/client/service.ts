@@ -52,8 +52,7 @@ export interface ILayout {
   toggleSidebar(): void
   /**
    * Report the right panel's presentation without changing its expanded state.
-   * @param wide - whether the member expanded the panel: it takes all but a narrow Conversation column and
-   *   cannot be resized. In the row under the Conversation it makes that row taller instead.
+   * @param wide - whether the panel fills the frame without changing the stored column widths.
    */
   openRightbar(wide: boolean): void
   /** Report the right panel as hidden: no track, no handle. */

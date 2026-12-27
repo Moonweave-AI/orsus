@@ -9,6 +9,8 @@
  * This is a library, not a plugin: transport policy has one answer per process, so there is nothing
  * for a composition to mount, swap, or scope.
  *
+ * Without an environment proxy the operating system's proxy is followed while the process runs.
+ *
  * Four functions, one per way a caller needs the policy — install it, ask how to send one request,
  * build a child's environment, and strip the ambient one for a replay.
  * @module @moonweaveai/orsus-http-proxy
@@ -19,9 +21,15 @@ export {
   installProxyFromEnvironment,
   proxyEnvironmentForChild,
   proxyRouteFor,
+  refreshProxyRoute,
   type ProxyRoute,
 } from './install.ts'
+export { readSystemProxy, type ProxyQuery, type SystemRouteOptions } from './follow.ts'
+export { readPacFile, singlePacProxy, type ReadPac } from './pac.ts'
+export { encodeIpv6Bytes, socksConnect } from './socks.ts'
 export {
   detectSystemProxyEnv,
+  systemRouteEnv,
   type SystemProxyExec,
 } from './system-proxy.ts'
+export { bypassesProxy, isLoopbackHost, proxyForUrl, resolveProxyPolicy, type ProxyPolicy } from './policy.ts'

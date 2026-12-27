@@ -1,6 +1,6 @@
 /**
  * Host plugin for the Session right-sidebar workbench: registers authenticated HTTP routes
- * for workspace-confined file edits, Git status/diff/actions, and Browser preview proxying, and provides
+ * for workspace-confined file edits, Git status/diff/actions, and provides
  * capture and restore of Session workspace files.
  * @module @moonweaveai/orsus-experimental-client-ui-session-workbench
  */
@@ -21,11 +21,9 @@ import {
   WORKBENCH_GIT_ACT_PATH,
   WORKBENCH_GIT_DIFF_PATH,
   WORKBENCH_GIT_STATUS_PATH,
-  WORKBENCH_PROXY_PATH,
   WORKBENCH_SNAPSHOT_MATCH_PATH,
   WORKBENCH_WORKTREE_PATH,
 } from './paths.ts'
-import { handleWorkbenchProxy } from './proxy.ts'
 import { handleWorkbenchWorktree } from './worktree.ts'
 import { createSessionSnapshots, handleWorkbenchSnapshotMatch } from './snapshots.ts'
 
@@ -56,7 +54,6 @@ export {
   type GitNumstatEntry,
   type ParsedPorcelainStatus,
 } from './git.ts'
-export { handleWorkbenchProxy, injectBaseHref } from './proxy.ts'
 export * from './paths.ts'
 export {
   createSessionSnapshots,
@@ -133,13 +130,6 @@ export function apply(ctx: Context, config: WorkbenchConfigInput = {}): void {
     requestBody: 'buffered',
     fetch: request => handleWorkbenchWorktree(request, ctx),
   }), 'session-workbench: /api/workbench.worktree')
-
-  ctx.effect(() => ctx.connection.fetch.register({
-    path: WORKBENCH_PROXY_PATH,
-    methods: ['GET'],
-    requestBody: 'buffered',
-    fetch: request => handleWorkbenchProxy(request),
-  }), 'session-workbench: /api/workbench.proxy')
 
   ctx.effect(() => ctx.connection.fetch.register({
     path: WORKBENCH_ENVIRONMENT_PATH,

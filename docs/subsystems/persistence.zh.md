@@ -352,6 +352,14 @@ Freshness: once an `append` or `flush` resolves, reads started afterwards on thi
 
 ```ts cordis-catalog
 /**
+ * Read what people said from a stored log that cannot be opened, without writing anything.
+ * A backend that keeps no readable artifact returns nothing.
+ * @param _id - Session whose log failed to open.
+ * @returns the readable messages, or undefined when none can be recovered.
+ */
+salvage(_id: SessionId): Promise<SessionSalvage | undefined>
+
+/**
  * Create a new stored session and take its write ownership.
  * @param header - the immutable header (id, version, cwd, lineage) to store.
  * @param options - optional cancellation.

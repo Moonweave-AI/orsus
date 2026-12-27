@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-experimental-space-peer-auth/session-guard
  */
 
+import { hostname } from 'node:os'
 import type { Context } from '@moonweaveai/cordis'
 import { mayActInSession, mayRestoreSession } from '@moonweaveai/orsus-space'
 import type { MemberRole } from '@moonweaveai/orsus-space/types'
@@ -20,16 +21,71 @@ export type SessionCaller =
   | { readonly kind: 'person'; readonly principalId: string; readonly local: boolean }
   | { readonly kind: 'unknown' }
 
+interface MountedProjectSessions {
+  authorize(
+    call: RemoteCallAdmission, project: { readonly spaceId: string; readonly mountId: string | null },
+    workspace: { readonly id: string; readonly path: string },
+  ): { verify(): void; bind(sessionId: string): Promise<void> }
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Resolve a mounted project's writer and bind a fresh Session to the authorized Space. */
+    mountedProjectSessions: MountedProjectSessions
+  }
+}
+
+function mountedSessions(ctx: Context): MountedProjectSessions {
+  return {
+    authorize(call, project, workspace) {
+      const { spaceId, mountId } = project
+      const root = ctx.get('spaceRoot')
+      const denied = () => new Error('The project is unavailable or no longer writable in this Space.')
+      if (!root) throw denied()
+      const check = (): { actor: string; mount: string } => {
+        const member = ctx.verifiedSpaceMember(call.peer)
+        if (member === undefined || member.spaceId !== spaceId) throw denied()
+        const actor = member.principalId
+        const mount = ctx.spaceRegistry.authorizeProject(spaceId, mountId, actor)
+        ctx.spaceRegistry.assertMountWriter(mount.id, hostname())
+        const owningSpace = root.locatePath(workspace.path)?.spaceId
+        if (mount.directoryWorkspaceId !== workspace.id || (owningSpace !== undefined && owningSpace !== spaceId)) throw denied()
+        return { actor, mount: mount.id }
+      }
+      const approved = check()
+      const verify = (sessionId?: string): void => {
+        const current = check()
+        const bound = sessionId === undefined ? undefined : root.spaceOfSession(sessionId)
+        if (current.actor !== approved.actor || current.mount !== approved.mount) throw denied()
+        if (bound !== undefined && bound !== spaceId) throw denied()
+      }
+      return {
+        verify,
+        async bind(sessionId) {
+          verify(sessionId)
+          await root.noteSessionStarter(spaceId, sessionId, approved.actor)
+          verify(sessionId)
+        },
+      }
+    },
+  }
+}
+
 /** Remote endpoints that send to, stop, approve, or widen access in the Session their arguments name. */
 const SESSION_ACTIONS: ReadonlySet<string> = new Set([
-  'session/prompt', 'session/updateQueue', 'session/sideChat', 'session/cancel', 'session/restore', 'session/allowFolder',
+  'session/prompt', 'session/updateQueue', 'session/sideChat', 'session/cancel', 'session/restore', 'session/fork', 'session/allowFolder', 'session/repair',
   'commands/execute', 'subagents/prompt', 'subagents/interruptByParent', 'job/kill',
   'goals/create', 'goals/edit', 'goals/pause', 'goals/resume', 'goals/complete', 'goals/clear',
   'schedule/createFromForm', 'schedule/update', 'schedule/runNow', 'schedule/setPaused',
-  'environmentView/startTakeover', 'environmentView/setPaused', 'mcpApps/callTool',
+  'environmentView/startTakeover', 'environmentView/setTakeoverBrowsing', 'environmentView/setPaused', 'mcpApps/callTool',
   'terminal/create', 'terminal/attach', 'terminal/close',
   'permissionPresets/resolvePendingApproval', 'userQuestions/answer',
   'event:approval/request', 'event:user-questions/request',
+])
+
+/** Endpoints that put a prompt into a Session and therefore must respect per-member work Session ownership. */
+const WORK_PROMPT_ACTIONS: ReadonlySet<string> = new Set([
+  'session/prompt', 'session/updateQueue', 'subagents/prompt',
 ])
 
 /** Calls that answer an approval in the conversation. */
@@ -157,30 +213,161 @@ function noteAnsweringPerson(ctx: Context, call: RemoteCallAdmission, caller: Se
   approvals(ctx)?.noteAnsweringPerson(requestId, caller.principalId)
 }
 
+interface SpaceChatLookup {
+  groupHoldsSession?(sessionId: string, member: { readonly kind: 'human'; readonly principal: string }): boolean
+}
+
+interface ResidentBindingLookup {
+  boundResidentId?(sessionId: string): string | undefined
+}
+
+interface ProjectionLookup {
+  stateOf?(session: unknown, key: string): unknown
+}
+
+function getOptional(ctx: Context, key: string): unknown {
+  return (ctx as Context & { get(name: string): unknown }).get(key)
+}
+
+function isSharedGroupSession(ctx: Context, sessionId: string, principalId: string): boolean {
+  const chat = (getOptional(ctx, 'spaceChat') as SpaceChatLookup | undefined)
+  return chat?.groupHoldsSession?.(sessionId, { kind: 'human', principal: principalId }) === true
+}
+
+async function isWorkSession(ctx: Context, sessionId: string): Promise<boolean> {
+  const live = optional(ctx, 'sessions')?.get(sessionId)
+  if (live !== undefined && (getOptional(ctx, 'sessionProjections') as ProjectionLookup | undefined)?.stateOf?.(live, 'sessionWork') != null) {
+    return true
+  }
+  const registry = ctx.spaceRegistry as {
+    getSessionWorkSet?(id: string): unknown
+    getSessionRun?(id: string): unknown
+  }
+  if (registry.getSessionWorkSet?.(sessionId) !== undefined || registry.getSessionRun?.(sessionId) !== undefined) {
+    return true
+  }
+  if ((getOptional(ctx, 'workspaceComms') as ResidentBindingLookup | undefined)?.boundResidentId?.(sessionId) !== undefined) {
+    return true
+  }
+  if ((getOptional(ctx, 'residentBindings') as ResidentBindingLookup | undefined)?.boundResidentId?.(sessionId) !== undefined) {
+    return true
+  }
+  if (live === undefined) {
+    const reader = optional(ctx, 'sessionController')
+    if (reader !== undefined) {
+      const projected = await reader.projections({ sessionId }, AbortSignal.timeout(TITLE_READ_TIMEOUT_MS)).catch(() => null)
+      if (projected?.values['sessionWork'] != null) return true
+    }
+  }
+  return false
+}
+
+function sameSessionOwner(ctx: Context, starter: string, principalId: string): boolean {
+  if (starter === principalId) return true
+  const isLocal = (id: string): boolean => id === 'owner' || ctx.spaceRegistry.isLocalOwnerPrincipal(id)
+  return isLocal(starter) && isLocal(principalId)
+}
+
+function isHostOwnerOfSpace(ctx: Context, spaceId: string | undefined, principalId: string): boolean {
+  if (spaceId !== undefined && ctx.spaceRegistry.hasLeftSpace(spaceId, principalId)) return false
+  if (principalId === 'owner' || ctx.spaceRegistry.isLocalOwnerPrincipal(principalId)) return true
+  if (spaceId === undefined) return false
+  const members = ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
+  if (members.some(member => ctx.spaceRegistry.isLocalOwnerPrincipal(member.principalId))) return false
+  const owners = members.filter(member => member.role === 'owner')
+  return owners.length === 1 && owners[0]?.principalId === principalId
+}
+
+function forWorkRefusal(ctx: Context, call: RemoteCallAdmission, caller: SessionCaller): string | undefined {
+  if (caller.kind === 'host') return undefined
+  if (caller.kind === 'unknown') return 'space-not-a-member'
+  const root = ctx.get('spaceRoot')
+  const fields = isRecord(call.args['request']) ? call.args['request'] : call.args
+  let spaceId = typeof fields['keep'] === 'string' ? root?.spaceOfSession(fields['keep']) : undefined
+  if (spaceId === undefined && typeof fields['ref'] === 'string' && fields['ref'].startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(fields['ref'])
+      if (Array.isArray(parsed) && typeof parsed[0] === 'string') {
+        const candidate = parsed[0]
+        if (ctx.spaceRegistry.listSpaces().some(space => space.id === candidate)) spaceId = candidate
+      }
+    } catch (_parseError: unknown) {
+      // Non-JSON refs fall through to earliest Space lookup.
+    }
+  }
+  spaceId ??= earliestSpace(ctx)
+  if (spaceId === undefined) return undefined
+  if (ctx.spaceRegistry.hasLeftSpace(spaceId, caller.principalId)) return 'space-not-a-member'
+  const role = roleIn(ctx, spaceId, caller.principalId)
+  if (!mayActInSession(role) && !ctx.spaceRegistry.isLocalOwnerPrincipal(caller.principalId)) {
+    return role === 'guest' ? 'space-guest' : 'space-not-a-member'
+  }
+  return undefined
+}
+
 /** @returns why the call is refused, or undefined when it may run. */
 async function sessionRefusal(
   ctx: Context, ports: SessionGuardPorts, call: RemoteCallAdmission, caller: SessionCaller,
 ): Promise<string | undefined> {
+  if (call.endpoint === 'session/forWork') return forWorkRefusal(ctx, call, caller)
   if (!SESSION_ACTIONS.has(call.endpoint) || caller.kind === 'host') return undefined
   const sessions = addressedSessions(ctx, call)
   // An approval request this Host no longer holds resolves nothing, so it needs no role.
   if (sessions.length === 0) return call.endpoint === 'permissionPresets/resolvePendingApproval' ? undefined : 'space-session-unknown'
   const root = ctx.get('spaceRoot')
+  const memberOnly = call.endpoint === 'environmentView/setTakeoverBrowsing' || call.endpoint === 'session/fork'
   for (const sessionId of sessions) {
     const spaceId = root?.spaceOfSession(sessionId)
     if (spaceId === undefined) {
       const shownIn = caller.kind === 'person' ? earliestSpace(ctx) : undefined
-      if (shownIn === undefined || caller.kind !== 'person' || roleIn(ctx, shownIn, caller.principalId) !== 'guest') continue
-      if (call.endpoint === 'session/restore'
-        || !ctx.spaceRegistry.hasAccessGrant(shownIn, 'session', sessionId, caller.principalId)) return 'space-guest'
+      if (caller.kind === 'person' && shownIn !== undefined && ctx.spaceRegistry.hasLeftSpace(shownIn, caller.principalId)) {
+        return 'space-not-a-member'
+      }
+      if (memberOnly && caller.kind === 'unknown') return 'space-not-a-member'
+      if (memberOnly && shownIn !== undefined && caller.kind === 'person' && !mayActInSession(roleIn(ctx, shownIn, caller.principalId))) {
+        return roleIn(ctx, shownIn, caller.principalId) === 'guest' ? 'space-guest' : 'space-not-a-member'
+      }
+      if (shownIn !== undefined && caller.kind === 'person' && roleIn(ctx, shownIn, caller.principalId) === 'guest') {
+        if (call.endpoint === 'session/restore'
+          || !ctx.spaceRegistry.hasAccessGrant(shownIn, 'session', sessionId, caller.principalId)) return 'space-guest'
+        continue
+      }
+      if (caller.kind === 'person' && WORK_PROMPT_ACTIONS.has(call.endpoint) && await isWorkSession(ctx, sessionId)) {
+        if (isSharedGroupSession(ctx, sessionId, caller.principalId)) continue
+        const starter = root?.starterOfSession(sessionId)
+        if (starter !== undefined) {
+          if (!sameSessionOwner(ctx, starter, caller.principalId)) return 'This conversation belongs to another member.'
+        } else if (!isHostOwnerOfSpace(ctx, shownIn, caller.principalId)
+          && !(caller.local && await ports.ownsSession(sessionId))) {
+          return 'This conversation belongs to another member.'
+        }
+      }
       continue
     }
     if (caller.kind === 'unknown') return 'space-not-a-member'
+    if (ctx.spaceRegistry.hasLeftSpace(spaceId, caller.principalId)) return 'space-not-a-member'
     const role = roleIn(ctx, spaceId, caller.principalId)
     // An approved edit request lets a viewer act in that one Session; restoring it stays with members.
-    const granted = role === 'guest' && call.endpoint !== 'session/restore'
+    const granted = !memberOnly && role === 'guest' && call.endpoint !== 'session/restore'
       && ctx.spaceRegistry.hasAccessGrant(spaceId, 'session', sessionId, caller.principalId)
-    if (!mayActInSession(role) && !granted) return role === 'guest' ? 'space-guest' : 'space-not-a-member'
+    if (!mayActInSession(role) && !granted && !ctx.spaceRegistry.isLocalOwnerPrincipal(caller.principalId)) {
+      return role === 'guest' ? 'space-guest' : 'space-not-a-member'
+    }
+    if (WORK_PROMPT_ACTIONS.has(call.endpoint) && !granted && await isWorkSession(ctx, sessionId)) {
+      if (!isSharedGroupSession(ctx, sessionId, caller.principalId)) {
+        const workAuthorizer = (ctx.spaceRegistry as {
+          getSessionWorkSet?(id: string): { readonly authorizedBy: string | null } | undefined
+        }).getSessionWorkSet?.(sessionId)?.authorizedBy ?? undefined
+        const starter = root?.starterOfSession(sessionId)
+          ?? (workAuthorizer !== undefined && workAuthorizer !== 'owner' ? workAuthorizer : undefined)
+        if (starter !== undefined) {
+          if (!sameSessionOwner(ctx, starter, caller.principalId)) return 'This conversation belongs to another member.'
+        } else if (!isHostOwnerOfSpace(ctx, spaceId, caller.principalId)
+          && !(caller.local && await ports.ownsSession(sessionId))) {
+          return 'This conversation belongs to another member.'
+        }
+      }
+    }
     if (call.endpoint !== 'session/restore' || role !== 'member') continue
     const starter = root?.starterOfSession(sessionId)
       ?? (caller.local && await ports.ownsSession(sessionId) ? caller.principalId : undefined)
@@ -225,6 +412,7 @@ function asSignedIn(ctx: Context, call: RemoteCallAdmission, caller: SessionCall
  */
 export function guardSessionCalls(ctx: Context, ports: SessionGuardPorts): void {
   // A viewer may ask to edit any Session the Space shows them, even before an agent page lists it.
+  ctx.provide('mountedProjectSessions', mountedSessions(ctx))
   const titles = sessionTitles(ctx)
   ctx.effect(() => ctx.spaceRegistry.registerAccessTarget('session', (spaceId, sessionId) => {
     const own = ctx.get('spaceRoot')?.spaceOfSession(sessionId)

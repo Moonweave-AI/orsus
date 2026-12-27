@@ -46,18 +46,11 @@ const LAB_LEVEL = { read: 'read', ask: 'ask', write: 'write' } as const
 type LabLevel = 'off' | 'read' | 'ask' | 'write'
 
 function profileSchemaFields(sk: SchemaKit) {
-  const dutyField = sk.struct({
-    id: sk.string({ min: 1, max: 64 }),
-    text: sk.string({ trim: true, min: 1, max: 400 }),
-    cadence: sk.string({ trim: true, min: 1, max: 80 }),
-    on: sk.boolean(),
-  })
   return {
     about: sk.optional(sk.string({ max: 2000 })),
     avatar: sk.optional(sk.string({ max: 256 })),
     title: sk.optional(sk.string({ max: 80 })),
     reportsTo: sk.optional(sk.nullable(sk.string({ max: 120 }))),
-    duties: sk.optional(sk.array(dutyField, { max: 50 })),
   }
 }
 
@@ -157,6 +150,17 @@ function waitingOf(ctx: PeopleContext, resident: ResidentView): { id: string; ti
   return [...seen.values()].sort((a, b) => a.at - b.at)
 }
 
+/** Whether the agent has a computer of its own and whether it runs; undefined when it has none or none can be read. */
+function computerOf(ctx: PeopleContext, resident: ResidentView): 'running' | 'stopped' | undefined {
+  const host = ctx as { get(key: 'environments'): {
+    list(): readonly { readonly owner: { readonly kind: string; readonly id: string }; readonly state: string }[]
+  } | undefined }
+  const own = host.get('environments')?.list()
+    .filter(entry => entry.owner.kind === 'resident' && entry.owner.id === resident.id && entry.state !== 'destroyed') ?? []
+  if (own.length === 0) return undefined
+  return own.some(entry => entry.state === 'running') ? 'running' : 'stopped'
+}
+
 function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: ResidentView, catalog?: Catalog): WorkspaceEntity {
   const spaceId = resident.charter.personaPage.spaceId
   const model = resident.charter.capabilities?.model
@@ -166,6 +170,7 @@ function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: Residen
   const roleId = heldRole(ctx, { kind: 'agent', resident: resident.id }, spaceId)
   const storedProfile = scopedTable(domain.table('profile'), spaceId).get(resident.id)
   const paused = ctx.get('duties')?.isPaused(resident.id) ?? storedProfile?.paused
+  const computer = resident.state === 'archived' ? undefined : computerOf(ctx, resident)
   const waiting = resident.state === 'archived' ? [] : waitingOf(ctx, resident)
   const escalation = (resident.charter.escalation as readonly MemberRef[] | undefined)?.[0]
   const owner = escalation === undefined ? undefined : (escalation.kind === 'human' ? escalation.principal : escalation.resident)
@@ -198,6 +203,7 @@ function agentEntity(ctx: PeopleContext, domain: PeopleDomain, resident: Residen
     ...retiredBy === undefined ? {} : { retiredBy },
     ...retiredAt === undefined ? {} : { retiredAt },
     ...paused === undefined ? {} : { paused },
+    ...computer === undefined ? {} : { computer },
     ...roleId === undefined ? {} : { roleId },
     ...waiting.length === 0 ? {} : { waiting },
   }
@@ -840,7 +846,6 @@ function registerAgentActions(
           ...profilePatchOf({
             about: input.about,
             avatar: input.avatar,
-            duties: input.duties,
             ...(resolvedTitle === undefined ? {} : { title: resolvedTitle }),
             ...(input.reportsTo === undefined ? {} : { reportsTo: input.reportsTo ?? undefined }),
             ...(resolvedHarnessId === undefined ? {} : { harnessId: resolvedHarnessId }),
@@ -916,7 +921,7 @@ function registerAgentActions(
       summary: 'Update an agent profile, model, system prompt, role, or paused status.',
       input: updateAgentInput,
       plan(input, actor) {
-        const { model, prompt, harnessId, name: next, about, avatar, title, reportsTo, duties, roleId, paused } = input.patch
+        const { model, prompt, harnessId, name: next, about, avatar, title, reportsTo, roleId, paused } = input.patch
         requireManager(ctx, actor)
         const before = ownAgent(ctx, input.id, actor)
         if (next !== undefined && sameName(ctx, actor, next, before.id)) throw invalid('agent.name-taken', { name: next })
@@ -930,7 +935,7 @@ function registerAgentActions(
           ? (harnessId === null ? '' : harnessId)
           : extractHarnessDirective(prompt)
         const profile = profilePatchOf({
-          about, avatar, title, duties,
+          about, avatar, title,
           ...(reportsTo === undefined ? {} : { reportsTo: reportsTo ?? undefined }),
           ...(resolvedHarnessPatch === undefined ? {} : { harnessId: resolvedHarnessPatch }),
         })
@@ -987,7 +992,7 @@ function registerAgentActions(
     workspace.registerAction('saveAgentProfile', {
       managerDecides: true,
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
-      summary: 'Atomically save an agent profile including name, avatar, role, reportsTo, skills, prompt, duties, autonomy, and environment.',
+      summary: 'Atomically save an agent profile including name, avatar, role, reportsTo, skills, prompt, autonomy, and environment.',
       input: saveAgentProfileInput,
       plan(input, actor) {
         requireManager(ctx, actor)
@@ -1020,7 +1025,6 @@ function registerAgentActions(
           about: input.about,
           avatar: input.avatar,
           title: effectiveTitle,
-          duties: input.duties,
           ...(input.reportsTo === undefined ? {} : { reportsTo: input.reportsTo ?? undefined }),
         })
         const priorFields = priorProfile(domain, actor.spaceId, before.id, profile)
@@ -1318,7 +1322,6 @@ function registerAgentActions(
             about: sourceProfile?.about,
             avatar: sourceProfile?.avatar,
             title: sourceProfile?.title,
-            duties: sourceProfile?.duties,
             reportsTo: sourceProfile?.reportsTo,
             harnessId: sourceProfile?.harnessId,
           }),
@@ -1651,7 +1654,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
       summary: 'Update a human member profile, display name, Space role, or organization role.',
       input: updateMemberInput,
       plan(input, actor) {
-        const { name: next, about, avatar, title, email, duties, role, roleId } = input.patch
+        const { name: next, about, avatar, title, email, role, roleId } = input.patch
         if (actor.kind === 'agent' && role !== undefined) {
           throw forbidden('settings.agent-change', { kind: PERSON_KIND, id: EntityId(input.id) })
         }
@@ -1660,7 +1663,7 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
         if (roleId !== undefined && roleId !== null) requireAssignableRole(ctx, roleId, actor.spaceId)
         const priorRoleId = heldRole(ctx, { kind: 'human', principal: input.id }, actor.spaceId)
         const priorSpaceRole = before['spaceRole'] as MemberRecord['role']
-        const profile = profilePatchOf({ about, avatar, title, email, duties })
+        const profile = profilePatchOf({ about, avatar, title, email })
         const priorFields = priorProfile(domain, actor.spaceId, input.id, profile)
         return {
           target: { kind: PERSON_KIND, id: EntityId(input.id), label: next ?? label(before) },

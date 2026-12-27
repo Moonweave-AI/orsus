@@ -183,7 +183,13 @@ export function apply(ctx: ClientContext): void {
   }
   const loadHistory = (request: ScheduleDeliveryHistoryRequest) => ctx.remote.schedule.history(request)
   const createSchedule: CreateScheduleFromEditor = async (schedule, sessionId) => {
-    const target = sessionId ?? await ctx.sessions.create({})
+    // One reminder has one work Session: saving the same reminder again continues it.
+    const target = sessionId ?? (await ctx.sessions.forWork({
+      kind: 'automation',
+      ref: JSON.stringify(['schedule', ctx.uiWorkspace.spaceScope.getSnapshot().activeSpaceId ?? null,
+        schedule.title, schedule.prompt]),
+      title: schedule.title,
+    })).sessionId
     try {
       const result = await ctx.remote.schedule.createFromForm({ sessionId: target, schedule })
       if (result.ok) return { record: result.value }

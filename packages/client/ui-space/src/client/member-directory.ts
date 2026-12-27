@@ -1,5 +1,6 @@
 /** Current Space's member directory and membership commands, for surfaces that manage people. */
 
+import { formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceMemberRights, SpaceMemberRole, SpaceMemberViewer } from './member-rights.ts'
 import { canInviteMembers, invitableRoles, spaceMemberRights } from './member-rights.ts'
 import type { SpaceLocalOwnerBinding } from './member-peer.ts'
@@ -193,7 +194,7 @@ function directoryOf(screen: SpaceScreen, viewer: SpaceMemberViewer): SpaceMembe
       const human = principal?.kind === 'account' || principal?.kind === 'local-user'
       return {
         principalId: member.principalId,
-        name: principal?.displayName ?? member.principalId,
+        name: principal?.displayName ?? formatUiPrimitiveText('unnamed.member'),
         role: member.role,
         human,
         roleDescription: member.roleDescription,

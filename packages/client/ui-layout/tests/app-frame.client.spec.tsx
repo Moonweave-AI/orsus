@@ -77,6 +77,7 @@ function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), mai
   const renderSlot: AppFrameProps['renderSlot'] = (key, owner, options) => {
     slotCalls.push({ key, props: owner, options })
     if (key === 'main' && main !== undefined) return main
+    if (key === 'rightbar') return <div data-testid="rightbar-content" data-sidebar-right-open><button type="button" data-sidebar-right-mode="push" /></div>
     if (key === 'shell.peek') {
       const peekOwner: object = owner
       return peekBody({ kind: brandString<PeekKind>(String(options?.entryKey)), id: (peekOwner as { id: PeekId }).id })
@@ -180,6 +181,18 @@ it('retains the panel during Host loss and clears the banner when the connection
   connection = 'connected'
   frame.rerenderFrame()
   expect(frame.queryByRole('status')).toBeNull()
+})
+
+it('lets the person close the connection bar and shows it again at the next outage', () => {
+  connection = 'disconnected'
+  const frame = mountFrame(frameWidth, undefined, <p>Panel</p>)
+  fireEvent.click(frame.getByRole('button', { name: 'connection.close' }))
+  expect(frame.queryByText('connection.offline')).toBeNull()
+  connection = 'connected'
+  frame.rerenderFrame()
+  connection = 'disconnected'
+  frame.rerenderFrame()
+  expect(frame.getByText('connection.offline')).toBeTruthy()
 })
 
 it('presents a contextual ancestor above the main panel and returns to it from the breadcrumb', async () => {
@@ -518,12 +531,12 @@ describe('AppFrame normal width concessions', () => {
     expect(rightOwner().width).toBe(408)
   })
 
-  it('reserves the leading inset while the native sidebar is closed', () => {
+  it('uses both window edges when the macOS sidebar is closed', () => {
     document.documentElement.dataset.platform = 'darwin'
     frameWidth = 1100
     const { instance, rightOwner } = mountFrame()
     act(() => { instance.actions.setRightbar(720); instance.actions.toggleSidebar() })
-    expect(rightOwner().width).toBe(696)
+    expect(rightOwner().width).toBe(712)
   })
 
   it('shrinks the right panel to 320px, then docks it below before squeezing the center', () => {
@@ -571,10 +584,11 @@ describe('AppFrame normal width concessions', () => {
     expect(rightOwner()).toEqual({ width: panel, below })
     act(() => { instance.actions.openRightbar(false) })
     expect(frame.hasAttribute('data-rightbar-below')).toBe(below)
-    expect(frame.hasAttribute('data-rightbar-tall')).toBe(false)
+    expect(frame.hasAttribute('data-rightbar-fullscreen')).toBe(false)
     expect((tracks(frame)[1] ?? 0) > 0).toBe(!below)
     act(() => { instance.actions.openRightbar(true) })
-    expect(frame.hasAttribute('data-rightbar-tall')).toBe(below)
+    expect(frame.hasAttribute('data-rightbar-fullscreen')).toBe(true)
+    expect(rightOwner().below).toBe(false)
     act(() => { instance.actions.closeRightbar() })
     expect(frame.hasAttribute('data-rightbar-below')).toBe(false)
   })
@@ -718,14 +732,16 @@ describe('AppFrame normal width concessions', () => {
 })
 
 describe('AppFrame right panel presentation', () => {
-  it('keeps a 368px Session beside an expanded panel and hides the resize handle', () => {
+  it('covers the conversation and navigation without resizing or remounting their contents', () => {
     const { frame, instance, rightOwner } = mountFrame()
     act(() => { instance.actions.openRightbar(false) })
     expect(tracks(frame)).toEqual([284, 408])
     expect(handleFor(frame, 'rightbar').style.left).toBe('1504px')
     act(() => { instance.actions.openRightbar(true) })
-    expect(frame.style.gridTemplateColumns).toBe('284px 368px minmax(0px, 1fr)')
-    expect(rightOwner()).toEqual({ width: 1260, below: false })
+    expect(frame.dataset.rightbarFullscreen).toBe('true')
+    expect(rightOwner()).toEqual({ width: 1920, below: false })
+    expect(frame.querySelector<HTMLElement>('main')?.inert).toBe(true)
+    expect(frame.querySelector('[data-side="sidebar"]')).toBeNull()
     expect(frame.querySelector('[data-side="rightbar"]')).toBeNull()
     act(() => { instance.actions.openRightbar(false) })
     expect(tracks(frame)).toEqual([284, 408])
@@ -736,11 +752,34 @@ describe('AppFrame right panel presentation', () => {
     expect(frame.querySelector('[data-side="rightbar"]')).toBeNull()
   })
 
-  it('opens an expanded panel in one step and keeps the leading inset without a left track', () => {
+  it('hides the leading controls when expanded with a collapsed sidebar', () => {
     const { frame, instance, rightOwner } = mountFrame()
     act(() => { instance.actions.toggleSidebar(); instance.actions.openRightbar(true) })
-    expect(frame.style.gridTemplateColumns).toBe('0px 376px minmax(0px, 1fr)')
-    expect(rightOwner().width).toBe(1536)
+    expect(frame.querySelector('[data-shell-leading]')).toBeNull()
+    expect(rightOwner().width).toBe(1920)
+  })
+
+  it('preserves a draft, scroll offsets and both preferred widths through a narrow fullscreen resize', () => {
+    const { frame, instance, getByTestId, rightOwner } = mountFrame(1920, new NavigationTrail(), <textarea data-testid="draft" />)
+    act(() => { instance.actions.setSidebar(360); instance.actions.setRightbar(613); instance.actions.openRightbar(false) })
+    const draft = getByTestId('draft') as HTMLTextAreaElement
+    const tool = getByTestId('rightbar-content')
+    draft.value = 'pending'
+    draft.scrollTop = 97
+    draft.focus()
+    act(() => { instance.actions.openRightbar(true) })
+    expect(document.activeElement).toBe(tool.querySelector('button'))
+    resize(480)
+    expect(rightOwner()).toEqual({ width: 480, below: false })
+    expect(frame.hasAttribute('data-rightbar-fullscreen')).toBe(true)
+    resize(1920)
+    act(() => { instance.actions.openRightbar(false) })
+    expect(frame.querySelector<HTMLElement>('main')?.inert).toBe(false)
+    expect(getByTestId('draft')).toBe(draft)
+    expect(draft.value).toBe('pending')
+    expect(draft.scrollTop).toBe(97)
+    expect(getByTestId('rightbar-content')).toBe(tool)
+    expect(tracks(frame)).toEqual([360, 613])
   })
 
   it('eases tracks only across a discrete toggle, never for viewport updates', () => {

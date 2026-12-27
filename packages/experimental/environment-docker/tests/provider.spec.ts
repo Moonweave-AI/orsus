@@ -1,4 +1,4 @@
-import { chmod, mkdir, stat, symlink } from 'node:fs/promises'
+import { chmod, mkdir, stat, symlink, writeFile } from 'node:fs/promises'
 import type { Socket } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +18,7 @@ import {
 } from '../src/index.ts'
 import { bridgeCommandOf, STREAM_BRIDGE_REAP_SCRIPT } from '../src/bridge-script.ts'
 import { FakeEngine, HELPER_HASH } from './support/fake-engine.ts'
-import { dockerSpec, ENV_ID, expectCode, IMAGE, privateRoot, removeRoot, specFor } from './support/fixtures.ts'
+import { DIGEST, dockerSpec, ENV_ID, expectCode, IMAGE, privateRoot, removeRoot, specFor, HOST } from './support/fixtures.ts'
 import { createFakeHelpers, type FakeHelpers } from './support/helpers.ts'
 
 const NAME = 'orsus-env_1'
@@ -220,12 +220,78 @@ describe('create', () => {
     expect(engine.requestsMatching('POST', /containers\/create/u)[0]?.query.get('platform')).toBe('linux/arm64')
   })
 
-  it('runs the image a local build tagged instead of pulling its digest', async () => {
+  it('refuses an image other than the pinned one and retries one shared import for two desktops', async () => {
+    const archive = join(root, 'image.tar')
+    await writeFile(archive, '{}')
+    const install = vi.fn(async (_platform: string, load: (path: string) => Promise<void>) => { await load(archive) })
+    const images = {
+      serves: () => true,
+      ids: async () => [DIGEST],
+      entry: async () => ({ archive: 'image.tar', url: 'https://example.test/image.tar', size: 2, sha256: 'a'.repeat(64), ids: [DIGEST] }),
+      install,
+    }
+    provider = new DockerEnvironmentProvider({ spec: dockerSpec(engine.socketPath, root, { pull: 'never' }), images })
     engine.images.clear()
-    engine.images.add('orsus/desktop:local')
-    await provider.create(specFor({ image: ImageRef(`orsus/desktop@sha256:${'0'.repeat(64)}`) }), ENV_ID)
+    await expectCode(created(), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(engine.containers.size).toBe(0)
+    engine.loadedImage = DIGEST
+    await Promise.all([created(), provider.create(specFor(), EnvironmentId('env_2'))])
+    expect(install).toHaveBeenCalledTimes(2)
+    expect(engine.requestsMatching('POST', /images\/load/u)).toHaveLength(2)
+    expect(engine.containers.get(NAME)?.body.Image).toBe(DIGEST)
     expect(engine.pulls).toEqual([])
-    expect(engine.containers.get(NAME)?.body.Image).toBe('orsus/desktop:local')
+  })
+
+  it('uses an imported computer image and an engine the person already runs', async () => {
+    const images = {
+      serves: () => true,
+      ids: async () => [DIGEST],
+      entry: async () => ({ archive: 'a.tar', url: 'https://example.test/a.tar', size: 1, sha256: 'a'.repeat(64), ids: [DIGEST] }),
+      install: vi.fn(),
+    }
+    const ensure = vi.fn(async () => '/unused')
+    const present = new DockerEnvironmentProvider({
+      spec: dockerSpec('auto', root), images, managed: { preferPresent: true, ensure, stop: async () => {} },
+      host: HOST, socketCandidates: () => [engine.socketPath],
+    })
+    engine.images.add(DIGEST)
+    expect((await present.prepareRuntime()).available).toBe(true)
+    await present.prepareComputerImage()
+    expect(images.install).not.toHaveBeenCalled()
+    expect(ensure).not.toHaveBeenCalled()
+  })
+
+  it.each(['x64', 'arm64'])('finds the imported computer image under the release’s own id on %s', async (arch) => {
+    const loaded = `sha256:${'e'.repeat(64)}`
+    const ids = vi.fn(async () => [loaded])
+    const images = { serves: () => true, ids, entry: async () => { throw new Error('unused') }, install: vi.fn() }
+    provider = new DockerEnvironmentProvider({
+      spec: dockerSpec(engine.socketPath, root), images, host: { ...HOST, arch },
+    })
+    engine.images.clear()
+    expect(await provider.hasImage(IMAGE)).toBe(false)
+    engine.images.add(loaded)
+    expect(await provider.hasImage(IMAGE)).toBe(true)
+    expect(ids).toHaveBeenLastCalledWith(arch === 'arm64' ? 'linux/arm64' : 'linux/amd64')
+    expect(images.install).not.toHaveBeenCalled()
+  })
+
+  it('switches automatic data streams to admin-only for a rootless Engine and refuses Windows containers', async () => {
+    engine.info = { SecurityOptions: ['name=rootless'], Runtimes: { runc: {} } }
+    expect((await build({ config: { dataStreams: '' } }).probe()).available).toBe(true)
+    engine.info = { OperatingSystem: 'Microsoft Windows Server 2025', Runtimes: {} }
+    expect((await provider.probe()).reason).toContain('Linux containers')
+  })
+
+  it('uses the pinned local image ID and rejects a different local build', async () => {
+    engine.images.clear()
+    engine.images.add('orsus/env-core:local')
+    expect(await provider.hasImage(IMAGE)).toBe(false)
+    engine.images.add(DIGEST)
+    expect(await provider.hasImage(IMAGE)).toBe(true)
+    await provider.create(specFor(), ENV_ID)
+    expect(engine.pulls).toEqual([])
+    expect(engine.containers.get(NAME)?.body.Image).toBe(DIGEST)
   })
 
   it.each([

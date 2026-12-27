@@ -41,7 +41,7 @@ Mount the package after `workspace-domain`, with `ctx.storageDomain` and `ctx.sp
 
 | Kind | Entity fields | Source |
 |---|---|---|
-| `doc` | `title`, `kind` (`page`, `db`, `folder`), `parent`, `order`, `fav`, `icon`, `agent`, `mentions`, `shares`, `trashed*`, `updated`, `by`; `body` in `get` | Space pages that are prose, folders, or databases |
+| `doc` | `title`, `kind` (`page`, `db`, `folder`), `parent`, `order`, `fav`, `icon`, `agent`, `mentions`, `shares`, `trashed*`, `updated`, `by`; `body` in `get` | Prose pages, folders and databases, excluding internal indexes and resident persona pages |
 | `file` | `name`, `kind`, `parent`, `size`, `mod`, `by`, `trashed*`; `body` of a text file in `get` | the `file` table and the mounted directory |
 | `tab` | `fileId`, `owner`, `title` (the file's current name) | the `tab` table; each member lists only their own |
 | `notice` | `kind`, `text`, `target`, `at` | the `notice` table; each member lists only their own |
@@ -55,6 +55,7 @@ A `list` omits `body`; a `get` and the patches of the change stream carry it. Ti
 | Action | Authority | Notes |
 |---|---|---|
 | `createDoc`, `renameDoc`, `moveDoc`, `setDocIcon`, `writeDoc`, `unshareDoc` | routine | `writeDoc` takes the head revision it read and refuses a stale one |
+| `appendDocSources` | routine | Append 1–100 `{sourceUrl, text}` entries to page `id`. Only new HTTP(S) links are added. The result reports `added`, `skipped` and `headRevisionId`. A replay with no new sources leaves the revision unchanged. |
 | `deleteDoc`, `restoreDoc` | routine | The subtree is trashed and restored together |
 | `shareDoc`, `setDocAccess`, `purgeDoc` | sensitive | An agent that is not Full asks the Space owners and admins. `setDocAccess` lets only the listed people open a page, or lets it follow its parent and the Space again; below a restricted page it refuses. Undoing a restriction also sets back the share list entries it added or widened |
 | `createFile`, `renameFile`, `moveFile`, `writeFile`, `restoreFile`, `uncreateFile` | routine | `uncreateFile` is the undo of `createFile` |
@@ -64,7 +65,9 @@ A `list` omits `body`; a `get` and the patches of the change stream carry it. Ti
 | `createComment`, `editComment`, `resolveComment`, `deleteComment`, `addAttachment`, `deleteAttachment` | routine | A deleted comment cannot be restored, so `deleteComment` has no undo |
 | `reanchorComments` | routine, silent | Moves a doc comment's anchor to where its quote now sits, or marks it `detached`; fails with `comment.no-change` when nothing moved |
 
-The browser-safe entry `@moonweaveai/orsus-experimental-workspace-knowledge/db-columns` exports `DEFAULT_DB_SCHEMA`, the columns of a database that stores none of its own.
+The browser-safe entry `@moonweaveai/orsus-experimental-workspace-knowledge/db-columns` exports `DEFAULT_DB_SCHEMA`, the columns of a database that stores none of its own. Custom properties include email and phone values stored as text. Public URL previews report explicit framing restrictions with the page metadata.
+
+`reorderDbRows` stores a new row order and can be undone. Link previews refuse local and private addresses. A name that a VPN answers from `198.18.0.0/15` is fetched only for a link a person pastes or reloads, or with the VPN permission of this computer.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

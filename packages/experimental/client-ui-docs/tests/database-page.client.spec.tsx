@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DocsController } from '../src/client/controller.ts'
 import { DatabaseSurface } from '../src/client/DatabaseSurface.tsx'
 import { DbPage } from '../src/client/DbPage.tsx'
-import { DatabaseEmbed } from '../src/client/DatabaseEmbed.tsx'
 import { DatabaseImportDialog } from '../src/client/DatabaseImportDialog.tsx'
 import { ChartDbView, DashboardDbView, ListDbView, TimelineDbView } from '../src/client/DatabaseViews.tsx'
 import { CATEGORY_HUES } from '@moonweaveai/orsus-client-ui-primitives'
@@ -21,13 +20,13 @@ const NOW = Date.UTC(2026, 11, 2, 12, 0, 0)
 
 afterEach(() => { cleanup(); localStorage.clear() })
 
-function mount(readOnly = false) {
+function mount(readOnly = false, extra: readonly { id: string; name: string; type: 'select'; show: boolean }[] = []) {
   const dbDoc = doc('db-open', {
     kind: 'db',
     title: 'Tracker',
     db: {
       views: [{ id: 'v-table', name: 'Table', kind: 'table' }],
-      schema: [{ id: 'name', name: 'Name', type: 'text', show: true, locked: true }],
+      schema: [{ id: 'name', name: 'Name', type: 'text', show: true, locked: true }, ...extra],
       rows: [{ id: 'r1', title: 'Alpha', status: 'todo', owner: '', date: '', area: [], risk: 'low' }],
     },
   })
@@ -121,7 +120,8 @@ describe('database page', () => {
   })
 
   it('filters by several statuses from the menu and saves one condition', async () => {
-    const { fake } = mount()
+    // The menu offers statuses only to a database that has a Status column.
+    const { fake } = mount(false, [{ id: 'status', name: 'Status', type: 'select', show: true }])
     fireEvent.click(screen.getByRole('button', { name: en['db.filter'] }))
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: en['db.status.blocked'] }))
     if (screen.queryByRole('menu') === null) fireEvent.click(screen.getByRole('button', { name: en['db.filter'] }))
@@ -225,22 +225,6 @@ describe('CSV import dialog', () => {
     fireEvent.change(chooser(), { target: { files: [new File(['Name\nBeta'], 'rows.csv')] } })
     fireEvent.click(await screen.findByRole('button', { name: en['db.csvImportCount'].replace('{count}', '1') }))
     expect(onImport).toHaveBeenCalledWith(['Beta'])
-  })
-})
-
-describe('embedded database card', () => {
-  it('lists finished rows too while a filter is set, without saying that it hides them', () => {
-    const rows = [{ id: 'r1', title: 'Shipped', status: 'done' as const, owner: '', date: '', area: [], risk: 'low' as const }]
-    const card = (filtered: boolean) => (
-      <DatabaseEmbed t={t} title="Tracker" rows={rows} filtered={filtered} views={[]} view="table" viewName={() => ''}
-        personOf={() => undefined} statusBadge={status => status} formatDate={iso => iso}
-        onView={vi.fn()} onRow={vi.fn()} onOpen={vi.fn()} />
-    )
-    const view = render(card(true))
-    expect(screen.getByText('Shipped')).toBeTruthy()
-    expect(screen.queryByText(en['db.embed.notDone'])).toBeNull()
-    view.rerender(card(false))
-    expect(screen.queryByText('Shipped')).toBeNull()
   })
 })
 

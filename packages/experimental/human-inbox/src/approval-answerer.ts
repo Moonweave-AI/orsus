@@ -13,6 +13,7 @@ import type { Clock } from '@moonweaveai/orsus-util-time'
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
+import { toolCallOf } from './tool-call.ts'
 import type { InboxDecisionScope } from './types.ts'
 
 /** Process-shared marker set by `@moonweaveai/orsus-acp` when an ACP client answers an approval request. */
@@ -125,14 +126,7 @@ export function registerApprovalAnswerer(
         ...spaceId === undefined ? {} : { spaceId },
         ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
         expiresAt: options.clock.now().getTime() + options.approvalTtlMinutes * 60_000,
-      }, {
-        sessionId: session.id,
-        toolName: req.toolName,
-        callId: req.callId,
-        ...(req.freshApproval === true ? { freshApproval: true } : {}),
-        ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
-        ...(req.riskTier === undefined ? {} : { riskTier: req.riskTier }),
-      })
+      }, toolCallOf(req, session.id, req.freshApproval === true))
 
       if (req.signal?.aborted) {
         return await inbox.awaitOutcome(item.id, req.signal)

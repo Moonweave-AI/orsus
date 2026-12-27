@@ -10,7 +10,7 @@ import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import { Button, IconCheckOutlineRegular, kit, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
 import type { KindView, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { AllowanceEntity, InboxEntity, PersonEntity, SessionEntity } from '../kinds.ts'
-import { resolveSessionAgent, runWithActionErrorToast, type SessionAgentSelectionStore } from './SessionAgentSeat.tsx'
+import { resolveSessionAgent, runWithActionErrorToast, actionWhy, type SessionAgentSelectionStore } from './SessionAgentSeat.tsx'
 import { isSpaceViewer, matchesSessionWindow } from './SessionApprovalBar.tsx'
 import type { SessionTranslate } from './translate.ts'
 import css from './SessionStatusNotes.module.css'
@@ -58,7 +58,7 @@ export function SessionAllowanceNote({
       <IconCheckOutlineRegular size={12} />
       {t(allowance.scope === 'hour' ? 'allowanceHour' : 'allowanceSession', { label: allowance.label ?? allowance.capability })}
       <Button size="xs" variant="ghost"
-        onClick={() => { runWithActionErrorToast(act('revokeAllowance', { id: allowance.id }), push, t('actionFailed')) }}>
+        onClick={() => { runWithActionErrorToast(act('revokeAllowance', { id: allowance.id }), push, t('revokeFailed'), status => actionWhy(t, status)) }}>
         {t('revoke2')}
       </Button>
     </p>

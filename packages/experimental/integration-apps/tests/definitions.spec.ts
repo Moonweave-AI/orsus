@@ -91,3 +91,11 @@ describe.each(apps.map((app): [string, AppDefinition] => [app.id, app]))('own co
 it('gives every app its own id', () => {
   expect(new Set(apps.map(app => app.id)).size).toBe(apps.length)
 })
+
+it('offers a catalogue link for every shipped app and registers every linked definition', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const catalogue = z.array(z.object({ app: z.string().optional() })).parse(
+    JSON.parse(await readFile(new URL('../../integrations/catalogue.json', import.meta.url), 'utf8')),
+  )
+  expect(new Set(catalogue.flatMap(entry => entry.app ?? []))).toEqual(new Set(apps.map(app => app.id)))
+})

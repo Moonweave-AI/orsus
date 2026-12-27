@@ -15,6 +15,7 @@ import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import type { DocsController } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import type { DocumentAssetPreview } from './types.ts'
+import { normalizeEmbedUrl } from './embed-providers.ts'
 import css from './Docs.module.css'
 
 /** Props of {@link EmbeddedDocumentViewer}. */
@@ -169,7 +170,8 @@ export function EmbeddedDocumentViewer(props: EmbeddedDocumentViewerProps): Reac
     return () => { cancelled = true }
   }, [commands, isPdf, mime, name, resolvedUrl, url])
 
-  const pdfIframeSrc = isPdf ? resolvedUrl : ''
+  // A web address is framed only where an embed of it would be.
+  const pdfIframeSrc = isPdf && (!/^https?:/iu.test(resolvedUrl) || normalizeEmbedUrl(resolvedUrl) !== null) ? resolvedUrl : ''
 
   const startResizeHeight = (e: React.PointerEvent): void => {
     e.preventDefault()

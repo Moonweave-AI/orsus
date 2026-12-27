@@ -85,15 +85,16 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       await menu.waitFor({ state: 'hidden' })
       expect(await device.evaluate(element => element === element.ownerDocument.activeElement)).toBe(true)
       await page.setViewportSize({ width: 1440, height: 900 })
-      const mainTitle = await mainHeader.innerText()
+      // The computer opens from the agent's profile; that page stays the main page and no conversation replaces it.
+      const mainStays = async () => { expect(await composerFooter.count()).toBe(0) }
+      const names = { browser: 'Browser', terminal: 'Terminal', files: 'Files' }
       const launch = async (surface: 'browser' | 'terminal' | 'files', delay = false, targetResident = residentId) => {
-        await page.locator('[data-proactive-activity-trigger]').click()
-        await page.getByRole('tab', { name: 'Agents', exact: true }).click()
-        await page.getByRole('tab', { name: targetResident === residentId ? 'Device reviewer' : 'Other device reviewer', exact: true }).click()
-        const presence = page.locator(`[data-agent-presence-panel="${targetResident}"]`)
+        await page.getByRole('button', { name: 'Org & agents', exact: true }).first().click()
+        const agentName = targetResident === residentId ? 'Device reviewer' : 'Other device reviewer'
+        await page.getByRole('button', { name: new RegExp(`^${agentName}\\b`) }).first().click()
+        await page.locator(`[data-computer-button="${targetResident}"]`).click()
         delayProjection = delay
-        await presence.locator(`[data-computer-surface="${surface}"]`).click()
-        await presence.waitFor({ state: 'hidden' })
+        await page.getByRole('menuitem', { name: names[surface], exact: true }).click()
       }
       await launch('browser', true)
       await expect.poll(() => host.ctx.residents.threads(residentId).length, { timeout: 30_000 }).toBeGreaterThan(0)
@@ -106,7 +107,7 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       for (const release of projectionFrames.splice(0)) release()
       await panel.locator('[data-environment-view]').waitFor()
       await expect.poll(() => panel.getAttribute('data-sidebar-right-open')).toBe('true')
-      expect(await mainHeader.innerText()).toBe(mainTitle)
+      await mainStays()
       expect(await page.locator('[data-sidebar-right-toggle]').isEnabled()).toBe(true)
       await expect.poll(() => panel.locator('img').evaluateAll(images => images.some(image => image instanceof HTMLImageElement && image.naturalWidth > 0)), { timeout: 60_000 }).toBe(true)
       const environment = host.ctx.environments.list().find(item => item.owner.kind === 'resident' && item.owner.id === residentId)
@@ -128,7 +129,7 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       expect(await secondaryPanel.isVisible()).toBe(false)
       expect(host.ctx.environments.list().find(item => item.owner.kind === 'resident' && item.owner.id === residentId)?.id).toBe(environment?.id)
       expect(secondarySession).not.toBe(residentSessionId)
-      expect(await mainHeader.innerText()).toBe(mainTitle)
+      await mainStays()
       await panel.locator('[data-environment-menu-trigger]').click()
       await panel.locator('[data-environment-advanced-trigger]').click()
       const staleTarget = panel.locator(`[data-target-id="${secondaryEnvironment.id}"]`)
@@ -152,7 +153,7 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       await page.keyboard.insertText('echo DEVICE_SIDEBAR_FILE_CONTENT | tee device-sidebar-proof.txt')
       await page.keyboard.press('Enter')
       await expect.poll(async () => (await panel.locator('.xterm-rows').innerText()).split('\n').some(line => line.trim() === 'DEVICE_SIDEBAR_FILE_CONTENT')).toBe(true)
-      expect(await mainHeader.innerText()).toBe(mainTitle)
+      await mainStays()
       await page.locator('[data-sidebar-right-toggle]').click()
       await expect.poll(() => panel.getAttribute('data-sidebar-right-open')).toBeNull()
       await page.locator('[data-sidebar-right-toggle]').click()
@@ -175,7 +176,7 @@ it.skipIf(process.env.ORSUS_DEVICE_SIDEBAR_CONTAINER !== '1')('opens resident wo
       const files = panel.locator('[data-workbench-files]')
       await files.getByRole('button', { name: 'device-sidebar-proof.txt', exact: true }).click()
       await expect.poll(() => files.locator('[data-workbench-file-editor]').inputValue()).toBe('DEVICE_SIDEBAR_FILE_CONTENT\n')
-      expect(await mainHeader.innerText()).toBe(mainTitle)
+      await mainStays()
       const other = await host.ctx.spaceController.createSpace({ title: 'Other device Space' })
       await page.getByRole('button', { name: /^Switch space · / }).click()
       await page.getByRole('menuitemradio', { name: other.space.title, exact: true }).click()

@@ -7,7 +7,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { residentBindingForSession, type ResidentBindingService, type ResidentService } from '@moonweaveai/orsus-experimental-resident'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { PrincipalId } from '@moonweaveai/orsus-experimental-resident/types'
-import type { Session, SessionId } from '@moonweaveai/orsus-session'
+import { endsSessionGrants, type Session, type SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-user-approval'
 import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
@@ -15,6 +15,7 @@ import type { AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions/ty
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
+import { toolCallOf } from './tool-call.ts'
 import { needsOneTimeDecision, type InboxDecisionScope, type InboxItemId, type MemberRef } from './types.ts'
 
 /** Author recorded on a mirrored item: the Session answerer, which has no resident identity. */
@@ -242,9 +243,25 @@ export function registerSessionMirrors(
     return undefined
   }
 
+  const jobStarts = new Map<SessionId, number>()
+  const clearSessionCredits = (sessionId: SessionId): void => {
+    sessionAllowances.delete(sessionId)
+    const prefix = `${sessionId}\0`
+    for (const key of onceCredits.keys()) {
+      if (key.startsWith(prefix)) onceCredits.delete(key)
+    }
+  }
+
   ctx.effect(function* () {
     yield ctx.on('session/disposed', (session) => {
-      sessionAllowances.delete(session.id)
+      jobStarts.delete(session.id)
+      clearSessionCredits(session.id)
+    })
+    yield ctx.on('session/event', (session, event) => {
+      if (endsSessionGrants(event)) {
+        jobStarts.set(session.id, event.time)
+        clearSessionCredits(session.id)
+      }
     })
 
     yield inbox.onChange((change) => {
@@ -257,21 +274,22 @@ export function registerSessionMirrors(
       const call = change.item.toolCall
       const fresh = needsOneTimeDecision(change.item)
         || (call !== undefined && inbox.requiresFreshApproval(call.sessionId, call.callId))
+      const late = call !== undefined && change.item.createdAt < (jobStarts.get(call.sessionId) ?? 0)
       const outcome: ApprovalOutcome = decision.verdict === 'approved' ? 'allowed-once' : 'rejected'
       const active = activeMirrors.get(change.item.id)
       if (active !== undefined) {
         activeMirrors.delete(change.item.id)
         inbox.markSettledByWaiter(change.item.id)
-        if (decision.verdict === 'approved' && !fresh) {
+        if (decision.verdict === 'approved' && !fresh && !(late && (scope === 'session' || scope === 'once'))) {
           recordAllowance(active.principal, active.sessionId, active.toolName, by, scope, decision.at, false)
         }
         active.resolve({ outcome, by, scope })
         return
       }
-      if (decision.verdict === 'approved' && change.item.toolCall !== undefined && !fresh) {
+      if (decision.verdict === 'approved' && call !== undefined && !fresh && !(late && (scope === 'session' || scope === 'once'))) {
         const principal = change.item.to[0]
         if (principal !== undefined) {
-          recordAllowance(principal, change.item.toolCall.sessionId, change.item.toolCall.toolName, by, scope, decision.at, true)
+          recordAllowance(principal, call.sessionId, call.toolName, by, scope, decision.at, true)
         }
       }
     })
@@ -304,14 +322,7 @@ export function registerSessionMirrors(
           ...spaceId === undefined ? {} : { spaceId },
           ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
           mirrored: true,
-        }, {
-          sessionId: session.id,
-          toolName: req.toolName,
-          callId: req.callId,
-          ...(fresh ? { freshApproval: true } : {}),
-          ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
-          ...(req.riskTier === undefined ? {} : { riskTier: req.riskTier }),
-        })
+        }, toolCallOf(req, session.id, fresh))
         itemId = item.id
       } catch (error) {
         if (!(error instanceof InboxUrgencyRejected)) ctx.logger.warn(`human-inbox: mirroring '${req.toolName}' failed: ${String(error)}`)

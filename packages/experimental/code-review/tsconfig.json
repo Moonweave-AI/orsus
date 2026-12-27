@@ -60,6 +60,9 @@
       "path": "../integrations"
     },
     {
+      "path": "../../util/http-proxy"
+    },
+    {
       "path": "../worktree"
     },
     {

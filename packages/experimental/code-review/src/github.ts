@@ -7,22 +7,23 @@
 import type { PageStyle } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
-import { CodeReviewError, headMoved } from './errors.ts'
+import { asReviewError, CodeReviewError, headMoved } from './errors.ts'
 import type { ForgeProduct, ForgeRow, ForgeScope } from './forge-types.ts'
 import { parseHunks, reviewFile } from './patch.ts'
 import {
   assertSameForgeHead, forgeActivity, ForgeComment, ForgeCommit, forgeMergeMethods, forgeParams, ForgePerson,
   ForgePullBase, ForgePullLabel, forgePullRow, ForgeReviewBase, forgeReviewDetail, forgeReviewState,
-  ForgeStatusContext, forgeVerdictAbility, mergeConflictError, postForgeIssueComment, readForgePull,
+  ForgeStatusContext, forgeVerdictAbility, mergeConflictError, readForgePull,
   setForgeReviewers, splitMergeMessage, submitForgeReview,
 } from './rest-forge.ts'
 import { able, DRAFT, FINISHED, off, optional, time, when } from './shared.ts'
 import type { ReviewRef } from './types.ts'
-import type { ReviewCheck, ReviewThread, Verdict } from './views.ts'
+import type { LocalText, ReviewCheck, ReviewThread, Verdict } from './views.ts'
 
 const API_PREFIX = 'repos'
 const LINKS: PageStyle = { kind: 'link' }
 
+const repositoryName = z.string().regex(/^[\w.-]+\/[\w.-]+$/u)
 const Found = z.object({
   number: z.number(),
   title: z.string(),
@@ -32,8 +33,13 @@ const Found = z.object({
   user: ForgePerson.nullish(),
   comments: z.number().default(0),
   updated_at: z.string(),
-  repository_url: z.string(),
+  repository_url: z.string().regex(/\/repos\/[\w.-]+\/[\w.-]+$/u),
   pull_request: z.object({ merged_at: z.string().nullish() }).nullish(),
+})
+const SearchPage = z.object({
+  items: z.array(Found),
+  total_count: z.number().int().nonnegative().optional(),
+  incomplete_results: z.boolean().optional(),
 })
 const Pull = ForgePullBase.extend({
   merged_at: z.string().nullish(),
@@ -148,6 +154,52 @@ async function threadStates(scope: ForgeScope, ref: ReviewRef): Promise<Readonly
   }))
 }
 
+async function readChanges(scope: ForgeScope, ref: ReviewRef) {
+  const changes = await scope.http.list(
+    body => z.array(Change).parse(body),
+    { path: 'repos/{owner}/{repo}/pulls/{number}/files', params: forgeParams(ref), query: { per_page: 100 } },
+    LINKS,
+    scope.maxFiles,
+  )
+  return {
+    files: changes.items.map((change) => {
+      const status = change.status === 'added' || change.status === 'copied' ? 'added'
+        : change.status === 'removed' ? 'deleted' : change.status === 'renamed' ? 'renamed' : 'modified'
+      const hunks = change.patch == null ? [] : parseHunks(change.patch)
+      // Without a patch, a file with changed lines is too large to send; one without is binary.
+      const missing = change.patch == null && !(status === 'renamed' && change.changes === 0)
+      return reviewFile({
+        path: change.filename,
+        ...change.previous_filename ? { previousPath: change.previous_filename } : {},
+        status,
+        binary: missing && change.changes === 0,
+        oversized: missing && change.changes > 0,
+        hunks,
+        additions: change.additions,
+        deletions: change.deletions,
+      }, scope.maxDiffLines)
+    }),
+    more: changes.more,
+  }
+}
+
+function auxiliaryReads() {
+  const warnings: LocalText[] = []
+  async function part<T>(en: string, zh: string, work: Promise<T>, fallback: T): Promise<T> {
+    try {
+      return await work
+    } catch (error: unknown) {
+      const failure = asReviewError(error)
+      if (!(failure instanceof CodeReviewError) || failure.problem === undefined || failure.problem === 'signed-out') throw error
+      warnings.push({ en: `${en}. ${failure.text.en}`, zh: `${zh}。${failure.text.zh}` })
+      return fallback
+    }
+  }
+  return { part, warnings }
+}
+
+const commentId = z.object({ id: z.number().int().positive() })
+
 /** GitHub. */
 export const github: ForgeProduct = {
   kind: 'github',
@@ -162,25 +214,36 @@ export const github: ForgeProduct = {
     return match?.[1] === undefined || match[2] === undefined ? undefined : { repository: match[1], number: match[2] }
   },
 
-  async list(scope, request) {
+  async list(scope, request, read) {
     const open = request.state === 'open'
     const filter = open ? 'is:open' : request.state === 'merged' ? 'is:merged' : 'is:closed is:unmerged'
-    const search = (who: string) => scope.http.list(
-      body => z.object({ items: z.array(Found) }).parse(body).items,
-      { path: 'search/issues', query: { q: `is:pr ${filter} ${who}`, sort: 'updated', per_page: Math.min(request.limit, 100) } },
-      LINKS,
-      request.limit,
-    )
+    const headers = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' }
+    const prefix = `is:pr ${filter}`
+    const search = async (terms: string) => {
+      const totals: (number | undefined)[] = []
+      const page = await scope.http.list(
+        (body) => {
+          const result = SearchPage.parse(body)
+          totals.push(result.incomplete_results === false ? result.total_count : undefined)
+          return result.items
+        },
+        { path: 'search/issues', headers, query: { q: `${prefix} ${terms}`, sort: 'updated', per_page: Math.min(request.limit, 100) } },
+        LINKS,
+        request.limit,
+      )
+      return { ...page, complete: !page.more && totals.length > 0 && totals.every(total => total === page.items.length) }
+    }
+    const empty = { items: [], more: false, complete: false }
     const [asked, own, others] = await Promise.all([
-      open ? search('review-requested:@me') : Promise.resolve({ items: [], more: false }),
-      search('author:@me'),
-      open ? Promise.resolve({ items: [], more: false }) : search('involves:@me'),
+      open ? read(search(`review-requested:${scope.account}`), empty, 'requested') : empty,
+      read(search(`author:${scope.account}`), empty, 'authored'),
+      open ? empty : read(search(`involves:${scope.account}`), empty, 'involved'),
     ])
     const rows = new Map<string, ForgeRow>()
     const waiting = new Set(asked.items.map(item => item.html_url))
-    for (const found of [...asked.items, ...own.items, ...others.items]) {
+    const add = (found: z.infer<typeof Found>, allowed?: string): void => {
       const repository = /\/repos\/([^/]+\/[^/]+)$/u.exec(found.repository_url)?.[1]
-      if (repository === undefined) continue
+      if (repository === undefined || (allowed !== undefined && allowed !== repository)) return
       rows.set(`${repository}#${found.number}`, {
         number: String(found.number),
         repository,
@@ -196,27 +259,47 @@ export const github: ForgeProduct = {
         asked: waiting.has(found.html_url),
       })
     }
+    for (const found of [...asked.items, ...own.items, ...others.items]) add(found)
     let more = asked.more || own.more || others.more
     if (open) {
-      // The team group is every open pull request of the repositories the account changed most recently.
-      const repositories = await scope.http.list(
-        body => z.array(Repo).parse(body),
-        { path: 'user/repos', query: { sort: 'pushed', per_page: scope.teamRepositories } },
+      const repositories = scope.parts === undefined ? await read(scope.http.list(
+        body => z.array(z.object({ full_name: repositoryName })).parse(body),
+        { path: 'user/repos', headers, query: { sort: 'pushed', direction: 'desc', per_page: Math.min(scope.teamRepositories, 100) } },
         LINKS,
         scope.teamRepositories,
-      )
+      ), { items: [], more: false }, 'repositories') : {
+        items: scope.parts.slice(0, scope.teamRepositories).map(full_name => ({ full_name })),
+        more: scope.parts.length > scope.teamRepositories,
+      }
       more ||= repositories.more
       for (const repo of repositories.items) {
-        const [owner = '', name = ''] = repo.full_name.split('/')
-        const pulls = await optional(scope.http.json(z.array(Pull), {
+        const repository = repo.full_name
+        if (!repositoryName.safeParse(repository).success) continue
+        const [owner = '', name = ''] = repository.split('/')
+        const pulls = await read(scope.http.json(z.array(Pull), {
+          headers,
           path: 'repos/{owner}/{repo}/pulls',
           params: { owner, repo: name },
-          query: { state: 'open', sort: 'updated', direction: 'desc', per_page: 50 },
-        }), [])
+          query: { state: 'open', sort: 'updated', direction: 'desc', per_page: Math.min(request.limit, 100) },
+        }).catch(async (error: unknown) => {
+          const failure = asReviewError(error)
+          if (!(failure instanceof CodeReviewError) || failure.problem !== 'forbidden') throw error
+          const team = await read(search(`repo:${repository}`), empty, 'search', repository)
+          const returned = new Set<number>()
+          for (const found of team.items) {
+            if (found.repository_url.endsWith(`/repos/${repository}`)) returned.add(found.number)
+            add(found, repository)
+          }
+          more ||= team.more
+          // A search with missing, duplicate, or truncated rows cannot replace a denied repository read.
+          if (!team.complete || returned.size !== team.items.length
+            || [...rows.values()].some(row => row.repository === repository && !returned.has(Number(row.number)))) throw error
+          return []
+        }), [], 'pulls', repository)
         for (const pull of pulls) {
-          const id = `${repo.full_name}#${pull.number}`
+          const id = `${repository}#${pull.number}`
           const held = rows.get(id)
-          const row = forgePullRow(pull, repo.full_name, scope.account)
+          const row = forgePullRow(pull, repository, scope.account)
           rows.set(id, held === undefined ? row : { ...row, counts: held.counts, asked: held.asked || row.asked })
         }
       }
@@ -228,32 +311,34 @@ export const github: ForgeProduct = {
     const params = forgeParams(ref)
     const pull = await readPull(scope, ref)
     const commit = { ...params, sha: pull.head.sha }
+    const { part, warnings } = auxiliaryReads()
     const [repo, reviews, comments, commits, runs, status, labels, assignees] = await Promise.all([
-      scope.http.json(Repo, { path: 'repos/{owner}/{repo}', params }),
-      scope.http.list(
+      part('Repository access', '仓库权限', scope.http.json(Repo, { path: 'repos/{owner}/{repo}', params }), undefined),
+      part('Review history', '评审历史', scope.http.list(
         body => z.array(ForgeReviewBase).parse(body),
         { path: 'repos/{owner}/{repo}/pulls/{number}/reviews', params, query: { per_page: 100 } },
         LINKS,
         200,
-      ),
-      scope.http.list(
+      ), { items: [], more: false }),
+      part('Comments', '评论', scope.http.list(
         body => z.array(ForgeComment).parse(body),
         { path: 'repos/{owner}/{repo}/issues/{number}/comments', params, query: { per_page: 100 } },
         LINKS,
         200,
-      ),
-      scope.http.list(
+      ), { items: [], more: false }),
+      part('Commits', '提交记录', scope.http.list(
         body => z.array(ForgeCommit).parse(body),
         { path: 'repos/{owner}/{repo}/pulls/{number}/commits', params, query: { per_page: 100 } },
         LINKS,
         100,
-      ),
-      optional(
+      ), { items: [], more: false }),
+      part('Check runs', '检查运行',
         scope.http.json(CheckRuns, { path: 'repos/{owner}/{repo}/commits/{sha}/check-runs', params: commit, query: { per_page: 100 } }),
         { check_runs: [] },
       ),
-      optional(scope.http.json(Status, { path: 'repos/{owner}/{repo}/commits/{sha}/status', params: commit }), { statuses: [] }),
-      optional(
+      part('Commit statuses', '提交状态',
+        scope.http.json(Status, { path: 'repos/{owner}/{repo}/commits/{sha}/status', params: commit }), { statuses: [] }),
+      part('Available labels', '可选标签',
         scope.http.list(
           body => z.array(ForgePullLabel).parse(body),
           { path: 'repos/{owner}/{repo}/labels', params, query: { per_page: 100 } },
@@ -262,7 +347,8 @@ export const github: ForgeProduct = {
         ),
         { items: [], more: false },
       ),
-      optional(scope.http.json(z.array(ForgePerson), { path: 'repos/{owner}/{repo}/assignees', params, query: { per_page: 100 } }), []),
+      part('Available reviewers', '可选评审人',
+        scope.http.json(z.array(ForgePerson), { path: 'repos/{owner}/{repo}/assignees', params, query: { per_page: 100 } }), []),
     ])
     const row = forgePullRow(pull, ref.repository, scope.account)
     const checks: ReviewCheck[] = [
@@ -282,10 +368,10 @@ export const github: ForgeProduct = {
     ]
     const activity = forgeActivity(commits.items, comments.items, reviews.items, verdictOf)
     const open = pull.state === 'open'
-    const own = row.author === scope.account
-    const push = repo.permissions?.push === true
-    const triage = push || repo.permissions?.triage === true
-    const methods = forgeMergeMethods(repo.allow_merge_commit, repo.allow_squash_merge, repo.allow_rebase_merge)
+    const own = row.author.toLowerCase() === scope.account.toLowerCase()
+    const push = repo?.permissions?.push === true
+    const triage = push || repo?.permissions?.triage === true
+    const methods = repo === undefined ? [] : forgeMergeMethods(repo.allow_merge_commit, repo.allow_squash_merge, repo.allow_rebase_merge)
     const verdict = forgeVerdictAbility(open, own)
     const given = reviews.items.flatMap((review) => {
       const mapped = verdictOf(review.state)
@@ -300,7 +386,7 @@ export const github: ForgeProduct = {
       'The account has no triage permission in this repository.',
       '该账户在此仓库中没有分类整理权限。',
     )
-    return forgeReviewDetail(
+    const detail = forgeReviewDetail(
       pull,
       row,
       { checks, activity, given, labelChoices: labels.items, assignees },
@@ -310,44 +396,43 @@ export const github: ForgeProduct = {
         rangeComment: when(open, FINISHED),
         reply: able,
         resolve: graphql(scope) ? able : RESOLVE_OFF,
+        reviewComments: when(open, FINISHED),
         approve: verdict,
         requestChanges: verdict,
         merge: !open ? FINISHED
           : row.state === 'draft' ? DRAFT
-            : !push ? off('The account has no permission to merge in this repository.', '该账户无权在此仓库中合并。')
-              : pull.mergeable === false ? off(
-                'This branch conflicts with its target. Update the branch first.',
-                '该分支与目标分支冲突。请先更新分支。',
-              )
-                : pull.mergeable_state === 'blocked' ? off(
-                  'A rule of the target branch is not met yet, such as a required review or check.',
-                  '尚未满足目标分支的规则，例如必需的评审或检查。',
+            : repo === undefined ? off('Could not verify merge access.', '无法确认合并权限。')
+              : !push ? off('The account has no permission to merge in this repository.', '该账户无权在此仓库中合并。')
+                : pull.mergeable === false ? off(
+                  'This branch conflicts with its target. Update the branch first.',
+                  '该分支与目标分支冲突。请先更新分支。',
                 )
-                  : methods.length === 0 ? off('The repository allows no merge method.', '该仓库未启用任何合并方式。') : able,
+                  : pull.mergeable_state === 'blocked' ? off(
+                    'A rule of the target branch is not met yet, such as a required review or check.',
+                    '尚未满足目标分支的规则，例如必需的评审或检查。',
+                  )
+                    : methods.length === 0 ? off('The repository allows no merge method.', '该仓库未启用任何合并方式。') : able,
         labels: when(triage, noTriage),
         reviewers: !open ? FINISHED : when(triage || own, noTriage),
         methods,
       },
     )
+    return warnings.length === 0 ? detail : { ...detail, warnings }
   },
 
   async files(scope, ref) {
     const params = forgeParams(ref)
     const pull = await readPull(scope, ref)
+    const { part, warnings } = auxiliaryReads()
     const [changes, comments, states] = await Promise.all([
-      scope.http.list(
-        body => z.array(Change).parse(body),
-        { path: 'repos/{owner}/{repo}/pulls/{number}/files', params, query: { per_page: 100 } },
-        LINKS,
-        scope.maxFiles,
-      ),
-      scope.http.list(
+      readChanges(scope, ref),
+      part('Line comments', '行内评论', scope.http.list(
         body => z.array(LineComment).parse(body),
         { path: 'repos/{owner}/{repo}/pulls/{number}/comments', params, query: { per_page: 100 } },
         LINKS,
         500,
-      ),
-      threadStates(scope, ref),
+      ), { items: [], more: false }),
+      part('Review threads', '评审讨论串', threadStates(scope, ref), new Map<number, { id: string; resolved: boolean }>()),
     ])
     const threads = new Map<number, ReviewThread>()
     for (const comment of [...comments.items].sort((a, b) => time(a.created_at) - time(b.created_at))) {
@@ -378,36 +463,23 @@ export const github: ForgeProduct = {
     }
     return {
       head: pull.head.sha,
-      files: changes.items.map((change) => {
-        const status = change.status === 'added' || change.status === 'copied' ? 'added'
-          : change.status === 'removed' ? 'deleted' : change.status === 'renamed' ? 'renamed' : 'modified'
-        const hunks = change.patch == null ? [] : parseHunks(change.patch)
-        // Without a patch, a file with changed lines is too large to send; one without is binary.
-        const missing = change.patch == null && !(status === 'renamed' && change.changes === 0)
-        return reviewFile({
-          path: change.filename,
-          ...change.previous_filename ? { previousPath: change.previous_filename } : {},
-          status,
-          binary: missing && change.changes === 0,
-          oversized: missing && change.changes > 0,
-          hunks,
-          additions: change.additions,
-          deletions: change.deletions,
-        }, scope.maxDiffLines)
-      }),
-      more: changes.more,
+      ...warnings.length === 0 ? {} : { warnings },
+      ...changes,
       threads: [...threads.values()],
     }
   },
 
   async comment(scope, input) {
     if (input.path === undefined) {
-      await postForgeIssueComment(scope, API_PREFIX, input.key, input.body)
+      if (input.head !== undefined) await assertSameForgeHead(scope, API_PREFIX, input.key, input.head)
+      await scope.http.json(commentId, {
+        method: 'POST', path: 'repos/{owner}/{repo}/issues/{number}/comments', params: forgeParams(input.key), json: { body: input.body },
+      })
       return
     }
     await assertSameForgeHead(scope, API_PREFIX, input.key, input.head ?? '')
     const side = input.side === 'old' ? 'LEFT' : 'RIGHT'
-    await scope.http.send({
+    await scope.http.json(commentId.extend({ commit_id: z.literal(input.head ?? '') }), {
       method: 'POST',
       path: 'repos/{owner}/{repo}/pulls/{number}/comments',
       params: forgeParams(input.key),
@@ -455,7 +527,31 @@ export const github: ForgeProduct = {
     }
   },
 
-  submit: (scope, input) => submitForgeReview(scope, API_PREFIX, EVENTS, input),
+  async submit(scope, input) {
+    if (input.comments !== undefined) {
+      const invalid = () => new CodeReviewError('CODE_REVIEW_INVALID', {
+        en: 'Select new-side lines visible in the current GitHub diff and use a comment review.',
+        zh: '请在当前 GitHub 差异的新版本中选择可见行，并使用评论评审。',
+      })
+      if (input.verdict !== 'comment' || !input.comments.length || input.comments.length > scope.maxDiffLines) throw invalid()
+      await assertSameForgeHead(scope, API_PREFIX, input.key, input.head)
+      const changes = await readChanges(scope, input.key)
+      const targets = new Map<string, Set<number>>()
+      for (const file of changes.files) {
+        if (file.diff.kind !== 'text') continue
+        const lines = new Set<number>()
+        for (const hunk of file.diff.hunks) {
+          let line = hunk.newStart
+          for (const value of hunk.lines) if (!value.startsWith('-')) lines.add(line++)
+        }
+        targets.set(file.path, lines)
+      }
+      for (const entry of input.comments) {
+        if (!entry.body.trim() || !targets.get(entry.path)?.has(entry.line)) throw invalid()
+      }
+    }
+    await submitForgeReview(scope, API_PREFIX, EVENTS, input)
+  },
 
   async merge(scope, input) {
     await assertSameForgeHead(scope, API_PREFIX, input.key, input.head)
@@ -477,7 +573,20 @@ export const github: ForgeProduct = {
         + 'Open it on GitHub to see which.'
       throw mergeConflictError(en, 'GitHub 无法合并该分支：与目标分支冲突，或未满足仓库规则。请在 GitHub 上查看原因。')
     }
-    return { commit: z.object({ sha: z.string() }).parse(JSON.parse(answer.text())).sha }
+    const unconfirmed = () => new CodeReviewError('CODE_REVIEW_FAILED', {
+      en: 'GitHub did not confirm the merge. Refresh the pull request before retrying.',
+      zh: 'GitHub 未确认合并结果。请先刷新合并请求，再决定是否重试。',
+    })
+    let payload: unknown
+    try {
+      payload = JSON.parse(answer.text())
+    } catch (error: unknown) {
+      void error
+      throw unconfirmed()
+    }
+    const result = z.object({ merged: z.literal(true), sha: z.string().trim().min(1) }).safeParse(payload)
+    if (answer.status !== 200 || !result.success) throw unconfirmed()
+    return { commit: result.data.sha }
   },
 
   async setLabels(scope, ref, names) {

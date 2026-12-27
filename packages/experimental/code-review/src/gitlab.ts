@@ -146,13 +146,13 @@ export const gitlab: ForgeProduct = {
     return match?.[1] === undefined || match[2] === undefined ? undefined : { repository: match[1], number: match[2] }
   },
 
-  async list(scope, query) {
+  async list(scope, query, collect) {
     const wanted = query.state === 'open' ? 'opened' : query.state
-    const read = (filter: Readonly<Record<string, string>>) => scope.http.list(
+    const read = (filter: Readonly<Record<string, string>>) => collect(scope.http.list(
       body => z.array(Request).parse(body),
       { path: 'api/v4/merge_requests', query: { state: wanted, order_by: 'updated_at', ...filter } },
       PAGES, query.limit,
-    )
+    ), { items: [], more: false }, filter['reviewer_username'] ? 'requested' : 'authored')
     const [asked, own] = await Promise.all([
       read({ scope: 'all', reviewer_username: scope.account }),
       read({ scope: 'created_by_me' }),
@@ -164,17 +164,17 @@ export const gitlab: ForgeProduct = {
     let more = asked.more || own.more
     if (query.state === 'open') {
       // The team group is every open merge request of the member's most recently active projects.
-      const projects = await scope.http.list(
+      const projects = await collect(scope.http.list(
         body => z.array(Project).parse(body),
         { path: 'api/v4/projects', query: { membership: true, order_by: 'last_activity_at' } },
-        { kind: 'page', page: 'page', size: 'per_page', perPage: scope.teamRepositories }, scope.teamRepositories,
-      )
+        { kind: 'page', page: 'page', size: 'per_page', perPage: Math.min(100, scope.teamRepositories) }, scope.teamRepositories,
+      ), { items: [], more: false }, 'repositories')
       more ||= projects.more
       for (const project of projects.items) {
-        const found = await optional(scope.http.json(z.array(Request), {
+        const found = await collect(scope.http.json(z.array(Request), {
           path: 'api/v4/projects/{project}/merge_requests', params: { project: project.id },
           query: { state: 'opened', order_by: 'updated_at', per_page: 50 },
-        }), [])
+        }), [], 'pulls')
         found.forEach(add)
       }
     }

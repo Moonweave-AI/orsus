@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Coverage tests for lab Menu, ContextMenu, Picker, RightPanelHost and FloatingPanel. */
+import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -86,9 +87,11 @@ describe('lab Menu and ContextMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('draws an icon by action id when a row has none, unless it is a checked or unchecked row', () => {
+  it('draws an icon by action id when a row has none, unless it is a checked or unchecked row, while keeping a uniform leading slot', () => {
+    const onOpenChange = vi.fn()
     render(
       <kit.Menu
+        onOpenChange={onOpenChange}
         items={[
           { id: 'delete', label: 'Delete' },
           { id: 'rename', label: 'Named', icon: IconPlusOutlineRegular },
@@ -100,6 +103,7 @@ describe('lab Menu and ContextMenu', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'OpenMenu' }))
+    expect(onOpenChange).toHaveBeenCalledWith(true)
     const icons = (name: string, role: 'menuitem' | 'menuitemcheckbox' = 'menuitem') =>
       [...screen.getByRole(role, { name }).querySelectorAll('svg')].map(svg => svg.getAttribute('class') ?? '')
     expect(icons('Delete').join(' ')).toContain('lucide-trash')
@@ -107,6 +111,16 @@ describe('lab Menu and ContextMenu', () => {
     expect(icons('Ticked', 'menuitemcheckbox')).toHaveLength(0)
     expect(icons('Plain')).toHaveLength(0)
     expect(icons('Share').join(' ')).toContain('lucide-share')
+    // P4: every menu row reserves the same leading slot class whether it carries an icon, a check, or neither.
+    const leadClasses = [
+      screen.getByRole('menuitem', { name: 'Delete' }).firstElementChild?.className,
+      screen.getByRole('menuitem', { name: 'Named' }).firstElementChild?.className,
+      screen.getByRole('menuitemcheckbox', { name: 'Ticked' }).firstElementChild?.className,
+      screen.getByRole('menuitem', { name: 'Plain' }).firstElementChild?.className,
+      screen.getByRole('menuitem', { name: 'Share' }).firstElementChild?.className,
+    ]
+    expect(new Set(leadClasses).size).toBe(1)
+    expect(leadClasses[0]).toBeTruthy()
   })
 
   it('exposes menuitem, menuitemradio and menuitemcheckbox roles with aria-checked and keeps arrow navigation', () => {
@@ -572,5 +586,13 @@ describe('lab FloatingPanel and FloatLayer', () => {
     expect(screen.getByText('PlanBody')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: kit.en.close }))
     expect(onClose).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the lead column of menu rows', () => {
+  it('is dropped by the style sheets in a menu where no row fills it', () => {
+    const sheet = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(sheet('../src/kit/kit.module.css')).toContain(':not(:has(.menuLead:not(:empty))) .menuLead { display: none; }')
+    expect(sheet('../src/Menu.module.css')).toContain(':is(.list, .submenu):not(:has(.itemIcon:not(:empty))) .itemIcon {')
   })
 })

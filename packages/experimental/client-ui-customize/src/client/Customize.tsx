@@ -5,10 +5,11 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Download, Globe, ListFilter, Plug, Plus, Sparkles, Store, Upload } from 'lucide-react'
-import {
-  Button, EmptyState, IconButton, IconWarningTriangleOutlineRegular, SearchField, Tabs, Toast, kit,
+import { ErrorBar,
+  Button, EmptyState, IconButton, IconWarningTriangleOutlineRegular, SearchField, Tabs, Toast, kit, pluginDisplayName,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
+import type { AppView } from '@moonweaveai/orsus-experimental-integrations'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
 import type {
@@ -16,10 +17,10 @@ import type {
 } from './controller.ts'
 import { AppsTab } from './directory/AppsTab.tsx'
 import { AppMissing, AppPage } from './directory/AppPage.tsx'
-import { ConnectDialog } from './directory/ConnectDialog.tsx'
+import { ConnectDialog, type McpAppCommands } from './directory/ConnectDialog.tsx'
 import { DOMAIN_KEYS } from './directory/domains.ts'
 import {
-  appRows, familyKey, FAMILIES, NO_FILTER, type AppFilter, type AppRow,
+  appRows, connectorMark, familyKey, FAMILIES, filterRows, NO_FILTER, type AppFilter, type AppRow,
 } from './directory/model.ts'
 import { Confirm, AddConnectorDialog, ExchangeDialog } from './directory/McpDialogs.tsx'
 import { RowsSkeleton } from './directory/parts.tsx'
@@ -62,6 +63,15 @@ type MenuItems = Parameters<typeof Menu>[0]['items']
 
 const isDedicatedFeedItem = (item: PluginEntity): boolean => item.id === 'feeds'
 
+function connectorTestNotice(outcome: Outcome, t: CustomizeT): OutcomeNotice {
+  if (!outcome.ok) return { text: t(outcome.key), tone: 'danger' }
+  const val = outcome.value
+  if (typeof val === 'object' && val !== null && 'ok' in val && val.ok === true && 'tools' in val && Array.isArray(val.tools)) {
+    return { text: t('connectorTestOk', { n: val.tools.length }), tone: 'success' }
+  }
+  return { text: t('connectorTestFailed'), tone: 'danger' }
+}
+
 /** Services the registration injects into {@link Customize}. */
 export interface CustomizeInjected {
   readonly commands: CustomizeController
@@ -96,7 +106,15 @@ type Dlg =
   | { readonly kind: 'builds'; readonly packages: readonly string[]; readonly retry: () => void }
   | { readonly kind: 'delete'; readonly skill: SkillEntity }
   | { readonly kind: 'addConnector'; readonly template?: McpConnectorTemplate }
-  | { readonly kind: 'connect'; readonly app: string; readonly existing?: ConnectionView | undefined }
+  | {
+    readonly kind: 'connect'
+    readonly app?: AppView | undefined
+    readonly mcpTemplate?: McpConnectorTemplate | undefined
+    readonly fallbackName?: string | undefined
+    readonly fallbackMcpId?: string | undefined
+    readonly mark?: string | undefined
+    readonly existing?: ConnectionView | undefined
+  }
   | { readonly kind: 'exchange'; readonly mode: 'export-plugins' | 'import-plugins' | 'export-mcp' | 'import-mcp'; readonly initial: string }
 
 /** Choices of the filter menu of the Plugins and Skills tabs. */
@@ -174,7 +192,7 @@ function marketEntryToEntity(entry: MarketSearchEntry, t: CustomizeT): PluginEnt
     kind,
     group: kind === 'connector' ? 'connector' : 'bundle',
     category: domain,
-    ...(entry.keywords === undefined ? {} : { tags: entry.keywords }),
+    tags: [...new Set([...(entry.keywords ?? []), ...(entry.metadata?.keywords ?? []), ...(entry.metadata?.labels ?? [])])],
     name: copy.name,
     desc: copy.desc,
     tier: entry.official ? 'official' : 'workspace',
@@ -220,8 +238,15 @@ const EMPTY_NAV: CustomizeNavTarget = { seq: 0 }
 const EMPTY_SLOTS: ConfigSlotsSnapshot = { itemIds: [], bundleKeys: [], rowKeys: [], activationKeys: [] }
 const NO_APPS: AppsModel = { status: 'absent' }
 
-/** Scroll positions of the lists, kept per page instance owner so that a member returns to the same place. */
-const SCROLL = new WeakMap<CustomizeController, Partial<Record<TabId, number>>>()
+/** Persisted list scroll, search, and filter state per CustomizeController so returning from any detail page restores them. */
+interface PersistedListState {
+  readonly scroll: Partial<Record<TabId, number>>
+  readonly queries: Partial<Record<TabId, string>>
+  readonly appFilter: AppFilter
+  readonly filter: ExtensionFilter
+}
+
+const LIST_STATE = new WeakMap<CustomizeController, PersistedListState>()
 
 /** Last navigation request a page applied, so that returning to the page does not repeat it. */
 const CONSUMED = new WeakMap<CustomizeController, number>()
@@ -270,9 +295,12 @@ export function Customize(props: CustomizeProps): ReactNode {
   const nav = useNav === undefined ? EMPTY_NAV : useNav(state => state)
   const configSlots = useConfigSlots === undefined ? EMPTY_SLOTS : useConfigSlots(state => state)
   const [route, navigate] = useRoute()
-  const [queries, setQueries] = useState<Partial<Record<TabId, string>>>({})
-  const [appFilter, setAppFilter] = useState<AppFilter>(NO_FILTER)
-  const [filter, setFilter] = useState<ExtensionFilter>(NO_EXTENSION_FILTER)
+  const [queries, setQueries] = useState<Partial<Record<TabId, string>>>(() => LIST_STATE.get(commands)?.queries ?? {})
+  const [appFilter, setAppFilter] = useState<AppFilter>(() => LIST_STATE.get(commands)?.appFilter ?? NO_FILTER)
+  useEffect(() => {
+    if (route.purpose !== undefined) setAppFilter({ ...NO_FILTER, purpose: route.purpose })
+  }, [route])
+  const [filter, setFilter] = useState<ExtensionFilter>(() => LIST_STATE.get(commands)?.filter ?? NO_EXTENSION_FILTER)
   const [marketEntries, setMarketEntries] = useState<readonly MarketSearchEntry[]>([])
   const [marketState, setMarketState] = useState<'idle' | 'loading' | 'error'>('idle')
   const [marketRefreshSeq, setMarketRefreshSeq] = useState(0)
@@ -284,12 +312,23 @@ export function Customize(props: CustomizeProps): ReactNode {
   const [dialog, setDialog] = useState<Dlg | null>(null)
   const { notice, setNotice, report, run } = useOutcomeNotice(t)
   const scroller = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const searchBox = useRef<HTMLDivElement>(null)
 
   const { tab } = route
   const q = queries[tab] ?? ''
   const setQ = (value: string): void => { setQueries(current => ({ ...current, [tab]: value })) }
   const listing = route.id === undefined
+
+  useEffect(() => {
+    const prev = LIST_STATE.get(commands)
+    LIST_STATE.set(commands, {
+      scroll: prev?.scroll ?? {},
+      queries,
+      appFilter,
+      filter,
+    })
+  }, [commands, queries, appFilter, filter])
 
   useEffect(() => { void apps?.reload() }, [apps])
 
@@ -326,8 +365,17 @@ export function Customize(props: CustomizeProps): ReactNode {
   }, [tab, market, q, marketRefreshSeq])
 
   useLayoutEffect(() => {
-    if (listing && scroller.current !== null) scroller.current.scrollTop = SCROLL.get(commands)?.[tab] ?? 0
-  }, [listing, tab, commands])
+    if (listing) {
+      if (scroller.current !== null) {
+        scroller.current.scrollTop = LIST_STATE.get(commands)?.scroll[tab] ?? 0
+      }
+      return
+    }
+    const detailScroller = rootRef.current?.querySelector<HTMLElement>('[data-page-scroll]')
+    if (detailScroller !== null && detailScroller !== undefined) {
+      detailScroller.scrollTop = 0
+    }
+  }, [listing, tab, route.id, commands, model.status, connected.status])
 
   // `/` moves to the search box from anywhere on the list that does not take text itself.
   useEffect(() => {
@@ -391,15 +439,7 @@ export function Customize(props: CustomizeProps): ReactNode {
   const reauth = (id: string): void => { void run(commands.reauth(id), t('connected')) }
   const testConnector = (id: string): void => {
     setNotice(null)
-    void commands.testConnector(id).then((outcome) => {
-      if (!outcome.ok) { setNotice({ text: t(outcome.key), tone: 'danger' }); return }
-      const val = outcome.value
-      if (typeof val === 'object' && val !== null && 'ok' in val && val.ok === true && 'tools' in val && Array.isArray(val.tools)) {
-        setNotice({ text: t('connectorTestOk', { n: val.tools.length }), tone: 'success' })
-      } else {
-        setNotice({ text: t('connectorTestFailed'), tone: 'danger' })
-      }
-    })
+    void commands.testConnector(id).then((outcome) => { setNotice(connectorTestNotice(outcome, t)) })
   }
 
   const data = connected.data
@@ -436,7 +476,9 @@ export function Customize(props: CustomizeProps): ReactNode {
     const domain = domainOfMarketEntry(entry)
     return inFilter(domain) && matchesWithTaxonomy(q, [copy.name, copy.desc, entry.name, entry.desc, entry.id], domain, entry.keywords, t)
   }).map(entry => ({ entry, ...marketCopy(entry, t) }))
-  const feeds = renderSlot !== undefined && configSlots.itemIds.includes('feed') && !filter.enabled && inFilter('communication')
+  const includePlugins = filter.kind === 'all' || filter.kind === 'plugin'
+  const includeInstalled = includePlugins && !filter.hideInstalled
+  const feeds = includeInstalled && sourceMatches(true) && renderSlot !== undefined && configSlots.itemIds.includes('feed') && inFilter('communication')
     && matchesWithTaxonomy(q, [t('filterFeeds'), t('channelsFeeds'), t('feedsSummaryDesc')], 'communication', ['feeds', 'rss'], t)
   const skills = model.skills.filter((skill) => {
     if (filter.scope !== 'all' && skill.scope !== filter.scope) return false
@@ -450,8 +492,50 @@ export function Customize(props: CustomizeProps): ReactNode {
     ? visiblePlugins.find(item => item.id === activation && item.on)
     : undefined
 
+  const mcpAppCommands = useMemo<McpAppCommands>(() => ({
+    install: (id, options) => install(id, options),
+    testConnector: async (id, options) => {
+      const outcome = await (options === undefined ? commands.testConnector(id) : commands.testConnector(id, options))
+      setNotice(connectorTestNotice(outcome, t))
+      return outcome
+    },
+    setEnabled: (id, on) => run(commands.setEnabled(id, on), on ? t('enabled') : t('disabled')),
+    remove: id => run(commands.remove(id), t('removed')),
+    reauth: id => run(commands.reauth(id), t('connected')),
+    setAccess: (agent, plugin, level) => run(commands.setAccess(agent, plugin, level), t('updated')),
+  }), [commands, run, setNotice, t])
+
   // The entry an address names.
-  const appView = tab === 'apps' && route.id !== undefined ? data?.apps.find(app => app.id === route.id) : undefined
+  const matchedAppRow = tab === 'apps' && route.id !== undefined
+    ? rows.find(row => row.id === route.id || row.servers?.some(server => server.id === route.id))
+    : undefined
+  const appView = tab === 'apps' && route.id !== undefined
+    ? (matchedAppRow?.app ?? data?.apps.find(app => app.id === route.id))
+    : undefined
+  const appTemplate = tab === 'apps' && route.id !== undefined
+    ? (matchedAppRow?.template
+      ?? MCP_CONNECTOR_TEMPLATES.find(item => item.id === route.id || item.slug === matchConnectorBrand(route.id ?? '')))
+    : undefined
+  const appConnectors = useMemo<readonly PluginEntity[]>(() => {
+    if (tab !== 'apps' || route.id === undefined) return []
+    const list: PluginEntity[] = []
+    const pushUnique = (item: PluginEntity | undefined): void => {
+      if (item !== undefined && !list.some(existing => existing.id === item.id)) list.push(item)
+    }
+    pushUnique(matchedAppRow?.connector)
+    for (const srv of matchedAppRow?.servers ?? []) pushUnique(srv.connector)
+    const direct = model.connectors.find(item => item.id === route.id)
+    pushUnique(direct)
+    if (appTemplate !== undefined) {
+      for (const item of model.connectors) {
+        if (matchConnectorBrand(item.id) === appTemplate.slug || matchConnectorBrand(item.name) === appTemplate.slug) {
+          pushUnique(item)
+        }
+      }
+    }
+    return list
+  }, [appTemplate, matchedAppRow, model.connectors, route.id, tab])
+
   const template = tab === 'apps' && route.id !== undefined && appView === undefined
     ? MCP_CONNECTOR_TEMPLATES.find(item => item.id === route.id) : undefined
   const marketEntry = opened !== undefined && opened.id === route.id ? opened : marketEntries.find(entry => entry.id === route.id)
@@ -462,6 +546,8 @@ export function Customize(props: CustomizeProps): ReactNode {
     : undefined
   const skillItem = tab === 'skills' && route.id !== undefined ? model.skills.find(skill => skill.id === route.id) : undefined
   const entryName = appView?.name
+    ?? matchedAppRow?.name
+    ?? appTemplate?.name
     ?? (pluginItem === undefined ? undefined : localizedPluginCopy(pluginItem, t).name)
     ?? (skillItem === undefined ? undefined : zh ? (skillItem.name[0] || skillItem.name[1]) : (skillItem.name[1] || skillItem.name[0]))
     ?? (route.id === 'feeds' ? t('channelsFeeds') : undefined)
@@ -470,16 +556,46 @@ export function Customize(props: CustomizeProps): ReactNode {
   const { setCrumb } = props
   useEffect(() => { setCrumb?.(entryName ?? null, back) }, [setCrumb, entryName, back])
 
+  const saveScroll = (scrollTop: number): void => {
+    const prev = LIST_STATE.get(commands)
+    LIST_STATE.set(commands, {
+      scroll: { ...(prev?.scroll ?? {}), [tab]: scrollTop },
+      queries: prev?.queries ?? queries,
+      appFilter: prev?.appFilter ?? appFilter,
+      filter: prev?.filter ?? filter,
+    })
+  }
+
   const open = (next: PluginsRoute): void => {
-    if (listing && scroller.current !== null) SCROLL.set(commands, { ...SCROLL.get(commands), [tab]: scroller.current.scrollTop })
+    if (listing && scroller.current !== null) saveScroll(scroller.current.scrollTop)
     setDetailTab(undefined)
     navigate(next)
   }
 
+  const openUnifiedConnect = (params: {
+    readonly app?: AppView | undefined
+    readonly mcpTemplate?: McpConnectorTemplate | undefined
+    readonly fallbackName?: string | undefined
+    readonly fallbackMcpId?: string | undefined
+    readonly mark?: string | undefined
+    readonly existing?: ConnectionView | undefined
+  }): void => {
+    setDialog({ kind: 'connect', ...params })
+  }
+
   const connectRow = (row: AppRow): void => {
-    if (row.app !== undefined) setDialog({ kind: 'connect', app: row.app.id })
-    else if (row.template !== undefined) setDialog({ kind: 'addConnector', template: row.template })
-    else void install(row.id)
+    const tpl = row.template ?? MCP_CONNECTOR_TEMPLATES.find(item => item.slug === matchConnectorBrand(row.id))
+    if (row.app !== undefined || tpl !== undefined || row.connector !== undefined) {
+      openUnifiedConnect({
+        app: row.app,
+        mcpTemplate: tpl,
+        fallbackName: row.name,
+        fallbackMcpId: row.id.startsWith('mcp:') ? row.id : undefined,
+        mark: row.mark,
+      })
+    } else {
+      void install(row.id)
+    }
   }
 
   const addMenuItems: MenuItems = [
@@ -537,7 +653,7 @@ export function Customize(props: CustomizeProps): ReactNode {
         enabledChoice,
       ]
   const filtering = tab === 'apps'
-    ? appFilter.family !== undefined || appFilter.cost !== undefined || appFilter.state !== undefined || appFilter.unconnectable
+    ? appFilter.purpose !== undefined || appFilter.family !== undefined || appFilter.cost !== undefined || appFilter.state !== undefined || appFilter.unconnectable
     : Object.entries(filter).some(([key, value]) => value !== NO_EXTENSION_FILTER[key as keyof ExtensionFilter])
   const clear = (): void => {
     setQ('')
@@ -545,7 +661,7 @@ export function Customize(props: CustomizeProps): ReactNode {
     else setFilter(NO_EXTENSION_FILTER)
   }
   const searchLabel = tab === 'apps'
-    ? t('dir.searchApps', { n: rows.filter(row => (row.state === 'unconnectable') === appFilter.unconnectable).length })
+    ? t('dir.searchApps', { n: filterRows(rows, appFilter).length })
     : t(tab === 'plugins' ? 'dir.searchPlugins' : 'dir.searchSkills')
 
   const toolbar = (
@@ -596,10 +712,10 @@ export function Customize(props: CustomizeProps): ReactNode {
     body = (
       <>
         {connected.failure !== undefined && (
-          <div className={dir.notice} data-tone="danger" role="alert">
+          <ErrorBar>
             {t('dir.appsFailed', { reason: failureText(t, connected.failure) })}
             <Button size="sm" variant="secondary" onClick={() => { void apps?.reload() }}>{t('retry')}</Button>
-          </div>
+          </ErrorBar>
         )}
         <AppsTab
           t={t}
@@ -613,8 +729,11 @@ export function Customize(props: CustomizeProps): ReactNode {
           onConnect={connectRow}
           onSignIn={(row) => {
             const existing = row.connections.find(item => item.status === 'signed-out')
-            if (row.app !== undefined) setDialog({ kind: 'connect', app: row.app.id, existing })
-            else reauth(row.id)
+            if (row.app !== undefined && existing !== undefined) {
+              openUnifiedConnect({ app: row.app, mcpTemplate: row.template, mark: row.mark, existing })
+            } else {
+              reauth(row.id)
+            }
           }}
           onToggle={(row, on) => { enable(row.id, on) }}
           onRemove={(row) => { if (row.connector !== undefined) setDialog({ kind: 'remove', item: row.connector }) }}
@@ -625,11 +744,11 @@ export function Customize(props: CustomizeProps): ReactNode {
     body = (
       <PluginsTab
         t={t}
-        installed={filter.hideInstalled || filter.kind !== 'all' ? [] : installed}
-        bundles={filter.kind === 'all' || filter.kind === 'plugin' ? bundles : []}
+        installed={includeInstalled ? installed : []}
+        bundles={includePlugins ? bundles : []}
         market={marketRows}
         marketState={marketState}
-        builtIn={filter.hideInstalled || filter.kind !== 'all' ? [] : builtIn}
+        builtIn={includeInstalled ? builtIn : []}
         feeds={feeds}
         query={q}
         filtered={filtering || q !== ''}
@@ -660,8 +779,8 @@ export function Customize(props: CustomizeProps): ReactNode {
   }
 
   const column = (content: ReactNode, label: string): ReactNode => (
-    <div className={css.main} data-page-scroll="" role="region" aria-label={label}>
-      <div className={dir.col}>{content}</div>
+    <div key={`detail:${tab}:${route.id}`} className={css.main} data-page-scroll="" role="region" aria-label={label}>
+      <kit.PageFrame width="wide" className={css.in}>{content}</kit.PageFrame>
     </div>
   )
 
@@ -669,42 +788,64 @@ export function Customize(props: CustomizeProps): ReactNode {
   if (listing) {
     page = (
       <div
+        key={tab}
         ref={scroller}
         className={css.main}
         data-page-scroll=""
         role="region"
         aria-label={t('customize')}
-        onScroll={(event) => { SCROLL.set(commands, { ...SCROLL.get(commands), [tab]: event.currentTarget.scrollTop }) }}
+        onScroll={(event) => { saveScroll(event.currentTarget.scrollTop) }}
       >
         <div className={dir.col}>
           <h1 className={css.srOnly}>{t('customize')}</h1>
           {model.viewer === true && <div className={css.banner} data-v="warning" role="status">{t('reason.act.viewer')}</div>}
-          {!model.online && <div className={css.banner} data-v="warning" role="status">{t('youAreOfflineChangesSync')}</div>}
           {toolbar}
           {body}
         </div>
       </div>
     )
-  } else if (appView !== undefined && apps !== undefined) {
-    const entry = data?.catalogue.find(item => item.app === appView.id)
+  } else if (tab === 'apps' && (appView !== undefined || appTemplate !== undefined || appConnectors.length > 0)) {
+    const entry = appView === undefined ? undefined : data?.catalogue.find(item => item.app === appView.id)
+    const routeId = route.id ?? ''
+    const resolvedName = appView?.name ?? matchedAppRow?.name ?? appTemplate?.name ?? appConnectors[0]?.name ?? (routeId === '' ? '' : pluginDisplayName(routeId))
+    const resolvedMark = appView?.mark
+      ?? entry?.mark
+      ?? matchedAppRow?.mark
+      ?? connectorMark(appTemplate?.slug ?? matchConnectorBrand(routeId))
     page = column(
       <>
         <DetailBackRow label={t('backToCustomize')} onBack={back} />
         <AppPage
-          key={appView.id}
+          key={appView?.id ?? route.id}
           t={t}
           app={appView}
-          mark={appView.mark ?? entry?.mark}
+          mcpTemplate={appTemplate}
+          mcpConnectors={appConnectors}
+          fallbackName={resolvedName}
+          fallbackSummary={matchedAppRow?.summary ?? appConnectors[0]?.desc}
+          mark={resolvedMark}
           entry={entry}
-          connections={(data?.connections ?? []).filter(item => item.app === appView.id)}
+          connections={appView === undefined ? [] : (data?.connections ?? []).filter(item => item.app === appView.id)}
+          agents={model.agents}
+          people={model.people}
           freeOnly={data?.settings.freeOnly ?? true}
           commands={apps}
-          onTry={(text) => { props.openSession?.(appView.name, text) }}
+          mcpCommands={mcpAppCommands}
+          onTry={(text) => { props.openSession?.(resolvedName, text) }}
           onAutomate={(connection, trigger) => { props.openAutomationEditor?.(connection, trigger) }}
-          onConnect={(existing) => { setDialog({ kind: 'connect', app: appView.id, existing }) }}
+          onConnect={(existing) => {
+            openUnifiedConnect({
+              app: appView,
+              mcpTemplate: appTemplate,
+              fallbackName: resolvedName,
+              fallbackMcpId: route.id?.startsWith('mcp:') ? route.id : undefined,
+              mark: resolvedMark,
+              existing,
+            })
+          }}
         />
       </>,
-      appView.name,
+      resolvedName,
     )
   } else if (tab === 'plugins' && route.id === 'feeds') {
     page = column(
@@ -719,17 +860,22 @@ export function Customize(props: CustomizeProps): ReactNode {
   } else if (tab === 'skills') {
     page = (
       <SkillDetailPage
+        key={route.id}
         t={t}
         model={model}
         skill={skillItem}
         backLabel={t('backToCustomize')}
         onBack={back}
         onToggle={enableSkill}
+        onAssignAgent={(id, agentId, assign) => {
+          flip(`skill-agent:${id}:${agentId}`, assign, () => commands.assignSkill(id, agentId, assign))
+        }}
+        onReadFile={(id, filePath) => commands.readSkillFile(id, filePath)}
         onEdit={(skill) => { setDialog({ kind: 'skill', skill }) }}
         onDelete={(skill) => { setDialog({ kind: 'delete', skill }) }}
       />
     )
-  } else if (tab === 'apps' && pluginItem === undefined && !route.id.startsWith('mcp:')) {
+  } else if (tab === 'apps') {
     page = column(<AppMissing t={t} onBack={back} />, t('customize'))
   } else {
     page = (
@@ -739,6 +885,8 @@ export function Customize(props: CustomizeProps): ReactNode {
         model={model}
         item={pluginItem}
         initialTab={detailTab}
+        indexTitle={marketEntry?.indexTitle}
+        onTry={props.openSession}
         backLabel={t('backToCustomize')}
         onBack={back}
         onEnable={enable}
@@ -764,11 +912,9 @@ export function Customize(props: CustomizeProps): ReactNode {
     )
   }
 
-  const connectApp = dialog?.kind === 'connect' ? data?.apps.find(app => app.id === dialog.app) : undefined
-
   return (
     <ViewOnly.Provider value={model.viewer === true ? t('reason.act.viewer') : undefined}>
-      <div className={css.cz} data-customize-page="">
+      <div ref={rootRef} className={css.cz} data-customize-page="">
         <HeaderShowsWayBack.Provider value={setCrumb !== undefined}>{page}</HeaderShowsWayBack.Provider>
         {guided !== undefined && renderSlot !== undefined && renderSlot('plugins.bundle.activation', {
           packageName: guided.id,
@@ -779,12 +925,16 @@ export function Customize(props: CustomizeProps): ReactNode {
             setDetailTab('settings')
           },
         }, { entryKey: guided.id })}
-        {dialog?.kind === 'connect' && connectApp !== undefined && apps !== undefined && (
+        {dialog?.kind === 'connect' && (dialog.app !== undefined || dialog.mcpTemplate !== undefined || dialog.fallbackMcpId !== undefined) && (
           <ConnectDialog
             t={t}
-            app={connectApp}
-            mark={connectApp.mark ?? data?.catalogue.find(item => item.app === connectApp.id)?.mark}
+            app={dialog.app}
+            mcpTemplate={dialog.mcpTemplate}
+            fallbackName={dialog.fallbackName}
+            fallbackMcpId={dialog.fallbackMcpId}
+            mark={dialog.mark}
             commands={apps}
+            mcpCommands={mcpAppCommands}
             existing={dialog.existing}
             onClose={() => { setDialog(null) }}
           />

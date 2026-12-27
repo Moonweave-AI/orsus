@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { noAuth, tokenAuth } from '../src/define.ts'
-import { assertServerHost, createAppHttp, nextLink, normalizeServer, requestUrl, type AppHttpOptions } from '../src/http.ts'
+import { assertServerHost, createAppHttp, isUrlProxied, nextLink, normalizeServer, requestUrl, type AppHttpOptions } from '../src/http.ts'
 import type { AuthMethod } from '../src/types.ts'
 import { json, signal, TOKEN } from './harness.ts'
 
@@ -29,6 +29,15 @@ const http = (answers: (() => Response)[], extra: Partial<AppHttpOptions> = {}) 
 }
 
 describe('app requests', () => {
+  it('keeps explicit 403 throttling distinct from a denied read without retrying', async () => {
+    for (const headers of [{ 'x-ratelimit-remaining': '0' }, { 'retry-after': '60' }, { 'x-ratelimit-remaining': '1' }]) {
+      const { seen, client } = http([() => new Response(null, { status: 403, headers: new Headers(Object.entries(headers)) })])
+      const problem = headers['x-ratelimit-remaining'] === '1' ? 'forbidden' : 'rate-limited'
+      await expect(client.send({ path: 'search/issues' })).rejects.toMatchObject({ problem, status: 403 })
+      expect(seen).toHaveLength(1)
+    }
+  })
+
   it('stays below the address of the server', () => {
     for (const path of ['//evil.example/x', 'https://evil.example/x', '/../admin', '/a/%2e%2e/%2e%2e/admin']) {
       let url: string | undefined
@@ -209,5 +218,20 @@ describe('app requests', () => {
       10,
     )
     expect(result).toEqual({ items: Array.from({ length: 10 }, () => 1), more: true })
+  })
+
+  it('honours Windows mixed-case proxy and No_Proxy environment variables and bypasses loopback targets', () => {
+    const winEnv: NodeJS.ProcessEnv = {
+      Https_Proxy: 'http://127.0.0.1:7890',
+      No_Proxy: 'internal.corp, 10.0.0.5:8443',
+    }
+    expect(isUrlProxied(new URL('https://api.github.com/repos'), winEnv, 'win32')).toBe(true)
+    expect(isUrlProxied(new URL('https://internal.corp/api'), winEnv, 'win32')).toBe(false)
+    expect(isUrlProxied(new URL('https://10.0.0.5:8443/hook'), winEnv, 'win32')).toBe(false)
+    expect(isUrlProxied(new URL('https://localhost:8443/hook'), winEnv, 'win32')).toBe(false)
+    expect(isUrlProxied(new URL('https://127.0.0.1:8443/hook'), winEnv, 'win32')).toBe(false)
+    expect(isUrlProxied(new URL('https://[::1]:8443/hook'), winEnv, 'win32')).toBe(false)
+    expect(isUrlProxied(new URL('https://[::ffff:127.0.0.1]:8443/hook'), winEnv, 'win32')).toBe(false)
+    expect(isUrlProxied(new URL('https://api.github.com/repos'), winEnv, 'linux')).toBe(false)
   })
 })

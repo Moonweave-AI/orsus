@@ -26,15 +26,30 @@ export interface FetchHttpClientOptions {
 export function createFetchHttpClient(options: FetchHttpClientOptions): HttpClient {
   const send = options.fetch ?? fetch
   return async (request: HttpRequest): Promise<HttpResponse> => {
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(options.timeoutMs)])
-    const response = await send(request.url, {
-      method: request.method,
-      headers: { ...request.headers },
-      ...request.body === undefined ? {} : { body: request.body },
-      signal,
-      redirect: 'error',
-    })
-    const body = await response.text()
+    const deadline = AbortSignal.timeout(options.timeoutMs)
+    const signal = AbortSignal.any([request.signal, deadline])
+    const host = URL.canParse(request.url) ? new URL(request.url).host : 'provider'
+    let response: Response
+    let body: string
+    try {
+      response = await send(request.url, {
+        method: request.method,
+        headers: { ...request.headers },
+        ...request.body === undefined ? {} : { body: request.body },
+        signal,
+        redirect: 'error',
+      })
+      body = await response.text()
+    } catch (error: unknown) {
+      if (error instanceof ConnectorError) throw error
+      if (request.signal.aborted) {
+        throw new ConnectorError(`request to ${host} was cancelled`, 'CONNECTOR_PROVIDER_FAILED', { cause: error })
+      }
+      if (deadline.aborted) {
+        throw new ConnectorError(`request to ${host} timed out after ${options.timeoutMs}ms`, 'CONNECTOR_PROVIDER_FAILED', { cause: error })
+      }
+      throw new ConnectorError(`could not reach ${host}; check the network connection and system proxy`, 'CONNECTOR_PROVIDER_FAILED', { cause: error })
+    }
     if (Buffer.byteLength(body) > options.maxResponseBytes) {
       throw new ConnectorError('provider response exceeded the configured size limit', 'CONNECTOR_PROVIDER_FAILED')
     }

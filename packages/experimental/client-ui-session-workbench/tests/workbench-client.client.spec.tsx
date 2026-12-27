@@ -91,6 +91,8 @@ describe('StartGuide', () => {
       searchFiles: async (_session: SessionId, query: string) => query === 'readme' ? ['docs/readme.md'] : [],
       watchJobs: () => () => undefined,
       observeJob,
+      useTabTypes: <T,>(select: (types: readonly never[]) => T): T => select([]),
+      hasTool: () => true,
       useJobs: <T,>(select: (snapshot: typeof jobs) => T): T => select(jobs),
       t: makeTranslator(),
     } as never as StartGuideProps
@@ -100,12 +102,11 @@ describe('StartGuide', () => {
     return { view, openTab, row, input, observeJob }
   }
 
-  it('offers the four tools, review and the first changed files', async () => {
+  it('offers the tools it has, with the change count, and the first changed files', async () => {
     const { view, openTab, row } = mount(status)
     await waitFor(() => { expect(row('file')).toHaveLength(2) })
     expect([...view.container.querySelectorAll('[data-workbench-launcher]')].map(tool => tool.textContent))
-      .toEqual(['Files', 'Browser', 'Side chat', 'Terminal'])
-    expect(row('review')[0]!.textContent).toContain('3 changed')
+      .toEqual(['Browser', 'Files', 'Terminal', expect.stringContaining('3 changed'), 'Side chat', 'Computer'])
     fireEvent.click(row('file')[0]!)
     expect(openTab).toHaveBeenLastCalledWith('files', { replaceTab: true, params: { path: 'src/auth/login.ts' } })
     fireEvent.click(view.container.querySelector('[data-workbench-launcher="terminal"]')!)
@@ -137,12 +138,21 @@ describe('StartGuide', () => {
     expect(openTab).toHaveBeenLastCalledWith('files', { replaceTab: true, params: { path: 'docs/readme.md' } })
   })
 
+  it('matches changed files when the person types Windows backslash separators', async () => {
+    const { openTab, row, input } = mount(status)
+    await waitFor(() => { expect(row('file')).toHaveLength(2) })
+    fireEvent.change(input, { target: { value: 'src\\auth\\timeout.ts' } })
+    await waitFor(() => { expect(row('file')).toHaveLength(1) })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(openTab).toHaveBeenLastCalledWith('files', { replaceTab: true, params: { path: 'src/auth/timeout.ts' } })
+  })
+
   it('suggests the site a running task serves before the files', async () => {
     const { view, openTab, row, observeJob } = mount(status, '\u001b[32mLocal\u001b[0m  http://0.0.0.0:5173/login.\n')
     await waitFor(() => { expect(row('file')).toHaveLength(2) })
     expect(observeJob).toHaveBeenCalledWith('s1', 'job-1')
     expect([...view.container.querySelectorAll('[data-workbench-suggestion]')].map(node => node.getAttribute('data-workbench-suggestion')))
-      .toEqual(['site', 'file', 'file', 'review'])
+      .toEqual(['site', 'file', 'file'])
     expect(row('site')[0]!.textContent).toBe('localhost:5173/loginWebsite')
     fireEvent.click(row('site')[0]!)
     expect(openTab).toHaveBeenLastCalledWith('browser', { replaceTab: true, params: { url: 'http://localhost:5173/login' } })
@@ -167,7 +177,7 @@ describe('StartGuide', () => {
     fireEvent.click(view.container.querySelector('[data-workbench-suggestion="address"]')!)
     expect(openTab).toHaveBeenLastCalledWith('browser', { replaceTab: true, params: { url: 'https://example.com' } })
     fireEvent.change(input, { target: { value: '' } })
-    fireEvent.click(view.container.querySelector('[data-workbench-suggestion="review"]')!)
+    fireEvent.click(view.container.querySelector('[data-workbench-launcher="review"]')!)
     expect(openTab).toHaveBeenLastCalledWith('review', { replaceTab: true })
   })
 
@@ -180,6 +190,8 @@ describe('StartGuide', () => {
       fetcher: () => answers.fetcher(), searchFiles: () => answers.search(),
       watchJobs: () => () => undefined, observeJob: () => () => undefined,
       useJobs: <T,>(select: (snapshot: unknown) => T): T => select({ rows: {}, observed: {} }),
+      useTabTypes: <T,>(select: (types: readonly never[]) => T): T => select([]),
+      hasTool: () => true,
       t: makeTranslator(),
     } as never as StartGuideProps)
     const failed = render(<StartGuide {...props()} />)
@@ -211,7 +223,7 @@ describe('StartGuide', () => {
 
   it('shows the tools alone outside a repository', async () => {
     const { view, row } = mount({ ok: true, isRepo: false })
-    expect(view.container.querySelectorAll('[data-workbench-launcher]')).toHaveLength(4)
+    expect(view.container.querySelectorAll('[data-workbench-launcher]')).toHaveLength(6)
     await waitFor(() => { expect(row('file')).toHaveLength(0) })
   })
 })

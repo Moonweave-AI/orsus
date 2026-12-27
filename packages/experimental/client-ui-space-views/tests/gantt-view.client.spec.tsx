@@ -186,7 +186,7 @@ describe('GanttView', () => {
     expect(onCell).toHaveBeenNthCalledWith(1, 'e', 'start', '2026-11-02', '2026-11-01')
     expect(onCell).toHaveBeenNthCalledWith(2, 'e', 'due', '2026-11-02', '2026-11-01')
     expect(screen.getByRole('alert').textContent).toContain('Rescheduling conflicts with Foxtrot')
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }))
     expect(screen.queryByRole('alert')).toBeNull()
 
     onCell.mockImplementation(async (_pageId, propertyId) => propertyId !== 'due')
@@ -199,7 +199,7 @@ describe('GanttView', () => {
     expect(onCell).toHaveBeenNthCalledWith(3, 'e', 'start', '2026-11-02', '2026-11-01')
     expect(onCell).toHaveBeenNthCalledWith(4, 'e', 'due', '2026-11-02', '2026-11-01')
     expect(onCell).toHaveBeenNthCalledWith(5, 'e', 'start', '2026-11-01', '2026-11-02')
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }))
 
     onCell.mockImplementation(async (_pageId, propertyId, text) => propertyId === 'start' && text === '2026-11-02')
     rerender(<GanttView {...props} onCell={onCell} />)
@@ -207,7 +207,7 @@ describe('GanttView', () => {
     fireEvent.pointerDown(split, { pointerId: 1, clientX: 0 })
     fireEvent.pointerUp(split, { pointerId: 1, clientX: 28 })
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('The start date was saved. The due date was not.') })
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss error' }))
 
     onCell.mockRejectedValue(new Error('no'))
     rerender(<GanttView {...props} onCell={onCell} />)

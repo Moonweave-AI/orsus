@@ -58,6 +58,7 @@ export interface ActivityEntry {
   readonly result?: AuditRecord['result']
   readonly kind?: AuditRecord['kind']
   readonly allowedBy?: string
+  readonly forMember?: string
   readonly source?: AuditRecord['source']
   readonly inverse?: AuditRecord['inverse']
   readonly entity?: AuditRecord['entity']

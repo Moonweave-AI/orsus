@@ -11,8 +11,8 @@ import { en, zh } from '../src/client/locale.ts'
 afterEach(cleanup)
 
 describe.each([
-  { locale: 'en', t: makeTranslate(en, commonEn), title: 'Tools updated', summary: '2 added, 1 removed', added: 'Added: search, read_file', removed: 'Removed: old_search' },
-  { locale: 'zh', t: makeTranslate(zh, commonZh), title: '工具已更新', summary: '新增 2 个，移除 1 个', added: '新增：search, read_file', removed: '移除：old_search' },
+  { locale: 'en', t: makeTranslate(en, commonEn), title: 'Tools updated', summary: '2 added, 1 removed', added: 'Added: Search, Read file', removed: 'Removed: Old search' },
+  { locale: 'zh', t: makeTranslate(zh, commonZh), title: '工具已更新', summary: '新增 2 个，移除 1 个', added: '新增：Search, Read file', removed: '移除：Old search' },
 ])('tool update disclosure ($locale)', ({ t, title, summary, added, removed }) => {
   it('shows counts collapsed and compact name lists when expanded', () => {
     render(<ContextInjectionRow
@@ -34,8 +34,8 @@ describe.each([
 })
 
 it.each([
-  ['tool-addition', 'Tool added: last_tool'],
-  ['tool-removal', 'Tool removed: last_tool'],
+  ['tool-addition', 'Tool added: Last tool'],
+  ['tool-removal', 'Tool removed: Last tool'],
 ] as const)('names a single %s without a disclosure', (type, label) => {
   render(<ContextInjectionRow
     content={[{ type, toolName: 'last_tool' }]}

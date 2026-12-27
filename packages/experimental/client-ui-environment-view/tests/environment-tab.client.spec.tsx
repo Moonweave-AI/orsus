@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
-import { ComputerDockHeaderChip, type ComputerDockHeaderChipProps } from '../src/client/DockChip.tsx'
+import { ComputerDockHeaderChip, DockChip, type ComputerDockHeaderChipProps } from '../src/client/DockChip.tsx'
 import { EnvironmentTab, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from '../src/client/model.ts'
 import { en } from '../src/client/locales.ts'
@@ -53,6 +53,25 @@ async function live(b: ReturnType<typeof mount>, ...frames: ViewFrame[]): Promis
   })
   await waitFor(() => { expect(b.model.state.getSnapshot().connection).toBe('waiting') })
 }
+
+describe('the step list of an agent computer', () => {
+  it('words the recorded steps like the screen bar does', async () => {
+    const computerSteps = {
+      subscribe: () => () => {},
+      getSnapshot: () => STEPS,
+    }
+    const b = mount({ props: { computerSteps } })
+    await live(b)
+    const list = b.view.getByRole('list', { name: en['steps.title'] })
+    expect(list.textContent).toContain('You had control for 12 s')
+    expect(list.textContent).toContain(en['steps.op.look'])
+  })
+})
+
+const STEPS = [
+  { id: 'tk-1', at: 4, operation: 'takeover', seconds: 12 },
+  { id: 'c1', at: 1, operation: 'look' },
+] as const
 
 describe('the address bar', () => {
   it('opens a blank tab on this computer with an address to type, and ignores an empty one', async () => {
@@ -130,6 +149,24 @@ describe('what the status row says', () => {
     act(() => { b.model.showDesktop() })
     await waitFor(() => { expect(b.view.getByText(en['control.thisComputerReady'])).toBeTruthy() })
     expect(b.view.queryByText(en['control.awaitingApproval'])).toBeNull()
+  })
+})
+
+describe('how an agent computer reaches the internet', () => {
+  it('is told above the picture only when the computer has no internet', async () => {
+    const runtime = desks().containerRuntime
+    const lineOf = async (network: DeskListSnapshot['containerRuntime']['network']): Promise<string | undefined> => {
+      const b = mount({ setup: (remote) => {
+        remote.status.mockResolvedValue(ok({ environment: { provider: 'docker', os: 'linux', surfaces: ['desktop'] }, takeover: null } as never))
+        Object.assign(remote, { listDesks: vi.fn(async () => ok(desks({ containerRuntime: { ...runtime, network } }))) })
+      } })
+      await act(async () => { await b.model.refreshDesks() })
+      const line = b.view.container.querySelector('[data-network]')?.textContent
+      cleanup()
+      return line
+    }
+    expect(await lineOf({ route: 'proxy', vpnConsent: false })).toBeUndefined()
+    expect(await lineOf({ route: 'none', cause: 'offline', vpnConsent: false })).toContain(en['network.cause.offline'])
   })
 })
 
@@ -216,6 +253,20 @@ describe('the Session header chip', () => {
   })
 })
 
+describe('the collapsed dock chip', () => {
+  it.each([
+    ['working', en['dockSize.chipStatusLive'], 'thinking'],
+    ['asking', en['strip.state.asking'], 'needsYou'],
+    ['paused', en['strip.state.paused'], 'paused'],
+    ['idle', en['dockSize.chipStatusIdle'], undefined],
+  ] as const)('names and draws the %s state', (runState, words, activity) => {
+    const view = render(<DockChip activeDesk={{ id: 'd', place: 'own', label: 'Atlas', runState } as never}
+      onOpenDock={vi.fn()} t={makeTranslate(en)} />)
+    expect(view.container.textContent).toContain(words)
+    expect(view.container.querySelector('[data-activity]')?.getAttribute('data-activity')).toBe(activity)
+  })
+})
+
 describe('controls on this computer and target switching', () => {
   const model = (extra: object = {}) => {
     const remote = Object.assign(new FakeRemote(), extra)
@@ -250,5 +301,13 @@ describe('controls on this computer and target switching', () => {
     const broken = model({ switchTarget: vi.fn().mockRejectedValue(new Error('no route')) })
     await expect(broken.model.switchTarget('host')).resolves.toBe('no route')
     broken.model.dispose()
+  })
+
+  it('clears deskError when dismissed so a repeated failure shows again', () => {
+    const b = model()
+    b.model.state.set({ ...b.model.state.getSnapshot(), deskError: 'Engine offline' })
+    b.model.clearDeskError()
+    expect(b.model.state.getSnapshot().deskError).toBeUndefined()
+    b.model.dispose()
   })
 })

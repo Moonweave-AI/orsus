@@ -54,6 +54,42 @@ describe('heartbeat plugin composition', () => {
     await stopHost(h.ctx)
   })
 
+  it('names the work session after the agent and puts what needs a person into the Inbox as a question', async () => {
+    const h = await boot({}, [textResponse('NEEDS YOU: Send the report today?')])
+    // Naming and marking write to the Session, which refuses a write while it publishes the event that started the look.
+    const write = (session: { append(type: string, data: object, options: object): unknown }): void => {
+      session.append('test/named', {}, { ignorable: true })
+    }
+    const rename = vi.fn(write)
+    const markWork = vi.fn(write)
+    h.ctx.provide('sessionController', { markWork } as never)
+    const noteSessionStarter = vi.fn(async () => undefined)
+    h.ctx.provide('spaceRoot', { noteSessionStarter } as never)
+    const post = vi.fn(async () => ({}))
+    h.ctx.provide('sessionTitle', { get: () => undefined, rename } as never)
+    const list = vi.fn((_principal: string, _section: undefined, page: { readonly states: readonly string[] }) => ({
+      items: page.states.includes('open')
+        ? [{ id: 'i1', kind: 'question', title: 'Beat', body: 'Renew the certificate?', from: { kind: 'agent', resident: h.resident.id }, basis: {} }]
+        : [],
+    }))
+    h.ctx.provide('humanInbox', { post, list } as never)
+    h.ctx.heartbeat.registerAgenda('check', { name: 'mail', collect: async () => [{ kind: 'mail', summary: '2 unread mails', ref: 'mail:1' }] })
+    await h.clock.advance(30 * 60_000)
+    await vi.waitFor(() => { expect(post).toHaveBeenCalled() })
+    const session = h.ctx.heartbeat.ticks(h.resident.id)[0]!.sessionId!
+    expect(JSON.stringify(h.ctx.agents.get(session)?.session.ownEvents())).toContain('- Renew the certificate?')
+    expect(rename).toHaveBeenCalledWith(expect.anything(), 'Beat · works on its own')
+    const person = h.resident.charter.escalation.find(member => member.kind === 'human')!
+    expect(noteSessionStarter).toHaveBeenCalledWith(h.resident.charter.personaPage.spaceId, session, person.principal)
+    expect(markWork).toHaveBeenCalledWith(expect.anything(), { kind: 'automation', ref: h.resident.id })
+    expect(h.ctx.heartbeat.ticks(h.resident.id)[0]?.state).toBe('reported')
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'question', question: { questions: [{ id: 'reply', question: 'Send the report today?' }] },
+      basis: expect.objectContaining({ trigger: `works-alone:${session}` }) as object,
+    }))
+    await stopHost(h.ctx)
+  })
+
   it('removes its service and source when the plugin is disposed', async () => {
     const h = await boot()
     expect(h.ctx.get('heartbeat')).toBeDefined()
@@ -130,5 +166,33 @@ describe('heartbeat plugin composition', () => {
     expect(() => Config({ reflectAfter: '25:00' })).toThrow()
     expect(() => Config({ idleBudgetShare: 2 })).toThrow()
     expect(TopicKey('heartbeat')).toBe('heartbeat')
+  })
+})
+
+describe('dream notes in a shared Space', () => {
+  it('names Space entries only while one person works on this Host', async () => {
+    const h = await boot()
+    const members: { principalId: string; role: string; status: string }[] = [
+      { principalId: 'ada', role: 'owner', status: 'active' },
+      { principalId: 'res-1', role: 'member', status: 'active' },
+    ]
+    h.ctx.provide('spaceRegistry' as never, {
+      listSpaces: () => [{ id: 's1' }],
+      listMembers: () => members,
+      getPrincipal: (id: string) => ({ kind: id === 'res-1' ? 'agent' : 'local-user' }),
+    } as never)
+    h.ctx.provide('workspaceDomain' as never, {
+      query: () => ({ items: [{ id: 't1', title: 'Private salary plan' }] }),
+    } as never)
+    // A cycle that finds nothing keeps no note.
+    const note = async () => JSON.stringify(await h.ctx.heartbeat.runDreamCycle() ?? null)
+
+    expect(await note()).toContain('Private salary plan')
+    for (const role of ['member', 'guest']) {
+      members.push({ principalId: `ben-${role}`, role, status: 'active' })
+      expect(await note()).not.toContain('Private salary plan')
+      members.pop()
+    }
+    await stopHost(h.ctx)
   })
 })

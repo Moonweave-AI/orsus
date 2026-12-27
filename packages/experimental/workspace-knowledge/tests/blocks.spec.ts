@@ -223,6 +223,35 @@ describe('P1-26: SSRF-guarded Web Bookmark unfurl', () => {
       .rejects.toThrow()
   })
 
+  it.each([
+    ['X-Frame-Options', 'SAMEORIGIN'],
+    ['Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'"],
+  ])('reports %s restrictions alongside public metadata', async (name, value) => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('<title>Example</title>', { headers: { 'Content-Type': 'text/html', [name]: value } }),
+    )
+    const lookupFn = vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }])
+    await expect(unfurlWebUrl('https://example.com/', { fetchFn, lookupFn })).resolves.toMatchObject({ title: 'Example', frameBlocked: true })
+  })
+
+  it('reads a site behind a VPN that answers names with stand-in addresses only with a person\'s word', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response('<title>Behind</title>', { headers: { 'content-type': 'text/html' } }))
+    const lookupFn = vi.fn().mockResolvedValue([{ address: '198.18.0.23', family: 4 }])
+    const refused = unfurlWebUrl('https://example.com/', { fetchFn, lookupFn })
+    await expect(refused).rejects.toMatchObject({ reason: { params: { reason: 'vpn-consent' } } })
+    expect(fetchFn).not.toHaveBeenCalled()
+    const allowStandIns = () => Promise.resolve(true)
+    await expect(unfurlWebUrl('https://example.com/', { fetchFn, lookupFn, allowStandIns })).resolves.toMatchObject({ title: 'Behind', ok: true })
+    await expect(unfurlWebUrl('http://198.18.0.23/', { fetchFn, lookupFn, allowStandIns })).rejects.toThrow()
+  })
+
+  it('decodes a page in the character set it declares', async () => {
+    const page = Buffer.concat([Buffer.from('<meta charset="gbk"><title>'), Buffer.from([0xd6, 0xd0, 0xce, 0xc4]), Buffer.from('</title>')])
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response(page, { headers: { 'content-type': 'text/html' } }))
+    const lookupFn = vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }])
+    await expect(unfurlWebUrl('https://example.com/', { fetchFn, lookupFn })).resolves.toMatchObject({ title: '中文' })
+  })
+
   it('falls back gracefully when a safe public fetch fails', async () => {
     const fetchFn = vi.fn<typeof fetch>().mockRejectedValue(new Error('network down'))
     const lookupFn = vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }])
@@ -386,5 +415,102 @@ describe('P1-26: per-view database configuration persistence', () => {
     ok(await domain.undo(saved.undo!.id, actor))
     const reverted = domain.get('doc', EntityId(dbId), actor) as { db?: { views: unknown[] } }
     expect(reverted.db?.views).toEqual([{ id: 'v-table', name: 'All', kind: 'table' }])
+  })
+
+  it('starts a new database with only an unlocked Name column, persists 20 property types, templates, filterGroups, auto-metadata and reorderDbRows undo', async () => {
+    const { domain, owner, human } = await fixture()
+    const actor = human(owner)
+
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', {
+      title: 'Clean Notion Table',
+      kind: 'db',
+    }, actor)).value.id
+
+    const initial = domain.get('doc', EntityId(dbId), actor) as {
+      db?: {
+        schema: { id: string; name: string; type: string; locked?: boolean }[]
+        rows: { id: string; title: string; uid?: number; createdBy?: string; createdAt?: number; values?: Record<string, unknown> }[]
+        templates?: { id: string; name: string; title: string }[]
+        views: { id: string; filterGroups?: unknown[] }[]
+      }
+    }
+    expect(initial.db?.schema).toEqual([{ id: 'name', name: 'Name', type: 'text', show: true }])
+    expect(initial.db?.schema[0]?.locked).toBeUndefined()
+
+    // Save schema with new D3 types, optionColors, format, filterGroups, and row templates
+    ok(await domain.act('saveDbViews', {
+      docId: dbId,
+      views: [{
+        id: 'v-table',
+        name: 'Table',
+        kind: 'table',
+        filterGroups: [{ logic: 'or', filters: [{ property: 'name', op: 'contains', value: 'Task' }] }],
+      }],
+      schema: [
+        { id: 'name', name: 'Name', type: 'text', show: true },
+        { id: 'p-uid', name: 'ID', type: 'unique_id', show: true, format: 'TASK' },
+        { id: 'p-cb', name: 'Author', type: 'created_by', show: true },
+        { id: 'p-eb', name: 'Editor', type: 'last_edited_by', show: true },
+        { id: 'p-btn', name: 'Run', type: 'button', show: true, format: '{"label":"Ship","action":"open_page"}' },
+        { id: 'p-sel', name: 'Stage', type: 'select', show: true, options: ['Alpha'], optionColors: { Alpha: 'teal' } },
+      ],
+      templates: [{ id: 'tpl-bug', name: 'Bug report', title: '[Bug] ', values: { 'p-sel': 'Alpha' } }],
+    }, actor))
+
+    const r1 = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Task 1' }, actor)).value.id
+    const r2 = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Task 2' }, actor)).value.id
+
+    const afterRows = (domain.get('doc', EntityId(dbId), actor) as typeof initial).db!
+    expect(afterRows.templates).toMatchObject([{ id: 'tpl-bug', name: 'Bug report' }])
+    expect(afterRows.views[0]?.filterGroups).toHaveLength(1)
+    expect(afterRows.rows[0]?.uid).toBe(1)
+    expect(afterRows.rows[1]?.uid).toBe(2)
+    expect(afterRows.rows[0]?.createdBy).toBe(owner)
+    expect(typeof afterRows.rows[0]?.createdAt).toBe('number')
+
+    // Reorder rows and undo
+    const reordered = ok(await domain.act('reorderDbRows', { docId: dbId, rowIds: [r2, r1] }, actor))
+    expect(((domain.get('doc', EntityId(dbId), actor) as typeof initial).db!).rows.map(r => r.id)).toEqual([r2, r1])
+    ok(await domain.undo(reordered.undo!.id, actor))
+    expect(((domain.get('doc', EntityId(dbId), actor) as typeof initial).db!).rows.map(r => r.id)).toEqual([r1, r2])
+  })
+})
+
+describe('D2: proxy-aware unfurlWebUrl and oEmbed fallback', () => {
+  it('routes public URLs under HTTPS_PROXY without local DNS failure, blocks private hostnames, and enriches X/Twitter via oEmbed', async () => {
+    const prevProxy = process.env['HTTPS_PROXY']
+    process.env['HTTPS_PROXY'] = 'http://127.0.0.1:7890'
+    try {
+      const fetchFn = vi.fn(async (input: string | URL) => {
+        const u = String(input)
+        if (u.startsWith('https://publish.twitter.com/oembed')) {
+          return new Response(JSON.stringify({
+            provider_name: 'X',
+            author_name: 'Orsus Team',
+            html: '<blockquote>Launching Notion-grade tables today!</blockquote>',
+          }), { status: 200, headers: { 'content-type': 'application/json' } })
+        }
+        return new Response('<html><head><title>X</title></head><body></body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        })
+      })
+      // Public hostname succeeds under proxy and pulls rich oEmbed text for sparse X HTML
+      vi.stubGlobal('fetch', fetchFn)
+      const res: UnfurlResult = await unfurlWebUrl('https://x.com/orsus/status/189999999999')
+      expect(res.siteName).toBe('X')
+      expect(res.title).toContain('Orsus Team')
+      expect(res.description).toContain('Launching Notion-grade tables today!')
+
+      // Private IP / localhost still blocked even when HTTPS_PROXY is set
+      fetchFn.mockClear()
+      await expect(unfurlWebUrl('http://127.0.0.1:8080/secret')).rejects.toMatchObject({ reason: { params: { reason: 'private-ip' } } })
+      await expect(unfurlWebUrl('https://router.local/')).rejects.toMatchObject({ reason: { params: { reason: 'private-host' } } })
+      expect(fetchFn).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      if (prevProxy === undefined) delete process.env['HTTPS_PROXY']
+      else process.env['HTTPS_PROXY'] = prevProxy
+    }
   })
 })

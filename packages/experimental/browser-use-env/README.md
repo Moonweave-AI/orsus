@@ -54,7 +54,7 @@ const browser: BrowserEndpoint = await ctx.browserEnvironment.open(agent)
 const { contextId } = await browser.ready()
 ```
 
-`open()` reports `BROWSER_ENV_NOT_BOUND` for missing bindings. Host bindings require `allowHostWorld`. On Desktop, enabling `useAgentTabForHost` selects the Agent’s isolated tab through `agentBrowserTabs`. If the service is unavailable, the request fails. Switching browser modes cancels outstanding Host commands. Containers and remote environments retain their own Chromium instances.
+`open()` reports `BROWSER_ENV_NOT_BOUND` for missing bindings. Host bindings require `allowHostWorld`. On Desktop, enabling `useAgentTabForHost` selects the Agent’s isolated tab through `agentBrowserTabs`. If the service is unavailable, the request fails. Switching browser modes cancels outstanding Host commands. Containers and remote environments retain their own Chromium instances. `hostTabReady(sessionId)` says whether that Session's live Agent would drive a Desktop tab; the [Sidebar Browser](../../client/ui-sidebar-browser/README.md) offers tab sharing only then.
 
 `run(agent, signal, operation)` serializes operations per Agent. With `requireBearerAuth`, clients must send the bearer credential in the Authorization header. Keep endpoints and credentials out of logs and tool results.
 

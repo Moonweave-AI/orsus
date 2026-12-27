@@ -6,14 +6,16 @@
 import type { AppHttp } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { ReviewRef, SourceItem, SourceQuery } from './types.ts'
 import type {
-  Abilities, CommentRequest, MergeRequest, MergeResult, ReplyRequest, ResolveRequest, ReviewDetail, ReviewFiles, ReviewProviderKind,
-  SubmitRequest,
+  Abilities, CommentRequest, MergeRequest, MergeResult, ReplyRequest, ResolveRequest, ReviewDetail, ReviewFiles, ReviewNoticeDetail,
+  ReviewProviderKind, SubmitRequest,
 } from './views.ts'
 
 /** One connection for the length of one call. */
 export interface ForgeScope {
   /** Requests to the server. */
   readonly http: AppHttp
+  /** Repository choices applied to agent reads. */
+  readonly parts?: readonly string[]
   /** Account name on the server. */
   readonly account: string
   /** Server address. */
@@ -53,7 +55,12 @@ export interface ForgeProduct {
   /** @returns the review a web address points at, when it is on this server. */
   parseLink(url: URL, baseUrl: string): ReviewRef | undefined
   /** @returns rows of the account: asked for review, authored, and the rest of the team. */
-  list(scope: ForgeScope, query: SourceQuery): Promise<{ readonly items: readonly ForgeRow[]; readonly more: boolean }>
+  list(
+    scope: ForgeScope, query: SourceQuery,
+    read: <T>(
+      work: Promise<T>, empty: T, step: ReviewNoticeDetail['step'], repository?: string, forbidden?: T,
+    ) => Promise<T>,
+  ): Promise<{ readonly items: readonly ForgeRow[]; readonly more: boolean }>
   /** @returns one review. */
   detail(scope: ForgeScope, ref: ReviewRef): Promise<ForgeReview>
   /** @returns differences and line threads. */

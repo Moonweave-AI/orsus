@@ -31,11 +31,14 @@ Compose this service with [`fs-remote-helper`](../fs-remote-helper/README.md), [
 
 The remote endpoint requires Linux or macOS; the local client supports Linux, macOS (using Unix-socket ControlMaster multiplexing), and Windows (`ssh.exe` with `stream-bridge` channels). Configure the alias, credentials and known-host entry before startup: the service enforces `PermitLocalCommand=no`, defaults to `StrictHostKeyChecking=yes` and `ForwardAgent=no`, clears unrequested forwardings (`ClearAllForwardings=yes`), and enables `BatchMode=yes` unless a lazy `resolveSecret` (`SSH_ASKPASS`) provider is supplied.
 
+On Linux and macOS clients, process output and interactive terminals require permission to forward local connections to remote Unix sockets. Login and file access can succeed without this permission. If a stream closes before authentication with `TRANSPORT_STREAM_FAILED`, check that the helper is running and ask the administrator to verify `AllowStreamLocalForwarding`, `DisableForwarding` and forwarding restrictions on the account and key. The client does not retry through a different channel.
+
 Install an [SSH helper executable archive](../ssh-helper-runtime/README.md), or the built helper script with its matching Node dependencies. Keep the runtime outside the workspace and writable temporary roots. They must also remain outside a backend’s replaced temporary tree, such as bwrap’s private `/tmp`; the workspace may still be under `/tmp`. Digest verification detects an unexpected installed artifact after helper startup; it does not make writable deployment files safe to execute or authenticate a malicious SSH host.
 
 | Field | Default | Meaning |
 |---|---|---|
 | `host` | required | Existing OpenSSH host alias |
+| `knownHostsFile` | omitted | Absolute path to verified host keys supplied by the deployment. Requires a direct hostname or IP, ignores OpenSSH configuration and other host key files, rejects `accept-new` and `proxyJump`, and leaves the file unchanged. |
 | `launch` | required | `{ kind: "executable" }`, or `{ kind: "node-script", node: "/absolute/node" }` |
 | `helper`, `workspace` | required | Absolute remote helper entry and default workspace |
 | `helperHash` | required | Lowercase SHA-256 of the installed helper entry |

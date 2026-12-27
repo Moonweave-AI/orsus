@@ -4,6 +4,7 @@
  * @module @moonweaveai/orsus-experimental-environment-docker/types
  */
 
+import type { WslEngineSpec } from './wsl-engine.ts'
 import type { Duplex } from 'node:stream'
 import type { EgressPolicyRef, EnvironmentId, EnvironmentProviderKind } from '@moonweaveai/orsus-experimental-environment'
 
@@ -15,6 +16,22 @@ export type RootlessDaemonPolicy = 'any' | 'require'
 
 /** Image acquisition policy. */
 export type PullPolicy = 'missing' | 'never'
+
+/** Resolved settings of the computer image and the engine Orsus starts. */
+export interface ComputerSpec {
+  /** Pin file of the release's computer image; `''` reads the Desktop runtime's own. */
+  readonly imagePinFile: string
+  /** Where downloaded image archives are kept. */
+  readonly cacheDirectory: string
+  /** Tries of one image download. */
+  readonly downloadAttempts: number
+  /** File remembering that the engine was set up, or waits for a restart. */
+  readonly markerFile: string
+  /** Socket of the Podman service Orsus starts on Linux. */
+  readonly linuxSocket: string
+  /** Time allowed for that service to answer. */
+  readonly startTimeoutMs: number
+}
 
 /** How helper data streams (process, terminal, and PTC output) reach the Host. */
 export type DataStreams = 'sockets' | 'admin-only'
@@ -74,6 +91,12 @@ export interface HostFacts {
 
 /** Validated settings of the provider; every field is explicit. */
 export interface DockerSpec {
+  /** Where the computer image and the engine Orsus starts itself keep their files. */
+  readonly computer: ComputerSpec
+  /** `dataStreams` was left empty, so an engine that cannot deliver Unix sockets switches it to `admin-only`. */
+  readonly dataStreamsAuto: boolean
+  /** The WSL2 base Orsus manages on Windows. */
+  readonly wsl: WslEngineSpec
   /** Absolute path of the Engine Unix socket or Windows pipe, or `''` for dynamic socket auto-discovery on `probe()`. */
   readonly socketPath: string
   /** Origin of `socketPath`: explicit plugin config, `DOCKER_HOST` environment variable, or `'auto'` discovery. */
@@ -231,6 +254,7 @@ export type ContainerRuntimeFailureCode =
   | 'engine_api_too_old'
   | 'docker_engine_too_old'
   | 'rootless_required'
+  | 'windows_containers'
   | 'runtime_class_missing'
   | 'data_streams_unsupported'
   | 'protocol_error'
@@ -389,6 +413,8 @@ export interface RegisteredProviderSummary {
  * Clearly separates local container runtime availability from other registered environment providers.
  */
 export interface ContainerRuntimeStatusSnapshot {
+  /** A local managed engine can start on explicit request. */
+  readonly canBootstrapLocalContainer?: boolean
   /** Local Docker-compatible container runtime detection result. */
   readonly localContainer: ContainerRuntimeDetectionResult
   /** Convenience flag equal to `localContainer.status === 'available'`. */
@@ -407,6 +433,8 @@ export interface ContainerRuntimeStatusSnapshot {
   readonly probeTimeoutMs: number
   /** Whether an explicit `socketPath` or `DOCKER_HOST` override is active instead of auto-discovery. */
   readonly hasExplicitSocketOverride: boolean
+  /** Progress or failure of setting up the managed engine. */
+  readonly setup?: ContainerRuntimeSetup
 }
 
 /** Narrow read-only remote facade suitable for Settings and dock controllers without touching sockets in renderers. */
@@ -473,6 +501,28 @@ export interface ContainerRuntimeService {
    * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when the value is not a registry address.
    */
   useRegistryMirror(mirror: string): void
+  /**
+   * Set up the engine Orsus manages itself and start it, at the person's explicit request. Absent where no
+   * managed engine exists. May start an installer that asks for consent.
+   * @param signal - cancels the setup.
+   * @throws EnvironmentError when a step fails.
+   */
+  bootstrap?(signal: AbortSignal): Promise<void>
+}
+
+/** A step of setting up the managed engine. */
+export type ContainerRuntimeSetupStage =
+  'check' | 'install-wsl' | 'restart-required' | 'enable-virtualization' | 'create-distribution' | 'install-engine'
+  | 'install-linux-engine' | 'start-engine' | 'download-image' | 'import-image' | 'no-image'
+
+/** The setup step in progress, or the one that failed. */
+export interface ContainerRuntimeSetup {
+  /** Step. */
+  readonly stage: ContainerRuntimeSetupStage
+  /** The step failed; setting up again continues from it. */
+  readonly failed?: boolean
+  /** Share of a download done, 0 to 100. */
+  readonly percent?: number
 }
 
 /** Output of a command run inside a container. */

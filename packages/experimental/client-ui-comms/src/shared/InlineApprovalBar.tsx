@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { ApprovalCardView, approvalCardOf, compactSummaryOf, scopesOf, type ApprovalCard } from '@moonweaveai/orsus-client-ui-approval/client'
-import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, kit, Button, pluginDisplayName, toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { InboxEntity } from '../kinds.ts'
 import css from '../messages/ChannelApprovalBar.module.css'
@@ -30,6 +30,8 @@ export interface InlineApprovalLabels {
   readonly allowOnce: string
   /** Label for the session-scoped allow button. */
   readonly allowSession: string
+  /** Label of the same button when the allowance ends with this job. */
+  readonly allowJob: string
   /** Label for the persistent allow button. */
   readonly allowAlways: string
   /** Label for the reject button. */
@@ -244,8 +246,8 @@ export function InlineApprovalBar({
             {risk.matchedRule !== undefined && (
               <span className={css.tag} data-approval-matched-rule="">{risk.matchedRule}</span>
             )}
-            {toolName !== undefined && toolName !== '' && <span className={css.tag}>{toolName}</span>}
-            {pluginId !== undefined && pluginId !== '' && <span className={css.tag}>{pluginId}</span>}
+            {toolName !== undefined && toolName !== '' && <span className={css.tag}>{toolDisplayName(toolName)}</span>}
+            {pluginId !== undefined && pluginId !== '' && <span className={css.tag}>{pluginDisplayName(pluginId)}</span>}
           </div>
         </div>
         <div className={css.headerMeta}>
@@ -291,7 +293,7 @@ export function InlineApprovalBar({
         </Button>
         {offered.includes('session') && (
           <Button size="xs" variant="secondary" disabled={isBusy} onClick={() => { void allow('session') }}>
-            {labels.allowSession}
+            {current.toolCall?.jobScoped === true ? labels.allowJob : labels.allowSession}
           </Button>
         )}
         {offered.includes('always') && (
@@ -309,7 +311,7 @@ export function InlineApprovalBar({
           {labels.reject}
         </Button>
       </div>
-      {failed && <p className={css.error} role="alert">{labels.failed}</p>}
+      {failed && <ErrorBar onDismiss={() => { setFailed(false) }}>{labels.failed}</ErrorBar>}
     </section>
   )
 }

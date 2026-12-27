@@ -23,7 +23,9 @@ export interface EmptyStateFiltered {
  * @param props - Picture, title, body, shortcut line, actions, filter notice, compact mode, and class name.
  * @returns Empty state container.
  */
-export function EmptyState({ icon, illustration, title, body, hint, action, primary, secondary, filtered, compact = false, className }: {
+export function EmptyState({
+  icon, illustration, title, body, hint, action, primary, secondary, filtered, compact = false, centered = false, className,
+}: {
   /** Glyph above the title, for a card inside a page. */
   icon?: ReactNode
   /** Line drawing above the title. */
@@ -43,11 +45,13 @@ export function EmptyState({ icon, illustration, title, body, hint, action, prim
   /** Notice that filters hide items. */
   filtered?: EmptyStateFiltered | undefined
   compact?: boolean
+  /** Center the text and the drawing, for a side panel. */
+  centered?: boolean
   className?: string
 }) {
   const main = action ?? primary
   return (
-    <div className={clsx(css.root, compact ? css.compact : illustration !== undefined && css.page, className)}>
+    <div className={clsx(css.root, compact ? css.compact : illustration !== undefined && css.page, centered && css.centered, className)}>
       {illustration !== undefined
         ? <Illustration variant={illustration} size={compact ? 92 : 124} trim />
         : icon !== undefined && <span className={css.tile} aria-hidden="true">{icon}</span>}

@@ -141,6 +141,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
   private readonly aborts = new Map<ConnectionId, AbortController>()
   private readonly removing = new Set<ConnectionId>()
   private readonly watches = new Map<ConnectionId, () => void>()
+  private readonly lastUsed = new Map<ConnectionId, number>()
   private readonly flows = new Map<string, { readonly actorId: string; readonly controller: AbortController }>()
   private readonly closing = new AbortController()
   private hub: EventHubControl | undefined
@@ -238,6 +239,15 @@ export class IntegrationsServiceImpl implements IntegrationsService {
     return this.definitions.get(id)
   }
 
+  /**
+   * Look up a stored connection row by id while it is in the active principal scope.
+   * @param id - connection id.
+   * @returns the stored row, or `undefined` when absent or outside the active scope.
+   */
+  connectionRow(id: ConnectionId): ConnectionRow | undefined {
+    const row = this.deps.store.connections.get(id)
+    return row !== undefined && !this.removing.has(id) && this.inActiveScope(row) ? row : undefined
+  }
   /**
    * The app of a connection, for classifying a call by its operation. It grants nothing.
    * @param id - connection.
@@ -455,6 +465,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
         await this.deps.vault.remove(id)
         if (latest.access === 'member') await this.privatizeReceipts(id)
         await this.deps.store.connections.drop([id])
+        this.lastUsed.delete(id)
         // A choice that named only this account stays an empty choice, so the window gains nothing.
         for (const choice of this.deps.store.selections.all()) {
           if (!choice.connections.includes(id)) continue
@@ -502,10 +513,11 @@ export class IntegrationsServiceImpl implements IntegrationsService {
         throw new IntegrationError(`${app.name} cannot say what "${operation.id}" would do with this input, so it is not run`, 'INTEGRATION_INVALID_INPUT')
       }
     }
+    const connection = this.view(row, request.actor)
     return {
-      connection: this.view(row, request.actor),
+      connection,
       operation,
-      rule: row.rules[operation.id] ?? (operation.effect === 'read' ? 'allow' : 'ask'),
+      rule: connection.rules[operation.id] ?? (operation.effect === 'read' ? 'allow' : 'ask'),
       preview,
       digest: callDigest(row.id, operation.id, request.input),
     }
@@ -548,6 +560,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       try {
         if (limited) await checkPlace(app, operation, context, input, this.stored(row.id).scope)
         const answer = await operation.run(context, input)
+        this.lastUsed.set(row.id, this.now())
         await this.settle(row.id, undefined)
         const result = limited ? filterScope(app, operation, input, answer, this.stored(row.id).scope) : answer
         return scrubResult(result, await this.secrets(row.id, app, method))
@@ -647,6 +660,9 @@ export class IntegrationsServiceImpl implements IntegrationsService {
     const prepared = this.prepare({ actor, connection: id, operation, input })
     if (prepared.operation.effect !== 'read') {
       throw new IntegrationError(`"${operation}" changes something; a page runs it only after it showed what will change`, 'INTEGRATION_INVALID_INPUT')
+    }
+    if (prepared.operation.requireApproval === true && prepared.rule !== 'block') {
+      throw localizedIntegrationError('error.approvalRequired', 'INTEGRATION_NOT_ALLOWED', {}, { operation })
     }
     return this.pageResult(await this.call({
       actor, connection: id, operation, input, signal, approval: { digest: prepared.digest, by: actor.id },
@@ -937,6 +953,16 @@ export class IntegrationsServiceImpl implements IntegrationsService {
   }
 
   private view(row: ConnectionRow, actor: WorkspaceActor): ConnectionView {
+    // One projection for discovery, the settings page and execution, including connections from earlier app versions.
+    const rules = new Map(Object.entries(row.rules))
+    for (const operation of this.definitions.get(row.app)?.operations ?? []) {
+      if (operation.requireApproval === true && rules.get(operation.id) !== 'block') rules.set(operation.id, 'ask')
+    }
+    let latestReceiptAt = 0
+    for (const receipt of this.deps.store.receipts.all()) {
+      if (receipt.connection === row.id && receipt.at > latestReceiptAt) latestReceiptAt = receipt.at
+    }
+    const lastUsedAt = Math.max(this.lastUsed.get(row.id) ?? 0, latestReceiptAt)
     return {
       id: row.id,
       app: brandString<ConnectionView['app']>(row.app),
@@ -950,8 +976,9 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       status: row.status,
       ...row.problem === undefined ? {} : { problem: row.problem },
       ...row.checkedAt === undefined ? {} : { checkedAt: row.checkedAt },
+      ...lastUsedAt > 0 ? { lastUsedAt } : {},
       ...row.version === undefined ? {} : { version: row.version },
-      rules: row.rules,
+      rules: Object.fromEntries(rules),
       ...row.scope === undefined ? {} : { scope: row.scope },
       watching: row.watch || this.hub?.watched(row.id) === true,
       editable: mayEdit(this.deps.directory, row, actor),
@@ -1080,6 +1107,9 @@ export class IntegrationsServiceImpl implements IntegrationsService {
         continue
       }
       if (operation === undefined) throw new IntegrationError(`There is no operation "${id}" to set a rule for`, 'INTEGRATION_INVALID_INPUT')
+      if (operation.requireApproval === true && rule === 'allow') {
+        throw localizedIntegrationError('error.approvalRequired', 'INTEGRATION_NOT_ALLOWED', {}, { operation: id })
+      }
       if (rule === (operation.effect === 'read' ? 'allow' : 'ask')) rules.delete(id)
       else rules.set(id, rule)
     }
@@ -1169,7 +1199,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       ...found.version === undefined ? {} : { version: scrubText(found.version, secrets) },
     }
     // A new sign-in of an account that is connected already in the same principal scope renews it and keeps its rules.
-    const existing = record.tokens === undefined ? undefined : this.deps.store.connections.all().find(row =>
+    const existing = record.tokens === undefined || found.renewal === 'separate' ? undefined : this.deps.store.connections.all().find(row =>
       row.app === app.id && row.method === method.id && row.baseUrl === plan.baseUrl && row.account === account
       && row.ownerId === principal.member && row.spaceId === principal.spaceId
       && (row.principalScope ?? null) === expectedScope && !this.removing.has(row.id))
@@ -1387,6 +1417,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
       )
     }
     const done: ReceiptRow = { ...receipt, status: 'done', ...result.url === undefined ? {} : { url: result.url } }
+    this.lastUsed.set(row.id, done.at)
     await this.finish(done)
     await this.settle(row.id, undefined)
     return { ...result, receipt: this.receiptView(done) }

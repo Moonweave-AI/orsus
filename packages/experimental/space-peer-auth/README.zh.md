@@ -77,6 +77,10 @@ Client 通过 `spaceMemberSearch/localOwner` Remote 得知该绑定：它针对�
 
 只有所有者开启后（带 `comments` 的 `publishPageLink`，或 `setPageLinkComments`），链接才接收评论；新链接默认不接收。开启后页面列出公开评论，并给没有账号的访客一个纯表单，名字可不填。页面不运行脚本，不显示成员、邮箱或内部评论。以下情况拒绝提交：来自其他网站、不是表单编码、内容为空或超长、超过链接或网络地址的每小时上限、达到页面上限，以及链接已撤销、过期或已关闭评论。插件配置 `publicComments` 设置 `maxTextLength`（2000）、`maxNameLength`（60）、`perLinkPerHour`（30）、`perAddressPerHour`（10）和 `maxPerPage`（200），以及 `trustedProxies`（默认无）。每小时计数只保存在内存中。地址取自连接套接字，因此经反向代理时，请把 `trustedProxies` 设为代理的 IP 地址或 CIDR 网段；否则按地址的上限由所有访客共用。只有来自所列地址的连接才读取其 `X-Forwarded-For`（从右向左，跳过所列代理），因为其他人可以在其中写任意值；不是纯 IP 地址（不带端口）的值按套接字地址处理，也不读取标准的 `Forwarded` 头。IPv4 映射地址按 IPv4 计，IPv6 访客按 /64 网段限制。不是地址或网段的条目会在加载时报错。
 
+[从文件页新建会话](../../api/session-controller/README.zh.md)时，Host 要求调用者是当前所选空间已验证的所有者或管理员，并检查当前挂载及其写入主机。首次启动时可使用本地所有者绑定。退出已注册的账户、切换空间或禁用本地所有者自动绑定后，原项目不会保留隐式访问权。如果工作区不匹配、路径属于其他空间或调用者已改变，则拒绝请求。通过检查后，在所选空间记录会话发起人。
+
+只有当前控制者可以更改[桌面接管](../client-ui-environment-view/README.zh.md)期间的公网授权。在 Space 中，登录账户必须是 owner、admin 或 member。guest 获得的会话编辑授权不包含这项权限。
+
 在属于某个 Space 的 Session 中，Host 只接受 owner、admin 或 member 的发送、停止和回答；guest、非成员和身份不明的调用方会以 `remote-access/denied` 被拒绝。member 只能恢复自己的 Session，owner 或 admin 可恢复任意 Session。账户登录时，本机使用者按该账户的角色行事；在该账户并非 owner 的 Space 中，Host 把请求里的 `owner` 记为该账户，并拒绝指名他人的请求。不属于任何 Space 的 Session 显示在最早的活跃 Space 中，因此该 Space 的 guest 在 owner 或 admin 授权之前只能阅读，且始终不能恢复；其他调用方在其中仍保有 Space owner 的权限，未登录账户、在本机使用的 Host 也是如此。编辑请求以会话标题指称会话，没有标题时称为未命名会话（`an untitled Session`），从不显示会话 id。没有标题的会话在编辑申请中以空标题表示，由各位读者的界面用自己的语言称呼。
 
 <a id="understand-the-implementation"></a>

@@ -157,7 +157,7 @@ describe('automation authority and safety boundaries', () => {
         input: { repository: 'ada/one', title: 'Sent while disabled and deselected' },
       }],
     })
-    expect(created.isError).toBe(false)
+    expect(created.isError ? created.text : '').toBe('')
     const parsed = JSON.parse(created.text) as { id: string; running: boolean }
     expect(parsed.running).toBe(false)
 
@@ -172,7 +172,7 @@ describe('automation authority and safety boundaries', () => {
     expect(runEnabledExternal.isError).toBe(true)
     expect(world.server.requests.filter(req => req.method === 'POST').length - postsBefore).toBe(0)
 
-    // Creating an immediately active rule with an integration trigger for a connection deselected in this window is refused.
+    // A draft cannot subscribe to a connection deselected in this window.
     const watchAttempt = await world.tool('automation_create', {
       name: 'Watch deselected connection',
       trigger: { kind: 'integration', connection: conn.id, trigger: 'issue.opened' },
@@ -276,6 +276,48 @@ describe('automation authority and safety boundaries', () => {
     } as never)
     const boundAgent: Partial<Agent> = { session: { id: SessionId('sess-s1'), header: {} } as Agent['session'] }
     expect(automationCaller(callerCtx, boundAgent as Agent)).toBeUndefined()
+  })
+
+  it('names the Host owner for a Session with no recorded starter in a Space of several people', () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    ctx.provide('spaceRegistry', {
+      listMembers: () => [
+        { principalId: ada, role: 'owner', status: 'active' },
+        { principalId: 'someone-else', role: 'member', status: 'active' },
+      ],
+      getPrincipal: () => ({ kind: 'local-user' }),
+      getSessionWorkSet: () => undefined,
+    } as never)
+    const partial: Partial<Agent> = { session: { id: SessionId('fresh'), header: {} } as Agent['session'] }
+    const agent = partial as Agent
+    expect(automationCaller(ctx, agent)).toBeUndefined()
+    ctx.provide('resolveLocalSpaceOwner' as never, (() => ({ principalId: ada, spaceId: 's1' })) as never)
+    expect(automationCaller(ctx, agent)).toMatchObject({ member: ada, spaceId: 's1' })
+  })
+
+  it('requires a verified local binding, an active resident and an unambiguous human member', () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    const binding: { spaceId?: string } = {}
+    let state = 'active'
+    const people = [{ principalId: ada, role: 'owner', status: 'active' }]
+    ctx.provide('spaceRegistry', {
+      listMembers: () => people, getPrincipal: () => ({ kind: 'local-user' }), getSessionWorkSet: () => undefined,
+    } as never)
+    ctx.provide('residentBindings', { boundResidentId: () => ResidentId('analyst') } as never)
+    ctx.provide('residents', { get: () => ({ state, charter: { personaPage: { spaceId: '$local' } } }) } as never)
+    ctx.provide('localOrganizationSpace' as never, { readOwner: () => binding.spaceId === undefined ? undefined : binding } as never)
+    const agent: Partial<Agent> = { session: { id: SessionId('main'), header: {} } as Agent['session'] }
+    const resolve = () => automationCaller(ctx, agent as Agent)
+    expect(resolve()).toBeUndefined()
+    binding.spaceId = 's1'
+    expect(resolve()).toMatchObject({ member: ada, residentId: 'analyst', spaceId: binding.spaceId })
+    state = 'archived'
+    expect(resolve()).toBeUndefined()
+    state = 'active'
+    people.push({ principalId: 'bob', role: 'member', status: 'active' })
+    expect(resolve()).toBeUndefined()
   })
 
   it('preserves standing externalApproval on name-only edits and revokes it when trigger, conditions, or actions change', async () => {

@@ -475,6 +475,9 @@ describe('Plugin synchronization notice', () => {
 
   it('closes until another synchronization fails', () => {
     const { show } = notice({ syncing: false, failures: [{ id: 'a', message: 'first' }] })
+    // Only one close button exists on the notice card (no nested ErrorBar close button).
+    expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent))
+      .toEqual(['Close notice', 'Retry this page'])
     fireEvent.click(screen.getByRole('button', { name: 'Close notice' }))
     expect(screen.queryByRole('alert')).toBeNull()
     show({ syncing: false, failures: [{ id: 'a', message: 'second' }] })

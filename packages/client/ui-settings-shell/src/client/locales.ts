@@ -5,7 +5,7 @@ import type { SettingsFormLabels } from '@moonweaveai/orsus-client-ui-primitives
 /** Locale keys the page renders. */
 export type ShellSettingsLocaleKey =
   | 'title' | 'description' | 'executor' | 'bash' | 'pwsh'
-  | 'sandboxAndApproval' | 'sessionPermissions'
+  | 'sandboxAndApproval' | 'sessionPermissions' | 'secretRead' | 'secretReadAbsent'
   | 'timeoutMs' | 'timeoutMsHint' | 'maxOutputBytes' | 'maxOutputBytesHint'
   | 'overridden' | 'reset' | 'readOnly' | 'unavailable' | 'unavailableTitle'
   | 'save' | 'saving' | 'saveFailed' | 'invalidNumber'
@@ -18,6 +18,8 @@ export const en: Record<ShellSettingsLocaleKey, string> = {
   pwsh: 'PowerShell',
   sandboxAndApproval: 'Sandbox and approval',
   sessionPermissions: 'Set by Session permissions',
+  secretRead: 'Secret read protection',
+  secretReadAbsent: 'Not available for PowerShell: commands can read key files on this computer.',
   description: 'Limit how long each command may run and how much it may output.',
   timeoutMs: 'Time limit per command (ms)',
   timeoutMsHint: 'A command that runs longer is stopped.',
@@ -42,6 +44,8 @@ export const zh: Record<ShellSettingsLocaleKey, string> = {
   pwsh: 'PowerShell',
   sandboxAndApproval: '沙箱与命令审批',
   sessionPermissions: '由会话权限决定',
+  secretRead: '机密读取保护',
+  secretReadAbsent: 'PowerShell 暂不支持：命令能读到本机的密钥文件。',
   description: '限制每条命令最多能跑多久、最多输出多少内容。',
   timeoutMs: '命令超时（毫秒）',
   timeoutMsHint: '单条命令允许运行多久，超时即终止。',

@@ -1,4 +1,5 @@
 /** Password recovery form shared by the settings dialog and Desktop Welcome. */
+import { ErrorBar } from '@moonweaveai/orsus-client-ui-primitives'
 import { useEffect, useId, useRef, useState } from 'react'
 import css from './SignInDialog.module.css'
 
@@ -128,7 +129,7 @@ export function PasswordRecovery({ initialEmail, actions, headingId, onBack, t }
             {remaining > 0 ? t('resetResendIn').replace('{seconds}', String(remaining)) : t('resetResend')}
           </button>
         </>}
-        {error !== undefined && <p className={css.description} role="alert">{t(error)}</p>}
+        {error !== undefined && <ErrorBar onDismiss={() => { setError(undefined) }}>{t(error)}</ErrorBar>}
         <button type="submit" className={css.recoverySubmit} disabled={busy || (step === 'code' && token.trim() === '')}>
           {t(step === 'email' ? 'resetSend' : 'resetSave')}
         </button>

@@ -29,6 +29,9 @@ describe('readable-names SSOT', () => {
 
   it('sanitizes session titles without leaking opaque identifiers', () => {
     expect(formatReadableSessionTitle('  Quarterly planning  ')).toBe('Quarterly planning')
+    expect(formatReadableSessionTitle('Orion · automation:550e8400-e29b-41d4-a716-446655440000')).toBe('Orion')
+    expect(formatReadableSessionTitle('automation:550e8400-e29b-41d4-a716-446655440000', 'Task')).toBe('Task')
+    expect(formatReadableSessionTitle('My automation: notes')).toBe('My automation: notes')
     expect(formatReadableSessionTitle(undefined)).toBe('')
     expect(formatReadableSessionTitle('   ')).toBe('')
     expect(formatReadableSessionTitle('resident-550e8400-e29b-41d4-a716-446655440000')).toBe('')

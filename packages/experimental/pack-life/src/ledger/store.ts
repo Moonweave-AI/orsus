@@ -57,6 +57,7 @@ export type LedgerWorkspace = Pick<WorkspaceDomainService, 'act' | 'query' | 'ge
 const ACK_LIMIT = 24
 
 const LEDGER_COLUMNS = [
+  { id: 'date', name: 'Date', type: 'date', show: true },
   { id: 'merchant', name: 'Merchant', type: 'text', show: true },
   { id: 'amount', name: 'Amount', type: 'number', show: true },
   { id: 'currency', name: 'Currency', type: 'text', show: true },

@@ -827,6 +827,46 @@ describe('screen window level policy', () => {
     expect(screenWindowLevelForState({ kind: 'ready' })).toBe('floating')
   })
 
+  it('keeps a finished bar when Orsus is shown, and draws a point on the screen that holds it', () => {
+    for (const platform of ['darwin', 'win32', 'linux'] as const) {
+      const screen = new FakeScreenFacade([DISPLAY_PRIMARY, DISPLAY_SECONDARY])
+      const created: FakeBrowserWindow[] = []
+      const manager = new ScreenOverlayWindowManager({
+        preloadPath: '/p', platform, screenFacade: screen,
+        createWindow: (options) => { const win = new FakeBrowserWindow(options); created.push(win); return win },
+      })
+      manager.updateActivity({ kind: 'click', point: { x: 2000, y: 30 } }, { kind: 'working' })
+      expect(created[1]!.webContents.send).toHaveBeenLastCalledWith(SCREEN_OVERLAY_IPC.update,
+        expect.objectContaining({ activity: expect.objectContaining({ point: { x: 80, y: 30 } }) as object }))
+      expect(created[0]!.showInactive).not.toHaveBeenCalled()
+      expect(created[0]!.setVisibleOnAllWorkspaces).toHaveBeenCalledTimes(platform === 'win32' ? 0 : 1)
+      manager.dispose()
+    }
+  })
+
+  it('places display-relative positions on their own screen and keeps the cursor for typing and screenshots', () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY, DISPLAY_SECONDARY])
+    const created: FakeBrowserWindow[] = []
+    const manager = new ScreenOverlayWindowManager({
+      preloadPath: '/p', platform: 'win32', screenFacade: screen,
+      createWindow: (options) => { const win = new FakeBrowserWindow(options); created.push(win); return win },
+    })
+    const lastActivity = (window: number): unknown =>
+      (created[window]!.webContents.send as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1]
+    // The origin names the second screen, so a small local position is not mistaken for one on the first.
+    manager.updateActivity({ kind: 'click', point: { x: 100, y: 50 }, displayOrigin: { x: 1920, y: 0 } }, { kind: 'working' })
+    expect(lastActivity(1)).toMatchObject({ activity: { point: { x: 100, y: 50 } } })
+    expect(created[0]!.showInactive).not.toHaveBeenCalled()
+    for (const kind of ['type', 'capture'] as const) {
+      manager.updateActivity({ kind, displayOrigin: { x: 1920, y: 0 } })
+      expect(lastActivity(1)).toMatchObject({ activity: { kind, point: { x: 100, y: 50 } } })
+    }
+    // Scaled layouts may report another origin than Electron: the screen holding the position is used.
+    manager.updateActivity({ kind: 'move', point: { x: 10, y: 10 }, displayOrigin: { x: 2400, y: 0 } })
+    expect(lastActivity(1)).toMatchObject({ activity: { point: { x: 10, y: 10 } } })
+    manager.dispose()
+  })
+
   it('shows no overlay in ready unless marks exist, raises it while working, and lowers it when finished', () => {
     const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
     const created: FakeBrowserWindow[] = []
@@ -913,8 +953,8 @@ describe('screen window level policy', () => {
     start()
     shell.stopFromTray()
     expect(shell.inspect().overlays[0]?.visible).toBe(false)
-    expect(shell.inspect().bar.visible).toBe(false)
-    expect(alwaysOnTopLevels(bar).at(-1)).toBe(false)
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(alwaysOnTopLevels(bar).at(-1)).toBe('floating')
 
     start()
     shell.dispose()

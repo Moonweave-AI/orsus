@@ -201,6 +201,60 @@ describe('Dynamic socket candidates and runtime availability probing', () => {
     expect(winCandidates).toContain('\\\\.\\pipe\\docker_engine')
   })
 
+  it('provisions an explicit SSH host without a container runtime or local desktop volumes', async () => {
+    const ctx = new Context()
+    try {
+      await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+      await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date()) }),
+        Config({ providers: ['ssh'], defaultImage: GUI_IMAGE }))
+      ctx.environments.registerProvider(createStubSshProvider())
+      expect((await ctx.environments.probeRuntimeAvailability()).isolatedAvailable).toBe(false)
+      const image = `ssh/gpu-box@sha256:${'0'.repeat(64)}`
+      const result = await ctx.environments.createEnv({
+        owner: { kind: 'resident', id: 'ssh-owner' }, request: { provider: 'ssh', image }, autoFallbackToHost: true,
+      })
+      expect(result.record).toMatchObject({ provider: 'ssh', image, volumes: [] })
+      expect(result.degradedReason).toBeUndefined()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('refreshes the offline report on first startup and ignores a pre-start probe that finishes late', async () => {
+    const ctx = new Context()
+    try {
+      await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+      await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date()) }),
+        Config({ providers: ['docker'], defaultImage: GUI_IMAGE }))
+      const stub = createStubDockerProvider(false)
+      const probe = vi.fn(stub.provider.probe.bind(stub.provider))
+      const prepareRuntime = vi.fn(async () => {
+        stub.setAvailable(true)
+        return await stub.provider.probe()
+      })
+      ctx.environments.registerProvider({ ...stub.provider, probe, prepareRuntime })
+      const read = () => ctx.environments.cachedRuntimeAvailability!()
+      expect((await read()).isolatedAvailable).toBe(false)
+      const late = Promise.withResolvers<ProbeResult>()
+      probe.mockImplementationOnce(() => late.promise)
+      const old = ctx.environments.probeRuntimeAvailability()
+      await vi.waitFor(() => { expect(probe).toHaveBeenCalledTimes(2) })
+      await ctx.environments.resolve({ provider: 'docker' })
+      expect(prepareRuntime).toHaveBeenCalledOnce()
+      const reports = await Promise.all([read(), read()])
+      expect(reports.every(report => report.runtimeStatus === 'ready')).toBe(true)
+      late.resolve({ available: false, isolation: 'container' })
+      await old
+      expect((await read()).isolatedAvailable).toBe(true)
+      expect(probe).toHaveBeenCalledTimes(4)
+      stub.setAvailable(false)
+      await ctx.environments.resolve({ providers: ['docker'] }).catch(() => undefined)
+      expect((await read()).isolatedAvailable).toBe(false)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('reports ready, image-missing, degraded-host, and runtime-unavailable statuses cleanly', async () => {
     const ctx = new Context()
     try {

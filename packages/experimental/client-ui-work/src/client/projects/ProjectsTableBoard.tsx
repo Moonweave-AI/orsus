@@ -3,9 +3,8 @@
  */
 
 import { useState } from 'react'
-import { ChevronDown, Diamond, ExternalLink, Plus, Target } from 'lucide-react'
+import { ChevronDown, Diamond, ExternalLink, Target } from 'lucide-react'
 import {
-  Button,
   ChangeChip,
   Figure,
   IconTile,
@@ -44,8 +43,6 @@ export interface ProjectsListLayoutProps {
   readonly onEdit: (project: Project) => void
   /** Opens the milestones dialog for a project. */
   readonly onMilestones: (project: Project) => void
-  /** Opens the New Project dialog from empty group actions. */
-  readonly onNewProject?: (() => void) | undefined
   /** True when mutations are disabled. */
   readonly ro: boolean
 }
@@ -89,6 +86,7 @@ export function ProjectsTable({
           <span className={css['pj-ptbl-team']}>{t('proj.col.team')}</span>
           <span className={css['pj-ptbl-prog']}>{t('proj.col.done')}</span>
           <span className={css['pj-ptbl-due']}>{t('proj.col.dates')}</span>
+          <span aria-hidden="true" />
         </div>
 
         {groups.map(({ group, items }) => {
@@ -206,7 +204,6 @@ export function ProjectsBoard({
   onViewTasks,
   onEdit,
   onMilestones,
-  onNewProject,
   ro,
 }: ProjectsListLayoutProps) {
   const t = useT()
@@ -236,11 +233,6 @@ export function ProjectsBoard({
                 {items.length === 0 && (
                   <div className={css['pj-emptyLine']}>
                     <span className={cx(css['t-caption'], css['c3'])}>{t('proj.emptyGroup')}</span>
-                    {!ro && onNewProject !== undefined && group !== 'finished' && (
-                      <Button variant="ghost" size="xs" icon={<Plus size={12} />} onClick={onNewProject}>
-                        {t('newProject')}
-                      </Button>
-                    )}
                   </div>
                 )}
               </div>

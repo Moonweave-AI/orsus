@@ -110,6 +110,7 @@ class ClaudeCodeProvider implements SubagentProvider {
     }
     const spec: ClaudeCodeRunSpec = {
       cwd,
+      executable: this.ctx.get('harnessRegistry')?.executableOf('claude-code'),
       ...this.config.model === undefined ? {} : { model: this.config.model },
       permissionMode: this.config.permissionMode,
       env: this.config.env,
@@ -192,8 +193,11 @@ export function apply(ctx: Context, config: Config): void {
           signal: request.signal,
         }, {
           cwd,
-          ...resolved.model === undefined ? {} : { model: resolved.model },
-          permissionMode: resolved.permissionMode,
+          executable: scope.harnessRegistry.executableOf('claude-code'),
+          // The worker's model wins over the one the deployment fixed.
+          ...(request.descriptor.model ?? resolved.model) === undefined ? {} : { model: request.descriptor.model ?? resolved.model },
+          // `dontAsk` never reaches the approval bridge, so a worker would be refused without anyone being asked.
+          permissionMode: resolved.permissionMode === 'dontAsk' ? 'default' : resolved.permissionMode,
           env: { ...resolved.env, ...(request.env ?? {}) },
           disposeGraceMs: resolved.disposeGraceMs,
           harnessId: request.descriptor.id,
@@ -231,7 +235,7 @@ export function apply(ctx: Context, config: Config): void {
               telemetry: handle.telemetry(),
             }
           }),
-          steer: message => handle.steer(message),
+          // No `steer`: a one-prompt SDK query takes no further input, so the scheduler keeps the message for the next turn.
           interrupt: () => { handle.interrupt() },
           dispose: () => handle.dispose(),
         }

@@ -1,6 +1,6 @@
 /** Live, authorized workspace references with compact, card, and full presentations. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
+import { ErrorBar,
   Button,
   Input,
   Menu,
@@ -20,6 +20,7 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { parseContentReferenceLink, type SpaceContentReference } from '@moonweaveai/orsus-space/references'
 import type { SpaceResolvedContentReference, SpaceReferenceCandidate } from '@moonweaveai/orsus-api-space-controller/types'
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import type { SpaceBlock } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { ProjectMentionProps } from './SpaceProjectMentions.tsx'
@@ -71,7 +72,7 @@ export function SpaceLinkedContent({ block, t, locked, onChange, loadContentRefe
     void resolveContentReference(reference, abort.signal).then((value) => {
       if (!abort.signal.aborted) setResolved(value)
     }, (failure: unknown) => {
-      if (!abort.signal.aborted) setError(failure instanceof Error ? failure.message : String(failure))
+      if (!abort.signal.aborted) setError(spaceFailureText(failure, t))
     })
     return () => { abort.abort() }
   }, [block.url, resolveContentReference, visible, attempt, currentRevision, t])
@@ -80,7 +81,7 @@ export function SpaceLinkedContent({ block, t, locked, onChange, loadContentRefe
     let active = true
     const timer = setTimeout(() => {
       void loadContentReferences(query).then((value) => { if (active) setCandidates(value.candidates) }, (failure: unknown) => {
-        if (active) setError(failure instanceof Error ? failure.message : String(failure))
+        if (active) setError(spaceFailureText(failure, t))
       })
     }, 120)
     return () => { active = false; clearTimeout(timer) }
@@ -90,7 +91,7 @@ export function SpaceLinkedContent({ block, t, locked, onChange, loadContentRefe
   }
   const open = (): void => {
     void onOpenReference?.(block.url).catch((failure: unknown) => {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      setError(spaceFailureText(failure, t))
     })
   }
   const original = resolved?.selectedText ?? (resolved?.body?.kind === 'text' ? resolved.body.text : '')
@@ -153,7 +154,7 @@ export function SpaceLinkedContent({ block, t, locked, onChange, loadContentRefe
       ? <LinkedDirectory key={block.url} reference={resolved.reference} load={loadContentReferences}
         open={onOpenReference} t={t} compact />
       : <p className={css.preview}>{details || t('linkedContent.openPreview')}</p>}</>}
-    {error === null ? null : <div className={css.error} role="alert">{error}<Button variant="ghost" size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('reference.retry')}</Button></div>}
+    {error === null ? null : <ErrorBar>{error}<Button variant="ghost" size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('reference.retry')}</Button></ErrorBar>}
     {block.display !== 'full' || resolved === null ? null : <div className={css.body} role="region" aria-label={title} tabIndex={0}>
       {resolved.kind === 'session' && resolved.reference.seq === undefined && loadContentReferences !== undefined
         ? <LinkedConversation key={block.url} reference={resolved.reference} load={loadContentReferences} open={onOpenReference} t={t} />
@@ -200,7 +201,7 @@ function LinkedDirectory({ reference, load, open, t, compact = false }: {
     void load('', current).then((result) => {
       if (active) { setItems(result.candidates); setTruncated(result.truncated) }
     }, (failure: unknown) => {
-      if (active) setError(failure instanceof Error ? failure.message : String(failure))
+      if (active) setError(spaceFailureText(failure, t))
     })
     return () => { active = false }
   }, [current, load])
@@ -212,11 +213,11 @@ function LinkedDirectory({ reference, load, open, t, compact = false }: {
       const folder = target?.type === 'project' && target.kind === 'directory'
       return <button key={item.url} type="button" title={item.description ?? item.label} onClick={() => {
         if (folder && !compact) setPath(value => [...value, target])
-        else void open?.(item.url).catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : String(failure)) })
+        else void open?.(item.url).catch((failure: unknown) => { setError(spaceFailureText(failure, t)) })
       }}>{folder ? <IconFolderOpenOutlineRegular size={16} /> : <FileTypeIcon path={item.label} size={16} />}
         <span>{item.label}</span></button>
     })}
-    {error === null ? null : <p role="alert">{error}</p>}
+    {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     {truncated && !compact ? <p className={css.notice}>{t('reference.narrow')}</p> : null}
   </div>
 }
@@ -242,7 +243,7 @@ function LinkedConversation({ reference, load, open, t }: {
     setPending(true); setError(null)
     void load('', reference).then((result) => {
       if (active) { setMessages(result.candidates.toReversed()); setBefore(result.nextBeforeSeq) }
-    }, (failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : String(failure)) })
+    }, (failure: unknown) => { if (active) setError(spaceFailureText(failure, t)) })
       .finally(() => { if (active) setPending(false) })
     return () => { active = false }
   }, [load, reference])
@@ -251,15 +252,15 @@ function LinkedConversation({ reference, load, open, t }: {
       setPending(true); setError(null)
       void load('', reference, before).then((result) => {
         setMessages(current => [...result.candidates.toReversed(), ...current]); setBefore(result.nextBeforeSeq)
-      }, (failure: unknown) => { setError(failure instanceof Error ? failure.message : String(failure)) })
+      }, (failure: unknown) => { setError(spaceFailureText(failure, t)) })
         .finally(() => { setPending(false) })
     }}>{t('reference.earlier')}</Button>}
     {messages.map(message => <article key={message.url}>
       <MarkdownText text={message.label} labels={{ code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') }, footnotes: t('markdown.footnotes') }} />
       <Button size="sm" variant="ghost" onClick={() => {
-        void open?.(message.url).catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : String(failure)) })
+        void open?.(message.url).catch((failure: unknown) => { setError(spaceFailureText(failure, t)) })
       }}>{t('reference.openSource')}<IconChevronRightOutlineRegular size={14} /></Button>
     </article>)}
-    {error === null ? null : <p role="alert">{error}</p>}
+    {error === null ? null : <ErrorBar>{error}</ErrorBar>}
   </div>
 }

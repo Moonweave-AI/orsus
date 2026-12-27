@@ -68,7 +68,7 @@ kind: "package-reference"
 | `adapters.qq.enabled` | `false` | 启动 QQ 机器人适配器及其回调路由。 |
 | `adapters.qq.path`、`appIdCredential`、`appSecretCredential` | 启用时必填 | 回调路径，以及机器人 app id 与机器人 secret（用于派生签名密钥）的凭据引用。 |
 | `adapters.qq.principals` | 无 | `{ externalId, role }` 条目，`externalId` 为 QQ 用户 openid。 |
-| `adapters.qq.tokenUrl` | `https://bots.qq.com/app/getAppAccessToken` | 签发访问令牌的 URL。 |
+| `adapters.qq.tokenUrl` | `https://api.bot.qq.com/app/getAppAccessToken` | 签发访问令牌的 URL。 |
 | `adapters.slack.enabled` | `false` | 启动 Slack 适配器及其事件路由。 |
 | `adapters.slack.path`、`botTokenCredential`、`signingSecretCredential` | 启用时必填 | 事件路径，以及 bot 令牌与签名密钥的凭据引用。 |
 | `adapters.slack.principals` | 无 | `{ externalId, role }` 条目，`externalId` 为 Slack 成员 id。 |
@@ -76,7 +76,7 @@ kind: "package-reference"
 | `adapters.discord.path`、`botTokenCredential`、`publicKeyCredential` | 启用时必填 | 交互路径，以及 bot 令牌与应用公钥（64 个十六进制字符）的凭据引用。 |
 | `adapters.discord.principals` | 无 | `{ externalId, role }` 条目，`externalId` 为 Discord 用户 id。 |
 | `adapters.discord.acknowledgementText` | `Received.` | 交互应答向运行命令的用户显示的私密回复。 |
-| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`、`https://api.sgroup.qq.com`、`https://slack.com`、`https://discord.com/api/v10` | `wecomWechat`、`qq`、`slack` 与 `discord` 的平台 API 基础 URL：`https`，或回环主机上的 `http`。 |
+| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`、`https://api.bot.qq.com`、`https://slack.com`、`https://discord.com/api/v10` | `wecomWechat`、`qq`、`slack` 与 `discord` 的平台 API 基础 URL：`https`，或回环主机上的 `http`。 |
 | `adapters.<platform>.maxBodyBytes`、`requestTimeoutMs` | `262144`、`15000` | 接受的最大回调请求体，以及平台 API 请求被中止前的毫秒数。 |
 | `adapters.<platform>.replayWindowSeconds` | `300` | 已签名时间戳与时钟之间允许的最大秒数差。 |
 | `adapters.email.enabled` | `false` | 启动电子邮件适配器及其轮询循环。 |

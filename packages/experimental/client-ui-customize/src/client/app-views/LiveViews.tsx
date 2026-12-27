@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink, RefreshCw } from 'lucide-react'
-import { Button, IconButton, Skeleton, Tabs, Tag, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconButton, Skeleton, Tabs, Tag, Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AppView, LiveView, ReadView, ResultView } from '@moonweaveai/orsus-experimental-integrations'
 import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -380,10 +380,10 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
       </div>
 
       {failure !== null && (
-        <div className={css.inlineNotice} data-tone={failure.uncertain ? undefined : 'danger'} role="alert">
+        <ErrorBar tone={failure.uncertain ? 'warning' : 'danger'}>
           <span>{describeFailure(failure, app.name, false, t)}</span>
           {!failure.uncertain && <Button size="xs" variant="secondary" disabled={applying} onClick={refresh}>{t('live.retry')}</Button>}
-        </div>
+        </ErrorBar>
       )}
 
       {loading && answer === null && failure === null && <ViewSkeleton kind={resultView?.kind} label={t('view.loading')} />}

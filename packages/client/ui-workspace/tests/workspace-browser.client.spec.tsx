@@ -216,7 +216,7 @@ describe('SessionManager', () => {
       request={vi.fn()}
     />)
     expect(screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0]?.textContent))
-      .toEqual(['Pinned workQA', 'Active workQA'])
+      .toEqual(['Pinned workQA', 'Active workQA', 'Internal work项目'])
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Pinned-model' } })
     expect(screen.getAllByRole('row')).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Pinned work' }))
@@ -524,7 +524,7 @@ describe('WorkspaceBrowser', () => {
       ...screen.getAllByRole('menuitemcheckbox'),
       ...screen.getAllByRole('menuitem'),
     ].map(item => item.textContent)).toEqual([
-      '按工作区', '最近活动', '按目录层级', '手动排序', '管理工作会话',
+      '按工作区', '最近活动', '按类型', '按目录层级', '手动排序', '管理工作会话',
     ])
     fireEvent.click(screen.getByRole('menuitemradio', { name: '最近活动' }))
     // Store-driven flip: heading changes, rows flatten newest-first, group headers gone.
@@ -2810,18 +2810,19 @@ describe('Workspace tree grouping', () => {
   })
 })
 
-it('keeps project executions out of root conversations while retaining authorized search access', async () => {
+it('lists authorized project executions with their kind and keeps private sessions out of search', async () => {
   localStorage.clear()
   createWorkspaceViewStore().create().actions.setGroupBy('flat')
   const entries = sessionState([
     summary('conversation', 1, { displayTitle: 'Research conversation' }),
-    summary('execution', 2, { displayTitle: 'Research execution' }),
+    summary('execution', 2, { origin: 'subagent', displayTitle: 'Research execution' }),
     summary('private', 3, { displayTitle: 'Research private' }),
   ])
   mount({ useSessions: hook(entries), useSessionHierarchy: selector => selector({ paths: new Map(),
     executions: new Set([sid('execution')]), hidden: new Set([sid('private')]), pending: false, error: null }) })
   expect(screen.getByText('Research conversation')).toBeTruthy()
-  expect(screen.queryByText('Research execution')).toBeNull()
+  expect(screen.getByText('Research execution')).toBeTruthy()
+  expect(screen.getByRole('img', { name: '项目' })).toBeTruthy()
   fireEvent.change(screen.getByPlaceholderText('会话、工作区或智能体'), { target: { value: 'Research' } })
   await waitFor(() => { expect(screen.getByText('Research execution')).toBeTruthy() })
   expect(screen.queryByText('Research private')).toBeNull()

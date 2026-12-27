@@ -27,7 +27,10 @@
     "src/side-chat.ts",
     "src/skill-catalog.ts",
     "src/readable-names.ts",
-    "src/usage-report.ts"
+    "src/space-rights.ts",
+    "src/open-issue.ts",
+    "src/usage-report.ts",
+    "src/work-session.ts"
   ],
   "references": [
     {

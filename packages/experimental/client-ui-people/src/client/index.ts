@@ -18,10 +18,12 @@ import { en, NS, zh, type PeopleKey } from './locales.ts'
 import { Org, type InviteTrigger, type MemberPageOpenTrigger, type ProfileOpenRequest, type ProfileOpenTrigger } from './Org.tsx'
 import { PersonPeek, ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX, type OpenRelatedEntity } from './Peek.tsx'
 import type { AgentProfileTab } from './Profile.tsx'
+import type { OpenAgentComputer } from './Peek.tsx'
+import type { WorksAloneApi, WorksAloneRemote } from './WorksAlone.tsx'
 import { OrgIcon } from './OrgIcon.tsx'
 import { teamDisplayName } from './team-name.ts'
 import './types.ts'
-export type { AgentEnvironment, AllowanceEntity, Duty, PersonEntity, RoleEntity, TeamEntity, Waiting } from './types.ts'
+export type { AgentEnvironment, AllowanceEntity, PersonEntity, RoleEntity, TeamEntity, Waiting } from './types.ts'
 export type { AgentProfileTab } from './Profile.tsx'
 
 declare module '@moonweaveai/cordis' {
@@ -225,7 +227,30 @@ export function apply(ctx: Context): void {
   }
   const Authorized = kit.memberPage(ctx.uiSpaceMemberAccess, Org, () => t('error.unauthenticated'), { onSignIn: openSignIn })
   const openPeek = (id: string): void => { ctx.sidePeek.open({ kind: PEOPLE_PEEK, id: brandString<PeekId>(id) }) }
+  const worksAlone: WorksAloneApi = {
+    remote: () => kit.optionalService(ctx, 'remote.residentProfile') as WorksAloneRemote | undefined,
+    openSession: (sessionId) => {
+      const workspace = kit.optionalService(ctx, 'uiWorkspace') as { openSession(id: string): void } | undefined
+      workspace?.openSession(sessionId)
+    },
+  }
+  // Read at render, so the button follows whether the Environment tab is installed.
+  const computerProps = (): { openComputer?: OpenAgentComputer } => {
+    const tab = (typeof ctx.get === 'function' ? kit.optionalService(ctx, 'environmentViewTab') : undefined) as { openResidentComputer?: OpenAgentComputer } | undefined
+    if (tab?.openResidentComputer === undefined) return {}
+    const open = tab.openResidentComputer
+    return {
+      openComputer: async (residentId, surface) => {
+        const refused = await open(residentId, surface)
+        // The side peek would cover the computer that just opened beside the page.
+        if (refused === undefined) ctx.sidePeek.close()
+        return refused
+      },
+    }
+  }
   const injected = () => ({
+    ...computerProps(),
+    worksAlone,
     hooks: { model: commands.source, signedInName },
     openMemberSignIn: members === undefined ? undefined : () => { members.openSignIn() },
     commands,

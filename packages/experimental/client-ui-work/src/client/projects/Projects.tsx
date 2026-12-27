@@ -1,8 +1,8 @@
 /** Projects & tasks page: Tasks and Projects tabs, Project page, saved views, filters, layouts, and create dialogs. */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Bookmark, Diamond, Download, History, Search, Tags, Trash2, Upload } from 'lucide-react'
-import { kit, Button, EmptyState, ErrorState } from '@moonweaveai/orsus-client-ui-primitives'
+import { Bookmark, LogOut, RotateCcw, Save, Diamond, Download, History, Search, Tags, Trash2, Upload } from 'lucide-react'
+import { kit, Button, EmptyState, ErrorState, isComposingKey, modalSelector } from '@moonweaveai/orsus-client-ui-primitives'
 import { CalendarPage } from '../calendar/Calendar.tsx'
 import { BoardView } from './BoardView.tsx'
 import { FilterChips, applyFilters, emptyFilters, filterCount, type FKey, type Filters } from './Filters.tsx'
@@ -199,11 +199,13 @@ function ProjectsWorkspaceBody({
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || isComposingKey(e) || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+      if (document.querySelector(modalSelector) !== null) return
       const el = e.target instanceof Element ? e.target : null
       const htmlEl = e.target instanceof HTMLElement ? e.target : null
       const editing = (htmlEl !== null && htmlEl.isContentEditable)
-        || (el !== null && el.closest('input,textarea,select,[contenteditable]') !== null)
-      if (editing || e.metaKey || e.ctrlKey || e.altKey) return
+        || (el !== null && el.closest('input,textarea,select,[contenteditable],[role="dialog"]') !== null)
+      if (editing) return
       if (!work.readOnly && e.key.toLowerCase() === 'c' && tab === 'tasks' && (view === 'list' || view === 'board')) {
         e.preventDefault()
         // The list draws the new-task row, so without a list the dialog opens.
@@ -232,7 +234,7 @@ function ProjectsWorkspaceBody({
       agent: agentId,
       task: x.id,
       project: x.project,
-      title: `${x.id}: ${x.title[0]}`,
+      title: x.title[0],
     }), {
       ok: t('runStarted'),
       onOk: (result) => {
@@ -380,15 +382,15 @@ function ProjectsWorkspaceBody({
           role: 'menuitemradio',
           onSelect: () => { applyView(v) },
         })),
-        ...(work.views.length > 0 ? [{ type: 'sep' } as const] : []),
+        ...(work.views.length > 0 && (view !== 'list' || modified) ? [{ type: 'sep' } as const] : []),
         ...(current !== undefined && modified ? [
-          { id: 'update', label: t('updateViewWithCurrentSettings'), onSelect: () => { void d.act(() => actions.updateView({ id: current.id, patch: { layout: cur.view, group: cur.by, filters: cur.filters, q: cur.q } }), { ok: t('viewUpdated') }) } },
-          { id: 'reset', label: t('resetToSavedView'), onSelect: () => { applyView(current) } },
+          { id: 'update', icon: Save, label: t('updateViewWithCurrentSettings'), onSelect: () => { void d.act(() => actions.updateView({ id: current.id, patch: { layout: cur.view, group: cur.by, filters: cur.filters, q: cur.q } }), { ok: t('viewUpdated') }) } },
+          { id: 'reset', icon: RotateCcw, label: t('resetToSavedView'), onSelect: () => { applyView(current) } },
         ] : []),
-        ...(view === 'list' ? [{ type: 'sep' } as const, ...groupOpts.map((g): kit.MenuEntry => ({ id: `g-${g.id}`, label: t('groupByP1', { p1: g.label }), checked: by === g.id, role: 'menuitemradio', onSelect: () => { setBy(g.id as GroupBy); setSel(new Set()) } })), { type: 'sep' } as const] : []),
+        ...(view === 'list' ? [...(work.views.length > 0 ? [{ type: 'sep' } as const] : []), ...groupOpts.map((g): kit.MenuEntry => ({ id: `g-${g.id}`, label: t('groupByP1', { p1: g.label }), checked: by === g.id, role: 'menuitemradio', onSelect: () => { setBy(g.id as GroupBy); setSel(new Set()) } })), { type: 'sep' } as const] : []),
         { id: 'save', label: t('saveCurrentView'), disabled: work.readOnly, onSelect: () => { setDlg('saveview') } },
         { id: 'manage', label: t('manageViews2'), disabled: work.readOnly, onSelect: () => { setMore('views') } },
-        ...(activeView === null ? [] : [{ id: 'none', label: t('leaveView'), onSelect: () => { setActiveView(null); setFilters(emptyFilters()); setQ('') } }]),
+        ...(activeView === null ? [] : [{ id: 'none', icon: LogOut, label: t('leaveView'), onSelect: () => { setActiveView(null); setFilters(emptyFilters()); setQ('') } }]),
       ]} />
   )
 
@@ -398,7 +400,7 @@ function ProjectsWorkspaceBody({
         <ProjectToolbar>
           <kit.Segmented collapse items={layouts} value={view} onChange={(v) => { setView(v); setComposing(null) }} />
           {moreMenu}
-          <Button variant={phase === 'empty' || peeked !== undefined ? 'secondary' : 'primary'} size="sm" icon={<G.plus size={16} />} kbd="C" disabled={work.readOnly} onClick={() => { setTaskPreset(undefined); setDlg('task') }}>{t('newTask')}</Button>
+          <Button variant={peeked !== undefined ? 'secondary' : 'primary'} size="sm" icon={<G.plus size={16} />} kbd="C" disabled={work.readOnly} onClick={() => { setTaskPreset(undefined); setDlg('task') }}>{t('newTask')}</Button>
         </ProjectToolbar>
       )}
       {tab === 'projects' && openProject === undefined && (
@@ -453,7 +455,6 @@ function ProjectsWorkspaceBody({
                 onEditProject={setEditProj}
                 onMilestones={(p) => { setMsProject(p.id); setMore('milestones') }}
                 onOpenTask={revealTask}
-                onNewProject={() => { setDlg('project') }}
                 moreMenu={moreMenu}
               />
             )}
@@ -479,9 +480,9 @@ function ProjectsWorkspaceBody({
                 : phase === 'error' ? (
                   <ErrorState title={t('tasks.loadFailed')} desc={t('error.safeDesc')} retryLabel={t('retry')} onRetry={onRetry} />
                 ) : empty ? (
-                  <EmptyState illustration="tasks" title={t('noTasksYet')} body={t('writeDownOneThingTo')} action={work.readOnly ? undefined : <Button variant="primary" size="md" icon={<G.plus size={16} />} onClick={() => { setTaskPreset(undefined); setDlg('task') }}>{t('newTask')}</Button>} />
+                  <EmptyState compact title={t('noTasksYet')} />
                 ) : visible.length === 0 ? (
-                  <EmptyState illustration="search-none" title={t('noTasksMatch')} body={t('tasks.noMatchDesc')} filtered={{ count: t(tasks.length === 1 ? 'tasks.one' : 'tasks', { n: tasks.length }), text: t('hiddenByFiltersText'), action: t('clearFilters'), onAction: () => { setFilters(emptyFilters()); setQ('') } }} />
+                  <EmptyState illustration="search-none" title={t('noTasksMatch')} filtered={{ count: t(tasks.length === 1 ? 'tasks.one' : 'tasks', { n: tasks.length }), text: t('hiddenByFiltersText'), action: t('clearFilters'), onAction: () => { setFilters(emptyFilters()); setQ('') } }} />
                 ) : view === 'list' ? <ListView tasks={visible} by={by} ops={ops} peekId={peekId} sel={sel} setSel={setSel} composing={work.readOnly ? null : composing} setComposing={setComposing} total={tasks.length} onManageLabels={() => { setMore('labels') }} />
                   : view === 'board' ? (
                     <div className={cx(css['pj-scroll'], css['pj-scroll-x'])}><BoardView tasks={visible} ops={ops} peekId={peekId} composing={work.readOnly ? null : composing} setComposing={setComposing} /></div>

@@ -102,7 +102,7 @@ describe('Domain 1A Space Docs rebuild', () => {
     // ArrowDown moves selection from Ana (0) to Scout (1), Enter inserts mention without submitting comment
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(input.value).toContain('[Scout](orsus://agent/agent-scout)')
+    expect(input.value).toBe('Review with @Scout ')
     expect(runSpy).not.toHaveBeenCalled()
 
     // Escape dismisses menu
@@ -110,6 +110,11 @@ describe('Domain 1A Space Docs rebuild', () => {
     expect(screen.getByRole('listbox')).toBeTruthy()
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByRole('listbox')).toBeNull()
+
+    // The field shows the name; the stored comment keeps the link, so it follows a rename.
+    fireEvent.change(input, { target: { value: 'Review with @Scout now' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(runSpy).toHaveBeenCalledWith('createComment', expect.objectContaining({ text: 'Review with [Scout](orsus://agent/agent-scout) now' }))
     controller.dispose()
   })
 

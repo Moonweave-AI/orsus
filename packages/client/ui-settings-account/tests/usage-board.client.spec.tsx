@@ -34,7 +34,7 @@ describe('UsageBoard', () => {
     expect(within(screen.getByRole('region', { name: en.usageAnswers })).getByText('1')).toBeTruthy()
     expect(within(screen.getByRole('region', { name: en.usageToolCalls })).getByText('2')).toBeTruthy()
     expect(within(screen.getByRole('region', { name: en.usageCached })).getByText('75%')).toBeTruthy()
-    expect(within(screen.getByRole('list', { name: en.usageTools })).getByText('bash')).toBeTruthy()
+    expect(within(screen.getByRole('list', { name: en.usageTools })).getByText('Bash')).toBeTruthy()
   })
 
   it('goes back one range at a time and only as far as records reach', async () => {
@@ -56,7 +56,7 @@ describe('UsageBoard', () => {
     show({
       points: [
         point(at(1), { sessionId: resident, title: undefined }), point(at(1), { sessionId: 'child', parentId: resident, output: 40 }),
-        point(at(1), { sessionId: unnamed, title: unnamed, output: 30 }), point(at(1), { output: 20 }),
+        point(at(1), { sessionId: unnamed, title: unnamed, output: 30 }), point(at(1), { title: `Launch · automation:${unnamed}`, output: 20 }),
       ],
     }, zh)
     const chats = within(await screen.findByRole('list', { name: zh.usageChats }))

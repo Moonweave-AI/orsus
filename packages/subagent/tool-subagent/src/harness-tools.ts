@@ -9,10 +9,10 @@
 import { symbols, type Context } from '@moonweaveai/cordis'
 import { scopeOf } from '@moonweaveai/orsus-scope'
 import { defineTool } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-working-directory'
 import type {
   HarnessRunPriority,
 } from '@moonweaveai/orsus-subagent'
-import { HARNESS_CAPABILITY_KEYS } from '@moonweaveai/orsus-subagent'
 
 /** Agent scopes, or registries for tools registered outside a scope, that already carry the tools. */
 const mounted = new WeakSet<object>()
@@ -42,8 +42,8 @@ export function registerHarnessTools(ctx: Context): void {
     const listHarnessesTool = defineTool({
       name: 'list_harnesses',
       description:
-        'List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, '
-        + 'and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization.',
+        'List the command-line agents installed on this computer and switched on (Claude Code, Codex, Gemini CLI and others), '
+        + 'with their health, version and sign-in state.',
       parameters: {
         probe: {
           type: 'boolean',
@@ -82,10 +82,9 @@ export function registerHarnessTools(ctx: Context): void {
       },
       isConcurrencySafe: () => true,
       async execute(args, exec) {
-        const descriptors = args.probe === true
-          ? await scope.harnessRegistry.probeAll(exec.signal)
-          : scope.harnessRegistry.listHarnesses()
-        return descriptors.map(entry => ({
+        // The probe cache keeps this cheap; without it an unprobed CLI would read as missing.
+        const descriptors = await scope.harnessRegistry.probeAll(exec.signal, { force: args.probe === true })
+        return descriptors.filter(entry => entry.id !== 'orsus' && entry.installed && entry.enabled).map(entry => ({
           id: entry.id,
           family: entry.family,
           displayName: entry.displayName,
@@ -103,48 +102,29 @@ export function registerHarnessTools(ctx: Context): void {
     const dispatchHarnessTool = defineTool({
       name: 'dispatch_harness',
       description:
-        'Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, '
-        + 'optional isolated Git worktree provisioning, and automatic failover.',
+        'Start another command-line agent (Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Cursor, Grok and more; '
+        + 'see list_harnesses) as a worker on one part of the current task. It runs in this folder under this Session\'s '
+        + 'approvals while you keep working, and its result reaches you as a message; do not poll or repeat its work. '
+        + 'The worker does not see this conversation, so give it everything it needs in the prompt.',
       parameters: {
         description: {
           type: 'string',
           required: true,
-          description: 'Short (3-6 word) label describing this task.',
+          description: 'Short (3-6 word) name of the task, shown to the person.',
         },
         prompt: {
           type: 'string',
           required: true,
-          description: 'Complete self-contained task prompt for the selected harness.',
+          description: 'Complete self-contained task for the worker.',
         },
         harness: {
           type: 'string',
-          description: 'Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id).',
-        },
-        required_capabilities: {
-          type: 'array',
-          items: { type: 'string', enum: [...HARNESS_CAPABILITY_KEYS] },
-          description: 'Optional capabilities required from candidate harnesses.',
-        },
-        priority: {
-          type: 'string',
-          enum: [...PRIORITY_VALUES],
-          description: 'Scheduling priority (urgent, high, normal, low). Defaults to normal.',
+          required: true,
+          description: 'CLI agent id from list_harnesses, e.g. claude-code, codex, gemini-cli, grok.',
         },
         isolate_worktree: {
           type: 'boolean',
-          description: 'Provision an isolated Git worktree and branch for this run.',
-        },
-        allow_failover: {
-          type: 'boolean',
-          description: 'Fail over automatically to the next healthy harness on startup/quota error (default true).',
-        },
-        cwd: {
-          type: 'string',
-          description: 'Optional working directory override.',
-        },
-        budget_usd: {
-          type: 'number',
-          description: 'Optional USD budget cap for this run.',
+          description: 'Run in a separate Git worktree and branch, for workers that edit the same files.',
         },
       },
       output: {
@@ -165,28 +145,26 @@ export function registerHarnessTools(ctx: Context): void {
         }],
       },
       isConcurrencySafe: () => true,
-      execute(args, exec) {
+      async execute(args, exec) {
+        const directory = scope.get('workingDirectory')
+        // An unchecked CLI reads as missing; the probe cache keeps a second call cheap.
+        if (scope.harnessRegistry.getHarness(args.harness) !== undefined)
+          await scope.harnessRegistry.probeHarness(args.harness, exec.signal)
         const record = scope.harnessScheduler.dispatch({
           prompt: args.prompt,
           label: args.description,
-          ...args.harness === undefined ? {} : { preferredHarness: args.harness },
-          ...args.required_capabilities === undefined
-            ? {}
-            : { requiredCapabilities: args.required_capabilities },
-          ...args.priority === undefined ? {} : { priority: args.priority },
+          preferredHarness: args.harness,
           ...args.isolate_worktree === undefined ? {} : { isolateWorktree: args.isolate_worktree },
-          ...args.allow_failover === undefined ? {} : { allowFailover: args.allow_failover },
-          ...args.cwd === undefined ? {} : { cwd: args.cwd },
-          ...args.budget_usd === undefined ? {} : { budgetUsd: args.budget_usd },
+          ...exec.agent === undefined || directory === undefined ? {} : { cwd: await directory.ensure(exec.agent, exec.signal) },
         }, {
           parent: exec.agent,
         })
-        return Promise.resolve({
+        return {
           runId: record.runId,
           harnessId: record.harnessId,
           status: record.status,
           ...record.worktreeBranch === undefined ? {} : { worktreeBranch: record.worktreeBranch },
-        })
+        }
       },
     })
 
@@ -246,19 +224,25 @@ export function registerHarnessTools(ctx: Context): void {
         }],
       },
       isConcurrencySafe: () => true,
-      execute(args, exec) {
+      async execute(args, exec) {
+        // An unchecked CLI would be replaced by another one.
+        await Promise.all(args.harnesses.filter(id => scope.harnessRegistry.getHarness(id) !== undefined)
+          .map(id => scope.harnessRegistry.probeHarness(id, exec.signal)))
+        const directory = scope.get('workingDirectory')
+        const cwd = args.cwd
+          ?? (exec.agent === undefined || directory === undefined ? undefined : await directory.ensure(exec.agent, exec.signal))
         const group = scope.harnessScheduler.fanOut({
           prompt: args.prompt,
           label: args.description,
           harnessIds: args.harnesses,
           ...args.priority === undefined ? {} : { priority: args.priority },
           ...args.isolate_worktree === undefined ? {} : { isolateWorktree: args.isolate_worktree },
-          ...args.cwd === undefined ? {} : { cwd: args.cwd },
+          ...cwd === undefined ? {} : { cwd },
           ...args.budget_usd === undefined ? {} : { budgetUsd: args.budget_usd },
         }, {
           parent: exec.agent,
         })
-        return Promise.resolve({
+        return ({
           fanOutId: group.fanOutId,
           runIds: [...group.runIds],
           status: group.status,

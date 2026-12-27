@@ -2,9 +2,9 @@
 /** Settings sections: Space & members, agent autonomy with active allowances, and credential references using SettingSection/SettingCard/SettingItem. */
 import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, RotateCcw, Trash2, UserPlus } from 'lucide-react'
-import {
+import { ErrorBar,
   Dialog, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular,
-  IconWarningTriangleOutlineRegular, RiskConfirmation, Toast, kit,
+  IconWarningTriangleOutlineRegular, RiskConfirmation, Toast, isComposingKey, kit,
   SearchField, Skeleton, Button, EmptyState, writeClipboard,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
@@ -278,7 +278,7 @@ function AddDialog({
       dirty={name !== '' || customProvider !== ''} discard={discard}
       footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={!ok} onClick={add}>{t('add')}</Button></>}>
       <div className={css.form}>
-        {submitError !== null && <div className={css.banner} role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
+        {submitError !== null && <ErrorBar onDismiss={() => { setSubmitError(null) }}>{submitError}</ErrorBar>}
         <Field label={t('referenceName')} {...error === undefined ? { hint: t('agentsUseThisNameTo') } : { error }}><Input value={name} onChange={(event) => { setName(event.target.value) }} placeholder={t('credRefPlaceholder')} /></Field>
         <Field label={t('provider')}>
           <SelectMenu ariaLabel={t('provider')} value={providerChoice} options={providerOptions} onChange={setProviderChoice} />
@@ -318,7 +318,7 @@ function Frame({ t, model, commands, children }: { readonly t: CustomizeT; reado
   if (model.status === 'error') body = <ErrorState title={t('couldNotLoadSettings')} desc={t('theConnectionToTheWorkspace')} illustration="offline"
     retryLabel={t('retry')} onRetry={() => { commands.reload() }} />
   else if (model.status === 'loading') body = <div className={css.skeleton} aria-busy="true" aria-label={t('loading')}>{[0, 1, 2].map(row => <Skeleton key={row} height={44} radius={8} />)}</div>
-  return <>{!model.online && <div className={css.banner} role="status">{t('youAreOfflineChangesSync')}</div>}{body}</>
+  return body
 }
 
 function NoticeToast({ t, report }: { readonly t: CustomizeT; readonly report: ReturnType<typeof useReport> }): ReactNode {
@@ -461,7 +461,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
                     <div className={css.ctl}>
                       <Input aria-label={t('spaceName')} value={spaceName} readOnly={!admin}
                         onChange={(event) => { setSpaceName(event.target.value) }}
-                        onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && dirtyName) saveName() }} />
+                        onKeyDown={(event) => { if (event.key === 'Enter' && !isComposingKey(event) && dirtyName) saveName() }} />
                       {dirtyName && (
                         <Button size="sm" variant="primary" onClick={saveName}>{t('save')}</Button>
                       )}
@@ -551,7 +551,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
             <Button variant="primary" kbd="⌘↵" aria-label={t('invite')} disabled={!inviteEmail.includes('@') || dialogBusy} onClick={submitInvite}>{t('invite')}</Button>
           </>}>
           <div className={css.form}>
-            {dialogError !== null && <div className={css.banner} role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{dialogError}</span></div>}
+            {dialogError !== null && <ErrorBar onDismiss={() => { setDialogError(null) }}>{dialogError}</ErrorBar>}
             <Field label={t('email')}><Input value={inviteEmail} onChange={(event) => { setInviteEmail(event.target.value) }} /></Field>
             <Field label={t('yourRole')}>
               <SelectMenu ariaLabel={t('yourRole')} value={inviteRole} options={roleOptions} onChange={(role) => { setInviteRole(role as 'admin' | 'member' | 'viewer') }} />
@@ -581,7 +581,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
               <Button variant="primary" kbd="⌘↵" disabled={agentName.trim() === '' || dialogBusy} onClick={submitAgentCreate}>{t('create')}</Button>
             </>}>
             <div className={css.form}>
-              {dialogError !== null && <div className={css.banner} role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{dialogError}</span></div>}
+              {dialogError !== null && <ErrorBar onDismiss={() => { setDialogError(null) }}>{dialogError}</ErrorBar>}
               <AgentAvatarPicker compact name={agentName} value={agentAvatar} onChange={setAgentAvatar} />
               <Field label={t('agentName')}><Input value={agentName} onChange={(event) => { setAgentName(event.target.value) }} /></Field>
               <Field label={t('agentRole')}><Input value={agentRole} onChange={(event) => { setAgentRole(event.target.value) }} /></Field>
@@ -603,7 +603,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
             }}>{dialog.member.kind === 'agent' ? t('retire') : t('removeMember')}</Button>
           </>}>
           <div className={css.form}>
-            {dialogError !== null && <div className={css.banner} role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{dialogError}</span></div>}
+            {dialogError !== null && <ErrorBar onDismiss={() => { setDialogError(null) }}>{dialogError}</ErrorBar>}
             <p className={css.muted}>{dialog.member.name}</p>
           </div>
         </Dialog>
@@ -617,7 +617,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
             }}>{t('delete')}</Button>
           </>}>
           <div className={css.form}>
-            {dialogError !== null && <div className={css.banner} role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{dialogError}</span></div>}
+            {dialogError !== null && <ErrorBar onDismiss={() => { setDialogError(null) }}>{dialogError}</ErrorBar>}
             <Field label={t('typeSpaceNameToConfirm')}><Input value={deleteConfirm} onChange={(event) => { setDeleteConfirm(event.target.value) }} placeholder={space.name} /></Field>
           </div>
         </Dialog>

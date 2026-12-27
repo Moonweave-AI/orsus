@@ -61,6 +61,8 @@ kind: "package-reference"
 
 ### 创建与连接
 
+此示例要求 Apple 的 `container` 运行时可解析[镜像目录](../environment-images/README.zh.md)选中的 GUI 摘要。此运行时与桌面应用托管的 Docker 引擎使用不同的镜像存储。需要联网或自动导入随附 GUI 归档时，请使用 [Docker 提供方](../environment-docker/README.zh.md)。
+
 ```ts
 import type { Context } from '@moonweaveai/cordis'
 import type { EnvironmentActor, EnvironmentLeaseHolder, EnvironmentOwner } from '@moonweaveai/orsus-experimental-environment'
@@ -73,7 +75,8 @@ declare const holder: EnvironmentLeaseHolder
 async function run(): Promise<void> {
   const spec = await ctx.environments.resolve({
     provider: 'apple-container',
-    image: 'orsus/env-core@sha256:0000000000000000000000000000000000000000000000000000000000000000',
+    desktopProfile: 'gui',
+    network: { posture: 'disabled' },
     volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
   })
   const record = await ctx.environments.provision(spec, owner, actor)

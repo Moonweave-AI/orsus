@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
-import { modalSelector } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, modalSelector } from '@moonweaveai/orsus-client-ui-primitives'
 import { Goals, type GoalOutcome, type GoalRow, type GoalsAux, type GoalsProps, type GoalsView } from '../src/goals/Goals.tsx'
 import { en, zh } from '../src/goals/locales.ts'
 
@@ -112,9 +112,11 @@ function setup(view: GoalsView, outcome: GoalOutcome = { ok: true, value: 'g-new
 const ready = (...goals: GoalRow[]): GoalsView => ({ status: 'ready', goals })
 
 describe('overview layout, stage tabs, hero card, and bottom sections', () => {
-  it('reports no match when only archived goals remain', () => {
+  it('keeps archived goals accessible without a redundant filter reset', () => {
     setup(ready(goal({ archived: true })))
-    expect(screen.getByText(en.emptyFiltered)).toBeTruthy()
+    expect(screen.getByText(en['tab.now.empty'])).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en.clearFilter })).toBeNull()
+    expect(screen.getAllByRole('button', { name: new RegExp(en.newGoal) })).toHaveLength(1)
   })
 
   it('shows loading, error with retry, and empty state with create dialog', () => {
@@ -128,8 +130,7 @@ describe('overview layout, stage tabs, hero card, and bottom sections', () => {
     failed.unmount()
 
     setup(ready())
-    expect(screen.getByText(en.empty)).toBeTruthy()
-    expect(screen.getByText(en['subtitle.empty'])).toBeTruthy()
+    expect(screen.getByRole('heading', { name: en.empty }).parentElement?.textContent).toBe(en.empty)
     fireEvent.click(screen.getAllByRole('button', { name: new RegExp(en.newGoal) })[0]!)
     expect(screen.getByLabelText(en.goalTitle)).toBeTruthy()
   })
@@ -170,16 +171,13 @@ describe('overview layout, stage tabs, hero card, and bottom sections', () => {
     expect(screen.getByText(t('subtitle', { active: 3, done: 1 }))).toBeTruthy()
     expect(screen.queryByText('Trashed')).toBeNull()
 
-    // Hero card leads with the behind-plan goal, big percentage, check-in reason, and Open goal button
+    // Uniform 5-fact Overview cards order by need and show each goal's single next-step line without long text or multi-KR dumps
     const options = screen.getAllByRole('option')
-    expect(options[0]?.textContent).toContain('Keep enterprise customers past month three')
-    expect(options[1]?.textContent).toContain('Cut median response time under 180 ms')
-    expect(screen.getByText('Onboarding drop-off at step three.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: en.openGoal })).toBeTruthy()
-
-    // Secondary card shows two key results with values
-    expect(screen.getByText('p50 API response')).toBeTruthy()
-    expect(screen.getByText('Cold query cache hit')).toBeTruthy()
+    expect(options[0]?.getAttribute('aria-label')).toContain('Keep enterprise customers past month three')
+    expect(options[1]?.getAttribute('aria-label')).toContain('Cut median response time under 180 ms')
+    expect(screen.queryByText('Onboarding drop-off at step three.')).toBeNull()
+    expect(options[1]?.parentElement?.textContent).toContain('Cold query cache hit')
+    expect(options[1]?.parentElement?.textContent).not.toContain('p50 API response')
 
     // Switch to Next tab and Finished tab
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en['tab.next']) }))
@@ -293,6 +291,23 @@ describe('sorting goals', () => {
 })
 
 describe('goal detail page, KR history, check-ins, and mutations', () => {
+  it('displays the agent author of a tool check-in and keeps chart notes off the idle plot', async () => {
+    setup(ready(goal({ checkins: [{ id: 'c1', who: 'yuki', agentAuthored: true, health: 'on', text: 'Agent update', at: NOW }] })))
+    fireEvent.click(screen.getByRole('option', { name: /Ship Orsus 2\.0/ }))
+    const detail = await screen.findByRole('article', { name: en['peek.label'] })
+    const update = within(detail).getByText('Agent update')
+    expect(update.parentElement?.parentElement?.textContent).toContain(en.agent)
+    const plot = within(detail).getByRole('img', { name: /Ship Orsus 2\.0/ })
+    expect(plot.textContent).not.toContain('Invite wave shipped')
+    fireEvent.keyDown(plot, { key: 'Home' })
+    fireEvent.keyDown(plot, { key: 'ArrowRight' })
+    fireEvent.keyDown(plot, { key: 'ArrowRight' })
+    fireEvent.keyDown(plot, { key: 'ArrowRight' })
+    expect(plot.textContent).toContain('Invite wave shipped')
+    fireEvent.pointerLeave(plot)
+    expect(plot.textContent).not.toContain('Invite wave shipped')
+  })
+
   it('names the changed field in the outcome notice and shows 3-point pace forecast + KR history + linked tasks', async () => {
     const { run } = setup(ready(goal()))
     fireEvent.click(screen.getByRole('option', { name: /Ship Orsus 2\.0/ }))
@@ -532,9 +547,9 @@ describe('goal detail page, KR history, check-ins, and mutations', () => {
     })
   })
 
-  it('offers New goal in header and empty state, launches bound agent sessions, and renders EntityRichText + force delete', async () => {
+  it('offers New goal once in the header, launches bound agent sessions, and renders EntityRichText + force delete', async () => {
     const emptyView = setup({ status: 'ready', goals: [] })
-    expect(screen.getAllByRole('button', { name: new RegExp(en.newGoal) })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: new RegExp(en.newGoal) })).toHaveLength(1)
     emptyView.unmount()
 
     const openGoalSession = vi.fn(async () => 'ses-goal-1')
@@ -628,8 +643,8 @@ describe('goal detail page, KR history, check-ins, and mutations', () => {
 
     fireEvent.click(within(detail).getByRole('button', { name: en.goalDesc }))
     const desc = within(detail).getByLabelText(en.goalDesc)
-    desc.textContent = 'New direction'
-    fireEvent.blur(desc)
+    fireEvent.change(desc, { target: { value: 'New direction' } })
+    fireEvent.click(within(detail).getByRole('button', { name: en.save }))
     expect(await screen.findByText(en['done.desc'])).toBeTruthy()
 
     const healthValue = within(detail).getAllByRole('button', { name: new RegExp(en['health.risk']) }).find(button => button.hasAttribute('aria-haspopup'))
@@ -653,6 +668,46 @@ describe('goal detail page, KR history, check-ins, and mutations', () => {
 
     fireEvent.click(within(detail).getByRole('button', { name: en.backToGoals }))
     await waitFor(() => { expect(screen.queryByRole('article', { name: en['peek.label'] })).toBeNull() })
+  })
+
+  it('keeps 2,000-char Markdown off Overview cards, folds Goal detail description to 3 lines with Show more/less, and renders for <member> authorship', async () => {
+    const header = '# Architecture Rollout\n\nLinked spec: [Orsus 2.0](orsus://project/launch) with **strict** checks and `p95` budget.\n\n- First milestone verified\n- Second milestone verified\n\n'
+    const filler = 'Detailed rollout paragraph keeping background prose on the Goal detail page rather than cluttering Overview cards.\n\n'
+    let md2000 = header
+    while (md2000.length + filler.length <= 1990) md2000 += filler
+    md2000 += 'Z'.repeat(2000 - md2000.length)
+    expect(md2000).toHaveLength(2000)
+
+    const longGoal = goal({
+      id: 'g-2000',
+      title: 'Long Markdown Goal',
+      desc: md2000,
+      by: 'atlas',
+      agentAuthored: true,
+      forMember: 'yuki',
+      checkins: [{ id: 'ci-ag', who: 'atlas', agentAuthored: true, forMember: 'yuki', health: 'on', text: 'Reviewed orsus://project/launch', at: NOW - 1000 }],
+    })
+    setup(ready(longGoal))
+
+    // Overview card shows 5 facts only — never the 2,000-char Markdown body
+    const card = screen.getByRole('option', { name: /Long Markdown Goal/ })
+    const cardArticle = card.parentElement as HTMLElement
+    expect(cardArticle.textContent).not.toContain('Detailed rollout paragraph')
+    expect(cardArticle.textContent).toContain('53%')
+
+    // Detail page shows matching 53%, folded Markdown with EntityChip, Show more / Show less, and "for Yuki Lin"
+    fireEvent.click(card)
+    const detail = await screen.findByRole('article', { name: en['peek.label'] })
+    expect(within(detail).getAllByText('53%').length).toBeGreaterThan(0)
+    expect(detail.textContent).not.toContain('orsus://project/launch')
+    expect(detail.querySelector('[data-folded="true"]')).not.toBeNull()
+
+    fireEvent.click(within(detail).getByRole('button', { name: en['desc.showMore'] }))
+    expect(detail.querySelector('[data-folded="true"]')).toBeNull()
+    fireEvent.click(within(detail).getByRole('button', { name: en['desc.showLess'] }))
+    expect(detail.querySelector('[data-folded="true"]')).not.toBeNull()
+
+    expect(detail.textContent).toContain(t('forMember', { name: 'Yuki Lin' }))
   })
 })
 
@@ -863,5 +918,24 @@ describe('goal address, access, duplication, CSV export, project picker, mention
       else Object.defineProperty(URL, 'createObjectURL', original)
       click.mockRestore()
     }
+  })
+
+  it('ignores Chinese IME composition keys on global shortcuts and re-shows dismissed key result validation errors', async () => {
+    setup(ready(goal({ id: 'g1', title: 'Ship Orsus 2.0' })))
+    fireEvent.keyDown(window, { key: 'n', keyCode: 229 })
+    expect(screen.queryByLabelText(en.goalTitle)).toBeNull()
+
+    fireEvent.click(screen.getByRole('option', { name: /Ship Orsus 2.0/ }))
+    const detail = await screen.findByRole('article', { name: en['peek.label'] })
+    fireEvent.keyDown(window, { key: 'Escape', keyCode: 229 })
+    expect(screen.getByRole('article', { name: en['peek.label'] })).toBeTruthy()
+
+    fireEvent.click(within(detail).getByRole('button', { name: en['result.addShort'] }))
+    fireEvent.click(within(detail).getByRole('button', { name: en['result.add'] }))
+    expect(within(detail).getByRole('alert')).toBeTruthy()
+    fireEvent.click(within(detail).getByRole('button', { name: kit.en.dismissError }))
+    expect(within(detail).queryByRole('alert')).toBeNull()
+    fireEvent.click(within(detail).getByRole('button', { name: en['result.add'] }))
+    expect(within(detail).getByRole('alert')).toBeTruthy()
   })
 })

@@ -146,7 +146,7 @@ describe('ScheduleCatalogAction visibility', () => {
     expect(view.container.innerHTML).toBe('')
 
     view.rerender(<ScheduleCatalogAction {...props(active)} />)
-    expect(screen.getByRole('button', { name: '1 reminder' })).toBeDefined()
+    expect(screen.getByRole('button', { name: '1 scheduled task' })).toBeDefined()
     view.rerender(<ScheduleCatalogAction {...props([])} />)
     expect(view.container.innerHTML).toBe('')
   })
@@ -154,7 +154,7 @@ describe('ScheduleCatalogAction visibility', () => {
   it('hides the entry and its open list when the last record disappears', () => {
     const active = [record('active', 'after', START + 60_000), record('next', 'after', START + 120_000)]
     const view = render(<ScheduleCatalogAction {...props(active)} />)
-    fireEvent.click(screen.getByRole('button', { name: '2 reminders' }))
+    fireEvent.click(screen.getByRole('button', { name: '2 scheduled tasks' }))
     expect(screen.getByRole('list', { name: en['list.aria'] })).toBeDefined()
     view.rerender(<ScheduleCatalogAction {...props([])} />)
     expect(view.container.innerHTML).toBe('')
@@ -171,7 +171,7 @@ describe('ScheduleCatalogAction visibility', () => {
     const p = props([known])
     const view = render(<ScheduleCatalogAction {...p} useCatalog={
       select => select({ records: [known], status: 'loading', deleting: [], settled: true, readRequest: 0, readSettled: 0 })} />)
-    fireEvent.click(screen.getByRole('button', { name: '1 reminder' }))
+    fireEvent.click(screen.getByRole('button', { name: '1 scheduled task' }))
     expect(screen.getByRole('status').textContent).toBe(en['list.loading'])
 
     // A failed read with nothing known keeps the entry, and the open popover
@@ -191,11 +191,11 @@ describe('ScheduleCatalogAction visibility', () => {
     const state: CatalogSnapshot = { records: [only], status: 'ready', deleting: [], settled: true, readRequest: 0, readSettled: 0 }
     const p = props(undefined)
     const view = render(<ScheduleCatalogAction {...p} useCatalog={select => select(state)} />)
-    expect(screen.getByRole('button', { name: '1 reminder' })).toBeDefined()
+    expect(screen.getByRole('button', { name: '1 scheduled task' })).toBeDefined()
 
     view.rerender(<ScheduleCatalogAction {...p} useCatalog={
       select => select({ ...state, status: 'loading' })} />)
-    const trigger = screen.getByRole('button', { name: '1 reminder' })
+    const trigger = screen.getByRole('button', { name: '1 scheduled task' })
     expect(screen.queryByRole('button', { name: en['trigger.label'] })).toBeNull()
     fireEvent.click(trigger)
     expect(screen.getByRole('status').textContent).toBe(en['list.loading'])
@@ -205,7 +205,7 @@ describe('ScheduleCatalogAction visibility', () => {
     const second = record('second', 'after', START + 120_000)
     view.rerender(<ScheduleCatalogAction {...p} useCatalog={
       select => select({ records: [only, second], status: 'loading', deleting: [], settled: true, readRequest: 0, readSettled: 0 })} />)
-    expect(screen.getByRole('button', { name: '2 reminders' })).toBeDefined()
+    expect(screen.getByRole('button', { name: '2 scheduled tasks' })).toBeDefined()
   })
 
   it('deletes only the selected reminder and marks the pending row', () => {
@@ -213,15 +213,15 @@ describe('ScheduleCatalogAction visibility', () => {
     const other = record('other', 'at', START + 120_000)
     const p = props([row, other])
     const view = render(<ScheduleCatalogAction {...p} />)
-    fireEvent.click(screen.getByRole('button', { name: '2 reminders' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete reminder: selected' }))
+    fireEvent.click(screen.getByRole('button', { name: '2 scheduled tasks' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete scheduled task: selected' }))
     expect(p.onDelete).toHaveBeenCalledWith(row.id)
     // A failed deletion keeps the row; the app-wide toast, not this popover, announces it.
     view.rerender(<ScheduleCatalogAction {...p} useCatalog={select => select({ records: [row], status: 'ready', deleting: [], settled: true, readRequest: 0, readSettled: 0 })} />)
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByText('selected')).toBeDefined()
     view.rerender(<ScheduleCatalogAction {...p} useCatalog={select => select({ records: [row], status: 'ready', deleting: [row.id], settled: true, readRequest: 0, readSettled: 0 })} />)
-    const pending = screen.getByRole('button', { name: 'Delete reminder: selected' })
+    const pending = screen.getByRole('button', { name: 'Delete scheduled task: selected' })
     expect(pending.hasAttribute('disabled')).toBe(true)
     // The icon-only delete button keeps its action copy as the tooltip.
     expect(pending.getAttribute('title')).toBe(en['delete.pending'])
@@ -234,7 +234,7 @@ describe('ScheduleCatalogAction positioning', () => {
   it('portals the catalog to the body and left-aligns it when space is available', () => {
     const active = [record('active', 'after', START + 60_000), record('next', 'after', START + 120_000)]
     const view = render(<ScheduleCatalogAction {...props(active)} />)
-    const trigger = screen.getByRole('button', { name: '2 reminders' })
+    const trigger = screen.getByRole('button', { name: '2 scheduled tasks' })
     vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
       x: 240,
       y: 20,
@@ -264,7 +264,7 @@ describe('ScheduleCatalogAction task reveal', () => {
     const p = props([only])
     render(<ScheduleCatalogAction {...p} />)
 
-    const trigger = screen.getByRole('button', { name: '1 reminder' })
+    const trigger = screen.getByRole('button', { name: '1 scheduled task' })
     // A sole reminder has no list to choose from, so the trigger keeps only the clock glyph
     // and states no disclosure: the press opens the detail instead of expanding a list.
     expect(trigger.getAttribute('data-schedule-reminder-entry')).toBe('')
@@ -286,7 +286,7 @@ describe('ScheduleCatalogAction task reveal', () => {
     const many = [record('first', 'after', START + 60_000), record('second', 'after', START + 120_000)]
     empty.rerender(<ScheduleCatalogAction {...props(many)} />)
     // Icon-only: one clock glyph, no count chip, and no chevron.
-    const trigger = screen.getByRole('button', { name: '2 reminders' })
+    const trigger = screen.getByRole('button', { name: '2 scheduled tasks' })
     expect(trigger.querySelectorAll('svg')).toHaveLength(1)
     expect(trigger.textContent).toBe('')
     fireEvent.click(trigger)
@@ -301,7 +301,7 @@ describe('ScheduleCatalogAction task reveal', () => {
 
     // The retained record supplies the count, so the icon-only entry names it
     // instead of falling back to the catalog label.
-    const trigger = screen.getByRole('button', { name: '1 reminder' })
+    const trigger = screen.getByRole('button', { name: '1 scheduled task' })
     expect(trigger.textContent).toBe('')
     fireEvent.click(trigger)
     expect(screen.getByRole('status').textContent).toBe(en['list.loading'])
@@ -313,10 +313,10 @@ describe('ScheduleCatalogAction task reveal', () => {
     const second = record('second', 'at', START + 120_000, { prompt: 'Second reminder' })
     const p = props([first, second])
     render(<ScheduleCatalogAction {...p} />)
-    fireEvent.click(screen.getByRole('button', { name: '2 reminders' }))
+    fireEvent.click(screen.getByRole('button', { name: '2 scheduled tasks' }))
 
     const list = screen.getByRole('list', { name: en['list.aria'] })
-    fireEvent.click(within(list).getByRole('button', { name: 'Open reminder details: Second reminder' }))
+    fireEvent.click(within(list).getByRole('button', { name: 'Open scheduled task: Second reminder' }))
 
     expect(p.openTaskDetail).toHaveBeenCalledExactlyOnceWith(second.id)
     expect(screen.queryByRole('list')).toBeNull()
@@ -500,7 +500,7 @@ describe('ScheduleCatalogAction rows', () => {
     const item = record('daily-clock', 'daily', START + 3_600_000)
     const other = record('daily-other', 'daily', START + 7_200_000, { time: '08:30:00.000', timeZone: 'UTC' })
     render(<ScheduleCatalogAction {...props([item, other])} />)
-    fireEvent.click(screen.getByRole('button', { name: '2 reminders' }))
+    fireEvent.click(screen.getByRole('button', { name: '2 scheduled tasks' }))
     const list = screen.getByRole('list', { name: en['list.aria'] })
     expect(within(list).getByText(`Daily at 23:00 (${zoneLabel('Asia/Shanghai', makeTranslate(managerEn))})`, { exact: true })).toBeDefined()
     expect(within(list).queryByText(en['frequency.once'], { exact: true })).toBeNull()
@@ -513,7 +513,7 @@ describe('ScheduleCatalogAction rows', () => {
     const expected = formatScheduleRelative(item.scheduledAt, START, makeTranslate(en))
     expect(expected).toBe('in 1 hour')
     const view = render(<ScheduleCatalogAction {...props([item, other])} />)
-    fireEvent.click(screen.getByRole('button', { name: '2 reminders' }))
+    fireEvent.click(screen.getByRole('button', { name: '2 scheduled tasks' }))
     expect(screen.getAllByRole('listitem')[0]!.textContent).toContain(expected)
     view.rerender(<ScheduleCatalogAction {...props([item, other], 'open', zh)} />)
     expect(screen.getAllByRole('listitem')[0]!.textContent).toContain('1小时后')
@@ -551,7 +551,7 @@ describe('ScheduleCatalogAction dismissal', () => {
 
   it('closes on Escape inside the catalog and restores trigger focus', () => {
     render(<ScheduleCatalogAction {...props(active)} />)
-    const trigger = screen.getByRole('button', { name: '2 reminders' })
+    const trigger = screen.getByRole('button', { name: '2 scheduled tasks' })
     fireEvent.click(trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
     fireEvent.keyDown(screen.getByRole('list', { name: en['list.aria'] }), { key: 'Escape' })
@@ -561,7 +561,7 @@ describe('ScheduleCatalogAction dismissal', () => {
 
   it('leaves the catalog open when Escape belongs to a sibling control', () => {
     render(<><ScheduleCatalogAction {...props(active)} /><button type="button">Sibling</button></>)
-    const trigger = screen.getByRole('button', { name: '2 reminders' })
+    const trigger = screen.getByRole('button', { name: '2 scheduled tasks' })
     const sibling = screen.getByRole('button', { name: 'Sibling' })
     fireEvent.click(trigger)
     sibling.focus()
@@ -593,7 +593,7 @@ describe('ScheduleCatalogAction dismissal', () => {
         <button type="button">After</button>
       </>,
     )
-    const trigger = screen.getByRole('button', { name: '2 reminders' })
+    const trigger = screen.getByRole('button', { name: '2 scheduled tasks' })
     const before = screen.getByRole('button', { name: 'Before' })
     const after = screen.getByRole('button', { name: 'After' })
 

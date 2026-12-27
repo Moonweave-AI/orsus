@@ -41,7 +41,7 @@ kind: "package-reference"
 
 | 类型 | 实体字段 | 来源 |
 |---|---|---|
-| `doc` | `title`、`kind`（`page`、`db`、`folder`）、`parent`、`order`、`fav`、`icon`、`agent`、`mentions`、`shares`、`trashed*`、`updated`、`by`；`get` 中含 `body` | 属于正文、文件夹或数据库的空间页面 |
+| `doc` | `title`、`kind`（`page`、`db`、`folder`）、`parent`、`order`、`fav`、`icon`、`agent`、`mentions`、`shares`、`trashed*`、`updated`、`by`；`get` 中含 `body` | 正文页面、文件夹和数据库，不含内部索引和智能体人格页面 |
 | `file` | `name`、`kind`、`parent`、`size`、`mod`、`by`、`trashed*`；`get` 中含文本文件的 `body` | `file` 表和挂载目录 |
 | `tab` | `fileId`、`owner`、`title`（文件的当前名称） | `tab` 表；每个成员只列出自己的 |
 | `notice` | `kind`、`text`、`target`、`at` | `notice` 表；每个成员只列出自己的 |
@@ -55,6 +55,7 @@ kind: "package-reference"
 | 动作 | 权限 | 说明 |
 |---|---|---|
 | `createDoc`、`renameDoc`、`moveDoc`、`setDocIcon`、`writeDoc`、`unshareDoc` | routine | `writeDoc` 带上它读到的头部修订，并拒绝过期的修订 |
+| `appendDocSources` | routine | 向指定页面 `id` 追加 1–100 条 `{sourceUrl, text}`，只写入新的 HTTP(S) 来源链接。结果包含新增数 `added`、跳过数 `skipped` 和当前版本 `headRevisionId`。重试时没有新来源就不创建版本。 |
 | `deleteDoc`、`restoreDoc` | routine | 子树一起进入回收站，也一起恢复 |
 | `shareDoc`、`setDocAccess`、`purgeDoc` | sensitive | 不是 Full 的智能体需要询问空间所有者和管理员。`setDocAccess` 让页面只对名单上的人开放，或重新跟随上级页面和空间；上级页面受限时拒绝。撤销限制时一并还原它新增或扩大的共享名单条目 |
 | `createFile`、`renameFile`、`moveFile`、`writeFile`、`restoreFile`、`uncreateFile` | routine | `uncreateFile` 是 `createFile` 的撤销 |
@@ -64,7 +65,9 @@ kind: "package-reference"
 | `createComment`、`editComment`、`resolveComment`、`deleteComment`、`addAttachment`、`deleteAttachment` | routine | 删除的评论无法恢复，因此 `deleteComment` 没有撤销 |
 | `reanchorComments` | routine，silent | 把文档评论的锚点移到引文现在所在的位置，或标记为 `detached`；没有变化时以 `comment.no-change` 失败 |
 
-浏览器安全的入口 `@moonweaveai/orsus-experimental-workspace-knowledge/db-columns` 导出 `DEFAULT_DB_SCHEMA`，即未自行存储列定义的数据库所用的列。
+浏览器安全的入口 `@moonweaveai/orsus-experimental-workspace-knowledge/db-columns` 导出 `DEFAULT_DB_SCHEMA`，即未自行存储列定义的数据库所用的列。邮箱和电话属性以文本保存。公开网址预览在返回网页元数据时一并报告明确的嵌入限制。
+
+`reorderDbRows` 保存新的行顺序，可撤销。链接预览拒绝本机和内网地址。VPN 用 `198.18.0.0/15` 回答的名称，只有人粘贴或重新加载的链接，或本机已有 VPN 许可时才抓取。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

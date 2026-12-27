@@ -4,7 +4,7 @@ import type { Socket } from 'node:net'
 import type { Context } from '@moonweaveai/cordis'
 import { z } from 'zod'
 import { assertNever } from '@moonweaveai/orsus-util-values'
-import { SshRpcPeer, SSH_PROTOCOL_VERSION } from './protocol.ts'
+import { RemoteHelperTransportError, SshRpcPeer, SSH_PROTOCOL_VERSION } from './protocol.ts'
 import { helloSchema, type SshStreamEndpoint } from './schemas.ts'
 import { authenticateStream } from './stream-security.ts'
 import { transportLabel, type HelperChannel, type HelperTransport } from './transport.ts'
@@ -189,7 +189,8 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     const remote = endpoint.path
     if (!remote.startsWith(`${hello.root}/`) || /[:\r\n\0]/u.test(remote)) throw new Error(`${this.label} helper returned an invalid stream path`)
     combined.throwIfAborted()
-    const raw = await (this.channel as HelperChannel).openStream(endpoint, combined)
+    const channel = this.channel as HelperChannel
+    const raw = await channel.openStream(endpoint, combined)
     this.sockets.add(raw)
     const guardRawError = (): void => {}
     raw.on('error', guardRawError)
@@ -197,7 +198,20 @@ export class RemoteHelperClient implements RemoteHelperConnection {
       raw.off('error', guardRawError)
       this.sockets.delete(raw)
     })
-    const authenticated = await authenticateStream(raw, endpoint.capability, this.config.requestTimeoutMs, combined, this.label)
+    let authenticated: Socket
+    try {
+      authenticated = await authenticateStream(raw, endpoint.capability, this.config.requestTimeoutMs, combined, this.label)
+    } catch (cause) {
+      if (channel.streamResetHint !== undefined && !combined.aborted && cause instanceof Error && 'code' in cause
+        && (cause.code === 'ECONNRESET' || cause.code === 'EPIPE' || cause.code === 'TRANSPORT_STREAM_FAILED')) {
+        throw new RemoteHelperTransportError(
+          `${this.label} data stream closed before authentication. ${channel.streamResetHint}`,
+          'TRANSPORT_STREAM_FAILED',
+          { cause },
+        )
+      }
+      throw cause
+    }
     this.sockets.add(authenticated)
     authenticated.on('error', () => { authenticated.destroy() })
     authenticated.once('close', () => { this.sockets.delete(authenticated) })

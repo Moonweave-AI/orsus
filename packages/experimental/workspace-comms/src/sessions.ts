@@ -17,8 +17,8 @@ import { boundContextSummary, createUserMessage, type UserMessage } from '@moonw
 import { SessionId } from '@moonweaveai/orsus-session/types'
 import { mayRestoreSession } from '@moonweaveai/orsus-space'
 import {
-  bumpPatch, entityHref, entityOf, humanTitle, isActivePerson, looksLikeOpaqueId, nameOf, pageOf, refuse,
-  resolveFromEntities, whereText, type CommsContext,
+  bumpPatch, entityHref, entityOf, humanTitle, isActivePerson, isSharedGroupSession, looksLikeOpaqueId,
+  mayMemberOwnProductSession, nameOf, pageOf, refuse, resolveFromEntities, whereText, type CommsContext,
 } from './core.ts'
 import type { CheckpointRecord, SessionRecord } from './schema.ts'
 import type { SessionStatus } from './types.ts'
@@ -74,6 +74,8 @@ function sessionEntity(c: CommsContext, record: SessionRecord, viewer: Workspace
   return entityOf(c, SESSION_KIND, record.id, {
     title: record.title, agent: record.agent, status: statusOf(c, record, viewer), project: record.project, task: record.task,
     sessionId: record.sessionId, created: record.created,
+    ...(viewer.kind === 'human' && record.goalLink?.member === viewer.id && record.agent === record.goalLink.agent
+      && record.closedAt === undefined ? { goal: record.goalLink.goal } : {}),
     ...swarmMode === undefined ? {} : { swarmMode },
   })
 }
@@ -107,6 +109,27 @@ export function spaceOfProductSession(c: CommsContext, sessionId: string): strin
 function refuseForeignSession(c: CommsContext, sessionId: string, actor: WorkspaceActor): void {
   const space = spaceOfProductSession(c, sessionId)
   if (space !== undefined && space !== actor.spaceId) refuse('session.not-found')
+}
+
+/** Refuse binding or reconfiguring another member's Session (including an unrecorded Host Session),
+  while keeping shared group conversations usable. */
+function refuseUnownedProductSession(c: CommsContext, sessionId: string, actor: WorkspaceActor): void {
+  const memberId = actor.kind === 'human' ? actor.id : actor.forMember
+  if (memberId === undefined) return
+  if (mayMemberOwnProductSession(c, actor.spaceId, sessionId, memberId)) return
+  if (isSharedGroupSession(c, sessionId, memberId)) return
+  refuse('session.not-found', { detail: 'This conversation belongs to another member.' })
+}
+
+/** The actor's work session that has this id or runs this product Session, refusing a Session the actor may not change. */
+function ownWorkSession(c: CommsContext, id: string, actor: WorkspaceActor): SessionRecord | undefined {
+  const existing = [...c.domain.table('session').entries()]
+    .map(([, row]) => row)
+    .find(row => row.spaceId === actor.spaceId && (row.sessionId === id || row.id === id))
+  const productSession = existing?.sessionId ?? id
+  refuseForeignSession(c, productSession, actor)
+  refuseUnownedProductSession(c, productSession, actor)
+  return existing
 }
 
 /**
@@ -244,6 +267,39 @@ function filesOf(c: CommsContext, session: SessionRecord, actor: WorkspaceActor)
   const snapshots = c.ctx?.get('sessionSnapshots') as SessionSnapshotsFace | undefined
   if (snapshots === undefined) refuse('checkpoint.snapshots-unavailable')
   return { snapshots, sessionId: SessionId(session.sessionId) }
+}
+
+/** A Session title as the title services report it. */
+interface TitleWithSource {
+  readonly title: string
+  readonly source: { readonly kind: string }
+}
+
+/** Reads of the Session title services, without depending on their packages. */
+interface TitleReads {
+  get(name: 'sessions'): { get(id: SessionId): unknown } | undefined
+  get(name: 'sessionTitle'): { get(session: unknown): TitleWithSource | undefined } | undefined
+  get(name: 'sessionQuery'): {
+    readTitleSnapshot(sessionId: SessionId): Promise<{ readonly title?: TitleWithSource }>
+  } | undefined
+}
+
+/** @returns the name a person gave the Session by hand, live or stored; undefined when it has none. */
+async function nameGivenByHand(c: CommsContext, sessionId: string): Promise<string | undefined> {
+  const reads = c.ctx as TitleReads | undefined
+  const live = reads?.get('sessions')?.get(SessionId(sessionId))
+  let found: TitleWithSource | undefined
+  if (live !== undefined) {
+    found = reads?.get('sessionTitle')?.get(live)
+  } else {
+    try {
+      found = (await reads?.get('sessionQuery')?.readTitleSnapshot(SessionId(sessionId)))?.title
+    } catch (error: unknown) {
+      // A Session no store holds yet has no name to keep.
+      c.ctx?.logger.warn(`workspace-comms: the title of session "${sessionId}" could not be read: ${String(error)}`)
+    }
+  }
+  return found?.source.kind === 'user' ? found.title : undefined
 }
 
 /**
@@ -478,6 +534,9 @@ export function registerSessions(
     cwd: sk.optional(sk.string({ min: 1 })),
   })
   const bindAgentInput = sk.object({
+    goal: sk.optional(sk.entityRef('goal')),
+    project: sk.optional(sk.entityRef('project', { aliases: ['projectId'] })),
+    task: sk.optional(sk.entityRef('task', { aliases: ['taskId'] })),
     sessionId: sk.entityRef(SESSION_KIND, { aliases: ['session', 'id'] }),
     agent: sk.entityRef('person', { aliases: ['agentId'] }),
     title: sk.optional(sk.string({ trim: true, min: 1, max: 200, aliases: ['name'] })),
@@ -522,7 +581,10 @@ export function registerSessions(
       input: createInput,
       plan(input, actor) {
         if (!isActivePerson(c, input.agent) || c.residents.get(ResidentId(input.agent)) === undefined) refuse('session.needs-agent')
-        if (input.sessionId !== undefined) refuseForeignSession(c, input.sessionId, actor)
+        if (input.sessionId !== undefined) {
+          refuseForeignSession(c, input.sessionId, actor)
+          refuseUnownedProductSession(c, input.sessionId, actor)
+        }
         return {
           target: sessionTarget('new', input.title),
           text: { key: 'session.created', params: { title: input.title } },
@@ -534,8 +596,10 @@ export function registerSessions(
               ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
               ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
             })) ?? input.sessionId
-            if (actor.kind === 'human' && input.sessionId === undefined && resolvedSessionId !== undefined) {
-              await c.ctx?.get('spaceRoot')?.noteSessionStarter(actor.spaceId, resolvedSessionId, actor.id)
+            // An agent's new Session belongs to the member that agent works for.
+            const member = actor.kind === 'human' ? actor.id : actor.forMember
+            if (member !== undefined && input.sessionId === undefined && resolvedSessionId !== undefined) {
+              await c.ctx?.get('spaceRoot')?.noteSessionStarter(actor.spaceId, resolvedSessionId, member)
             }
             await put({
               id, spaceId: actor.spaceId, title: input.title, agent: input.agent, created: c.now(),
@@ -545,6 +609,10 @@ export function registerSessions(
             })
             if (resolvedSessionId !== undefined) {
               await c.bindSessionResident?.(SessionId(resolvedSessionId), residentId)
+              // Only a Session made here takes the title; one that already existed keeps its own name.
+              if (input.sessionId === undefined && input.title.trim() !== '') {
+                await options?.onRenameSession?.(SessionId(resolvedSessionId), input.title.trim())
+              }
             }
             return { value: id, patches: [bumpPatch(c, SESSION_KIND, id)] }
           },
@@ -558,24 +626,34 @@ export function registerSessions(
       kind: SESSION_KIND,
       summary: 'Bind or reassign the active agent for a product session.',
       input: bindAgentInput,
-      plan(input, actor) {
+      async plan(input, actor) {
         const residentId = ResidentId(input.agent)
         const resident = c.residents.get(residentId)
         if (resident?.state === 'archived' || (resident === undefined && c.registry.getPrincipal(input.agent) !== undefined)) {
           refuse('session.needs-agent')
         }
-        refuseForeignSession(c, input.sessionId, actor)
-        const existing = [...c.domain.table('session').entries()]
-          .map(([, row]) => row)
-          .find(row => row.spaceId === actor.spaceId && (row.sessionId === input.sessionId || row.id === input.sessionId))
-        const title = input.title ?? existing?.title ?? nameOf(c, input.agent)
+        const existing = ownWorkSession(c, input.sessionId, actor)
+        // A linked Session keeps its name: the person may have given it by hand, and `renameSession` changes it.
+        // Linking for the first time also keeps a name a person gave the conversation.
+        const named = existing === undefined ? await nameGivenByHand(c, input.sessionId) : undefined
+        const title = existing?.title ?? named ?? input.title ?? nameOf(c, input.agent)
+        const link = input.goal !== undefined && actor.kind === 'human'
+          ? { goalLink: { goal: input.goal, member: actor.id, agent: input.agent } }
+          : {}
         return {
           target: sessionTarget(existing?.id ?? input.sessionId, title),
           text: { key: 'session.agent-bound', params: { title, agent: nameOf(c, input.agent) } },
           async apply() {
             if (existing !== undefined) {
               const targetSessionId = SessionId(existing.sessionId ?? input.sessionId)
-              await put({ ...existing, agent: input.agent, title })
+              await put({
+                ...existing,
+                ...link,
+                ...(input.project === undefined ? {} : { project: input.project }),
+                ...(input.task === undefined ? {} : { task: input.task }),
+                agent: input.agent,
+                title,
+              })
               await c.bindSessionResident?.(targetSessionId, residentId)
               return { value: existing.id, patches: [bumpPatch(c, SESSION_KIND, existing.id)] }
             }
@@ -584,11 +662,17 @@ export function registerSessions(
               id,
               spaceId: actor.spaceId,
               title,
+              ...link,
+              ...(input.project === undefined ? {} : { project: input.project }),
+              ...(input.task === undefined ? {} : { task: input.task }),
               agent: input.agent,
               sessionId: input.sessionId,
               created: c.now(),
             })
             await c.bindSessionResident?.(SessionId(input.sessionId), residentId)
+            if (named === undefined && input.title !== undefined && input.title.trim() !== '') {
+              await options?.onRenameSession?.(SessionId(input.sessionId), input.title.trim())
+            }
             return { value: id, patches: [bumpPatch(c, SESSION_KIND, id)] }
           },
           inverse: (outcome: { readonly value: string }) => existing !== undefined
@@ -604,9 +688,7 @@ export function registerSessions(
       summary: 'Configure multi-agent swarm mode settings on a work session.',
       input: setSwarmModeInput,
       plan(input, actor) {
-        const existing = [...c.domain.table('session').entries()]
-          .map(([, row]) => row)
-          .find(row => row.spaceId === actor.spaceId && (row.sessionId === input.sessionId || row.id === input.sessionId))
+        const existing = ownWorkSession(c, input.sessionId, actor)
         const nextSwarmMode = {
           enabled: input.enabled,
           ...input.selectedAgentIds === undefined ? {} : { selectedAgentIds: [...new Set(input.selectedAgentIds)] },

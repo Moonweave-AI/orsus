@@ -16,6 +16,7 @@ import {
   IconWarningOutlineRegular,
   ProgressTrack,
   conceptIcons,
+  isComposingKey,
   Tag,
   TaskStatusIcon,
   Tooltip,
@@ -23,7 +24,7 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS } from './locales.ts'
-import type { ClusterAgentItem, ClusterInlinePrompt, ClusterPageActions } from './cluster-types.ts'
+import type { ClusterAgentItem, ClusterInlinePrompt, ClusterMissionGroup, ClusterPageActions } from './cluster-types.ts'
 import css from './ClusterPage.module.css'
 
 /** Unsent texts and running sends of the Swarm fields, kept by their owner for as long as it stays mounted. */
@@ -49,7 +50,7 @@ export function useClusterDrafts(): ClusterDrafts {
   const send = useCallback((key: string, text: string, deliver: () => Promise<boolean>) => {
     setSending(keys => new Set(keys).add(key))
     void deliver()
-      .then((sent) => { if (sent) write(key, current => current.trim() === text ? '' : current) })
+      .then((sent) => { if (sent) write(key, current => current.trim() === text ? '' : current) }, () => undefined)
       .finally(() => { setSending(keys => new Set([...keys].filter(other => other !== key))) })
   }, [write])
   return { values, write, sending, send }
@@ -83,7 +84,7 @@ export interface ClusterInlineQuestionProps {
 }
 
 /**
- * Warm inline approval or question card shared by the Live detail panel and Map waiting nodes.
+ * Warm inline approval or question card shared by the Live detail panel and the chat's team panel.
  * @param props - Prompt payload, read-only flag, decision handler, and translator.
  * @returns Actionable approval or question card.
  */
@@ -106,7 +107,7 @@ export function ClusterInlineQuestionBox({
     if (busy || readOnly) return
     setBusy(true)
     void onDecide(prompt, decision, text, choice)
-      .then((sent) => { if (sent) setAnswerDraft('') })
+      .then((sent) => { if (sent) setAnswerDraft('') }, () => undefined)
       .finally(() => { setBusy(false) })
   }
 
@@ -170,6 +171,7 @@ export function ClusterInlineQuestionBox({
                 placeholder={t('cluster.answerPlaceholder')}
                 aria-label={t('cluster.answerPlaceholder')}
                 onChange={(e) => { setAnswerDraft(e.target.value) }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && isComposingKey(e)) e.preventDefault() }}
                 onFocus={onAnswerFocus}
               />
               <Button type="submit" variant="primary" size="sm" disabled={busy || readOnly || answerDraft.trim() === ''}>
@@ -224,6 +226,8 @@ export interface ClusterDetailPanelProps {
   readonly drafts?: ClusterDrafts | undefined
   /** False while the page's main column already offers the new mission. */
   readonly offerMission?: boolean
+  /** Mission the agent works in, whose plan can be changed here. */
+  readonly mission?: ClusterMissionGroup | undefined
 }
 
 /**
@@ -232,12 +236,15 @@ export interface ClusterDetailPanelProps {
  * @param props - Selected agent item, read-only state, actions, and translator.
  * @returns Aside element for the `Live` split view.
  */
-export function ClusterDetailPanel({ agent, readOnly, actions, t, drafts, offerMission = true }: ClusterDetailPanelProps) {
+export function ClusterDetailPanel({ agent, readOnly, actions, t, drafts, offerMission = true, mission }: ClusterDetailPanelProps) {
   const own = useClusterDrafts()
   const kept = drafts ?? own
   const messageKey = `message:${agent?.id ?? ''}`
   const [message, setMessage] = useDraft(kept, messageKey)
   const sending = kept.sending.has(messageKey)
+  const planKey = `plan:${mission?.id ?? ''}`
+  const [plan, setPlan] = useDraft(kept, planKey)
+  const sendingPlan = kept.sending.has(planKey)
   const [adopting, setAdopting] = useState(false)
 
   if (agent === undefined) {
@@ -272,6 +279,16 @@ export function ClusterDetailPanel({ agent, readOnly, actions, t, drafts, offerM
     const trimmed = message.trim()
     if (trimmed === '' || sending || readOnly) return
     kept.send(messageKey, trimmed, () => actions.sendAgentMessage(agent, trimmed))
+  }
+  // Where the plan would go to the same Session as the message box, one field is enough.
+  const planned = mission !== undefined
+    && (mission.agents.length > 1 || (mission.leadSessionId !== undefined && mission.leadSessionId !== agent.sessionId))
+    ? mission : undefined
+  const handlePlan = (event: FormEvent): void => {
+    event.preventDefault()
+    const trimmed = plan.trim()
+    if (planned === undefined || trimmed === '' || sendingPlan || readOnly) return
+    kept.send(planKey, trimmed, () => actions.sendPlanWish(planned, trimmed))
   }
   // A panel the person types in stays with its agent, even when another one becomes the busiest.
   const keepShown = (): void => { actions.selectAgent(agent.id) }
@@ -442,6 +459,32 @@ export function ClusterDetailPanel({ agent, readOnly, actions, t, drafts, offerM
         </div>
       </div>
 
+      {planned !== undefined && !readOnly && (
+        <form className={css.planComposerWrap} onSubmit={handlePlan} data-plan-composer>
+          <div className={css.composerBox}>
+            <input
+              type="text"
+              className={css.composerInput}
+              value={plan}
+              disabled={sendingPlan}
+              placeholder={t('cluster.changePlanPlaceholder')}
+              aria-label={t('cluster.changePlanPlaceholder')}
+              onChange={(e) => { setPlan(e.target.value) }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && isComposingKey(e)) e.preventDefault() }}
+              onFocus={keepShown}
+            />
+            <button
+              type="submit"
+              className={plan.trim() !== '' ? `${css.sendCircle} ${css.sendCircleActive}` : css.sendCircle}
+              disabled={sendingPlan || plan.trim() === ''}
+              aria-label={t('cluster.sendPlanWishAria')}
+            >
+              <kit.IconArrowUp size={16} />
+            </button>
+          </div>
+        </form>
+      )}
+
       <form className={css.detailComposerWrap} onSubmit={handleSend}>
         <div className={css.composerBox}>
           <input
@@ -452,6 +495,7 @@ export function ClusterDetailPanel({ agent, readOnly, actions, t, drafts, offerM
             placeholder={t('cluster.tellAgent', { name: agent.name })}
             aria-label={t('cluster.tellAgent', { name: agent.name })}
             onChange={(e) => { setMessage(e.target.value) }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && isComposingKey(e)) e.preventDefault() }}
             onFocus={keepShown}
           />
           <button

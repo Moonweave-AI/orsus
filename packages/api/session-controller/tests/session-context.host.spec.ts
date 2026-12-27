@@ -100,3 +100,15 @@ describe('sessions.allowFolder', () => {
     expect(response.ok ? '' : response.error.code).not.toBe('session/writable-folder-refused')
   })
 })
+
+describe('sessions.repair with a chosen folder', () => {
+  it('grants exactly the chosen folder, and nothing for a folder the policy refuses', async () => {
+    const { ctx, session, remote } = await composed()
+    ctx.provide('workingDirectory', { set: vi.fn(() => Promise.resolve()) } as never)
+    const granted = () => session.snapshotEvents().filter(event => event.type === 'sandbox/writable-folder').map(event => event.data)
+    expect((await remote.repair({ sessionId: id, folder: home })).ok).toBe(true)
+    expect(granted()).toEqual([])
+    expect((await remote.repair({ sessionId: id, folder: join(home, 'backup') })).ok).toBe(true)
+    expect(granted()).toEqual([{ path: join(home, 'backup') }])
+  })
+})

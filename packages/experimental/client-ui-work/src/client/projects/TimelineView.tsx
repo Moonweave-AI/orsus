@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { CalendarOff, ChevronRight } from 'lucide-react'
 import { Button, EmptyState, hueStyle, kit } from '@moonweaveai/orsus-client-ui-primitives'
-import { formatDay } from '../model.ts'
 import type { Ops } from './ListView.tsx'
 import { useFmtDate, useT, useWork, type Project, type Task } from './model.tsx'
 import { projectIcon, StatusIcon, Who } from './parts.tsx'
@@ -11,10 +10,8 @@ import { projectHueOf } from './project-helpers.ts'
 import css from './projects.module.css'
 
 const { cx } = kit
-const R0 = -11
-const R1 = 46
 const ROW = 36
-type ScheduledTask = Task & { start: number; due: number }
+type ScheduledTask = Task & { start: number; due: number; dueOnly: boolean }
 type RowDef =
   | { key: string; kind: 'project'; y: number; project: Project; pid: string }
   | { key: string; kind: 'task'; y: number; task: ScheduledTask; pid: string; project: Project }
@@ -41,41 +38,82 @@ export function TimelineView({
   const fmt = useFmtDate()
   const work = useWork()
   const dayW = zoom === 'week' ? 22 : 10
+  const scheduled = useMemo(() => tasks.flatMap((task): ScheduledTask[] => {
+    const start = task.start ?? task.due
+    const due = task.due ?? task.start
+    return start === null || due === null
+      ? []
+      : [{ ...task, start, due: Math.max(start, due), dueOnly: task.start === null && task.due !== null }]
+  }), [tasks])
+  const undatedTasks = useMemo(
+    () => tasks.filter(task => task.start === null && task.due === null),
+    [tasks],
+  )
+  const undated = undatedTasks.length
+  const R0 = scheduled.reduce((day, task) => Math.min(day, task.start), -11)
+  const R1 = scheduled.reduce((day, task) => Math.max(day, task.due), 46)
   const days = R1 - R0 + 1
+  const [scrollPage, setScrollPage] = useState(0)
+  // Keep the grid proportional even when a distant deadline would create thousands of DOM nodes.
+  const firstColumn = Math.max(0, Math.min(days - 600, (scrollPage - 1) * 60))
+  const columns = Array.from({ length: Math.min(days - firstColumn, 600) }, (_, i) => firstColumn + i)
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const scroller = useRef<HTMLDivElement>(null)
+  const chartRef = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<string | null>(null)
+  const [dropDay, setDropDay] = useState<number | null>(null)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  // Days between a dragged bar's first day and the point where it was taken hold of.
+  const grabDays = useRef(0)
   // jsdom has no Element.scrollTo.
   // oxlint-disable-next-line typescript/no-unnecessary-condition
   useEffect(() => { scroller.current?.scrollTo?.({ left: 0 }) }, [dayW])
 
-  const scheduled = tasks.filter((x): x is ScheduledTask => x.start !== null && x.due !== null)
-  const undated = tasks.length - scheduled.length
   const rows = useMemo(() => {
     const out: RowDef[] = []
     let y = 0
-    for (const p of work.projects.filter(item => item.status === 'active')) {
+    const orderedProjects = [
+      ...work.projects.filter(item => item.status === 'active'),
+      ...work.projects.filter(item => item.status !== 'active' && item.status !== 'trashed'),
+    ]
+    const seenProjects = new Set<string>()
+    for (const p of orderedProjects) {
+      seenProjects.add(p.id)
       const own = scheduled.filter(x => x.project === p.id)
       if (own.length === 0) continue
       out.push({ key: `p-${p.id}`, kind: 'project', y, project: p, pid: p.id })
       y += ROW
       if (!closed.has(p.id)) {
-        for (const x of own.sort((a, b) => a.start - b.start)) {
+        for (const x of own.sort((a, b) => a.start - b.start || a.due - b.due)) {
           out.push({ key: x.id, kind: 'task', y, task: x, pid: p.id, project: p })
           y += ROW
         }
       }
     }
+    const orphans = scheduled.filter(x => !seenProjects.has(x.project))
+    if (orphans.length > 0) {
+      const fallbackProject: Project = work.projects[0] ?? {
+        id: 'inbox', name: [t('inboxProject'), t('inboxProject')], lead: null, members: [],
+        health: 'on', due: 14, hue: 'slate', status: 'active',
+      }
+      out.push({ key: 'p-orphan', kind: 'project', y, project: fallbackProject, pid: fallbackProject.id })
+      y += ROW
+      if (!closed.has(fallbackProject.id)) {
+        for (const x of orphans.sort((a, b) => a.start - b.start || a.due - b.due)) {
+          out.push({ key: x.id, kind: 'task', y, task: x, pid: fallbackProject.id, project: fallbackProject })
+          y += ROW
+        }
+      }
+    }
     return out
-  }, [scheduled, closed, work.projects])
+  }, [scheduled, closed, work.projects, t])
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && undated === 0) {
     return (
       <EmptyState
         illustration="calendar"
-        title={undated > 1 ? t('p1TasksHaveNoDatesAnd', { p1: undated })
-          : undated === 1 ? t('timeline.oneUndated') : scheduled.length > 0 ? t('timeline.noProject') : t('noTasksYet')}
-        body={undated === 0 && scheduled.length > 0 ? t('timeline.noProjectDesc') : t('timeline.emptyDesc')}
+        title={t('noTasksYet')}
+        body={t('timeline.emptyDesc')}
         action={onShowList === undefined ? undefined : (
           <Button variant="primary" size="md" onClick={onShowList}>{t('timeline.showList')}</Button>
         )}
@@ -83,13 +121,14 @@ export function TimelineView({
     )
   }
 
-  const height = rows.length * ROW
+  const height = Math.max(ROW * 2, rows.length * ROW)
   const byId = new Map(rows.flatMap(r => (r.kind === 'task' ? [[r.task.id, r] as const] : [])))
   const x0 = (offset: number): number => (offset - R0) * dayW
   const dayDate = (i: number): Date => new Date((work.today + R0 + i) * 86_400_000)
+  const monthFormat = new Intl.DateTimeFormat(work.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const months: { label: string; from: number; n: number }[] = []
-  for (let i = 0; i < days; i++) {
-    const label = formatDay(work.today + R0 + i, work.locale, { month: 'long', year: 'numeric' })
+  for (const i of columns) {
+    const label = monthFormat.format(dayDate(i))
     const last = months[months.length - 1]
     if (last?.label === label) last.n += 1
     else months.push({ label, from: i, n: 1 })
@@ -105,7 +144,7 @@ export function TimelineView({
   }
 
   return (
-    <div className={css['pj-tl']} ref={scroller}>
+    <div className={css['pj-tl']} ref={scroller} onScroll={(e) => { setScrollPage(Math.floor(e.currentTarget.scrollLeft / (dayW * 60))) }}>
       <div className={css['pj-tl-grid']} style={{ width: 320 + days * dayW, '--dw': `${dayW}px` } as CSSProperties}>
         <div className={css['pj-tl-head']}>
           <div className={cx(css['pj-tl-corner'], css['t-caption-m'], css['c3'])}>{t('entity.task')}</div>
@@ -116,7 +155,7 @@ export function TimelineView({
               ))}
             </div>
             <div className={css['pj-tl-days']}>
-              {Array.from({ length: days }, (_, i) => {
+              {columns.map((i) => {
                 const date = dayDate(i)
                 const weekday = date.getUTCDay()
                 return (
@@ -185,15 +224,70 @@ export function TimelineView({
               )
             })}
           </div>
-          <div className={css['pj-tl-chart']} style={{ width: days * dayW }}>
-            {Array.from({ length: days }, (_, i) => {
+          <div
+            ref={chartRef}
+            className={css['pj-tl-chart']}
+            style={{ width: days * dayW }}
+            data-testid="pj-tl-chart"
+            onDragOver={(e) => {
+              if (work.readOnly) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+              const colEl = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-day-offset]') : null
+              const attrDay = colEl === null ? Number.NaN : Number(colEl.dataset['dayOffset'])
+              if (Number.isFinite(attrDay)) {
+                setDropDay(attrDay)
+                return
+              }
+              const rect = chartRef.current?.getBoundingClientRect()
+              if (rect === undefined || !Number.isFinite(e.clientX)) return
+              const col = Math.max(0, Math.min(days - 1, Math.floor((e.clientX - rect.left) / dayW)))
+              setDropDay(R0 + col)
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropDay(null)
+            }}
+            onDrop={(e) => {
+              if (work.readOnly) return
+              e.preventDefault()
+              const colEl = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-day-offset]') : null
+              const attrDay = colEl === null ? Number.NaN : Number(colEl.dataset['dayOffset'])
+              const rect = chartRef.current?.getBoundingClientRect()
+              const targetOffset = Number.isFinite(attrDay)
+                ? attrDay
+                : (rect !== undefined && Number.isFinite(e.clientX) && rect.width > 0)
+                  ? R0 + Math.max(0, Math.min(days - 1, Math.floor((e.clientX - rect.left) / dayW)))
+                  : (dropDay ?? 0)
+              const taskId = e.dataTransfer.getData('text/task-id') || e.dataTransfer.getData('text/plain') || draggingId
+              setDropDay(null)
+              setDraggingId(null)
+              if (taskId === null || taskId === '') return
+              const existing = tasks.find(item => item.id === taskId)
+              if (existing === undefined) return
+              const firstDay = existing.start ?? existing.due
+              const dayNow = targetOffset - grabDays.current
+              if (dayNow === firstDay) return
+              if (existing.start !== null && existing.due !== null) {
+                const span = Math.max(0, existing.due - existing.start)
+                ops.patch(taskId, { start: dayNow, due: dayNow + span })
+              } else if (existing.start !== null && existing.due === null) {
+                ops.patch(taskId, { start: dayNow })
+              } else {
+                ops.patch(taskId, { due: dayNow })
+              }
+            }}
+          >
+            {columns.map((i) => {
               const weekday = dayDate(i).getUTCDay()
+              const dayOffset = R0 + i
               return (
                 <span
                   key={i}
                   className={css['pj-tl-col']}
+                  data-day-offset={dayOffset}
                   data-wk={weekday === 0 || weekday === 6}
                   data-mon={weekday === 1}
+                  data-drop={dropDay === dayOffset || undefined}
                   style={{ left: i * dayW, width: dayW }}
                 />
               )
@@ -249,10 +343,21 @@ export function TimelineView({
                     type="button"
                     className={css['pj-tl-bar']}
                     data-st={x.status}
+                    data-point={x.dueOnly || undefined}
                     data-peek={peekId === x.id}
                     data-blocked={x.blocked === true && x.status !== 'done' && x.status !== 'canceled'}
+                    draggable={!work.readOnly}
+                    onDragStart={(e) => {
+                      const held = (e.clientX - e.currentTarget.getBoundingClientRect().left) / dayW
+                      grabDays.current = Number.isFinite(held) ? Math.max(0, Math.floor(held)) : 0
+                      setDraggingId(x.id)
+                      e.dataTransfer.effectAllowed = 'move'
+                      e.dataTransfer.setData('text/task-id', x.id)
+                      e.dataTransfer.setData('text/plain', x.id)
+                    }}
+                    onDragEnd={() => { setDraggingId(null); setDropDay(null) }}
                     style={{ ...hueStyle(hue), left: x0(x.start), width: w }}
-                    aria-label={`${x.title[0]}, ${fmt(x.start)} - ${fmt(x.due)}`}
+                    aria-label={x.dueOnly ? `${x.title[0]}, ${fmt(x.due)}` : `${x.title[0]}, ${fmt(x.start)} - ${fmt(x.due)}`}
                     onClick={() => { ops.open(x.id) }}
                   >
                     {kids > 0 && <span className={css['pj-tl-fill']} style={{ width: `${kids * 100}%` }} />}
@@ -303,9 +408,38 @@ export function TimelineView({
           </div>
         </div>
         {undated > 0 && (
-          <div className={cx(css['pj-tl-foot'], css['t-caption'], css['c3'])}>
-            <CalendarOff size={14} />
-            {t('p1TasksHaveNoDatesAnd', { p1: undated })}
+          <div className={css['pj-tl-foot']} data-testid="pj-tl-undated">
+            <div className={cx(css['row'], css['gap2'], css['t-caption'], css['c3'])}>
+              <CalendarOff size={14} />
+              <span>{undated === 1 ? t('timeline.oneUndated') : t('p1TasksHaveNoDatesAnd', { p1: undated })}</span>
+              {rows.length === 0 && onShowList !== undefined && (
+                <Button variant="ghost" size="xs" onClick={onShowList}>{t('timeline.showList')}</Button>
+              )}
+            </div>
+            <div className={css['pj-trayrow']}>
+              {undatedTasks.map(u => (
+                <button
+                  key={u.id}
+                  type="button"
+                  className={css['pj-unc']}
+                  data-testid={`tl-undated-${u.id}`}
+                  draggable={!work.readOnly}
+                  onDragStart={(e) => {
+                    grabDays.current = 0
+                    setDraggingId(u.id)
+                    e.dataTransfer.effectAllowed = 'move'
+                    e.dataTransfer.setData('text/task-id', u.id)
+                    e.dataTransfer.setData('text/plain', u.id)
+                  }}
+                  onDragEnd={() => { setDraggingId(null); setDropDay(null) }}
+                  onClick={() => { ops.open(u.id) }}
+                >
+                  <StatusIcon status={u.status} size={14} />
+                  <span className={cx(css['t-caption-m'], css['c1'], css['trunc'])}>{u.title[0]}</span>
+                  <Who id={u.assignee} size={16} />
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>

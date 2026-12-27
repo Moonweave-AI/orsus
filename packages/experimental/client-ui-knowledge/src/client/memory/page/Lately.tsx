@@ -69,7 +69,7 @@ export function latelyEntries(
 /**
  * Render the newest changes. A row opens its memory or its deletion receipt; the source name opens the conversation.
  * @param props - translator, entries and navigation callbacks.
- * @returns the section.
+ * @returns The section when there are changes to show.
  */
 export function Lately({ t, entries, onOpenFact, onOpenReceipt, onOpenSource }: {
   readonly t: KnowledgeTranslate
@@ -77,42 +77,41 @@ export function Lately({ t, entries, onOpenFact, onOpenReceipt, onOpenSource }: 
   readonly onOpenFact: (factId: string) => void
   readonly onOpenReceipt: (receipt: MemoryExplorerDeletionReceipt) => void
   readonly onOpenSource?: ((sessionId: string, seq: number) => void) | undefined
-}): ReactElement {
+}): ReactElement | null {
+  if (entries.length === 0) return null
   return (
     <section className={css.lately} aria-label={t('memory.summary.lately')}>
       <h3 className={css.heading}>{t('memory.summary.lately')}</h3>
-      {entries.length === 0 ? <p className={css.muted}>{t('memory.summary.latelyEmpty')}</p> : (
-        <ul className={css.latelyList}>
-          {entries.map((entry) => {
-            const fact = entry.fact
-            const source = fact?.sourceTitle
-            return (
-              <li key={entry.id} className={css.latelyRow}>
-                <span className={css.latelyIcon} aria-hidden="true"><MemoryIcon name={ICONS[entry.verb]} size={16} /></span>
-                <span className={css.latelyVerb}>{t(`memory.summary.${entry.verb}`)}</span>
-                <button
-                  type="button"
-                  className={css.latelyText}
-                  onClick={() => {
-                    if (fact !== undefined) onOpenFact(fact.id)
-                    else if (entry.receipt !== undefined) onOpenReceipt(entry.receipt)
-                  }}
-                >
-                  {entry.text}
-                </button>
-                {fact !== undefined && source !== undefined && (onOpenSource === undefined
-                  ? <span className={css.latelySource}>{source}</span>
-                  : (
-                    <button type="button" className={css.latelySource} onClick={() => { onOpenSource(fact.sourceSessionId, fact.sourceSeq) }}>
-                      {source}
-                    </button>
-                  ))}
-                <time className={css.latelyTime} dateTime={entry.at} title={formatDateTime(entry.at)}>{formatMemoryDate(t, entry.at)}</time>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+      <ul className={css.latelyList}>
+        {entries.map((entry) => {
+          const fact = entry.fact
+          const source = fact?.sourceTitle
+          return (
+            <li key={entry.id} className={css.latelyRow}>
+              <span className={css.latelyIcon} aria-hidden="true"><MemoryIcon name={ICONS[entry.verb]} size={16} /></span>
+              <span className={css.latelyVerb}>{t(`memory.summary.${entry.verb}`)}</span>
+              <button
+                type="button"
+                className={css.latelyText}
+                onClick={() => {
+                  if (fact !== undefined) onOpenFact(fact.id)
+                  else if (entry.receipt !== undefined) onOpenReceipt(entry.receipt)
+                }}
+              >
+                {entry.text}
+              </button>
+              {fact !== undefined && source !== undefined && (onOpenSource === undefined
+                ? <span className={css.latelySource}>{source}</span>
+                : (
+                  <button type="button" className={css.latelySource} onClick={() => { onOpenSource(fact.sourceSessionId, fact.sourceSeq) }}>
+                    {source}
+                  </button>
+                ))}
+              <time className={css.latelyTime} dateTime={entry.at} title={formatDateTime(entry.at)}>{formatMemoryDate(t, entry.at)}</time>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }

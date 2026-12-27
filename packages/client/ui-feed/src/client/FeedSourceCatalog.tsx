@@ -12,7 +12,7 @@ export type CatalogConnection = 'connected' | 'disconnected' | 'checking' | 'unk
 const groupKeys = ['catalogSocial', 'catalogMedia', 'catalogDevelopment', 'catalogBusiness', 'catalogOther'] as const
 type Group = typeof groupKeys[number]
 const sourceIdSites: Readonly<Record<string, string>> = { 'feed-d077d0b18e19cd2e': 'https://www.douyin.com' }
-const featuredNames = ['Bilibili', '知乎', 'GitHub', 'RSS / Atom 任意网站']
+const featuredNames = ['RSS / Atom 任意网站', 'Bilibili', '知乎', 'GitHub']
 const sourceSites: Readonly<Record<string, string>> = {
   Bilibili: 'https://www.bilibili.com', 小红书: 'https://www.xiaohongshu.com', 知乎: 'https://www.zhihu.com',
   微博: 'https://weibo.com',
@@ -46,6 +46,7 @@ export function FeedSourceMark({ source, large = false }: { source: FeedSource; 
 
 type CatalogProps = PropsLocale<'feed'> & {
   sources: readonly FeedSource[]
+  publicSources: ReadonlySet<FeedSourceId>
   connections: Readonly<Record<string, CatalogConnection>>
   connectionScopes?: Readonly<Record<string, string>>
   externalQuery?: string | undefined
@@ -65,17 +66,18 @@ const connectionLabels: Record<CatalogConnection, FeedKey> = {
  * @returns Filterable source cards; selecting a card opens its reader.
  */
 export function FeedSourceCatalog({
-  sources, connections, connectionScopes, externalQuery, onResetExternalQuery, active, onSelect, t,
+  sources, publicSources, connections, connectionScopes, externalQuery, onResetExternalQuery, active, onSelect, t,
 }: CatalogProps) {
   const catalogId = useId()
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<Group | 'all'>('all')
-  const [status, setStatus] = useState<'all' | 'connected' | 'disconnected'>('all')
+  const [status, setStatus] = useState<'all' | 'public' | 'connected' | 'disconnected'>('all')
   const returnTarget = useRef<HTMLButtonElement | null>(null)
   useEffect(() => { if (active) returnTarget.current?.focus() }, [active])
   const effectiveQuery = externalQuery !== undefined ? externalQuery.trim() : query.trim()
   const matching = sources.filter(source => (group === 'all' || groupOf(source) === group)
-    && (status === 'all' || connections[source.id] === status || status === 'connected' && connections[source.id] === 'saved-session')
+    && (status === 'public' ? publicSources.has(source.id)
+      : status === 'all' || connections[source.id] === status || status === 'connected' && connections[source.id] === 'saved-session')
     && `${source.name} ${source.category}`.toLocaleLowerCase().includes(effectiveQuery.toLocaleLowerCase()))
   const featured = status === 'all' && group === 'all' && !effectiveQuery
     ? featuredNames.flatMap(name => matching.filter(source => source.name === name)).slice(0, 3) : []
@@ -83,10 +85,12 @@ export function FeedSourceCatalog({
   const groups = groupKeys.filter(key => sources.some(source => groupOf(source) === key))
   const totals = {
     all: sources.length,
+    public: sources.filter(source => publicSources.has(source.id)).length,
     connected: sources.filter(source => ['connected', 'saved-session'].includes(connections[source.id] ?? '')).length,
     disconnected: sources.filter(source => connections[source.id] === 'disconnected').length,
   }
-  const statuses = [['all', 'catalogAll'], ['connected', 'catalogConnected'], ['disconnected', 'catalogSignIn']] as const
+  const statuses = [['all', 'catalogAll'], ['public', 'catalogPublic'], ['connected', 'catalogConnected'], ['disconnected', 'catalogSignIn']] as const
+  const showPublic = status === 'public' || totals.public > 0 && totals.public < totals.all
   function card(source: FeedSource) {
     const connection = connections[source.id] ?? 'unknown'
     return <Button className={css.sourceCard} variant="ghost" key={source.id} aria-label={source.name} data-featured={featured.includes(source)}
@@ -110,7 +114,7 @@ export function FeedSourceCatalog({
   return <section aria-label={t('catalogAll')} className={css.catalog}>
     <div className={css.catalogToolbar}>
       <div className={css.statusTabs} role="group" aria-label={t('catalogConnectionFilter')}>
-        {statuses.map(([value, key]) => <Button size="sm" variant={status === value ? 'secondary' : 'ghost'} key={value} aria-pressed={status === value}
+        {statuses.filter(([value]) => value !== 'public' || showPublic).map(([value, key]) => <Button size="sm" variant={status === value ? 'secondary' : 'ghost'} key={value} aria-pressed={status === value}
           onClick={() => { setStatus(value) }}>{t(key)} <span className={css.count}>{totals[value]}</span></Button>)}
       </div>
       {externalQuery === undefined && <label className={css.catalogSearch}><span className={css.srOnly}>{t('search')}</span>

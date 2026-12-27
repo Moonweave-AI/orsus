@@ -65,6 +65,9 @@ export class FakeRemote implements EnvironmentViewRemote {
     this.handle.emit({ type: 'takeover', takeover, controlling: true })
     return Promise.resolve(ok(takeover))
   })
+  setTakeoverBrowsing = vi.fn<NonNullable<EnvironmentViewRemote['setTakeoverBrowsing']>>(
+    (_session, _view, _takeover, enabled) => Promise.resolve(ok(enabled)),
+  )
   returnTakeover = vi.fn<EnvironmentViewRemote['returnTakeover']>(() => {
     this.handle.emit({ type: 'takeover', takeover: null, controlling: false })
     return Promise.resolve(ok(undefined))

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Inline ChannelApprovalBar: filters open channel approvals and runs 1-click once/session/always/reject actions. */
+import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -76,8 +77,8 @@ describe('ChannelApprovalBar', () => {
       />,
     )
     expect(screen.getByText(/Scout needs permission: Run shell command/)).toBeTruthy()
-    expect(screen.getByText('bash')).toBeTruthy()
-    expect(screen.getByText('@moonweaveai/orsus-tool-bash')).toBeTruthy()
+    expect(screen.getAllByText('Bash').length).toBeGreaterThan(0)
+    expect(screen.queryByText('@moonweaveai/orsus-tool-bash')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'in-1', scope: 'once' }) })
@@ -170,7 +171,7 @@ describe('ChannelApprovalBar', () => {
         cards={cards}
       />,
     )
-    expect(screen.getByText('Approve dispatch_swarm_wave')).toBeTruthy()
+    expect(screen.getByText(toolDisplayName('dispatch_swarm_wave'))).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: allowOnce }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('allowRequest', { id: 'live-panel', scope: 'once' }) })
     parkedView.unmount()

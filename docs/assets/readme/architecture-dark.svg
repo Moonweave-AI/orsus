@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 476" width="960" height="476" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">Orsus architecture</title>
+<desc id="d">The desktop app, Web UI, command line and SDKs connect to one Host made of Cordis plugins. The agent loop in the Host uses model providers, tools, memory and approvals, and records each step in the session log.</desc>
+<rect width="960" height="476" rx="14" fill="#111115"/>
+<rect x="24" y="24" width="210" height="58" rx="10" fill="#1a1a20" stroke="#33333c"/>
+<text x="129.0" y="50.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Desktop app</text>
+<text x="129.0" y="70.0" text-anchor="middle" font-size="12" fill="#a3a2ad">macOS, Windows, Linux</text>
+<path d="M129 82V104" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="258" y="24" width="210" height="58" rx="10" fill="#1a1a20" stroke="#33333c"/>
+<text x="363.0" y="50.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Web UI</text>
+<text x="363.0" y="70.0" text-anchor="middle" font-size="12" fill="#a3a2ad">in your browser</text>
+<path d="M363 82V104" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="492" y="24" width="210" height="58" rx="10" fill="#1a1a20" stroke="#33333c"/>
+<text x="597.0" y="50.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Command line</text>
+<text x="597.0" y="70.0" text-anchor="middle" font-size="12" fill="#a3a2ad">orsus</text>
+<path d="M597 82V104" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="726" y="24" width="210" height="58" rx="10" fill="#1a1a20" stroke="#33333c"/>
+<text x="831.0" y="50.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">SDKs</text>
+<text x="831.0" y="70.0" text-anchor="middle" font-size="12" fill="#a3a2ad">TypeScript, Python</text>
+<path d="M831 82V104" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<path d="M129 104H831" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<path d="M480 104V126" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="24" y="126" width="912" height="62" rx="10" fill="#221f35" stroke="#a999f5"/>
+<text x="480.0" y="154.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Orsus Host</text>
+<text x="480.0" y="174.0" text-anchor="middle" font-size="12" fill="#a3a2ad">every capability is a Cordis plugin; profiles choose which ones run</text>
+<path d="M480 188V214" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="330" y="214" width="300" height="62" rx="10" fill="#221f35" stroke="#a999f5"/>
+<text x="480.0" y="242.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Agent loop</text>
+<text x="480.0" y="262.0" text-anchor="middle" font-size="12" fill="#a3a2ad">one loop for every entry point</text>
+<path d="M480 276V298" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<path d="M129 298H831" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<path d="M129 298V320" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="24" y="320" width="210" height="62" rx="10" fill="#1a1a20" stroke="#33333c"/>
+<text x="129.0" y="348.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Model providers</text>
+<text x="129.0" y="368.0" text-anchor="middle" font-size="12" fill="#a3a2ad">DeepSeek and others</text>
+<path d="M363 298V320" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="258" y="320" width="210" height="62" rx="10" fill="#1a1a20" stroke="#33333c"/>
+<text x="363.0" y="348.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Tools</text>
+<text x="363.0" y="368.0" text-anchor="middle" font-size="12" fill="#a3a2ad">files, shell, browser, MCP</text>
+<path d="M597 298V320" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="492" y="320" width="210" height="62" rx="10" fill="#1a1a20" stroke="#33333c"/>
+<text x="597.0" y="348.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Memory</text>
+<text x="597.0" y="368.0" text-anchor="middle" font-size="12" fill="#a3a2ad">local SQLite by default</text>
+<path d="M831 298V320" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="726" y="320" width="210" height="62" rx="10" fill="#1a1a20" stroke="#33333c"/>
+<text x="831.0" y="348.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Approvals</text>
+<text x="831.0" y="368.0" text-anchor="middle" font-size="12" fill="#a3a2ad">and process sandbox</text>
+<path d="M330 245H12V430H258" fill="none" stroke="#a3a2ad" stroke-width="1.5"/>
+<rect x="258" y="402" width="444" height="56" rx="10" fill="#1a1a20" stroke="#33333c"/>
+<text x="480.0" y="427.0" text-anchor="middle" font-size="15" font-weight="600" fill="#f2f2f4">Session log</text>
+<text x="480.0" y="447.0" text-anchor="middle" font-size="12" fill="#a3a2ad">append-only record of what each model request saw</text>
+</svg>

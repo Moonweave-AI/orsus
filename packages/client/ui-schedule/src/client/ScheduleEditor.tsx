@@ -1,6 +1,6 @@
 /** Manual reminder creation in the Automation catalog sheet. */
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { Button, Input, Sheet, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Input, Sheet, Tag } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { ScheduleFormCreateRequest, ScheduleRecord } from '@moonweaveai/orsus-schedule/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -185,7 +185,11 @@ export function ScheduleEditor({ sessions, onCreate, onCreated, onClose, onRule,
     <form id={formId} className={css.form} onSubmit={(event) => { event.preventDefault(); void save() }}>
       <ScheduleEditorPreview when={when} instruction={prompt} t={t} />
       {refused && dirty ? <p role="status">{t('drawer.unsaved')}</p> : null}
-      {failure === undefined ? null : <p className={css.error} role="alert">{t(creationFailure[failure])}</p>}
+      {failure === undefined ? null : (
+        <ErrorBar onDismiss={failure === 'unconfirmed' ? undefined : () => { setFailure(undefined) }}>
+          {t(creationFailure[failure])}
+        </ErrorBar>
+      )}
       <fieldset disabled={saving} className={css.fields}>
         <label className={css.field}>
           <span>{t('editor.name')}</span>

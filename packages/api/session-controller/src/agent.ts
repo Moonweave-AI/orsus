@@ -1,7 +1,7 @@
 /** Agent activation, composition, and model-selection policy owned by API Session. */
 
 import { randomUUID } from 'node:crypto'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import type { Context } from '@moonweaveai/cordis'
 import { currentModelSelection, installModelSelection } from '@moonweaveai/orsus-agent'
 import type {
@@ -16,7 +16,9 @@ import type { SessionInspection } from '@moonweaveai/orsus-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
 import { RemoteError, remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import type {} from '@moonweaveai/orsus-typert-registry'
+import type {} from '@moonweaveai/orsus-workspace'
 import { resolveEffectiveDefaultModel } from './catalog.ts'
+import { agentPresetMissing } from './open-issue.ts'
 import type { ModelSelection } from './types.ts'
 
 /** Cold Session identity absent from persistence. */
@@ -60,6 +62,8 @@ class ApiSessionNoLongerReusable extends Error {}
 
 /** Placement and Agent preset for one Session created for a new conversation. */
 export interface ApiSessionCreateRequest {
+  /** Recheck the selected mount before publishing. Its directory must already exist. */
+  readonly verifyProject?: () => void
   /** Blank Session to reuse, or the identity of a new Session when none is stored under it. */
   readonly sessionId?: SessionId
   /** Directory the Session owns. */
@@ -90,6 +94,9 @@ interface ApiSessionComposition {
 
 /** Failures produced while resolving one ordinary Session identity to its live Agent. */
 export type ApiSessionAgentError = RemoteError<'session/not-found' | 'session/agent-busy' | 'session/writer-held' | 'gateway/internal'>
+
+/** `session/agent-busy` reason of a Session whose recorded agent preset is gone. */
+export const AGENT_MISSING = 'agent-unavailable'
 
 /** Result of resolving one ordinary Session identity to its live Agent. */
 export type ApiSessionAgentResult =
@@ -275,6 +282,11 @@ export class ApiSessionAgentController {
       if (error instanceof SessionUseDenied) {
         return { error: apiSessionOpenDenied(error) }
       }
+      const code = remoteErrorOf(error)?.code
+      if (code === 'agent-preset/not-found' || code === 'agent-preset/invalid') {
+        return { error: new RemoteError('session/agent-busy', 'The agent of this conversation is no longer available. Choose another agent.',
+          { reason: AGENT_MISSING }) }
+      }
       if (error instanceof ApiSessionNotFound) {
         return { error: new RemoteError('session/not-found', error.message, { sessionId }) }
       }
@@ -320,7 +332,10 @@ export class ApiSessionAgentController {
    */
   async createSession(request: ApiSessionCreateRequest): Promise<ApiSessionCreated> {
     const named = request.sessionId
-    if (named === undefined) return this.created(await this.createMinted(request.cwd, await this.composeAgent(request.agentPreset)))
+    if (named === undefined) {
+      const composition = await this.composeAgent(request.agentPreset)
+      return this.created(await this.createMinted(request.cwd, composition, request.verifyProject))
+    }
     return this.inOrder(named, async () => this.created(await this.claim(named, request)))
   }
 
@@ -329,11 +344,14 @@ export class ApiSessionAgentController {
    * @param owner - caller's owning Context.
    * @param cwd - Session Controller's default working directory.
    * @param signal - cancellation during Agent creation.
+   * @param sessionId - identity of the new Session; a random one by default.
    * @returns the caller-owned Agent and disposer.
    */
-  async createOwnedSession(owner: Context, cwd: string, signal: AbortSignal): Promise<AgentHandle> {
+  async createOwnedSession(
+    owner: Context, cwd: string, signal: AbortSignal, sessionId = brandString<SessionId>(`session-${randomUUID()}`),
+  ): Promise<AgentHandle> {
     const composition = await this.composeAgent(undefined)
-    return this.createAgent(brandString<SessionId>(`session-${randomUUID()}`), cwd, composition, owner, signal)
+    return this.createAgent(sessionId, cwd, composition, owner, signal)
   }
 
   /**
@@ -574,6 +592,41 @@ export class ApiSessionAgentController {
       : { agent }
   }
 
+  /**
+   * Resume a stored Session under another agent preset, because the one it recorded is gone.
+   * A live Agent, or a recorded preset that still loads, is left as it is.
+   * @param sessionId - ordinary Session identity.
+   * @param agentPreset - the replacement a person chose.
+   * @throws SessionUseDenied when a Host policy rejects ordinary use of the Session.
+   */
+  async replaceMissingPreset(sessionId: SessionId, agentPreset: string): Promise<void> {
+    await this.inOrder(sessionId, async () => {
+      this.ctx.sessions.assertUse(sessionId, 'open')
+      if (this.ctx.agents.get(sessionId) !== undefined) return
+      // An archived Session is read-only, so its log takes no replacement.
+      if (this.ctx.get('workspaceRegistry')?.archivedSessionIds.includes(sessionId) === true) {
+        throw new RemoteError('session/agent-busy', `session "${sessionId}" is archived`, { reason: 'archived' })
+      }
+      using observation = await this.ctx.sessionQuery.observeSession(sessionId)
+      if (hasApiSessionSubagentOwner(this.ctx, { header: observation.header }, undefined)) {
+        throw new ApiSessionSubagentOwnership(sessionId)
+      }
+      if (!await agentPresetMissing(this.ctx, this.presetForObservation(observation))) return
+      const composition = await this.composeAgent(agentPreset)
+      await this.ctx.agents.resume({
+        resumeSessionId: sessionId,
+        agentOptions: this.agentOptions(),
+        setup: async (agentCtx, agent) => {
+          const commit = await composition.setup(agentCtx, agent)
+          if (composition.agentPreset !== undefined) {
+            agent.session.append('agent-preset/selected', { agentPreset: composition.agentPreset })
+          }
+          return commit
+        },
+      })
+    })
+  }
+
   private async resume(sessionId: SessionId, supplied?: SessionObservation): Promise<Agent> {
     if (supplied !== undefined) return this.resumeObserved(sessionId, supplied)
     try {
@@ -740,19 +793,23 @@ export class ApiSessionAgentController {
     return { agent, agentPreset: this.presetForSession(agent.session) }
   }
 
-  private async createMinted(cwd: string, composition: ApiSessionComposition): Promise<Agent> {
-    return (await this.createAgent(brandString<SessionId>(`session-${randomUUID()}`), cwd, composition)).agent
+  private async createMinted(cwd: string, composition: ApiSessionComposition, verifyProject?: () => void): Promise<Agent> {
+    const id = brandString<SessionId>(`session-${randomUUID()}`)
+    return (await this.createAgent(id, cwd, composition, this.ctx, undefined, verifyProject)).agent
   }
 
   private async createAgent(sessionId: SessionId, cwd: string, composition: ApiSessionComposition,
-    owner: Context = this.ctx, signal?: AbortSignal): Promise<AgentHandle> {
+    owner: Context = this.ctx, signal?: AbortSignal, verifyProject?: () => void): Promise<AgentHandle> {
     try {
-      await mkdir(cwd, { recursive: true })
+      if (verifyProject === undefined) await mkdir(cwd, { recursive: true })
+      else if (!(await stat(cwd)).isDirectory()) throw new Error('The mounted project is not a directory.')
     } catch (error: unknown) {
+      if (verifyProject) throw new RemoteError('session/project-forbidden', 'The mounted directory is unavailable.', {}, { cause: error })
       throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
     }
     const configured = this.ctx.agentDefaultModel.currentSelection()
     const effective = await resolveEffectiveDefaultModel(this.ctx, configured)
+    verifyProject?.()
     if (effective.provider !== configured.provider || effective.model !== configured.model) {
       this.initialDefaultFallbacks.set(sessionId, agentModelSelection(effective))
     }

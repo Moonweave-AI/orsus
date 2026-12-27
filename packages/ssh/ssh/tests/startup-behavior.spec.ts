@@ -66,6 +66,7 @@ function setup(options: {
   holdHello?: boolean
   holdConnect?: boolean
   forwardFailure?: Error
+  streamFailure?: Error
   heartbeatFailure?: Error
   directoryFailure?: Error
 } = {}) {
@@ -108,7 +109,10 @@ function setup(options: {
     raw.on('error', (error) => { secure.destroy(error) })
     raw.once('close', () => { secure.destroy() })
     secure.once('close', () => { raw.destroy() })
-    queueMicrotask(() => { secure.emit('secureConnect') })
+    queueMicrotask(() => {
+      if (options.streamFailure !== undefined) secure.destroy(options.streamFailure)
+      else secure.emit('secureConnect')
+    })
     return secure
   })
   // oxlint-disable-next-line eslint/prefer-const -- Failed construction still runs the pre-registered fixture cleanup.
@@ -255,6 +259,29 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     socket.destroy(new Error('data channel closed'))
     await expect.poll(() => transport.exec.mock.calls.length).toBe(2)
     expect(transport.exec.mock.calls[1]?.[1]).toContain('cancel')
+  })
+
+  it('reports a post-listen reset without exposing the socket path or retrying the stream', async () => {
+    const cause = Object.assign(new Error('reset at /private/endpoint'), { code: 'ECONNRESET' })
+    const test = setup({ config: { knownHostsFile: '/pinned hosts' }, streamFailure: cause })
+    await test.service.ready
+    expect(transport.spawn.mock.calls[0]?.[1]).toContain('UserKnownHostsFile="/pinned hosts"')
+    const stream = test.service.connectStream({ path: '/tmp/remote-helper/control', capability: 'b'.repeat(64) })
+    await expect(stream).rejects.toMatchObject({ code: 'TRANSPORT_STREAM_FAILED', cause })
+    await expect(stream).rejects.toThrow('AllowStreamLocalForwarding')
+    await expect(stream).rejects.not.toThrow('/private/endpoint')
+    await expect.poll(() => transport.exec.mock.calls.length).toBe(2)
+    for (const call of transport.exec.mock.calls) expect(call[1]).toEqual(expect.arrayContaining(['-F', 'none']))
+    expect(transport.exec.mock.calls[1]?.[1]).toContain('cancel')
+    expect(transport.connect).toHaveBeenCalledTimes(1)
+    expect(await test.service.request('echo', 42, z.number())).toBe(42)
+  })
+
+  it('preserves authentication failures unrelated to socket resets', async () => {
+    const cause = Object.assign(new Error('TLS alert'), { code: 'ERR_SSL_HANDSHAKE_FAILURE' })
+    const test = setup({ streamFailure: cause })
+    await test.service.ready
+    await expect(test.service.connectStream({ path: '/tmp/remote-helper/control', capability: 'b'.repeat(64) })).rejects.toBe(cause)
   })
 
   it('cancels a failed forwarding reservation before surfacing its error', async () => {

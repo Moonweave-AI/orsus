@@ -90,7 +90,7 @@ export function ArtifactsTab({ sessionId, useTabInfo, listArtifacts, readArtifac
     return (
       <div className={css.frame} data-workbench-artifacts=""><div className={css.out}>
         <ErrorState
-          compact illustration="docs" title={t('artifacts.errorTitle')} desc={t('artifacts.error')} retryLabel={t('artifacts.retry')}
+          compact centered illustration="docs" title={t('artifacts.errorTitle')} desc={t('artifacts.error')} retryLabel={t('artifacts.retry')}
           onRetry={() => { setListing({ state: 'loading' }); setAttempt(count => count + 1) }}
         />
       </div></div>
@@ -100,7 +100,7 @@ export function ArtifactsTab({ sessionId, useTabInfo, listArtifacts, readArtifac
   const rows = latestByPath(listing.value.artifacts)
   return (
     <div className={css.frame} data-workbench-artifacts=""><div className={css.out}>
-      {rows.length === 0 && <EmptyState compact illustration="docs" title={t('artifacts.empty')} body={t('artifacts.emptyBody')} />}
+      {rows.length === 0 && <EmptyState compact centered illustration="docs" title={t('artifacts.empty')} body={t('artifacts.emptyBody')} />}
       {rows.map((artifact) => {
         const open = selected === artifact.path
         const Icon = artifact.kind === 'changed' || /\.(?:patch|diff)$/i.test(artifact.path) ? FileCode2 : FileText

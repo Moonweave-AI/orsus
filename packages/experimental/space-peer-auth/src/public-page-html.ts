@@ -125,12 +125,18 @@ export function blocksHtml(text: string, words: PublicPageWords, depth = 0): str
   if (depth > MAX_DEPTH) return `<p>${lines.map(line => inlineHtml(line, words)).join('<br>')}</p>`
   const inline = (value: string): string => value.split('<br/>').map(line => inlineHtml(line, words)).join('<br>')
   const html: string[] = []
-  let list: 'ul' | 'ol' | undefined
-  const inList = (next: typeof list): void => {
-    if (list === next) return
-    if (list !== undefined) html.push(`</${list}>`)
-    if (next !== undefined) html.push(`<${next}>`)
-    list = next
+  const lists: ('ul' | 'ol')[] = []
+  /** Close lists deeper than `depth`, then open or change the list at it; no tag closes all. */
+  const inList = (next: 'ul' | 'ol' | undefined, at = 0): void => {
+    const keep = next === undefined ? 0 : at + 1
+    while (lists.length > keep || (lists.length === keep && lists[at] !== next && keep > 0)) {
+      html.push(`</${String(lists.pop())}>${lists.length > 0 ? '</li>' : ''}`)
+    }
+    if (next === undefined || lists.length === keep) return
+    // A deeper list goes inside the item above it.
+    if (lists.length > 0) html.push(String(html.pop()).replace(/<\/li>$/, ''))
+    html.push(`<${next}>`)
+    lists.push(next)
   }
   for (let index = 0; index < lines.length; index += 1) {
     const line = String(lines[index]).trimEnd()
@@ -141,11 +147,13 @@ export function blocksHtml(text: string, words: PublicPageWords, depth = 0): str
       return lines.slice(start, index + 1)
     }
     if (trimmed === '' || trimmed === '\u200B') continue
-    const item = /^(?:([-*])|(\d+)\.) (?:\[([ xX])\] ?)?(.*)$/.exec(line)
+    const item = /^([ \t]*)(?:([-*])|(\d+)\.) (?:\[([ xX])\] ?)?(.*)$/.exec(line)
     if (item !== null) {
-      inList(item[1] === undefined ? 'ol' : 'ul')
-      const box = item[3] === undefined ? '' : item[3] === ' ' ? '☐ ' : '☑ '
-      html.push(`<li${item[2] === undefined ? '' : ` value="${item[2]}"`}>${box}${inline(String(item[4]))}</li>`)
+      // Two spaces or a tab per level, at most one level below the item above.
+      const level = Math.min(lists.length, 6, Math.floor(String(item[1]).replaceAll('\t', '  ').length / 2))
+      inList(item[2] === undefined ? 'ol' : 'ul', level)
+      const box = item[4] === undefined ? '' : item[4] === ' ' ? '☐ ' : '☑ '
+      html.push(`<li${item[3] === undefined ? '' : ` value="${item[3]}"`}>${box}${inline(String(item[5]))}</li>`)
       continue
     }
     inList(undefined)
@@ -159,7 +167,16 @@ export function blocksHtml(text: string, words: PublicPageWords, depth = 0): str
     const written = directive === null ? undefined : directiveHtml(String(directive[1]), directive[2] ?? '{}', words, depth)
     if (written !== undefined) { html.push(written); continue }
     if (/^<details(?:\s+open)?>$/.test(trimmed)) {
-      const body = takeWhile(next => next.trim() !== '</details>')
+      // A toggle inside this one closes itself first.
+      let nested = 0
+      const body = takeWhile((next) => {
+        if (/^<details(?:\s+open)?>$/.test(next.trim())) nested += 1
+        else if (next.trim() === '</details>') {
+          if (nested === 0) return false
+          nested -= 1
+        }
+        return true
+      })
       index += 1
       const summary = /^<summary>(.*)<\/summary>$/.exec((body[0] ?? '').trim())
       html.push(detailsHtml(inline(summary?.[1] ?? ''), body.slice(summary === null ? 0 : 1).join('\n'), trimmed.includes('open'), words, depth))

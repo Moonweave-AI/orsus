@@ -1,7 +1,7 @@
 /** Edit the action and actor filters stored with an Activity view. */
 
 import { useState } from 'react'
-import { Select, Button } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Select, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityViewConfig, TeamMember } from '@moonweaveai/orsus-space/types'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { teamActivityActionGroups } from './team-presentation.ts'
@@ -97,7 +97,7 @@ export function SpaceActivityFilters({ filters, members, t, save }: {
           ))}
         </fieldset>
       </fieldset>
-      {failed ? <p role="alert">{t('activity.filters.saveFailed')}</p> : null}
+      {failed ? <ErrorBar>{t('activity.filters.saveFailed')}</ErrorBar> : null}
       <div className={css.filterButtons}>
         <Button variant="secondary" type="submit" size="sm" disabled={draft === null || pending}>{pending ? t('editor.saving') : t('teams.save')}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={draft === null || pending}

@@ -94,12 +94,28 @@ export class CommsInbox {
     return Promise.resolve(next)
   }
 
+  private readonly continuations = new Map<string, (answer: never) => boolean>()
+
+  bindQuestionContinuation(id: string, deliver: (answer: never) => boolean): () => void {
+    this.continuations.set(id, deliver)
+    return () => { this.continuations.delete(id) }
+  }
+
+  closeQuestion(id: string, actor: MemberRef): Promise<HumanInboxItem> {
+    this.open(id)
+    const readBy = actor.kind === 'human' ? [actor.principal] : []
+    const next = this.patch(id, { state: 'done', readBy, decision: { verdict: 'done', by: actor, at: this.now } })
+    this.emit('decided', next)
+    return Promise.resolve(next)
+  }
+
   answerQuestion(
     id: string, answer: { answers: { id: string; selected: string[]; custom?: string }[] }, actor: MemberRef,
     bridge: (call: never, answer: never) => boolean,
   ): Promise<HumanInboxItem> {
     const item = this.open(id)
-    if (!bridge({ sessionId: 's', callId: 'c' } as never, answer as never)) return Promise.reject(new FakeInboxError('question closed'))
+    const continuation = this.continuations.get(id)
+    if (!(continuation === undefined ? bridge({ sessionId: 's', callId: 'c' } as never, answer as never) : continuation(answer as never))) return Promise.reject(new FakeInboxError('question closed'))
     const next = this.patch(id, { state: 'done', question: { ...item.question!, answer }, decision: { verdict: 'done', by: actor, at: this.now } })
     this.emit('answered', next)
     return Promise.resolve(next)

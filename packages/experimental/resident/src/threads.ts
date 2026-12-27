@@ -337,7 +337,12 @@ export class ResidentThreads {
         ? { ...agentOptions(services), ...managed.model }
         : residentModel
       const now = this.options.clock.now().getTime()
-      const stored = this.findThread(residentId, topicKey)
+      let stored = this.findThread(residentId, topicKey)
+      if (stored !== undefined && this.sessionDeleted(stored.sessionId)) {
+        // A person deleted the thread's Session: the topic continues in a new one. One topic keeps one record.
+        await this.options.domain.table('resident_thread').delete(stored.sessionId)
+        stored = undefined
+      }
       if (stored !== undefined) this.assertNotFrozen(stored.sessionId)
       const sessionId = stored?.sessionId ?? SessionId(`resident-${randomUUID()}`)
       if (managed !== undefined && services.agents.get(sessionId) !== undefined) {
@@ -641,6 +646,12 @@ export class ResidentThreads {
     const defaultModel = ctx.get('agentDefaultModel')
     if (agents !== undefined && presets !== undefined && defaultModel !== undefined) return { agents, presets, defaultModel }
     throw new ResidentThreadsUnavailable(THREAD_SERVICES.filter(service => ctx.get(service) === undefined))
+  }
+
+  private sessionDeleted(sessionId: SessionId): boolean {
+    const host: { get?(name: string): unknown } = this.options.ctx
+    const registry = host.get?.('workspaceRegistry') as { readonly deletedSessionIds?: readonly string[] } | undefined
+    return registry?.deletedSessionIds?.includes(sessionId) === true
   }
 
   private findThread(residentId: ResidentId, topicKey: TopicKey): ResidentThreadRecord | undefined {

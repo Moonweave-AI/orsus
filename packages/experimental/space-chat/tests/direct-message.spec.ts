@@ -249,6 +249,25 @@ describe('a direct message to an agent', () => {
 describe('stored chat fields and run handoff', () => {
   const sessionId = SessionId('run-session')
 
+  it('validates session offsets and keeps older chat rows and agent frames unchanged', () => {
+    const ref = { kind: 'session', id: 'session', excerpt: 'user\n🪴\n\nassistant\nreply' }
+    const saved = {
+      id: 'msg', channelId: 'ch', author: { kind: 'human', principal: 'alice' }, content: 'Read this', refs: [ref], createdAt: 1,
+    }
+    const old = chatMessageSchema.parse(saved)
+    expect(old.refs).toEqual([ref])
+    const annotated = { ...ref, excerptRoleOffsets: [0, 9] }
+    const current = chatMessageSchema.parse({ ...saved, refs: [annotated] })
+    expect(current.refs).toEqual([annotated])
+    expect(frameChatMessage(current)).toEqual(frameChatMessage(old))
+    for (const excerptRoleOffsets of [[-1], [0.5], [1], [0, 8], [9, 0], [0, 0], [56]]) {
+      expect(chatMessageSchema.safeParse({ ...saved, refs: [{ ...ref, excerptRoleOffsets }] }).success).toBe(false)
+    }
+    for (const patch of [{ kind: 'file' }, { excerpt: undefined }, { excerpt: 'user\n' }]) {
+      expect(chatMessageSchema.safeParse({ ...saved, refs: [{ ...annotated, ...patch }] }).success).toBe(false)
+    }
+  })
+
   it('keeps a trimmed topic and accepts a reference-link message', async () => {
     const h = await boot()
     const channel = await h.chat.createChannel({ topic: '  Release  ', scope: { kind: 'group', ref: 'g' }, members: [h.human] })

@@ -5,13 +5,17 @@ import {
   ArrowLeft, ArrowRight, Camera, ChevronRight, FolderOpen, Globe, History, Laptop, Monitor, Ellipsis, Hand,
   MonitorUp, Plus, RefreshCw, ShieldAlert, Sparkles, Terminal,
 } from 'lucide-react'
-import {
-  Button, MenuSurface, isComposingKey, EmptyState, ErrorState, IconButton, SkeletonRows,
+import { ErrorBar,
+  Button, ConfirmDialog, MenuSurface, isComposingKey, EmptyState, ErrorState, IconButton, SkeletonRows, StepList,
+  type AgentActivityKind,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
-import { MAX_BROWSER_VIEWPORT_EDGE, type ExecutionTargetSummary } from '../types.ts'
+import type { ComputerStep } from '../types.ts'
+import { MAX_BROWSER_VIEWPORT_EDGE, type ExecutionTargetSummary, type TakeoverId } from '../types.ts'
+import { ComputerSetup, NetworkLine } from './DeskOptions.tsx'
 import { DeskStrip } from './DeskStrip.tsx'
+import { deskTitle } from './desk-title.ts'
 import { DockChip } from './DockChip.tsx'
 import { MIN_CONVERSATION_COLUMN_PX } from './dock-layout.ts'
 import { FULL_SCREEN_OFF, hasNativeSignIn, type EnvironmentViewModel, type EnvironmentViewState, type FocusedStepFrame } from './model.ts'
@@ -24,6 +28,17 @@ import type { VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
 import { VncSurface, type VncViewerFactory } from './VncSurface.tsx'
 import { EnvironmentTargetPill, type EnvironmentTargetPillInjected } from './EnvironmentTargetPill.tsx'
 import css from './environment-view.module.css'
+
+/** How often an open pane of an isolated computer reads how it reaches the internet. */
+const NETWORK_REFRESH_MS = 5000
+
+const NO_STEPS: readonly ComputerStep[] = []
+
+/** The icon of each step, matching the screen bar's. */
+const STEP_ACTIVITIES = {
+  click: 'click', type: 'type', key: 'type', scroll: 'scroll', move: 'move', drag: 'drag', open: 'open', focus: 'read',
+  capture: 'screenshot', wait: 'waiting', page: 'open', look: 'read', select: 'select', takeover: 'paused', other: 'move',
+} as const satisfies Record<ComputerStep['operation'], AgentActivityKind>
 
 /** Values injected per Session into {@link EnvironmentTab}. */
 export interface EnvironmentTabInjected {
@@ -51,6 +66,8 @@ export interface EnvironmentTabInjected {
   readonly finishedTask?: HostObservable<boolean> | undefined
   /** Whether the Session's computer task was cut short; absent without the projection. */
   readonly stoppedTask?: HostObservable<boolean> | undefined
+  /** The Session's latest computer operations, newest first; absent without the projection. */
+  readonly computerSteps?: HostObservable<readonly ComputerStep[]> | undefined
   /** Reactive state read through `useView`. */
   readonly hooks: { readonly view: HostObservable<EnvironmentViewState> }
 }
@@ -116,6 +133,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const translate = useCallback<EnvironmentTranslate>((key: EnvironmentViewKey, params) => t(key, params), [t])
   const state = props.useView(value => value)
   const deskError = state.deskError === FULL_SCREEN_OFF ? t('dock.fullScreenOff') : state.deskError
+  const [webPrompt, setWebPrompt] = useState<TakeoverId>()
   const [sshOpen, setSshOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -161,7 +179,11 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     useCallback((listener: () => void) => pendingApproval?.subscribe(listener) ?? (() => {}), [pendingApproval]),
     () => pendingApproval?.getSnapshot() ?? false,
   )
-  const { finishedTask } = props
+  const { finishedTask, computerSteps } = props
+  const steps = useSyncExternalStore(
+    useCallback((listener: () => void) => computerSteps?.subscribe(listener) ?? (() => {}), [computerSteps]),
+    () => computerSteps?.getSnapshot() ?? NO_STEPS,
+  )
   const taskFinished = useSyncExternalStore(
     useCallback((listener: () => void) => finishedTask?.subscribe(listener) ?? (() => {}), [finishedTask]),
     () => finishedTask?.getSnapshot() ?? false,
@@ -225,6 +247,15 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     : state.surface === 'desktop' && environment?.provider === 'host'
   const preview = activeDesk === undefined ? undefined : state.thumbnails[activeDesk.id] ?? activeDesk.thumbnail
   const signingIn = hasNativeSignIn(state)
+  // A proxy or VPN changes outside the app, so an isolated computer's route is read again while its pane is open.
+  const followsNetwork = environment?.provider === 'docker' && state.dockSize !== 'chip'
+  useEffect(() => {
+    if (!followsNetwork) return undefined
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') void model.refreshDesks()
+    }, NETWORK_REFRESH_MS)
+    return () => { clearInterval(timer) }
+  }, [model, followsNetwork])
 
   const canSwitchSurface = environment?.provider !== 'host' && surfaces.length > 1 && !state.previewOnly
   const browserMeta = state.browserMeta
@@ -299,6 +330,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       thumbnails={state.thumbnails}
       busy={state.deskBusy}
       error={deskError}
+      onDismissError={() => { model.clearDeskError() }}
       onSelectDesk={(deskId) => {
         if (!model.selectDesk(deskId)) return
         setMenuOpen(false)
@@ -315,7 +347,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const renderThisComputerCard = (withAction: boolean): ReactNode => (
     <div className={css.thisComputerCard} role="region" aria-label={t('dock.thisComputer.emptyTitle')} data-this-computer-card="">
       <EmptyState
-        compact illustration="computer" title={t('dock.thisComputer.emptyTitle')} body={t('dock.thisComputer.emptyBody')}
+        compact centered illustration="computer" title={t('dock.thisComputer.emptyTitle')} body={t('dock.thisComputer.emptyBody')}
         action={withAction ? (
           <Button size="sm" variant="primary" disabled={state.deskBusy} data-this-computer-open=""
             onClick={() => { void model.openFullScreen() }}>
@@ -349,7 +381,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   if (state.phase === 'error') {
     return (
       <ErrorState
-        compact illustration="computer" title={t('error.status')} desc={t('error.statusBody')} retryLabel={t('action.retry')}
+        compact centered illustration="computer" title={t('error.status')} desc={t('error.statusBody')} retryLabel={t('action.retry')}
         onRetry={() => { model.reload() }}
       />
     )
@@ -364,6 +396,8 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     return (
       <div className={css.advancedPanel} data-advanced-panel="">
         {renderDeskStrip()}
+        {desksSnapshot && <ComputerSetup runtime={desksSnapshot.containerRuntime} busy={state.deskBusy} t={translate}
+          onLifecycle={(request) => { void model.runDeskLifecycle(request) }} />}
         {renderWorkstationTools()}
         {controlPlane !== undefined && (
           <div className={css.targetRow} role="group" aria-label={t('targets.label')}>
@@ -602,12 +636,18 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
 
   // A refused desk action is listed by the desk strip; without the strip on screen the pane reports it.
   const deskFailure = deskError === undefined || (advancedOpen && desksSnapshot !== undefined) ? null
-    : <p className={css.notice} role="alert" data-desk-action-error="">{deskError}</p>
+    : <ErrorBar data-desk-action-error="" onDismiss={() => { model.clearDeskError() }}>{deskError}</ErrorBar>
+  // Above the picture the route is told only when the computer has no internet; the device menu and Settings always carry it.
+  const network = desksSnapshot?.containerRuntime.network
+  const asksRoute = network?.cause === 'vpn-consent' || network?.cause === 'proxy-dns-consent'
+  const networkLine = advancedOpen || !(asksRoute || (environment?.provider === 'docker' && network?.route === 'none')) ? null
+    : <NetworkLine network={network} busy={state.deskBusy} t={translate} className={css.notice}
+      onLifecycle={(request) => { void model.runDeskLifecycle(request) }} />
 
   const handleConnectSshProfile = async (profileId: string): Promise<void> => {
     if (sshProfiles?.bindSession !== undefined) {
-      await sshProfiles.bindSession(props.sessionId, profileId)
-      await model.refreshControlPlane()
+      if (await sshProfiles.bindSession(props.sessionId, profileId) === 'queued') throw new Error(t('ssh.queued'))
+      await model.refreshControlPlane(true)
       model.reload()
       return
     }
@@ -655,6 +695,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           </p>
         )}
         {deskFailure}
+        {networkLine}
         {renderRecordedStepBanner()}
         {viewingThisComputer ? (
           renderThisComputerCard(true)
@@ -674,12 +715,13 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   }
 
   const notice = state.notice === 'refused' ? t('notice.refused')
-    : state.notice === 'takeover-failed' ? t('error.takeover')
-      : state.notice === 'takeover-active' ? t('error.takeoverActive')
-        : state.notice === 'switch-failed' ? t('targets.switchFailed')
-          : state.notice === 'container-failed' ? t('container.actionFailed')
-            : state.notice === 'pause-failed' ? t('pause.failed')
-              : returnError
+    : state.notice === 'browsing-failed' ? t('web.error')
+      : state.notice === 'takeover-failed' ? t('error.takeover')
+        : state.notice === 'takeover-active' ? t('error.takeoverActive')
+          : state.notice === 'switch-failed' ? t('targets.switchFailed')
+            : state.notice === 'container-failed' ? t('container.actionFailed')
+              : state.notice === 'pause-failed' ? t('pause.failed')
+                : returnError
   const failureText = state.failure === 'display' ? t('connection.display')
     : state.failure === 'runtime' ? t('connection.runtime') : t('connection.failed')
   const connection = state.connection === 'connecting' ? t('connection.connecting')
@@ -801,6 +843,8 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const signInHost = signIn === undefined ? undefined : signInSite(signIn)
   // An approval for something else leaves this computer ready while the Session has not operated it.
   const approvalPending = awaitingApproval && !takenOver && signIn === undefined && !(viewingThisComputer && !onThisComputer)
+  const desktopControl = controlling && state.surface === 'desktop' && environment.provider === 'docker'
+    && environment.supportsTakeoverBrowsing && !state.takeover?.signin ? state.takeover?.id : undefined
   const pageSignIn = state.takeover?.signin === true && state.surface === 'browser'
   // The log's ending outranks a cursor left working by the last operation.
   const ended = (taskFinished || taskStopped) && !takenOver && !state.paused && signIn === undefined && !approvalPending
@@ -832,6 +876,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     <section
       className={css.tab}
       data-environment-view=""
+      data-connection={state.connection}
       data-dock-size={state.dockSize}
       data-min-conversation-px={MIN_CONVERSATION_COLUMN_PX}
       data-controlling={controlling ? '' : undefined}
@@ -864,12 +909,13 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       {routineNotice !== undefined && <p className={css.notice} role="status" data-routine-status="">{routineNotice}</p>}
       {notice !== undefined && <p className={css.notice} role="status">{notice}</p>}
       {deskFailure}
+      {networkLine}
       {renderRecordedStepBanner()}
       <div ref={stageRef} className={css.stage} data-control-glow={controlGlow} data-native-signin={signingIn || undefined}>
         {signingIn ? null : blankTab ? (
           <div className={css.browserStart} data-browser-start="" role="region" aria-label={t('omnibox.aria')}>
             <div className={css.startMark} aria-hidden="true"><Globe size={30} /></div>
-            <h2>{t('header.agentBrowser', { agent: displayAgentName })}</h2>
+            <h2>{t('surface.browser')}</h2>
             {renderAddressForm()}
           </div>
         ) : state.previewOnly && !viewingThisComputer ? (
@@ -877,13 +923,13 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
             {preview === undefined
               ? (
                 <EmptyState
-                  compact illustration="computer" body={t('strip.previewOnly')}
+                  compact centered illustration="computer" body={t('strip.previewOnly')}
                   title={t(activeDesk?.runState === 'asleep' ? 'strip.state.asleep' : 'strip.emptyThumb')}
                 />
               )
               : (
                 <>
-                  <img className={css.frame} src={`data:${preview.mimeType};base64,${preview.data}`} alt={activeDesk?.label ?? ''} />
+                  <img className={css.frame} src={`data:${preview.mimeType};base64,${preview.data}`} alt={activeDesk === undefined ? '' : deskTitle(activeDesk, t)} />
                   <span>{t('strip.previewOnly')}</span>
                 </>
               )}
@@ -946,11 +992,11 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           <div className={css.overlay}>
             {state.screen === undefined && failed ? (
               <ErrorState
-                compact illustration="offline" title={t('connection.lostTitle')} desc={connection} retryLabel={t('action.reconnect')}
+                compact centered illustration="offline" title={t('connection.lostTitle')} desc={connection} retryLabel={t('action.reconnect')}
                 onRetry={() => { model.reconnect() }}
               />
             ) : state.screen === undefined && state.connection === 'unavailable' ? (
-              <EmptyState compact illustration="offline" title={t('connection.lostTitle')} body={connection} />
+              <EmptyState compact centered illustration="offline" title={t('connection.lostTitle')} body={connection} />
             ) : (
               <>
                 <p>{connection}</p>
@@ -960,6 +1006,19 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           </div>
         )}
       </div>
+      {steps.length > 0 && !viewingThisComputer && !signingIn && (
+        <details className={css.steps}>
+          <summary>{t('steps.title')}</summary>
+          <StepList label={t('steps.title')} steps={steps.map(step => ({
+            id: step.id,
+            at: step.at,
+            kind: STEP_ACTIVITIES[step.operation],
+            text: step.operation === 'takeover' ? t('steps.takeover', { seconds: step.seconds ?? 0 })
+              : step.target === undefined ? t(`steps.op.${step.operation}`)
+                : t('steps.pageAt', { target: step.target }),
+          }))} />
+        </details>
+      )}
       {(showControl || viewingThisComputer || signIn !== undefined || approvalPending || ended
         || (footerControls && (menuAvailable || canSwitchSurface))) && (
         <footer className={css.controlBar} data-environment-control-bar={showControl ? '' : undefined}>
@@ -973,6 +1032,26 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
               onClick={() => { void (controlling ? model.giveBack() : model.takeOver()) }}>
               {t(controlling ? 'signIn.finish' : 'signIn.begin')}
             </Button>
+          )}
+          {showControl && desktopControl !== undefined && (
+            <Button size="xs" variant={state.browsing === desktopControl ? 'outline' : 'ghost'}
+              disabled={!connected || state.busy}
+              onClick={() => {
+                if (state.browsing === desktopControl) void model.setTakeoverBrowsing(desktopControl, false)
+                else setWebPrompt(desktopControl)
+              }}>
+              {t(state.browsing === desktopControl ? 'web.stop' : 'web.allow')}
+            </Button>
+          )}
+          {showControl && connected && desktopControl !== undefined && webPrompt === desktopControl && (
+            <ConfirmDialog title={t('web.title')} confirmLabel={t('web.allow')} cancelLabel={t('lifecycle.cancel')}
+              closeLabel={t('lifecycle.close')} onClose={() => { setWebPrompt(undefined) }}
+              onConfirm={() => {
+                setWebPrompt(undefined)
+                void model.setTakeoverBrowsing(desktopControl, true)
+              }}>
+              {t('web.body')}
+            </ConfirmDialog>
           )}
           {showControl && !pageSignIn && claimableTakeover !== undefined && (
             <Button
@@ -1062,7 +1141,7 @@ function RecordedStepPicture({ src, step, initial }: { src: string; step: Focuse
 function Empty({ title, body, action }: { title: string; body?: string; action?: ReactNode }): ReactNode {
   return (
     <div className={css.empty} role="status">
-      <EmptyState compact illustration="computer" title={title} body={body} action={action} />
+      <EmptyState compact centered illustration="computer" title={title} body={body} action={action} />
     </div>
   )
 }

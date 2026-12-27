@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+未绑定常驻智能体的会话通过工具写入时，用户权限保持不变，工具会传入 `agentAuthored`。动态记录智能体来源和用户标识。
+
 挂载本包需要 `ctx.storageDomain`、`ctx.spaceRegistry`、`ctx.residents` 和 `ctx.humanInbox`；`ctx.autonomyCaps` 可选。组织 profile 会挂载它。
 
 ```yaml
@@ -49,6 +51,8 @@ kind: "package-reference"
 - `watch(listener)` 观察变更流，`announce(spaceId, patches)` 发布所属服务在动作之外所做变更的补丁，`onSettled(listener)` 在动作重放之前观察已结清的审批，`flush()` 在进行中的审批重放全部结束后完成。
 
 操作者是 `{ kind: 'human' | 'agent', id, spaceId }`。Remote 根据已认证的传输 Peer 构造它；任何请求字段都不能指定操作者。
+
+`ctx.executionEnvelope` 解析行动者。没有档案的代理以启动其会话的成员权限行事；带档案的代理在该成员离开空间后被拒绝，其行动者带有 `forMember`。
 
 ### Remote
 

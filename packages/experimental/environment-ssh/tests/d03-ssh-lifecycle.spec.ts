@@ -182,6 +182,7 @@ describe('D03 SSH config and profile lifecycle hardening', () => {
       createdAt: 1,
       updatedAt: 1,
     })).rejects.toThrow()
+    expect(storeWithBadTarget.list()).toEqual([])
     const leftovers = await readdir(dir)
     expect(leftovers.filter(name => name.endsWith('.tmp'))).toEqual([])
     await store.close()

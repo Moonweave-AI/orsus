@@ -69,15 +69,36 @@ describe('trend chart', () => {
     expect(container.querySelector('path')?.getAttribute('d')).not.toMatch(/NaN|Infinity/u)
   })
 
-  it('shows the nearest value under the pointer and hides it afterwards', () => {
+  it('shows the nearest value under the pointer, tracks continuous pointer X, and hides on leave, scroll, blur, and touchend', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 68))
     const { container } = render(<TrendChart points={points} label="Goal" />)
     const plot = container.querySelector('figure > div')
     if (plot === null) throw new Error('no plot')
+    fireEvent.pointerMove(plot, { clientX: 70 })
+    const leftAt70 = (screen.getByText('1 Dec: 40').parentElement as HTMLElement).style.left
     fireEvent.pointerMove(plot, { clientX: 90 })
+    const leftAt90 = (screen.getByText('1 Dec: 40').parentElement as HTMLElement).style.left
     expect(screen.getByText('1 Dec: 40')).toBeTruthy()
+    expect(leftAt70).not.toBe(leftAt90)
+
     fireEvent.pointerLeave(plot)
     expect(screen.queryByText('1 Dec: 40')).toBeNull()
+
+    fireEvent.pointerMove(plot, { clientX: 90 })
+    expect(screen.getByText('1 Dec: 40')).toBeTruthy()
+    fireEvent.scroll(window)
+    expect(screen.queryByText('1 Dec: 40')).toBeNull()
+
+    fireEvent.pointerMove(plot, { clientX: 90 })
+    expect(screen.getByText('1 Dec: 40')).toBeTruthy()
+    fireEvent(window, new Event('blur'))
+    expect(screen.queryByText('1 Dec: 40')).toBeNull()
+
+    fireEvent.pointerMove(plot, { clientX: 90 })
+    expect(screen.getByText('1 Dec: 40')).toBeTruthy()
+    fireEvent.touchEnd(plot)
+    expect(screen.queryByText('1 Dec: 40')).toBeNull()
+
     fireEvent.keyDown(plot, { key: 'End' })
     expect(screen.getByRole('img').getAttribute('aria-label')).toBe(points.at(-1)?.text)
   })

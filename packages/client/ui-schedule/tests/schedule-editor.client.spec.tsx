@@ -87,3 +87,20 @@ it('ignores Cancel and dismissal while a creation is in flight', async () => {
   pending.resolve({ code: 'unconfirmed' })
   await screen.findByRole('alert')
 })
+
+it('re-shows validation errors after the error bar is dismissed', () => {
+  const onCreate = vi.fn<CreateScheduleFromEditor>()
+  render(<ScheduleEditor sessions={[]} onCreate={onCreate} onCreated={vi.fn()} onClose={vi.fn()} t={t} />)
+  fillDraft()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Frequency' }), { target: { value: 'weekly' } })
+  for (const pressedDay of screen.getAllByRole('button', { pressed: true })) {
+    fireEvent.click(pressedDay)
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Create automation' }))
+  expect(onCreate).not.toHaveBeenCalled()
+  const alert = screen.getByRole('alert')
+  fireEvent.click(alert.querySelector('button')!)
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Create automation' }))
+  expect(screen.getByRole('alert')).toBeTruthy()
+})

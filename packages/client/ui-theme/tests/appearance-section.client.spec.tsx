@@ -263,11 +263,17 @@ describe('AppearanceSection', () => {
 
   it('exports a member theme as JSON and offers no export for a preset', async () => {
     const downloadText = vi.fn()
-    const { load } = setup(view({ themes: [lightTheme] }), { downloadText })
+    const winUnsafe = { id: 'custom:win', name: '暗夜 / 蓝:1*?', spec: DEFAULT_THEME_SPEC }
+    const winReserved = { id: 'custom:con', name: 'CON', spec: DEFAULT_THEME_SPEC }
+    const { load } = setup(view({ themes: [lightTheme, winUnsafe, winReserved] }), { downloadText })
     await load()
     expect(screen.queryByRole('button', { name: 'member.theme.export member.preset.paper' })).toBeNull()
     fireEvent.click(action('export', 'Day'))
     expect(downloadText).toHaveBeenCalledWith('Day.theme.json', JSON.stringify({ name: 'Day', spec: DEFAULT_THEME_SPEC }, null, 2))
+    fireEvent.click(action('export', '暗夜 / 蓝:1*?'))
+    expect(downloadText).toHaveBeenCalledWith('暗夜 - 蓝-1-.theme.json', JSON.stringify({ name: '暗夜 / 蓝:1*?', spec: DEFAULT_THEME_SPEC }, null, 2))
+    fireEvent.click(action('export', 'CON'))
+    expect(downloadText).toHaveBeenCalledWith('theme.theme.json', JSON.stringify({ name: 'CON', spec: DEFAULT_THEME_SPEC }, null, 2))
   })
 
   it('deletes a theme only after confirmation and names the slots it is in use for', async () => {

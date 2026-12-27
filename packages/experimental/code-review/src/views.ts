@@ -103,7 +103,19 @@ export interface ReviewItem {
   readonly url?: string
 }
 
-/** Something a list could not load. The rest of the list is complete. */
+/** One list query that failed independently of the other groups. */
+export interface ReviewNoticeDetail {
+  /** Which lookup could not finish. */
+  readonly step: 'requested' | 'authored' | 'involved' | 'repositories' | 'pulls' | 'search'
+  /** Affected repository for a single-repository lookup. */
+  readonly repository?: string
+  /** Stable failure reason. */
+  readonly problem: string
+  /** Localized explanation without upstream response text. */
+  readonly message: LocalText
+}
+
+/** A source or part of its list could not be loaded. */
 export interface ReviewNotice {
   /** Provider that failed. */
   readonly provider: string
@@ -111,6 +123,8 @@ export interface ReviewNotice {
   readonly source: string
   /** Stable reason: an `IntegrationProblem` or `failed`. */
   readonly problem: string
+  /** Independent failures, in query order. Absent for a whole-source failure. */
+  readonly details?: readonly ReviewNoticeDetail[]
   /** What happened and what to do. */
   readonly message: LocalText
 }
@@ -151,7 +165,7 @@ export interface ReviewList {
   readonly cursor?: string
   /** Sources that were asked. */
   readonly providers: readonly ReviewProviderView[]
-  /** Sources that did not answer. */
+  /** Sources with failed or incomplete reads. */
   readonly notices: readonly ReviewNotice[]
   /** True when at least one code server is connected. */
   readonly hasServer: boolean
@@ -167,6 +181,8 @@ export interface Ability {
 
 /** Everything the viewer can do with one review. */
 export interface Abilities {
+  /** Submit inline findings together with one review when supported. */
+  readonly reviewComments?: Ability
   /** Comment on the whole review. */
   readonly comment: Ability
   /** Comment on a line. */
@@ -263,6 +279,8 @@ export interface ReviewActivity {
 
 /** One review opened. */
 export interface ReviewDetail {
+  /** Auxiliary reads that failed while the main content remained available. */
+  readonly warnings?: readonly LocalText[]
   /** Row facts. */
   readonly item: ReviewItem
   /** Description in Markdown; untrusted. */
@@ -344,6 +362,8 @@ export interface ReviewThread {
 
 /** Differences and line threads of one head commit. */
 export interface ReviewFiles {
+  /** Auxiliary reads that failed while the main content remained available. */
+  readonly warnings?: readonly LocalText[]
   /** Head commit the differences show; send it with comments, verdicts, and merges. */
   readonly head: string
   /** Files in path order. */
@@ -394,6 +414,8 @@ export interface ResolveRequest {
 
 /** A verdict on the head commit the member saw. */
 export interface SubmitRequest {
+  /** Inline findings for lines on the reviewed head. */
+  readonly comments?: readonly { readonly path: string; readonly line: number; readonly body: string }[]
   /** Review. */
   readonly key: ReviewKey
   /** Verdict. */
@@ -424,6 +446,8 @@ export interface MergeResult {
 
 /** Start a Session about a review. */
 export interface AskAgentRequest {
+  /** Refuse to start if the change no longer points at this commit. */
+  readonly head?: string
   /** Review. */
   readonly key: ReviewKey
   /** `review` reads and reports; `fix` changes the branch. */
@@ -432,15 +456,29 @@ export interface AskAgentRequest {
   readonly note?: string
 }
 
+/** A private first-turn review draft for one unchanged head. */
+export interface ReviewDraftResult {
+  /** Only a completed first turn with a final answer can be ready. */
+  readonly state: 'running' | 'ready' | 'failed'
+  /** Plain assistant text in Markdown, present only when ready. */
+  readonly body?: string
+  /** Commit authorized when the Session started. */
+  readonly head: string
+  /** The review Session created for this member. */
+  readonly sessionId: string
+}
+
 /**
  * Methods of the `codeReview` Remote namespace. The caller is the verified Space member of the transport, and that
  * member's click is the consent for a change. Failures arrive as `RemoteError` with the code `code-review/<reason>`.
  */
 export interface CodeReviewRemote {
+  /** Read a draft from a review Session started by the same member. */
+  reviewDraft?(request: { readonly key: ReviewKey; readonly sessionId: string }, signal: AbortSignal): Promise<ReviewDraftResult>
   /** @returns one page of the list. */
   list(request: ReviewListRequest, signal: AbortSignal): Promise<ReviewList>
   /** @returns the address of a pasted link, or null when no connected source has it. */
-  resolveLink(request: { readonly url: string }, signal: AbortSignal): Promise<ReviewKey | null>
+  resolveLink(request: { readonly url: string; readonly provider?: string }, signal: AbortSignal): Promise<ReviewKey | null>
   /** @returns one review. */
   detail(request: { readonly key: ReviewKey }, signal: AbortSignal): Promise<ReviewDetail>
   /** @returns differences and line threads. */

@@ -1,0 +1,334 @@
+#!/usr/bin/python3 -I
+"""Interactive WebKitGTK windows for the managed Xfce desktop."""
+
+import argparse
+import os
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2
+
+
+APP_ID = "ai.moonweave.OrsusWeb"
+TITLE = "Orsus Web"
+
+
+def install_shortcut():
+    desktop = Path.home() / "Desktop"
+    desktop.mkdir(mode=0o700, exist_ok=True)
+    if desktop.is_symlink() or desktop.stat().st_uid != os.getuid():
+        raise OSError("Expected a private desktop directory")
+    source = Path("/usr/share/applications/orsus-web.desktop")
+    with tempfile.NamedTemporaryFile(dir=desktop, delete=False) as out:
+        out.write(source.read_bytes())
+        os.fchmod(out.fileno(), 0o700)
+    os.replace(out.name, desktop / source.name)
+
+
+def valid_url(url):
+    if not url or any(c.isspace() or ord(c) < 32 or c == "\\" for c in url):
+        return False
+    try:
+        parts = urlsplit(url)
+        return (parts.scheme == "https" and bool(parts.hostname)
+                and parts.username is None and parts.port != 0)
+    except ValueError:
+        return False
+
+
+def web_context():
+    context = WebKit2.WebContext.new_ephemeral()
+    manager = context.get_website_data_manager()
+    manager.set_persistent_credential_storage_enabled(False)
+    manager.set_tls_errors_policy(WebKit2.TLSErrorsPolicy.FAIL)
+    env = os.environ
+    secure = env.get("https_proxy") or env.get("HTTPS_PROXY")
+    plain = env.get("http_proxy") or env.get("HTTP_PROXY")
+    if secure or plain:
+        excluded = env.get("no_proxy") or env.get("NO_PROXY", "")
+        settings = WebKit2.NetworkProxySettings.new(
+            secure or plain, [host.strip() for host in excluded.split(",") if host.strip()])
+        if plain:
+            settings.add_proxy_for_scheme("http", plain)
+        manager.set_network_proxy_settings(WebKit2.NetworkProxyMode.CUSTOM, settings)
+    return context
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app, related=None):
+        super().__init__(application=app, title=TITLE, icon_name="web-browser")
+        self.app = app
+        self.zh = app.zh
+        self.translations = []
+        self.set_default_size(830, 640)
+        display = self.get_display()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        area = monitor.get_workarea()
+        self.move(area.x + max(0, area.width - 850), area.y + 30)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(box)
+        bar = Gtk.Box(spacing=4, margin=8)
+        box.pack_start(bar, False, False, 0)
+        self.stack = Gtk.Stack()
+        box.pack_start(self.stack, True, True, 0)
+        self.web = (WebKit2.WebView.new_with_context(app.context) if related is None
+                    else WebKit2.WebView.new_with_related_view(related))
+        self.stack.add_named(self.web, "web")
+        settings = self.web.get_settings()
+        settings.set_enable_webrtc(False)
+        settings.set_javascript_can_open_windows_automatically(False)
+        settings.set_allow_file_access_from_file_urls(False)
+        settings.set_allow_universal_access_from_file_urls(False)
+
+        def button(icon, en, zh, action):
+            btn = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+            btn.set_relief(Gtk.ReliefStyle.NONE)
+            self.translations.append((btn.set_tooltip_text, en, zh))
+            btn.connect("clicked", lambda _: action())
+            bar.pack_start(btn, False, False, 0)
+            return btn
+
+        self.back = button("go-previous-symbolic", "Back", "后退", self.web.go_back)
+        self.forward = button("go-next-symbolic", "Forward", "前进", self.web.go_forward)
+        button("view-refresh-symbolic", "Reload", "刷新", self.reload)
+        self.entry = Gtk.Entry()
+        self.entry.set_input_purpose(Gtk.InputPurpose.URL)
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "go-next-symbolic")
+        self.entry.connect("activate", lambda entry: self.navigate(entry.get_text()))
+        self.entry.connect("icon-release", lambda entry, *_: entry.activate())
+        self.translations.append((self.entry.set_placeholder_text, "Enter a website address", "输入网站地址"))
+        bar.pack_start(self.entry, True, True, 2)
+        button("window-new-symbolic", "New window", "新窗口", app.new_window)
+        self.language = Gtk.Button(relief=Gtk.ReliefStyle.NONE)
+        self.language.connect("clicked", self.toggle_language)
+        bar.pack_start(self.language, False, False, 0)
+
+        start = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
+                        halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        start.add(Gtk.Image.new_from_icon_name("web-browser", Gtk.IconSize.DIALOG))
+        heading = Gtk.Label()
+        heading.set_markup('<span size="xx-large" weight="bold">Orsus Web</span>')
+        start.add(heading)
+        guide = Gtk.Label()
+        self.translations.append((guide.set_text, "Press Ctrl+L to enter an HTTPS address.",
+                                  "按 Ctrl+L 输入 HTTPS 网站地址。"))
+        start.add(guide)
+        links = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        for en, zh, url in [("Wikipedia", "维基百科", "https://www.wikipedia.org/"),
+                            ("Bing", "必应", "https://www.bing.com/")]:
+            link = Gtk.Button()
+            self.translations.append((link.set_label, en, zh))
+            link.connect("clicked", lambda _, target=url: self.navigate(target))
+            links.add(link)
+        start.add(links)
+        notice = Gtk.Label()
+        notice.get_style_context().add_class("dim-label")
+        self.translations.append((notice.set_text, "Site data stays in memory until the browser service stops.",
+                                  "网站数据仅保留在内存中，浏览器服务停止时清除。"))
+        start.add(notice)
+        self.stack.add_named(start, "start")
+        self.error = Gtk.Label(wrap=True, max_width_chars=56, margin=24, selectable=True)
+        self.stack.add_named(self.error, "error")
+        self.failure = None
+        self.web.connect("decide-policy", self.policy)
+        self.web.connect("permission-request", self.deny_permission)
+        self.web.connect("create", self.popup)
+        self.web.connect("close", lambda _: self.close())
+        self.web.connect("load-changed", self.changed)
+        self.web.connect("load-failed", self.failed)
+        self.web.connect("load-failed-with-tls-errors", self.tls_failure)
+        self.web.connect("web-process-terminated", self.terminated)
+        self.web.connect("notify::title", self.update_title)
+        self.web.connect("notify::uri", self.update_address)
+        self.web.get_back_forward_list().connect("changed", self.history)
+        self.connect("key-press-event", self.key)
+        self.history()
+        self.translate()
+        self.show_all()
+        self.stack.set_visible_child_name("start")
+        self.present()
+        self.focus_address()
+
+    def focus_address(self):
+        self.entry.grab_focus()
+        self.entry.select_region(0, -1)
+
+    def key(self, _, event):
+        if event.state & Gdk.ModifierType.CONTROL_MASK:
+            action = {Gdk.KEY_l: self.focus_address, Gdk.KEY_r: self.reload,
+                      Gdk.KEY_n: self.app.new_window, Gdk.KEY_w: self.close}.get(event.keyval)
+            if action:
+                action()
+                return True
+        if event.keyval == Gdk.KEY_F5:
+            self.reload()
+            return True
+        return False
+
+    def toggle_language(self, _):
+        self.app.zh = not self.zh
+        for window in self.app.get_windows():
+            window.translate()
+
+    def translate(self):
+        self.zh = self.app.zh
+        for setter, en, zh in self.translations:
+            setter(zh if self.zh else en)
+        self.language.set_label("EN" if self.zh else "中文")
+        if self.failure:
+            self.show_error(*self.failure)
+
+    def navigate(self, text):
+        url = text.strip()
+        if "://" not in url:
+            url = "https://" + url
+        if not valid_url(url):
+            self.invalid()
+            return
+        self.entry.set_text(url)
+        self.web.grab_focus()
+        self.web.load_uri(url)
+
+    def reload(self):
+        if self.failure or not self.web.get_uri():
+            self.entry.activate()
+        else:
+            self.web.reload()
+
+    def policy(self, _, decision, kind):
+        if kind in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION,
+                    WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
+            action = decision.get_navigation_action()
+            url = action.get_request().get_uri()
+            if url not in ("about:blank", "about:srcdoc") and not valid_url(url):
+                decision.ignore()
+                if action.is_user_gesture():
+                    self.invalid()
+                return True
+        return False
+
+    def deny_permission(self, _, request):
+        request.deny()
+        return True
+
+    def popup(self, web, action):
+        if action.is_user_gesture() and valid_url(action.get_request().get_uri()):
+            return Window(self.app, web).web
+        return None
+
+    def history(self, *_):
+        self.back.set_sensitive(self.web.can_go_back())
+        self.forward.set_sensitive(self.web.can_go_forward())
+
+    def update_title(self, *_):
+        title = self.web.get_title()
+        self.set_title(f"{title[:110]} — {TITLE}" if title and not self.failure else TITLE)
+
+    def update_address(self, *_):
+        url = self.web.get_uri()
+        if url and not self.failure and not self.entry.has_focus():
+            self.entry.set_text(url)
+
+    def changed(self, web, event):
+        if event == WebKit2.LoadEvent.STARTED:
+            self.failure = None
+            self.stack.set_visible_child_name("web")
+            web.grab_focus()
+        self.update_address()
+
+    def show_error(self, en, zh):
+        self.failure = (en, zh)
+        self.set_title(TITLE)
+        self.error.set_text(zh if self.zh else en)
+        self.stack.set_visible_child_name("error")
+
+    def invalid(self):
+        self.show_error("Enter an HTTPS address without a username or password.",
+                        "请输入不含用户名和密码的 HTTPS 地址。")
+        self.focus_address()
+
+    def failed(self, _, event, url, error):
+        if error.matches(WebKit2.NetworkError.quark(), WebKit2.NetworkError.CANCELLED):
+            return False
+        self.entry.set_text(url)
+        self.show_error("Could not open this page. Check the address and the desktop network.\n\n" + error.message,
+                        "无法打开网页。请检查网址和桌面网络。\n\n" + error.message)
+        return True
+
+    def tls_failure(self, _, url, certificate, errors):
+        self.entry.set_text(url)
+        self.show_error("The website certificate could not be verified. Check the address and certificate.",
+                        "无法验证网站证书。请检查网址和证书。")
+        return True
+
+    def terminated(self, *_):
+        self.show_error("The page process stopped. Reload to try again.", "网页进程已停止，请刷新重试。")
+
+
+class Browser(Gtk.Application):
+    def __init__(self, managed):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        self.managed = managed
+        self.zh = any(os.getenv(k, "").lower().startswith("zh") for k in ("LANGUAGE", "LC_ALL", "LANG"))
+        self.connect("startup", self.start)
+        self.connect("activate", self.activate_browser)
+        self.connect("open", self.open_urls)
+
+    def start(self, _):
+        if self.managed:
+            self.hold()
+        self.context = web_context()
+
+    def new_window(self):
+        return Window(self)
+
+    def activate_browser(self, _):
+        window = self.get_active_window()
+        if window:
+            window.present()
+        else:
+            self.new_window()
+
+    def open_urls(self, _, files, count, hint):
+        for item in files:
+            self.new_window().navigate(item.get_uri())
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--first-run", action="store_true")
+    parser.add_argument("--install-shortcut", action="store_true")
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--status", action="store_true")
+    parser.add_argument("url", nargs="?")
+    args = parser.parse_args()
+    if args.check:
+        print("WebKitGTK", WebKit2.get_major_version(), WebKit2.get_minor_version())
+        return 0
+    if args.status:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        reply = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                              "NameHasOwner", GLib.Variant("(s)", (APP_ID,)), None, Gio.DBusCallFlags.NONE, 2000, None)
+        return 0 if reply.unpack()[0] else 1
+    if args.first_run or args.install_shortcut:
+        try:
+            install_shortcut()
+        except OSError as error:
+            print(f"{TITLE}: {error}", file=sys.stderr)
+            if args.install_shortcut:
+                return 1
+    if args.install_shortcut:
+        return 0
+    GLib.set_application_name(TITLE)
+    return Browser(args.first_run).run([sys.argv[0]] + ([args.url] if args.url else []))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

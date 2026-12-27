@@ -102,7 +102,7 @@ export interface EnvironmentRequest {
   readonly profile?: EnvironmentRequestProfile | undefined
   /** Logical image profile (`'gui'` resolves `env-gui`, `'core'` resolves `env-core`) when `image` is omitted. */
   readonly desktopProfile?: EnvironmentDesktopProfile | undefined
-  /** Digest-pinned OCI image reference; defaults to `config.defaultImage` or {@link HOST_IMAGE_REF} for `'host'`. */
+  /** Digest-pinned OCI image or an explicit SSH alias reference. SSH never inherits a desktop image. */
   readonly image?: string | ImageRef | undefined
   /** Volume mounts to attach; defaults to an empty list. */
   readonly volumes?: readonly EnvironmentVolumeSpec[] | undefined

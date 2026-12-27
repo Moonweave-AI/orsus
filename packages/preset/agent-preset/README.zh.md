@@ -51,6 +51,10 @@ kind: "package-reference"
 
 在 [skills/agent-experience/SKILL.md](skills/agent-experience/SKILL.md) 编辑 `agent-experience`。仓库发现路径 `.agents/skills/agent-experience/SKILL.md` 是指向该文件的相对符号链接；发布包包含普通文件。
 
+常驻智能体和创作者预设会在此目录发现 [creative-export](skills/creative-export/SKILL.md)。其 Python 3.9 及以上版本脚本可列出已安装的应用路径，不启动应用。用户明确要求导出后，脚本在所选电脑上调用 Blender、FreeCADCmd、KiCad CLI、LibreOffice、Krita 或 Inkscape，检查结果并在目标目录中通过硬链接创建新文件。所选电脑需要安装对应应用，能读取脚本且目标目录支持写入与硬链接。脚本不会安装软件。
+
+[experiment-results 技能](skills/experiment-results/SKILL.md)只读取选定的本地文件并汇总结果，不导入项目代码。[框架导出文件指南](skills/experiment-results/references/README.zh.md)列出了支持的流水线、智能体、性能分析、训练配置、评测和仿真文件。配置推算值与实测指标分开报告。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

@@ -8,7 +8,7 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { formatReadableSessionTitle, type SessionListState } from '@moonweaveai/orsus-api-session-controller/client'
 import type { TeamProjection } from '@moonweaveai/orsus-experimental-agent-team/client'
 import { shallowEqual, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
-import {
+import { ErrorBar,
   Button,
   ErrorState,
   IconChevronDownOutlineMedium,
@@ -35,7 +35,7 @@ import { deriveUnifiedSwarmModel, mergeSwarmHistoryIntoModel } from './swarm-dat
 import type { SwarmTimelineActions, SwarmTimelineState } from './swarm-timeline-store.ts'
 import { EMPTY_HARNESS_FLEET_STATE, type HarnessFleetReadActions, type HarnessFleetState } from './harness-fleet-store.ts'
 import { INITIAL_CLUSTER_PAGE_STATE, resolveClusterTabTarget } from './cluster-store.ts'
-import { useClusterMap } from './use-cluster-map.ts'
+import { scopeWork } from './work-set.ts'
 import { deriveClusterView, sameClusterSessionProjections, selectClusterSessionProjections } from './cluster-model.ts'
 import type {
   ClusterDetailsSection,
@@ -51,7 +51,7 @@ import {
   ClusterDetailsSheet,
   ClusterLiveView,
   useClusterDrafts,
-  ClusterMapView,
+  ClusterGraphView,
   ClusterQueueView,
 } from './ClusterViews.tsx'
 import { clusterFigures } from './cluster-figures.ts'
@@ -76,6 +76,19 @@ function tabFromHash(): ClusterTab | undefined {
   if (typeof window === 'undefined') return undefined
   const match = /^#\/(?:cluster|swarm)\/(live|map|queue|crew|lanes|org|state|memory|detail)\/?$/u.exec(window.location.hash)
   return match?.[1] as ClusterTab | undefined
+}
+
+function isWithinWorkspacePath(candidate: string | undefined, root: string): boolean {
+  if (candidate === undefined || candidate === '' || root === '') return false
+  const windows = candidate.includes('\\') || root.includes('\\') || /^[a-zA-Z]:/u.test(candidate) || /^[a-zA-Z]:/u.test(root)
+  const normalize = (value: string): string => {
+    const slashed = value.replaceAll('\\', '/').replace(/\/+$/u, '')
+    return windows ? slashed.toLowerCase() : slashed
+  }
+  const normCandidate = normalize(candidate)
+  const normRoot = normalize(root)
+  if (normRoot === '') return normCandidate.startsWith('/')
+  return normCandidate === normRoot || normCandidate.startsWith(`${normRoot}/`)
 }
 
 interface SwarmRunSlice {
@@ -171,14 +184,13 @@ export function SwarmPage({
   const scope = clusterSnap?.scope ?? useScope?.(s => s) ?? fallbackState.scope
   const legacyUi = useUi?.(s => s)
   const timeline = clusterSnap?.timeline ?? useTimeline?.(s => s)
-  const fleet = clusterSnap?.fleet ?? useHarnessFleet?.(s => s) ?? EMPTY_HARNESS_FLEET_STATE
+  const fleetSnapshot = clusterSnap?.fleet ?? useHarnessFleet?.(s => s) ?? EMPTY_HARNESS_FLEET_STATE
 
   const tab: ClusterPrimaryTab = clusterSnap?.tab
     ?? (legacyUi?.tab !== undefined ? resolveClusterTabTarget(legacyUi.tab).tab : fallbackState.tab)
   const zoomWindow: ClusterZoomWindow = clusterSnap?.zoomWindow ?? fallbackState.zoomWindow
   const statusFilter: ClusterStatusFilter = clusterSnap?.statusFilter ?? fallbackState.statusFilter
   const selectedAgentId = clusterSnap?.selectedAgentId ?? fallbackState.selectedAgentId
-  const selectedMissionId = clusterSnap?.selectedMissionId ?? fallbackState.selectedMissionId
   const detailsSection = clusterSnap?.detailsSection ?? (legacyUi?.activeMode === 'harnessFleet' ? 'engines' : fallbackState.detailsSection)
   const showAllFinished = clusterSnap?.showAllFinished ?? fallbackState.showAllFinished
   const queueOrder = clusterSnap?.queueOrder ?? fallbackState.queueOrder
@@ -198,7 +210,9 @@ export function SwarmPage({
       stepZoom: () => undefined,
       setStatusFilter: (f) => { setFallbackState(p => ({ ...p, statusFilter: p.statusFilter === f ? 'all' : f })) },
       selectAgent: (id) => { setFallbackState(p => ({ ...p, selectedAgentId: id })) },
-      selectMission: (id) => { setFallbackState(p => ({ ...p, selectedMissionId: id })) },
+      loadTrace: () => undefined,
+      searchWork: () => undefined,
+      sendPlanWish: () => Promise.resolve(false),
       setDetailsSection: (sec) => { setFallbackState(p => ({ ...p, detailsSection: sec })) },
       setShowAllFinished: (v) => { setFallbackState(p => ({ ...p, showAllFinished: v })) },
       reorderQueue: (ids) => { setFallbackState(p => ({ ...p, queueOrder: ids })); return Promise.resolve() },
@@ -207,7 +221,6 @@ export function SwarmPage({
       openAgentSession: (sid, leadSid) => { if (sid !== undefined) openSession(leadSid ?? sid, sid); return Promise.resolve() },
       decidePrompt: () => Promise.resolve(false),
       sendAgentMessage: () => Promise.resolve(false),
-      sendPlanWish: () => Promise.resolve(false),
       stopAgentWork: () => Promise.resolve(undefined),
       toggleAgentPaused: () => Promise.resolve(undefined),
       assignQueueTask: () => Promise.resolve(undefined),
@@ -233,6 +246,21 @@ export function SwarmPage({
     ? admittedRuns.find(r => r.id === scope.sessionId) ?? admittedRuns[0]
     : (pinnedRunId === null ? admittedRuns[0] : admittedRuns.find(r => r.id === pinnedRunId) ?? admittedRuns[0])
 
+  const fleet = useMemo(() => {
+    const members = new Set([activeRun?.id, ...(activeRun?.team.members.map(member => member.id) ?? [])])
+    const visible = fleetSnapshot.runs.flatMap((run) => {
+      if (run.conversation?.startsWith('messages:') === true
+        && !run.conversation.startsWith(`messages:${JSON.stringify([spaceScope.activeSpaceId]).slice(0, -1)},`)) return []
+      const sid = run.conversation?.startsWith('session:') === true ? run.conversation.slice('session:'.length) : run.sessionId
+      if (sid !== undefined && spaceScope.foreignSessionIds.has(sid as SessionId)) return []
+      if (scope.kind === 'session' && (sid === undefined || !members.has(sid as SessionId))) return []
+      if (spaceScope.foreignWorkspacePaths.some(path => isWithinWorkspacePath(run.cwd, path))) return []
+      return sid === undefined || sid === run.sessionId ? [run] : [{ ...run, sessionId: sid }]
+    })
+    const ids = new Set(visible.map(run => run.runId))
+    return { ...fleetSnapshot, runs: visible, pendingApprovals: fleetSnapshot.pendingApprovals.filter(item => ids.has(item.runId)) }
+  }, [fleetSnapshot, activeRun, spaceScope, scope.kind])
+
   const watchedIds = useMemo(() => {
     const ids = new Set<SessionId>()
     for (const r of admittedRuns) {
@@ -257,6 +285,10 @@ export function SwarmPage({
     return out
   }, shallowEqual)
 
+  useEffect(() => {
+    timelineActions?.notifyLiveWaveActivity?.()
+  }, [timelineActions, sessionProjections, statusRunningById])
+
   const swarmModel = useMemo(() => {
     const liveRunning = new Map<SessionId, boolean>()
     const liveModels = new Map<SessionId, string>()
@@ -280,29 +312,44 @@ export function SwarmPage({
     })
   }, [activeRun, org, scope, admittedRuns, statusRunningById, sessionProjections, timeline, t])
 
+  // The scoped work set: the live view, the queue, the graph, and every number read these items and no other.
+  const work = useMemo(() => scopeWork(clusterSnap?.work?.items ?? [], {
+    foreignSessionIds: spaceScope.foreignSessionIds,
+    ...(scope.kind === 'org' && scope.agentIds === undefined ? {} : {
+      ...(scope.kind === 'session' ? {
+        sessionIds: new Set<string>([activeRun?.id ?? '', ...(activeRun?.team.members.map(member => member.id) ?? [])]),
+      } : {
+        agentIds: new Set(swarmModel.agents.flatMap(agent => [agent.residentId ?? agent.id])),
+      }),
+    }),
+  }), [clusterSnap?.work, spaceScope.foreignSessionIds, scope, activeRun, swarmModel.agents])
+
   const derived = useMemo(() => deriveClusterView({
     model: swarmModel, org, sessionProjections, statusRunningById,
     roster: clusterSnap?.roster ?? null, activities: clusterSnap?.activities ?? [],
-    fleet, zoomWindow, statusFilter, selectedAgentId, selectedMissionId, queueOrder,
+    fleet, zoomWindow, statusFilter, selectedAgentId, queueOrder, work,
     sessionScoped: scope.kind === 'session', activeLeadSessionId: activeRun?.id ?? null,
     readOnly, nowMs: Date.now(), t,
   }), [
     swarmModel, org, sessionProjections, statusRunningById, clusterSnap?.roster, clusterSnap?.activities,
-    fleet, zoomWindow, statusFilter, selectedAgentId, selectedMissionId, queueOrder, scope.kind, activeRun?.id, readOnly, t,
+    fleet, zoomWindow, statusFilter, selectedAgentId, queueOrder, work, scope.kind, activeRun?.id, readOnly, t,
   ])
 
   const figures = useMemo(() => {
-    const agentIds = new Set(derived.allAgents.flatMap(agent => agent.residentId ?? []))
-    const runsInScope = (org.runs ?? []).filter(run => scope.kind === 'org' || agentIds.has(run.agent))
+    const agentIds = new Set(derived.allAgents.flatMap(agent => [agent.id, ...agent.residentId === undefined ? [] : [agent.residentId]]))
+    const runsInScope = derived.records.filter(run => scope.kind === 'org' || agentIds.has(run.agent))
     const names = new Map(org.people.map(person => [person.id, person.name]))
-    for (const agent of derived.allAgents) if (agent.residentId !== undefined) names.set(agent.residentId, agent.name)
+    for (const agent of derived.allAgents) names.set(agent.residentId ?? agent.id, agent.name)
     const now = Date.now()
     return { data: clusterFigures(runsInScope, now), names, now }
-  }, [derived.allAgents, org.runs, org.people, scope.kind])
+  }, [derived.allAgents, derived.records, org.people, scope.kind])
 
   const errorMsg = clusterSnap?.error ?? null
+  const [dismissedError, dismissError] = useState<string | null>(null)
+  useEffect(() => { dismissError(null) }, [errorMsg])
   const isLoading = clusterSnap !== undefined
-    ? (clusterSnap.loading || (sessionListing && clusterSnap.sessionListSettled !== true && errorMsg === null))
+    ? (clusterSnap.loading || (clusterSnap.work === null && !clusterSnap.workFailed)
+      || (sessionListing && clusterSnap.sessionListSettled !== true && errorMsg === null))
     : (sessionListing && derived.allAgents.length === 0)
 
   useEffect(() => {
@@ -343,7 +390,6 @@ export function SwarmPage({
   ]
 
   const agentStates = useMemo(() => new Map(derived.allAgents.map(agent => [agent.id, agent.state])), [derived.allAgents])
-  const map = useClusterMap(derived, tab === 'map', t)
 
   return (
     <div className={css.page} data-swarm-page>
@@ -373,14 +419,14 @@ export function SwarmPage({
       <ClusterSubbar
         tab={tab} zoomWindow={zoomWindow} statusFilter={statusFilter} activeScopeLabel={activeScopeLabel}
         scopeMenuItems={scopeMenuItems} derived={derived} actions={actions} loading={isLoading}
-        onMapZoomOut={() => { map.onZoomStep(-0.15) }} onMapZoomIn={() => { map.onZoomStep(0.15) }} onMapFit={map.onFit} t={t}
+        t={t}
       />
 
-      {!isLoading && errorMsg !== null && derived.allAgents.length > 0 && (
-        <div className={css.errorBanner} role="alert">
+      {!isLoading && errorMsg !== null && errorMsg !== dismissedError && derived.allAgents.length > 0 && (
+        <ErrorBar onDismiss={() => { dismissError(errorMsg) }}>
           <span>{errorMsg}</span>
           <Button variant="secondary" size="xs" onClick={() => { void actions.retry() }}>{t('cluster.retry')}</Button>
-        </div>
+        </ErrorBar>
       )}
 
       <div className={css.bodyArea} data-active-view={tab}>
@@ -393,13 +439,17 @@ export function SwarmPage({
               <Skeleton width="100%" height={56} /><Skeleton width="100%" height={108} /><Skeleton width="100%" height={140} />
             </div>
           </div>
-        ) : errorMsg !== null && derived.allAgents.length === 0 ? (
+        ) : (errorMsg !== null && derived.allAgents.length === 0) || (clusterSnap?.workFailed === true && clusterSnap.work === null) ? (
           <ErrorState
             illustration={clusterSnap?.offline === true ? 'offline' : 'error'}
-            title={t('cluster.loadErrorTitle')} desc={errorMsg} retryLabel={t('cluster.retry')} onRetry={() => { void actions.retry() }}
+            title={t('cluster.loadErrorTitle')} desc={errorMsg ?? t('work.unanswered')} retryLabel={t('cluster.retry')} onRetry={() => { void actions.retry() }}
           />
         ) : tab === 'map' ? (
-          <ClusterMapView {...map} derived={derived} readOnly={readOnly} actions={actions} t={t} drafts={drafts} />
+          <ClusterGraphView
+            spaceName={activeScopeLabel} items={work} traces={clusterSnap?.traces ?? {}} onUnfold={actions.loadTrace}
+            search={clusterSnap?.search} onSearch={actions.searchWork}
+            onOpenSession={(sessionId) => { void actions.openAgentSession(sessionId) }} t={t}
+          />
         ) : tab === 'queue' ? (
           <ClusterQueueView derived={derived} readOnly={readOnly} actions={actions} t={t} />
         ) : (

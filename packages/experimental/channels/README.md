@@ -68,7 +68,7 @@ Choose this package when a resident should receive messages from, and answer to,
 | `adapters.qq.enabled` | `false` | Starts the QQ bot adapter and its callback route. |
 | `adapters.qq.path`, `appIdCredential`, `appSecretCredential` | required when enabled | Callback path and the credential references for the bot app id and the bot secret, which derives the signing keys. |
 | `adapters.qq.principals` | none | `{ externalId, role }` entries with QQ user openids. |
-| `adapters.qq.tokenUrl` | `https://bots.qq.com/app/getAppAccessToken` | URL that issues access tokens. |
+| `adapters.qq.tokenUrl` | `https://api.bot.qq.com/app/getAppAccessToken` | URL that issues access tokens. |
 | `adapters.slack.enabled` | `false` | Starts the Slack adapter and its events route. |
 | `adapters.slack.path`, `botTokenCredential`, `signingSecretCredential` | required when enabled | Events path and the credential references for the bot token and the signing secret. |
 | `adapters.slack.principals` | none | `{ externalId, role }` entries with Slack member ids. |
@@ -76,7 +76,7 @@ Choose this package when a resident should receive messages from, and answer to,
 | `adapters.discord.path`, `botTokenCredential`, `publicKeyCredential` | required when enabled | Interactions path and the credential references for the bot token and the application public key (64 hex characters). |
 | `adapters.discord.principals` | none | `{ externalId, role }` entries with Discord user ids. |
 | `adapters.discord.acknowledgementText` | `Received.` | Private reply that the interaction answer shows to the user who ran the command. |
-| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`, `https://api.sgroup.qq.com`, `https://slack.com`, `https://discord.com/api/v10` | Platform API base URL for `wecomWechat`, `qq`, `slack`, and `discord`: `https`, or `http` on a loopback host. |
+| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`, `https://api.bot.qq.com`, `https://slack.com`, `https://discord.com/api/v10` | Platform API base URL for `wecomWechat`, `qq`, `slack`, and `discord`: `https`, or `http` on a loopback host. |
 | `adapters.<platform>.maxBodyBytes`, `requestTimeoutMs` | `262144`, `15000` | Largest accepted callback body, and milliseconds before a platform API request is aborted. |
 | `adapters.<platform>.replayWindowSeconds` | `300` | Largest accepted difference in seconds between a signed timestamp and the clock. |
 | `adapters.email.enabled` | `false` | Starts the email adapter and its poll loop. |

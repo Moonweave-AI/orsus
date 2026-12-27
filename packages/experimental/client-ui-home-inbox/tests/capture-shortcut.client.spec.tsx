@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** The quick-capture command is listed, runs only on Home, and focuses the capture field. */
 import { Context } from '@moonweaveai/cordis'
-import { act, cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, onTestFinished } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
@@ -62,4 +62,16 @@ it('names the keys in the button tooltip and focuses the field on a new request'
   act(() => { view.rerender(capture({ request: 4, keys: [], aria: undefined })) })
   expect(document.activeElement).toBe(field)
   expect(submit.getAttribute('title')).toBeNull()
+})
+
+it('sends a Work Session request on Enter and keeps Shift+Enter for a new line', async () => {
+  const onAsk = vi.fn(async () => true)
+  render(<Capture t={t} viewer="me" choices={{ projects: [], people: [], agents: [] }} openTitles={[]} now={0}
+    onCapture={async () => true} onAsk={onAsk} />)
+  const field = screen.getByRole('textbox', { name: en['capture.label'] })
+  fireEvent.change(field, { target: { value: 'Check the build' } })
+  fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
+  expect(onAsk).not.toHaveBeenCalled()
+  fireEvent.keyDown(field, { key: 'Enter' })
+  await waitFor(() => { expect(onAsk).toHaveBeenCalledWith({ prompt: 'Check the build' }) })
 })

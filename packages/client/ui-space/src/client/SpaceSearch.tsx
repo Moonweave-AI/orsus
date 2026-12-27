@@ -1,7 +1,7 @@
 /** Search overlays the current page and filters only pages visible to the current principal. */
 import { appLocale } from './format-locale.ts'
 import { useRef, useState } from 'react'
-import {
+import { ErrorBar,
   EmptyState, Button,
   Menu,
   Modal,
@@ -131,7 +131,7 @@ export function SpaceSearch({ screen, actions, t, onClose, onOpen }: {
       {normalized === '' ? t('shell.recent') : t(matching.length === 1 ? 'search.results.one' : 'search.results', { count: matching.length })}
       {pending ? <span>{t('search.indexing')}</span> : null}
     </div>
-    {failed ? <div className={css.error} role="alert">{screen.error}<Button size="sm" variant="ghost" onClick={() => { search(query) }}><IconRefreshOutlineRegular />{t('editor.retry')}</Button></div> : null}
+    {failed ? <ErrorBar>{screen.error}<Button size="sm" variant="ghost" onClick={() => { search(query) }}><IconRefreshOutlineRegular />{t('editor.retry')}</Button></ErrorBar> : null}
     <div className={css.results}>
       {matching.map((page, index) => {
         const agent = snapshot?.agents.find(item => item.pageId === page.id)

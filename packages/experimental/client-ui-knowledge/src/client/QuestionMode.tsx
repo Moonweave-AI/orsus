@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactElement } from 'react'
-import {
+import { ErrorBar,
   Button, EntityRichText, IconChevronRightOutlineRegular, IconCopyOutlineRegular, Illustration, Tooltip, isComposingKey, kit,
   writeClipboard,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -122,10 +122,9 @@ export function QuestionMode({ text, thread, t, setText, close, open }: Question
                     <strong>{t('assistant')}</strong>
                     {turn.phase === 'asking' && <div className={css.sheen} role="status" aria-busy="true"><i /><i /><i /><span>{t('asking')}</span></div>}
                     {turn.phase === 'failed' && (
-                      <div className={css.failure} role="alert">
+                      <ErrorBar action={{ label: t('retry'), onClick: () => { void thread.ask(turn.question, turn.id) } }}>
                         {t(turn.error)}
-                        <Button size="sm" variant="ghost" onClick={() => { void thread.ask(turn.question, turn.id) }}>{t('retry')}</Button>
-                      </div>
+                      </ErrorBar>
                     )}
                     {turn.phase === 'ready' && (
                       <>
@@ -148,7 +147,7 @@ export function QuestionMode({ text, thread, t, setText, close, open }: Question
                             </Tooltip>
                           </div>
                         )}
-                        {turn.error !== undefined && <p className={css.failure} role="alert">{t(turn.error)}</p>}
+                        {turn.error !== undefined && <ErrorBar>{t(turn.error)}</ErrorBar>}
                       </>
                     )}
                   </div>

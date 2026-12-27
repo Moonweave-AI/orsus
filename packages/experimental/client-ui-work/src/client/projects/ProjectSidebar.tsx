@@ -6,14 +6,17 @@
 
 import { useCallback, useMemo } from 'react'
 import {
+  ArrowUpRight,
   CalendarClock,
   CalendarDays,
   ExternalLink,
   FileText,
+  Play,
+  Square,
   Target,
   Zap,
 } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import {
   personFace,
@@ -38,6 +41,12 @@ const HEALTH_DOT: Readonly<
   off: { dot: 'bad', labelKey: 'health.off' },
 }
 
+function projectAgentIdleLabel(t: ReturnType<typeof useT>, action: { readonly hasSession: boolean; readonly agentName: string }): string {
+  return action.hasSession
+    ? t('proj.continueWith', { name: action.agentName })
+    : t('proj.advanceWith', { name: action.agentName })
+}
+
 /** Props of {@link ProjectSidebar}. */
 export interface ProjectSidebarProps {
   /** Project being inspected. */
@@ -52,6 +61,16 @@ export interface ProjectSidebarProps {
   readonly openDoc?: ((ref: string) => void) | undefined
   /** True when mutations are disabled. */
   readonly ro: boolean
+  /** Optional single reusable work-session control for the project's agent. */
+  readonly agentAction?: {
+    readonly agentId: string
+    readonly agentName: string
+    readonly running: boolean
+    readonly hasSession: boolean
+    readonly onRun: () => void
+    readonly onOpenSession?: (() => void) | undefined
+    readonly onStop?: (() => void) | undefined
+  } | undefined
 }
 
 /**
@@ -66,6 +85,7 @@ export function ProjectSidebar({
   onOpenTask,
   openDoc,
   ro,
+  agentAction,
 }: ProjectSidebarProps) {
   const t = useT()
   const work = useWork()
@@ -333,8 +353,42 @@ export function ProjectSidebar({
 
       <section className={css['pj-pd-sidesec']} aria-label={t('proj.workingOnIt')}>
         <h3 className={css['pj-pd-h3']}>{t('proj.workingOnIt')}</h3>
+        {agentAction !== undefined && (
+          <div className={css['pj-run']} data-state={agentAction.running ? 'running' : 'idle'} style={{ marginBottom: workers.length > 0 ? 10 : 0 }}>
+            <div className={css['pj-run-h']}>
+              <Who id={agentAction.agentId} size={26} live {...(agentAction.running ? { activity: 'tool' as const } : {})} />
+              <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
+                <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>
+                  {agentAction.running
+                    ? t('proj.workingSession', { name: agentAction.agentName })
+                    : projectAgentIdleLabel(t, agentAction)}
+                </span>
+              </div>
+            </div>
+            <div className={css['pj-run-f']} style={{ paddingTop: 8 }}>
+              {agentAction.running ? (
+                agentAction.onStop !== undefined && (
+                  <Button size="xs" variant="secondary" icon={<Square size={14} />} onClick={agentAction.onStop}>
+                    {t('stop')}
+                  </Button>
+                )
+              ) : (
+                !ro && (
+                  <Button size="xs" variant="secondary" icon={<Play size={14} />} onClick={agentAction.onRun}>
+                    {projectAgentIdleLabel(t, agentAction)}
+                  </Button>
+                )
+              )}
+              {agentAction.onOpenSession !== undefined && (
+                <Button size="xs" variant="ghost" icon={<ArrowUpRight size={14} />} onClick={agentAction.onOpenSession}>
+                  {t('openSession')}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
         {workers.length === 0 ? (
-          <p className={cx(css['t-caption'], css['c3'])}>{t('proj.noActiveWorkers')}</p>
+          agentAction === undefined ? <p className={cx(css['t-caption'], css['c3'])}>{t('proj.noActiveWorkers')}</p> : null
         ) : (
           <div className={css['pj-pd-workers']}>
             {workers.map((w) => {

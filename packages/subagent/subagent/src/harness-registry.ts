@@ -9,12 +9,14 @@
  */
 
 import { execFile } from 'node:child_process'
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, dirname, isAbsolute, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import z from '@moonweaveai/schemastery'
+import { scrubbedParentEnv } from '@moonweaveai/orsus-subprocess'
 import type {
   CustomHarnessSpec,
   HarnessAuthStatus,
@@ -22,11 +24,15 @@ import type {
   HarnessDescriptor,
   HarnessFamily,
   HarnessHealthState,
+  HarnessModelOption,
   HarnessPermissionMode,
   HarnessProtocol,
   HarnessRunEvent,
   HarnessTelemetry,
+  HarnessSettings,
 } from './harness-types.ts'
+import { HARNESS_CATALOG, type HarnessCatalogEntry } from './harness-catalog.ts'
+import { findExecutable, launchArgv, type HarnessPlatform } from './harness-detect.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -129,6 +135,7 @@ export function harnessOutputText(output: readonly { readonly type: string; read
 /**
  * Expose a protocol engine's run as a harness execution handle.
  * @param handle - live run of an ACP or Codex engine.
+ * @param options - `steerable: false` for a protocol that takes no message while a turn runs.
  * @returns a handle whose result carries the joined output text and the run telemetry.
  */
 export function harnessHandleOf(handle: {
@@ -143,7 +150,7 @@ export function harnessHandleOf(handle: {
   interrupt(): void
   dispose(): Promise<void>
   telemetry(): HarnessTelemetry | undefined
-}): HarnessExecutionHandle {
+}, options: { readonly steerable?: boolean } = {}): HarnessExecutionHandle {
   return {
     result: handle.result.then(res => ({
       output: harnessOutputText(res.output),
@@ -151,7 +158,8 @@ export function harnessHandleOf(handle: {
       ...res.diagnostic === undefined ? {} : { diagnostic: res.diagnostic },
       telemetry: handle.telemetry(),
     })),
-    steer: message => handle.steer(message),
+    // Without `steer` the scheduler keeps a message for the worker's next turn.
+    ...options.steerable === false ? {} : { steer: (message: string) => handle.steer(message) },
     pause: () => handle.pause(),
     resume: () => handle.resume(),
     interrupt: () => { handle.interrupt() },
@@ -222,174 +230,52 @@ export interface HarnessProbeOptions {
   readonly force?: boolean | undefined
 }
 
-interface BuiltinHarnessDefinition {
-  readonly id: string
-  readonly family: HarnessFamily
-  readonly displayName: string
-  readonly description: string
-  readonly protocol: HarnessProtocol
-  readonly command: string
-  readonly args: readonly string[]
-  readonly providerName: string
-  readonly versionArgs: readonly string[]
-  readonly capabilityCheckArgs?: readonly string[] | undefined
-  readonly authEnvVars: readonly string[]
-  readonly authCheckArgs?: readonly string[] | undefined
-  readonly authConfigPaths?: readonly string[] | undefined
-  readonly capabilities: HarnessCapabilities
+interface BuiltinHarnessDefinition extends Omit<HarnessCatalogEntry, 'docsUrl' | 'signInCommand'> {
+  readonly signInCommand?: string | undefined
+  readonly docsUrl?: string | undefined
 }
 
-const BUILTIN_HARNESSES: readonly BuiltinHarnessDefinition[] = [
-  {
-    id: 'orsus',
-    family: 'orsus',
-    displayName: 'Orsus Native',
-    description: 'Built-in Orsus in-process and managed native agent harness',
-    protocol: 'native',
-    command: 'orsus',
-    args: [],
-    providerName: 'spawn',
-    versionArgs: [],
-    authEnvVars: [],
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-  },
-  {
-    id: 'claude-code',
-    family: 'claude-code',
-    displayName: 'Claude Code',
-    description: 'Anthropic Claude Code CLI and official Agent SDK harness',
-    protocol: 'claude-sdk',
-    command: 'claude',
-    args: [],
-    providerName: 'claude-code',
-    versionArgs: ['--version'],
-    authEnvVars: [
-      'ANTHROPIC_API_KEY',
-      'CLAUDE_CODE_OAUTH_TOKEN',
-      'CLAUDE_CODE_USE_BEDROCK',
-      'CLAUDE_CODE_USE_VERTEX',
-    ],
-    authCheckArgs: ['auth', 'status'],
-    authConfigPaths: ['.claude/.credentials.json', '.claude.json'],
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-  },
-  {
-    id: 'codex',
-    family: 'codex',
-    displayName: 'Codex CLI',
-    description: 'OpenAI Codex CLI over the official app-server protocol',
-    protocol: 'codex-app-server',
-    command: 'codex',
-    args: ['app-server', '--stdio'],
-    providerName: 'codex',
-    versionArgs: ['--version'],
-    authEnvVars: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
-    authCheckArgs: ['login', 'status'],
-    authConfigPaths: ['.codex/auth.json'],
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-  },
-  {
-    id: 'opencode',
-    family: 'opencode',
-    displayName: 'OpenCode',
-    description: 'OpenCode CLI coding agent over Agent Client Protocol (ACP)',
-    protocol: 'acp',
-    command: 'opencode',
-    args: ['acp'],
-    providerName: 'opencode',
-    versionArgs: ['--version'],
-    authEnvVars: [
-      'OPENCODE_API_KEY',
-      'OPENAI_API_KEY',
-      'ANTHROPIC_API_KEY',
-      'GEMINI_API_KEY',
-      'OPENROUTER_API_KEY',
-    ],
-    authConfigPaths: ['.local/share/opencode/auth.json', '.config/opencode/opencode.json'],
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-  },
-  {
-    id: 'antigravity',
-    family: 'antigravity',
-    displayName: 'Antigravity',
-    description: 'Antigravity CLI (agy) over Agent Client Protocol (ACP)',
-    protocol: 'acp',
-    command: 'agy',
-    args: ['acp'],
-    providerName: 'antigravity',
-    versionArgs: ['--version'],
-    capabilityCheckArgs: ['acp', '--help'],
-    authEnvVars: ['ANTIGRAVITY_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-    authConfigPaths: ['.gemini/antigravity', '.gemini/antigravity/credentials.json'],
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-  },
-  {
-    id: 'gemini-cli',
-    family: 'gemini-cli',
-    displayName: 'Gemini CLI',
-    description: 'Google Gemini CLI coding agent over Agent Client Protocol (ACP)',
-    protocol: 'acp',
-    command: 'gemini',
-    args: ['--experimental-acp'],
-    providerName: 'gemini-cli',
-    versionArgs: ['--version'],
-    authEnvVars: ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_CLOUD_PROJECT'],
-    authConfigPaths: ['.gemini/oauth_creds.json', '.gemini/settings.json'],
-    capabilities: {
-      streaming: true,
-      worktree: true,
-      steer: true,
-      approvalForwarding: true,
-      mcp: true,
-      structuredDiff: true,
-    },
-  },
-]
+const NATIVE_HARNESS: BuiltinHarnessDefinition = {
+  id: 'orsus', family: 'orsus', displayName: 'Orsus Native', protocol: 'native', binaries: ['orsus'], args: [],
+}
+
+const BUILTIN_HARNESSES: readonly BuiltinHarnessDefinition[] = [NATIVE_HARNESS, ...HARNESS_CATALOG]
+
+function capabilitiesOf(protocol: HarnessProtocol): HarnessCapabilities {
+  const conversational = protocol !== 'cli' && protocol !== 'stream-json'
+  return {
+    streaming: true,
+    worktree: true,
+    steer: conversational,
+    approvalForwarding: conversational,
+    mcp: conversational,
+    structuredDiff: true,
+  }
+}
 
 const BUILTIN_IDS: ReadonlySet<string> = new Set(BUILTIN_HARNESSES.map(entry => entry.id))
 const CUSTOM_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/u
 const VERSION_PATTERN = /\b\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?\b/u
 const UNAUTH_PATTERN = /\b(not logged in|unauthenticated|login required|missing api key|unauthorized|no credentials)\b/iu
-const AUTH_OK_PATTERN = /\b(logged in|authenticated|active|valid|signed in)\b/iu
 
 interface DuckStorageDomain {
   get?<T>(domain: string, key: string): Promise<T | undefined> | T | undefined
   set?(domain: string, key: string, value: unknown): Promise<void> | void
+}
+
+interface StoredSettings {
+  enabled?: boolean
+  model?: string
+  permissionMode?: HarnessPermissionMode
+  readConversation?: boolean
+  /** Models the CLI offered in its last session. */
+  models?: readonly HarnessModelOption[]
+}
+
+function isModelOption(value: unknown): value is HarnessModelOption {
+  if (typeof value !== 'object' || value === null) return false
+  const record = value as Readonly<Record<string, unknown>>
+  return typeof record['id'] === 'string' && typeof record['name'] === 'string'
 }
 
 interface InternalHarnessEntry {
@@ -399,15 +285,20 @@ interface InternalHarnessEntry {
   readonly description: string
   readonly protocol: HarnessProtocol
   readonly command: string
+  readonly binaries: readonly string[]
+  readonly homeDirs?: readonly string[] | undefined
   readonly args: readonly string[]
+  readonly promptArgs?: readonly string[] | undefined
+  readonly modelFlag?: string | undefined
+  readonly readOnlyArgs?: readonly string[] | undefined
+  readonly noRepositoryArgs?: readonly string[] | undefined
+  readonly signInCommand?: string | undefined
+  readonly docsUrl?: string | undefined
   readonly env: Readonly<Record<string, string>>
   readonly providerName: string
   readonly custom: boolean
   readonly versionArgs: readonly string[]
-  readonly capabilityCheckArgs?: readonly string[] | undefined
-  readonly authEnvVars: readonly string[]
   readonly authCheckArgs?: readonly string[] | undefined
-  readonly authConfigPaths?: readonly string[] | undefined
   readonly baseCapabilities: HarnessCapabilities
   readonly maxConcurrentOverride?: number | undefined
   installed: boolean
@@ -450,18 +341,8 @@ export function parseCliVersion(output: string): string | undefined {
   return firstLine.length > 0 && firstLine.length <= 48 ? firstLine : undefined
 }
 
-function isExecutableFile(candidate: string): boolean {
-  try {
-    if (!existsSync(candidate)) return false
-    accessSync(candidate, process.platform === 'win32' ? constants.F_OK : constants.X_OK)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /**
- * Resolve an executable name on `PATH` across macOS, Linux, and Windows.
+ * Resolve an executable name on `PATH` and the usual install folders across macOS, Linux, and Windows.
  * @param command - Executable name or explicit filesystem path.
  * @param env - Environment map supplying `PATH` and Windows `PATHEXT`.
  * @returns Resolved executable path, or `undefined` when missing.
@@ -470,24 +351,7 @@ export function resolveExecutableOnPath(
   command: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string | undefined {
-  const trimmed = command.trim()
-  if (trimmed.length === 0) return undefined
-  if (isAbsolute(trimmed) || trimmed.includes('/') || trimmed.includes('\\')) {
-    return isExecutableFile(trimmed) ? trimmed : undefined
-  }
-  const pathValue = env['PATH'] ?? env['Path'] ?? ''
-  if (pathValue.length === 0) return undefined
-  const extensions = process.platform === 'win32'
-    ? (env['PATHEXT'] ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(ext => ext.length > 0)
-    : ['']
-  const dirs = pathValue.split(delimiter).filter(dir => dir.length > 0)
-  for (const dir of dirs) {
-    for (const ext of extensions) {
-      const candidate = join(dir, `${trimmed}${ext}`)
-      if (isExecutableFile(candidate)) return candidate
-    }
-  }
-  return undefined
+  return findExecutable([command], { platform: process.platform, env, home: homedir() })
 }
 
 function defaultExecCommand(
@@ -502,6 +366,8 @@ function defaultExecCommand(
       {
         timeout: options.timeoutMs,
         maxBuffer: 64 * 1024,
+        // A version or sign-in check is the CLI's own code: it gets no Orsus setting or credential either.
+        env: scrubbedParentEnv(),
         windowsHide: true,
         ...options.signal === undefined ? {} : { signal: options.signal },
       },
@@ -614,6 +480,8 @@ export class HarnessRegistry extends Service {
   /** Launchers of the mounted ACP plugins, oldest first. */
   private readonly dynamicAcpLaunchers: { readonly launch: DynamicAcpLauncher }[] = []
   private customLoaded = false
+  private readonly settings = new Map<string, StoredSettings>()
+  private readonly settingsPath: string | undefined
 
   /**
    * Construct and register `ctx.harnessRegistry` with all built-in harness definitions.
@@ -634,32 +502,36 @@ export class HarnessRegistry extends Service {
         id: def.id,
         family: def.family,
         displayName: def.displayName,
-        description: def.description,
+        description: def.displayName,
         protocol: def.protocol,
-        command: def.command,
+        command: def.binaries[0] as string,
+        binaries: def.binaries,
+        homeDirs: def.homeDirs,
         args: [...def.args],
+        promptArgs: def.promptArgs,
+        modelFlag: def.modelFlag,
+        readOnlyArgs: def.readOnlyArgs,
+        noRepositoryArgs: def.noRepositoryArgs,
+        signInCommand: def.signInCommand,
+        docsUrl: def.docsUrl,
         env: {},
-        providerName: def.providerName,
+        providerName: isNative ? 'spawn' : def.id,
         custom: false,
-        versionArgs: [...def.versionArgs],
-        capabilityCheckArgs: def.capabilityCheckArgs,
-        authEnvVars: [...def.authEnvVars],
+        versionArgs: isNative ? [] : ['--version'],
         authCheckArgs: def.authCheckArgs,
-        authConfigPaths: def.authConfigPaths,
-        baseCapabilities: def.capabilities,
+        baseCapabilities: capabilitiesOf(def.protocol),
         installed: isNative,
-        version: isNative ? '0.1.0-beta.1' : undefined,
-        auth: isNative
-          ? { ready: true, method: 'native', detail: 'Orsus built-in runtime' }
-          : { ready: false, method: 'none', detail: 'Not yet probed' },
+        auth: isNative ? { ready: true, method: 'native' } : { ready: false, method: 'none' },
         health: isNative ? 'ready' : 'missing',
-        latencyMs: isNative ? 0 : undefined,
         activeSlots: 0,
         maxSlots: this.defaultMaxSlots,
       })
     }
 
     this.loadPersistedSyncIfAvailable()
+    this.settingsPath = config.customStore !== undefined ? undefined
+      : join(dirname(config.persistencePath ?? resolveDefaultPersistencePath(config.probeDeps?.env ?? process.env, config.probeDeps?.homeDir ?? homedir())), 'cli-agents.json')
+    this.loadSettings()
   }
 
   private createDefaultCustomStore(explicitPath: string | undefined): HarnessCustomStore {
@@ -695,7 +567,14 @@ export class HarnessRegistry extends Service {
           }
         }
         mkdirSync(dirname(filePath), { recursive: true })
-        writeFileSync(filePath, `${JSON.stringify(specs, null, 2)}\n`, 'utf8')
+        const tmpPath = `${filePath}.${String(process.pid)}.${randomUUID().slice(0, 8)}.tmp`
+        try {
+          writeFileSync(tmpPath, `${JSON.stringify(specs, null, 2)}\n`, 'utf8')
+          renameSync(tmpPath, filePath)
+        } catch (error: unknown) {
+          rmSync(tmpPath, { force: true })
+          throw error
+        }
       },
     }
   }
@@ -755,16 +634,17 @@ export class HarnessRegistry extends Service {
       description: spec.description ?? `Custom ${protocol.toUpperCase()} harness (${spec.command})`,
       protocol,
       command: spec.command,
+      binaries: [spec.command],
       args: [...(spec.args ?? [])],
+      promptArgs: undefined,
       env: { ...(spec.env ?? {}) },
       providerName: spec.providerName ?? spec.id,
       custom: true,
       versionArgs: [...(spec.versionArgs ?? ['--version'])],
-      authEnvVars: [...(spec.authEnvVars ?? [])],
       baseCapabilities: defaultCapabilitiesForCustom(protocol, spec.capabilities),
       maxConcurrentOverride: spec.maxConcurrent,
       installed: false,
-      auth: { ready: false, method: 'none', detail: 'Not yet probed' },
+      auth: { ready: false, method: 'none' },
       health: 'missing',
       activeSlots: 0,
       maxSlots: spec.maxConcurrent ?? this.defaultMaxSlots,
@@ -901,16 +781,6 @@ export class HarnessRegistry extends Service {
   registerAdapter(adapter: HarnessExecutionAdapter): () => Promise<void> {
     return this.ctx.effect(() => {
       this.adapters.set(adapter.harnessId, adapter)
-      const entry = this.entries.get(adapter.harnessId)
-      if (entry !== undefined && entry.id !== 'orsus') {
-        if (!entry.installed && entry.lastProbedAt === undefined) {
-          entry.installed = true
-          entry.health = 'ready'
-          if (!entry.auth.ready) {
-            entry.auth = { ready: true, method: 'native', detail: 'Mounted live adapter' }
-          }
-        }
-      }
       this.emitChanged(this.listHarnesses())
       return () => {
         if (this.adapters.get(adapter.harnessId) === adapter) {
@@ -1041,169 +911,191 @@ export class HarnessRegistry extends Service {
       return descriptor
     }
 
-    const env = this.probeDeps.env ?? process.env
+    const at = this.platform()
     const resolveBinary = this.probeDeps.resolveBinary
-      ?? ((cmd: string) => Promise.resolve(resolveExecutableOnPath(cmd, env)))
     const execCommand = this.probeDeps.execCommand ?? defaultExecCommand
-    const fileExists = this.probeDeps.fileExists ?? existsSync
-    const home = this.probeDeps.homeDir ?? homedir()
-
-    const resolvedBinary = await resolveBinary(entry.command, signal)
-    const mountedAdapter = this.adapters.get(entry.id)
-    const mountedProvider = this.ctx.get('subagents')?.getProvider(entry.providerName)
-
-    if (resolvedBinary === undefined && mountedAdapter === undefined && mountedProvider === undefined) {
-      entry.installed = false
-      entry.resolvedBinary = undefined
-      entry.version = undefined
-      entry.auth = this.detectEnvAuth(entry, env)
+    const resolvedBinary = resolveBinary === undefined
+      ? findExecutable(entry.binaries, at, entry.homeDirs)
+      : await resolveBinary(entry.command, signal)
+    const mounted = this.adapters.has(entry.id) || this.ctx.get('subagents')?.getProvider(entry.providerName) !== undefined
+    // An SDK adapter can bring its own program, so a mounted backend without a binary is not installed for the person.
+    entry.installed = resolvedBinary !== undefined || (entry.custom && mounted)
+    entry.resolvedBinary = resolvedBinary
+    entry.version = undefined
+    entry.diagnostic = undefined
+    entry.auth = { ready: true, method: 'native' }
+    entry.health = 'ready'
+    if (!entry.installed) {
       entry.health = 'missing'
-      entry.diagnostic = `Executable "${entry.command}" not found on PATH`
-      entry.latencyMs = Math.max(0, now() - started)
-      entry.lastProbedAt = now()
-      const descriptor = this.toDescriptor(entry)
-      if (emit) this.emitChanged(this.listHarnesses())
-      return descriptor
-    }
-
-    entry.installed = true
-    entry.resolvedBinary = resolvedBinary ?? mountedAdapter?.harnessId ?? entry.command
-
-    let version: string | undefined
-    let degradedReason: string | undefined
-
-    if (resolvedBinary !== undefined && entry.versionArgs.length > 0) {
-      try {
-        const versionResult = await execCommand(resolvedBinary, entry.versionArgs, {
-          timeoutMs: this.probeTimeoutMs,
-          signal,
-        })
-        const combined = `${versionResult.stdout}\n${versionResult.stderr}`
-        version = parseCliVersion(combined)
-        if (versionResult.exitCode !== 0 && version === undefined) {
-          degradedReason = `Version probe exited with status ${String(versionResult.exitCode)}`
+      entry.auth = { ready: false, method: 'none' }
+    } else if (resolvedBinary !== undefined) {
+      const run = async (args: readonly string[]): Promise<HarnessProbeCommandResult> => {
+        const [program, ...rest] = launchArgv(resolvedBinary, args, at)
+        return execCommand(program as string, rest, { timeoutMs: this.probeTimeoutMs, signal })
+      }
+      if (entry.versionArgs.length > 0) {
+        try {
+          const result = await run(entry.versionArgs)
+          entry.version = parseCliVersion(`${result.stdout}\n${result.stderr}`)
+          if (result.exitCode !== 0 && entry.version === undefined) {
+            entry.health = 'degraded'
+            entry.diagnostic = `Version check exited with status ${String(result.exitCode)}`
+          }
+        } catch (error: unknown) {
+          entry.health = 'degraded'
+          entry.diagnostic = error instanceof Error ? error.message : String(error)
         }
-      } catch (error: unknown) {
-        degradedReason = `Version probe failed: ${error instanceof Error ? error.message : String(error)}`
+      }
+      if (entry.health === 'ready' && entry.authCheckArgs !== undefined) {
+        try {
+          const result = await run(entry.authCheckArgs)
+          if (UNAUTH_PATTERN.test(`${result.stdout}\n${result.stderr}`)) {
+            entry.health = 'unauthenticated'
+            entry.auth = { ready: false, method: 'none' }
+          } else if (result.exitCode === 0) {
+            entry.auth = { ready: true, method: 'cli-session' }
+          }
+        } catch (_noSignInAnswer) {
+          // A CLI that cannot answer stays usable; its first run reports a missing sign-in.
+        }
       }
     }
-
-    if (
-      degradedReason === undefined
-      && resolvedBinary !== undefined
-      && entry.capabilityCheckArgs !== undefined
-      && entry.capabilityCheckArgs.length > 0
-    ) {
-      try {
-        const capResult = await execCommand(resolvedBinary, entry.capabilityCheckArgs, {
-          timeoutMs: this.probeTimeoutMs,
-          signal,
-        })
-        if (capResult.exitCode !== 0) {
-          degradedReason = `Capability probe "${entry.capabilityCheckArgs.join(' ')}" exited with status ${String(capResult.exitCode)}`
-        }
-      } catch (error: unknown) {
-        degradedReason = `Capability probe failed: ${error instanceof Error ? error.message : String(error)}`
-      }
-    }
-
-    const auth = await this.probeAuth(entry, resolvedBinary, env, home, fileExists, execCommand, signal)
-    entry.version = version
-    entry.auth = auth
-
-    if (degradedReason !== undefined) {
-      entry.health = 'degraded'
-      entry.diagnostic = degradedReason
-    } else if (!auth.ready && (entry.authEnvVars.length > 0 || entry.authCheckArgs !== undefined)) {
-      entry.health = 'unauthenticated'
-      entry.diagnostic = auth.detail ?? `Authentication required for ${entry.displayName}`
-    } else {
-      entry.health = 'ready'
-      entry.diagnostic = undefined
-    }
-
     entry.latencyMs = Math.max(0, now() - started)
     entry.lastProbedAt = now()
-
     const descriptor = this.toDescriptor(entry)
     if (emit) this.emitChanged(this.listHarnesses())
     return descriptor
   }
 
-  private detectEnvAuth(
-    entry: InternalHarnessEntry,
-    env: Readonly<Record<string, string | undefined>>,
-  ): HarnessAuthStatus {
-    const mergedKeys = new Set([...entry.authEnvVars, ...Object.keys(entry.env)])
-    for (const key of mergedKeys) {
-      const configuredValue = entry.env[key] ?? env[key]
-      if (typeof configuredValue === 'string' && configuredValue.trim().length > 0) {
-        return { ready: true, method: 'env', detail: `Configured via ${key}` }
-      }
+  private platform(): HarnessPlatform {
+    const exists = this.probeDeps.fileExists
+    return {
+      platform: process.platform,
+      env: this.probeDeps.env ?? process.env,
+      home: this.probeDeps.homeDir ?? homedir(),
+      ...exists === undefined ? {} : { isExecutable: exists },
     }
-    return { ready: false, method: 'none', detail: 'No API key environment variable detected' }
   }
 
-  private async probeAuth(
-    entry: InternalHarnessEntry,
-    resolvedBinary: string | undefined,
-    env: Readonly<Record<string, string | undefined>>,
-    home: string,
-    fileExists: (path: string) => boolean,
-    execCommand: NonNullable<HarnessProbeDeps['execCommand']>,
-    signal: AbortSignal | undefined,
-  ): Promise<HarnessAuthStatus> {
-    const envAuth = this.detectEnvAuth(entry, env)
-    if (envAuth.ready) return envAuth
+  /**
+   * Store the member's choices for one CLI agent.
+   * @param id - harness identifier.
+   * @param patch - fields to change; `null` clears a choice.
+   * @returns the updated descriptor.
+   */
+  updateSettings(id: string, patch: HarnessSettings): Promise<HarnessDescriptor> {
+    const entry = this.entries.get(id)
+    if (entry === undefined) return Promise.reject(new Error(`harness-registry: unknown harness "${id}"`))
+    const next: StoredSettings = { ...this.settings.get(id) }
+    if (patch.enabled !== undefined) next.enabled = patch.enabled
+    if (patch.model !== undefined) {
+      if (patch.model === null || patch.model.trim() === '') delete next.model
+      else next.model = patch.model.trim()
+    }
+    if (patch.permissionMode !== undefined) {
+      if (patch.permissionMode === null) delete next.permissionMode
+      else next.permissionMode = patch.permissionMode
+    }
+    if (patch.readConversation !== undefined) next.readConversation = patch.readConversation
+    this.settings.set(id, next)
+    this.saveSettings()
+    this.emitChanged(this.listHarnesses())
+    return Promise.resolve(this.toDescriptor(entry))
+  }
 
-    if (entry.authCheckArgs !== undefined && resolvedBinary !== undefined) {
-      try {
-        const res = await execCommand(resolvedBinary, entry.authCheckArgs, {
-          timeoutMs: this.probeTimeoutMs,
-          signal,
-        })
-        const combined = `${res.stdout}\n${res.stderr}`
-        if (res.exitCode === 0 && !UNAUTH_PATTERN.test(combined)) {
-          return {
-            ready: true,
-            method: 'cli-session',
-            detail: AUTH_OK_PATTERN.test(combined) ? 'Authenticated CLI session' : 'CLI auth status ready',
-          }
-        }
-        if (UNAUTH_PATTERN.test(combined)) {
-          return {
-            ready: false,
-            method: 'none',
-            detail: 'CLI reports unauthenticated session',
-          }
-        }
-      } catch {
-        // Fall through to credential file presence hint.
+  /**
+   * Remember the models a CLI offered, so the member can choose one.
+   * @param id - harness identifier.
+   * @param models - the offered models.
+   */
+  reportModels(id: string, models: readonly HarnessModelOption[]): void {
+    const entry = this.entries.get(id)
+    if (entry === undefined || models.length === 0) return
+    if (JSON.stringify(this.settings.get(id)?.models) === JSON.stringify(models)) return
+    this.settings.set(id, { ...this.settings.get(id), models: [...models] })
+    this.saveSettings()
+    this.emitChanged(this.listHarnesses())
+  }
+
+  /**
+   * The program of one CLI on this computer.
+   * @param id - harness identifier.
+   * @returns the path the last check found, or the one found now; `undefined` when not installed.
+   */
+  executableOf(id: string): string | undefined {
+    const entry = this.entries.get(id)
+    return entry === undefined ? undefined : entry.resolvedBinary ?? findExecutable(entry.binaries, this.platform(), entry.homeDirs)
+  }
+
+  /**
+   * The argv that starts one built-in or user-added CLI on this computer.
+   * @param id - harness identifier.
+   * @param extra - arguments after the fixed ones.
+   * @returns argv, or `undefined` when the CLI is not installed.
+   */
+  launchCommand(id: string, extra: readonly string[] = []): string[] | undefined {
+    const entry = this.entries.get(id)
+    if (entry === undefined) return undefined
+    const at = this.platform()
+    // The program the last check found is the one to start.
+    const executable = entry.resolvedBinary ?? findExecutable(entry.binaries, at, entry.homeDirs)
+    return executable === undefined ? undefined : launchArgv(executable, [...entry.args, ...extra], at)
+  }
+
+  /**
+   * How a one-shot CLI takes its prompt.
+   * @param id - harness identifier.
+   * @returns the prompt, model and reading-mode flags, or `undefined` when the CLI reads the prompt from standard input.
+   */
+  promptFlags(id: string): {
+    readonly promptArgs: readonly string[]
+    readonly modelFlag?: string | undefined
+    readonly readOnlyArgs?: readonly string[] | undefined
+    readonly noRepositoryArgs?: readonly string[] | undefined
+  } | undefined {
+    const entry = this.entries.get(id)
+    return entry?.promptArgs === undefined
+      ? undefined
+      : {
+        promptArgs: entry.promptArgs, modelFlag: entry.modelFlag,
+        readOnlyArgs: entry.readOnlyArgs, noRepositoryArgs: entry.noRepositoryArgs,
       }
-    }
+  }
 
-    if (entry.authConfigPaths !== undefined) {
-      for (const relPath of entry.authConfigPaths) {
-        if (fileExists(join(home, relPath))) {
-          return {
-            ready: true,
-            method: 'cli-session',
-            detail: `Local CLI session profile detected (~/${relPath})`,
-          }
-        }
+  private loadSettings(): void {
+    const file = this.settingsPath
+    if (file === undefined || !existsSync(file)) return
+    try {
+      const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+      if (typeof raw !== 'object' || raw === null) return
+      for (const [id, value] of Object.entries(raw)) {
+        if (typeof value !== 'object' || value === null) continue
+        const record = value as Readonly<Record<string, unknown>>
+        const stored: StoredSettings = {}
+        if (typeof record['enabled'] === 'boolean') stored.enabled = record['enabled']
+        if (typeof record['model'] === 'string') stored.model = record['model']
+        const mode = record['permissionMode']
+        if (mode === 'ask' || mode === 'auto' || mode === 'full') stored.permissionMode = mode
+        if (typeof record['readConversation'] === 'boolean') stored.readConversation = record['readConversation']
+        if (Array.isArray(record['models'])) stored.models = record['models'].filter(isModelOption)
+        this.settings.set(id, stored)
       }
+    } catch (error: unknown) {
+      this.ctx.logger.warn('harness-registry: unreadable CLI agent settings: %o', error)
     }
+  }
 
-    if (entry.custom && entry.authEnvVars.length === 0) {
-      return { ready: true, method: 'native', detail: 'No explicit auth requirement configured' }
-    }
-
-    return {
-      ready: false,
-      method: 'none',
-      detail: entry.authEnvVars.length > 0
-        ? `Set ${entry.authEnvVars[0]} or sign in via ${entry.command}`
-        : `Sign in via ${entry.command}`,
+  private saveSettings(): void {
+    const file = this.settingsPath
+    if (file === undefined) return
+    mkdirSync(dirname(file), { recursive: true })
+    const tmpPath = `${file}.${String(process.pid)}.${randomUUID().slice(0, 8)}.tmp`
+    try {
+      writeFileSync(tmpPath, `${JSON.stringify(Object.fromEntries(this.settings), null, 2)}\n`, 'utf8')
+      renameSync(tmpPath, file)
+    } catch (error: unknown) {
+      rmSync(tmpPath, { force: true })
+      throw error
     }
   }
 
@@ -1223,6 +1115,8 @@ export class HarnessRegistry extends Service {
       providerName: adapter?.providerName ?? entry.providerName,
       custom: entry.custom,
       capabilities,
+      launcherAvailable: adapter !== undefined || entry.protocol === 'cli' || entry.protocol === 'stream-json'
+        || (entry.protocol === 'acp' && this.getDynamicAcpLauncher() !== undefined),
       health: entry.health,
       installed: entry.installed,
       ...entry.resolvedBinary === undefined ? {} : { resolvedBinary: entry.resolvedBinary },
@@ -1233,6 +1127,18 @@ export class HarnessRegistry extends Service {
       ...entry.lastProbedAt === undefined ? {} : { lastProbedAt: entry.lastProbedAt },
       activeSlots: entry.activeSlots,
       maxSlots: entry.maxSlots,
+      // A program that runs once cannot ask Orsus before it acts, so it is off until the member switches it on.
+      enabled: this.settings.get(entry.id)?.enabled ?? (entry.protocol !== 'cli' && entry.protocol !== 'stream-json'),
+      ...entry.readOnlyArgs === undefined ? {} : { canOnlyRead: true },
+      ...this.settings.get(entry.id)?.model === undefined ? {} : { model: this.settings.get(entry.id)?.model },
+      ...this.settings.get(entry.id)?.permissionMode === undefined ? {} : { permissionMode: this.settings.get(entry.id)?.permissionMode },
+      // Claude's SDK and Codex's app-server take a model per session; an ACP CLI only when it lists its models.
+      takesModel: entry.protocol === 'claude-sdk' || entry.protocol === 'codex-app-server'
+        || entry.modelFlag !== undefined || (this.settings.get(entry.id)?.models?.length ?? 0) > 0,
+      ...this.settings.get(entry.id)?.models === undefined ? {} : { models: this.settings.get(entry.id)?.models },
+      readConversation: this.settings.get(entry.id)?.readConversation === true,
+      ...entry.signInCommand === undefined ? {} : { signInCommand: entry.signInCommand },
+      ...entry.docsUrl === undefined ? {} : { docsUrl: entry.docsUrl },
     }
   }
 

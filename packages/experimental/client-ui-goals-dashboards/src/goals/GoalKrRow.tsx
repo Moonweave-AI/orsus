@@ -1,7 +1,7 @@
 /** Key result row on the Goal detail page: progress bar with expected mark, inline edits, value+note check-in, and history. */
 import { useState, type ReactNode } from 'react'
 import {
-  Button, ConfirmDialog, IconEditOutlineRegular, IconHistoryOutlineRegular, IconTrashOutlineRegular,
+  Button, ConfirmDialog, EntityRichText, IconEditOutlineRegular, IconHistoryOutlineRegular, IconTrashOutlineRegular,
   ProgressTrack, QuietField, Tag, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { GoalKeyResultEntity } from './entity.ts'
@@ -226,11 +226,21 @@ export function GoalKrRow({
         <ul className={css.krHistoryList} aria-label={t('result.history', { count: history.length })}>
           {[...history].reverse().map((point, idx) => {
             const val = Math.round(point.value * (scaleFactor === 1 ? 1 : 100) * 10) / 10
-            const author = point.by === undefined ? undefined : (personOf(point.by)?.name ?? nameOf(point.by))
+            const person = point.by === undefined ? undefined : personOf(point.by)
+            const directName = point.by === undefined ? undefined : (person?.name ?? nameOf(point.by))
+            const isAgentPoint = point.agentAuthored === true || person?.kind === 'agent'
+            const forId = point.forMember
+            const forName = isAgentPoint && forId !== undefined && forId !== ''
+              ? (personOf(forId)?.name ?? nameOf(forId))
+              : undefined
+            const authorBase = point.agentAuthored === true && person?.kind !== 'agent' ? t('agent') : directName
+            const author = authorBase !== undefined && forName !== undefined
+              ? `${authorBase} · ${t('forMember', { name: forName })}`
+              : authorBase
             return (
               <li key={`${point.at}:${idx}`} className={css.krHistoryItem}>
                 <span className={`${css.krHistoryVal} ${css.tnum}`}>{fmtNumber(val)}{display.unit}</span>
-                {point.note !== undefined && <span className={css.krHistoryNote}>{point.note}</span>}
+                {point.note !== undefined && <span className={css.krHistoryNote}><EntityRichText text={point.note} /></span>}
                 <span className={css.grow} />
                 {author !== undefined && <span className={css.metaMuted}>{author}</span>}
                 <span className={`${css.metaMuted} ${css.tnum}`}>{goalDate(t, point.at)}</span>

@@ -20,7 +20,8 @@ import * as Fork from '@moonweaveai/orsus-subagent-fork-in-process'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { TestSessionQuery } from '../../../subagent/tool-subagent-control/tests/test-session-query.ts'
 import { parkParent } from '../../../subagent/tool-subagent-control/tests/park-parent.ts'
-import type { SessionCreateRequest, SessionPromptRequest, SessionRequestId } from '@moonweaveai/orsus-api-session-controller'
+import { workSessionId } from '@moonweaveai/orsus-api-session-controller'
+import type { SessionCreateRequest, SessionForWorkRequest, SessionPromptRequest, SessionRequestId, SessionWork } from '@moonweaveai/orsus-api-session-controller'
 import { DispatchDecisions } from '../src/dispatch-decisions.ts'
 import { ExecutionSessions, type ExecutionSessionRequest } from '../src/execution-sessions.ts'
 
@@ -63,6 +64,13 @@ async function fixture(park = true, script?: ConstructorParameters<typeof MockAd
     if (request.sessionId === undefined) throw new Error('Coordinator must reserve its identity before creation')
     await ctx.agentLoop.create(request.sessionId, { provider: 'mock', model: 'mock' }, { cwd: root })
     return { sessionId: request.sessionId }
+  }, workSessionIdFor: (work: SessionWork) => workSessionId(work.kind, work.ref),
+  forWork: async (request: SessionForWorkRequest) => {
+    const sessionId = request.keep ?? workSessionId(request.kind, request.ref)
+    if (ctx.agents.get(sessionId) === undefined && await ctx.sessionPersistence.stat(sessionId) === undefined) {
+      await ctx.agentLoop.create(sessionId, { provider: 'mock', model: 'mock' }, { cwd: root })
+    }
+    return { sessionId, created: true }
   }, rename: async () => undefined, resolveAgent: async (id: SessionId) => {
     const agent = ctx.agents.get(id)
     if (agent === undefined) throw new Error('Unexpected ordinary Session restoration')

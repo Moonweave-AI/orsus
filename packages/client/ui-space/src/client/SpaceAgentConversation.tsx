@@ -4,6 +4,7 @@ import type { SessionReference } from '@moonweaveai/orsus-api-session-controller
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import { Button, StateDot } from '@moonweaveai/orsus-client-ui-primitives'
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceAgentConversation.module.css'
 
@@ -44,14 +45,14 @@ PropsRuntime<'space.agent.conversation'> & PropsRenderSlots<'space.agent.session
     let active = true
     let reference: SessionReference
     try { reference = retainConversation(sessionId) } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      setError(spaceFailureText(failure, t))
       return
     }
     setError(null)
     void reference.ready.then(() => {
       if (active) setOpened({ sessionId, reference })
     }, (failure: unknown) => {
-      if (active) setError(failure instanceof Error ? failure.message : String(failure))
+      if (active) setError(spaceFailureText(failure, t))
     })
     return () => { active = false; reference.release() }
   }, [sessionId, retainConversation, attempt])

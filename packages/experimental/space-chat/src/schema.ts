@@ -22,8 +22,21 @@ const residentId = z.string().min(1).transform(value => ResidentId(value))
 
 const chatRefSchema: z.ZodType<ChatRef> = z.object({
   kind: z.enum(CHAT_REF_KINDS),
+  excerpt: z.string().optional(),
+  excerptRoleOffsets: z.array(z.number().int().nonnegative()).optional(),
   id: z.string().min(1),
-})
+}).refine(({ kind, excerpt, excerptRoleOffsets }) => {
+  if (excerptRoleOffsets === undefined) return true
+  if (kind !== 'session' || excerpt === undefined) return false
+  let end = 0
+  for (const offset of excerptRoleOffsets) {
+    if (offset < end || (offset !== 0 && (offset < 3 || !excerpt.startsWith('\n\n', offset - 2)))) return false
+    const marker = excerpt.startsWith('user\n', offset) ? 'user\n' : 'assistant\n'
+    if (!excerpt.startsWith(marker, offset) || offset + marker.length >= excerpt.length) return false
+    end = offset + marker.length + 3
+  }
+  return true
+}, { path: ['excerptRoleOffsets'], message: 'Invalid session excerpt role positions.' })
 
 const chatTraceStepSchema: z.ZodType<ChatTraceStep> = z.object({
   tool: z.string().min(1),
@@ -169,7 +182,9 @@ export const chatLinkDomainSpec = defineDomain({
 
 /** Durable-row schema of one member's list preference for one channel. */
 export const chatPreferenceSchema: z.ZodType<ChatPreference> = z.object({
+  clearedThrough: z.object({ at: z.number(), id: z.string().min(1) }).optional(),
   pinned: z.boolean(), hidden: z.boolean(), muted: z.boolean().optional(),
+  removed: z.array(z.string().min(1)).optional(),
 })
 
 /** Per-member pinned and hidden flags, keyed by the channel and principal as in `chat_read`. */

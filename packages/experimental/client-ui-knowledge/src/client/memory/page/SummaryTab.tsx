@@ -1,7 +1,7 @@
 /** Summary tab: search or ask, what needs a check, what is known by topic, a change field and the latest changes. */
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactElement, ReactNode } from 'react'
-import { Button, Menu } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Menu, SkeletonRows } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerCreateRequest,
   MemoryExplorerDeletionReceipt,
@@ -39,6 +39,10 @@ export interface SummaryTabProps {
   readonly items: readonly MemoryExplorerGovernanceItem[]
   readonly procedures: readonly MemoryExplorerProceduralSkill[]
   readonly detailsReady?: boolean | undefined
+  /** Older memories exist beyond the ones shown here. */
+  readonly more?: boolean | undefined
+  readonly onAdd?: (() => void) | undefined
+  readonly modelsPending: boolean
   readonly models: readonly MemoryExplorerMentalModel[]
   readonly modelsView: Omit<MemoryMentalModelsViewProps, 't' | 'models' | 'facts' | 'onTellChange' | 'onClearFilter' | 'filtering'>
   readonly scopeNames?: Readonly<Record<string, string>> | undefined
@@ -71,7 +75,8 @@ export function SummaryTab(props: SummaryTabProps): ReactElement {
   const changeRef = useRef<HTMLInputElement>(null)
   useEffect(() => () => { asked.current?.abort() }, [])
   // A changed memory may have been quoted, so the answer is dropped with it.
-  useEffect(() => { asked.current?.abort(); setAsking(false); setAnswer(undefined) }, [props.facts])
+  const remembered = props.facts.map(fact => `${fact.id}:${String(fact.revision)}:${fact.statement}`).join('\n')
+  useEffect(() => { asked.current?.abort(); setAsking(false); setAnswer(undefined) }, [remembered])
 
   const inScope = (layer: string | undefined, id: string | undefined): boolean => scope === 'all' || scopeKey(layer, id) === scope
   const facts = props.facts.filter(fact => inScope(fact.scopeLayer, fact.scopeId))
@@ -150,14 +155,33 @@ export function SummaryTab(props: SummaryTabProps): ReactElement {
           />
         </form>
         {asking && <p className={css.muted} role="status">{t('memory.page.asking')}</p>}
-        {askError !== undefined && <p className={css.error} role="alert">{askError}</p>}
+        {askError !== undefined && <ErrorBar onDismiss={() => { setAskError(undefined) }}>{askError}</ErrorBar>}
         {answer !== undefined && (
           <Answer t={t} scopeNames={scopeNames} answer={answer} limited={props.limited}
             byId={new Map(props.facts.map(fact => [fact.id, fact]))} onDismiss={dismiss} onOpenFact={props.onOpenFact} />
         )}
+        {props.modelsPending ? <SkeletonRows rows={3} label={t('memory.loading')} /> : <MemoryMentalModelsView
+          {...props.modelsView}
+          t={t}
+          models={models}
+          facts={shown}
+          filtering={needle !== '' || scope !== 'all'}
+          onClearFilter={() => { setQuery(''); setScope('all') }}
+          onAdd={props.onAdd}
+          onTellChange={facts.length === 0 ? undefined : () => { changeRef.current?.focus() }}
+        />}
+        {props.more === true && (
+          <p className={css.muted}>
+            {t('memory.summary.newestOnly', { count: props.facts.length })}{' '}
+            {props.onOpenSection !== undefined && (
+              <Button size="sm" variant="ghost" onClick={() => { props.onOpenSection?.('all') }}>{t('memory.figure.openAll')}</Button>
+            )}
+          </p>
+        )}
         <SummaryFigures
           t={t}
           facts={facts}
+          more={props.more}
           history={scopedHistory}
           episodes={scopedEpisodes}
           waitingCount={waitingCount}
@@ -172,15 +196,6 @@ export function SummaryTab(props: SummaryTabProps): ReactElement {
           pendingProcedures={pendingProcedures}
           scopeNames={scopeNames}
           {...props.check}
-        />
-        <MemoryMentalModelsView
-          {...props.modelsView}
-          t={t}
-          models={models}
-          facts={shown}
-          filtering={needle !== '' || scope !== 'all'}
-          onClearFilter={() => { setQuery(''); setScope('all') }}
-          onTellChange={() => { changeRef.current?.focus() }}
         />
         <TellChangeComposer t={t} facts={facts} inputRef={changeRef} onCreate={props.onCreate} onCorrect={props.onCorrect} />
         <Lately

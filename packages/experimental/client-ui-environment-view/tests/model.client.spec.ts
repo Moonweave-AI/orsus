@@ -205,7 +205,8 @@ describe('EnvironmentViewModel', () => {
     await browserReady()
     model.send(move)
     expect(remote.handle.sent).toEqual([])
-    expect(state().notice).toBe('refused')
+    // Resting the pointer on the picture is no request, so nothing asks for a takeover.
+    expect(state().notice).toBeUndefined()
     await model.takeOver()
     model.send(move)
     expect(remote.handle.sent).toEqual([move])

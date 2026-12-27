@@ -397,6 +397,8 @@ function errorSummary(error: unknown): string {
  */
 export class EnvironmentServiceImpl implements EnvironmentService {
   private readonly providers = new Map<EnvironmentProviderKind, EnvironmentProvider>()
+  private readonly residentCreates = new Map<string, Promise<EnvironmentRecord>>()
+  private readonly provisioningById = new Map<EnvironmentId, Promise<EnvironmentRecord>>()
   private readonly capacity: CapacityScheduler
   private readonly activeLeases = new Map<EnvironmentId, Set<LiveLease>>()
   private readonly leaseIndex = new Map<EnvironmentLeaseId, LiveLease>()
@@ -415,6 +417,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   private readonly sweeper: DestroySweeper
   private readonly orphanedEphemeral = new Set<EnvironmentId>()
   private runtimeProbeCache: { readonly report: RuntimeAvailabilityReport; readonly cachedAt: number } | undefined
+  private runtimeProbeEpoch = 0
   private runtimeProbeInFlight: Promise<RuntimeAvailabilityReport> | undefined
   private disposed = false
   private disposal: Promise<void> | undefined
@@ -571,8 +574,13 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     return () => { this.launchers.delete(resolver) }
   }
 
-  ensureGui(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentGuiStatus> {
-    return this.gui.ensure(id, signal)
+  async ensureGui(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentGuiStatus> {
+    const status = await this.gui.ensure(id, signal)
+    if (status.running && !this.disposed && this.runtimeProbeCache?.report.isolatedAvailable === false) {
+      const provider = this.get(id)?.provider
+      if (provider !== undefined) this.observeRuntime(provider, true)
+    }
+    return status
   }
 
   touchGui(id: EnvironmentId): boolean {
@@ -632,6 +640,10 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       )
     }
 
+    const sshTarget = request.image?.startsWith('ssh/') === true
+    if (request.provider === 'ssh' && !sshTarget) {
+      throw new EnvironmentError('Select a saved SSH host before connecting.', 'ENVIRONMENT_INPUT_INVALID', { provider: 'ssh' })
+    }
     const candidates: readonly EnvironmentProviderKind[] = request.provider !== undefined
       ? [request.provider]
       : request.providers !== undefined
@@ -653,7 +665,11 @@ export class EnvironmentServiceImpl implements EnvironmentService {
 
     for (const kind of candidates) {
       if (signal?.aborted) throw abortErrorOf(signal)
-      if (kind === 'ssh' && request.provider === undefined && !(request.image?.startsWith('ssh/') === true)) {
+      if (sshTarget && kind !== 'ssh') {
+        probeResults.push({ kind, available: false, reason: 'an SSH target requires the SSH provider' })
+        continue
+      }
+      if (kind === 'ssh' && !sshTarget) {
         probeResults.push({ kind, available: false, reason: 'ssh requires an explicit ssh target image' })
         continue
       }
@@ -671,7 +687,14 @@ export class EnvironmentServiceImpl implements EnvironmentService {
         continue
       }
       try {
-        const result = await provider.probe(signal)
+        const epoch = this.runtimeProbeEpoch
+        let prepared = false
+        let result = await provider.probe(signal)
+        if (!result.available && request.provider === kind && provider.prepareRuntime !== undefined) {
+          result = await provider.prepareRuntime(signal)
+          prepared = result.available && epoch === this.runtimeProbeEpoch
+        }
+        this.observeRuntime(kind, result.available, prepared)
         if (result.available) {
           if (hasHostFallback && kind !== 'host' && kind !== 'ssh') {
             const candidateImage = request.image !== undefined ? parseImageRef(request.image, kind) : fallbackDefaultImage
@@ -792,7 +815,18 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     actor: EnvironmentActor,
     signal?: AbortSignal,
   ): Promise<EnvironmentRecord> {
-    return this.trackOp(this.runProvision(spec, owner, actor, signal))
+    if (owner.kind !== 'resident' || spec.provider !== 'docker') return this.trackOp(this.runProvision(spec, owner, actor, signal))
+    const key = JSON.stringify([owner.id, spec])
+    const active = this.residentCreates.get(key)
+    if (active !== undefined) return waitUnlessAborted(active, signal)
+    const id = EnvironmentId(`env_${randomUUID()}`)
+    const creating = this.trackOp(this.runProvision(spec, owner, actor, signal, id)).finally(() => {
+      this.residentCreates.delete(key)
+      this.provisioningById.delete(id)
+    })
+    this.provisioningById.set(id, creating)
+    this.residentCreates.set(key, creating)
+    return creating
   }
 
   private async runProvision(
@@ -800,6 +834,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     owner: EnvironmentOwner,
     actor: EnvironmentActor,
     signal?: AbortSignal,
+    id = EnvironmentId(`env_${randomUUID()}`),
   ): Promise<EnvironmentRecord> {
     this.assertOpen()
     if (signal?.aborted) throw abortErrorOf(signal)
@@ -817,7 +852,6 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     }
     const provider = this.requireProvider(normalizedSpec.provider)
 
-    const id = EnvironmentId(`env_${randomUUID()}`)
     const now = this.clock.now().getTime()
     const initial: EnvironmentRecord = {
       id,
@@ -956,6 +990,11 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     this.assertOpen()
     validateHolder(holder)
     if (signal?.aborted) throw abortErrorOf(signal)
+    const creating = this.provisioningById.get(id)
+    if (creating !== undefined) {
+      await waitUnlessAborted(creating, signal)
+      this.assertOpen()
+    }
     this.assertLeaseableState(this.requireRecord(id))
     this.clearIdleTimer(id)
     this.adjustPendingConnects(id, 1)
@@ -1854,6 +1893,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
   async probeRuntimeAvailability(signal?: AbortSignal): Promise<RuntimeAvailabilityReport> {
     this.assertOpen()
     if (signal?.aborted) throw abortErrorOf(signal)
+    const epoch = ++this.runtimeProbeEpoch
     const report = await probeDynamicRuntimeAvailability({
       isolatedProviders: this.config.providers,
       providers: this.providers,
@@ -1861,18 +1901,30 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       now: this.clock.now().getTime(),
       hostDeps: this.runtimeProbeDeps,
     }, signal)
-    if (!this.disposed) {
+    if (!this.disposed && epoch === this.runtimeProbeEpoch) {
       this.runtimeProbeCache = { report, cachedAt: this.clock.now().getTime() }
     }
     return report
   }
 
+  private observeRuntime(kind: EnvironmentProviderKind, available: boolean, prepared = false): void {
+    if (this.disposed || (kind !== 'docker' && kind !== 'apple-container')) return
+    const previous = this.runtimeProbeCache?.report.providers.find(candidate => candidate.kind === kind)
+    if (!prepared && (previous === undefined || previous.available === available)) return
+    this.invalidateRuntimeProbeCache()
+    // Probe the complete report once in parallel with provisioning. Cold readers join the same request.
+    void this.refreshRuntimeProbe().catch(() => undefined)
+  }
+
   private invalidateRuntimeProbeCache(): void {
+    this.runtimeProbeEpoch++
+    this.runtimeProbeInFlight = undefined
     this.runtimeProbeCache = undefined
   }
 
   private refreshRuntimeProbe(): Promise<RuntimeAvailabilityReport> {
     if (this.runtimeProbeInFlight !== undefined) return this.runtimeProbeInFlight
+    const epoch = ++this.runtimeProbeEpoch
     const task = probeDynamicRuntimeAvailability({
       isolatedProviders: this.config.providers,
       providers: this.providers,
@@ -1880,7 +1932,7 @@ export class EnvironmentServiceImpl implements EnvironmentService {
       now: this.clock.now().getTime(),
       hostDeps: this.runtimeProbeDeps,
     }).then((report) => {
-      if (!this.disposed) {
+      if (!this.disposed && epoch === this.runtimeProbeEpoch) {
         this.runtimeProbeCache = { report, cachedAt: this.clock.now().getTime() }
       }
       return report
@@ -1896,7 +1948,21 @@ export class EnvironmentServiceImpl implements EnvironmentService {
     if (options.signal?.aborted) throw abortErrorOf(options.signal)
     const actor = options.actor ?? SANDBOX_MANAGER_ACTOR
     const desktopProfile = options.desktopProfile ?? options.request?.desktopProfile ?? 'gui'
-    const availability = await this.probeRuntimeAvailability(options.signal)
+    if (options.request?.provider === 'ssh' || options.request?.image?.startsWith('ssh/')) {
+      const spec = await this.resolve(options.request, options.signal)
+      const record = await this.provision(spec, options.owner, actor, options.signal)
+      return {
+        record: options.autoStart === true ? await this.startEnv(record.id, options.signal) : record,
+        runtimeStatus: 'ready',
+      }
+    }
+    let availability = await this.probeRuntimeAvailability(options.signal)
+    if (!availability.isolatedAvailable && options.request?.provider === 'docker') {
+      const provider = this.providers.get('docker')
+      if (provider?.prepareRuntime !== undefined && (await provider.prepareRuntime(options.signal)).available) {
+        availability = await this.probeRuntimeAvailability(options.signal)
+      }
+    }
     const explicitHost = options.request?.provider === 'host'
 
     let degradedReason: SandboxCreateEnvResult['degradedReason']

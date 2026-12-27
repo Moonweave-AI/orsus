@@ -1,5 +1,6 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
 /** Dialogs over the Docs page: share (canonical PersonPicker/PersonAvatar), new page/templates, save/manage templates, import/export, move, delete, and trash. */
+import { strToU8, zipSync } from 'fflate'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   Download, FileText, Link2, Lock, Ellipsis, RotateCcw, Upload, Folder, ListChecks, NotebookPen, Rocket,
@@ -12,7 +13,8 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { DocsController, Outcome } from './controller.ts'
-import { DEFAULT_SCHEMA, parseCsvRows } from './database-csv.ts'
+import { DEFAULT_SCHEMA, buildCellLookups, parseCsvBundle } from './database-csv.ts'
+import { assetIds, embedAssets, packAssets, pageHtml, portableMarkdown, safeFileName } from './export-page.ts'
 import type { DocsKey, DocsT } from './locales.ts'
 import { setCustomTemplates, allTemplates, templateNameProblem, getCustomTemplates, useCustomTemplates, type CustomTemplate } from './templates.ts'
 import { personOf } from './people.ts'
@@ -311,7 +313,7 @@ export function TemplatesDialog({ t, commands, docs, parent, report, onClose, on
         const baseBody = customMatch !== undefined ? customMatch.body : templateBody(choice as BuiltinTemplateId, t)
         const trimmedDesc = desc.trim()
         const fullBody = trimmedDesc === '' ? baseBody : baseBody === '' ? `${trimmedDesc}\n` : `${trimmedDesc}\n\n${baseBody}`
-        if (fullBody !== '') await commands.run('writeDoc', { id, text: fullBody })
+        if (fullBody !== '') report(await commands.run('writeDoc', { id, text: fullBody }))
       }
       onOpen(id)
     }
@@ -530,13 +532,17 @@ export function ManageTemplatesDialog({ t, commands, people, report, onClose }: 
  * @param content - UTF-8 text content to download.
  * @param mime - MIME type for the Blob (for example `text/csv;charset=utf-8`).
  */
-export function downloadDoc(filename: string, content: string, mime: string): void {
+export function downloadDoc(filename: string, content: BlobPart, mime: string): void {
   if (typeof URL === 'undefined' || typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return
+  const extMatch = /^(.*)\.([A-Za-z0-9]{1,10})$/u.exec(filename.trim())
+  const safeDownloadName = extMatch
+    ? `${safeFileName(extMatch[1] ?? '')}.${extMatch[2]}`
+    : safeFileName(filename)
   const blob = new Blob([content], { type: mime })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = filename
+  link.download = safeDownloadName
   link.click()
   URL.revokeObjectURL(url)
 }
@@ -547,7 +553,7 @@ export function downloadDoc(filename: string, content: string, mime: string): vo
  * @returns the dialog.
  */
 export function ImportExportDialog({
-  t, commands, doc, bodyText, report, onClose, onOpen,
+  t, commands, docs, people, doc, bodyText, report, onClose, onOpen,
 }: DialogProps & { readonly doc: DocEntity | null; readonly bodyText: string; readonly onOpen: (id: string) => void }): ReactNode {
   const [tab, setTab] = useState<'import' | 'export'>('import')
   const [format, setFormat] = useState<'md' | 'html'>('md')
@@ -557,38 +563,68 @@ export function ImportExportDialog({
   const handleFile = async (file: File | null): Promise<void> => {
     if (file === null) return
     setProblem(null)
-    if (!/\.(md|markdown|txt|csv)$/i.test(file.name)) { setProblem('impexp.unsupported'); return }
+    const baseName = file.name.replace(/^.*[/\\]/u, '')
+    if (!/\.(md|markdown|txt|csv)$/iu.test(baseName)) { setProblem('impexp.unsupported'); return }
     if (file.size > IMPORT_LIMIT) { setProblem('impexp.tooLarge'); return }
     let text: string
-    try { text = await file.text() }
+    try { text = (await file.text()).replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n') }
     catch (_unreadable) {
       // The browser refuses a file that was moved or deleted after it was chosen.
       setProblem('impexp.unreadable')
       return
     }
-    const title = file.name.replace(/\.[^.]+$/, '') || t('title.untitled')
-    const rows = /\.csv$/i.test(file.name) ? parseCsvRows(text, DEFAULT_SCHEMA, t('title.untitled')) : null
-    if (rows?.length === 0) { setProblem('db.csvInvalid'); return }
-    const created = await commands.run('createDoc', rows === null ? { title, parent: doc?.parent ?? null, kind: 'page', text } : { title, parent: doc?.parent ?? null, kind: 'db' })
+    const title = baseName.replace(/\.[^.]+$/u, '') || t('title.untitled')
+    const lookups = buildCellLookups(t, people, docs)
+    const csvBundle = /\.csv$/iu.test(baseName) ? parseCsvBundle(text, DEFAULT_SCHEMA, t('title.untitled'), true, lookups) : null
+    if (csvBundle !== null && csvBundle.rows.length === 0) { setProblem('db.csvInvalid'); return }
+    const created = await commands.run(
+      'createDoc',
+      csvBundle === null
+        ? { title, parent: doc?.parent ?? null, kind: 'page', text }
+        : { title, parent: doc?.parent ?? null, kind: 'db' },
+    )
     if (!created.ok) { report(created); return }
     const id = (created.value as { readonly id: string }).id
-    const filled = rows === null ? created : await commands.run('importDbCsv', { docId: id, rows })
+    if (csvBundle !== null && csvBundle.addedColumns.length > 0) {
+      await commands.run('saveDbViews', asJson({ docId: id, schema: [...DEFAULT_SCHEMA, ...csvBundle.addedColumns] }))
+    }
+    const filled = csvBundle === null ? created : await commands.run('importDbCsv', { docId: id, rows: csvBundle.rows })
     report(filled, t('impexp.imported', { title }))
     onOpen(id)
     onClose()
   }
 
-  const doExport = (): void => {
-    if (doc === null) return
-    const slug = doc.title.replace(/\s+/g, '-').toLowerCase() || 'document'
-    if (format === 'html') {
-      const escaped = bodyText.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${doc.title}</title></head><body><h1>${doc.title}</h1><pre>${escaped}</pre></body></html>\n`
-      downloadDoc(`${slug}.html`, html, 'text/html;charset=utf-8')
-    } else {
-      downloadDoc(`${slug}.md`, `# ${doc.title}\n\n${bodyText}`, 'text/markdown;charset=utf-8')
+  const exporting = useRef(false)
+  const doExport = async (): Promise<void> => {
+    if (doc === null || exporting.current) return
+    exporting.current = true
+    const slug = safeFileName(doc.title.toLowerCase()).replace(/^file$/u, 'document')
+    let missing: boolean
+    try {
+      const titleOf = (id: string): string | undefined => docs.find(item => item.id === id)?.title
+      const wanted = assetIds(bodyText)
+      const read = await Promise.all(wanted.map(id => commands.getDocAsset(id)))
+      const packed = packAssets(bodyText, read.flatMap(asset => asset?.dataUrl === undefined ? [] : [{ id: asset.id, name: asset.name, dataUrl: asset.dataUrl }]))
+      if (format === 'html') {
+        downloadDoc(`${slug}.html`, embedAssets(pageHtml(doc.title, packed.body, titleOf), packed.files), 'text/html;charset=utf-8')
+      } else {
+        const markdown = `# ${doc.title}\n\n${portableMarkdown(packed.body, titleOf)}`
+        if (packed.files.size === 0) downloadDoc(`${slug}.md`, markdown, 'text/markdown;charset=utf-8')
+        else {
+          const entries: Record<string, Uint8Array> = { [`${slug}.md`]: strToU8(markdown) }
+          for (const [path, asset] of packed.files) {
+            const bytes = atob(asset.dataUrl.slice(asset.dataUrl.indexOf(',') + 1))
+            entries[path] = Uint8Array.from(bytes, char => char.charCodeAt(0))
+          }
+          downloadDoc(`${slug}.zip`, new Uint8Array(zipSync(entries, { level: 0 })), 'application/zip')
+        }
+      }
+      missing = packed.files.size < wanted.length
+    } finally {
+      exporting.current = false
     }
-    report({ ok: true, value: null }, t('impexp.exported', { format: format.toUpperCase() }))
+    if (missing) report({ ok: false, key: 'impexp.filesMissing' })
+    else report({ ok: true, value: null }, t('impexp.exported', { format: format.toUpperCase() }))
     onClose()
   }
 
@@ -596,7 +632,7 @@ export function ImportExportDialog({
     <Dialog
       title={tab === 'import' ? t('impexp.importTitle') : t('impexp.exportTitle')}
       size="md"
-      {...(tab === 'export' ? { onSubmit: doExport } : {})}
+      {...(tab === 'export' ? { onSubmit: () => { void doExport() } } : {})}
       {...(doc === null ? {} : {
         tabs: {
           label: t('menu.importExport'),
@@ -610,7 +646,7 @@ export function ImportExportDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>{t('close')}</Button>
-          {tab === 'export' && <Button variant="primary" kbd="⌘↵" icon={<Download size={14} />} onClick={doExport}>{t('impexp.exportAction')}</Button>}
+          {tab === 'export' && <Button variant="primary" kbd="⌘↵" icon={<Download size={14} />} onClick={() => { void doExport() }}>{t('impexp.exportAction')}</Button>}
         </>
       }
     >

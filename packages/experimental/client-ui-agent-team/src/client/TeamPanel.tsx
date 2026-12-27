@@ -10,12 +10,11 @@ import type {
   TeamTaskView as TeamTask,
 } from '@moonweaveai/orsus-experimental-agent-team/client'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
-import {
+import { ErrorBar,
   Button, EmptyState,
   IconButton,
   IconCloseOutlineRegular,
   Skeleton,
-  StateDot,
   Tag,
   TaskStatusIcon,
   type TaskStatusIconStatus,
@@ -29,9 +28,7 @@ import { NS, type TeamKey } from './locales.ts'
 import { withLocalizedTeamNames } from './org-swarm-store.ts'
 import { deriveUnifiedSwarmModel, mergeSwarmHistoryIntoModel } from './swarm-data.ts'
 import { deriveClusterView, sameClusterSessionProjections, selectClusterSessionProjections } from './cluster-model.ts'
-import { buildMissionGraph } from './cluster-graph-queue.ts'
-import { categoryHueOf } from './cluster-format.ts'
-import type { ClusterAgentItem, ClusterMissionGroup, ClusterPageActions, ClusterPageState } from './cluster-types.ts'
+import type { ClusterAgentItem, ClusterPageActions, ClusterPageState } from './cluster-types.ts'
 import { ClusterInlineQuestionBox } from './ClusterDetailPanel.tsx'
 import { SwarmSidebarIcon } from './views/SwarmIcons.tsx'
 import css from './TeamPanel.module.css'
@@ -211,28 +208,14 @@ function TeamBody({
     )
     const model = { ...all, agents: all.agents.filter(agent => agent.sessionId !== undefined && memberIds.has(agent.sessionId)) }
     const view = deriveClusterView({
-      model, org, sessionProjections: projections, statusRunningById: liveRunning,
+      model, org, sessionProjections: projections, statusRunningById: liveRunning, work: cluster.work?.items ?? [],
       roster: cluster.roster, activities: cluster.activities, fleet: cluster.fleet,
-      zoomWindow: cluster.zoomWindow, statusFilter: 'all', selectedAgentId: null, selectedMissionId: null, queueOrder: [],
+      zoomWindow: cluster.zoomWindow, statusFilter: 'all', selectedAgentId: null, queueOrder: [],
       sessionScoped: true, activeLeadSessionId: leadSessionId, readOnly: cluster.readOnly, nowMs: Date.now(), t,
     })
-    const mission: ClusterMissionGroup = {
-      id: `team:${leadSessionId}`,
-      title: t('trigger'),
-      goalText: team.waves?.at(-1)?.label ?? t('cluster.teamWork'),
-      hue: categoryHueOf(leadSessionId),
-      iconKind: 'rocket',
-      teamTasks: true,
-      doneSteps: team.tasks.filter(task => task.status === 'completed').length,
-      totalSteps: team.tasks.length,
-      leadSessionId,
-      agents: view.allAgents,
-      dependencies: [],
-    }
-    const graph = buildMissionGraph(mission, view.allAgents, model, org, t)
     const agentIds = new Map<string, SessionId | undefined>(model.agents.map(agent => [agent.id, agent.sessionId]))
     return {
-      derived: { ...view, selectedMission: mission, ...graph },
+      derived: view,
       agentOf: new Map(view.allAgents.map(agent => [agentIds.get(agent.id), agent])),
     }
   }, [team, org, memberIds, projections, liveRunning, cluster, leadSessionId, t])
@@ -243,9 +226,9 @@ function TeamBody({
   return (
     <>
       {team.failure !== undefined && (
-        <p className={css.error} role="alert"><StateDot state="error" />{t('failure', { message: team.failure })}</p>
+        <ErrorBar>{t('failure', { message: team.failure })}</ErrorBar>
       )}
-      {cluster.error !== null && <p className={css.error} role="alert"><StateDot state="error" />{cluster.error}</p>}
+      {cluster.error !== null && <ErrorBar>{cluster.error}</ErrorBar>}
       {asking.length > 0 && (
         <section className={css.section}>
           <h3>{t('state.waiting')}</h3>
@@ -418,7 +401,7 @@ export function TeamPanel({
             <IconButton icon={IconCloseOutlineRegular} label={t('header.close')} size="xs" onClick={() => { setOpen(false) }} />
           </div>
           <div className={css.body}>
-            {error !== null && <p className={css.error} role="alert"><StateDot state="error" />{error}</p>}
+            {error !== null && <ErrorBar onDismiss={() => { setError(null) }}>{error}</ErrorBar>}
             {team === undefined
               ? (
                 <div className={css.section} role="status">

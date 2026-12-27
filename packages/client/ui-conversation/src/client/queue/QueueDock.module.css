@@ -16,13 +16,7 @@
     var(--dsw-composer-dock-inset) -
     var(--dsw-composer-dock-inset)
   );
-  /* Cancel the stack gap after this item and tuck 3px under the input card
-     (square bottom), reading as one attached surface. */
-  margin: 0 auto calc(0px - var(--dsw-composer-stack-gap) - 3px);
-  /* Horizontal padding completes the shared dock inset (this wrapper only
-     subtracts two insets from its width); no vertical padding, so the visual
-     gap above the panel stays the uniform stack gap. */
-  padding: 0 var(--dsw-composer-dock-inset);
+  margin: 0 auto;
 }
 
 .panel {
@@ -30,9 +24,7 @@
   width: 100%;
   padding: 2px 0;
   border: var(--dsw-border-width) solid var(--dsw-border-subtle);
-  /* The input card's own top border closes the shape below. */
-  border-bottom: none;
-  border-radius: var(--dsw-radius-12) var(--dsw-radius-12) 0 0;
+  border-radius: var(--dsw-radius-16);
   background: var(--dsw-bg-raised);
   --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);

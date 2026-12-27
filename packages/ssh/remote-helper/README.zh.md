@@ -27,7 +27,7 @@ kind: "package-reference"
 
 挂载 `RemoteHelperService` 即可使用预注册的 `exec-stdio` 与 `vsock` 传输、注册其他传输（`registerTransport`）、基于传输打开连接（`connect`），或为远端辅助程序提供方发布具名连接（`registerConnection`）。提供方优先在 `ctx.remoteHelper` 中解析 `connection` 名称，再回退到同名 Cordis 服务（例如 `ctx.ssh`），因此既有 SSH 组合无需额外配置即可继续工作。具名连接被替换或移除时，提供方会重启并重新绑定，且在 `followConnection` 重启期间抑制未解析连接警告；首次启动时名称两者都不匹配会记录警告并继续等待。
 
-实现 `HelperTransport`（`kind`、`open(signal): Promise<HelperChannel>`、`close()`）即可在新的传输载体上承载分帧 RPC 流和原始数据流。`RemoteHelperClient` 执行带版本握手，通过 `verifyHelperArtifact` 校验辅助程序摘要、运行形式及可选 PTC 引导摘要，通过 `startHelperHeartbeat` 维持心跳循环，并通过 `authenticateStream` 认证每条数据流。
+实现 `HelperTransport`（`kind`、`open(signal): Promise<HelperChannel>`、`close()`）即可在新的传输载体上承载分帧 RPC 流和原始数据流。`RemoteHelperClient` 执行带版本握手，通过 `verifyHelperArtifact` 校验辅助程序摘要、运行形式及可选 PTC 引导摘要，通过 `startHelperHeartbeat` 维持心跳循环，并通过 `authenticateStream` 认证每条数据流。若已连接的数据流在认证期间重置，`HelperChannel.streamResetHint` 可为 `TRANSPORT_STREAM_FAILED` 提供不含敏感信息的排查建议。取消操作、认证超时和其他 TLS 错误保留原有诊断。
 
 本包提供两种载体。`ExecStdioTransport` 通过环境提供方打开的 `ExecSession` 的 stdio 承载管理 RPC，在 `hello` 握手时协商 `socketRoot` 使辅助程序在挂载进环境的宿主目录（默认环境内路径 `/run/orsus-helper`）内分配会话套接字，并在这些 Unix 套接字上拨号数据流。`VsockTransport` 为管理通道拨号客户机 vsock 端口，并为每条数据流拨号一个端口，端口号取自辅助程序发布路径 `<root>/vsock-<port>` 的后缀；`hybridVsockDialer` 适用于 Firecracker 与 Cloud Hypervisor 的宿主套接字，Apple Virtualization 提供方则自带 `VsockDialer`。构造传输前先用 `resolveExecStdioTransportConfig` 或 `resolveVsockTransportConfig` 解析设置；所有字段均显式给出，路径、期限与端口在加载时校验。
 

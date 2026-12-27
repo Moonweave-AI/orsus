@@ -8,10 +8,13 @@ import type {
   BrowserMetaState, CompileRoutineResult, ComputerDockSize, ComputerUseSettingsPatch, ComputerUseSettingsSnapshot,
   ContainerActionKind, ContainerRuntimeReadiness, DeskLifecycleRequest, DeskListSnapshot, DeskSignInState,
   DeskThumbnailBatch, DeskThumbnailFrame, DockBoundsRect, EnvironmentControlPlane, EnvironmentViewStatus,
-  HostDesktopStatusCode, OpenFullScreenResult, StepInState, TakeoverView, ViewFrame, ViewId, ViewInput,
+  HostDesktopStatusCode, OpenFullScreenResult, StepInState, TakeoverId, TakeoverView, ViewFrame, ViewId, ViewInput,
   ViewSurface, VirtualCursorState,
 } from '../types.ts'
 import { nextComputerDockSize } from './dock-layout.ts'
+
+/** Time between reads of a running engine setup. */
+const SETUP_POLL_MS = 2000
 
 /** The generated Client namespace of the Host's `environmentView` service, as the model uses it. */
 export interface EnvironmentViewRemote {
@@ -19,6 +22,10 @@ export interface EnvironmentViewRemote {
   status(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<EnvironmentViewStatus>>
   /** Take the surface over for the human. */
   startTakeover(sessionId: SessionId, surface: ViewSurface, viewId: ViewId, signal: AbortSignal): Promise<RemoteResult<TakeoverView>>
+  /** Change the current controller's temporary desktop browsing grant. */
+  setTakeoverBrowsing?(
+    sessionId: SessionId, viewId: ViewId, takeoverId: TakeoverId, enabled: boolean, signal: AbortSignal,
+  ): Promise<RemoteResult<boolean>>
   /** Hand control back to the Agent. */
   returnTakeover(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<void>>
   /** Attach one surface; the handle carries frames down and input up. */
@@ -112,6 +119,7 @@ export interface ViewScreen {
 /** Why the last user action did not go through; the view shows copy for it. */
 export type ViewNotice =
   | 'refused'
+  | 'browsing-failed'
   | 'takeover-failed'
   | 'takeover-active'
   | 'return-log-failed'
@@ -174,6 +182,8 @@ export interface EnvironmentViewState {
   readonly failure?: Extract<ViewFrame, { type: 'closed' }>['failure']
   /** Takeover in progress; `null` when the agent has control. */
   readonly takeover: TakeoverView | null
+  /** Identity of the takeover whose temporary browsing grant the Host confirmed. */
+  readonly browsing?: TakeoverId | undefined
   /** Whether the attached stream can send human input. */
   readonly controlling: boolean
   /** Keep matching releases while the Host drains previous Agent input. */
@@ -283,6 +293,7 @@ export class EnvironmentViewModel {
     readonly handle: RemoteStreamHandle<ViewFrame, ViewInput>
     readonly abort: AbortController
     readonly vnc?: VncAttachment
+    runtimeChecked?: boolean
     viewId?: ViewId
   } | undefined
   private bindingChanged = false
@@ -533,14 +544,16 @@ export class EnvironmentViewModel {
   }
 
   /**
-   * Execute one DK-3 agent computer lifecycle action (`give`, `wake`, `sleep`, `restart`, `reset`, `remove`).
+   * Execute one DK-3 agent computer lifecycle action (`start-runtime`, `give`, `wake`, `sleep`, `restart`, `reset`, `remove`).
    * @param request - validated lifecycle command.
    * @returns `true` on success, `false` on refusal or failure.
    */
   async runDeskLifecycle(request: DeskLifecycleRequest): Promise<boolean> {
-    if (this.remote.deskLifecycle === undefined) return false
+    if (this.remote.deskLifecycle === undefined || this.state.getSnapshot().deskBusy) return false
     const signal = this.callSignal()
     this.patch({ deskBusy: true, deskError: undefined })
+    // Setting up an engine or downloading its image takes minutes; the current step is read while the request runs.
+    const progress = request.action === 'start-runtime' || request.action === 'give' ? setInterval(() => { void this.refreshSetup(signal) }, SETUP_POLL_MS) : undefined
     try {
       const result = await this.remote.deskLifecycle(this.sessionId, request, signal)
       if (signal.aborted) return false
@@ -567,7 +580,19 @@ export class EnvironmentViewModel {
         deskError: error instanceof Error ? error.message : undefined,
       })
       return false
+    } finally {
+      clearInterval(progress)
     }
+  }
+
+  private async refreshSetup(signal: AbortSignal): Promise<void> {
+    const listed = await this.remote.listDesks?.(this.sessionId, signal)
+    if (listed?.ok === true && !signal.aborted && this.state.getSnapshot().deskBusy) this.patch({ desks: listed.value })
+  }
+
+  /** Clear the latest inline desk lifecycle failure after the member dismisses it. */
+  clearDeskError(): void {
+    if (this.state.getSnapshot().deskError !== undefined) this.patch({ deskError: undefined })
   }
 
   /**
@@ -579,6 +604,7 @@ export class EnvironmentViewModel {
     this.patch({ deskBusy: true, deskError: undefined })
     try {
       const result = await this.remote.reprobeContainerRuntime(this.sessionId, signal)
+      if (!result.ok && !signal.aborted) this.patch({ deskError: result.error.message })
       if (result.ok && !signal.aborted) {
         const currentDesks = this.state.getSnapshot().desks
         if (currentDesks !== undefined) {
@@ -795,6 +821,25 @@ export class EnvironmentViewModel {
     )
   }
 
+  /**
+   * Apply explicit consent only to the takeover shown in the prompt.
+   * @param id - takeover the person saw.
+   * @param enabled - whether the person approved public browsing.
+   */
+  async setTakeoverBrowsing(id: TakeoverId, enabled: boolean): Promise<void> {
+    const viewId = this.attachment?.viewId
+    const snap = this.state.getSnapshot()
+    const request = this.remote.setTakeoverBrowsing?.bind(this.remote)
+    if (!request || !viewId || snap.takeover?.id !== id || !snap.controlling || snap.surface !== 'desktop'
+      || !snap.status?.environment?.supportsTakeoverBrowsing) return
+    await this.change(signal => request(this.sessionId, viewId, id, enabled, signal), (active) => {
+      const current = this.state.getSnapshot()
+      if (this.attachment?.viewId === viewId && current.controlling && current.takeover?.id === id) {
+        this.patch({ browsing: active ? id : undefined })
+      }
+    }, 'browsing-failed')
+  }
+
   /** Hand control back to the agent. */
   async giveBack(): Promise<void> {
     const id = this.state.getSnapshot().takeover?.id
@@ -845,6 +890,15 @@ export class EnvironmentViewModel {
     })
     this.controlPlaneInFlight = request
     await request
+  }
+
+  /**
+   * Show a take-over or hand-back that failed outside this view (approval card, chat notice).
+   * @param notice - which of the two failed.
+   */
+  reportPauseFailure(notice: 'takeover-failed' | 'pause-failed'): void {
+    if (this.lifetime === undefined) this.start()
+    this.patch({ notice })
   }
 
   /** Toggle standalone Agent pause/resume without claiming surface input takeover. */
@@ -1007,9 +1061,9 @@ export class EnvironmentViewModel {
       return
     }
     if (input.type !== 'vnc' && !snap.controlling) {
-      const isPassiveHover = input.type === 'pointer' && input.action === 'move'
-      const canAutoStepIn = !isPassiveHover
-        && this.lifetime !== undefined
+      // Moving the pointer over the picture asks for nothing, so it is dropped without a notice.
+      if (input.type === 'pointer' && input.action === 'move') return
+      const canAutoStepIn = this.lifetime !== undefined
         && this.attachment?.viewId !== undefined
         && (snap.takeover === null || snap.takeover.claimable === true || snap.awaitingInput === true)
       if (!canAutoStepIn) {
@@ -1067,7 +1121,11 @@ export class EnvironmentViewModel {
     this.state.set({ ...this.state.getSnapshot(), ...next })
   }
 
-  private async change<T>(call: (signal: AbortSignal) => Promise<RemoteResult<T>>, onSuccess?: (value: T) => void): Promise<void> {
+  private async change<T>(
+    call: (signal: AbortSignal) => Promise<RemoteResult<T>>,
+    onSuccess?: (value: T) => void,
+    failure: 'takeover-failed' | 'browsing-failed' = 'takeover-failed',
+  ): Promise<void> {
     const lifetime = this.lifetime
     if (lifetime === undefined || this.state.getSnapshot().busy) return
     this.patch({ busy: true, notice: undefined })
@@ -1078,7 +1136,7 @@ export class EnvironmentViewModel {
       // The tab closed or the connection dropped mid-call; the status read on the next open shows the real state.
     }
     if (this.lifetime !== lifetime) return
-    if (result === undefined) this.patch({ busy: false, notice: 'takeover-failed' })
+    if (result === undefined) this.patch({ busy: false, notice: failure })
     else if (result.ok) {
       onSuccess?.(result.value)
       this.patch({ busy: false })
@@ -1088,7 +1146,7 @@ export class EnvironmentViewModel {
       const notice = code === 'environmentView/takeover-active' ? 'takeover-active'
         : code === 'environmentView/input-release-failed' ? 'input-release-failed'
           : code === 'environmentView/log-failed' && this.state.getSnapshot().takeover !== null ? 'return-log-failed'
-            : 'takeover-failed'
+            : failure
       this.patch({ busy: false, notice })
     }
   }
@@ -1145,13 +1203,41 @@ export class EnvironmentViewModel {
     attachment?.handle.dispose()
     this.patch({
       vnc: undefined, screen: undefined, browserMeta: undefined, stepIn: undefined, cursor: undefined,
-      controlling: false, awaitingInput: false, hostDesktopStatus: undefined,
+      controlling: false, browsing: undefined, awaitingInput: false, hostDesktopStatus: undefined,
     })
   }
 
   /** Mark the current desktop live after its viewer completes the RFB handshake. */
   desktopReady(): void {
-    if (this.attachment?.vnc !== undefined && this.state.getSnapshot().connection === 'connecting') this.patch({ connection: 'live' })
+    if (this.attachment?.vnc === undefined || this.state.getSnapshot().connection !== 'connecting') return
+    this.patch({ connection: 'live' })
+    void this.reconcileRuntime()
+  }
+
+  // A historical Session can read an offline snapshot before attaching starts the engine.
+  private async reconcileRuntime(): Promise<void> {
+    const attachment = this.attachment
+    if (!attachment || attachment.runtimeChecked) return
+    attachment.runtimeChecked = true
+    const provider = this.state.getSnapshot().status?.environment?.provider
+    if (provider !== 'docker' && provider !== 'apple-container') return
+    const { signal } = attachment.abort
+    const isCurrent = (): boolean => this.attachment === attachment && !signal.aborted
+    await this.controlPlaneInFlight
+    if (!isCurrent() || this.state.getSnapshot().controlPlane?.dockerRunning !== false) return
+    if (this.remote.reprobeContainerRuntime !== undefined) {
+      try {
+        const result = await this.remote.reprobeContainerRuntime(this.sessionId, signal)
+        if (!isCurrent() || !result.ok) return
+        const desks = this.state.getSnapshot().desks
+        if (desks !== undefined) this.patch({ desks: { ...desks, containerRuntime: result.value } })
+      } catch {
+        // Preserve the offline warning when the Host cannot verify recovery.
+        return
+      }
+    }
+    await this.controlPlaneInFlight
+    if (isCurrent()) await this.refreshControlPlane(true)
   }
 
   /** Detach a desktop whose viewer failed and offer a fresh connection. */
@@ -1212,6 +1298,7 @@ export class EnvironmentViewModel {
       case 'frame':
         if (hasNativeSignIn(this.state.getSnapshot())) return
         this.patch({ connection: 'live', screen: { data: frame.data, width: frame.width, height: frame.height } })
+        if (!this.attachment?.runtimeChecked) void this.reconcileRuntime()
         return
       case 'vnc':
         this.attachment?.vnc?.receive(bytesOf(frame.data))

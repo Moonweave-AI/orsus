@@ -174,6 +174,25 @@ export type UseConversation = SnapshotSelectorHook<ConversationSnapshot>
 /** Selector hook over the registered Conversation View roster. */
 export type UseConversationViews = SnapshotSelectorHook<readonly ViewTab[]>
 
+/** One CLI agent a Messages composer can name after `@`, as its provider words it. */
+export interface CliMentionRow {
+  readonly id: string
+  /** The name written after `@`. */
+  readonly name: string
+  /** One line: ready, why it cannot be asked, or what a program that cannot ask does with files. */
+  readonly detail: string
+  /** Heading of the group. */
+  readonly group: string
+  readonly icon: () => ReactNode
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** CLI agents the Messages composer offers; absent without a CLI worker plugin. */
+    cliMentionRows: ObservableSnapshot<readonly CliMentionRow[]>
+  }
+}
+
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotFactoryMap {
     /** Parse one original text and render its business nodes through the owned keyed Slot. */
@@ -194,6 +213,10 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
   }
 
   interface SlotMap {
+    /** External worker entry above the active Messages composer. */
+    'messages.composer.worker': { kind: 'list'; scope: 'root'; owner: { readonly channelId: string } }
+    /** Marks beside the name of one Messages conversation row. */
+    'messages.row.badge': { kind: 'list'; scope: 'root'; owner: { readonly channelId: string }; inline: true }
     /** Mark of the Session's agent beside a transcript system line; empty without a filler. */
     'conversation.chat.system-mark': { kind: 'single'; scope: 'session'; inline: true }
     /** Listed name of one model route inside a transcript sentence; the model id without a filler. */

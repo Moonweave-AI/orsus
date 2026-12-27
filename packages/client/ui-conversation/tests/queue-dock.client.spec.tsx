@@ -772,6 +772,19 @@ describe('QueueDock', () => {
     expect(container.innerHTML).toBe('')
   })
 
+  it('names automatic messages instead of showing their text, and leaves goal rounds to the goal bar', () => {
+    const round: UserMessage = { ...row('i-goal', '<goal_round> Objective'), source: { kind: 'goal', goalId: 'g', revision: 1, round: 2 } as never }
+    const job: UserMessage = { ...row('i-job', '<job_settled id="7">'), source: { kind: 'tool-jobs' } as never }
+    const snap = snapshotWith([round, job])
+    const source = liveSession(snap)
+    const view = render(<QueueDock {...kitFor(snap)} useSession={source.useSession} useProjection={source.useProjection} />)
+    const { container } = view
+    expect(container.textContent).toContain('后台任务状态更新')
+    expect(container.textContent).not.toMatch(/goal_round|job_settled/)
+    expect(view.queryByRole('button', { name: '编辑排队消息' })).toBeNull()
+    expect(view.getByRole('button', { name: '删除排队消息' })).toBeTruthy()
+  })
+
   it('leaves notices for the agent out of an archived Session queue', () => {
     const notice: UserMessage = { ...row('i-note', 'background job finished'), source: { kind: 'background' } as never }
     const snap = snapshotWith([notice])

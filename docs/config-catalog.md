@@ -315,7 +315,7 @@ export interface Config {
 ## `@moonweaveai/orsus-api-session-controller`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `fileUploads` · `fs` · `llm` · `remoteAccess` · `sessions` · `sessionProjections` · `sessionQuery` · `typert` · `workspaceRegistry`
-- `source`: [`packages/api/session-controller/src/index.ts:126`](../packages/api/session-controller/src/index.ts)
+- `source`: [`packages/api/session-controller/src/index.ts:146`](../packages/api/session-controller/src/index.ts)
 
 ```ts config-catalog
 /** Session Controller deployment policy. */
@@ -352,7 +352,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/orsus-api-space-controller`
 
 - `inject`: `spaceRegistry` · `orsusTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:170`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:171`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -1245,7 +1245,7 @@ export interface Config {
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/automations/src/index.ts:73`](../packages/experimental/automations/src/index.ts)
+- `source`: [`packages/experimental/automations/src/index.ts:81`](../packages/experimental/automations/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -1939,9 +1939,9 @@ export interface QqConfig {
   appSecretCredential?: string | undefined
   /** Senders with a standing above `unknown`: QQ user openids. Absent means none: nobody is the owner. */
   principals?: PrincipalConfig[] | undefined
-  /** QQ bot API base URL: `https`, or `http` on a loopback host. Absent means `https://api.sgroup.qq.com`. */
+  /** QQ bot API base URL: `https`, or `http` on a loopback host. Absent means `https://api.bot.qq.com`. */
   apiBaseUrl?: string | undefined
-  /** URL that issues access tokens. Absent means `https://bots.qq.com/app/getAppAccessToken`. */
+  /** URL that issues access tokens. Absent means `https://api.bot.qq.com/app/getAppAccessToken`. */
   tokenUrl?: string | undefined
   /** Largest accepted callback body in bytes. Absent means 262144. */
   maxBodyBytes?: number | undefined
@@ -2137,6 +2137,10 @@ export interface Config {
    * When `true`, expose the supervised `desktop` (CUA) surface even when the Session runs in Host mode.
    */
   allowHostDesktop: boolean
+  /** Time allowed to launch a container runtime and verify its Engine. */
+  runtimeStartTimeoutMs: number
+  /** Time between live Engine checks during explicit startup. */
+  runtimePollMs: number
   /** Milliseconds between Host desktop preview refreshes while a Host desktop view stream is open. */
   hostDesktopCaptureIntervalMs: number
   /** Milliseconds to yield to a fresh `cua/preview-frame` event before sampling `ctx.hostScreen`. */
@@ -2239,8 +2243,8 @@ export interface LocalPageScope {
 
 ## `@moonweaveai/orsus-experimental-client-ui-home-inbox`
 
-- `inject`: `...new Set([...homeDomainInject, ...proactiveDomainInject, 'storageDomain'])`
-- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:27`](../packages/experimental/client-ui-home-inbox/src/index.ts)
+- `inject`: `...new Set([...homeDomainInject, 'storageDomain'])`
+- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:24`](../packages/experimental/client-ui-home-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Home plugin configuration. */
@@ -2359,7 +2363,7 @@ export interface FormConfig {
 ## `@moonweaveai/orsus-experimental-code-review`
 
 - `inject`: `storageDomain` · `subprocess` · `spaceRegistry` · `workspaceRegistry` · `tools`
-- `source`: [`packages/experimental/code-review/src/index.ts:52`](../packages/experimental/code-review/src/index.ts)
+- `source`: [`packages/experimental/code-review/src/index.ts:53`](../packages/experimental/code-review/src/index.ts)
 
 ```ts config-catalog
 /** Settings. */
@@ -2814,7 +2818,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-environment`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/environment/src/index.ts:70`](../packages/experimental/environment/src/index.ts)
+- `source`: [`packages/experimental/environment/src/index.ts:71`](../packages/experimental/environment/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment`. */
@@ -2941,7 +2945,7 @@ export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'
 ## `@moonweaveai/orsus-experimental-environment-docker`
 
 - `inject`: `environments`
-- `source`: [`packages/experimental/environment-docker/src/config.ts:80`](../packages/experimental/environment-docker/src/config.ts)
+- `source`: [`packages/experimental/environment-docker/src/config.ts:82`](../packages/experimental/environment-docker/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment-docker`. */
@@ -3066,6 +3070,20 @@ export interface Config {
   requestTimeoutMs: number
   /** Deadline of one image pull in milliseconds. */
   pullTimeoutMs: number
+  /** Pin file of the release's computer image; empty reads the Desktop runtime's own `computer-image.json`. */
+  computerImagePin: string
+  /** Directory of downloaded computer images and of the engine's state; empty is `<home>/.orsus/computer`. */
+  computerDirectory: string
+  /** Tries of one computer image download, each resuming where the last stopped. */
+  imageDownloadAttempts: number
+  /** Linux: time allowed for the rootless Podman service Orsus starts to answer. */
+  engineStartTimeoutMs: number
+  /** Windows: name of the WSL2 distribution Orsus creates for agent computers. */
+  wslDistribution: string
+  /** Windows: distribution downloaded under that name. */
+  wslSource: string
+  /** Windows: time allowed for one whole setup, downloads included. */
+  wslSetupTimeoutMs: number
   /** Seconds a container gets to stop before it is killed. */
   stopTimeoutSeconds: number
   /** Maximum JSON payload bytes per helper frame. */
@@ -3321,7 +3339,7 @@ export type ImageName = (typeof IMAGE_NAMES)[number]
 
 - `inject`: `environments`
 - `refs`: [`SshConnectionConfig`](#moonweaveaiorsus-ssh)
-- `source`: [`packages/experimental/environment-ssh/src/index.ts:52`](../packages/experimental/environment-ssh/src/index.ts)
+- `source`: [`packages/experimental/environment-ssh/src/index.ts:55`](../packages/experimental/environment-ssh/src/index.ts)
 
 ```ts config-catalog
 /** Config as written in `cordis.yml`; `aliases` may be omitted, `{}`, or `[]`. */
@@ -3336,6 +3354,8 @@ export interface Config {
   aliases: Record<string, SshAliasConfig> | SshAliasEntry[]
   /** Optional explicit JSON fallback path for {@link SshProfileStore} when `ctx.storageDomain` is absent. */
   profilesJsonPath?: string | undefined
+  /** Trusted Host file containing verified OpenSSH keys for direct connections. */
+  knownHostsFile?: string | undefined
   /** Optional override path to `~/.ssh/config` used by `sshProfiles.importSshConfig`. */
   sshConfigPath?: string | undefined
 }
@@ -3539,7 +3559,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-heartbeat`
 
 - `inject`: `storageDomain` · `residents` · `duties`
-- `source`: [`packages/experimental/heartbeat/src/index.ts:62`](../packages/experimental/heartbeat/src/index.ts)
+- `source`: [`packages/experimental/heartbeat/src/index.ts:64`](../packages/experimental/heartbeat/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration of the heartbeat plugin. Charter sections override the first four fields per resident. */
@@ -5244,13 +5264,20 @@ export interface EpisodeExtractionConfig {
 
 - `inject`: `spaceRegistry` · `residents` · `residentBindings` · `memory` · `storageDomain`
 - `refs`: [`ActionClass`](subsystems/resident.md) · [`AutonomyLevel`](../packages/experimental/resident/src/index.ts) · [`AutonomyVectorName`](../packages/experimental/resident/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/resident-profile-controller/src/config.ts:42`](../packages/experimental/resident-profile-controller/src/config.ts)
+- `source`: [`packages/experimental/resident-profile-controller/src/config.ts:43`](../packages/experimental/resident-profile-controller/src/config.ts)
 
 ```ts config-catalog
 /** Plugin configuration. */
 export interface Config {
   /** Limits, autonomy, and support plugins a new agent takes until its charter overrides them. */
   readonly agentDefaults: AgentDefaults
+  /** Time limits of the shared agent state. */
+  readonly agentStates: AgentStateLimits
+  /** Limits of agents that work on their own. */
+  readonly worksAlone: {
+    /** Shortest time between two looks that changes in the Space start for one agent. */
+    readonly eventGapMinutes: number
+  }
 }
 
 /**
@@ -5277,6 +5304,14 @@ export interface AgentDefaults {
   readonly supportPlugins: string[]
   /** Most unarchived agents one agent may have created; an agent creator beyond it is refused. */
   readonly maxAgentsPerCreator: number
+}
+
+/** Time limits of the shared state. */
+export interface AgentStateLimits {
+  /** A running turn without any event or output for this long is no longer reported as working. */
+  readonly quietRunLimitMs: number
+  /** How long a failed turn is shown before the agent reads as idle again. */
+  readonly failedShownMs: number
 }
 
 /** A complete autonomy matrix, or the name of a vector over every action class. */
@@ -5409,7 +5444,7 @@ export type VerifyCadence = (typeof VERIFY_CADENCES)[number]
 ## `@moonweaveai/orsus-experimental-space-chat`
 
 - `inject`: `storageDomain` · `residents` · `agentBus`
-- `source`: [`packages/experimental/space-chat/src/index.ts:51`](../packages/experimental/space-chat/src/index.ts)
+- `source`: [`packages/experimental/space-chat/src/index.ts:52`](../packages/experimental/space-chat/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of space-chat. */
@@ -6047,13 +6082,15 @@ export interface ProbationConfig {
 ## `@moonweaveai/orsus-experimental-workspace-comms`
 
 - `inject`: `workspaceDomain` · `spaceChat` · `humanInbox` · `autonomyAllowances` · `residents` · `spaceRegistry` · `storageDomain`
-- `source`: [`packages/experimental/workspace-comms/src/index.ts:138`](../packages/experimental/workspace-comms/src/index.ts)
+- `source`: [`packages/experimental/workspace-comms/src/index.ts:139`](../packages/experimental/workspace-comms/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the communication kinds. */
-export interface Config extends StartCheckpointLimits {
+export interface Config extends StartCheckpointLimits, SwarmWorkLimits {
   /** Most recent messages of a conversation that `query` lists. */
   readonly historyWindow: number
+  /** Maximum combined user and assistant text characters shared in one session excerpt. */
+  readonly sessionExcerptChars: number
   /** Most Inbox items `query` lists for a member. */
   readonly inboxWindow: number
 }
@@ -6070,6 +6107,20 @@ export interface StartCheckpointLimits {
   readonly startCheckpointKeep: number
   /** Days an automatic checkpoint is kept. */
   readonly startCheckpointKeepDays: number
+}
+
+/** Deployment settings of the swarm work set. */
+export interface SwarmWorkLimits {
+  /** Days of agent work the set reaches back when the caller names no start. */
+  readonly swarmWorkDays: number
+  /** Most Sessions whose logs the set reads. */
+  readonly swarmWorkSessions: number
+  /** Milliseconds between two reads of the page while something runs. */
+  readonly swarmWorkRefreshMs: number
+  /** Most stored Session logs one read opens; the rest follow in further reads. */
+  readonly swarmWorkReadBatch: number
+  /** Matches of one page of the search. */
+  readonly swarmSearchLimit: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-workspace-comms -->
@@ -6101,7 +6152,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-workspace-knowledge`
 
 - `inject`: `storageDomain` · `spaceRegistry` · `workspaceDomain`
-- `source`: [`packages/experimental/workspace-knowledge/src/index.ts:51`](../packages/experimental/workspace-knowledge/src/index.ts)
+- `source`: [`packages/experimental/workspace-knowledge/src/index.ts:52`](../packages/experimental/workspace-knowledge/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the knowledge kinds. */
@@ -6153,6 +6204,8 @@ export type Autonomy = AutonomyMode
 ```ts config-catalog
 /** Settings of the work area. */
 export interface Config {
+  /** Total token budget for a new agent action built from an owner and instruction. */
+  automationTokenBudget: number
   /** Seconds between two looks for calendar runs whose time has come. */
   plannedRunCheckSeconds: number
   /** Minutes after its planned time during which a calendar run still starts, for example after the computer woke up. */
@@ -7857,7 +7910,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-session-persistence-jsonl`
 
-- `source`: [`packages/session/session-persistence-jsonl/src/index.ts:94`](../packages/session/session-persistence-jsonl/src/index.ts)
+- `source`: [`packages/session/session-persistence-jsonl/src/index.ts:96`](../packages/session/session-persistence-jsonl/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the JSONL backend's root, physical encoding, and listing concurrency. */
@@ -8259,7 +8312,7 @@ export interface Config {
 ## `@moonweaveai/orsus-ssh`
 
 - `refs`: [`HelperLaunch`](subsystems/ssh.md)
-- `source`: [`packages/ssh/ssh/src/index.ts:73`](../packages/ssh/ssh/src/index.ts)
+- `source`: [`packages/ssh/ssh/src/index.ts:75`](../packages/ssh/ssh/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned SSH identity and installed helper; no model argument selects these values. */
@@ -8272,6 +8325,8 @@ export interface Config {
   port?: number
   /** Optional private key path (`-i`). */
   identityFile?: string
+  /** Absolute deployment-owned known_hosts file for strict verification without OpenSSH config or jump hosts. */
+  knownHostsFile?: string
   /** Optional ProxyJump bastion specification (`-J`). */
   proxyJump?: string
   /** Host key verification policy (`'yes'` or `'accept-new'`); defaults to `'yes'`. */
@@ -8418,7 +8473,7 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 
 - `inject`: `workingDirectory`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/subagent/subagent/src/index.ts:222`](../packages/subagent/subagent/src/index.ts)
+- `source`: [`packages/subagent/subagent/src/index.ts:228`](../packages/subagent/subagent/src/index.ts)
 
 ```ts config-catalog
 /** Host configuration for continuable subagent capacity. */
@@ -9462,7 +9517,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:243`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:254`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */

@@ -1,6 +1,6 @@
 /** Worktree rows of the branch menu, the dialogs they open, and the header label of a Session that works in one. */
 import { useEffect, useState, type ReactNode } from 'react'
-import {
+import { ErrorBar,
   Button, ConfirmDialog, Dialog, IconBranchOutlineMedium, kit, QuietField, Select,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
@@ -116,7 +116,7 @@ function OpenForm({ branches, t, run, onClose }: {
           ? <QuietField value={name} onChange={setName} label={t('worktreeBranchName')} placeholder={t('worktreeBranchName')} />
           : <Select value={picked} onChange={setPicked} ariaLabel={t('worktreeBranchName')} placeholder={t('worktreeChooseBranch')}
             options={branches.map(row => ({ id: row.name, label: row.name, disabled: row.checkedOutElsewhere === true }))} />}
-        {error !== '' && <div className={css.worktreeError} role="alert">{error}</div>}
+        {error !== '' && <ErrorBar onDismiss={() => { setError('') }}>{error}</ErrorBar>}
       </div>
     </Dialog>
   )

@@ -75,7 +75,7 @@ describe('ExecutionEnvelopeService and $local Resident authority', () => {
       agent: { id: 'ses-parent', session: parentSession } as never,
     })
     expect(parentEnv.spaceId).toBe(space.id)
-    expect(parentEnv.actor).toEqual({ kind: 'agent', id: 'res-local', spaceId: space.id })
+    expect(parentEnv.actor).toEqual({ kind: 'agent', id: 'res-local', spaceId: space.id, forMember: owner })
     expect(parentEnv.origin).toBe('main')
     expect(parentEnv.authority).toBe('full')
 
@@ -83,7 +83,7 @@ describe('ExecutionEnvelopeService and $local Resident authority', () => {
       agent: { id: 'ses-child', session: childSession } as never,
     })
     expect(childEnv.spaceId).toBe(space.id)
-    expect(childEnv.actor).toEqual({ kind: 'agent', id: 'res-local', spaceId: space.id })
+    expect(childEnv.actor).toEqual({ kind: 'agent', id: 'res-local', spaceId: space.id, forMember: owner })
     expect(childEnv.origin).toBe('subagent')
     expect(childEnv.delegationDepth).toBe(1)
     expect(childEnv.parentSessionId).toBe('ses-parent')
@@ -95,6 +95,49 @@ describe('ExecutionEnvelopeService and $local Resident authority', () => {
     const created = await ctx.workspaceDomain.act('createLabel', { name: 'P0', color: '#ef4444' }, childEnv.actor)
     expect(created.ok).toBe(true)
     expect(owner).toBeTruthy()
+  })
+
+  it('resolves Resident authorship and forMember when bound through workspaceComms', async () => {
+    const ctx = new Context()
+    disposers.push(() => ctx.fiber.dispose())
+    await mountMemoryStorageDomain(ctx)
+    await ctx.plugin(SpaceRegistry)
+    const space = await ctx.spaceRegistry.createSpace('Acme')
+    const member = (await ctx.spaceRegistry.inviteMember(space.id, null, 'Chika', 'owner', 'secret-1234')).principalId
+
+    const residents = new Map<string, unknown>([
+      ['atlas', {
+        id: 'atlas',
+        state: 'active',
+        charter: { personaPage: { spaceId: space.id }, autonomy: { 'write-domain': 3 } },
+      }],
+    ])
+    ctx.provide('humanInbox' as never, { post: async () => ({ id: 'item-2' }), onChange: () => () => {}, registerApproverPolicy: () => () => {} } as never)
+    ctx.provide('residents' as never, {
+      get: (id: string) => residents.get(id),
+      list: () => [...residents.values()],
+      threads: () => [],
+    } as never)
+    ctx.provide('workspaceComms' as never, {
+      boundResidentId: (sid: string) => (sid === 'ses-comms-1' ? 'atlas' : undefined),
+    } as never)
+
+    await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
+
+    const commsSession = fakeSession('ses-comms-1', { spaceId: space.id })
+    ctx.provide('sessions' as never, {
+      get: (id: string) => (id === 'ses-comms-1' ? commsSession : undefined),
+    } as never)
+
+    const env = ctx.executionEnvelope.resolve({
+      agent: { id: 'ses-comms-1', session: commsSession } as never,
+    })
+    expect(env.actor).toEqual({ kind: 'agent', id: 'atlas', spaceId: space.id, forMember: member })
+
+    const created = await ctx.workspaceDomain.act('createLabel', { name: 'AgentTag', color: '#3b82f6' }, env.actor)
+    expect(created.ok).toBe(true)
+    const activity = ctx.workspaceDomain.activity({}, { kind: 'human', id: member, spaceId: space.id })
+    expect(activity.items[0]?.actor).toMatchObject({ kind: 'agent', id: 'atlas', forMember: member })
   })
 })
 
@@ -132,5 +175,105 @@ describe('who a Session without a Resident acts as', () => {
     expect(actorId()).toBe('the-member')
     scope.mockReturnValue({ mode: 'account', principalId: 'somebody-else' } as never)
     expect(actorId).toThrow('No active member found')
+  })
+
+  it('takes the member who started the Session or its parent, not the owner or the account at this computer', async () => {
+    const { ctx, members } = await host()
+    const starters: Record<string, string> = { 'ses-guest': 'the-guest' }
+    vi.spyOn(ctx.get('spaceRoot')!, 'starterOfSession').mockImplementation((id: string) => starters[id])
+    members('owner', 'guest')
+    const actorOf = (id: string, parentSession?: string) => ctx.executionEnvelope.resolve({
+      agent: { id, session: fakeSession(id, parentSession === undefined ? {} : { parentSession }) } as never,
+    }).actor
+    expect(actorOf('ses-guest')).toMatchObject({ kind: 'human', id: 'the-guest' })
+    expect(actorOf('ses-child', 'ses-guest').id).toBe('the-guest')
+    vi.spyOn(ctx.spaceRegistry, 'getAccountScope').mockReturnValue({ mode: 'account', principalId: 'the-owner' } as never)
+    expect(actorOf('ses-guest').id).toBe('the-guest')
+    expect(actorOf('ses-other').id).toBe('the-owner')
+    starters['ses-other'] = 'an-id-from-before-the-account'
+    expect(actorOf('ses-other').id).toBe('the-owner')
+  })
+
+  it('gives nobody else\'s rights to the Session of a member who left or who is no member of the asked Space', async () => {
+    const { ctx } = await host()
+    vi.spyOn(ctx.get('spaceRoot')!, 'starterOfSession').mockReturnValue('ben')
+    const lists: Record<string, readonly { principalId: string; role: string; status: string }[]> = {
+      here: [{ principalId: 'ada', role: 'owner', status: 'active' }, { principalId: 'ben', role: 'member', status: 'removed' }],
+      home: [{ principalId: 'ben', role: 'member', status: 'active' }],
+      there: [{ principalId: 'ada', role: 'owner', status: 'active' }],
+    }
+    vi.spyOn(ctx.spaceRegistry, 'listMembers').mockImplementation(id => (lists[id] ?? []) as never)
+    const resolve = (space: string, requestedSpaceId?: string) => () => ctx.executionEnvelope.resolve({
+      agent: { id: `ses-${space}`, session: fakeSession(`ses-${space}`, { spaceId: space }) } as never,
+      requestedSpaceId,
+    })
+    expect(resolve('here')).toThrow('not an active member')
+    expect(resolve('home')().actor.id).toBe('ben')
+    expect(resolve('home', 'there')).toThrow('not an active member')
+  })
+})
+
+describe('whom an agent write is for', () => {
+  async function shared(starters: Record<string, string> = {}) {
+    const ctx = new Context()
+    disposers.push(() => ctx.fiber.dispose())
+    await mountMemoryStorageDomain(ctx)
+    await ctx.plugin(SpaceRegistry)
+    const space = await ctx.spaceRegistry.createSpace('Shared')
+    const owner = (await ctx.spaceRegistry.inviteMember(space.id, null, 'Ada', 'owner', 'secret-1234')).principalId
+    ctx.provide('humanInbox' as never, { post: async () => ({ id: 'item-3' }), onChange: () => () => {}, registerApproverPolicy: () => () => {} } as never)
+    ctx.provide('residents' as never, { get: () => undefined, list: () => [], threads: () => [] } as never)
+    vi.spyOn(ctx.get('spaceRoot')!, 'starterOfSession').mockImplementation((id: string) => starters[id])
+    await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 200 }))
+    const agent = { id: 'ses-x', session: fakeSession('ses-x', { spaceId: space.id }) } as never
+    return { ctx, space, owner, agent }
+  }
+
+  it('names the only person of a one-person Space, and nobody without a record in a shared one', async () => {
+    const { ctx, space, owner, agent } = await shared()
+    expect(ctx.executionEnvelope.memberBehind(space.id, agent)).toBe(owner)
+    await ctx.spaceRegistry.inviteMember(space.id, owner, 'Ben', 'member', 'secret-5678')
+    expect(ctx.executionEnvelope.memberBehind(space.id, agent)).toBeUndefined()
+    expect(ctx.executionEnvelope.memberBehind(space.id, undefined)).toBeUndefined()
+  })
+
+  it('names the recorded starter of the Session', async () => {
+    const starters: Record<string, string> = {}
+    const { ctx, space, owner, agent } = await shared(starters)
+    const ben = (await ctx.spaceRegistry.inviteMember(space.id, owner, 'Ben', 'member', 'secret-5678')).principalId
+    starters['ses-x'] = ben
+    expect(ctx.executionEnvelope.memberBehind(space.id, agent)).toBe(ben)
+  })
+
+  it('keeps a comment mention to the rights of the guest or removed member who wrote it', async () => {
+    const { ctx, space, owner, agent } = await shared()
+    const gia = (await ctx.spaceRegistry.inviteMember(space.id, owner, 'Gia', 'guest', 'secret-5678')).principalId
+    vi.spyOn(ctx.spaceRegistry, 'getSessionWorkSet').mockImplementation(id => (id === 'ses-x'
+      ? { id: 'ws', spaceId: space.id, authorizedBy: gia } : undefined) as never)
+    expect(ctx.executionEnvelope.resolve({ agent }).actor).toMatchObject({ kind: 'human', id: gia })
+    expect(ctx.executionEnvelope.memberBehind(space.id, agent)).toBe(gia)
+    await ctx.spaceRegistry.removeMember(space.id, owner, gia)
+    expect(() => ctx.executionEnvelope.resolve({ agent })).toThrow('not an active member')
+    expect(ctx.executionEnvelope.memberBehind(space.id, agent)).toBe(gia)
+  })
+
+  it('lets the person at this computer act in another of their Spaces from a Session they started', async () => {
+    const starters: Record<string, string> = {}
+    const { ctx, space, agent } = await shared(starters)
+    const second = await ctx.spaceRegistry.createSpace('Second')
+    const here = (await ctx.spaceRegistry.provisionLocalOwner(second.id, 'Ada'))!.principalId
+    const solo = await ctx.spaceRegistry.createSpace('Third')
+    const there = (await ctx.spaceRegistry.provisionLocalOwner(solo.id, 'Ada'))!.principalId
+    starters['ses-x'] = here
+    expect(ctx.executionEnvelope.resolve({ agent, requestedSpaceId: solo.id }).actor.id).toBe(there)
+    expect(space.id).not.toBe(solo.id)
+  })
+
+  it('keeps the member of an activity row in the stored record', async () => {
+    const { ctx, space, owner } = await shared()
+    const actor = { kind: 'human', id: owner, spaceId: space.id, agentAuthored: true, forMember: owner } as const
+    expect((await ctx.workspaceDomain.act('createLabel', { name: 'Kept', color: '#3b82f6' }, actor)).ok).toBe(true)
+    const rows = ctx.spaceRegistry.teamActivity({ spaceId: space.id, actorId: owner, limit: 10, cursor: null })
+    expect(rows.items[0]).toMatchObject({ source: 'agent', forMember: owner })
   })
 })

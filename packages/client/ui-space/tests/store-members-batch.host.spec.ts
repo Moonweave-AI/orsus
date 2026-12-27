@@ -309,3 +309,35 @@ it('withdraws the prior member and proof before an already signed-in member trie
   expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null, includeArchived: true })
   expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
 })
+
+it('orders a quick Space round trip before loading settings against the Host lease', async () => {
+  const { host } = await fixture()
+  const first = await host.space.createSpace('First')
+  const next = await host.space.createSpace('Next')
+  let leased = first.id
+  const pending = Promise.withResolvers<undefined>()
+  const selections: string[] = []
+  const store = new SpaceScreenStore(host.api, {
+    binding: () => undefined, bindingFailureMessage: () => 'Sign in again',
+    onSelectSpace: async (id) => {
+      if (leased === id) return
+      selections.push(id)
+      if (id === next.id) await pending.promise
+      leased = id === first.id ? first.id : next.id
+    },
+  })
+  await store.selectSpace(first.id)
+  const snapshot = vi.spyOn(host.api, 'snapshot')
+  const away = store.selectSpace(next.id)
+  const back = store.selectSpace(first.id)
+  store.navigate('settings')
+  await store.refresh()
+  expect(store.getSnapshot()).toMatchObject({ status: 'loading', surface: 'settings', snapshot: null })
+  expect(snapshot).not.toHaveBeenCalled()
+  pending.resolve(undefined)
+  await Promise.all([away, back])
+  expect(selections).toEqual([next.id, first.id])
+  expect(leased).toBe(first.id)
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: first.id, actorId: null })
+  expect(store.getSnapshot()).toMatchObject({ status: 'ready', surface: 'settings', snapshot: { space: { id: first.id } } })
+})

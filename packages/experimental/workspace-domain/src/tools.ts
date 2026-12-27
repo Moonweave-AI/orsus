@@ -247,6 +247,7 @@ interface OptionalApprovalFace {
     readonly capability?: string
     readonly signal: AbortSignal
   }): Promise<'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'>
+  originOf?(req: object): { readonly by?: string | undefined } | undefined
 }
 
 function sessionHasOpenTurn(session: NonNullable<ToolRunContext['agent']>['session']): boolean {
@@ -269,12 +270,21 @@ function resolveActorForAgent(ctx: Context, agent: ToolRunContext['agent'], requ
   return resolveEnvelopeForAgent(ctx, agent, requestedSpaceId).actor
 }
 
-function approvingPrincipalFor(ctx: Context, spaceId: string): string {
+/**
+ * The person whose allowance of a chat card lets an agent's action run: who really answered, else the member behind
+ * the Session, else, with nothing recorded, the person at this computer. Only a person who may also decide the request
+ * in the Inbox, an active owner or admin of the Space, counts.
+ */
+function cardApprover(
+  ctx: Context, spaceId: string, agent: ToolRunContext['agent'], answeredBy: string | undefined,
+): string | undefined {
   const members = ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
-  return members.find(member => member.role === 'owner')?.principalId
-    ?? members.find(member => member.role === 'admin')?.principalId
-    ?? members[0]?.principalId
-    ?? 'owner'
+  const account = ctx.spaceRegistry.getAccountScope()
+  const service = ctx.get('executionEnvelope') ?? new ExecutionEnvelopeService(ctx)
+  const person = answeredBy
+    ?? service.memberBehind(spaceId, agent)
+    ?? (account.mode === 'account' ? account.principalId : members.find(member => member.role === 'owner')?.principalId)
+  return members.find(member => member.principalId === person && (member.role === 'owner' || member.role === 'admin'))?.principalId
 }
 
 /**
@@ -287,6 +297,15 @@ function approvingPrincipalFor(ctx: Context, spaceId: string): string {
  */
 export function resolveWorkspaceActor(ctx: Context, exec: ToolRunContext, requestedSpaceId?: string): WorkspaceActor {
   return resolveActorForAgent(ctx, exec.agent, requestedSpaceId)
+}
+
+function writingActor(ctx: Context, exec: ToolRunContext, spaceId?: string): WorkspaceActor {
+  const actor = resolveWorkspaceActor(ctx, exec, spaceId)
+  if (actor.kind !== 'human') return actor
+  // The principal only carries the rights of the write; it is named as "for" only where a record says so.
+  const service = ctx.get('executionEnvelope') ?? new ExecutionEnvelopeService(ctx)
+  const forMember = service.memberBehind(actor.spaceId, exec.agent)
+  return { ...actor, agentAuthored: true, ...forMember === undefined ? {} : { forMember } }
 }
 
 function toJsonValue(value: unknown): JsonValue {
@@ -421,7 +440,7 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
     },
     async execute(args, exec) {
       exec.signal.throwIfAborted()
-      const actor = resolveWorkspaceActor(ctx, exec, args.spaceId)
+      const actor = writingActor(ctx, exec, args.spaceId)
       let actOptions: ActOptions = {
         ...(args.force === true ? { force: true } : {}),
         ...(exec.agent === undefined ? {} : { sessionId: String(exec.agent.id) }),
@@ -435,7 +454,7 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
           const requirement = await service.inspectApproval(args.action, args.input, actor, actOptions)
           if (requirement !== undefined) {
             const label = requirement.target.label ?? requirement.target.id
-            const decision = await approval.request({
+            const card = {
               agent: exec.agent,
               toolName: 'workspace_act',
               callId: exec.callId,
@@ -446,9 +465,12 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
               ].join('\n'),
               ...(requirement.capability === undefined ? {} : { capability: requirement.capability }),
               signal: exec.signal,
-            })
+            }
+            const decision = await approval.request(card)
             if (decision === 'allowed-once') {
-              actOptions = { ...actOptions, approvedBy: approvingPrincipalFor(ctx, actor.spaceId) }
+              // Without an approver's allowance the action below waits in the Inbox, as it does without a card.
+              const approvedBy = cardApprover(ctx, actor.spaceId, exec.agent, approval.originOf?.(card)?.by)
+              if (approvedBy !== undefined) actOptions = { ...actOptions, approvedBy }
             } else if (decision === 'rejected' || decision === 'cancelled') {
               return {
                 ok: false,
@@ -527,7 +549,7 @@ export function createWorkspaceTools(ctx: Context, service: WorkspaceDomainServi
     },
     async execute(args, exec) {
       exec.signal.throwIfAborted()
-      const actor = resolveWorkspaceActor(ctx, exec, args.spaceId)
+      const actor = writingActor(ctx, exec, args.spaceId)
       const ops = parseBatchOperations(args.operations)
       const result = await service.actBatch(ops, actor, {
         ...(args.force === true ? { force: true } : {}),

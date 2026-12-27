@@ -1,0 +1,10 @@
+{
+  "name": "news-subscriber",
+  "main": "index.ts",
+  "compatibility_date": "2026-01-15",
+  "durable_objects": {
+    "bindings": [{ "name": "SUBSCRIBER", "class_name": "Subscriber" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Subscriber"] }],
+  "observability": { "enabled": false }
+}

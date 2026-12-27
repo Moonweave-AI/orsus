@@ -104,7 +104,9 @@ async function baseContext(
   await ctx.plugin({ apply(provider: Context) {
     provider.provide('remote.schedule', (remote.schedule ?? {}) as never)
   } }).await()
-  ctx.provide('uiWorkspace', { openSession: vi.fn(), startSession: vi.fn() } as never)
+  ctx.provide('uiWorkspace', {
+    openSession: vi.fn(), startSession: vi.fn(), spaceScope: { getSnapshot: () => ({ activeSpaceId: null }) },
+  } as never)
   ctx.provide('sidebarRightTabs', { register: sidebar.register } as never)
   ctx.provide('sidebarRight', { openTab: sidebar.openTab, tabsIn: sidebar.tabsIn } as never)
   const id = 'cold-original' as SessionId

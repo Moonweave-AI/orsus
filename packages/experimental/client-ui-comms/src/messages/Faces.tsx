@@ -57,12 +57,18 @@ export function PersonAvatar({
   )
 }
 
+/** A direct conversation's face: the state dot shows only while the agent is doing or needs something. */
+function PeerFace({ dir, id }: { readonly dir: Directory; readonly id: string }) {
+  const { activity } = kit.useAgentActivity(dir.human(id) ? '' : id)
+  return <PersonAvatar dir={dir} id={id} size={32} presence={activity !== 'idle'} />
+}
+
 /** Props of {@link ConvFace}. */
 export interface ConvFaceProps {
   readonly group: GroupEntity
   readonly dir: Directory
   readonly self: string
-  /** Larger face used in the thread header. */
+  /** Thread header face, without the list’s live activity indicators. */
   readonly large?: boolean
 }
 
@@ -72,27 +78,10 @@ export interface ConvFaceProps {
  * @returns the face.
  */
 export function ConvFace({ group, dir, self, large }: ConvFaceProps) {
-  const waiting = group.needs ? group.attn : undefined
-  const typing = new Set(group.typingAgents ?? [])
-  const state = (id: string): kit.AvState | undefined => {
-    if (id === waiting) return 'waiting'
-    if (typing.has(id)) return 'thinking'
-    return undefined
-  }
   if (group.kind === 'dm') {
     const peer = dmPeer(group, self) ?? self
-    const peerActive = peer === waiting || typing.has(peer)
-    const paused = !peerActive && !dir.human(peer) && dir.person(peer)?.paused === true
-    return (
-      <PersonAvatar
-        dir={dir}
-        id={peer}
-        size={large === true ? 30 : 32}
-        state={state(peer)}
-        activity={paused ? 'paused' : undefined}
-        live={large === true && peerActive}
-      />
-    )
+    if (large === true) return <PersonAvatar dir={dir} id={peer} size={30} />
+    return <PeerFace dir={dir} id={peer} />
   }
   const others = group.members.filter(id => id !== self)
   const first = others[0] ?? self

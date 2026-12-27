@@ -9,8 +9,8 @@
   en: 4774f8d036c735fd
   zh: b79d35fabe6b2fa4
 /moonweaveai-orsus-http-proxy/summary:
-  en: c3b1b32ab36f5f97
-  zh: 143b744ab361f0d4
+  en: 8b3b71dc3375e979
+  zh: be81f56cb545fea7
 /moonweaveai-orsus-http-proxy/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -23,12 +23,15 @@
 /moonweaveai-orsus-http-proxy/use-this-package/what-the-policy-reads:
   en: 13c70e015ae6d87e
   zh: e007d5ad8a618e2e
+/moonweaveai-orsus-http-proxy/use-this-package/the-system-proxy:
+  en: 36f4acb64b400159
+  zh: b797eef6185e3d6c
 /moonweaveai-orsus-http-proxy/use-this-package/failures:
   en: 4248bc9a662680ed
   zh: 4150ade9f1aa9287
 /moonweaveai-orsus-http-proxy/understand-the-implementation:
-  en: ee4615a04fa6503d
-  zh: ee2c5fb2204a43cf
+  en: df2e0a3dbc753755
+  zh: b387374b1f05d4e5
 /moonweaveai-orsus-http-proxy/understand-the-implementation/design-philosophy:
   en: 70bfa61d4e0b8d89
   zh: 6fcb177c5d2f647b
@@ -48,8 +51,8 @@
   en: 7f12ca92e7722f98
   zh: 97fa75de6a3f6a3f
 /moonweaveai-orsus-http-proxy/known-limitations-and-deferred-work:
-  en: 8140e78e46fc5e6c
-  zh: 48086b30d9d66d96
+  en: 4c3f1b739e14bd85
+  zh: e4cb93a5a71c8035
 /moonweaveai-orsus-http-proxy/known-limitations-and-deferred-work/dev-note:
   en: 8f915ac6f4fc1525
   zh: 29b06e0aae5a30ec

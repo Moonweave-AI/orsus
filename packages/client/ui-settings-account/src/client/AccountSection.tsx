@@ -192,7 +192,7 @@ export function AccountSection({
   const usageUrl = state.links.usageUrl
   const usageEntry = openPlatformPage !== undefined
     ? <Button variant="secondary" size="sm" onClick={() => { openPlatformPage('usage') }}>{t('usage')}</Button>
-    : usageUrl !== '' && <a className={css.usageLink} href={usageUrl} target="_blank" rel="noreferrer">{t('usage')}</a>
+    : usageUrl !== '' && <a className={css.usageLink} data-external-link href={usageUrl} target="_blank" rel="noreferrer">{t('usage')}</a>
   const walletRows = balance?.status === 'ready' ? [
     { id: 'recharge', label: t('balance'), wallets: balance.value },
     { id: 'bonus', label: t('bonusBalance'), wallets: balance.bonusWallets },
@@ -214,6 +214,7 @@ export function AccountSection({
         {attempt.authorizeUrl && (
           <a
             className={css.linkButton}
+            data-external-link
             href={authorizeUrlWithTheme(attempt.authorizeUrl, colorScheme, state.links.usageUrl)}
             target="_blank"
             rel="noreferrer"
@@ -279,7 +280,7 @@ export function AccountSection({
               setTopUpOpen(false)
               openPlatformPage('top-up')
             }}>{t('topUpOpenPlatform')}</Button> :
-              <a className={`${css.linkButton} ${css.topUpConfirm}`} href={state.links.topUpUrl} target="_blank" rel="noreferrer"
+              <a className={`${css.linkButton} ${css.topUpConfirm}`} data-external-link href={state.links.topUpUrl} target="_blank" rel="noreferrer"
                 onClick={() => { setTopUpOpen(false) }}>{t('topUpOpenBrowser')}</a>}
           </>} />
         {signOutImpact !== undefined && <SignOutDialog running={signOutImpact} signOut={signOut}

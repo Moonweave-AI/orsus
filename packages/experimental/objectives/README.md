@@ -24,6 +24,8 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
+Check-ins and manual value history keep the authorizing member. When an agent writes using a human principal, the optional `agentAuthored` flag distinguishes these entries from manual updates. Publishing a draft preserves that flag.
+
 ### When to choose it
 
 Choose it when a workspace states an aim, breaks it into objectives, and wants each objective's progress computed from key results. Other packages call the service. This package registers no model tools and no resolver; an adapter that knows where the records live registers the resolver.

@@ -14,6 +14,7 @@ import type {} from '@moonweaveai/orsus-session-projection'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import type { PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { SessionId } from '@moonweaveai/orsus-session/types'
+import { endsSessionGrants } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-working-directory'
 import { createContinuationWaker } from './continuation-wake.ts'
 import { AllowanceController } from './allowance-controller.ts'
@@ -231,6 +232,8 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     boundResident: session => ctx.residentBindings.boundResidentId(session),
     verifyEditor: (id, approval) => ctx.residentControls.verifyEditor(id, approval),
   })
+  /** When the latest job started in each Session that a machine starts again. */
+  const jobStarts = new Map<SessionId, number>()
   const allowances = new AutonomyAllowances({
     domain,
     clock: options.clock,
@@ -359,7 +362,9 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
             })
             return
           }
-          const scope = decision.scope ?? 'once'
+          // A request of an earlier job, decided late, cannot allow anything for the job that runs now.
+          const late = change.item.createdAt < (jobStarts.get(sessionId) ?? 0)
+          const scope = late && decision.scope === 'session' ? 'once' : decision.scope ?? 'once'
           void allowances.grant({
             scope,
             residentId,
@@ -394,7 +399,9 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
             ?? (typeof trigger === 'string' && trigger.startsWith('session ')
               ? SessionId(trigger.slice('session '.length).trim())
               : undefined)
-          const scope = oneTime ? 'once' : decision.scope ?? (draftSessionId !== undefined ? 'session' : 'once')
+          const late = draftSessionId !== undefined && change.item.createdAt < (jobStarts.get(draftSessionId) ?? 0)
+          const rawScope = decision.scope ?? (draftSessionId !== undefined ? 'session' : 'once')
+          const scope = oneTime || (late && rawScope === 'session') ? 'once' : rawScope
           const grantWork = draftedTool !== undefined && draftedTool.length > 0
             ? allowances.grant({
               scope,
@@ -477,8 +484,20 @@ async function mount(ctx: Context, config: Config, options: AutonomyPluginOption
     }).dispose
     // Recorded whether or not prompts verify, so turning verification on does not reject earlier owner prompts.
     yield ctx.on('api-session/records-owner-prompt', (sessionId, next) => ctx.residentBindings.boundResidentId(sessionId) !== undefined || next())
-    yield ctx.on('session/event', (session, event) => { service.observeSessionEvent(session, event) })
+    yield ctx.on('session/event', (session, event) => {
+      // Before the new job's first call: what was allowed "for this session" ended with the job it was given in.
+      if (endsSessionGrants(event)) {
+        jobStarts.set(session.id, event.time)
+        service.forgetSessionPatterns(session.id)
+        workAllowances.disposeSession(session.id)
+        allowances.endSession(session.id).catch((error: unknown) => {
+          ctx.logger.warn(`autonomy: ending the session allowances of '${session.id}' failed: ${String(error)}`)
+        })
+      }
+      service.observeSessionEvent(session, event)
+    })
     yield ctx.on('session/disposed', (session) => {
+      jobStarts.delete(session.id)
       workAllowances.disposeSession(session.id)
       service.disposeSession(session)
     })

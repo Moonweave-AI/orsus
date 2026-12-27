@@ -88,6 +88,14 @@ describe('inbox kind', () => {
       kind: 'approval', title: 'Approve bash', body: 'A harmless check', risk, toolCall: { sessionId: 'sess-1' as never, toolName: 'bash' },
     })
     expect(host.domain.get('inbox', shell as never, actor)).toMatchObject({ title: 'Approve bash', consequence: 'The sandbox is off.', body: 'A harmless check' })
+    const crlfBody = body.replaceAll('\n', '\r\n')
+    const crlfCall = await post(host, {
+      kind: 'approval', title: 'Approve connector_call', body: crlfBody, risk, toolCall: { sessionId: 'sess-1' as never, toolName: 'connector_call' },
+    })
+    expect(host.domain.get('inbox', crlfCall as never, actor)).toMatchObject({
+      title: 'Open an issue with Forgejo "Team forge" · mira',
+      consequence: 'Open an issue in shop/web\nTitle: Softer button',
+    })
   })
 
   it('denies a request, and maps an approver refusal to an invalid result', async () => {
@@ -101,6 +109,44 @@ describe('inbox kind', () => {
     expect((await host.act(actor, 'denyRequest', { id, note: 'No' })).ok).toBe(true)
     expect(host.domain.get('inbox', id as never, actor)?.['status']).toBe('denied')
     expect(await host.act(actor, 'denyRequest', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-open' } })
+  })
+
+  it('answers an agent that works on its own into its work session and handles the item', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const sent: unknown[] = []
+    host.liveAgents.set('work-1', { id: 'work-1', status: 'idle', followup: (message: unknown) => { sent.push(message) } })
+    const ask = (session: string) => post(host, {
+      kind: 'question', question: { questions: [{ id: 'reply', question: 'Send it today?' }] }, basis: { trigger: `works-alone:${session}` },
+    })
+    const id = await ask('work-1')
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ workSession: 'work-1' })
+    expect((await host.act(actor, 'answerInbox', { id, text: 'Yes, send it' })).ok).toBe(true)
+    expect(sent).toMatchObject([{ content: [{ type: 'text', text: 'Yes, send it' }], source: { kind: 'user' } }])
+    expect(host.answers).toHaveLength(0)
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'resolved' })
+
+    host.questionsOpen.value = false
+    const gone = await ask('deleted')
+    expect(await host.act(actor, 'answerInbox', { id: gone, text: 'Yes' })).toMatchObject({ ok: false, reason: { key: 'inbox.question-closed' } })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('lets a member close the question of an agent without answering, telling the agent without waking it', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const injected: unknown[] = []
+    const woken: unknown[] = []
+    host.liveAgents.set('work-1', {
+      id: 'work-1', status: 'idle', inject: (message: unknown) => { injected.push(message) }, followup: (message: unknown) => { woken.push(message) },
+    })
+    const id = await post(host, {
+      kind: 'question', question: { questions: [{ id: 'reply', question: 'Send it today?' }] }, basis: { trigger: 'works-alone:work-1' },
+    })
+    expect((await host.act(actor, 'dismissInbox', { id })).ok).toBe(true)
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'resolved', unread: false })
+    expect(injected).toMatchObject([{ content: [{ text: expect.stringContaining('Send it today?') as string }] }])
+    expect(woken).toEqual([])
   })
 
   it('answers a question through the bridge and a decision with a verdict', async () => {
@@ -179,7 +225,7 @@ describe('inbox kind', () => {
     expect(await host.act(actor, 'dismissInbox', { id: approval })).toMatchObject({ ok: false, reason: { key: 'inbox.approval-first' } })
     expect(await host.act(actor, 'restoreInboxItem', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-dismissed' } })
     const dismissed = await host.act(actor, 'dismissInbox', { id })
-    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'resolved', dismissed: true, completion: 1 })
+    expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ status: 'resolved', dismissed: true, unread: false, completion: 1 })
     expect(await host.act(actor, 'dismissInbox', { id })).toMatchObject({ ok: false, reason: { key: 'inbox.not-open' } })
     await host.domain.undo((dismissed as { undo: { id: string } }).undo.id, actor)
     expect(host.domain.get('inbox', id as never, actor)?.['status']).toBe('open')

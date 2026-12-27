@@ -11,8 +11,9 @@ describe('lab copy dictionary', () => {
   it('provides English and Chinese values for every key without cross-language leaks', () => {
     const cjk = /[一-鿿]/
     expect(Object.keys(kit.zh).sort()).toEqual(Object.keys(kit.en).sort())
+    expect([kit.en.iconLang, kit.zh.iconLang]).toEqual(['en', 'zh'])
     expect(Object.values(kit.en).filter(v => cjk.test(v))).toEqual([])
-    expect(Object.entries(kit.zh).filter(([k]) => !k.startsWith('kbd')).every(([, v]) => cjk.test(v))).toBe(true)
+    expect(Object.entries(kit.zh).filter(([k]) => !k.startsWith('kbd') && k !== 'iconLang').every(([, v]) => cjk.test(v))).toBe(true)
   })
 
   it('expands placeholders and reads the provided dictionary', () => {
@@ -270,6 +271,17 @@ describe('lab AgentApproval', () => {
     render(<><kit.ApprovalBanner actor={actor} text="waiting" /><kit.AgentDone actor={actor} text="finished" /></>)
     expect(screen.getByText('waiting')).toBeTruthy()
     expect(screen.getByText('finished')).toBeTruthy()
+  })
+
+  it('ignores IME composition and Windows AltGr combinations on global approval shortcuts', () => {
+    const onDecide = vi.fn()
+    render(<kit.AgentApproval actor={actor} title="Run code" globalKeys onDecide={onDecide} />)
+    fireEvent.keyDown(document.body, { key: 'd', isComposing: true })
+    fireEvent.keyDown(document.body, { key: 'd', keyCode: 229 })
+    fireEvent.keyDown(document.body, { key: 'Enter', ctrlKey: true, altKey: true })
+    expect(onDecide).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Enter', ctrlKey: true, altKey: false })
+    expect(onDecide).toHaveBeenCalledWith({ decision: 'allow', scope: 'once' })
   })
 })
 

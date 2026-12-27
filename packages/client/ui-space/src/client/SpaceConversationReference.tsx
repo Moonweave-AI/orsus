@@ -1,8 +1,9 @@
 /** A reference keeps navigation failures beside the message that owns it. */
 import { useState } from 'react'
-import { Button, ReferenceChip } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, ReferenceChip } from '@moonweaveai/orsus-client-ui-primitives'
 import type { UserTextNodeProps } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
+import { spaceErrorText } from './SpaceErrorBanner.tsx'
 import type {} from './conversation-references.ts'
 
 /** Current-reader navigation callback, never a grant carried by the reference itself. */
@@ -24,7 +25,7 @@ export function SpaceConversationReference({ node, raw, interactive, openContent
     setPending(true)
     setError(null)
     void openContentReference(node.data.url).catch((cause: unknown) => {
-      setError(cause instanceof Error ? cause.message : t('reference.openFailed'))
+      setError(cause instanceof Error ? spaceErrorText(cause.message, t) : t('reference.openFailed'))
     }).finally(() => { setPending(false) })
   }
   return <span aria-busy={pending}>
@@ -48,10 +49,8 @@ export interface SpaceReferenceFeedbackInjected {
  * @param props - current navigation error and dismissal.
  * @returns localized failure feedback, or no overlay.
  */
-export function SpaceReferenceFeedback({ useReferenceError, dismiss, t }:
+export function SpaceReferenceFeedback({ useReferenceError, dismiss }:
   InjectFace<SpaceReferenceFeedbackInjected> & PropsLocale<'space'>) {
   const error = useReferenceError(value => value)
-  return error === null ? null : <div role="alert">{error} <Button size="sm" variant="ghost" onClick={dismiss}>
-    {t('reference.close')}
-  </Button></div>
+  return error === null ? null : <ErrorBar onDismiss={dismiss}>{error}</ErrorBar>
 }

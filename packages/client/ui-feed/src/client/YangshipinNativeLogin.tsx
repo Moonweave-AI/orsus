@@ -1,5 +1,5 @@
 /** Owner-entered phone verification keeps provider challenges and SMS acceptance as separate steps. */
-import { Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedAccountResult, YangshipinNativeAuthorization, YangshipinNativeAuthorizationState, YangshipinNativeChallengeAnswer,
   YangshipinNativeCompletion, YangshipinNativeConnection } from '@moonweaveai/orsus-feed-collector/types'
@@ -63,11 +63,11 @@ export function YangshipinNativeLogin({ connection, begin, answer, finish, cance
             else setError(result.kind === 'registration-required' ? 'yangshipinRegistrationRequired' : 'yangshipinVerificationRequired')
           })
         }} />}
-      {attempt?.status === 'challenge' && !attempt.challenge && <p role="alert">{t('yangshipinWidgetUnavailable')}</p>}
+      {attempt?.status === 'challenge' && !attempt.challenge && <ErrorBar>{t('yangshipinWidgetUnavailable')}</ErrorBar>}
       {attempt && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
         perform(() => cancel(attempt.state), (closed) => { if (closed) clear(); else setError('accountUnavailable') })
       }}>{t('closeAuthorization')}</Button>}
     </>}
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <ErrorBar>{t(error)}</ErrorBar>}
   </div>
 }

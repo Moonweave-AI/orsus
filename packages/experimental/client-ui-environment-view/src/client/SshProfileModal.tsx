@@ -4,12 +4,11 @@
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view/client/SshProfileModal
  */
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, FolderUp } from 'lucide-react'
-import { Button, EmptyState, ErrorState, Input, Modal, isComposingKey, Select } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, ErrorState, Input, Modal, Select } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EnvironmentViewKey } from './locales.ts'
 import {
-  parseSshCommandString,
   type SshAuthMethod,
   type SshBrowseDirectoriesResult,
   type SshDraftConnection,
@@ -20,6 +19,17 @@ import {
   type SshStrictHostKeyChecking,
 } from './ssh-profiles.ts'
 import css from './environment-view.module.css'
+
+/**
+ * The localized reason a connection failed; an unrecognized failure keeps the client's last line.
+ * @param t - environment view translator.
+ * @param result - failed test outcome.
+ * @returns one sentence the person can act on.
+ */
+export function sshProblemText(t: EnvironmentTranslate, result: Pick<SshProfileTestResult, 'problem' | 'error'>): string {
+  if (result.problem !== undefined && result.problem !== 'other') return t(`ssh.problem.${result.problem}`)
+  return result.error?.trim().split('\n').at(-1) || t('ssh.testFailed')
+}
 
 /** Translator function bound to the `environmentView` locale dictionary. */
 export type EnvironmentTranslate = (key: EnvironmentViewKey, params?: Readonly<Record<string, string | number>>) => string
@@ -36,6 +46,8 @@ export interface SshProfileModalProps {
   readonly onChanged?: (() => void) | undefined
   /** Optional callback invoked when the user clicks Save & Connect or Connect on a profile. */
   readonly onConnectProfile?: ((profileId: string) => void | Promise<void>) | undefined
+  /** Open on the empty "add a host" form instead of the saved list. */
+  readonly startAdding?: boolean | undefined
   /** Localized translator function. */
   readonly t: EnvironmentTranslate
 }
@@ -61,14 +73,14 @@ const EMPTY_DRAFT: DraftForm = {
   host: '',
   port: '22',
   username: '',
-  authMethod: 'key',
+  authMethod: 'ssh-config',
   secret: '',
   hasSecret: false,
   identityFile: '',
   proxyJump: '',
   workspace: '',
   forwardAgent: false,
-  strictHostKeyChecking: 'accept-new',
+  strictHostKeyChecking: 'yes',
 }
 
 function toDraft(profile: SshProfileItem): DraftForm {
@@ -85,13 +97,8 @@ function toDraft(profile: SshProfileItem): DraftForm {
     proxyJump: profile.proxyJump ?? '',
     workspace: profile.workspace ?? '',
     forwardAgent: profile.forwardAgent === true,
-    strictHostKeyChecking: profile.strictHostKeyChecking ?? 'accept-new',
+    strictHostKeyChecking: profile.strictHostKeyChecking ?? 'yes',
   }
-}
-
-/** The fields a connection test depends on; a result stands only for the fields it was made with. */
-function targetOf({ id: _id, name: _name, workspace: _workspace, hasSecret: _hasSecret, ...connection }: DraftForm): string {
-  return JSON.stringify(connection)
 }
 
 /**
@@ -100,14 +107,16 @@ function targetOf({ id: _id, name: _name, workspace: _workspace, hasSecret: _has
  * @param props - open state, remote adapter, change callback, and translator.
  * @returns Modal dialog element.
  */
-export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConnectProfile, t }: SshProfileModalProps): ReactNode {
+export function SshProfileModal({
+  open, onClose, sshProfiles, onChanged, onConnectProfile, startAdding, t }: SshProfileModalProps): ReactNode {
   const [profiles, setProfiles] = useState<readonly SshProfileItem[]>([])
   const [editing, setEditing] = useState<DraftForm | undefined>(undefined)
-  const [quickCommand, setQuickCommand] = useState('')
+  // A host the client has no key for yet: connecting to it needs the person's confirmation.
+  const [untrusted, setUntrusted] = useState<{ readonly profileId: string; readonly connect: boolean }>()
   const [busy, setBusy] = useState(false)
   const [importing, setImporting] = useState(false)
   const [testingId, setTestingId] = useState<string | undefined>(undefined)
-  const [probe, setProbe] = useState<{ readonly target: string; readonly result: SshProfileTestResult } | undefined>(undefined)
+  const generation = useRef(0)
   const [probingDraft, setProbingDraft] = useState(false)
   const [browseResult, setBrowseResult] = useState<SshBrowseDirectoriesResult | undefined>(undefined)
   const [browsingDirs, setBrowsingDirs] = useState(false)
@@ -135,17 +144,16 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
   useEffect(() => {
     if (!open) return
     setFeedback(undefined)
-    setEditing(undefined)
-    setQuickCommand('')
-    setProbe(undefined)
+    setEditing(startAdding === true ? EMPTY_DRAFT : undefined)
+    setUntrusted(undefined)
     setBrowseResult(undefined)
     void refresh()
-  }, [open, refresh])
+    return () => { generation.current++ }
+  }, [open, refresh, startAdding])
 
   const startEditing = (draft: DraftForm): void => {
     setEditing(draft)
-    setQuickCommand('')
-    setProbe(undefined)
+    setUntrusted(undefined)
     setBrowseResult(undefined)
     setFeedback(undefined)
   }
@@ -169,15 +177,26 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
 
   /** Fields of the form as input, or a message when a needed one is empty. A connection needs only the host. */
   const buildProfileInput = (draft: DraftForm, need: 'profile' | 'host' = 'profile'): SshProfileInput | undefined => {
-    const name = draft.name.trim()
     const host = draft.host.trim()
+    const name = draft.name.trim() || host
     const username = draft.username.trim()
-    if (host === '' || (need === 'profile' && (name === '' || username === ''))) {
+    if (host === '' || (need === 'profile' && username === '' && draft.authMethod !== 'ssh-config')) {
       setFeedback(t('ssh.validationRequired'))
       return undefined
     }
-    const parsedPort = Number(draft.port.trim())
-    const port = Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 22
+    const port = Number(draft.port.trim())
+    if (!/^\d+$/u.test(draft.port.trim()) || port < 1 || port > 65535) {
+      setFeedback(t('ssh.badPort'))
+      return undefined
+    }
+    if (draft.workspace.trim() !== '' && !draft.workspace.trim().startsWith('/')) {
+      setFeedback(t('ssh.badWorkspace'))
+      return undefined
+    }
+    if (draft.authMethod === 'password' && !draft.hasSecret && draft.secret === '') {
+      setFeedback(t('ssh.passwordRequired'))
+      return undefined
+    }
     // An emptied field of a saved profile is sent as `null`, so the Host removes its value.
     const optional = (field: string): string | null | undefined =>
       field.trim() !== '' ? field.trim() : draft.id === undefined ? undefined : null
@@ -201,13 +220,46 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
   }
 
   const connectProfile = async (profileId: string): Promise<void> => {
-    if (onConnectProfile === undefined) return
+    if (onConnectProfile === undefined || sshProfiles === undefined) return
+    setBusy(true)
     setFeedback(undefined)
     try {
+      const current = generation.current
+      const verification = await sshProfiles.test(profileId)
+      if (generation.current !== current) return
+      if (!verification.ok) {
+        if (verification.problem === 'unknown-host-key') setUntrusted({ profileId, connect: true })
+        setFeedback(sshProblemText(t, verification))
+        return
+      }
       await onConnectProfile(profileId)
-      onClose()
+      if (generation.current === current) onClose()
     } catch (connectFailed) {
-      setFeedback(connectFailed instanceof Error ? connectFailed.message : String(connectFailed))
+      setFeedback(connectFailed instanceof Error ? connectFailed.message : t('ssh.testFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Record the host key on first use, as `StrictHostKeyChecking=accept-new` does; a changed key is still refused. */
+  const trustHost = async (): Promise<void> => {
+    const pending = untrusted
+    const profile = profiles.find(item => item.id === pending?.profileId)
+    if (sshProfiles === undefined || pending === undefined || profile === undefined) return
+    setUntrusted(undefined)
+    setFeedback(undefined)
+    setBusy(true)
+    try {
+      const input = buildProfileInput({ ...toDraft(profile), strictHostKeyChecking: 'accept-new' })
+      if (input === undefined) return
+      await sshProfiles.save(input)
+      await refresh()
+      if (pending.connect) await connectProfile(profile.id)
+      else await handleTest(profile.id)
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : t('ssh.saveFailed'))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -218,44 +270,17 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
     setBusy(true)
     setFeedback(undefined)
     try {
+      const current = generation.current
       const saved = await sshProfiles.save(input)
+      if (generation.current !== current) return
       setEditing(undefined)
       await refresh()
       onChanged?.()
-      if (andConnect) await connectProfile(saved.id)
-    } catch (_saveFailed) {
-      setFeedback(t('ssh.saveFailed'))
+      if (andConnect && generation.current === current) await connectProfile(saved.id)
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : t('ssh.saveFailed'))
     } finally {
       setBusy(false)
-    }
-  }
-
-  const handleParseQuickCommand = (): void => {
-    if (editing === undefined) return
-    const parsed = parseSshCommandString(quickCommand)
-    if (parsed === undefined) {
-      setFeedback(t('ssh.quickPaste.invalid'))
-      return
-    }
-    setEditing(prev => prev === undefined ? undefined : {
-      ...prev,
-      name: prev.name.trim() === '' ? parsed.alias : prev.name,
-      host: parsed.host,
-      port: parsed.port === undefined ? prev.port : String(parsed.port),
-      username: parsed.username ?? prev.username,
-      identityFile: parsed.identityFile ?? prev.identityFile,
-      authMethod: parsed.identityFile !== undefined ? 'key' : prev.authMethod,
-      proxyJump: parsed.proxyJump ?? prev.proxyJump,
-      workspace: parsed.workspace ?? prev.workspace,
-      forwardAgent: parsed.forwardAgent ?? prev.forwardAgent,
-    })
-    setFeedback(t('ssh.quickPaste.parsed'))
-  }
-
-  const handleQuickPasteKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Enter' && !isComposingKey(event)) {
-      event.preventDefault()
-      handleParseQuickCommand()
     }
   }
 
@@ -276,7 +301,7 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
       strictHostKeyChecking: draft.strictHostKeyChecking,
       ...(input.secret !== undefined
         ? { secret: input.secret }
-        : saved?.credentialRef === undefined ? {} : { credentialRef: saved.credentialRef }),
+        : !draft.hasSecret || saved?.credentialRef === undefined ? {} : { credentialRef: saved.credentialRef }),
     }
   }
 
@@ -284,18 +309,18 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
     if (sshProfiles === undefined || editing === undefined || probingDraft) return
     const input = buildProfileInput(editing)
     if (input === undefined) return
-    const target = targetOf(editing)
+    const current = generation.current
     const subject = subjectOf(editing, input)
     setProbingDraft(true)
     setFeedback(undefined)
     try {
       const outcome = await ('profileId' in subject ? sshProfiles.test(subject.profileId) : sshProfiles.testDraft(subject))
-      setProbe({ target, result: outcome })
+      if (generation.current !== current) return
       setFeedback(outcome.ok
         ? (outcome.latencyMs !== undefined ? t('ssh.testOk', { latency: Math.round(outcome.latencyMs) }) : t('ssh.testOkNoLatency'))
-        : (outcome.error ?? t('ssh.testFailed')))
+        : sshProblemText(t, outcome))
     } catch (_probeFailed) {
-      setProbe({ target, result: { ok: false } })
+      if (generation.current !== current) return
       setFeedback(t('ssh.testFailed'))
     } finally {
       setProbingDraft(false)
@@ -345,13 +370,14 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
     setTestingId(id)
     try {
       const outcome = await sshProfiles.test(id)
+      if (outcome.problem === 'unknown-host-key') setUntrusted({ profileId: id, connect: false })
       setTestResults(prev => ({
         ...prev,
         [id]: {
           ok: outcome.ok,
           text: outcome.ok
             ? (outcome.latencyMs !== undefined ? t('ssh.testOk', { latency: Math.round(outcome.latencyMs) }) : t('ssh.testOkNoLatency'))
-            : (outcome.error ?? t('ssh.testFailed')),
+            : sshProblemText(t, outcome),
         },
       }))
     } catch (_testFailed) {
@@ -362,94 +388,88 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
   }
 
   const updateDraft = (patch: Partial<DraftForm>): void => {
-    setEditing(prev => prev === undefined ? undefined : { ...prev, ...patch })
+    setFeedback(undefined)
+    if (patch.workspace === undefined) {
+      setBrowseResult(undefined)
+    }
+    const changedEndpoint = patch.host !== undefined || patch.port !== undefined
+      || patch.username !== undefined || patch.authMethod !== undefined
+    setEditing(prev => prev === undefined ? undefined : {
+      ...prev, ...patch, ...(changedEndpoint ? { hasSecret: false, secret: '' } : {}),
+    })
   }
 
   const credentialsReady = editing !== undefined
-    && editing.name.trim() !== ''
     && editing.host.trim() !== ''
-    && editing.username.trim() !== ''
-  const draftProbe = editing !== undefined && probe?.target === targetOf(editing) ? probe.result : undefined
-  const handshakeOk = draftProbe?.ok === true
-  const daemonReady = draftProbe?.ok === true && (draftProbe.hasHelper === true || draftProbe.hasNode === true)
-  const workspaceReady = editing !== undefined && editing.workspace.trim() !== ''
+    && (editing.authMethod === 'ssh-config' || editing.username.trim() !== '')
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={t('ssh.modalTitle')}
-      description={t('ssh.modalDesc')}
+      title={t(editing === undefined ? 'ssh.modalTitle' : editing.id === undefined ? 'ssh.addTitle' : 'ssh.editTitle')}
       closeLabel={t('ssh.close')}
       footer={
         <div className={css.sshModalFooter}>
-          {sshProfiles !== undefined && (
+          {sshProfiles !== undefined && editing !== undefined ? (
             <>
-              <Button size="sm" variant="outline" disabled={importing || busy} onClick={() => { void handleImport() }}>
-                {t(importing ? 'ssh.importing' : 'ssh.importConfig')}
+              <Button size="sm" variant="outline" disabled={busy || probingDraft || !credentialsReady}
+                onClick={() => { void handleProbeDraft() }}>
+                {t(probingDraft ? 'ssh.testing' : 'ssh.test')}
               </Button>
-              {editing === undefined && (profiles.length > 0 || loadFailed) && (
-                <Button size="sm" variant="primary" disabled={busy} onClick={() => { startEditing(EMPTY_DRAFT) }}>
-                  {t('ssh.addNew')}
+              <span className={css.sshFooterSpace} />
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setEditing(undefined) }}>{t('ssh.cancel')}</Button>
+              <Button size="sm" variant={onConnectProfile === undefined ? 'primary' : 'outline'} disabled={busy || probingDraft}
+                onClick={() => { void handleSave(false) }}>
+                {t('ssh.save')}
+              </Button>
+              {onConnectProfile !== undefined && (
+                <Button size="sm" variant="primary" disabled={busy || probingDraft} data-ssh-save-connect=""
+                  onClick={() => { void handleSave(true) }}>
+                  {t('ssh.saveAndConnect')}
                 </Button>
               )}
             </>
+          ) : (
+            <>
+              {sshProfiles !== undefined && (
+                <>
+                  <Button size="sm" variant="outline" disabled={importing || busy} onClick={() => { void handleImport() }}>
+                    {t(importing ? 'ssh.importing' : 'ssh.importConfig')}
+                  </Button>
+                  {(profiles.length > 0 || loadFailed) && (
+                    <Button size="sm" variant="primary" disabled={busy} onClick={() => { startEditing(EMPTY_DRAFT) }}>
+                      {t('ssh.addNew')}
+                    </Button>
+                  )}
+                </>
+              )}
+              <Button size="sm" variant="ghost" onClick={onClose}>{t('ssh.close')}</Button>
+            </>
           )}
-          <Button size="sm" variant="ghost" onClick={onClose}>{t('ssh.close')}</Button>
         </div>
       }
     >
       <div className={css.sshModalBody} data-ssh-profile-modal="">
         {feedback !== undefined && <p className={css.sshFeedback} role="status">{feedback}</p>}
+        {untrusted !== undefined && <div className={css.sshFormActions}>
+          <Button size="sm" variant="primary" disabled={busy} onClick={() => { void trustHost() }}>{t('ssh.trust')}</Button>
+        </div>}
         {loadFailed && profiles.length > 0 && <p className={css.sshFeedback} role="status">{t('ssh.loadFailed')}</p>}
         {sshProfiles === undefined ? (
           <EmptyState compact illustration="computer" title={t('ssh.unavailableTitle')} body={t('ssh.unavailable')} />
         ) : editing !== undefined ? (
-          <div className={css.sshForm}>
-            <div className={css.sshQuickPaste} data-ssh-quick-paste="">
-              <label className={css.sshQuickPasteField}>
-                <span>{t('ssh.quickPaste.label')}</span>
-                <div className={css.sshQuickPasteRow}>
-                  <Input
-                    value={quickCommand}
-                    placeholder={t('ssh.quickPaste.placeholder')}
-                    onChange={(e) => { setQuickCommand(e.target.value) }}
-                    onKeyDown={handleQuickPasteKeyDown}
-                  />
-                  <Button size="sm" variant="outline" onClick={handleParseQuickCommand}>
-                    {t('ssh.quickPaste.apply')}
-                  </Button>
-                </div>
+          <fieldset className={css.sshForm} disabled={busy || probingDraft || browsingDirs}>
+            <div className={css.sshHostRow}>
+              <label className={css.sshField}>
+                <span>{t('ssh.field.host')}</span>
+                <Input value={editing.host} onChange={(e) => { updateDraft({ host: e.target.value }) }} />
+              </label>
+              <label className={css.sshField}>
+                <span>{t('ssh.field.port')}</span>
+                <Input value={editing.port} onChange={(e) => { updateDraft({ port: e.target.value }) }} />
               </label>
             </div>
-
-            <ol className={css.sshStepper} aria-label={t('ssh.stepper.aria')} data-ssh-stepper="">
-              <li className={css.sshStep} data-step-state={credentialsReady ? 'done' : 'active'}>
-                <span>{t('ssh.step.credentials')}</span>
-              </li>
-              <li className={css.sshStep} data-step-state={handshakeOk ? 'done' : credentialsReady ? 'active' : 'pending'}>
-                <span>{t('ssh.step.handshake')}</span>
-              </li>
-              <li className={css.sshStep} data-step-state={daemonReady ? 'done' : handshakeOk ? 'active' : 'pending'}>
-                <span>{t('ssh.step.daemon')}</span>
-              </li>
-              <li className={css.sshStep} data-step-state={workspaceReady ? 'done' : handshakeOk ? 'active' : 'pending'}>
-                <span>{t('ssh.step.workspace')}</span>
-              </li>
-            </ol>
-
-            <label className={css.sshField}>
-              <span>{t('ssh.field.name')}</span>
-              <Input value={editing.name} onChange={(e) => { updateDraft({ name: e.target.value }) }} />
-            </label>
-            <label className={css.sshField}>
-              <span>{t('ssh.field.host')}</span>
-              <Input value={editing.host} onChange={(e) => { updateDraft({ host: e.target.value }) }} />
-            </label>
-            <label className={css.sshField}>
-              <span>{t('ssh.field.port')}</span>
-              <Input value={editing.port} onChange={(e) => { updateDraft({ port: e.target.value }) }} />
-            </label>
             <label className={css.sshField}>
               <span>{t('ssh.field.username')}</span>
               <Input value={editing.username} onChange={(e) => { updateDraft({ username: e.target.value }) }} />
@@ -462,23 +482,25 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
                   placeholder={t('ssh.field.authMethod')}
                   value={editing.authMethod}
                   options={[
+                    { id: 'ssh-config', label: t('ssh.auth.config') },
                     { id: 'key', label: t('ssh.auth.key') },
                     { id: 'password', label: t('ssh.auth.password') },
                     { id: 'agent', label: t('ssh.auth.agent') },
                   ]}
                   onChange={(value) => {
-                    updateDraft({ authMethod: value as SshAuthMethod })
+                    updateDraft({ authMethod: value as SshAuthMethod, secret: '', hasSecret: false,
+                      ...(value === 'password' || value === 'agent' ? { identityFile: '' } : {}) })
                   }}
                 />
               </span>
             </div>
-            {editing.authMethod !== 'password' && (
+            {editing.authMethod === 'key' && (
               <label className={css.sshField}>
                 <span>{t('ssh.field.identityFile')}</span>
                 <Input value={editing.identityFile} onChange={(e) => { updateDraft({ identityFile: e.target.value }) }} />
               </label>
             )}
-            {editing.authMethod !== 'agent' && (
+            {(editing.authMethod === 'key' || editing.authMethod === 'password') && (
               <label className={css.sshField}>
                 <span>{t(editing.authMethod === 'password' ? 'ssh.field.password' : 'ssh.field.passphrase')}</span>
                 <Input
@@ -494,28 +516,6 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
               <span>{t('ssh.field.proxyJump')}</span>
               <Input value={editing.proxyJump} onChange={(e) => { updateDraft({ proxyJump: e.target.value }) }} />
             </label>
-
-            <div className={css.sshProbeRow}>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={probingDraft || !credentialsReady}
-                onClick={() => { void handleProbeDraft() }}
-              >
-                {t(probingDraft ? 'ssh.testing' : 'ssh.step.handshakeRun')}
-              </Button>
-              <span className={css.sshDaemonStatus}>
-                {draftProbe?.ok === true
-                  ? draftProbe.hasHelper === true
-                    ? t('ssh.step.daemonReady')
-                    : draftProbe.hasNode === true
-                      ? t('ssh.step.daemonNodeOnly')
-                      : (draftProbe.latencyMs !== undefined
-                        ? t('ssh.testOk', { latency: Math.round(draftProbe.latencyMs) })
-                        : t('ssh.testOkNoLatency'))
-                  : t('ssh.step.daemonPending')}
-              </span>
-            </div>
 
             <div className={css.sshWorkspaceBlock}>
               <label className={css.sshField}>
@@ -582,54 +582,11 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
               )}
             </div>
 
-            <div className={css.sshField}>
-              <span>{t('ssh.field.strictHostKeyChecking')}</span>
-              <span className={css.sshSelect}>
-                <Select
-                  ariaLabel={t('ssh.field.strictHostKeyChecking')}
-                  placeholder={t('ssh.field.strictHostKeyChecking')}
-                  value={editing.strictHostKeyChecking}
-                  options={[
-                    { id: 'accept-new', label: t('ssh.hostKey.acceptNew') },
-                    { id: 'yes', label: t('ssh.hostKey.strict') },
-                  ]}
-                  onChange={(value) => {
-                    updateDraft({ strictHostKeyChecking: value as SshStrictHostKeyChecking })
-                  }}
-                />
-              </span>
-            </div>
-            <label className={css.sshCheckboxField}>
-              <input
-                type="checkbox"
-                checked={editing.forwardAgent}
-                onChange={(e) => { updateDraft({ forwardAgent: e.target.checked }) }}
-              />
-              <span>{t('ssh.field.forwardAgent')}</span>
+            <label className={css.sshField}>
+              <span>{t('ssh.field.name')}</span>
+              <Input value={editing.name} onChange={(e) => { updateDraft({ name: e.target.value }) }} />
             </label>
-            <div className={css.sshFormActions}>
-              {onConnectProfile !== undefined && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={busy}
-                  data-ssh-save-connect=""
-                  onClick={() => { void handleSave(true) }}
-                >
-                  {t('ssh.saveAndConnect')}
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant={onConnectProfile === undefined ? 'primary' : 'outline'}
-                disabled={busy}
-                onClick={() => { void handleSave(false) }}
-              >
-                {t('ssh.save')}
-              </Button>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setEditing(undefined) }}>{t('ssh.cancel')}</Button>
-            </div>
-          </div>
+          </fieldset>
         ) : loadFailed && profiles.length === 0 ? (
           <ErrorState
             compact illustration="computer" title={t('ssh.loadFailedTitle')} desc={t('ssh.loadFailed')} retryLabel={t('ssh.retry')}
@@ -647,7 +604,7 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
                 <div className={css.sshRowInfo}>
                   <span className={css.sshRowName}>{profile.name}</span>
                   <span className={css.sshRowEndpoint}>
-                    {`${profile.username}@${profile.host}:${profile.port}`}
+                    {`${profile.username === '' ? '' : profile.username + '@'}${profile.host}:${profile.port}`}
                   </span>
                   {testResults[profile.id] !== undefined && (
                     <span
@@ -673,7 +630,7 @@ export function SshProfileModal({ open, onClose, sshProfiles, onChanged, onConne
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={testingId === profile.id}
+                    disabled={busy || testingId !== undefined}
                     onClick={() => { void handleTest(profile.id) }}
                   >
                     {t(testingId === profile.id ? 'ssh.testing' : 'ssh.test')}

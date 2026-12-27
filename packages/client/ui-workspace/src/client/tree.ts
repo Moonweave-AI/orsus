@@ -13,6 +13,7 @@ import type {
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { workspaceTitleOf } from '@moonweaveai/orsus-util-workspace-path'
+import type { SessionHierarchyState } from './session-hierarchy.ts'
 import { isOpaqueWorkspaceOrSessionLabel } from './space-scope.ts'
 
 const OPAQUE_STORED_TITLE_RE = new RegExp(
@@ -26,6 +27,62 @@ const OPAQUE_STORED_TITLE_RE = new RegExp(
   + ')$',
   'iu',
 )
+
+type WorkList = SessionListState & { readonly hierarchy?: SessionHierarchyState }
+
+/** Kind of work a Session carries, in the order the sidebar lists the kinds. */
+export const WORK_KINDS = ['conversation', 'mention', 'task', 'project', 'goal', 'automation', 'computer', 'side-chat', 'worker'] as const
+
+/** One of {@link WORK_KINDS}. */
+export type WorkKind = typeof WORK_KINDS[number]
+
+/**
+ * Identify recorded work without inferring purpose from titles or paths.
+ * @param list - authorized Session catalog and optional hierarchy.
+ * @param id - Session being displayed.
+ * @returns the primary work label, if one was recorded.
+ */
+export function workKind(list: WorkList, id: SessionId): WorkKind | undefined {
+  const values: Readonly<Record<string, unknown>> | undefined = list.projectionsBySession[id]?.values
+  // What the Session was opened for is recorded on it; older Sessions are read from their other facts below.
+  const recorded = (values?.['sessionWork'] as { readonly kind?: unknown } | null | undefined)?.kind
+  if (recorded === 'message') return 'mention'
+  const known = WORK_KINDS.find(kind => kind === recorded)
+  if (known !== undefined) return known
+  if (values?.['automationWork'] === true) return 'automation'
+  const path = list.hierarchy?.paths.get(id)
+  const purpose = path?.find(group => group.kind === 'agent')?.purpose
+  if (purpose === 'task' || purpose === 'mention') return purpose
+  if (list.hierarchy?.executions.has(id) || path?.some(group => group.kind === 'directory')) return 'project'
+  if (values?.['goal'] != null) return 'goal'
+  if (computerPlaceOf(list, id) !== undefined) return 'computer'
+  return purpose === 'conversation' ? purpose : undefined
+}
+
+/**
+ * Whether a rule, or an agent working on its own, works in this Session. Such an agent thread is listed like other
+ * work, under its own name.
+ * @param list - sessions list snapshot carrying per-Session projection values.
+ * @param sessionId - Session to classify.
+ * @returns true when the Session records automation work or received a rule's trigger.
+ */
+export function isAutomationWork(list: SessionListState, sessionId: SessionId): boolean {
+  const values: Readonly<Record<string, unknown>> | undefined = list.projectionsBySession[sessionId]?.values
+  const recorded = (values?.['sessionWork'] as { readonly kind?: unknown } | null | undefined)?.kind
+  return recorded === 'automation' || values?.['automationWork'] === true
+}
+
+/**
+ * Whether the Session only drafts an automation for the editor. Its messages are the editor's requests, not a
+ * conversation the member held, so navigation does not list it.
+ * @param list - sessions list snapshot carrying per-Session projection values.
+ * @param sessionId - Session to classify.
+ * @returns true for a Session of the unlisted `automation-rule` preset.
+ */
+export function isDraftingSession(list: SessionListState, sessionId: SessionId): boolean {
+  const values: Readonly<Record<string, unknown>> | undefined = list.projectionsBySession[sessionId]?.values
+  return values?.['agentPreset'] === 'automation-rule'
+}
 
 /** Group key for Sessions outside every Workspace. */
 export const UNGROUPED_KEY = ''
@@ -56,7 +113,7 @@ export type ComputerPlace = 'tab' | 'mine' | 'own'
  * @param sessionId - Session to classify.
  * @returns the place, or undefined when the Session's log records no computer operation.
  */
-export function computerPlaceOf(list: SessionListState, sessionId: SessionId): ComputerPlace | undefined {
+export function computerPlaceOf(list: WorkList, sessionId: SessionId): ComputerPlace | undefined {
   // The projection belongs to an optional plugin, so its wire value is read untyped and checked here.
   const values: Readonly<Record<string, unknown>> | undefined = list.projectionsBySession[sessionId]?.values
   const value = values?.['computerUse']
@@ -71,7 +128,7 @@ export function computerPlaceOf(list: SessionListState, sessionId: SessionId): C
  * @returns {@link COMPUTER_GROUP_KEY} for a Session operating a computer, otherwise its {@link owningGroupKey}.
  */
 export function listedGroupKey(
-  list: SessionListState,
+  list: WorkList,
   workspaces: readonly WorkspaceView[],
   sessionId: SessionId,
 ): string {
@@ -82,13 +139,14 @@ export function listedGroupKey(
 export type SessionPendingInteractionStatus = 'approval' | 'plan-review' | 'question'
 type SessionStatuses = SessionStatusSnapshot
 
-function mainSessionId(list: SessionListState): SessionId | undefined {
+function mainSessionId(list: WorkList): SessionId | undefined {
   return Object.values(list.byId)
     .find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
 }
 
 /** One top-level session row in a group or the flat list. */
 export interface SessionNode {
+  kind?: WorkKind | undefined
   id: SessionId
   /** Stored title, or empty; the renderer localizes unnamed row labels. */
   title: string
@@ -134,6 +192,7 @@ export interface GroupNode {
 
 /** One flat search row combining list metadata with an optional content match. */
 export interface SearchResultNode {
+  kind?: WorkKind | undefined
   id: SessionId
   title: string
   workspace: string
@@ -267,19 +326,20 @@ export type ArchivedFilter = 'default' | 'show' | 'only' | 'pinned'
 
 /**
  * Ordinary sessions are visible; a session without its first message is not
- * listed. Subagent children use their parent header catalog; archived
+ * listed. Subagent children without an authorized execution use their parent header catalog. Archived
  * sessions follow the archived filter, while their accounting slots remain
  * either way so unarchiving restores position.
  */
 function sessionVisible(
+  list: WorkList,
   session: SessionSummary,
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
   pinned?: ReadonlySet<SessionId>,
 ): boolean {
-  if (session.origin === 'subagent') return false
-  if (session.id.startsWith('resident-')) return false
-  if (session.blank) return false
+  if (session.origin === 'subagent' && !list.hierarchy?.executions.has(session.id)) return false
+  if (session.id.startsWith('resident-') && !isAutomationWork(list, session.id)) return false
+  if (session.blank || isDraftingSession(list, session.id)) return false
   switch (archivedFilter) {
     case 'default':
       return !archived.has(session.id)
@@ -357,7 +417,7 @@ function orderedUngrouped(
 
 /** Visible Sessions of the computer group, newest first. */
 function computerMembers(
-  list: SessionListState,
+  list: WorkList,
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
   pinned: ReadonlySet<SessionId>,
@@ -365,7 +425,7 @@ function computerMembers(
   const operating = list.ids.filter((id) => {
     const session = list.byId[id]
     return session !== undefined && computerPlaceOf(list, id) !== undefined
-      && sessionVisible(session, archived, archivedFilter, pinned)
+      && sessionVisible(list, session, archived, archivedFilter, pinned)
   })
   return orderByRecency(operating, list.byId).map(id => list.byId[id] as SessionSummary)
 }
@@ -378,7 +438,7 @@ function computerMembers(
  * form one last group instead.
  */
 function groupByWorkspace(
-  list: SessionListState,
+  list: WorkList,
   workspaces: readonly WorkspaceView[],
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
@@ -393,7 +453,7 @@ function groupByWorkspace(
       const summary = list.byId[id]
       if (summary === undefined) continue // account may lead the list pull; the row appears when the summary lands
       accounted.add(id)
-      if (!sessionVisible(summary, archived, archivedFilter, pinned)) continue
+      if (!sessionVisible(list, summary, archived, archivedFilter, pinned)) continue
       if (computerPlaceOf(list, id) !== undefined) continue
       members.push(summary)
     }
@@ -409,7 +469,7 @@ function groupByWorkspace(
     .map(id => list.byId[id])
     .filter((s): s is SessionSummary =>
       s !== undefined && !accounted.has(s.id) && computerPlaceOf(list, s.id) === undefined
-      && sessionVisible(s, archived, archivedFilter, pinned))
+      && sessionVisible(list, s, archived, archivedFilter, pinned))
   if (stray.length > 0) {
     groups.push(buildGroup(
       UNGROUPED_KEY,
@@ -442,14 +502,14 @@ function visiblePendingKind(kind: string | undefined): SessionPendingInteraction
   }
 }
 
-function sessionDepth(list: SessionListState, id: SessionId, seen = new Set<string>()): number {
+function sessionDepth(list: WorkList, id: SessionId, seen = new Set<string>()): number {
   const parent = list.byId[id]?.parentId
   if (parent === undefined || seen.has(id)) return 0
   seen.add(id)
   return 1 + sessionDepth(list, parent, seen)
 }
 
-function runningChildCount(list: SessionListState, parentId: SessionId, statuses: SessionStatuses): number {
+function runningChildCount(list: WorkList, parentId: SessionId, statuses: SessionStatuses): number {
   return list.projectionsBySession[parentId]?.values.subagentCatalog?.reduce(
     (count, child) => count + ((statuses.get(child.id)?.running ?? list.byId[child.id]?.running) === true ? 1 : 0),
     0,
@@ -458,7 +518,7 @@ function runningChildCount(list: SessionListState, parentId: SessionId, statuses
 
 function sessionNode(
   s: SessionSummary,
-  list: SessionListState,
+  list: WorkList,
   statuses: SessionStatuses,
   pinned: ReadonlySet<SessionId>,
   archived: ReadonlySet<SessionId>,
@@ -470,6 +530,7 @@ function sessionNode(
     ...(computer === undefined ? {} : { computer }),
     id: s.id,
     title: sessionTitle(s),
+    kind: workKind(list, s.id),
     running: status?.running ?? s.running,
     runningSubagentCount: runningChildCount(list, s.id, statuses),
     completed: status?.completionUnread === true,
@@ -497,7 +558,7 @@ function sessionNode(
  * @returns group sections in render order.
  */
 export function deriveGroups(
-  list: SessionListState,
+  list: WorkList,
   workspaces: readonly WorkspaceView[],
   rowState: SessionRowState,
   statuses: SessionStatuses,
@@ -536,7 +597,7 @@ export function deriveGroups(
  * @param list - sessions list snapshot.
  * @returns known ordinary Session ids, including archives.
  */
-export function sessionMemberIds(list: SessionListState): SessionId[] {
+export function sessionMemberIds(list: WorkList): SessionId[] {
   return visibleSessionIds(list, [], 'show')
 }
 
@@ -549,7 +610,7 @@ export function sessionMemberIds(list: SessionListState): SessionId[] {
  * @returns known visible Session ids in list order, including ordinary forks.
  */
 export function visibleSessionIds(
-  list: SessionListState,
+  list: WorkList,
   archivedSessionIds: readonly SessionId[],
   archivedFilter: ArchivedFilter,
   pinnedSessionIds: readonly SessionId[] = [],
@@ -558,7 +619,7 @@ export function visibleSessionIds(
   const pinned = new Set(pinnedSessionIds)
   return list.ids.filter((id) => {
     const s = list.byId[id]
-    return s !== undefined && sessionVisible(s, archived, archivedFilter, pinned)
+    return s !== undefined && sessionVisible(list, s, archived, archivedFilter, pinned)
   })
 }
 
@@ -572,7 +633,7 @@ export function visibleSessionIds(
  * @returns flat rows in sectioned order with current status indicators, without the computer group's Sessions.
  */
 export function deriveFlat(
-  list: SessionListState,
+  list: WorkList,
   sessionIds: readonly SessionId[],
   rowState: SessionRowState,
   statuses: SessionStatuses,
@@ -582,12 +643,37 @@ export function deriveFlat(
   const members = sessionIds.flatMap((id) => {
     const session = list.byId[id]
     return session !== undefined && computerPlaceOf(list, id) === undefined
-      && sessionVisible(session, archived, rowState.archivedFilter, pinned)
+      && sessionVisible(list, session, archived, rowState.archivedFilter, pinned)
       ? [session]
       : []
   })
   return sectionMembers(members, pinned, archived)
     .map(session => sessionNode(session, list, statuses, pinned, archived))
+}
+
+/** Prefix of the group keys the kind arrangement uses. */
+export const KIND_GROUP_PREFIX = 'kind:'
+
+/**
+ * Split flat rows into one section for each kind of work present, in the fixed kind order.
+ * @param rows - flat rows in their listed order; a row without a recorded kind counts as a conversation.
+ * @param current - selected Session.
+ * @param expanded - whether the group of one key is unfolded.
+ * @returns the sections; folded ones keep their count and carry no rows.
+ */
+export function groupByKind(
+  rows: readonly SessionNode[], current: string | undefined, expanded: (key: string) => boolean,
+): (GroupNode & { readonly kind: WorkKind })[] {
+  return WORK_KINDS.flatMap((kind) => {
+    const members = rows.filter(row => (row.kind ?? 'conversation') === kind)
+    if (members.length === 0) return []
+    const key = `${KIND_GROUP_PREFIX}${kind}`
+    const open = expanded(key)
+    return [{
+      kind, key, workspaceId: undefined, cwd: undefined, createdAt: undefined, label: '', sessionCount: members.length,
+      expanded: open, containsCurrent: members.some(row => row.id === current), sessions: open ? members : [],
+    }]
+  })
 }
 
 /**
@@ -599,7 +685,7 @@ export function deriveFlat(
  * @returns the group, or undefined when no visible Session operates a computer.
  */
 export function deriveComputerGroup(
-  list: SessionListState,
+  list: WorkList,
   rowState: SessionRowState,
   statuses: SessionStatuses,
   expanded: boolean,
@@ -640,7 +726,7 @@ export function deriveComputerGroup(
  * @returns bounded deduplicated flat rows and a refine-query hint bit.
  */
 export function deriveSearchResults(
-  list: SessionListState,
+  list: WorkList,
   workspaces: readonly WorkspaceView[],
   query: string,
   archivedSessionIds: readonly SessionId[],
@@ -671,7 +757,7 @@ export function deriveSearchResults(
   const local: SessionSummary[] = []
   for (const id of list.ids) {
     const summary = list.byId[id]
-    if (summary === undefined || !sessionVisible(summary, archived, archivedFilter, pinned)) continue
+    if (summary === undefined || !sessionVisible(list, summary, archived, archivedFilter, pinned)) continue
     if (
       sessionTitle(summary).toLowerCase().includes(q)
       || labelOf(summary).toLowerCase().includes(q)
@@ -693,7 +779,7 @@ export function deriveSearchResults(
   for (const summary of orderedLocal) include(summary)
   for (const item of content.items) {
     const summary = list.byId[item.sessionId]
-    if (summary !== undefined && sessionVisible(summary, archived, archivedFilter, pinned)) include(summary)
+    if (summary !== undefined && sessionVisible(list, summary, archived, archivedFilter, pinned)) include(summary)
   }
 
   return {
@@ -704,6 +790,7 @@ export function deriveSearchResults(
       return {
         id: summary.id,
         title: sessionTitle(summary),
+        kind: workKind(list, summary.id),
         workspace: labelOf(summary),
         running: status?.running ?? summary.running,
         runningSubagentCount: runningChildCount(list, summary.id, statuses),

@@ -9,6 +9,7 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import type { SwarmTrace, SwarmWorkSearch, SwarmWorkSet } from './work-types.ts'
 import {
   EMPTY_HARNESS_FLEET_STATE,
   type HarnessFleetDescriptor,
@@ -49,6 +50,10 @@ import type {
 } from './cluster-types.ts'
 
 const PAGE_KINDS = ['person', 'team', 'role', 'session', 'group', 'run', 'goal', 'task', 'project', 'inbox', 'block'] as const
+/** Events that arrive within this time are answered by one read of the work set. */
+const WORK_EVENT_MS = 500
+/** Pause before the next batch of older Session logs is asked for. */
+const WORK_FILL_MS = 100
 const ZOOM_ORDER: readonly ClusterZoomWindow[] = ['15m', '1h', '4h', '24h']
 
 interface DuckKindSlice {
@@ -77,7 +82,10 @@ interface DuckSpaceAccess {
 }
 
 interface DuckSessionsService {
-  readonly list?: { getSnapshot(): { readonly phase?: string } }
+  readonly list?: {
+    getSnapshot(): { readonly phase?: string }
+    subscribe?(listener: () => void): () => void
+  }
   refresh?(): Promise<void>
 }
 
@@ -138,9 +146,12 @@ export const INITIAL_CLUSTER_PAGE_STATE: ClusterPageState = Object.freeze({
   zoomWindow: '1h',
   statusFilter: 'all',
   selectedAgentId: null,
-  selectedMissionId: null,
   detailsSection: null,
   showAllFinished: false,
+  work: null,
+  workFailed: false,
+  search: null,
+  traces: {},
   queueOrder: [],
   scope: DEFAULT_OBSERVATORY_SCOPE,
   spaceScope: EMPTY_SWARM_SPACE_SCOPE,
@@ -396,6 +407,7 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
   // Frames that arrive during the first batch; they are newer than the batch and apply right after it.
   let heldFrames: HarnessFleetStreamEvent[] = []
   const applyFrame = (frame: HarnessFleetStreamEvent): void => {
+    scheduleWork()
     const { fleet } = store.getSnapshot()
     if (frame.kind === 'snapshot') patch({ fleet: applyFleet(frame.snapshot, fleet) })
     else if (frame.kind === 'approvals') patch({ fleet: { ...fleet, pendingApprovals: frame.pendingApprovals } })
@@ -522,8 +534,10 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
           }
         })()
 
+      // The work set belongs to the first paint: the page shows no number before the Host has answered.
+      const workTask = wsTask.then(() => signal.aborted ? undefined : readWork())
       const [, sessionsSettled, , residentResult, nextFleet] = await Promise.all([
-        wsTask,
+        workTask,
         sessionsTask,
         timelineTask,
         residentTask,
@@ -580,7 +594,98 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
     activeAbort?.abort()
     activeAbort = null
     watchedSignal = null
+    clearTimeout(workTimer)
+    clearTimeout(workEventTimer)
+    workTimer = undefined
+    workEventTimer = undefined
     deps.timeline.setActive?.(false)
+  }
+
+  const openTraces = new Set<string>()
+  const workBySpace = new Map<string, SwarmWorkSet>()
+  let workTimer: ReturnType<typeof setTimeout> | undefined
+  let workEventTimer: ReturnType<typeof setTimeout> | undefined
+  let readingWork = false
+  /** An event arrived while a read was under way; its answer may be older than the event. */
+  let workStale = false
+  let searchRound = 0
+
+  /** Read again soon, once for a burst of events. */
+  const scheduleWork = (): void => {
+    if (!store.getSnapshot().visible) return
+    if (readingWork) { workStale = true; return }
+    workEventTimer ??= setTimeout(() => {
+      workEventTimer = undefined
+      void readWork()
+    }, WORK_EVENT_MS)
+  }
+
+  /**
+   * Read again without an event only while older logs are still unread or something runs: a running trace grows
+   * without a change the page is told about.
+   */
+  const followWork = (): void => {
+    clearTimeout(workTimer)
+    workTimer = undefined
+    const { work, visible } = store.getSnapshot()
+    if (!visible || work === null) return
+    const wait = work.pending ? WORK_FILL_MS
+      : work.items.some(item => item.state === 'running' || item.state === 'waiting') ? work.refreshMs : undefined
+    if (wait !== undefined) workTimer = setTimeout(() => { void readWork() }, wait)
+  }
+
+  /** Ask the Host for one read-only answer; a refusal or a Host without the action leaves the page as it is. */
+  const ask = async (action: string, input: Readonly<Record<string, unknown>>): Promise<unknown> => {
+    const answer = await getWs()?.act?.(action, input).catch((_unreachable: unknown) => undefined)
+    const result = answer as { readonly ok?: unknown; readonly value?: unknown } | undefined
+    return result?.ok === true ? result.value : undefined
+  }
+
+  const readTrace = async (itemId: string): Promise<void> => {
+    const trace = await ask('querySwarmTrace', { itemId }) as SwarmTrace | undefined
+    if (!Array.isArray(trace?.nodes)) return
+    const { traces } = store.getSnapshot()
+    if (JSON.stringify(traces[itemId]) !== JSON.stringify(trace)) patch({ traces: { ...traces, [itemId]: trace } })
+  }
+
+  /** Read the set, then the traces of unfolded items that changed or still run. */
+  const readWork = async (): Promise<void> => {
+    if (readingWork || !store.getSnapshot().visible) return
+    readingWork = true
+    try {
+      const space = currentSpaceKey
+      const work = await ask('querySwarmWork', {}) as SwarmWorkSet | undefined
+      if (space !== currentSpaceKey) { workStale = true; return }
+      if (work === undefined) {
+        if (store.getSnapshot().work === null) patch({ workFailed: true })
+        return
+      }
+      const previous = store.getSnapshot().work
+      // A running item's log grows while the set stays the same, so its trace is read in either case.
+      if (JSON.stringify(previous) !== JSON.stringify(work) || store.getSnapshot().workFailed) patch({ work, workFailed: false })
+      const before = new Map(previous?.items.map(item => [item.id, item.updatedAt]))
+      await Promise.all(work.items
+        .filter(item => openTraces.has(item.id) && (item.state === 'running' || before.get(item.id) !== item.updatedAt))
+        .map(item => readTrace(item.id)))
+    } finally {
+      readingWork = false
+      followWork()
+      if (workStale) {
+        workStale = false
+        scheduleWork()
+      }
+    }
+  }
+
+  const readSearch = async (query: string, kind: string | undefined, pages: number): Promise<void> => {
+    const round = ++searchRound
+    if (query === '' && kind === undefined) {
+      if (store.getSnapshot().search !== null) patch({ search: null })
+      return
+    }
+    const found = await ask('searchSwarmWork', { query, pages, ...(kind === undefined ? {} : { kind }) }) as SwarmWorkSearch | undefined
+    if (round !== searchRound || !Array.isArray(found?.itemIds)) return
+    patch({ search: { ...found, query, kind, pages } })
   }
 
   const evaluateVisibility = (): void => {
@@ -598,23 +703,32 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
     void fetchVisibleData(controller.signal)
   }
 
+  /** Re-read what every agent is doing, after the shared state or the organization changed. */
+  const refreshActivity = (): void => {
+    if (!store.getSnapshot().visible || activeAbort === null || inFlightBatchCount > 0) return
+    const signal = activeAbort.signal
+    const rp = getRemotes().residentProfile
+    if (rp === undefined || activityRefreshTimer !== undefined) return
+    activityRefreshTimer = setTimeout(() => {
+      activityRefreshTimer = undefined
+      if (signal.aborted) return
+      void rp.agentActivity(signal).then((res) => {
+        if (!signal.aborted) patch({ activities: unwrapEnvelope<readonly ClusterAgentActivity[]>(res) })
+      }).catch(() => undefined)
+    }, 200)
+  }
+
   ctx.effect(() => {
     const unsubOrg = deps.orgStore.subscribe(() => {
       syncMirrors()
-      if (!store.getSnapshot().visible || activeAbort === null || inFlightBatchCount > 0) return
-      const signal = activeAbort.signal
-      const rp = getRemotes().residentProfile
-      if (rp !== undefined && activityRefreshTimer === undefined) {
-        activityRefreshTimer = setTimeout(() => {
-          activityRefreshTimer = undefined
-          if (!signal.aborted) {
-            void rp.agentActivity(signal).then((res) => {
-              if (!signal.aborted) patch({ activities: unwrapEnvelope<readonly ClusterAgentActivity[]>(res) })
-            }).catch(() => undefined)
-          }
-        }, 800)
-      }
+      refreshActivity()
+      scheduleWork()
     })
+    const unsubActivity = kit.subscribeAgentActivity(() => {
+      refreshActivity()
+      scheduleWork()
+    })
+    const unsubSessions = getSessions()?.list?.subscribe?.(scheduleWork)
     const unsubSpace = deps.spaceScopeStore.subscribe(syncMirrors)
     const unsubTimeline = deps.timeline.store.subscribe(syncMirrors)
     const onDocVis = (): void => { evaluateVisibility() }
@@ -623,6 +737,8 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onDocVis)
       stopActiveReads()
       unsubOrg()
+      unsubActivity()
+      unsubSessions?.()
       unsubSpace()
       unsubTimeline()
     }
@@ -660,6 +776,7 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
     decidePrompt: (...args) => shown(async () => { await mutations.decidePrompt(...args); return true }, false),
     sendAgentMessage: (...args) => shown(() => mutations.sendAgentMessage(...args), false),
     sendPlanWish: (...args) => shown(() => mutations.sendPlanWish(...args), false),
+    searchWork: (query, kind, pages) => { void readSearch(query, kind, pages) },
     stopAgentWork: (...args) => shown(() => mutations.stopAgentWork(...args), undefined),
     toggleAgentPaused: (...args) => shown(() => mutations.toggleAgentPaused(...args), undefined),
     assignQueueTask: (...args) => shown(() => mutations.assignQueueTask(...args), undefined),
@@ -685,7 +802,10 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
     },
     setStatusFilter(f) { patch({ statusFilter: store.getSnapshot().statusFilter === f ? 'all' : f }) },
     selectAgent(selectedAgentId) { patch({ selectedAgentId }) },
-    selectMission(selectedMissionId) { patch({ selectedMissionId }) },
+    loadTrace(itemId) {
+      openTraces.add(itemId)
+      void readTrace(itemId)
+    },
     setDetailsSection(detailsSection) {
       patch({ detailsSection })
       // A history window chosen in Details belongs to Details; the page behind it shows the present again.
@@ -708,6 +828,7 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
     adoptAgent: agent => shown(() => deps.adoptAgent(agent), undefined),
     navigateSource: deps.navigateSource,
     async retry() {
+      patch({ workFailed: false })
       activeAbort?.abort()
       const controller = new AbortController()
       activeAbort = controller
@@ -717,6 +838,8 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
 
   const resetForSpaceSwitch = (): void => {
     snapshotSpaceCache(currentSpaceKey)
+    const leaving = store.getSnapshot().work
+    if (leaving !== null) workBySpace.set(currentSpaceKey, leaving)
     const spaceScope = deps.spaceScopeStore.getSnapshot()
     const nextKey = spaceKeyOf(spaceScope.activeSpaceId)
     const nextAccessSpaceId = readAccessSpaceId()
@@ -742,8 +865,11 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
         ...cur,
         scope: DEFAULT_OBSERVATORY_SCOPE,
         selectedAgentId: null,
-        selectedMissionId: null,
         detailsSection: null,
+        work: workBySpace.get(nextKey) ?? null,
+        workFailed: false,
+        search: null,
+        traces: {},
         queueOrder: [],
         error: null,
         spaceScope,
@@ -758,8 +884,11 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
         ...cur,
         scope: DEFAULT_OBSERVATORY_SCOPE,
         selectedAgentId: null,
-        selectedMissionId: null,
         detailsSection: null,
+        work: workBySpace.get(nextKey) ?? null,
+        workFailed: false,
+        search: null,
+        traces: {},
         queueOrder: [],
         error: null,
         spaceScope,

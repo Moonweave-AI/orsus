@@ -104,7 +104,7 @@ export function MenuItemButton({
         aria-keyshortcuts={shortcut?.aria}
         onClick={onSelect}
       >
-        {icon !== undefined && <span className={css.itemIcon}>{icon}</span>}
+        <span className={css.itemIcon} aria-hidden="true">{icon}</span>
         <span className={css.itemLabel}>{children}</span>
         {shortcut !== undefined && <span aria-hidden="true" className={css.shortcut}><ShortcutKeys keys={shortcut.keys} className={css.shortcutKeys} /></span>}
       </button>
@@ -500,7 +500,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
             onSelect?.(entry.id)
           }}
         >
-          {entry.icon !== undefined && <span className={css.itemIcon}>{entry.icon}</span>}
+          <span className={css.itemIcon} aria-hidden="true">{entry.icon}</span>
           <span className={css.itemLabel}>{entry.label}</span>
           {entry.shortcut !== undefined && <span aria-hidden="true" className={css.shortcut}><ShortcutKeys keys={entry.shortcut.keys} className={css.shortcutKeys} /></span>}
           {/* Selection marker is a trailing check (figma .Menu_cell) unless the fill mode carries it. */}
@@ -518,7 +518,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
                 aria-keyshortcuts={sub.shortcut?.aria}
                 onClick={() => { onSelect?.(sub.id); refocusAfterSelection() }}
               >
-                {sub.icon !== undefined && <span className={css.itemIcon}>{sub.icon}</span>}
+                <span className={css.itemIcon} aria-hidden="true">{sub.icon}</span>
                 <span className={css.itemLabel}>{sub.label}</span>
                 {sub.shortcut !== undefined && <span aria-hidden="true" className={css.shortcut}><ShortcutKeys keys={sub.shortcut.keys} className={css.shortcutKeys} /></span>}
               </button>

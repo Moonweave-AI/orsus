@@ -453,6 +453,7 @@ describe('PDF body', () => {
     render(<h.View />)
     await act(async () => { loads[0]!.deferred.resolve(documentOf(1)) })
     expect(screen.getByRole('alert').textContent).toContain('Cannot display PDF: foreign rendering failure')
+    expect(screen.getByRole('alert').querySelectorAll('button')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await act(async () => {})
     expect(screen.queryByRole('alert')).toBeNull()

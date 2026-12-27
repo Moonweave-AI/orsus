@@ -27,7 +27,7 @@ export function spaceSessionHierarchy(screen: Pick<SpaceScreen, 'bindings' | 'ma
       if (location.incomplete) path.push({ id: `unavailable:${binding.spaceId}`, kind: 'page', label: t('sidebar.inaccessiblePath') })
       for (const page of location.pages) path.push({ id: `page:${page.id}`, label: page.title, kind: 'page' })
       const image = binding.avatar.kind === 'image' ? screen.avatars[binding.avatar.blobId] : undefined
-      path.push({ id: `agent:${binding.agentId}`, label: binding.name, kind: 'agent',
+      path.push({ id: `agent:${binding.agentId}`, label: binding.name, kind: 'agent', purpose: binding.purpose,
         ...(binding.avatar.kind === 'emoji' && !binding.avatar.value.startsWith('icon:') ? { avatar: { kind: 'emoji', text: binding.avatar.value } as const }
           : image === undefined ? {} : { avatar: { kind: 'image', src: image } as const }) })
       return { sessionId: binding.sessionId as SessionId, path }

@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import type { PluginToolInfo, PluginUpdateReview } from '@moonweaveai/orsus-api-remotes/client'
 import type { OrsusPermissionsManifest } from '@moonweaveai/orsus-package-manifest'
-import { Button, IconWarningOutlineRegular, Modal, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconWarningOutlineRegular, Modal, Tag, toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PackageView, UpdateReviewState } from './manager-store.ts'
 import type { Translate } from './presentation.ts'
 import css from './PluginManagerPage.module.css'
@@ -64,6 +64,7 @@ export function InsightSections({ pkg, tools, t }: {
           <ul className={css.rows} aria-label={t('toolsLabel')}>
             {own.map(tool => (
               <li key={tool.name} data-plugin-tool={tool.name}>
+                <span>{toolDisplayName(tool.name)}</span>
                 <code>{tool.name}</code>
                 <Tag tone={EFFECT_TONES[tool.effect]}>{t(EFFECT_KEYS[tool.effect])}</Tag>
                 <span className={css.detailDesc}>{tool.description}</span>
@@ -114,12 +115,12 @@ export function UpdateReviewDialog({ review, name, t, onConfirm, onCancel }: {
       )}>
       <div className={css.detailSections} data-update-review={review.phase}>
         {review.phase === 'reading' ? <p className={css.detailDesc} role="status">{t('updateReviewReading')}</p> : null}
-        {review.phase === 'failed' ? <p className={css.reason} role="alert">{t('updateReviewFailed')}</p> : null}
+        {review.phase === 'failed' ? <ErrorBar>{t('updateReviewFailed')}</ErrorBar> : null}
         {ready?.status === 'refused' ? (
-          <p className={css.reason} role="alert">
+          <ErrorBar>
             <IconWarningOutlineRegular size={14} aria-hidden="true" />
             {blocked ? t('updateInvalidSignature') : t('updateReviewRefused', { reason: ready.reason })}
-          </p>
+          </ErrorBar>
         ) : null}
         {ready?.status === 'reviewed' ? (
           <>

@@ -1,8 +1,9 @@
 /** Explicit instructions, input pages, and conversation choice for one task attempt. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/readable-names'
-import { SkeletonRows, Button, Input, Modal, StateDot, IconAgentPresetOutlineRegular, IconPaperclipOutlineRegular,
+import { ErrorBar, SkeletonRows, Button, Input, Modal, StateDot, IconAgentPresetOutlineRegular, IconPaperclipOutlineRegular,
   IconDeliverDocRegular, IconNewChatOutlineRegular, IconPlusOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { SpaceErrorBanner, spaceFailureText } from './SpaceErrorBanner.tsx'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
@@ -70,7 +71,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
     setSessionLoading(Boolean(sessionAgentId))
     if (sessionAgentId) void currentActions.current.taskSessions(sessionAgentId, true).then(
       (value) => { if (active) setSessions(value) },
-      (error: unknown) => { if (active) setSessionError(error instanceof Error ? error.message : String(error)) },
+      (error: unknown) => { if (active) setSessionError(spaceFailureText(error, t)) },
     ).finally(() => { if (active) setSessionLoading(false) })
     return () => { active = false }
   }, [sessionAgentId, screen.actorId, screen.spaceId, reload, activeRun?.id, activeRun?.phase])
@@ -101,12 +102,12 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
                 ...(screen.executionSelection === null ? {} : { parentId: selectedParent }),
                 ...(listed !== undefined || command.trim() === '' ? {} : { command: { mountId, command } }) })
                 .then((handled) => { if (!handled) setInputError(t('record.unsaved')) })
-                .catch((error: unknown) => { setInputError(error instanceof Error ? error.message : String(error)) })
+                .catch((error: unknown) => { setInputError(spaceFailureText(error, t)) })
                 .finally(() => { setBusy(false) })
             }
           }}>{t(busy ? 'execution.reviewing' : 'execution.review')}</Button>
       </>}>
-    {screen.error === null ? null : <p className={css.error} role="alert">{screen.error}</p>}
+    {screen.error === null ? null : <SpaceErrorBanner screen={screen} error={screen.error} t={t} dismiss={actions.dismissError} />}
     {showManagement ? management : <div className={css.content}>
       {!blockedByLifecycle ? null : <div className={css.notice} role="status">
         <strong><StateDot state={activeRun === undefined ? 'idle' : activeRun.phase === 'submitted' ? 'warning' : 'ongoing'} />{activeRun === undefined ? t(`status.${page.status ?? 'draft'}`) : t(`agent.workspace.phase.${activeRun.phase}`)}</strong>
@@ -166,22 +167,22 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
           : sessionError === null && idleSessions.length === 0
             ? <p className={css.sessionHint}>{t('execution.noSessions')}</p> : null}
         {idleSessions.length === matchingSessions.length ? null : <p className={css.sessionHint}>{t('execution.sessionDirectoryMismatch')}</p>}
-        {sessionError === null ? null : <p className={css.error} role="alert">{sessionError}
+        {sessionError === null ? null : <ErrorBar>{sessionError}
           <Button size="sm" variant="ghost" onClick={() => { setReload(value => value + 1) }}>{t('editor.retry')}</Button>
-        </p>}
+        </ErrorBar>}
         <details className={css.executionCommand} open={screen.executionSelection?.allowWrite === false || undefined}>
           <summary>{t('execution.command')}</summary>
           <p>{t('execution.commandHint')}</p>
           <SpaceValuePicker t={t} label={t('execution.directory')} value={mountId} locked={busy}
             options={(screen.snapshot?.mounts ?? []).filter(mount => mount.status === 'active').map(mount => ({
-              id: mount.id, label: mount.label ?? mount.directoryWorkspaceId, icon: <IconDeliverDocRegular />,
+              id: mount.id, label: formatReadableSessionTitle(mount.label ?? undefined, t('project.root')), icon: <IconDeliverDocRegular />,
             }))} onSelect={setMountId} />
-          <Input className={css.inlineInput as string} value={command} aria-label={t('execution.command')} placeholder={t('execution.commandPlaceholder')}
+          <Input className={css.inlineInput} value={command} aria-label={t('execution.command')} placeholder={t('execution.commandPlaceholder')}
             onChange={(event) => { setCommand(event.target.value) }} />
         </details>
       </>}
       <section className={css.inputs}>
-        {inputError === null ? null : <p className={css.error} role="alert">{inputError}</p>}
+        {inputError === null ? null : <ErrorBar>{inputError}</ErrorBar>}
         <div className={css.inputHeading}><span><IconPaperclipOutlineRegular size={16} />{t('execution.inputs')}</span>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => { upload.current?.click() }}>
             <IconPlusOutlineRegular size={16} />{t('page.upload')}</Button></div>
@@ -193,7 +194,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
           setInputError(null)
           void actions.createExternalPage(url, url, page.id).then((id) => {
             if (id !== null) { setInputs(current => [...current, id]); setUrl('') }
-          }).catch((error: unknown) => { setInputError(error instanceof Error ? error.message : String(error)) })
+          }).catch((error: unknown) => { setInputError(spaceFailureText(error, t)) })
             .finally(() => { setBusy(false) })
         }}>
           <Input className={css.inlineInput ?? ''} type="url" value={url} aria-label={t('execution.webInput')} placeholder={t('execution.webInput')}
@@ -222,7 +223,7 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
                 const id = await actions.uploadFile(file, page.id)
                 if (id !== null) setInputs(current => [...current, id])
               }
-            })().catch((error: unknown) => { setInputError(error instanceof Error ? error.message : String(error)) })
+            })().catch((error: unknown) => { setInputError(spaceFailureText(error, t)) })
               .finally(() => { setBusy(false) })
           }} />
       </section>

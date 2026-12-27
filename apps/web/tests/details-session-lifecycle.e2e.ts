@@ -17,7 +17,7 @@ const HANDLES_EXPECTED = join(SNAPSHOT_DIR, 'handles.expected.md')
 const SIDEBAR_EXPECTED = join(SNAPSHOT_DIR, 'sidebar.expected.md')
 const BLANK_EXPECTED = join(SNAPSHOT_DIR, 'blank-session.expected.md')
 const SHOT_DIR = fileURLToPath(new URL('../../../.artifacts/screenshots/0907-sidebar-rules', import.meta.url))
-const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v3.jsonl', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v4.jsonl', import.meta.url))
 const SEED_FIXTURE = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
 const PROMPT = 'Reply with the single word LIGHTHOUSE and stop.'
 const MODE = webSnapshotMode()
@@ -425,6 +425,8 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     expect(await paneSnapshot(page)).toEqual(retainedB)
     await open()
     await expect.poll(() => workspaceDirectory.getAttribute('aria-expanded')).toBe('false')
+    // Automatic expansion follows the root listing on remount.
+    await expect.poll(async () => (await sidebarSnapshot(page)).expandedDirectories).toEqual(['.orsus-home'])
     expect(await paneSnapshot(page)).toEqual(retainedB)
     await checkpoint('B restored: normal mode and collapsed Files directory')
     await close()

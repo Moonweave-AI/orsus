@@ -27,6 +27,10 @@ A member whose Space role is guest is offered no control that adds an agent, rol
 <a id="use-this-package"></a>
 ## Use this package
 
+New agents use Orsus automatically. The creation dialog accepts a model, role and permissions without asking for an execution engine.
+
+The chart, roles and roster use the shared avatar activity for work and thinking. Pauses, blocked agents and outstanding requests retain their own indicators.
+
 Mount the Client entry with the workspace store, slots, locale, layout, breadcrumbs, and side peek. It registers the main panel `org-chart`, a side peek for people, agents, and vacant roles, a sidebar entry, and breadcrumbs. The panel reads the person, team, role, and allowance kinds of the workspace store.
 
 The panel has five views. Chart shows the owners, an escalation row of agents that wait on an Inbox answer, team columns, and an Unassigned column that includes invited members. Graph draws the reporting links. Roles lists role definitions and vacancies. Roster lists every member and agent; **Retire** on a selection asks once, names every selected agent, retires them one at a time, and leaves the ones it could not retire selected and named (people are not changed). Activity lists recent organization changes. It leaves out presence telemetry, chat messages, and members' own work entries, which the workspace log also records. Selecting a person, agent, or vacant role opens a detail panel beside the page (below it when narrow); other surfaces show the same detail in the shell side peek. An agent also opens its profile and configuration, and deleting a role asks for confirmation. The commands of an agent or team are in the ⋯ menu beside its name. The addresses `#/org/new-agent`, `#/org/invite`, `#/org/configure/<id>`, and `#/org/peek/<id>` open the matching dialog or panel; a member name or email local part works in place of the id.

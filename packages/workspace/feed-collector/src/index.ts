@@ -2082,9 +2082,10 @@ export default class FeedController extends TypertRemoteService {
           ...(adapter.alternateAddressOnReset && { alternateAddressOnReset: true }) }, signal))
       }
       const fetcher = adapter.negotiation === 'activitypub' ? this.activityFetcher : this.inputFetcher
-      const fetchResource = (target: URL) => paced(target, () => adapter.accept === undefined
+      const { accept } = adapter
+      const fetchResource = (target: URL) => paced(target, () => accept === undefined
         ? fetcher.fetch({ url: target.href }, signal)
-        : fetcher.fetch({ url: target.href }, signal, adapter.accept))
+        : fetcher.fetch({ url: target.href }, signal, accept))
       if (adapter.read) {
         let requests = 0
         return this.snapshot(await adapter.read(url, async (target) => {
@@ -2098,10 +2099,13 @@ export default class FeedController extends TypertRemoteService {
         }))
       }
       const result = await fetchResource(url)
-      if (result.statusCode < 200 || result.statusCode >= 300 || result.truncated || result.body.kind !== 'text') {
+      if (result.statusCode < 200 || result.statusCode >= 300 || result.truncated) return { status: 'failed' }
+      const body = result.body.content
+      // Some publishers label RSS as HTML. Require a declared XML feed before the ordinary syntax and entity checks.
+      if (result.body.kind !== 'text' && !(adapter.declaredXmlFeed
+        && /^<\?xml\s+version=(["'])1\.[01]\1[^<>?]*\?>\s*<(?:rss|feed)(?:\s|>)/u.test(body.trimStart()))) {
         return { status: 'failed' }
       }
-      const body = result.body.content
       if (!adapter.parse && body.trimStart()[0] !== (adapter.format === 'json' ? '{' : '<')) return { status: 'failed' }
       return this.snapshot(adapter.parse ? adapter.parse(body) : parseFeed(body, result.url))
     } catch {

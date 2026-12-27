@@ -438,7 +438,7 @@ describe('checkpoints of a real workspace', () => {
     const loose = repo()
     w.folders.set('loose', loose)
     const bus = w.host.ctx as object as { waterfall(name: string, payload: unknown, next: () => Promise<unknown>): Promise<unknown> }
-    const agent = { id: 'loose', session: { id: 'loose', header: {}, snapshotEvents: () => [] } }
+    const agent = { id: 'loose', session: { id: 'loose', header: {}, surface: { nodes: [] }, snapshotEvents: () => [] } }
     await bus.waterfall('agent/pre-step', { agent, turn: 1 }, () => Promise.resolve(undefined))
     await bus.waterfall('tools/execute', { agent }, () => Promise.resolve(undefined))
     const start = w.all().find(item => item['by'] === 'system')!

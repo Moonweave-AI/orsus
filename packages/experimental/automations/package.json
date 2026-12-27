@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-automations",
   "description": "Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
   },
@@ -49,10 +49,12 @@
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-taint": "workspace:*",
     "@moonweaveai/orsus-schedule": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",
     "@moonweaveai/orsus-storage": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
-    "@moonweaveai/orsus-tools": "workspace:*"
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/orsus-credentials": {
@@ -69,6 +71,12 @@
     },
     "@moonweaveai/orsus-experimental-taint": {
       "optional": true
+    },
+    "@moonweaveai/orsus-user-approval": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-session-projection": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -82,12 +90,16 @@
     "@moonweaveai/orsus-experimental-integrations": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-taint": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/orsus-mcp-client": "workspace:*",
     "@moonweaveai/orsus-schedule": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-session-projection": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",
     "@moonweaveai/orsus-storage": "workspace:*",
     "@moonweaveai/orsus-storage-domain": "workspace:*",
     "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

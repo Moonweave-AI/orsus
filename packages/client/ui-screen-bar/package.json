@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-client-ui-screen-bar",
   "description": "Floating full-screen control bar, review card, first-use permissions sheet, and streaming voice UI for computer use on this computer",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
   },
@@ -59,6 +59,7 @@
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-ui-primitives": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@moonweaveai/orsus-native-command": "workspace:*",
     "@moonweaveai/orsus-user-approval": "workspace:*",

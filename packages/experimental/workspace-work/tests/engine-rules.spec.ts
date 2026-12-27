@@ -187,6 +187,7 @@ describe('engine-backed schedules', () => {
       const created = await h.domain.act('createSchedule', { id: 'requested', title: 'Digest', every: 'Daily 09:30', owner: 'scout', conditions: { kind: 'all', of: [] } }, actor)
       expect(created.ok).toBe(true)
       const id = [...rules.keys()][0]!
+      expect(rules.get(id)?.actions).toMatchObject([{ kind: 'ask-resident', budgetCap: 65_536 }])
 
       expect((await h.domain.act('updateSchedule', { id, patch: { instruction: null, notify: null } }, actor)).ok).toBe(true)
       expect((await h.domain.act('updateSchedule', { id, patch: { title: 'Evening digest', every: 'Every 2h', project: 'proj' } }, actor)).ok).toBe(true)

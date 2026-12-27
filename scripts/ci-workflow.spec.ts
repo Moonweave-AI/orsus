@@ -55,11 +55,16 @@ describe('CI workflow', () => {
     const raw = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')
     expect(raw).not.toContain('secrets.')
     expect(raw).not.toContain('self-hosted')
-    expect(Object.keys(ci.jobs)).toEqual(['static', 'build-and-pack', 'unit-linux', 'python-and-services', 'windows-smoke'])
+    expect(Object.keys(ci.jobs)).toEqual([
+      'static', 'build-and-pack', 'unit-linux', 'python-and-services', 'computer-e2e-linux',
+      'computer-windows-wsl2-probe', 'computer-windows-host', 'computer-e2e-windows', 'windows-smoke',
+    ])
     for (const [name, job] of Object.entries(ci.jobs)) {
       const runner = job['runs-on']
       expect(typeof runner, name).toBe('string')
       expect(['ubuntu-24.04', 'windows-2025']).toContain(runner)
+      // The probe asks the runner a question and reads no source.
+      if (name === 'computer-windows-wsl2-probe') continue
       expect(job.steps.some(step => step.uses === 'actions/checkout@v7.0.1')).toBe(true)
       expect(job.steps.some(step => step.uses === 'pnpm/action-setup@v5.0.0')).toBe(true)
       expect(job.steps.some(step => step.uses === 'actions/setup-node@v7.0.0' && step.with?.['node-version'] === '24')).toBe(true)
@@ -117,6 +122,13 @@ describe('CI workflow', () => {
     expect(scripts['test:feed-auth']).toBe('pnpm --dir services/feed-auth run test')
     expect(scripts['test:python-sdk']).toContain('--project python/sdk pytest')
     expect(scripts['test:approval-policy:python']).toContain("-p 'test_*.py'")
+  })
+
+  it('never reports the Windows computer test as passed where WSL2 cannot start', () => {
+    const e2e = ci.jobs['computer-e2e-windows']!
+    expect(e2e.if).toBe("needs.computer-windows-wsl2-probe.outputs.wsl2 == 'true'")
+    expect(e2e.steps.some(step => step.env?.ORSUS_E2E_COMPUTER_REQUIRED === '1')).toBe(true)
+    expect(ci.jobs['computer-windows-wsl2-probe']!.steps[0]!.run).toContain('NOT TESTED')
   })
 
   it('runs every Windows step under native pwsh', () => {

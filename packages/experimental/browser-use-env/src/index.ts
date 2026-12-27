@@ -74,6 +74,12 @@ export interface BrowserEnvironmentService {
    */
   setHostBrowserMode?(mode: HostBrowserMode): void
   /**
+   * Whether a Session's live Agent would drive a Desktop tab, so that sharing the person's tab has an effect.
+   * @param sessionId - Session that shows the tab.
+   * @returns false without a live Agent bound to this computer in built-in browser mode.
+   */
+  hostTabReady?(sessionId: string): boolean
+  /**
    * Open the Agent's current browser endpoint. An authorized Host binding may use a Desktop tab.
    * @param agent - exact live Agent that owns the endpoint.
    * @param signal - stops this caller waiting; the endpoint stays Agent-owned.
@@ -250,6 +256,11 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
     hostBrowserMode: () => mode,
     hostBrowserModes: () => config.useAgentTabForHost && ctx.get('agentBrowserTabs') !== undefined
       ? ['builtin-tab', 'external-browser'] : ['external-browser'],
+    hostTabReady(sessionId) {
+      if (mode !== 'builtin-tab' || !config.useAgentTabForHost || ctx.get('agentBrowserTabs') === undefined) return false
+      const agent = ctx.agents.get(sessionId as SessionId)
+      return agent !== undefined && ctx.environmentBindings.current(agent)?.data.isolation === 'same-world'
+    },
     setHostBrowserMode(next) {
       if (next === 'builtin-tab') desktopTabs()
       if (mode === next) return

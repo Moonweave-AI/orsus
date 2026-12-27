@@ -11,9 +11,9 @@ import { weekStartOf } from '../model.ts'
 import { projectIcon, Who } from '../projects/parts.tsx'
 import {
   displayBlockTitle, useFmtDate, useL, useName, usePersonOf, useT, useWork,
-  type Block, type Id, type Milestone, type Task,
+  type Block, type Id, type Task,
 } from '../projects/model.tsx'
-import { blockCategoryHue, projectBandsForRange, projectCategoryHue, type PlannedScheduleRun } from './schedules.ts'
+import { LAYER_HUE, projectBandsForRange, type PlannedScheduleRun } from './schedules.ts'
 import { blockOccursOn, fmtHour, isEditableBlock, weekdayAt } from './slots.ts'
 import type { PopoverSelection } from './TimeGridView.tsx'
 import css from './calendar.module.css'
@@ -47,7 +47,6 @@ export function fitMonthCellLines(cellHeight: number, bandRows: number, hasRuns:
 /** Props of {@link MonthGridView}. */
 export interface MonthGridViewProps {
   readonly cursor: number
-  readonly selectedDay: number | null
   readonly onSelectDay: (offset: number) => void
   readonly onOpenDayView: (offset: number) => void
   /** Starts a new block on the given day. */
@@ -61,11 +60,8 @@ export interface MonthGridViewProps {
   readonly showRuns: boolean
   readonly projectFilter: (projectId: Id) => boolean
   readonly onSelectItem: (selection: PopoverSelection) => void
-  readonly onOpenTask: (taskId: Id) => void
-  readonly onOpenMilestone: (projectId: Id, milestone?: Milestone) => void
   readonly onMoveTaskDue: (taskId: Id, dayOff: number) => void
   readonly onMoveBlockDay: (blockId: Id, dayOff: number) => void
-  readonly hideEmptyAgenda?: boolean | undefined
 }
 
 interface CellLineItem {
@@ -95,9 +91,9 @@ interface DayCellModel {
  * @returns the month view element.
  */
 export function MonthGridView({
-  cursor, selectedDay, onSelectDay, onOpenDayView, onAddOnDay, blocks, schedules, tasks, peekId,
-  showMilestones, showDue, showRuns, projectFilter, onSelectItem, onOpenTask, onOpenMilestone,
-  onMoveTaskDue, onMoveBlockDay, hideEmptyAgenda = false,
+  cursor, onSelectDay, onOpenDayView, onAddOnDay, blocks, schedules, tasks, peekId,
+  showMilestones, showDue, showRuns, projectFilter, onSelectItem,
+  onMoveTaskDue, onMoveBlockDay,
 }: MonthGridViewProps) {
   const t = useT(); const l = useL(); const work = useWork(); const fmtDate = useFmtDate()
   const nm = useName(); const personOf = usePersonOf()
@@ -113,7 +109,6 @@ export function MonthGridView({
   const lastOff = Math.floor(Date.UTC(year, month + 1, 1) / DAY_MS) - 1 - work.today
   const startOff = weekStartOf(work.today + firstOff, sunday) - work.today
   const weekCount = Math.max(4, Math.ceil((lastOff - startOff + 1) / 7))
-  const activeDay = selectedDay ?? cursor
   const zhLocale = work.locale.startsWith('zh')
   const weekdayLabels = Array.from({ length: 7 }, (_, i) =>
     fmtDate(weekStartOf(work.today, sunday) - work.today + i, { weekday: zhLocale ? 'narrow' : 'short' }))
@@ -139,18 +134,17 @@ export function MonthGridView({
       for (const b of ownBlocks) {
         const editable = !work.readOnly && isEditableBlock(b) && b.repeat === undefined
         lines.push({
-          key: `b:${b.id}`, title: displayBlockTitle(b), hue: blockCategoryHue(b, work.projects, tasks),
+          key: `b:${b.id}`, title: displayBlockTitle(b), hue: LAYER_HUE[b.kind === 'run' ? 'run' : 'own'],
           ...(editable ? { draggableBlock: b.id } : {}),
           onActivate: (anchor) => { onSelectItem({ kind: 'block', block: b, dayOff: off, anchor }) },
         })
       }
       for (const task of dueTasks) {
-        const proj = work.projects.find(p => p.id === task.project)
         lines.push({
-          key: `t:${task.id}`, title: l(task.title), hue: projectCategoryHue(proj, task.project),
+          key: `t:${task.id}`, title: l(task.title), hue: LAYER_HUE.due,
           done: task.status === 'done', peeked: peekId === task.id,
           ...(!work.readOnly ? { draggableTask: task.id } : {}),
-          onActivate: () => { onOpenTask(task.id) },
+          onActivate: (anchor) => { onSelectItem({ kind: 'task', task, anchor }) },
         })
       }
       const agentSet = new Set<Id>()
@@ -181,7 +175,7 @@ export function MonthGridView({
     return { rowStart, bands, days, emptyWeek, track }
   }), [
     weekCount, startOff, showMilestones, work.projects, work.milestones, work.today, work.readOnly,
-    tasks, blocks, schedules, showRuns, showDue, peekId, projectFilter, l, onSelectItem, onOpenTask,
+    tasks, blocks, schedules, showRuns, showDue, peekId, projectFilter, l, onSelectItem,
   ])
 
   useLayoutEffect(() => {
@@ -210,10 +204,10 @@ export function MonthGridView({
     return () => { observer.disconnect() }
   }, [weeks, rowHeights])
 
-  const activeMilestones = showMilestones ? work.milestones.filter(m => m.at === activeDay && projectFilter(m.project)) : []
-  const activeBlocks = blocks.filter(b => blockOccursOn(b, activeDay, work.today))
-  const activeSchedules = showRuns ? schedules.filter(s => s.day === activeDay) : []
-  const activeDue = showDue ? tasks.filter(task => task.due === activeDay && task.status !== 'canceled') : []
+  const activeMilestones = showMilestones ? work.milestones.filter(m => m.at === cursor && projectFilter(m.project)) : []
+  const activeBlocks = blocks.filter(b => blockOccursOn(b, cursor, work.today))
+  const activeSchedules = showRuns ? schedules.filter(s => s.day === cursor) : []
+  const activeDue = showDue ? tasks.filter(task => task.due === cursor && task.status !== 'canceled') : []
   const totalActiveAgenda = activeMilestones.length + activeBlocks.length + activeSchedules.length + activeDue.length
   const rowTracks = weeks.map(w => w.track).join(' ')
 
@@ -249,7 +243,7 @@ export function MonthGridView({
                         gridColumn: `${String(band.startCol + 1)} / span ${String(band.spanCols)}`,
                         gridRow: band.row + 1,
                       }}
-                      onClick={(e) => { e.stopPropagation(); onOpenMilestone(band.projectId, band.milestone) }}
+                      onClick={(e) => { e.stopPropagation(); onSelectItem({ kind: 'milestone', projectId: band.projectId, title: band.title, at: band.milestone?.at, anchor: e.currentTarget }) }}
                     >
                       <kit.I icon={projectIcon(band.projectId)} size={12} />
                       <span className={css['trunc']}>{band.title}</span>
@@ -265,7 +259,9 @@ export function MonthGridView({
                 const cellBandRows = bands.reduce(
                   (max, b) => (colIdx >= b.startCol && colIdx < b.startCol + b.spanCols ? Math.max(max, b.row + 1) : max), 0,
                 )
-                const markerCount = Math.min(3, lines.length + dayMsCount + (runCount > 0 ? 1 : 0))
+                const markers = new Set(lines.map(line => line.hue))
+                if (dayMsCount > 0) markers.add(LAYER_HUE.milestone)
+                if (runCount > 0) markers.add(LAYER_HUE.run)
                 const maxVisible = fitMonthCellLines(measuredH, cellBandRows, runCount > 0, lines.length)
                 const visibleLines = lines.slice(0, maxVisible)
                 const overflowCount = lines.length - visibleLines.length
@@ -281,7 +277,7 @@ export function MonthGridView({
                     data-out={cellDate.getUTCMonth() !== month || undefined}
                     data-today={off === 0 || undefined}
                     data-weekend={(wd === 0 || wd === 6) || undefined}
-                    data-selected={activeDay === off || undefined}
+                    data-selected={cursor === off || undefined}
                     data-drop={dropDay === off || undefined}
                     onClick={() => { onSelectDay(off) }}
                     onDragOver={(e) => { e.preventDefault(); setDropDay(off) }}
@@ -298,7 +294,7 @@ export function MonthGridView({
                       <button
                         type="button"
                         className={css['monthDayBtn']}
-                        aria-pressed={activeDay === off}
+                        aria-pressed={cursor === off}
                         aria-label={`${fmtDate(off, { month: 'long', day: 'numeric' })} · ${t('cal.dayItems', { p1: lines.length + dayMsCount + runCount })}`}
                         onClick={(e) => { e.stopPropagation(); onSelectDay(off) }}
                       >
@@ -312,10 +308,10 @@ export function MonthGridView({
                     </div>
 
                     <span className={css['monthMarkers']} aria-hidden="true">
-                      {Array.from({ length: markerCount }, (___, mIdx) => <i key={mIdx} />)}
+                      {Array.from(markers, hue => <i key={hue} style={hueStyle(hue)} />)}
                     </span>
 
-                    {cellBandRows > 0 && <div style={{ height: cellBandRows * CELL_ROW_STEP_PX, flex: 'none' }} />}
+                    {cellBandRows > 0 && <div className={css['bandSpacer']} style={{ height: cellBandRows * CELL_ROW_STEP_PX, flex: 'none' }} />}
 
                     {visibleLines.map(item => (
                       <button
@@ -350,21 +346,26 @@ export function MonthGridView({
                     {runCount > 0 && (
                       <button
                         type="button"
-                        className={css['monthRunsBtn']}
+                        className={css['monthRunsBtn']} style={hueStyle(LAYER_HUE.run)}
                         aria-label={agentNames.length > 0 ? `${runText} · ${agentNames.join(', ')}` : runText}
                         onClick={(e) => {
                           e.stopPropagation()
-                          if (runCount === 1) {
-                            const soleRun = runBlocks[0]
-                            if (soleRun !== undefined) {
-                              onSelectItem({ kind: 'block', block: soleRun, dayOff: off, anchor: e.currentTarget })
-                              return
-                            }
-                            const soleSched = daySchedules[0]
-                            if (soleSched !== undefined) {
-                              onSelectItem({ kind: 'schedule', schedule: soleSched, anchor: e.currentTarget })
-                              return
-                            }
+                          const extraRunsCount = runCount > 1 ? runCount : undefined
+                          const soleRun = runBlocks[0]
+                          if (soleRun !== undefined) {
+                            onSelectItem({
+                              kind: 'block', block: soleRun, dayOff: off, anchor: e.currentTarget,
+                              ...(extraRunsCount === undefined ? {} : { extraRunsCount }),
+                            })
+                            return
+                          }
+                          const soleSched = daySchedules[0]
+                          if (soleSched !== undefined) {
+                            onSelectItem({
+                              kind: 'schedule', schedule: soleSched, anchor: e.currentTarget,
+                              ...(extraRunsCount === undefined ? {} : { extraRunsCount }),
+                            })
+                            return
                           }
                           onOpenDayView(off)
                         }}
@@ -382,16 +383,16 @@ export function MonthGridView({
       </div>
 
       <div className={css['agenda']} aria-live="polite">
-        <h3>{fmtDate(activeDay, { month: 'long', day: 'numeric', weekday: 'long' })}</h3>
+        <h3>{fmtDate(cursor, { month: 'long', day: 'numeric', weekday: 'long' })}</h3>
         {totalActiveAgenda === 0 ? (
-          hideEmptyAgenda ? null : <span className={css['planHint']}>{t('cal.nothingOnTheCalendar')}</span>
+          <span className={css['planHint']}>{t('cal.noItemsOnDay')}</span>
         ) : (
           <>
             {activeMilestones.map(ms => (
               <button
                 key={ms.id} type="button" className={css['monthEventBtn']}
-                style={hueStyle(projectCategoryHue(work.projects.find(p => p.id === ms.project), ms.project))}
-                onClick={() => { onOpenMilestone(ms.project, ms) }}
+                style={hueStyle(LAYER_HUE.milestone)}
+                onClick={(e) => { onSelectItem({ kind: 'milestone', projectId: ms.project, title: l(ms.title), at: ms.at, anchor: e.currentTarget }) }}
               >
                 <span className={css['monthEventBar']} aria-hidden="true"><i /></span><span className={css['trunc']}>{l(ms.title)}</span>
               </button>
@@ -399,8 +400,8 @@ export function MonthGridView({
             {activeBlocks.map(b => (
               <button
                 key={b.id} type="button" className={css['monthEventBtn']}
-                style={hueStyle(blockCategoryHue(b, work.projects, tasks))}
-                onClick={(e) => { onSelectItem({ kind: 'block', block: b, dayOff: activeDay, anchor: e.currentTarget }) }}
+                style={hueStyle(LAYER_HUE[b.kind === 'run' ? 'run' : 'own'])}
+                onClick={(e) => { onSelectItem({ kind: 'block', block: b, dayOff: cursor, anchor: e.currentTarget }) }}
               >
                 <span className={css['monthEventBar']} aria-hidden="true"><i /></span>
                 <span className={css['tnum']} style={{ color: 'var(--dsw-text-3)' }}>{fmtHour(b.from)}</span>
@@ -409,9 +410,10 @@ export function MonthGridView({
             ))}
             {activeSchedules.map(s => (
               <button
-                key={s.id} type="button" className={css['monthEventBtn']} style={hueStyle('indigo')}
+                key={s.id} type="button" className={css['monthEventBtn']} style={hueStyle(LAYER_HUE.run)}
                 onClick={(e) => { onSelectItem({ kind: 'schedule', schedule: s, anchor: e.currentTarget }) }}
               >
+                <span className={css['monthEventBar']} aria-hidden="true"><i /></span>
                 <Who id={s.owner} size={16} />
                 <span className={css['tnum']} style={{ color: 'var(--dsw-text-3)' }}>{fmtHour(s.from)}</span>
                 <span className={css['trunc']}>{s.title}</span>
@@ -420,8 +422,8 @@ export function MonthGridView({
             {activeDue.map(task => (
               <button
                 key={task.id} type="button" className={css['monthEventBtn']}
-                style={hueStyle(projectCategoryHue(work.projects.find(p => p.id === task.project), task.project))}
-                data-done={task.status === 'done' || undefined} onClick={() => { onOpenTask(task.id) }}
+                style={hueStyle(LAYER_HUE.due)}
+                data-done={task.status === 'done' || undefined} onClick={(e) => { onSelectItem({ kind: 'task', task, anchor: e.currentTarget }) }}
               >
                 <span className={css['monthEventBar']} aria-hidden="true"><i /></span><span className={css['trunc']}>{l(task.title)}</span>
               </button>

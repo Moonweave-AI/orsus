@@ -80,12 +80,12 @@ describe('python layers', () => {
 })
 
 describe('env-docparse-grobid', () => {
-  it('supplies the GUI services through the shipped catalog for both image references', () => {
+  it('uses the base GUI services without the managed desktop overlay for both GROBID references', () => {
     const catalogPath = `${IMAGES_DIR}images.json`
     const catalog = new ImageCatalogService(loadCatalog(catalogPath), Config({ catalogPath }))
     const image = catalog.resolve('env-docparse-grobid')
     const gui = catalog.resolve('env-gui')
-    const services = catalog.lazyServicesOf(gui.ref)
+    const services = gui.entry.lazyServices
     expect(services.map(service => service.name)).toEqual(['display', 'dbus', 'desktop', 'vnc', 'novnc', 'browser'])
     expect(catalog.lazyServicesOf(image.ref)).toEqual(services)
     expect(catalog.lazyServicesOf(image.platformRef)).toEqual(services)

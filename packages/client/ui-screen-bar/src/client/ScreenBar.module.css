@@ -129,6 +129,11 @@
   color: var(--dsw-agent-fg);
 }
 
+.grip[data-tone='person'] .avatar {
+  background: color-mix(in oklch, var(--dsw-info-dot) 18%, transparent);
+  color: var(--dsw-text-1);
+}
+
 .grip[data-tone='review'] .avatar {
   background: var(--dsw-warn-bg);
   color: var(--dsw-warn-fg);
@@ -380,6 +385,9 @@
 }
 
 .liveTag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dsw-space-1);
   flex: none;
   color: var(--dsw-text-3);
   font-weight: var(--dsw-font-weight-medium);
@@ -401,6 +409,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dsw-text-1);
+}
+
+.earlier {
+  border-top: var(--dsw-border-width) solid var(--dsw-border-default);
+  padding-top: var(--dsw-space-1);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-12);
+  color: var(--dsw-text-2);
 }
 
 .sheet[data-kind='suggestions'] {
@@ -662,6 +678,27 @@
 
 .dockTile:hover {
   transform: scale(1.06);
+}
+
+/* Sits in the icon's top right corner, where resting the pointer does not open the bar. */
+.dockStop {
+  position: absolute;
+  top: 0;
+  right: -6px;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-full);
+  background: var(--dsw-bg-raised);
+  color: var(--dsw-text-1);
+  cursor: pointer;
+}
+
+.dockStop:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
 }
 
 .dockGlyph {
@@ -993,4 +1030,71 @@
   .introSheet {
     animation: none;
   }
+}
+
+/* A bar that waits for the person is ringed, so take-over and approval stand out from running work. */
+.container:has(.grip[data-tone='review']) {
+  box-shadow: 0 0 0 1px var(--dsw-warn-fg), 0 8px 28px color-mix(in oklch, var(--dsw-warn-fg) 24%, transparent);
+}
+
+.actionButton {
+  transition: transform var(--dsw-dur-move) var(--dsw-ease-out), filter var(--dsw-dur-move) var(--dsw-ease-out);
+}
+
+.actionButton:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .actionButton[data-variant='primary']:not(:disabled):hover {
+    filter: brightness(1.08);
+  }
+}
+
+.liveOperation {
+  animation: dsw-enter var(--dsw-dur-move) var(--dsw-ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actionButton {
+    transition: none;
+  }
+
+  .liveOperation {
+    animation: none;
+  }
+}
+
+.finishedSteps {
+  min-height: 0;
+}
+
+/* A short work area (a small screen at 150 or 200 percent scaling) scrolls the sheet instead of clipping it. */
+.stage {
+  max-height: 100vh;
+}
+
+.container,
+.sheetHost {
+  min-height: 0;
+}
+
+.sheetHost {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pill {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .container {
+    transition: transform var(--dsw-dur-move) var(--dsw-ease-out), box-shadow var(--dsw-dur-move) var(--dsw-ease-out);
+  }
+}
+
+/* The person has control: the frame turns the same blue as the screen edge. */
+.container:has(.grip[data-tone='person']) {
+  box-shadow: 0 0 0 2px var(--dsw-info-dot), 0 8px 28px color-mix(in oklch, var(--dsw-info-dot) 24%, transparent);
 }

@@ -7,7 +7,6 @@
  * @module @moonweaveai/orsus-experimental-environment-egress/gateway
  */
 
-import { rm } from 'node:fs/promises'
 import { createServer, type ClientRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'node:https'
 import type { Server as NetServer, Socket } from 'node:net'
@@ -15,11 +14,12 @@ import { Transform, type Readable } from 'node:stream'
 import type { CredentialProvider } from '@moonweaveai/orsus-credentials'
 import type { EgressPosture, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { assertNever } from '@moonweaveai/orsus-util-values'
+import type { HostRoute } from './host-route.ts'
 import { EgressError, toEgressErrorPayload } from './errors.ts'
 import { endToEndHeaders } from './headers.ts'
 import { isValidServiceName, normalizeRepositoryPath } from './policy.ts'
 import { drainRequestBody } from './request-drain.ts'
-import { chmodUnixSocket, prepareSocketDirectory } from './sockets.ts'
+import { chmodUnixSocket, prepareSocketDirectory, removeUnixSocket } from './sockets.ts'
 import type {
   EgressAuditEvent,
   EgressPolicyRecord,
@@ -56,6 +56,8 @@ export interface GatewayRuntimeContext {
    * Consulted on every request and on every streamed chunk; the reason is shown to the environment and audited.
    */
   readonly authorizeCredential: (credential: string) => string | undefined
+  /** Host-only route for ordinary upstream connections. */
+  readonly route?: HostRoute
   /** Optional custom upstream TCP dialer for loopback test routing. */
   readonly dialUpstream?: UpstreamDialer | undefined
 }
@@ -90,7 +92,7 @@ interface ParsedServiceRoute {
 export async function startGatewayServer(runtime: GatewayRuntimeContext): Promise<GatewayServerHandle> {
   const socketPath = runtime.sockets.gateway
   await prepareSocketDirectory(runtime.spec.socketRoot, runtime.sockets.directory)
-  await rm(socketPath, { force: true })
+  await removeUnixSocket(socketPath)
 
   const unixSockets = new Set<Socket>()
   const upstreamRequests = new Set<ClientRequest>()
@@ -126,7 +128,7 @@ export async function startGatewayServer(runtime: GatewayRuntimeContext): Promis
     for (const upstreamReq of [...upstreamRequests]) upstreamReq.destroy()
     await closeTrackedServer(unixServer, unixSockets)
     await Promise.allSettled([...inFlight])
-    await rm(socketPath, { force: true })
+    await removeUnixSocket(socketPath)
   }
 
   try {
@@ -716,6 +718,13 @@ async function forwardToUpstreamHttps(
 
   const port = targetUrl.port === '' ? 443 : Number(targetUrl.port)
   const dialer = runtime.dialUpstream
+  const socket = dialer === undefined
+    ? await runtime.route?.tunnel(targetUrl, targetUrl.hostname, clientRes, state.shutdown, runtime.spec.upstreamTimeoutMs)
+    : dialer(targetUrl.hostname, port)
+  if (clientRes.destroyed || state.shutdown.aborted || exchange.revokeIfRefused()) {
+    socket?.destroy()
+    return
+  }
   const upstreamCaPems = runtime.spec.upstreamCaPems
   const requestOptions: HttpsRequestOptions = {
     agent: false,
@@ -729,10 +738,7 @@ async function forwardToUpstreamHttps(
     rejectUnauthorized: true,
     timeout: runtime.spec.upstreamTimeoutMs,
     ...(upstreamCaPems.length === 0 ? {} : { ca: [...upstreamCaPems] }),
-    ...(dialer === undefined ? {} : {
-      // Supply a raw TCP socket connected by the test dialer; Node wraps it with real TLS + SNI.
-      socket: dialer(targetUrl.hostname, port),
-    }),
+    ...(socket === undefined ? {} : { socket }),
   }
 
   await new Promise<void>((resolve) => {

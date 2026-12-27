@@ -114,7 +114,7 @@ export function WorkingSection({
                   else onOpenAgents?.()
                 }}
               >
-                <kit.PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={32} activity="tool" presence />
+                <kit.PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={32} presence />
                 <span className={css.workBody}>
                   <span className={css.workNameRow}>
                     <b className={css.workName}>{agent.name}</b>

@@ -163,13 +163,12 @@ describe('TrendChart plan and 3-point linear pace forecast', () => {
       { at: start + 10 * DAY, value: 6 },
       { at: start + 30 * DAY, value: 18, note: 'Onboarding shipped' },
       { at: start + 50 * DAY, value: 30 },
-    ]), now, t, { maxMarks: 2, detailedTicks: true })
+    ]), now, t, { detailedTicks: true })
     expect(behindSeries.recordedCount).toBe(3)
     expect(behindSeries.forecast).toBeDefined()
     expect(behindSeries.forecast?.x).toBe(1)
     expect(behindSeries.forecastPct).toBe(60)
-    expect(behindSeries.marks).toHaveLength(1)
-    expect(behindSeries.marks[0]?.label).toContain('Onboarding shipped')
+    expect(behindSeries.points.filter(point => point.text?.includes('Onboarding shipped'))).toHaveLength(1)
 
     const aheadSeries = buildGoalTrend(baseGoal([
       { at: start + 10 * DAY, value: 20 },
@@ -250,7 +249,7 @@ describe('goal curve', () => {
   const curveOf = (history: { at: number; value: number }[], checkins: GoalFields['checkins'] = []) => buildGoalTrend({
     startsAt: start, endsAt: start + 100 * DAY, progress: (history.at(-1)?.value ?? 0) / 10, state: 'active', checkins,
     krs: [{ id: 'kr', name: 'Pages', start: 0, current: history.at(-1)?.value ?? 0, target: 10, unit: '', progress: 0, updatedAt: start, history }],
-  }, start + 50 * DAY, t, { maxMarks: 1 })
+  }, start + 50 * DAY, t, { readCheckIns: true })
 
   it('draws values entered on one day as one step and forecasts only from separate steps', () => {
     const day = start + 50 * DAY
@@ -261,11 +260,13 @@ describe('goal curve', () => {
     expect(apart.forecastPct).toBe(100)
   })
 
-  it('puts a check-in mark on the drawn line between two values', () => {
-    const { marks } = curveOf(
+  it('reads a check-in between two values without increasing the recorded count', () => {
+    const { points, recordedCount } = curveOf(
       [{ at: start + 10 * DAY, value: 2 }, { at: start + 50 * DAY, value: 6 }],
       [{ id: 'c', who: 'p', at: start + 30 * DAY, text: 'Export stuck', health: 'risk' }],
     )
-    expect(marks[0]).toEqual({ x: 0.3, y: expect.closeTo(0.4, 3) as number, label: 'Export stuck' })
+    expect(recordedCount).toBe(2)
+    expect(points.find(point => point.x === 0.3)?.y).toBeCloseTo(0.4)
+    expect(points.find(point => point.x === 0.3)?.text).toContain('Export stuck')
   })
 })

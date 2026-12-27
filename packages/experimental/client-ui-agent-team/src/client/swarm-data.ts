@@ -165,6 +165,10 @@ export interface SwarmOrgCounts {
 
 /** Trace span enriched with human-gate metadata. */
 export interface NormalizedSwarmSpan extends SwarmSpanSnapshot, OtherTeamAgents {
+  /** Owning session and original event category for grouping recorded work. */
+  readonly recordedSession?: string
+  readonly recordedKind?: SwarmHistorySpanRecord['kind']
+  readonly recordedStatus?: SwarmHistorySpanRecord['status']
   /** Actor category for mixed agent/human collaboration waves. */
   readonly actorKind?: 'agent' | 'human'
   /** Step-level collaboration status when distinct from span status (e.g. `'input-required'` for human gates). */
@@ -1811,6 +1815,9 @@ function convertHistorySpan(
     ...record.parentSpanId === undefined ? {} : { parentSpanId: liveEventId(record, record.parentSpanId) as TeamSpanId },
     agentId: record.agentId,
     agentName: record.agentName,
+    ...(record.sessionId === undefined ? {} : { recordedSession: record.sessionId }),
+    recordedKind: record.kind,
+    recordedStatus: record.status,
     kind: mapHistorySpanKind(record.kind),
     label: summarizeSpanLabel(record.label),
     startMs: record.startMs,
@@ -2105,7 +2112,8 @@ function getPreindexedHistoryWindow(
 
   const spanMap = new Map<string, NormalizedSwarmSpan>()
   for (const record of history.spans) {
-    if (!inScope(record)) continue
+    // A work session can stay open across many turns. Its lifetime is not an invocation.
+    if (!inScope(record) || (record.source === 'work-run' && record.id.startsWith('comms-session:'))) continue
     const converted = convertHistorySpan(record, null)
     markOtherTeam(record, converted.id)
     const otherTeam = otherTeams.get(converted.id)

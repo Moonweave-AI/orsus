@@ -3,6 +3,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/inbox/request
  */
 
+import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxRequest, InboxText } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { zh, type CommsInboxKey } from './locales.ts'
 import type { InboxTranslate } from './model.ts'
@@ -60,6 +61,8 @@ function paramsOf(text: InboxText, t: InboxTranslate, nameOf: (id: string) => st
       out[name] = plainJson(raw)
     } else if (name === 'plugin') {
       out[name] = raw.replace(/^(?:bundle|connector|mcp):/u, '')
+    } else if (name === 'tool') {
+      out[name] = toolDisplayName(raw)
     } else if (name !== 'id' || /^[A-Z][A-Z0-9]*-\d+$/u.test(raw)) {
       // Readable keys such as CAN-12 are shown; other record ids are not.
       out[name] = raw
@@ -103,7 +106,8 @@ export function requestValues(args: string | undefined): string | undefined {
  */
 export function wordedText(text: InboxText | undefined, t: InboxTranslate): string | undefined {
   if (text === undefined) return undefined
-  return sentence(`wording.${text.key}`, Object.fromEntries(Object.entries(text.params ?? {}).map(([name, value]) => [name, String(value)])), t)
+  return sentence(`wording.${text.key}`, Object.fromEntries(Object.entries(text.params ?? {}).map(([name, value]) =>
+    [name, name === 'tool' ? toolDisplayName(String(value)) : String(value)])), t)
 }
 
 /**

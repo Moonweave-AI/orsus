@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-ui-session-workbench",
   "description": "Session right-sidebar workbench: Start launcher, Git Review, Workspace Files editor, and parallel Side Question chat",
-  "version": "0.2.0-beta.4",
+  "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
   },
@@ -99,6 +99,7 @@
     "@moonweaveai/orsus-subprocess": "workspace:*",
     "@moonweaveai/orsus-subprocess-local": "workspace:*",
     "@moonweaveai/orsus-tool-todo": "workspace:*",
+    "@moonweaveai/orsus-util-crypto": "workspace:*",
     "@moonweaveai/orsus-util-workspace-path": "workspace:*",
     "@moonweaveai/orsus-working-directory": "workspace:*",
     "@testing-library/react": "^16.3.3",

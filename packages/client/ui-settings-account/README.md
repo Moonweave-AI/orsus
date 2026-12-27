@@ -13,6 +13,8 @@ When the server rejects the stored account credential, the client clears the dis
 
 ## Summary
 
+Usage rankings keep conversation names and totals within their card and omit generated automation identifiers.
+
 The Account settings section displays Orsus login state and offers browser sign-in and cancellation; the sidebar account menu provides Platform sign-out. Desktop users also receive a resumable introduction to account credit and presentation preferences. Its final page shows the active choices before saving them and opening the workspace.
 
 The sign-in dialog offers network troubleshooting only for `no-response` failures. HTTP, business, response-validation, storage, and account-stream failures retain the generic retry message.

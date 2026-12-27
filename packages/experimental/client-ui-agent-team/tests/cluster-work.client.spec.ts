@@ -5,7 +5,7 @@ import type { SwarmAgentNode, SwarmViewModel } from '../src/client/swarm-data.ts
 import type { ClusterTimelineSegment } from '../src/client/cluster-types.ts'
 import { deriveClusterView } from '../src/client/cluster-model.ts'
 import {
-  agentRuns, instantOfDayHour, laneSegments, missionTasks, openRequestOf, placeSegments, recordedSteps, resolveAgentWork, traceRows,
+  agentRuns, instantOfDayHour, laneSegments, missionTasks, openRequestOf, placeSegments, resolveAgentWork, traceRows,
   type LaneSegmentInput,
 } from '../src/client/cluster-work.ts'
 
@@ -57,43 +57,13 @@ describe('resolveAgentWork', () => {
   })
 })
 
-describe('a mission opened from Messages', () => {
-  const waves = [
-    { id: 'w-1' as never, label: 'Weekly report', summary: 'Write the weekly report', parentAgent: 'lead', memberNames: ['atlas'],
-      status: 'completed' as const, taskIds: ['t-1' as never, 't-2' as never] },
-    { id: 'w-2' as never, label: 'Without steps', parentAgent: 'lead', memberNames: [], status: 'completed' as const },
-  ]
-  const steps = [
-    { id: 't-1', subject: 'Collect figures', status: 'completed' }, { id: 't-2', subject: 'Write the text', status: 'completed', blockedBy: ['t-1'] },
-    { id: 't-3', subject: 'Something else', status: 'in_progress' },
-  ].map(step => ({ description: '', ownerName: 'atlas', blockedBy: [], writeScopes: [], ...step }))
-  const viewOf = (selectedMissionId: string | null) => deriveClusterView({
-    model: { waves: waves.map(wave => ({ taskIds: [], ...wave })), tasks: steps, agents: [], handoffs: [], owners: [], spans: [] },
-    org: org({ people: [{ id: 'atlas', kind: 'agent', name: 'Atlas', status: 'active' }], tasks: [{ id: 'T-1', title: 'Ship it', status: 'todo', assignee: 'atlas', project: 'p-a' }] }),
-    fleet: { runs: [], fanOuts: [], harnesses: [] }, zoomWindow: '1h', statusFilter: 'all', selectedAgentId: null, selectedMissionId, queueOrder: [],
-    sessionScoped: false, activeLeadSessionId: null, readOnly: false, nowMs: NOW, t: ((key: string) => key) as never,
-    sessionProjections: {}, statusRunningById: {}, roster: null, activities: [],
-  } as never)
-
-  it('shows the finished steps of that mission, not those of another one', () => {
-    const view = viewOf('wave:w-1')
-    expect(view.selectedMission).toMatchObject({ title: 'Weekly report', doneSteps: 2, totalSteps: 2 })
-    expect(view.mapNodes.map(node => node.title)).toEqual(['Write the weekly report', 'Collect figures', 'Write the text'])
-    expect(viewOf('wave:w-2').mapNodes.map(node => node.title)).toEqual(['Without steps'])
-  })
-
-  it('shows an empty map for a mission without a record', () => {
-    expect(viewOf('wave:gone').selectedMission).toBeUndefined()
-    expect(viewOf('wave:gone').mapNodes).toEqual([])
-  })
-})
-
 describe('handoff lines between lanes', () => {
   const worker = (id: string, name: string, displayName: string) => ({
     id, name, displayName, avatarSeed: id, role: 'teammate', status: 'running', machineState: 'executing', inActiveSwarm: true,
     assignedTasks: [], waitingItems: [], tokenIn: 0, tokenOut: 0,
   })
   const linesOf = (handoff: object) => deriveClusterView({
+    work: [],
     model: {
       waves: [{ id: 'w-1', label: 'Wave', status: 'running', taskIds: [], parentAgent: 'lead', memberNames: ['writer', 'checker'] }],
       agents: [worker('s-1', 'writer', 'Vera Chen'), worker('s-2', 'checker', 'Fact checker')],
@@ -101,7 +71,7 @@ describe('handoff lines between lanes', () => {
       tasks: [], owners: [], spans: [],
     },
     org: org({}), fleet: { runs: [], fanOuts: [], harnesses: [], pendingApprovals: [] }, zoomWindow: '1h', statusFilter: 'all', selectedAgentId: null,
-    selectedMissionId: null, queueOrder: [], sessionScoped: false, activeLeadSessionId: null, readOnly: false, nowMs: NOW,
+    queueOrder: [], sessionScoped: false, activeLeadSessionId: null, readOnly: false, nowMs: NOW,
     t: ((key: string) => key) as never, sessionProjections: {}, statusRunningById: {}, roster: null, activities: [],
   } as never).missions.flatMap(mission => mission.dependencies.map(line => [line.fromAgentId, line.toAgentId]))
 
@@ -110,6 +80,29 @@ describe('handoff lines between lanes', () => {
     expect(linesOf({ fromAgent: 'lead', toAgent: 'lead', ends: { from: 's-2', to: 's-1' } })).toEqual([['s-2', 's-1']])
     // A handoff of another team with the same names draws no line here.
     expect(linesOf({ ends: { from: 'other-1', to: undefined } })).toEqual([])
+  })
+})
+
+describe('time of a step', () => {
+  it('counts the runs of a Session, not the rest between them', () => {
+    const run = (id: string, fromMin: number, toMin: number) =>
+      ({ id, startMs: NOW + fromMin * MIN, endMs: NOW + toMin * MIN, status: 'done' })
+    const [scout] = deriveClusterView({
+      work: [{
+        id: 'session:s', kind: 'chat', title: 'Sort dependencies', agentId: 'scout', agentName: 'Scout', state: 'done', updatedAt: NOW, toolCalls: 0,
+        runs: [run('a', -544, -542), run('b', -3, 0)],
+      }],
+      model: {
+        waves: [], tasks: [], handoffs: [], owners: [], spans: [],
+        agents: [{ ...agent('scout'), avatarSeed: 'scout', assignedTasks: [], waitingItems: [], tokenIn: 0, tokenOut: 0, status: 'idle' }],
+      },
+      org: org({}), fleet: { runs: [], fanOuts: [], harnesses: [], pendingApprovals: [] }, zoomWindow: '1h', statusFilter: 'all', selectedAgentId: null,
+      queueOrder: [], sessionScoped: false, activeLeadSessionId: null, readOnly: false, nowMs: NOW,
+      t: ((key: string, values?: { min?: string }) => values?.min ?? key) as never,
+      sessionProjections: {}, statusRunningById: {}, roster: null, activities: [],
+    } as never).allAgents
+    expect(scout?.steps.map(step => step.meta)).toEqual(['5'])
+    expect(scout?.outputLines).toEqual(['✓ Sort dependencies (5)'])
   })
 })
 
@@ -132,25 +125,6 @@ describe('openRequestOf', () => {
     expect(openRequestOf(inbox, undefined)?.id).toBe('newer')
     expect(openRequestOf(inbox, run)?.id).toBe('newer')
     expect(openRequestOf(inbox.slice(2), run)).toBeUndefined()
-  })
-})
-
-describe('recordedSteps', () => {
-  it('joins the two records of one step, keeps one step going on, and keeps no end where none was recorded', () => {
-    const span = (id: string, label: string, startMs: number, extra: object = {}): SwarmViewModel['spans'][number] =>
-      ({ id, label, startMs, status: 'ok', ...extra } as never)
-    expect(recordedSteps([
-      span('b', 'Read the ticket', 1_100, { status: 'running' }),
-      span('a', 'Read the ticket', 1_000, { endMs: 9_000 }),
-      span('c', 'Run the tests', 10_000),
-      span('d', 'Write the fix', 20_000, { status: 'running' }),
-      span('e', 'Read the ticket', 60_000, { status: 'running' }),
-    ])).toEqual([
-      { id: 'a', label: 'Read the ticket', startMs: 1_000, endMs: 9_000, status: 'ok' },
-      { id: 'c', label: 'Run the tests', startMs: 10_000, status: 'ok' },
-      { id: 'd', label: 'Write the fix', startMs: 20_000, status: 'ok' },
-      { id: 'e', label: 'Read the ticket', startMs: 60_000, status: 'running' },
-    ])
   })
 })
 
@@ -261,5 +235,51 @@ describe('missionTasks', () => {
       { ...task, id: '4', status: 'canceled' }, { ...task, id: '5', status: 'progress', trashed: true }, { ...task, id: '6', status: 'todo', project: 'p-b' },
     ] }), 'p-a')
     expect(kept.map(t => t.id)).toEqual(['1', '2'])
+  })
+})
+
+describe('shared agent activity', () => {
+  const invocation = (id: string, agentId: string) => ({
+    id, kind: 'chat', title: id, agentId, agentName: agentId, state: 'done', updatedAt: NOW, toolCalls: 0,
+    runs: [{ id: `${id}:1`, startMs: NOW - MIN, endMs: NOW, status: 'done' }],
+  })
+  const project = (running: boolean) => deriveClusterView({
+    work: [invocation('session:old', 'atlas'), invocation('worker:cli', 'worker')],
+    model: {
+      waves: [], tasks: [], handoffs: [], owners: [],
+      agents: [{ ...agent('atlas'), avatarSeed: 'atlas', assignedTasks: [], waitingItems: [], tokenIn: 0, tokenOut: 0, status: 'running' }],
+      spans: [
+        { id: 'run:r', agentId: 'atlas', agentName: 'atlas', kind: 'worker', label: 'Build', startMs: NOW - MIN, endMs: NOW, status: 'ok' },
+        { id: 'turn:old:1', recordedSession: 'old', agentId: 'atlas', agentName: 'atlas', kind: 'worker', label: 'Build turn', startMs: NOW - MIN, endMs: NOW, status: 'ok' },
+        { id: 'tool', parentSpanId: 'run:r', agentId: 'atlas', agentName: 'atlas', kind: 'tool', label: 'Compile', startMs: NOW - MIN, endMs: NOW, status: 'ok' },
+      ],
+    },
+    org: org({
+      workSessions: [{ id: 'a', agent: 'atlas', sessionId: 'old', status: 'running' }, { id: 'b', agent: 'atlas', sessionId: 'new' }],
+      runs: [{ id: 'r', title: 'Build', agent: 'atlas', session: 'old', status: 'done', startedAt: NOW - MIN, endedAt: NOW }],
+      tasks: [{ id: 'tx', title: 'Ship', status: 'todo', assignee: 'atlas', project: 'p-a' },
+        { id: 'ty', title: 'Invoice', status: 'todo', assignee: 'atlas', project: 'p-b' }],
+    }),
+    statusRunningById: { old: false, new: running }, sessionProjections: {}, roster: null, activities: [],
+    fleet: {
+      runs: [{
+        runId: 'cli', harnessId: 'worker', label: 'atlas', status: 'completed', telemetry: { totalTokens: 0 },
+        startedAt: NOW - MIN, endedAt: NOW, toolCalls: [{ callId: 'c', toolName: 'Read', summary: 'private payload', status: 'completed' }],
+      }],
+      fanOuts: [], harnesses: [], pendingApprovals: [],
+    },
+    zoomWindow: '1h', statusFilter: 'all', selectedAgentId: null, queueOrder: [],
+    sessionScoped: false, activeLeadSessionId: null, readOnly: false, nowMs: NOW, t: ((key: string) => key) as never,
+  } as never)
+
+  it('selects a running sibling and clears stale persisted activity when all sessions have stopped', () => {
+    expect(project(true).allAgents[0]).toMatchObject({ state: 'working', sessionId: 'new' })
+    expect(project(false).counts.working).toBe(0)
+  })
+
+  it('counts each invocation of the work set once, whatever other records say of it', () => {
+    const view = project(false)
+    expect(view.finishedToday).toHaveLength(2)
+    expect(view.queueItems.find(item => item.id === 'worker:cli')?.stage).toBe('completed')
   })
 })

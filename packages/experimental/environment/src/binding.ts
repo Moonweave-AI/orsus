@@ -79,6 +79,8 @@ export interface EnvironmentBindOptions {
   readonly projectId?: string | undefined
   /** Owner to lease from instead of the one the mode selects; inheriting Agents use their parent's. */
   readonly owner?: EnvironmentOwner | undefined
+  /** An explicit device selection must lease this record or fail without provisioning a substitute. */
+  readonly environmentId?: EnvironmentId | undefined
   /** Structured degradation reason when an isolated request fell back to the Host world. */
   readonly degradedReason?: EnvironmentDegradedReason | undefined
   /** Original isolated section to upgrade to once a container runtime becomes available. */
@@ -202,6 +204,21 @@ export function environmentOverlay(connection: string, world: EnvironmentOverlay
 }
 
 const OPEN_RECORD_STATES: ReadonlySet<EnvironmentRecord['state']> = new Set(['provisioning', 'running', 'suspended', 'stopped'])
+
+/**
+ * Prefer the bound record, then a running desktop over an unused sibling from an earlier creation race.
+ * @param records - Candidates already filtered by owner and provider.
+ * @param bound - Current Session target, if known.
+ * @returns Preferred record, retaining registration order for ties.
+ */
+export function preferredEnvironmentRecord(records: readonly EnvironmentRecord[], bound?: EnvironmentId): EnvironmentRecord | undefined {
+  return records.find(record => record.id === bound)
+    ?? records.find(record => record.state === 'running')
+    ?? records.find(record => record.state === 'suspended' || record.state === 'stopped')
+    ?? records.find(record => record.state === 'provisioning')
+    ?? records[0]
+}
+
 
 /**
  * Latest logged facts of a Session, read from the `environmentBinding` projection of its `environment/*` records.
@@ -720,18 +737,32 @@ export class EnvironmentBindings extends Service {
     const request: EnvironmentRequest = wantsHost
       ? { ...section.request, provider: 'host', providers: undefined }
       : { ...section.request, profile: section.request?.profile ?? 'isolated' }
-    const existing = environments.list({ owner }).find((record) => {
-      if (excludeEnvironmentId !== undefined && record.id === excludeEnvironmentId) return false
-      if (!OPEN_RECORD_STATES.has(record.state)) return false
-      if (wantsHost) return record.provider === 'host'
-      if (request.provider !== undefined) {
-        if (record.provider !== request.provider) return false
-        return request.image === undefined || record.image === request.image
-      }
-      return record.provider !== 'host' && record.provider !== 'ssh'
-    })
+    const matching = (): EnvironmentRecord | undefined => {
+      const candidates = environments.list({ owner }).filter((record) => {
+        if (options.environmentId !== undefined && record.id !== options.environmentId) return false
+        if (excludeEnvironmentId !== undefined && record.id === excludeEnvironmentId) return false
+        if (!OPEN_RECORD_STATES.has(record.state)) return false
+        if (wantsHost) return record.provider === 'host'
+        if (request.provider !== undefined) {
+          if (record.provider !== request.provider) return false
+          return request.image === undefined || record.image === request.image
+        }
+        return record.provider !== 'host' && record.provider !== 'ssh'
+      })
+      return owner.kind === 'resident' ? preferredEnvironmentRecord(candidates) : candidates[0]
+    }
+    let existing = matching()
+    if (options.environmentId !== undefined && existing === undefined) {
+      throw new EnvironmentError('The selected computer is no longer available. Refresh the device list.', 'ENVIRONMENT_INVALID_STATE')
+    }
     const actor = ephemeral ? EPHEMERAL_ACTOR : { kind: 'system', id: 'environment-binding' } as const
-    const record = existing ?? await environments.provision(await environments.resolve(request), owner, actor)
+    let record: EnvironmentRecord
+    if (existing === undefined) {
+      const spec = await environments.resolve(request)
+      // Preparing the engine can take longer than a concurrent manual desktop creation.
+      if (owner.kind === 'resident' && spec.provider === 'docker') existing = matching()
+      record = existing ?? await environments.provision(spec, owner, actor)
+    } else record = existing
     const created = existing === undefined
     const cleanup = async (): Promise<void> => {
       if (ephemeral && created) await this.destroyQuietly(agent, record.id)

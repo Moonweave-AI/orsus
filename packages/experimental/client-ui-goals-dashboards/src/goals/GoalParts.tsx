@@ -44,6 +44,10 @@ export interface GoalApprovalItem {
 
 /** One activity log entry shown on the Goal detail page. */
 export interface GoalActivityItem {
+  /** A tool wrote the entry under a human principal without a bound resident. */
+  readonly agentAuthored?: true | undefined
+  /** Member on whose behalf an agent performed the action. */
+  readonly forMember?: string | undefined
   readonly id: string
   readonly actorId: string
   readonly text: string

@@ -27,6 +27,10 @@ Use `Sheet` for a dismissible side editor, `ConflictNotice` for revision recover
 <a id="use-this-package"></a>
 ## Use this package
 
+In kit menus, a background marks keyboard focus. A checkmark identifies the current option.
+
+An explicit Session id opens history even if the catalog is incomplete. Only creation binds an agent. Callers set `continueExisting` to send a new prompt when reopening a Session.
+
 Inside the application frame, the default dialog and sheet header places its heading at the end of the navigation trail. Returning to a parent invokes the dialog’s close action and respects a pending edit or confirmation.
 
 `Sheet` is a square trailing-edge panel over a light, unblurred scrim. An application can provide two optional contexts. Under `RightPanelContext`, a top-level sheet holds the single right panel: it renders at once when the slot is free; otherwise it first asks the holder to close, and when the holder refuses it never renders and its `onClose` runs. A sheet nested in another dialog does not claim. Inside `SidePeekContext`, a sheet renders as a region covering the peek body, with a back control named by `closeLabel` in place of a second dialog; it keeps the shared focus trap and Escape order and registers with the peek, which asks it to close before replacing the body. A sheet counts as refusing when it is still mounted after its `onClose` returns.
@@ -72,7 +76,7 @@ Check this table before writing a control in a feature package. A plugin cannot 
 | `GlyphPicker` | Popover panel for choosing an icon, emoji or image: line tabs, tint swatches, search, 12-column grids with arrow, Home and End keys, recently used emoji and skin tones. The owner supplies the icon set, emoji groups and labels and encodes the saved value. |
 | `Figure`, `ChangeChip` | `Figure` writes one or more numbers with a quiet unit in three sizes. `ChangeChip` shows the change against an earlier period as an arrow, an amount and a sentiment; `label` says it as a sentence. |
 | `Spark` | Small picture of recorded values, as columns for amounts per day or as a line for a level, with the first and last date. The pointer and the arrow keys read exact values. Nothing is drawn for fewer than two values. |
-| `StatCard`, `StatRow`, `TrayCard` | `StatCard` holds one figure with its label, optional change and one picture, and can open a page. `StatRow` places such cards side by side. `TrayCard` puts a title, a hint and actions above an inset body. |
+| `StatCard`, `StatRow`, `TrayCard` | `StatCard` holds one figure with its label, optional change and one picture, and can open a page. `StatRow` places such cards side by side. `TrayCard` puts a title, a hint and actions above an inset body. In a card narrower than 560px a picture placed beside the figure moves below it. |
 | `WeekCard`, `weekFigure` | `weekFigure` groups recorded events by local day and compares the last seven days with the seven before; it returns nothing without a recent record. `WeekCard` shows such a quantity as a `StatCard` with its change and a `Spark`; `countWriting` and `durationWriting` write the amounts. |
 | `SplitBar`, `StrokeMeter`, `RankBars`, `HourGrid` | Pictures of what a whole is made of: one bar in parts, upright strokes, ranked rows with bars, and squares per hour or day. Names and amounts always stand as text beside the drawing. |
 | `IconTile`, `categoryHueOf`, `hueStyle` | Coloured rounded square behind a category icon, in one of the fixed category hues; `variant` selects a soft tint or a solid fill. |
@@ -84,7 +88,7 @@ Check this table before writing a control in a feature package. A plugin cannot 
 | `TreeRow`, `useTreeKeys` | 32px tree row with depth indent, chevron, icon, label and meta, shared by every tree and folder list. `useTreeKeys()` returns the container `onKeyDown`: arrow keys, Home, End, Left and Right to fold, expand or climb, and typeahead by name. Rows expose `data-tree-*` attributes; `onOpen` activates the row and `onToggle` the chevron. |
 | `TaskStatusIcon` | The status circle of a task, drawn at the caller's size; used by projects and by the task linked to a database row. |
 | `EmptyState`, `Skeleton`, `SkeletonRows`, `Avatar` | `EmptyState` is one left-aligned column in the middle of its area: line art (`illustration`) or an `icon` for a card, a `title`, a `body` saying what the place is for, an optional `hint` with another way and its keys, one `action`, and one quieter `secondary`; a page form fills the height below the header, `compact` fits a panel, dialog, or section; `ErrorState` is its failed counterpart with a retry; `filtered` adds a row that states what filters hide and shows it; `Skeleton` keeps its final size and paints after `SKELETON_DELAY_MS` (300ms) unless `delayMs` says otherwise; agent `Avatar`s are rounded squares with a `state` ring (`idle`, `thinking`, `working`, `waiting`, `blocked`, `done`) and an `artwork` slot for a supplied SVG. |
-| `kit.AnimeAvatar`, `kit.AgentAvatarPicker` | The picker lists 40 layered character portraits in AV01–AV40 order. Search by the original name, Chinese alias, English name, series or ID. Arrow keys follow the displayed rows. Live previews track the pointer and express 12 activities. Reduced motion keeps the pose still. Saved original artwork stays bound to its digest until a new selection. |
+| `kit.AnimeAvatar`, `kit.AgentAvatarPicker` | The picker lists 40 layered character portraits in AV01–AV40 order. Only geometric avatars offer tints. Arrow keys follow the displayed rows. Live previews track the pointer and express 12 activities. Reduced motion keeps the pose still. Saved original artwork stays bound to its digest until a new selection. |
 | `kit.AgentAvatar` | A classic agent portrait stands on a tile tinted with its face color, the same on every page. The 40 character portraits have no tile. |
 | `SegmentedTabs` | Controlled equal-width tabs with a sliding indicator and Left/Right, Home, and End navigation. `appearance="line"` uses a plain underline on an unfilled row. The caller supplies labels, tab/panel ids, and panel content. |
 | `Tag` | Read-only pill; `outline` and `neutral` use the flat control fill, `solid` the selected fill, `quiet` no fill; `success`, `info`, and `warning` add a colored dot to neutral text, and `danger` tints the pill. |
@@ -98,7 +102,7 @@ Check this table before writing a control in a feature package. A plugin cannot 
 | `Tooltip` | Hover and keyboard-focus text anchored to a cloned child; optional `delayMs` controls hover delay and `focusDelayMs` controls keyboard-focus delay, both defaulting to 0 ms. Optional `portal` rendering escapes clipping containers and ancestor stacking contexts that cap the bubble's z-index. |
 | `HoverCard`, `HoverCardGroup` | Readable, optionally copyable hover preview; a physical list can opt cards into shared first-display dwell and exclusive display. |
 | `ImageLightbox` | Shared image modal with focus restoration and Escape dismissal. |
-| `Toast` | Transient top-center banner held for the owner's `holdMs`. |
+| `Toast` | A transient notice closes on dismissal or after its hold and fade. Closing leaves the optional action untouched. |
 | `SettingsForm`, `SettingsValueField`, `SettingsSecretField` | The frame and the controls of a plugin's settings page: the frame takes its copy as `labels`, saves only on its button, discards on unmount, and shows an empty view while its namespace is not served; a value field shows staged text with the overridden badge and reset; a secret field starts blank, requests no saved-password autofill, and reports only whether a value is configured. |
 | `SettingsFormModel`, `settingsNumberField`, `settingsTextField` | The staged-edit model behind such a page over a settings scope: drafts are staged and written on save, a field is overridden by its presence in the user layer, and a save that did not land keeps its drafts. |
 | `JsonTree`, `JsonBlock` | Read-only JSON inspection. |
@@ -126,6 +130,8 @@ Four pairs are easy to confuse:
 Writing your own component in your own package is fine when the need is genuinely specific. What is not fine is copying a control that already exists here — and once a second package needs the same control, it belongs in this package.
 
 ### Controls and icons
+
+Use `AppMark` in the directory, detail view and connection dialog. The `mark` field on the app or catalogue entry selects a bundled Simple Icons asset. The control falls back to a configured generic icon or the first letter of the name.
 
 Pass a localized `label` to `BrandWordmark`. The wordmark is decorative; `includeMark={false}` displays just the name when a separate slot supplies the mark.
 

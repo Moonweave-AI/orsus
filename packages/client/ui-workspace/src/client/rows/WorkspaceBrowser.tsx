@@ -41,11 +41,13 @@ import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRowState } from '../tree.ts'
 import {
-  COMPUTER_GROUP_KEY, computerPlaceOf, deriveComputerGroup, deriveFlat, deriveGroups, deriveSearchResults, listedGroupKey, orderByRecency,
-  owningParentFolder, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
+  COMPUTER_GROUP_KEY, computerPlaceOf, deriveComputerGroup, deriveFlat, deriveGroups, deriveSearchResults, groupByKind,
+  KIND_GROUP_PREFIX, listedGroupKey, orderByRecency, owningParentFolder, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
+  WORK_KINDS, workKind, type WorkKind,
 } from '../tree.ts'
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
 import { AnimatedRows } from './AnimatedRows.tsx'
+import { WorkKindIcon } from './WorkKindIcon.tsx'
 import { FLAT_SESSION_ORDER_KEY, followsManualOrder, type SessionGroupBy } from '../stores.ts'
 import {
   canStartUnfiled, filterSessionsForSpace, filterWorkspacesForSpace, formatWorkspaceDisplayLabel, isSessionAdmittedInSpace,
@@ -160,10 +162,17 @@ function useNativeDragAcceptance(active: boolean): void {
 type ActivityFilter = 'all' | 'running' | 'waiting'
 
 /** One row of the filter menu: a live-activity choice or an archive/pin visibility choice. */
-type SessionFilter = 'all' | 'running' | 'waiting' | 'pinned' | 'archived' | 'with-archived'
+type SessionFilter = 'all' | 'running' | 'waiting' | 'pinned' | 'archived' | 'with-archived' | `kind:${WorkKind}`
 
-/** The filter choice shown as selected for the two stored filter dimensions. */
-function currentFilter(activity: ActivityFilter, archived: ArchivedFilter): SessionFilter {
+/** Text of one filter choice. */
+function filterLabel(id: SessionFilter, t: WorkspaceBrowserProps['t']): string {
+  const kind = WORK_KINDS.find(value => `kind:${value}` === id)
+  return kind === undefined ? t(`filter.${id as Exclude<SessionFilter, `kind:${WorkKind}`>}`) : t('filter.kind', { name: t(`work.${kind}`) })
+}
+
+/** The filter choice shown as selected for the filter dimensions. */
+function currentFilter(activity: ActivityFilter, archived: ArchivedFilter, kind: WorkKind | undefined): SessionFilter {
+  if (kind !== undefined) return `kind:${kind}`
   if (activity !== 'all') return activity
   return ({ default: 'all', show: 'with-archived', only: 'archived', pinned: 'pinned' } as const)[archived]
 }
@@ -185,6 +194,7 @@ function ArrangeMenu({ groupBy, manual, onGroupPick, onOrderPick, onManageSessio
       items={[
         { id: 'workspace', label: t('groupBy.workspace'), role: 'menuitemradio' },
         { id: 'flat', label: t('groupBy.flat'), role: 'menuitemradio' },
+        { id: 'kind', label: t('groupBy.kind'), role: 'menuitemradio' },
         { type: 'separator' as const, id: 'arrange-separator' },
         { id: 'workspace-tree', label: t('groupBy.workspaceTree'), role: 'menuitemradio' },
         { id: 'manual', label: t('orderBy.manual'), role: 'menuitemcheckbox' },
@@ -193,7 +203,7 @@ function ArrangeMenu({ groupBy, manual, onGroupPick, onOrderPick, onManageSessio
       ]}
       selectedIds={[groupBy, ...(manual ? ['manual'] : [])]}
       onSelect={(id) => {
-        if (id === 'workspace' || id === 'workspace-tree' || id === 'flat') onGroupPick(id)
+        if (id === 'workspace' || id === 'workspace-tree' || id === 'flat' || id === 'kind') onGroupPick(id)
         else if (id === 'manual') onOrderPick(manual ? 'updated' : 'manual')
         else if (id === 'manage-sessions') onManageSessions()
         setOpen(false)
@@ -206,7 +216,8 @@ function ArrangeMenu({ groupBy, manual, onGroupPick, onOrderPick, onManageSessio
       anchor={(
         <Button size="xs" className={clsx(css.sectionLabel, css.wide)} aria-haspopup="menu" aria-expanded={open}
           onClick={() => { setOpen(value => !value) }}>
-          {t(groupBy === 'flat' ? 'groupBy.flat' : groupBy === 'workspace-tree' ? 'groupBy.workspaceTree' : 'groupBy.workspace')}
+          {t(groupBy === 'flat' ? 'groupBy.flat' : groupBy === 'kind' ? 'groupBy.kind'
+            : groupBy === 'workspace-tree' ? 'groupBy.workspaceTree' : 'groupBy.workspace')}
           <IconChevronDownOutlineMedium size={14} />
         </Button>
       )}
@@ -215,13 +226,15 @@ function ArrangeMenu({ groupBy, manual, onGroupPick, onOrderPick, onManageSessio
 }
 
 /** Session filter menu; owns its open state so it resets with the wide chrome. */
-function FilterMenu({ value, onPick, t }: {
+function FilterMenu({ value, kinds, onPick, t }: {
   value: SessionFilter
+  /** Kinds of work the listed Sessions carry. */
+  kinds: readonly WorkKind[]
   onPick: (filter: SessionFilter) => void
   t: WorkspaceBrowserProps['t']
 }) {
   const [open, setOpen] = useState(false)
-  const label = (id: SessionFilter): string => t(`filter.${id}`)
+  const label = (id: SessionFilter): string => filterLabel(id, t)
   return (
     <Menu
       open={open}
@@ -230,6 +243,10 @@ function FilterMenu({ value, onPick, t }: {
         ...(['all', 'running', 'waiting', 'pinned', 'archived'] as const).map(id => ({ id, label: label(id) })),
         { type: 'separator' as const, id: 'filter-separator' },
         { id: 'with-archived', label: label('with-archived') },
+        ...kinds.length < 2 ? [] : [
+          { type: 'separator' as const, id: 'kind-separator' },
+          ...kinds.map(kind => ({ id: `kind:${kind}`, label: t(`work.${kind}`), icon: <WorkKindIcon kind={kind} /> })),
+        ],
       ]}
       selectedId={value}
       onSelect={(id) => {
@@ -306,6 +323,7 @@ type SessionTreeProps = Pick<
   | 'sidebar.workspaces.session.menu.item'
   | 'sidebar.workspaces.session.row.action'
   | 'sidebar.session.row.identity'
+  | 'sidebar.session.row.badge'
   | 'sidebar.session.row.leading'
   | 'sidebar.session.row.hover'
 > & {
@@ -772,7 +790,7 @@ function SessionTree({
 function FlatList({
   list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, open, onSessionRenameRequest,
   usePanelInfo, setSessionOrder, workspaceReady, animationResetKey, activityOnly,
-  revealSessionId, onSessionRevealed, renderSlot, t, groupExpansion, setGroupExpanded,
+  revealSessionId, onSessionRevealed, renderSlot, t, groupExpansion, setGroupExpanded, byKind,
 }: Pick<
   SessionTreeProps,
   | 'useSessionStatus'
@@ -794,6 +812,8 @@ function FlatList({
 > & {
   list: SessionListState
   sessionIds: readonly SessionId[]
+  /** Split the list into one section for each kind of work. */
+  byKind: boolean
 }) {
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
   const statuses = useSessionStatus(s => s)
@@ -815,6 +835,9 @@ function FlatList({
   const computer = deriveComputerGroup(
     list, rowState, statuses, activityOnly || isGroupExpanded(groupExpansion, COMPUTER_GROUP_KEY),
   )
+  const kindGroups = byKind
+    ? groupByKind(rows, currentId, key => activityOnly || isGroupExpanded(groupExpansion, key))
+    : []
   const computerRevealed = revealSessionId !== undefined && computerPlaceOf(list, revealSessionId) !== undefined
   useEffect(() => {
     if (computerRevealed) setGroupExpanded(COMPUTER_GROUP_KEY, true)
@@ -845,7 +868,9 @@ function FlatList({
         className={clsx(css.list, css.flatList)}
         label={t('section.sessions')}
         rowKeys={[
-          ...rows.length === 0 && computer === undefined ? ['empty'] : rows.map(row => `session:${row.id}`),
+          ...rows.length === 0 && computer === undefined ? ['empty']
+            : byKind ? kindGroups.flatMap(group => [`workspace:${group.key}`, ...group.sessions.map(row => `session:${row.id}`)])
+              : rows.map(row => `session:${row.id}`),
           ...computer === undefined ? [] : [`workspace:${computer.key}`, ...computer.sessions.map(row => `session:${row.id}`)],
         ]}
         ready={list.phase === 'ready' && workspaceReady && drag === null}
@@ -856,7 +881,17 @@ function FlatList({
             rowState={rowState} loading={list.phase === 'pending' || !workspaceReady} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t}
           />
         )}
-        {rows.map((node) => {
+        {kindGroups.map(group => (
+          <div key={group.key} className={css.groupSection}>
+            <ProjectRowItem group={group} t={t} onToggle={() => { setGroupExpanded(group.key, !group.expanded) }} />
+            {group.expanded && (
+              <div className={css.branch} role="group">
+                {group.sessions.map(node => <SessionNodeItem key={node.id} {...sessionRowProps(node)} />)}
+              </div>
+            )}
+          </div>
+        ))}
+        {!byKind && rows.map((node) => {
           const active = drag !== null && drag.pinned === node.pinned
           return (
             <SessionNodeItem
@@ -1076,7 +1111,8 @@ export function WorkspaceBrowser({
     dismissDrawer?.()
   }, [dismissDrawer, startUnfiledSessionIn])
   const [activity, setActivity] = useState<ActivityFilter>('all')
-  const activityOnly = activity !== 'all'
+  const [kindFilter, setKindFilter] = useState<WorkKind | undefined>(undefined)
+  const activityOnly = activity !== 'all' || kindFilter !== undefined
   const statuses = useSessionStatus(state => state)
   const home = useHostInfo(info => info.home)
   const shortcuts = useShortcuts(rows => rows)
@@ -1089,11 +1125,10 @@ export function WorkspaceBrowser({
   const spaceScope = useSpaceScope(state => state)
   const storedWorkspaces = useWorkspaces(state => state.items)
   const hierarchyAccessibleList = useMemo(() => withoutSessions(rawList, hierarchy.hidden), [rawList, hierarchy.hidden])
-  const accessibleList = useMemo(
-    () => filterSessionsForSpace(hierarchyAccessibleList, storedWorkspaces, spaceScope),
-    [hierarchyAccessibleList, storedWorkspaces, spaceScope],
+  const list = useMemo(
+    () => ({ ...filterSessionsForSpace(hierarchyAccessibleList, storedWorkspaces, spaceScope), hierarchy }),
+    [hierarchyAccessibleList, storedWorkspaces, spaceScope, hierarchy],
   )
-  const list = useMemo(() => withoutSessions(accessibleList, hierarchy.executions), [accessibleList, hierarchy.executions])
   const scopedStoredWorkspaces = useMemo(
     () => filterWorkspacesForSpace(storedWorkspaces, spaceScope),
     [storedWorkspaces, spaceScope],
@@ -1168,29 +1203,44 @@ export function WorkspaceBrowser({
       UNGROUPED_KEY,
       COMPUTER_GROUP_KEY,
       FLAT_SESSION_ORDER_KEY,
+      ...WORK_KINDS.map(kind => `${KIND_GROUP_PREFIX}${kind}`),
       ...storedWorkspaces.map(workspace => workspace.workspaceId),
     ])
   }, [actions.retainAccountKeys, workspacePhase, storedWorkspaces])
   const inactiveIds = useMemo(() => {
     const inactive = new Set<SessionId>()
-    if (activity === 'all') return inactive
-    for (const id of accessibleList.ids) {
+    if (activity === 'all' && kindFilter === undefined) return inactive
+    for (const id of list.ids) {
+      if (kindFilter !== undefined) {
+        if ((workKind(list, id) ?? 'conversation') !== kindFilter) inactive.add(id)
+        continue
+      }
       const status = statuses.get(id)
       const waiting = status?.pendingInteraction !== undefined
-      const running = !waiting && (status?.running ?? (accessibleList.byId[id]?.running === true))
+      const running = !waiting && (status?.running ?? (list.byId[id]?.running === true))
       if (!(activity === 'waiting' ? waiting : running)) inactive.add(id)
     }
     return inactive
-  }, [activity, accessibleList, statuses])
-  const filter = currentFilter(activity, archivedFilter)
+  }, [activity, kindFilter, list, statuses])
+  const kinds = useMemo(() => {
+    const present = new Set(sessionMemberIds(list)
+      .filter(id => list.byId[id]?.blank !== true).map(id => workKind(list, id) ?? 'conversation'))
+    return WORK_KINDS.filter(kind => present.has(kind))
+  }, [list])
+  const filter = currentFilter(activity, archivedFilter, kindFilter)
   const pickFilter = (next: SessionFilter): void => {
     setActivity(next === 'running' || next === 'waiting' ? next : 'all')
+    const kind = WORK_KINDS.find(value => `kind:${value}` === next)
+    setKindFilter(kind)
+    if (kind !== undefined) {
+      actions.setArchivedFilter('default')
+      return
+    }
     actions.setArchivedFilter(({
       'all': 'default', 'running': 'default', 'waiting': 'default', 'pinned': 'pinned', 'archived': 'only', 'with-archived': 'show',
-    } as const)[next])
+    } as const)[next as Exclude<SessionFilter, `kind:${WorkKind}`>])
   }
   const shownList = useMemo(() => withoutSessions(list, inactiveIds), [list, inactiveIds])
-  const searchList = useMemo(() => withoutSessions(accessibleList, inactiveIds), [accessibleList, inactiveIds])
   const saveSessionOrder = (accountKey: string, order: readonly string[]): void => {
     if (!activityOnly) actions.setSessionOrder(accountKey, order, activeSessionOrders)
   }
@@ -1466,7 +1516,7 @@ export function WorkspaceBrowser({
           </div>
         )}
         <div className={clsx(css.headerActions, wide && searchExpanded && css.headerActionsHidden)}>
-          {wide && <FilterMenu value={filter} onPick={pickFilter} t={t} />}
+          {wide && <FilterMenu value={filter} kinds={kinds} onPick={pickFilter} t={t} />}
           {directoryFlowAvailable && (
             <Tooltip label={t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" delayMs={500}>
               <Button ref={wsPlusRef} size="xs" className={css.iconButton}
@@ -1498,8 +1548,8 @@ export function WorkspaceBrowser({
       />
 
       {wide && filter !== 'all' && (
-        <Button variant="secondary" size="xs" className={css.filterChip} aria-label={t('filter.clear', { name: t(`filter.${filter}`) })} onClick={() => { pickFilter('all') }}>
-          {t(`filter.${filter}`)}
+        <Button variant="secondary" size="xs" className={css.filterChip} aria-label={t('filter.clear', { name: filterLabel(filter, t) })} onClick={() => { pickFilter('all') }}>
+          {filterLabel(filter, t)}
           <IconCloseOutlineRegular size={12} />
         </Button>
       )}
@@ -1521,6 +1571,8 @@ export function WorkspaceBrowser({
         </Tooltip>
       </div>}
 
+      {wide && spaceScope.activeSpaceId && normalizedQuery === '' && !activityOnly && archivedFilter === 'default'
+        && renderSlot('sidebar.workspaces.related', { spaceId: spaceScope.activeSpaceId })}
       {/* Always-mounted seat keeps the region's flex slot while the list
           itself is wide-only. */}
       <div className={css.listArea}>
@@ -1534,7 +1586,7 @@ export function WorkspaceBrowser({
             <SearchResults
               renderSlot={renderSlot}
               usePanelInfo={usePanelInfo}
-              useSessions={selector => selector(searchList)}
+              useSessions={selector => selector(shownList)}
               useSessionStatus={useSessionStatus}
               open={openSearchResult}
               onUnarchive={onSessionUnarchive}
@@ -1548,15 +1600,16 @@ export function WorkspaceBrowser({
                 ...remoteSearch,
                 items: remoteSearch.items.filter(item => !hierarchy.hidden.has(item.sessionId)
                   && isSessionAdmittedInSpace(item.sessionId, rawList, storedWorkspaces, spaceScope)
-                  && (!activityOnly || searchList.byId[item.sessionId] !== undefined)),
+                  && (!activityOnly || shownList.byId[item.sessionId] !== undefined)),
               }}
               resultLimit={searchResultLimit}
               t={t}
             />
           )
-          : groupBy === 'flat'
+          : groupBy === 'flat' || groupBy === 'kind'
             ? (
               <FlatList
+                byKind={groupBy === 'kind'}
                 usePanelInfo={usePanelInfo}
                 list={shownList}
                 activityOnly={activityOnly}

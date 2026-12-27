@@ -102,3 +102,15 @@ describe('env-gui policy directory', () => {
     expect(serviceProcessName(['env', 'A=1', 'B_2=x=y', '/usr/lib/chromium/chromium', 'FOO=not-a-variable-here'])).toBe('chromium')
   })
 })
+
+describe('Orsus Web in the built desktop image', () => {
+  it('is added to every env-gui build, at the path the desktop-web service launches', () => {
+    const script = readFileSync(`${IMAGES_DIR}build-local.sh`, 'utf8')
+    expect(script).toContain('--file "$here/$name/web.Dockerfile"')
+    const overlay = readFileSync(`${IMAGES_DIR}env-gui/web.Dockerfile`, 'utf8')
+    expect(overlay).toMatch(/^COPY --chown=root:root --chmod=0555 orsus-web \/usr\/local\/bin\/orsus-web$/m)
+    expect(overlay).toContain('gir1.2-webkit2-4.1')
+    expect(overlay.trimEnd().endsWith('USER agent')).toBe(true)
+    expect(readFileSync(new URL('../src/service.ts', import.meta.url), 'utf8')).toContain('/usr/local/bin/orsus-web')
+  })
+})

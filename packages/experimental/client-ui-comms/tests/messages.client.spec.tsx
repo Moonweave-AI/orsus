@@ -8,6 +8,7 @@ import type { EntityBase, KindView } from '@moonweaveai/orsus-experimental-clien
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { GroupEntity, MessageEntity, PersonEntity } from '../src/kinds.ts'
 import { MessagesPage, type MessagesPageProps } from '../src/messages/MessagesPage.tsx'
+import { MessagesSurfaces } from './messages-surfaces.client.tsx'
 import { createMessagesRailState } from '../src/messages/rail-state.ts'
 import type { ActFn, ActOutcome } from '../src/messages/types.ts'
 import { en } from '../src/messages/locales.ts'
@@ -45,6 +46,8 @@ const MESSAGES = [
 ]
 
 function mount(patch: {
+  sidebar?: boolean
+  onOpenConversations?: () => void
   groups?: KindView<GroupEntity>
   messages?: readonly MessageEntity[]
   people?: KindView<PersonEntity>
@@ -54,6 +57,7 @@ function mount(patch: {
   useHash?: MessagesPageProps['useHash']
   loadActivity?: MessagesPageProps['loadActivity']
   onOpenWorkSession?: MessagesPageProps['onOpenWorkSession']
+  startWorkSession?: MessagesPageProps['startWorkSession']
 } = {}) {
   const act = patch.act ?? vi.fn<ActFn>(async (): Promise<ActOutcome> => ({ ok: true, value: 'created' }))
   const reload = patch.reload ?? vi.fn()
@@ -65,19 +69,22 @@ function mount(patch: {
     usePeople: bindSnapshotSelector(createSnapshotStore(patch.people ?? view(PEOPLE))),
     act,
     reload,
+    onOpenConversations: patch.onOpenConversations,
     ...(patch.onConfigureSources === undefined ? {} : { onConfigureSources: patch.onConfigureSources }),
     ...(patch.useHash === undefined ? {} : { useHash: patch.useHash }),
     ...(patch.loadActivity === undefined ? {} : { loadActivity: patch.loadActivity }),
     ...(patch.onOpenWorkSession === undefined ? {} : { onOpenWorkSession: patch.onOpenWorkSession }),
+    ...(patch.startWorkSession === undefined ? {} : { startWorkSession: patch.startWorkSession }),
   }
-  const { container } = render(<MessagesPage {...props} />)
+  const Page = patch.sidebar ? MessagesSurfaces : MessagesPage
+  const { container } = render(<Page {...props} />)
   return { act, reload, container }
 }
 
 describe('Messages page states', () => {
   it('shows the rail sections and the first conversation as data', () => {
-    mount()
-    expect(screen.getByRole('heading', { level: 1, name: en.messages })).toBeTruthy()
+    mount({ sidebar: true })
+    expect(screen.getByRole('complementary', { name: en.conversations }).getAttribute('data-embedded')).toBe('true')
     expect(screen.getByRole('button', { name: 'Q4 close' })).toBeTruthy()
     expect(screen.getByText('Hello from Atlas')).toBeTruthy()
     expect(screen.getByText('My question')).toBeTruthy()
@@ -119,14 +126,14 @@ describe('Messages page states', () => {
 
 describe('Messages page conversations', () => {
   it('opens another conversation from the rail', () => {
-    mount()
+    mount({ sidebar: true })
     fireEvent.click(screen.getByRole('button', { name: 'Atlas' }))
     expect(screen.getAllByText('Direct hello').length).toBeGreaterThan(1)
     expect(screen.queryAllByText('Hello from Atlas').length).toBe(0)
   })
 
   it('filters the rail by name', () => {
-    mount()
+    mount({ sidebar: true })
     fireEvent.change(screen.getByRole('textbox', { name: en.search }), { target: { value: 'zzz' } })
     expect(screen.getByText(en.noMatchingConversations)).toBeTruthy()
   })
@@ -149,11 +156,12 @@ describe('Messages page conversations', () => {
     fireEvent.input(box)
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() => { expect(screen.getAllByRole('alert').length).toBeGreaterThan(0) })
+    fireEvent.click(screen.getByRole('button', { name: en.putBack }))
     expect(box.textContent).toBe('hi')
   })
 
   it('creates a direct message from the New sheet', async () => {
-    const { act } = mount()
+    const { act } = mount({ sidebar: true })
     fireEvent.click(screen.getByRole('button', { name: en.newMessage }))
     const dialog = within(screen.getByRole('dialog'))
     fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Relay/ }))
@@ -162,7 +170,7 @@ describe('Messages page conversations', () => {
   })
 
   it('creates a group with a name, goal, and lead agent', async () => {
-    const { act } = mount()
+    const { act } = mount({ sidebar: true })
     fireEvent.click(screen.getByRole('button', { name: en.newMessage }))
     const sheet = within(screen.getByRole('dialog'))
     fireEvent.click(within(screen.getByRole('listbox', { name: en.suggestions })).getByRole('option', { name: /Relay/ }))
@@ -209,12 +217,22 @@ describe('Messages page message actions', () => {
     expect(screen.getByRole('button', { name: new RegExp(`^${en.save}\\s*Ctrl\\+Enter$`) })).toHaveProperty('disabled', true)
   })
 
-  it('deletes a message after confirmation', async () => {
+  it('clears through the last visible message and preserves later messages', async () => {
+    const { act } = mount()
+    fireEvent.click(screen.getByRole('button', { name: en.details }))
+    fireEvent.click(screen.getByRole('button', { name: en.clearHistory }))
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('clearGroupHistory', { id: 'q4', through: 'm2' }) })
+    cleanup()
+    mount({ groups: view([group('q4', { clearedThrough: { id: 'm1', at: 1_700_000_000_000 } })]) })
+    expect(screen.queryByText('Hello from Atlas')).toBeNull()
+    expect(screen.getAllByText('My question').length).toBeGreaterThan(0)
+  })
+
+  it('deletes a message at once', async () => {
     const { act } = mount()
     fireEvent.click(screen.getAllByRole('button', { name: en.more })[0] as HTMLElement)
     fireEvent.click(screen.getByRole('menuitem', { name: en.delete }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.delete }))
-    await waitFor(() => { expect(act).toHaveBeenCalledWith('deleteMessage', { id: 'm1' }) })
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('removeMessages', { ids: ['m1'] }) })
   })
 
   it('restores a deleted message from its tombstone', async () => {
@@ -309,7 +327,7 @@ describe('Messages page group flows', () => {
       ? { ...group, members: group.members.filter(id => id !== SELF), left: [SELF] }
       : group)
     window.location.hash = '#/messages/open/q4'
-    mount({ groups: view(gone), useHash: bindSnapshotSelector(createSnapshotStore('#/messages/open/q4')) })
+    mount({ sidebar: true, groups: view(gone), useHash: bindSnapshotSelector(createSnapshotStore('#/messages/open/q4')) })
     expect(screen.getByText(en.youLeftGroup)).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: en.message })).toBeNull()
     expect(screen.queryByRole('button', { name: en.settings })).toBeNull()
@@ -343,37 +361,25 @@ describe('Messages page group flows', () => {
   })
 })
 
-describe('Messages page width', () => {
-  it('collapses the rail below 900px of page width and hides its toggle', () => {
-    let notify: ((entries: { contentRect: { width: number } }[]) => void) | undefined
-    const disconnect = vi.fn()
-    vi.stubGlobal('ResizeObserver', class {
-      private readonly cb: (entries: { contentRect: { width: number } }[]) => void
-      constructor(callback: (entries: { contentRect: { width: number } }[]) => void) { this.cb = callback }
-      observe(target: Element) { if (target.querySelector('[aria-label="Conversations"]') !== null) notify = this.cb }
-      disconnect() { disconnect() }
-    })
-    try {
-      mount()
-      expect(screen.getByRole('button', { name: en.collapseConversations })).toBeTruthy()
-      act(() => { notify?.([{ contentRect: { width: 800 } }]) })
-      expect(screen.queryByRole('button', { name: en.collapseConversations })).toBeNull()
-      expect(screen.queryByRole('button', { name: en.expandConversations })).toBeNull()
-      act(() => { notify?.([]) })
-      act(() => { notify?.([{ contentRect: { width: 1000 } }]) })
-      expect(screen.getByRole('button', { name: en.collapseConversations })).toBeTruthy()
-      cleanup()
-      expect(disconnect).toHaveBeenCalled()
-    } finally { vi.unstubAllGlobals() }
+describe('Messages page navigation', () => {
+  it('opens the global list from an empty page or with Find', () => {
+    const onOpenConversations = vi.fn()
+    mount({ groups: view<GroupEntity>([]), onOpenConversations })
+    fireEvent.click(screen.getByRole('button', { name: en.openConversations }))
+    expect(onOpenConversations).toHaveBeenCalledOnce()
+    fireEvent.keyDown(window, { key: 'f', ctrlKey: true })
+    expect(onOpenConversations).toHaveBeenCalledTimes(2)
+    expect(screen.queryByLabelText(en.conversations)).toBeNull()
   })
 
-  it('opens the narrow-viewport rail drawer and keeps the WeChat / QQ setup in the details panel', () => {
+  it('returns to the global list from a thread and keeps WeChat / QQ setup in details', () => {
     const onConfigure = vi.fn()
-    mount({ onConfigureSources: onConfigure })
-    const rail = screen.getByLabelText(en.conversations)
-    expect(rail.getAttribute('data-open')).toBeNull()
+    const onOpenConversations = vi.fn()
+    mount({ onConfigureSources: onConfigure, onOpenConversations })
+    expect(screen.queryByLabelText(en.conversations)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.openConversations }))
-    expect(rail.getAttribute('data-open')).toBe('true')
+    expect(onOpenConversations).toHaveBeenCalledOnce()
+    expect(screen.queryByLabelText(en.conversations)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.details }))
     fireEvent.click(screen.getByRole('button', { name: en.configureWeChatQQ }))
     expect(onConfigure).toHaveBeenCalledOnce()
@@ -417,7 +423,7 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
       act: actFn,
       reload: vi.fn(),
     }
-    render(<MessagesPage {...props} />)
+    render(<MessagesSurfaces {...props} />)
 
     // Live typing indicator shows thinking agent name.
     const indicator = screen.getByTestId('typing-indicator')
@@ -526,10 +532,6 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
         })
       })
 
-      fireEvent.click(screen.getByRole('button', { name: en['wave.expandAria'] }))
-      fireEvent.click(screen.getByRole('button', { name: en['wave.openSwarmLane'] }))
-      expect(swarmEvents).toHaveLength(1)
-      expect(swarmEvents[0]?.detail).toEqual({ waveId: 'w-9', groupId: 'q4' })
     } finally {
       window.removeEventListener('orsus:open-swarm-wave', onSwarm)
     }
@@ -552,7 +554,7 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
 
     const bar = document.querySelector('[data-floor-bar]')
     expect(bar).toBeTruthy()
-    expect(bar?.textContent).toContain('Speaking: Atlas (1/3)')
+    expect(bar?.textContent).not.toContain('Speaking')
     expect(bar?.textContent).toContain('Up next: Scout → maker')
 
     fireEvent.click(screen.getByRole('button', { name: en['floor.stopTurn'] }))
@@ -605,7 +607,7 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
       useRailState, railState, act: actFn, reload: vi.fn(),
     }
 
-    const first = render(<MessagesPage {...props} />)
+    const first = render(<MessagesSurfaces {...props} />)
     expect(first.container.querySelector('[data-mid="m3"]')).toBeTruthy()
     expect(first.container.querySelector('[data-mid="m1"]')).toBeNull()
     expect(screen.getByRole('button', { name: /Atlas/ }).getAttribute('aria-current')).toBe('true')
@@ -616,7 +618,7 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
 
     // Unmount and remount: shared railState keeps the active thread synchronized with the rail.
     first.unmount()
-    const remounted = render(<MessagesPage {...props} />)
+    const remounted = render(<MessagesSurfaces {...props} />)
     expect(remounted.container.querySelector('[data-mid="m3"]')).toBeTruthy()
     expect(remounted.container.querySelector('[data-mid="m1"]')).toBeNull()
     expect(screen.getByRole('button', { name: /Atlas/ }).getAttribute('aria-current')).toBe('true')
@@ -672,7 +674,7 @@ describe('Messages composer while files upload', () => {
     return box
   }
 
-  it('posts once however often Enter or Send is pressed, and keeps the draft when it fails', async () => {
+  it('empties the box on Enter, posts once, and keeps a refused message to put back', async () => {
     let settle: (outcome: ActOutcome) => void = () => {}
     const run = vi.fn<ActFn>(() => new Promise<ActOutcome>((resolve) => { settle = resolve }))
     const { container } = mount({ act: run })
@@ -680,23 +682,17 @@ describe('Messages composer while files upload', () => {
     const sends = () => run.mock.calls.filter(call => call[0] === 'sendMessage').length
     fireEvent.keyDown(box, { key: 'Enter' })
     fireEvent.keyDown(box, { key: 'Enter' })
-    expect(screen.getByText(en.sending)).toBeTruthy()
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.send }).disabled).toBe(true)
+    expect(box.textContent).toBe('')
     await waitFor(() => { expect(sends()).toBe(1) })
-    fireEvent.keyDown(box, { key: 'Enter' })
-    fireEvent.click(screen.getByRole('button', { name: en.send }))
-    expect(sends()).toBe(1)
     await act(async () => { settle({ ok: false, status: 'refused', reason: { key: 'act.never' } }) })
-    expect(screen.queryByText(en.sending)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.putBack }))
     expect(box.textContent).toBe('see file')
     expect(screen.getByText('note.txt')).toBeTruthy()
-    fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => { expect(sends()).toBe(2) })
   })
 })
 
 describe('Messages composer references', () => {
-  it('sends the name of a picked person as a reference line', async () => {
+  it('sends the selected person identity with a readable fallback', async () => {
     const { act: run } = mount()
     fireEvent.click(screen.getByRole('button', { name: en.attach }))
     const picker = within(screen.getByRole('dialog', { name: en.addReference }))
@@ -704,7 +700,7 @@ describe('Messages composer references', () => {
     fireEvent.click(picker.getByRole('button', { name: /Relay/ }))
     fireEvent.click(screen.getByRole('button', { name: en.send }))
     await waitFor(() => {
-      expect(run).toHaveBeenCalledWith('sendMessage', { conv: 'q4', text: 'Reference · Relay' })
+      expect(run).toHaveBeenCalledWith('sendMessage', { conv: 'q4', text: 'Reference · Relay', refs: [{ kind: 'person', id: 'relay' }] })
     })
   })
 })
@@ -729,7 +725,7 @@ describe('Group settings', () => {
 
 describe('Rail order', () => {
   it('lists each section with the most recently active conversation first', () => {
-    mount({
+    mount({ sidebar: true,
       groups: { ...view(GROUPS), items: [...GROUPS, group('later', { name: 'Later group' })] },
       messages: [...MESSAGES, message('m9', { conv: 'later', at: 1_700_000_900_000 })],
     })
@@ -753,10 +749,15 @@ describe('Message menu', () => {
 })
 
 describe('Work session from a conversation', () => {
-  it('creates a session for the lead from the header', async () => {
-    const { act } = mount({ onOpenWorkSession: vi.fn() })
+  it('asks for the conversation\'s session from the header, and for a new one only from the menu', async () => {
+    const startWorkSession = vi.fn().mockResolvedValue(true)
+    mount({ onOpenWorkSession: vi.fn(), startWorkSession })
     fireEvent.click(screen.getByRole('button', { name: en.openAsWorkSession }))
-    await waitFor(() => { expect(act).toHaveBeenCalledWith('createSession', expect.objectContaining({ title: GROUPS[0]!.name })) })
+    await waitFor(() => { expect(startWorkSession)
+      .toHaveBeenCalledWith(expect.objectContaining({ title: GROUPS[0]!.name, fresh: undefined })) })
+    fireEvent.contextMenu(document.querySelector('[data-mid]') as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: en.startNewSessionFromHere }))
+    await waitFor(() => { expect(startWorkSession).toHaveBeenLastCalledWith(expect.objectContaining({ fresh: true })) })
   })
 })
 
@@ -785,7 +786,7 @@ describe('Messages page for a viewer of the Space', () => {
   const viewers = view(PEOPLE.map(item => item.id === SELF ? { ...item, spaceRole: 'guest' as const } : item))
 
   it('offers reading only: no message changes, no new conversation, no thread reply', () => {
-    const { act } = mount({
+    const { act } = mount({ sidebar: true,
       people: viewers,
       messages: [message('m1', { rx: { '👍': ['scout'] } }), message('r1', { replyTo: 'm1', from: 'scout', text: 'First reply' })],
     })

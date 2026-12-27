@@ -40,6 +40,8 @@ kind: "package-reference"
 
 成功的 `Agent.followup()` 是 webhook 操作的提交点。消息使用 `source.kind: "webhook"`，并携带提供方、来源、交付与规则来源信息。运行时不等待 idle、不执行特殊 flush、不检查回复，也不发布完成状态；之后完全由普通 Agent 与会话行为接管。
 
+挂载了 `sessionController` 时，规则、目录、标题和预设相同的后续投递排到第一次的工作会话上：需要时取消归档，恢复会话，设为规则的权限预设后发送提示。没有该服务时，每次投递创建一个新会话。
+
 <a id="composition"></a>
 ## 组合
 

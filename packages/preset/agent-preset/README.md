@@ -51,6 +51,10 @@ The package also ships the `skills/` directory that creator mode mounts through 
 
 Edit `agent-experience` in [skills/agent-experience/SKILL.md](skills/agent-experience/SKILL.md). The repository discovery path, `.agents/skills/agent-experience/SKILL.md`, is a relative symbolic link to this file; the published package contains the regular file.
 
+The resident and creator presets discover [creative-export](skills/creative-export/SKILL.md) in this directory. Its Python 3.9+ helper lists installed application paths without starting them. An explicit export uses Blender, FreeCADCmd, KiCad CLI, LibreOffice, Krita or Inkscape on the selected computer. It checks the result and creates a new file by hard link in the output directory. The computer needs the application, writable hard-link storage and access to the skill script. No software is installed.
+
+The [experiment-results skill](skills/experiment-results/SKILL.md) summarizes a selected local file without importing project code. Its [framework export guide](skills/experiment-results/references/README.md) lists supported pipeline, agent, profiler, training configuration, evaluation and simulation files. Configuration estimates are separate from recorded metrics.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

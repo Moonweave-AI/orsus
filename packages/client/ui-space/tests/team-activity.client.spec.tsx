@@ -79,6 +79,7 @@ it('shows a plain origin without an opener, member and image avatars, and loadin
   cleanup()
   timeline({ status: 'failed', failure: undefined, value: undefined })
   expect(screen.getByRole('alert').textContent).toContain(en['teams.loadFailed'])
+  expect(screen.getByRole('alert').querySelectorAll('button')).toHaveLength(1)
   cleanup()
   const scoped = timeline(live([item('keep', 'create-page', 'x', { target: { pageId: 'p1', title: 'One', kind: 'page', relativePath: null } }), item('drop', 'create-page', 'x')]),
     { memberId: 'person', targetPageIds: ['p1'] })

@@ -490,6 +490,13 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
       locale: 'chat'
       children: { 'conversation.chat.user.images': { kind: 'single'; scope: 'session' } }
     }
+    /** One line for a CLI worker a recorded `cli-worker` notice names; the worker plugin draws it. */
+    'conversation.chat.worker': {
+      scope: 'root'
+      props: ChatWorkerInput
+      inject: ChatWorkerInjected
+      locale: 'chat'
+    }
     /** Session-independent reasoning Markdown with Chat labels and compact typography. */
     'conversation.chat.reasoning.content': {
       scope: 'root'
@@ -590,3 +597,14 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
     'shell.quota-notice': { kind: 'chain'; scope: 'root'; owner: QuotaNoticeOwnerProps }
   }
 }
+
+/** What a `cli-worker` notice tells its line. */
+export interface ChatWorkerInput {
+  readonly runId: string
+  readonly harnessId: string
+  readonly task: string
+  readonly event: 'started' | 'completed' | 'failed' | 'stopped' | 'unavailable' | 'starting'
+}
+
+/** What the worker plugin injects into the `conversation.chat.worker` Factory; it declares the fields. */
+export interface ChatWorkerInjected {}

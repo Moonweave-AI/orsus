@@ -260,6 +260,9 @@ describe('reading pane and item actions', () => {
     const listRegion = within(screen.getByRole('region', { name: 'Inbox list' }))
     expect(listRegion.getByText('Task update 1')).toBeTruthy()
     expect(listRegion.getByText('Shared resolved task')).toBeTruthy()
+    fireEvent.click(listRegion.getByText('Task update 1'))
+    expect(screen.queryByRole('button', { name: 'Mark unread' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull()
   })
 
   it('answers a question and allows or denies an approval, showing the request and its history', async () => {
@@ -341,7 +344,7 @@ describe('reading pane and item actions', () => {
     await waitFor(() => { expect(calls.onDismiss).toHaveBeenCalledWith('i') })
     expect(screen.getByRole('complementary').textContent).toContain('Next project update')
     fireEvent.keyDown(window, { key: 'u' })
-    await waitFor(() => { expect(calls.onRead).toHaveBeenCalledWith('j', false) })
+    expect(calls.onRead).not.toHaveBeenCalledWith('j', false)
 
     expect(INBOX_CATEGORIES).toEqual(['task', 'project', 'goal', 'calendar'])
     expect(categoryLabel('task', t)).toBe('Tasks')
@@ -702,6 +705,10 @@ describe('reading pane outcomes', () => {
     fireEvent.change(field, { target: { value: 'Yes' } })
     await act(async () => { fireEvent.submit(field.closest('form') as HTMLFormElement) })
     expect(screen.getByRole('alert').textContent).toBe(en.questionNoLongerWaiting)
+    fireEvent.click(screen.getByRole('button', { name: kit.en.dismissError }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    await act(async () => { fireEvent.submit(field.closest('form') as HTMLFormElement) })
+    expect(screen.getByRole('alert').textContent).toBe(en.questionNoLongerWaiting)
   })
 
   it('sends one answer while the first is still on its way', () => {
@@ -712,6 +719,24 @@ describe('reading pane outcomes', () => {
     fireEvent.submit(field.closest('form') as HTMLFormElement)
     fireEvent.submit(field.closest('form') as HTMLFormElement)
     expect(onAnswer).toHaveBeenCalledOnce()
+  })
+
+  it('offers to open the work session of a question and answers it in place', async () => {
+    const onOpenSource = vi.fn()
+    const current = item('w', { kind: 'question', workSession: 'work-1' })
+    const calls = setup([current], { onOpenSource }, 'w')
+    // The reply row and the history both offer the Session.
+    fireEvent.click(screen.getAllByRole('button', { name: en.openSession }).at(-1)!)
+    expect(onOpenSource).toHaveBeenCalledWith(current)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Answer' }), { target: { value: 'Yes' } })
+    await act(async () => { fireEvent.submit(screen.getByRole('textbox', { name: 'Answer' }).closest('form') as HTMLFormElement) })
+    expect(calls.onAnswer).toHaveBeenCalledOnce()
+  })
+
+  it('closes the question of an agent without an answer', async () => {
+    const calls = setup([item('w', { kind: 'question', workSession: 'work-1' })], {}, 'w')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.notNow })) })
+    expect(calls.onDismiss).toHaveBeenCalledWith('w')
   })
 
   it('offers the session and dismissal on a failed run', async () => {
@@ -736,7 +761,7 @@ describe('closing the reading pane', () => {
     let arrive: (rows: readonly never[]) => void = () => {}
     const history = () => new Promise<readonly never[]>((resolve) => { arrive = resolve })
     setup([item('a', { kind: 'review' })], { history }, 'a')
-    const inside = within(screen.getByRole('complementary')).getByRole('button', { name: 'Mark unread' })
+    const inside = within(screen.getByRole('complementary')).getByRole('button', { name: en.previousItem })
     inside.focus()
     fireEvent.keyDown(inside, { key: 'Escape' })
     expect(screen.queryByRole('complementary')).toBeNull()

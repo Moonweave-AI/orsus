@@ -597,7 +597,7 @@ export class ScheduleService extends TypertRemoteService {
     if (agent === undefined || delegationDepthOf(agent) === 0) return undefined
     return {
       code: 'subagent_session',
-      message: 'This Session belongs to subagent routing, which never receives reminder delivery.',
+      message: 'This Session belongs to subagent routing, which never receives scheduled task delivery.',
     }
   }
 
@@ -699,7 +699,7 @@ function checkedReminder(reminder: ScheduleReminderTargets): { from: string; to:
 }
 
 function formUnavailable(): RemoteError<'schedule/form-unavailable'> {
-  return new RemoteError('schedule/form-unavailable', 'Choose an available conversation to schedule a reminder.', {})
+  return new RemoteError('schedule/form-unavailable', 'Choose an available conversation for the scheduled task.', {})
 }
 
 

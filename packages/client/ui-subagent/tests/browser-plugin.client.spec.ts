@@ -81,6 +81,7 @@ async function fullBench(sessions: SessionSummary[]) {
     },
   } as never)
   ctx.provide('sidebarRight', {
+    mounted: createSnapshotStore(undefined),
     openResource: (address: string, options: unknown) => {
       face.actionCalls.push({ method: 'openResource', args: [address, options] })
     },

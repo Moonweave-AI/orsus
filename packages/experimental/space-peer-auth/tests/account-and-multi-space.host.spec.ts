@@ -1,5 +1,6 @@
 /** Clean first-boot default Space, multi-Space switching, and account-bound Space isolation. */
 
+import { hostname } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import * as Connection from '@moonweaveai/orsus-client-connection'
@@ -65,6 +66,19 @@ async function bootOrgHost(options: {
   return { ctx, plugin, registry: ctx.spaceRegistry, peer, account }
 }
 
+type OrgHost = Awaited<ReturnType<typeof bootOrgHost>>
+
+async function projectAccess(ctx: Context, peer: OrgHost['peer'], spaceId: Parameters<OrgHost['registry']['attachMount']>[0]) {
+  const registry = ctx.spaceRegistry
+  const mount = await registry.attachMount(spaceId, 'project', null, null, hostname())
+  const caller = peer()
+  const access = () => ctx.mountedProjectSessions.authorize(
+    { endpoint: 'session/create', args: {}, peer: caller },
+    { spaceId, mountId: mount.id }, { id: 'project', path: '/synthetic-project' },
+  )
+  return { caller, access }
+}
+
 describe('clean first boot, multi-Space switching, and account isolation', () => {
   it('creates one clean Personal Space on first boot with zero demo data and switches cleanly to Space #2', async () => {
     const { ctx, registry, peer } = await bootOrgHost()
@@ -96,6 +110,35 @@ describe('clean first boot, multi-Space switching, and account isolation', () =>
     const backOwner = await ctx.get('localOrganizationSpace')?.setActiveSpace?.(space1.id)
     expect(backOwner?.spaceId).toBe(space1.id)
     expect(SpacePeerAuth.verifiedSpaceMember(peer())).toMatchObject({ spaceId: space1.id })
+  })
+
+  it('uses the active local owner on first boot and refuses that mount after a Space switch', async () => {
+    const { ctx, registry, peer } = await bootOrgHost()
+    const spaceId = registry.listSpaces()[0]!.id
+    const { caller, access } = await projectAccess(ctx, peer, spaceId)
+    const admission = access()
+    await admission.bind('local-project-session')
+    expect(ctx.spaceRoot.spaceOfSession('local-project-session')).toBe(spaceId)
+    const next = await registry.createSpace('Second')
+    await registry.provisionLocalOwner(next.id, 'Test owner')
+    await ctx.localOrganizationSpace.setActiveSpace?.(next.id)
+    expect(SpacePeerAuth.verifiedSpaceMember(caller)?.spaceId).toBe(next.id)
+    expect(access).toThrow()
+    expect(() => { admission.verify() }).toThrow()
+  })
+
+  it('withdraws project access on account sign-out even with the same live desktop peer', async () => {
+    const identity = { userId: 'project-owner', name: 'Test Owner', email: 'owner@example.test' }
+    const { ctx, registry, peer, account } = await bootOrgHost({ initialAccount: identity })
+    const spaceId = registry.visibleSpaces(null)[0]!.id
+    const { caller, access } = await projectAccess(ctx, peer, spaceId)
+    const admission = access()
+    account.emitChange(null, true)
+    await vi.waitFor(() => { expect(SpacePeerAuth.verifiedSpaceMember(caller)).toBeUndefined() })
+    expect(access).toThrow()
+    expect(() => { admission.verify() }).toThrow()
+    await expect(admission.bind('stale-project-session')).rejects.toThrow()
+    expect(ctx.spaceRoot.spaceOfSession('stale-project-session')).toBeUndefined()
   })
 
   it('isolates Spaces per account on sign-in and revokes local owner leases on sign-out', async () => {

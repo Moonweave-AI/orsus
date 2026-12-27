@@ -57,6 +57,109 @@ const BLOCKED_HOSTNAMES = new Set([
 
 const DNS_UNRESOLVED_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'EAI_NONAME', 'EAI_NODATA', 'EAI_FAIL'])
 
+function isLoopbackHost(cleanHost: string): boolean {
+  return cleanHost === 'localhost'
+    || cleanHost.endsWith('.localhost')
+    || cleanHost === '::1'
+    || cleanHost === '0.0.0.0'
+    || cleanHost.startsWith('127.')
+    || cleanHost.startsWith('::ffff:127.')
+    || cleanHost === '::ffff:7f00:1'
+}
+
+function readEnvVar(env: NodeJS.ProcessEnv, names: readonly string[], platform: NodeJS.Platform): string | undefined {
+  for (const name of names) {
+    const direct = env[name]
+    if (direct !== undefined) return direct
+  }
+  if (platform !== 'win32') return undefined
+  const lowerNames = names.map(name => name.toLowerCase())
+  const keys = Object.keys(env)
+  for (const lower of lowerNames) {
+    for (const key of keys) {
+      if (key.toLowerCase() === lower) {
+        const val = env[key]
+        if (val !== undefined) return val
+      }
+    }
+  }
+  return undefined
+}
+
+function hostMatchesNoProxy(cleanHost: string, port: string, noProxyRaw: string): boolean {
+  for (const rawRule of noProxyRaw.split(',')) {
+    const trimmed = rawRule.trim().toLowerCase()
+    if (trimmed === '') continue
+    if (trimmed === '*') return true
+    const bracketEnd = trimmed.startsWith('[') ? trimmed.indexOf(']') : -1
+    let ruleHost = trimmed
+    let rulePort: string | undefined
+    if (bracketEnd !== -1) {
+      ruleHost = trimmed.slice(1, bracketEnd)
+      if (trimmed[bracketEnd + 1] === ':') rulePort = trimmed.slice(bracketEnd + 2)
+    } else {
+      const colonIdx = trimmed.lastIndexOf(':')
+      if (colonIdx !== -1 && /^\d+$/u.test(trimmed.slice(colonIdx + 1))) {
+        ruleHost = trimmed.slice(0, colonIdx)
+        rulePort = trimmed.slice(colonIdx + 1)
+      }
+    }
+    if (rulePort !== undefined && rulePort !== port) continue
+    const suffix = ruleHost.replace(/^\*?\./u, '')
+    if (cleanHost === suffix || cleanHost.endsWith(`.${suffix}`)) return true
+  }
+  return false
+}
+
+/**
+ * Determine whether an outbound HTTP(S) URL routes through an active environment/system proxy.
+ * When proxied, origin DNS resolution happens on the proxy rather than via local `dns.lookup`.
+ * @param url - target HTTP or HTTPS request URL.
+ * @param env - environment dictionary; defaults to `process.env`.
+ * @param platform - host platform for Windows case-insensitive environment variable names; defaults to `process.platform`.
+ * @returns true when an HTTP(S)/ALL proxy applies and `NO_PROXY` / loopback bypass does not exclude the host.
+ */
+export function isUrlProxied(
+  url: URL,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const rawHost = url.hostname.startsWith('[') && url.hostname.endsWith(']')
+    ? url.hostname.slice(1, -1)
+    : url.hostname
+  const cleanHost = rawHost.toLowerCase().replace(/\.$/u, '')
+  if (isLoopbackHost(cleanHost)) return false
+  const proxyVar = url.protocol === 'https:'
+    ? readEnvVar(env, ['HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy'], platform)
+    : readEnvVar(env, ['HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy'], platform)
+  if (proxyVar === undefined || proxyVar.trim() === '') return false
+  const noProxy = readEnvVar(env, ['NO_PROXY', 'no_proxy'], platform) ?? ''
+  const effectivePort = url.port !== '' ? url.port : (url.protocol === 'https:' ? '443' : '80')
+  return !hostMatchesNoProxy(cleanHost, effectivePort, noProxy)
+}
+
+function raceSignal<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return work
+  const aborted = (): Error => signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError')
+  if (signal.aborted) return Promise.reject(aborted())
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      reject(aborted())
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    work.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      },
+    )
+  })
+}
+
 type Ipv6Words = readonly [number, number, number, number, number, number, number, number]
 
 function parseIpv4Octets(ip: string): readonly [number, number, number, number] | undefined {
@@ -210,21 +313,24 @@ function inspectHostLiteral(rawHost: string): { readonly clean: string; readonly
  * after DNS resolution. Localhost and private LAN addresses remain allowed for self-hosted servers.
  * @param host - host name or IP literal, with or without IPv6 brackets.
  * @param resolve - optional DNS resolver; defaults to `node:dns/promises` `lookup` across all address families.
+ * @param signal - ends the wait for DNS.
  * @returns resolution when the host and every resolved IP are permitted.
  * @throws IntegrationError `INTEGRATION_INVALID_INPUT` when the host or any resolved IP is malformed or blocked.
  */
-export async function assertServerHost(host: string, resolve?: HostResolver): Promise<void> {
+export async function assertServerHost(host: string, resolve?: HostResolver, signal?: AbortSignal): Promise<void> {
   const { clean, isLiteralIp } = inspectHostLiteral(host)
   if (isLiteralIp) return
   let entries: readonly ResolvedHostAddress[]
   if (resolve !== undefined) {
-    entries = await resolve(clean)
+    entries = await raceSignal(Promise.resolve(resolve(clean)), signal)
   } else {
     try {
-      entries = await lookup(clean, { all: true })
+      entries = await raceSignal(lookup(clean, { all: true }), signal)
     } catch (error: unknown) {
+      // A lookup that fails for any network reason is left to the request, which a proxy may resolve itself and
+      // whose failure names the cause.
       const code = (error as NodeJS.ErrnoException | null)?.code
-      if (typeof code === 'string' && DNS_UNRESOLVED_CODES.has(code)) return
+      if (typeof code === 'string' && (DNS_UNRESOLVED_CODES.has(code) || code.startsWith('E'))) return
       throw error
     }
   }
@@ -315,6 +421,22 @@ const PROBLEM_TEXT: Readonly<Record<IntegrationProblem, string>> = {
 }
 
 /**
+ * The code and class of a transport failure without its message, which can quote the request address and a token
+ * in it.
+ */
+function transportCause(error: unknown): Error {
+  let current = error
+  let code: string | undefined
+  for (let depth = 0; depth < 4 && code === undefined && current instanceof Error; depth += 1) {
+    if ('code' in current && typeof current.code === 'string') code = current.code
+    current = current.cause
+  }
+  const cause = new Error('the request did not complete')
+  cause.name = error instanceof Error ? error.name : 'Error'
+  return code === undefined ? cause : Object.assign(cause, { code })
+}
+
+/**
  * Read how long a server asks to wait.
  * @param value - `Retry-After` header: seconds or a date.
  * @param now - current Unix milliseconds.
@@ -371,16 +493,20 @@ export function createAppHttp(options: AppHttpOptions): AppHttp {
     if (signedUrl === undefined || !withinBaseUrl(signedUrl, options.baseUrl)) {
       throw localizedIntegrationError('error.leavesServer', 'INTEGRATION_INVALID_INPUT')
     }
-    await assertServerHost(signedUrl.hostname, options.resolveHost)
+    inspectHostLiteral(signedUrl.hostname)
     const deadline = AbortSignal.timeout(options.timeoutMs)
+    const combinedSignal = AbortSignal.any([options.signal, deadline])
     let response: Response
     let bytes: Uint8Array
     try {
+      if (options.resolveHost !== undefined || !isUrlProxied(signedUrl)) {
+        await assertServerHost(signedUrl.hostname, options.resolveHost, combinedSignal)
+      }
       response = await dispatch(signed.url, {
         method: signed.method,
         headers: { ...signed.headers },
         redirect: 'manual',
-        signal: AbortSignal.any([options.signal, deadline]),
+        signal: combinedSignal,
         ...signed.body === undefined ? {} : { body: signed.body as BodyInit },
       })
       bytes = await readBody(response, options.maxBytes)
@@ -389,7 +515,14 @@ export function createAppHttp(options: AppHttpOptions): AppHttp {
       if (options.signal.aborted) {
         throw localizedIntegrationError('error.cancelled', 'INTEGRATION_CANCELLED', { uncertain: !REPEATABLE.has(method) })
       }
-      throw new IntegrationError(PROBLEM_TEXT.unreachable, 'INTEGRATION_FAILED', { problem: 'unreachable', uncertain: !REPEATABLE.has(method) })
+      throw new IntegrationError(PROBLEM_TEXT.unreachable, 'INTEGRATION_FAILED', {
+        cause: transportCause(error),
+        problem: 'unreachable',
+        uncertain: !REPEATABLE.has(method),
+        local: deadline.aborted
+          ? { en: 'The server took too long to respond. Check the network connection and try again.', zh: '服务器响应超时。请检查网络连接或稍后重试。' }
+          : { en: 'The server could not be reached. Check the address, the network and the system proxy settings.', zh: '无法访问服务器。请检查地址、网络和系统代理设置。' },
+      })
     }
     if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400 && response.status !== 304)) {
       throw localizedIntegrationError('error.redirectRefused', 'INTEGRATION_FAILED', { problem: 'rejected', status: response.status })
@@ -404,12 +537,14 @@ export function createAppHttp(options: AppHttpOptions): AppHttp {
     for (let attempt = 0; ; attempt++) {
       const response = await once(request, url)
       if ((response.status >= 200 && response.status < 300) || request.accept?.includes(response.status) === true) return response
-      const problem = problemOf(response.status)
-      const wait = retryAfter(response.headers['retry-after'], Date.now()) ?? 500 * 2 ** attempt
+      const delay = retryAfter(response.headers['retry-after'], Date.now())
+      const exhausted = response.status === 403 && (response.headers['x-ratelimit-remaining'] === '0' || delay !== undefined)
+      const problem = exhausted ? 'rate-limited' : problemOf(response.status)
+      const wait = delay ?? 500 * 2 ** attempt
       const momentary = response.status === 429 || response.status === 502 || response.status === 503 || response.status === 504
       if (!repeatable || !momentary || attempt >= options.maxRetries || wait > options.maxWaitMs) {
         throw new IntegrationError(`${PROBLEM_TEXT[problem]} (status ${response.status})`, 'INTEGRATION_FAILED', {
-          problem, status: response.status, ...response.status === 429 ? { retryAfterMs: wait } : {},
+          problem, status: response.status, ...response.status === 429 || (exhausted && delay !== undefined) ? { retryAfterMs: wait } : {},
           // A gateway that lost its server cannot say whether the change happened.
           ...!repeatable && (response.status === 502 || response.status === 504) ? { uncertain: true } : {},
         })

@@ -23,7 +23,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import {
+import { ErrorBar,
   Button, ConfirmDialog, Dialog, EmptyState, ErrorState, IconButton, Input, SearchField, SkeletonRows, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
@@ -188,7 +188,9 @@ function readFilesNavParams(params: unknown): { readonly query?: string; readonl
   if (typeof params !== 'object' || params === null) return {}
   const record = params as Record<string, unknown>
   const query = typeof record['query'] === 'string' ? record['query'] : undefined
-  const path = typeof record['path'] === 'string' ? record['path'] : undefined
+  const path = typeof record['path'] === 'string'
+    ? record['path'].replaceAll('\\', '/').replace(/^\.\//u, '')
+    : undefined
   return {
     ...(query === undefined ? {} : { query }),
     ...(path === undefined ? {} : { path }),
@@ -709,6 +711,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
   }
   const rootListing = listings['.']
   // Without a root listing the tree has nothing to keep on screen, so the failure takes its place.
+  const bannerError = error ?? lookupError
   const unlisted = rootListing === undefined && (lookupError !== null || (error !== null && !loadingTree))
     ? lookupError ?? error
     : null
@@ -792,7 +795,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
         </div>
       )}
 
-      {unlisted === null && (error ?? lookupError) !== null && <div className={css.errorBanner} role="alert">{error ?? lookupError}</div>}
+      {unlisted === null && bannerError !== null && <ErrorBar key={bannerError}>{bannerError}</ErrorBar>}
 
       <div className={css.filesBody} data-has-file={selectedPath !== null}
         data-workbench-files-root={environmentState.status === 'host' ? 'host' : undefined}>
@@ -849,7 +852,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
             {unlisted !== null
               ? (
                 <ErrorState
-                  compact illustration="folder" title={t('files.listErrorTitle')} desc={unlisted} retryLabel={t('files.retry')}
+                  compact centered illustration="folder" title={t('files.listErrorTitle')} desc={unlisted} retryLabel={t('files.retry')}
                   onRetry={() => { setReloadTick(tick => tick + 1) }}
                 />
               )
@@ -859,9 +862,9 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
                   ? filter.trim().length > 0 || !emptyRoot
                     ? <p className={css.treeNote} tabIndex={0}>{filter.trim().length > 0 ? t('files.noMatches') : t('files.emptyDir')}</p>
                     : (
-                      <div tabIndex={0}>
+                      <div className={css.folderEmpty} tabIndex={0}>
                         <EmptyState
-                          compact illustration="folder" title={t('files.emptyDir')} body={t('files.emptyDirBody')}
+                          compact centered illustration="folder" title={t('files.emptyDir')} body={t('files.emptyDirBody')}
                           action={(
                             <Button variant="primary" size="sm" onClick={() => { startCreate('file', '') }}>{t('files.newFile')}</Button>
                           )}
@@ -911,7 +914,7 @@ export function WorkspaceFilesTab(props: WorkspaceFilesTabProps): ReactNode {
         <div className={css.editorPane}>
           {selectedPath === null
             ? unlisted === null && !emptyRoot && (
-              <EmptyState compact illustration="docs" title={t('files.emptyTitle')} body={t('files.selectFile')} />
+              <EmptyState compact centered illustration="docs" title={t('files.emptyTitle')} body={t('files.selectFile')} />
             )
             : (
               <>

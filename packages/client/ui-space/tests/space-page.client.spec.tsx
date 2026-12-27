@@ -999,8 +999,8 @@ describe('agent settings with the live model directory', () => {
       await waitFor(() => { expect(store.getSnapshot().snapshot!.agents[0]!.duty).toBe('Record verified sources') })
       expect(store.getSnapshot().snapshot!.agents[0]!.avatar).toEqual({ kind: 'image', blobId: image })
       fireEvent.click(screen.getByRole('button', { name: /图标/ }))
-      fireEvent.click(await screen.findByRole('button', { name: '图标 Globe' }))
-      await waitFor(() => { expect(store.getSnapshot().snapshot!.agents[0]!.avatar).toEqual({ kind: 'emoji', value: 'icon:IconGlobeOutlineRegular' }) })
+      fireEvent.click(await screen.findByRole('button', { name: 'globe' }))
+      await waitFor(() => { expect(store.getSnapshot().snapshot!.agents[0]!.avatar).toEqual({ kind: 'emoji', value: 'icon:lucide:globe:default' }) })
       expect(screen.queryByRole('textbox', { name: zh['agent.emoji'] })).toBeNull()
       view.unmount()
     } finally {

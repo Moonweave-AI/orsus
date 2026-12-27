@@ -710,4 +710,32 @@ describe('lab BlockEditor [[ and @ lists without workspace objects', () => {
     expect(options[0]!.textContent).not.toContain('Insert')
     expect(options[0]!.getAttribute('aria-selected')).toBe('true')
   })
+
+  it('ignores Windows AltGr formatting shortcuts, dismisses the link popover on Escape, and refuses javascript: URLs', () => {
+    const formatLabels = { bold: 'Bold', italic: 'Italic', strike: 'Strike', code: 'Code', link: 'Link', comment: 'Comment' }
+    function Host() {
+      const [blocks, setBlocks] = useState<kit.Block[]>([{ id: 'b1', type: 'p', text: 'Hello' }])
+      return <kit.BlockEditor value={blocks} onChange={setBlocks} formatLabels={formatLabels} />
+    }
+    render(<Host />)
+    const editor = screen.getByRole('textbox', { name: kit.en.document })
+    setCaret('b1', 0, 'b1', 5)
+    // Windows AltGr (ctrlKey + altKey) must not trigger code formatting (`€` on AltGr+E).
+    fireEvent.keyDown(editor, { key: 'e', ctrlKey: true, altKey: true })
+    expect(document.querySelector('[data-id="b1"] [data-be-text]')?.textContent).toBe('Hello')
+
+    // Ctrl+K opens linkPop; Escape closes it without inserting a link.
+    fireEvent.keyDown(editor, { key: 'k', ctrlKey: true })
+    const linkInput = screen.getByRole<HTMLInputElement>('textbox', { name: 'Link' })
+    fireEvent.keyDown(linkInput, { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: 'Link' })).toBeNull()
+
+    // javascript: URLs are refused on Enter.
+    setCaret('b1', 0, 'b1', 5)
+    fireEvent.keyDown(editor, { key: 'k', ctrlKey: true })
+    const secondInput = screen.getByRole<HTMLInputElement>('textbox', { name: 'Link' })
+    fireEvent.change(secondInput, { target: { value: 'javascript:alert(1)' } })
+    fireEvent.keyDown(secondInput, { key: 'Enter' })
+    expect(document.querySelector('[data-id="b1"] [data-be-text]')?.textContent).toBe('Hello')
+  })
 })

@@ -4,14 +4,13 @@
  */
 
 import { createHash } from 'node:crypto'
+import { isLoopbackHost } from '@moonweaveai/orsus-http-proxy'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { SitePolicyMode } from './config.ts'
 import { AgentBrowserTabError } from './errors.ts'
 
 /** Prefix of every isolated Electron session partition owned by an agent browser tab. */
 export const AGENT_TAB_PARTITION_PREFIX = 'persist:agent-'
-
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /** Immutable site navigation policy evaluated for top-level navigations. */
 export interface SitePolicy {
@@ -103,7 +102,7 @@ export function isHostLoopbackUrl(url: URL, hostLoopbackUrl?: string): boolean {
   if (effectivePort(url) !== effectivePort(host)) return false
   const hostname = url.hostname.toLowerCase()
   const hostHostname = host.hostname.toLowerCase()
-  return hostname === hostHostname || LOOPBACK_HOSTS.has(hostname)
+  return hostname === hostHostname || isLoopbackHost(hostname)
 }
 
 /**

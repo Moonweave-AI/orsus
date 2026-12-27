@@ -7,8 +7,12 @@
  */
 
 import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
-import { hydrateProviderRecords } from '@moonweaveai/orsus-experimental-environment'
+import { EnvironmentError, hydrateProviderRecords } from '@moonweaveai/orsus-experimental-environment'
+import { createComputerEngine } from './computer-engine.ts'
+import { COMPUTER_IMAGE_BUNDLE_DIRECTORY, COMPUTER_IMAGE_PIN_FILE, ComputerImages } from './computer-image.ts'
+import { desktopRuntimeRoot } from './managed-engine.ts'
 import { Config, resolveDockerSpec } from './config.ts'
 import { DockerEnvironmentProvider, type HelperClientFactory } from './provider.ts'
 import { isEgressSeam } from './egress.ts'
@@ -17,11 +21,15 @@ import { assertSocketRootUsable, createDefaultSocketRoot } from './socket-direct
 import type { EgressSeam, HostFacts, RuntimeSocketCandidate } from './types.ts'
 
 export * from './admin-only.ts'
+export * from './computer-engine.ts'
+export * from './computer-image.ts'
 export * from './config.ts'
 export * from './containers.ts'
 export * from './egress.ts'
 export * from './engine.ts'
 export * from './errors.ts'
+export * from './linux-engine.ts'
+export * from './managed-engine.ts'
 export * from './network-subnets.ts'
 export * from './onboarding.ts'
 export * from './provider.ts'
@@ -114,7 +122,21 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     if (spec.socketRootIsDefault) createDefaultSocketRoot(spec.socketRoot)
     assertSocketRootUsable(spec.socketRoot)
   }
+  const automatic = spec.socketPath === '' && !host.dockerHost
+  // One interface, three starters; an explicit socket or `DOCKER_HOST` is always used as given.
+  const engine = automatic ? createComputerEngine(host, spec, undefined, () => hostProxy(ctx)) : undefined
+  const runtimeRoot = desktopRuntimeRoot()
+  const pinFile = spec.computer.imagePinFile !== '' ? spec.computer.imagePinFile
+    : runtimeRoot === undefined ? undefined : join(runtimeRoot, COMPUTER_IMAGE_PIN_FILE)
+  const images = new ComputerImages({
+    pinFile,
+    bundledDirectory: pinFile === undefined ? undefined : join(dirname(pinFile), COMPUTER_IMAGE_BUNDLE_DIRECTORY),
+    cacheDirectory: spec.computer.cacheDirectory,
+    attempts: spec.computer.downloadAttempts,
+  })
   const provider = new DockerEnvironmentProvider({
+    ...(engine === undefined ? {} : { managed: engine }),
+    images,
     spec,
     helpers: options.helpers,
     egress: options.egress ?? (() => mountedEgress(ctx)),
@@ -125,12 +147,28 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     warn: (message) => { ctx.logger('environment-docker').warn(message) },
   })
   const runtimeService = new ContainerRuntimeServiceImpl({
+    canBootstrapLocalContainer: () => engine?.ready() === true,
+    setup: () => engine?.status() ?? images.status(),
+    ...(engine === undefined ? {} : {
+      bootstrap: async (signal: AbortSignal) => {
+        await engine.setup(signal)
+        const probe = await provider.prepareRuntime(signal)
+        if (!probe.available) throw new EnvironmentError(probe.reason ?? 'The container engine did not answer.', 'ENVIRONMENT_PROVIDER_UNAVAILABLE', { provider: 'docker' })
+        await provider.prepareComputerImage(signal)
+      },
+    }),
     spec,
     host,
     detect: signal => provider.detectRuntime(signal),
     listProviders: () => ctx.environments.listProviders(),
     useRegistryMirror: (mirror) => { provider.useRegistryMirror(mirror) },
   })
+  // A setup that waited for Windows to restart goes on by itself.
+  if (engine?.resumes() === true) {
+    void provider.prepareRuntime().then(() => provider.prepareComputerImage()).catch((error: unknown) => {
+      ctx.logger('environment-docker').warn(error instanceof Error ? error.message : String(error))
+    })
+  }
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
 
@@ -152,6 +190,12 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
       }).dispose
     }
   }, 'environment-docker.provider')
+}
+
+/** The proxy the Host's egress routing uses for package downloads; absent without that service. */
+async function hostProxy(ctx: Context): Promise<string | undefined> {
+  const egress = ctx.get('egress' as string) as { hostProxy?(url: URL): Promise<string | undefined> } | undefined
+  return await egress?.hostProxy?.(new URL('https://archive.ubuntu.com/'))
 }
 
 /** Read the `egress` service at each attachment; it is optional, so it is not a declared injection. */

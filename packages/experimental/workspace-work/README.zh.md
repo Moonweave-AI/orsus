@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+任务或项目的每次运行均单独记录。只有空间、发起人、智能体、项目、任务和工作目录均相同时，自动启动才会延续主机此前创建的会话。手动指定的会话不会成为后续运行的默认会话。
+
 在 `ctx.workspaceDomain` 和 `ctx.storageDomain` 之后挂载本包。组织 profile 会挂载它。
 
 ```yaml
@@ -48,7 +50,11 @@ kind: "package-reference"
 
 输入既不包含由 Host 从传输层取得的操作者，也不包含属于 `workspace/act` 选项的 `force`。名称是普通字符串，文案由客户端本地化。日期字段是自 1970-01-01 起的整数 UTC 天数，时段的 `from` 和 `to` 是当天的小时数。
 
-`createSchedule` 和 `updateSchedule` 接受中文或英文的 `every`：每天、工作日、指定星期或每月某日（均可带 `HH:MM`，缺省为 09:00），以分钟或小时计的间隔，或五字段 cron 表达式。时刻依次采用 `triggerSpec` 中给出的时区或 UTC 偏移量（偏移量 0 表示 UTC）、编辑器发送的 `timeZone`，以及自动化引擎的 `scheduleTimeZone`（默认为 Host 系统时区）。其他文本以 `automation.invalid` 拒绝。
+智能体调用 `createSchedule` 和 `createAutomation` 创建的规则默认停用，即使工具以成员身份操作也一样。工作区在编辑、切换开关、删除和手动运行时传递 `byAgent`。规则须由成员亲自开启，已开启的规则须由成员先停用才能交给智能体修改。会话工具保存、删除停用规则或使规则在定时和事件列表之间移动时，工作区通过 `onDraftChange` 刷新对应空间。
+
+`createSchedule` 和 `updateSchedule` 接受中文或英文的 `every`：每天、工作日、指定星期或每月某日（均可带 `HH:MM`，缺省为 09:00），以分钟或小时计的间隔，或五字段 cron 表达式。时刻依次采用 `triggerSpec` 中给出的时区或 UTC 偏移量（偏移量 0 表示 UTC）、编辑器发送的 `timeZone`，以及自动化引擎的 `scheduleTimeZone`（默认为 Host 系统时区）。其他文本以 `automation.invalid` 拒绝。根据负责人和指令生成智能体动作时，`automationTokenBudget` 默认为每次触发共 65,536 个输入和输出令牌。显式指定的动作沿用其自身限制。
+
+定时规则与事件自动化使用规则修订号和引擎已提交的运行变更计数。列表、详情与变更流共用同一版本号，即使历史页已显示最近 20 条运行记录，完成状态仍会更新。未提供计数器的引擎仅在连接期间跟踪运行变更。
 
 `deleteProject` 和 `deleteTask` 把已计划的日历时段报告为 `in-use` 绑定。带 `force` 时会级联：删除项目会废弃其任务（`trashedWith`）、取消其时段（`canceledWith`）并废弃其里程碑，`restoreProject` 恰好恢复这些内容。删除任务会解除其时段并从其他任务的 `blockedBy` 列表中移除它。强制删除的智能体需要先询问成员，这与工作区领域对所有带绑定动作的处理一致。
 

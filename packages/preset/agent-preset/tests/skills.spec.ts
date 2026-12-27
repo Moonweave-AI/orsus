@@ -68,6 +68,21 @@ describe('the shipped creator skills', () => {
     expect(loaded?.content).toBe(body('agent-experience').trim())
   })
 
+  it.for([
+    ['creative-export', 'scripts/export.py'],
+    ['experiment-results', 'scripts/summarize.py'],
+    ['experiment-results', 'references/README.md'],
+    ['experiment-results', 'references/README.zh.md'],
+  ] as const)('loads %s and its bundled resource %s from the shipped skill directory', async ([name, resource], test) => {
+    const ctx = new Context()
+    test.onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(SkillRegistry)
+    await ctx.plugin(SkillFileSystem, { includeDefaultRoots: false, watch: false, customSkillDirs: [skills] })
+    expect((await ctx.skills.get(name))?.content).toContain(resource)
+    const content = await ctx.skills.readResource(name, resource)
+    expect(content).toBe(readFileSync(join(skills, name, resource), 'utf8'))
+  })
+
   it('render below the pruner threshold and name only files that exist', () => {
     for (const name of names) {
       const rendered = renderSkillContent({

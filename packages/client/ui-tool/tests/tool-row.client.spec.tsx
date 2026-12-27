@@ -112,7 +112,7 @@ describe('tool-call-model', () => {
 
   it.each([
     { name: 'web_search', variant: 'search', prefix: '' },
-    { name: 'custom-tool', variant: 'others', prefix: 'custom-tool · ' },
+    { name: 'custom-tool', variant: 'others', prefix: 'Custom tool · ' },
   ])('prefers description for $variant summaries and retains the raw-argument fallback', ({ name, variant, prefix }) => {
     for (const withDescription of [true, false]) {
       const argsRaw = JSON.stringify({
@@ -132,12 +132,12 @@ describe('tool-call-model', () => {
     expect(toolRowModel('read', running({ name: 'read', argsRaw: '{"path":"/tmp/x.ts"}' })).summary).toBe('/tmp/x.ts')
     expect(toolRowModel('write', running({ name: 'write', argsRaw: '{"file_path":"src/x.ts"}' })).summary).toBe('src/x.ts')
     expect(toolRowModel('edit', running({ name: 'edit', argsRaw: '{"file_path":"src/x.ts"}' })).summary).toBe('src/x.ts')
-    // Other rows prefix the real tool name into the summary slot (figma
+    // Other rows prefix the tool's title into the summary slot (figma
     // flows: static "Tool call" title, the name rides the mutable summary).
-    expect(toolRowModel('x', running({ argsRaw: '{"n":1}' })).summary).toBe('x · {"n":1}')
-    expect(toolRowModel('x', running({ argsRaw: 'not json' })).summary).toBe('x · not json')
-    expect(toolRowModel('x', running({ argsRaw: '' })).summary).toBe('x · c1')
-    expect(toolRowModel('', running({ argsRaw: '' })).summary).toBe('c1')
+    expect(toolRowModel('x', running({ argsRaw: '{"n":1}' })).summary).toBe('X · {"n":1}')
+    expect(toolRowModel('x', running({ argsRaw: 'not json' })).summary).toBe('X · not json')
+    expect(toolRowModel('x', running({ argsRaw: '' })).summary).toBe('X')
+    expect(toolRowModel('', running({ argsRaw: '' })).summary).toBe('')
   })
 
   it('joins multi-query web search arguments in the summary', () => {
@@ -383,7 +383,7 @@ describe('tool-call-model', () => {
     expect(toolRowModel('custom_tool', result({
       call: { name: 'custom_tool', argsRaw: '{}' },
       meta: { summary: 'done 4 records' },
-    })).summary).toBe('custom_tool · done 4 records')
+    })).summary).toBe('Custom tool · done 4 records')
     // Specific argument summaries stay intact when present.
     expect(toolRowModel('memory_search', result({
       call: { name: 'memory_search', argsRaw: '{"query":"deploy freeze"}' },

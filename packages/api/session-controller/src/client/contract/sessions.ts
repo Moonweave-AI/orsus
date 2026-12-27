@@ -7,7 +7,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { SubagentAddress } from '@moonweaveai/orsus-subagent/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
+import type { SessionCreateRequest, SessionForWorkRequest, SessionForWorkValue } from '../../types.ts'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { AgentContext } from '../scope.ts'
 import type { SessionSearchResultItem } from '../sessions/manager.ts'
@@ -85,12 +85,14 @@ export interface ISessions {
    * @param opts - target workspace or directory, an optional blank Session to reuse, and an optional Agent preset.
    * @returns the catalogued identity the Host created or reused; retain it before borrowing its binding.
    */
-  create(opts?: {
-    workspaceId?: WorkspaceId
-    cwd?: string
-    sessionId?: SessionId
-    agentPreset?: string
-  }): Promise<SessionId>
+  create(opts?: SessionCreateRequest): Promise<SessionId>
+  /**
+   * The one work session of a task, goal, automation, computer job, side chat or CLI worker. The same
+   * item always answers with the same Session; a new one is catalogued before the promise resolves.
+   * @param request - kind, item identity, and what a newly created session starts with.
+   * @returns the session identity and whether it was created now.
+   */
+  forWork(request: SessionForWorkRequest): Promise<SessionForWorkValue>
   /**
    * Resolve an already discovered direct-parent address without opening it.
    * @param id - possible addressed child id.

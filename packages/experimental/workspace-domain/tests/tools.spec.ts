@@ -132,6 +132,8 @@ describe('workspace-domain model tools', () => {
     const activity = await run(humanAgent, 'workspace_activity', { limit: 5 })
     expect(activity.isError).toBe(false)
     expect(activity.json?.['count']).toBeGreaterThanOrEqual(2)
+    const actor: unknown = expect.objectContaining({ kind: 'agent' })
+    expect(activity.json?.['items']).toContainEqual(expect.objectContaining({ actor }))
     expect(activity.meta).toEqual({ summary: `${activity.json?.['count']} activity row(s)` })
   })
 
@@ -374,5 +376,48 @@ describe('workspace-domain model tools', () => {
     expect(rejected.json).toMatchObject({ ok: false, status: 'refused', action: 'note.drop' })
     expect(request).toHaveBeenCalledTimes(2)
     expect(host.inbox.items).toHaveLength(0)
+  })
+
+  it('counts a chat card only when the person who answered, or else the member behind the Session, may approve', async () => {
+    const { host, makeAgent, run } = await fixture()
+    const askAgent = makeAgent('resident-card-ask', 'ask')
+    const fullAgent = makeAgent('resident-card-full', 'full')
+    const starters: Record<string, string> = {}
+    vi.spyOn(host.ctx.get('spaceRoot')!, 'starterOfSession').mockImplementation((id: string) => starters[id])
+    let answeredBy: string | undefined
+    host.ctx.provide('approval' as never, {
+      effectivePolicy: () => 'ask',
+      request: () => Promise.resolve('allowed-once'),
+      originOf: () => answeredBy === undefined ? undefined : { by: answeredBy, source: 'inline' },
+    } as never)
+    askAgent.session.append('turn/start' as never, { turn: 1 } as never)
+    let count = 0
+    const drop = async () => {
+      const id = `card-${++count}`
+      await run(fullAgent, 'workspace_act', { action: 'note.write', input: { id, text: id } })
+      return (await run(askAgent, 'workspace_act', { action: 'note.drop', input: { id } })).json
+    }
+
+    for (const person of [host.member, host.guest, host.stranger]) {
+      answeredBy = person
+      expect(await drop()).toMatchObject({ ok: false, status: 'pending-approval' })
+    }
+    answeredBy = host.owner
+    expect(await drop()).toMatchObject({ ok: true })
+
+    // Nobody is named by the answer: the member behind the Session stands, never the owner in their place.
+    answeredBy = undefined
+    expect(await drop()).toMatchObject({ ok: true })
+    starters[String(askAgent.id)] = host.member
+    expect(await drop()).toMatchObject({ ok: false, status: 'pending-approval' })
+    // After leaving, the old Session of that member does nothing at all.
+    await host.registry.removeMember(host.space.id, host.owner, host.member)
+    answeredBy = host.member
+    expect(await drop()).toBeUndefined()
+    const left = makeAgent('plain-left')
+    starters[String(left.id)] = host.member
+    const refused = await run(left, 'workspace_act', { action: 'note.write', input: { id: 'late', text: 'late' } })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toContain('not an active member')
   })
 })

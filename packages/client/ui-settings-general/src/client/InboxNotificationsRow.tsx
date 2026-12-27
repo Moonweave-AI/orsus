@@ -1,6 +1,6 @@
 /** In-app Inbox notification preference when the Inbox capability is mounted. */
 import { useRef, useState } from 'react'
-import { Switch } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Switch } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ConfigFormSnapshot } from '@moonweaveai/orsus-client-ui-settings/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import css from './GeneralSection.module.css'
@@ -37,7 +37,7 @@ export function InboxNotificationsRow({ t, useInboxNotifications, saveInboxNotif
     <div className={css.preferenceCopy}>
       <span>{t('autonomy.notifications')}</span>
       <p className={css.preferenceDescription}>{t('autonomy.notificationsDescription')}</p>
-      {failed && <p role="alert" className={css.saveError}>{t('autonomy.notificationsSaveFailed')}</p>}
+      {failed && <ErrorBar>{t('autonomy.notificationsSaveFailed')}</ErrorBar>}
     </div>
     <Switch checked={enabled} disabled={pending || !state.writable} label={t('autonomy.notifications')}
       onChange={(value) => { void save(value) }} />

@@ -7,15 +7,17 @@ import type { ReviewKey } from '@moonweaveai/orsus-experimental-code-review/type
 import type { CodeReviewController, CodeReviewModel } from './controller.ts'
 import { Detail } from './Detail.tsx'
 import { ListColumn } from './ListColumn.tsx'
-import { parseReviewHash, REVIEW_HASH, reviewHash } from './route.ts'
+import { McpAccounts } from './McpAccounts.tsx'
+import type { CodeProduct } from './mcp-accounts.ts'
+import { keyId, parseReviewHash, REVIEW_HASH, reviewHash } from './route.ts'
 import css from './CodeReview.module.css'
 
 /** Props the slot registration supplies. */
 export type CodeReviewPageProps = PropsLocale<'codeReview'> & {
   readonly useModel: SnapshotSelectorHook<CodeReviewModel>
   readonly commands: CodeReviewController
-  /** Shows the Plugins page, where code servers are connected. */
-  readonly connect: () => void
+  /** Shows the Plugins page, where code servers are connected; with `app`, that product's page. */
+  readonly connect: (app?: CodeProduct) => void
 }
 
 /**
@@ -29,6 +31,12 @@ export function CodeReviewPage({ t, useModel, commands, connect }: CodeReviewPag
   const [now, setNow] = useState(() => Date.now())
   // Between 1024 and 1100 px the changes take the list's room; this brings the list back.
   const [listShown, setListShown] = useState(false)
+  const selected = model.selected
+  const draft = selected === undefined ? undefined : model.agentReviews.get(keyId(selected))
+  useEffect(() => {
+    if (model.online && selected && draft?.state === 'running') return commands.followReview(selected, draft)
+    return undefined
+  }, [commands, draft, model.online, selected])
 
   // Ages are counted from the last read, so the page does not move on its own.
   useEffect(() => { setNow(Date.now()) }, [model.list.data, model.detail.data])
@@ -95,8 +103,11 @@ export function CodeReviewPage({ t, useModel, commands, connect }: CodeReviewPag
       {!model.online && <div className={css.notice} role="status" data-tone="warn">{t('offline')}</div>}
       {nothing
         ? (
-          <EmptyState illustration="code" title={t('empty.title')} body={t('empty.body')}
-            action={<Button variant="primary" size="md" onClick={connect}>{t('empty.connect')}</Button>} />
+          <>
+            <McpAccounts accounts={model.linked ?? []} sourced={[]} t={t} add={connect} />
+            <EmptyState illustration="code" title={t('empty.title')} body={t('empty.body')}
+              action={<Button variant="primary" size="md" onClick={() => { connect() }}>{t('empty.connect')}</Button>} />
+          </>
         )
         : (
           <div className={css.body}>
@@ -104,9 +115,10 @@ export function CodeReviewPage({ t, useModel, commands, connect }: CodeReviewPag
               setQuery: (query) => { commands.setQuery(query) },
               openLink: (url) => { void commands.openLink(url).then((key) => { if (key !== undefined) open(key) }) },
               setFilter: (filter) => { commands.setFilter(filter) },
-              open,
+              open, connect,
               more: (cursor) => { void commands.loadList(false, cursor) },
-              retry: () => { void commands.loadList(true) },
+              retry: (provider) => { void commands.loadList(true, undefined, provider) },
+              dismissSources: (dismissed) => { commands.dismissSources(dismissed) },
             }} />
             <div className={css.detail}>
               {model.selected === undefined

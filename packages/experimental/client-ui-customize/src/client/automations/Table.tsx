@@ -1,6 +1,6 @@
 /**
  * The rules view: the view bar, the recorded overview figures, an optional template strip, and the grouped table.
- * Without rules it shows what is passed as children under the same bar.
+ * Without rules it shows what is passed as children without list controls.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
@@ -206,6 +206,10 @@ function OverviewRow({ items, t, now, onOpen }: {
     .filter(rule => rule.runs > 0).sort((a, b) => b.runs - a.runs)
   const busiest = ran.length > 1 && (ran[0]?.runs ?? 0) > (ran[1]?.runs ?? 0) ? ran[0] : undefined
 
+  // The limit is per agent, so the agent closest to it is the one to show.
+  const nearest = items.flatMap(rule => rule.today === undefined ? [] : [rule.today])
+    .sort((a, b) => (b.limit > 0 ? b.used / b.limit : 0) - (a.limit > 0 ? a.used / a.limit : 0))[0]
+
   let earliest: { readonly rule: AutomationItem; readonly at: number } | undefined
   for (const rule of items) {
     const at = nextRuleFire(rule, now)
@@ -239,6 +243,13 @@ function OverviewRow({ items, t, now, onOpen }: {
           )
           : undefined}
       </StatCard>
+      {nearest !== undefined && (
+        <StatCard
+          icon={<conceptIcons.run size={16} />}
+          label={t('au.stat.today')}
+          parts={[{ value: amount.format(nearest.used), unit: t('au.today.of', { limit: amount.format(nearest.limit) }) }]}
+        />
+      )}
       {finished.length > 0 && (
         <StatCard
           icon={<conceptIcons.task size={16} />}
@@ -299,7 +310,7 @@ export function RulesView({
   const mine = items.filter(item =>
     selfId === undefined || item.authorizer === undefined || item.authorizer === selfId || item.owner === selfId)
   const [scope, setScope] = useState<Scope | null>(null)
-  const active: Scope = scope ?? (mine.length > 0 || items.length === 0 ? 'mine' : 'all')
+  const active: Scope = scope ?? (mine.length > 0 ? 'mine' : 'all')
   const [filters, setFilters] = useState<Filters>({})
   const [order, setOrder] = useState<ListOrder>('name')
   const [group, setGroup] = useState<ListGroup>('team')
@@ -310,7 +321,9 @@ export function RulesView({
   const inScope = active === 'mine' ? mine : items
   const rows = visibleRules(inScope, { filters, order, showOff, query }, now)
 
+  const empty = items.length === 0
   useEffect(() => {
+    if (empty) return
     const onKey = (event: globalThis.KeyboardEvent): void => {
       if (event.key !== 'f' && event.key !== '/') return
       if (event.metaKey || event.ctrlKey || event.altKey || isComposingKey(event)) return
@@ -323,7 +336,9 @@ export function RulesView({
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey) }
-  }, [])
+  }, [empty])
+
+  if (empty) return children
 
   const valueLabel = (filter: FilterName, value: string): string => {
     if (filter === 'team') return value === '' ? t('au.noTeam') : value
@@ -373,16 +388,14 @@ export function RulesView({
           onChange={(id) => { setScope(id === 'mine' ? 'mine' : 'all') }}
           tabs={[{ id: 'mine', label: t('au.myAutomations') }, { id: 'all', label: t('au.all') }]}
         />
-        {items.length > 0 && (
-          <SearchField
-            className={css.search}
-            value={query}
-            onChange={onQuery}
-            ariaLabel={t('search')}
-            placeholder={t('au.find')}
-            clearLabel={t('clearSearch')}
-          />
-        )}
+        <SearchField
+          className={css.search}
+          value={query}
+          onChange={onQuery}
+          ariaLabel={t('search')}
+          placeholder={t('au.find')}
+          clearLabel={t('clearSearch')}
+        />
         <span className={css.grow} />
         <span ref={filterBox}>
           <Menu
@@ -430,7 +443,7 @@ export function RulesView({
             <Button {...props} variant="ghost" size="sm" aria-label={t('au.display')} title={t('au.display')} icon={<SlidersHorizontal size={16} />} />
           )}
         />
-        {onNew !== undefined && items.length > 0 && (
+        {onNew !== undefined && (
           <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={onNew}>{t('newAutomation')}</Button>
         )}
       </div>
@@ -453,138 +466,134 @@ export function RulesView({
           <Button variant="ghost" size="xs" onClick={() => { setFilters({}) }}>{t('au.clearFilters')}</Button>
         </div>
       )}
-      {items.length === 0 ? children : (
-        <>
-          <OverviewRow items={inScope} t={t} now={now} onOpen={onOpen} />
-          {strip}
-          {rows.length === 0 ? (
-            <div className={css.none}>
-              <span>
-                {query.trim() !== ''
-                  ? t('noAutomationsMatch', { q: query.trim() })
-                  : chosen.length > 0 || !showOff
-                    ? `${t('au.hiddenCount', { n: inScope.length })} ${t('au.hidden')}`
-                    : t('au.nothingMine')}
-              </span>
-              {(chosen.length > 0 || !showOff) && (
-                <Button variant="secondary" size="sm" onClick={() => { setFilters({}); setShowOff(true) }}>
-                  {t('au.clearFilters')}
-                </Button>
-              )}
-              {chosen.length === 0 && showOff && query.trim() === '' && onNew !== undefined && (
-                <Button variant="secondary" size="sm" onClick={onNew}>{t('newAutomation')}</Button>
-              )}
-            </div>
-          ) : (
-            <div role="table" aria-label={t('au.listLabel')} className={css.table} onKeyDown={move}>
-              <div role="row" className={css.headRow}>
-                <span role="columnheader" aria-sort={order === 'name' ? 'ascending' : order === 'name-desc' ? 'descending' : 'none'}>
-                  <button type="button" className={css.sort} onClick={() => { setOrder(order === 'name' ? 'name-desc' : 'name') }}>
-                    {t('au.col.name')}
-                    {order === 'name-desc'
-                      ? <ArrowUp size={12} aria-hidden="true" />
-                      : <ArrowDown size={12} aria-hidden="true" data-idle={order !== 'name' || undefined} />}
-                  </button>
-                </span>
-                <span role="columnheader" data-col="starts">{t('au.col.starts')}</span>
-                <span role="columnheader" data-col="owner">{t('au.col.owner')}</span>
-                <span role="columnheader" data-col="runs">{t('au.col.runs')}</span>
-                <span role="columnheader" data-col="last">{t('au.col.last')}</span>
-                <span role="columnheader" aria-label={t('moreActions')} />
-              </div>
-              {groups.map((section) => {
-                const open = !closed.includes(section.label)
-                return (
-                  <div key={section.label} role="rowgroup" aria-label={section.label === '' ? undefined : section.label}>
-                    {section.label !== '' && (
-                      <div className={css.group}>
-                        <button
-                          type="button"
-                          className={css.groupToggle}
-                          aria-expanded={open}
-                          onClick={() => {
-                            setClosed(open ? [...closed, section.label] : closed.filter(label => label !== section.label))
-                          }}
-                        >
-                          {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
-                          {group === 'team' && <Building2 size={16} aria-hidden="true" />}
-                          <span className={css.strong}>{section.label}</span>
-                          <span className={css.meta}>{section.rows.length}</span>
-                        </button>
-                        {onNew !== undefined && (
-                          <IconButton icon={Plus} label={t('au.newInGroup', { group: section.label })} onClick={onNew} />
-                        )}
-                      </div>
-                    )}
-                    {open && section.rows.map((item) => {
-                      const facts = factsOf(item, now)
-                      const neverRan = facts.runs30d === 0 && facts.last === undefined && item.history.length === 0
-                      const trigger = triggerFormOf(item.triggerSpec, item.cadence)
-                      const [Mark, hue] = markOf(trigger.type)
-                      const last = lastRunWords(item, t, now)
-                      const locked = readOnly || (selfId !== undefined && item.authorizer !== undefined && item.authorizer !== selfId)
-                      return (
-                        <div
-                          key={item.id}
-                          role="row"
-                          className={css.row}
-                          data-off={!item.on || undefined}
-                          onClick={(event) => {
-                            if (!(event.target as HTMLElement).closest('button, [role="menu"], [role="dialog"]')) onOpen(item.id)
-                          }}
-                        >
-                          <span role="cell" className={css.name}>
-                            <IconTile icon={<Mark size={16} />} hue={hue} size={28} />
-                            <span className={css.nameText}>
-                              <span className={css.titleLine}>
-                                <button type="button" data-rule-open className={css.open} onClick={() => { onOpen(item.id) }}>
-                                  {item.title}
-                                </button>
-                                {!item.on && <span className={css.tag}>{t('au.offTag')}</span>}
-                              </span>
-                              <span className={css.description}>
-                                {item.unavailable === undefined ? descriptionOf(item, names) : t('au.unavailable', { reason: item.unavailable })}
-                              </span>
-                            </span>
-                          </span>
-                          <span role="cell" data-col="starts" className={css.cell}>
-                            <span className={css.trunc}>
-                              {item.triggerSpec === undefined ? item.cadence : triggerWords(trigger, names)}
-                            </span>
-                          </span>
-                          <span role="cell" data-col="owner" className={css.cell}>
-                            <OwnerCell id={item.owner} people={people} names={names} />
-                          </span>
-                          <span role="cell" data-col="runs" className={css.runsCell}>
-                            {!neverRan && (
-                              <>
-                                <span className={css.count}>{amount.format(facts.runs30d)}</span>
-                                <Spans rule={item} t={t} now={now} />
-                              </>
-                            )}
-                          </span>
-                          <span role="cell" data-col="last" className={css.cell} data-tone={last.tone}>
-                            {last.tone === 'danger' && <span className={css.dot} data-tone="danger" />}
-                            <span className={css.trunc}>{last.text}</span>
-                          </span>
-                          <span role="cell" className={css.actions}>
-                            <IconButton
-                              icon={Play}
-                              label={t('au.runRow', { name: item.title })}
-                              disabled={locked}
-                              onClick={() => { commands.runNow(item) }}
-                            />
-                            <RuleMenu t={t} item={item} readOnly={readOnly} locked={locked} commands={commands} />
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )
-              })}
-            </div>
+      <OverviewRow items={inScope} t={t} now={now} onOpen={onOpen} />
+      {strip}
+      {rows.length === 0 ? (
+        <div className={css.none}>
+          <span>
+            {query.trim() !== ''
+              ? t('noAutomationsMatch', { q: query.trim() })
+              : chosen.length > 0 || !showOff
+                ? `${t('au.hiddenCount', { n: inScope.length })} ${t('au.hidden')}`
+                : t('au.nothingMine')}
+          </span>
+          {(chosen.length > 0 || !showOff) && (
+            <Button variant="secondary" size="sm" onClick={() => { setFilters({}); setShowOff(true) }}>
+              {t('au.clearFilters')}
+            </Button>
           )}
-        </>
+          {chosen.length === 0 && showOff && query.trim() === '' && onNew !== undefined && (
+            <Button variant="secondary" size="sm" onClick={onNew}>{t('newAutomation')}</Button>
+          )}
+        </div>
+      ) : (
+        <div role="table" aria-label={t('au.listLabel')} className={css.table} onKeyDown={move}>
+          <div role="row" className={css.headRow}>
+            <span role="columnheader" aria-sort={order === 'name' ? 'ascending' : order === 'name-desc' ? 'descending' : 'none'}>
+              <button type="button" className={css.sort} onClick={() => { setOrder(order === 'name' ? 'name-desc' : 'name') }}>
+                {t('au.col.name')}
+                {order === 'name-desc'
+                  ? <ArrowUp size={12} aria-hidden="true" />
+                  : <ArrowDown size={12} aria-hidden="true" data-idle={order !== 'name' || undefined} />}
+              </button>
+            </span>
+            <span role="columnheader" data-col="starts">{t('au.col.starts')}</span>
+            <span role="columnheader" data-col="owner">{t('au.col.owner')}</span>
+            <span role="columnheader" data-col="runs">{t('au.col.runs')}</span>
+            <span role="columnheader" data-col="last">{t('au.col.last')}</span>
+            <span role="columnheader" aria-label={t('moreActions')} />
+          </div>
+          {groups.map((section) => {
+            const open = !closed.includes(section.label)
+            return (
+              <div key={section.label} role="rowgroup" aria-label={section.label === '' ? undefined : section.label}>
+                {section.label !== '' && (
+                  <div className={css.group}>
+                    <button
+                      type="button"
+                      className={css.groupToggle}
+                      aria-expanded={open}
+                      onClick={() => {
+                        setClosed(open ? [...closed, section.label] : closed.filter(label => label !== section.label))
+                      }}
+                    >
+                      {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                      {group === 'team' && <Building2 size={16} aria-hidden="true" />}
+                      <span className={css.strong}>{section.label}</span>
+                      <span className={css.meta}>{section.rows.length}</span>
+                    </button>
+                    {onNew !== undefined && (
+                      <IconButton icon={Plus} label={t('au.newInGroup', { group: section.label })} onClick={onNew} />
+                    )}
+                  </div>
+                )}
+                {open && section.rows.map((item) => {
+                  const facts = factsOf(item, now)
+                  const neverRan = facts.runs30d === 0 && facts.last === undefined && item.history.length === 0
+                  const trigger = triggerFormOf(item.triggerSpec, item.cadence)
+                  const [Mark, hue] = markOf(trigger.type)
+                  const last = lastRunWords(item, t, now)
+                  const locked = readOnly || (selfId !== undefined && item.authorizer !== undefined && item.authorizer !== selfId)
+                  return (
+                    <div
+                      key={item.id}
+                      role="row"
+                      className={css.row}
+                      data-off={!item.on || undefined}
+                      onClick={(event) => {
+                        if (!(event.target as HTMLElement).closest('button, [role="menu"], [role="dialog"]')) onOpen(item.id)
+                      }}
+                    >
+                      <span role="cell" className={css.name}>
+                        <IconTile icon={<Mark size={16} />} hue={hue} size={28} />
+                        <span className={css.nameText}>
+                          <span className={css.titleLine}>
+                            <button type="button" data-rule-open className={css.open} onClick={() => { onOpen(item.id) }}>
+                              {item.title}
+                            </button>
+                            {!item.on && <span className={css.tag}>{t('au.offTag')}</span>}
+                          </span>
+                          <span className={css.description}>
+                            {item.unavailable === undefined ? descriptionOf(item, names) : t('au.unavailable', { reason: item.unavailable })}
+                          </span>
+                        </span>
+                      </span>
+                      <span role="cell" data-col="starts" className={css.cell}>
+                        <span className={css.trunc}>
+                          {item.triggerSpec === undefined ? item.cadence : triggerWords(trigger, names)}
+                        </span>
+                      </span>
+                      <span role="cell" data-col="owner" className={css.cell}>
+                        <OwnerCell id={item.owner} people={people} names={names} />
+                      </span>
+                      <span role="cell" data-col="runs" className={css.runsCell}>
+                        {!neverRan && (
+                          <>
+                            <span className={css.count}>{amount.format(facts.runs30d)}</span>
+                            <Spans rule={item} t={t} now={now} />
+                          </>
+                        )}
+                      </span>
+                      <span role="cell" data-col="last" className={css.cell} data-tone={last.tone}>
+                        {last.tone === 'danger' && <span className={css.dot} data-tone="danger" />}
+                        <span className={css.trunc}>{last.text}</span>
+                      </span>
+                      <span role="cell" className={css.actions}>
+                        <IconButton
+                          icon={Play}
+                          label={t('au.runRow', { name: item.title })}
+                          disabled={locked}
+                          onClick={() => { commands.runNow(item) }}
+                        />
+                        <RuleMenu t={t} item={item} readOnly={readOnly} locked={locked} commands={commands} />
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          })}
+        </div>
       )}
     </div>
   )

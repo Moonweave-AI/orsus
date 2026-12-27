@@ -112,13 +112,13 @@ function product(kind: 'forgejo' | 'gitea'): ForgeProduct {
       return match?.[1] === undefined || match[2] === undefined ? undefined : { repository: match[1], number: match[2] }
     },
 
-    async list(scope, query) {
-      const search = async (filter: Readonly<Record<string, boolean>>) => scope.http.list(
+    async list(scope, query, read) {
+      const search = async (filter: Readonly<Record<string, boolean>>) => read(scope.http.list(
         body => z.array(Found).parse(body),
         { path: 'api/v1/repos/issues/search', query: { type: 'pulls', state: query.state === 'open' ? 'open' : 'closed', ...filter } },
         PAGES,
         query.limit,
-      )
+      ), { items: [], more: false }, filter['review_requested'] ? 'requested' : filter['created'] ? 'authored' : 'pulls')
       const [asked, own, all] = await Promise.all([search({ review_requested: true }), search({ created: true }), search({})])
       const waiting = new Set(asked.items.map(item => `${item.repository.full_name}#${item.number}`))
       const rows = new Map<string, ForgeRow>()

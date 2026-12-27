@@ -6,7 +6,7 @@
  */
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import { ConfirmDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, kit, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ActivityFilter, ActivityId, ActivityPage } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { RunResult } from '../types.ts'
@@ -46,7 +46,11 @@ export interface Task {
   trashed?: boolean
   archived?: boolean
   by?: Id
+  byAgent?: boolean
+  forMember?: Id
   lastBy?: Id
+  lastByAgent?: boolean
+  lastForMember?: Id
   rev?: number
   canceledReason?: string
   sessionId?: Id
@@ -61,12 +65,12 @@ export interface GoalSummary {
   readonly projects: readonly Id[]
   readonly archived?: boolean
 }
-export interface Project { id: Id; name: Bi; lead: Id | null; members: Id[]; health: 'on' | 'risk' | 'off'; due: number; hue: string; status: 'active' | 'archived' | 'trashed'; createdAt?: number | undefined; description?: string | undefined; goalId?: Id | null; goal?: Bi; kr?: Bi; taskCount?: number; doneTaskCount?: number }
+export interface Project { id: Id; name: Bi; lead: Id | null; members: Id[]; health: 'on' | 'risk' | 'off'; due: number; hue: string; status: 'active' | 'archived' | 'trashed'; by?: Id; byAgent?: boolean; forMember?: Id; createdAt?: number | undefined; description?: string | undefined; goalId?: Id | null; goal?: Bi; kr?: Bi; taskCount?: number; doneTaskCount?: number }
 export interface Label { id: Id; name: Bi; hue: string }
 export interface Milestone { id: Id; project: Id; title: Bi; at: number }
 export interface SavedView { id: Id; name: Bi; owner: Id; layout?: 'list' | 'board' | 'timeline' | 'calendar'; group?: string; filters?: Record<string, string[]>; q?: string }
-export interface Block { id: Id; title: Bi; day: number; from: number; to: number; who: Id | null; kind: 'focus' | 'run' | 'meeting'; state?: 'planned' | 'running' | 'done' | 'canceled'; repeat?: 'weekly' | 'weekdays'; task?: Id; project?: Id; by?: Id; run?: Id; session?: Id; readonly sessionTitle?: string; plan?: Id; startedDays?: readonly number[] }
-export interface Comment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; by: Id; text: string; at: number; resolved?: boolean; edited?: boolean }
+export interface Block { id: Id; title: Bi; day: number; from: number; to: number; who: Id | null; kind: 'focus' | 'run' | 'meeting'; state?: 'planned' | 'running' | 'done' | 'canceled'; repeat?: 'weekly' | 'weekdays'; task?: Id; project?: Id; by?: Id; byAgent?: boolean; forMember?: Id; run?: Id; session?: Id; readonly sessionTitle?: string; plan?: Id; startedDays?: readonly number[] }
+export interface Comment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; by: Id; agentAuthored?: boolean; forMember?: Id; text: string; at: number; resolved?: boolean; edited?: boolean }
 export interface Attachment { id: Id; on: { readonly kind: 'doc' | 'task' | 'goal'; readonly id: Id }; name: string; size: number; content?: string | undefined; mediaType?: string | undefined; by: Id; at: number }
 export interface Run { id: Id; agent: Id; title: Bi; task?: Id; project?: Id; session?: Id; readonly sessionTitle?: string; status: 'planned' | 'running' | 'done' | 'stopped'; startedAt: number; result?: RunResult | undefined; acceptance?: string | undefined }
 export interface InboxApproval { id: Id; agent: Id; title: string; task?: Id; project?: Id }
@@ -433,7 +437,7 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   })
   const comments: Comment[] = []
   for (const row of kindsRecord['comment']?.items ?? []) {
-    const { id, on, by, text, at, resolved, edited } = row
+    const { id, on, by, agentAuthored, forMember, text, at, resolved, edited } = row
     const target = on !== null && typeof on === 'object' && !Array.isArray(on) ? on as Record<string, unknown> : undefined
     const targetKind = target?.['kind']
     const targetId = target?.['id']
@@ -441,6 +445,8 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
       && typeof targetId === 'string' && typeof by === 'string' && typeof text === 'string' && typeof at === 'number') {
       comments.push({
         id, on: { kind: targetKind, id: targetId }, by, text, at,
+        ...(agentAuthored === true ? { agentAuthored: true } : {}),
+        ...(typeof forMember === 'string' && forMember !== '' ? { forMember } : {}),
         ...(resolved === true || (resolved !== null && typeof resolved === 'object') ? { resolved: true } : {}),
         ...(edited === true ? { edited: true } : {}),
       })
@@ -496,10 +502,17 @@ export function buildModel(state: WorkspaceState, today: number, run: WorkModel[
   const ids = new Set<Id>()
   for (const task of tasks) {
     if (task.assignee !== null) ids.add(task.assignee)
-    if (task.by !== undefined) ids.add(task.by)
-    if (task.lastBy !== undefined) ids.add(task.lastBy)
+    if (task.by !== undefined && task.byAgent !== true) ids.add(task.by)
+    if (task.forMember !== undefined) ids.add(task.forMember)
+    if (task.lastBy !== undefined && task.lastByAgent !== true) ids.add(task.lastBy)
+    if (task.lastForMember !== undefined) ids.add(task.lastForMember)
   }
-  for (const project of projects) { if (project.lead !== null) ids.add(project.lead); project.members.forEach(member => ids.add(member)) }
+  for (const project of projects) {
+    if (project.lead !== null) ids.add(project.lead)
+    if (project.by !== undefined && project.byAgent !== true) ids.add(project.by)
+    if (project.forMember !== undefined) ids.add(project.forMember)
+    project.members.forEach(member => ids.add(member))
+  }
   for (const id of ids) if (!peopleById.has(id)) peopleById.set(id, personFromId(id))
   const commsTaskRefs = new Set<Id>()
   const taskRefRe = /(?:(?:orsus|cantilune|dsh):\/\/task\/([A-Za-z0-9._-]+)|\b(CAN-\d+)\b)/gu
@@ -572,15 +585,15 @@ export function useName(): (person: Person | undefined) => string {
 
 /**
  * The avatar row data of a person for pickers and avatar stacks.
- * @param id - person id, shown when the person is unknown.
+ * @param id - person id.
  * @param person - the person, if known.
  * @param name - display name of a known person.
- * @returns the option fields; an unknown id reads as a human.
+ * @returns the option fields; an unknown id reads as a former member.
  */
 export function personFace(id: Id, person: Person | undefined, name: (person: Person) => string) {
   return {
     id,
-    name: person === undefined ? id : name(person),
+    name: person === undefined ? formatUiPrimitiveText('gone.person') : name(person),
     kind: person?.kind ?? 'human' as const,
     ...(person?.avatar === undefined ? {} : { avatar: person.avatar }),
   }

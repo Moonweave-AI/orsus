@@ -137,6 +137,7 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
     pluginId: z.string().min(1).optional(),
     arguments: z.string().optional(),
     freshApproval: z.boolean().optional(),
+    jobScoped: z.boolean().optional(),
   }).optional(),
   deferredFor: z.array(z.string().min(1)).optional(),
   snoozedFor: z.array(z.object({ principal: z.string().min(1), until: epochMs })).optional(),

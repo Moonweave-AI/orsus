@@ -1918,6 +1918,13 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
 @Remote('uploadProjectFile') async uploadProjectFile(request: SpaceProjectUploadRequest): Promise<SpaceProjectSavedValue>
 
 /**
+ * Create a new directory inside a writable linked project without replacing any existing entry.
+ * @param request - authorized mount and new relative directory path.
+ * @returns confirmation after the directory exists.
+ */
+@Remote('createProjectDirectory') async createProjectDirectory(request: SpaceProjectPathRequest): Promise<{ created: true }>
+
+/**
  * Rename a file or directory in a linked project, or move it to another directory of the same project, without replacing
  * anything. Mounted-file pages at or below the old path follow it, and `space/changed` with reason `project-file-renamed`
  * names the old and new paths so open editor tabs rewrite their identity.
@@ -2395,10 +2402,24 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
 
 /**
  * Detach a mount while retaining adopted page history.
- * @param request - mount id.
+ * @param request - mount id and optional chosen replacement primary mount id (`null` leaves no user mount promoted).
  * @returns the detached mount.
  */
-@Remote('detachMount') async detachMount(request: { readonly mountId: string }): Promise<{ mountId: string }>
+@Remote('detachMount') async detachMount(request: { readonly mountId: string; readonly nextPrimaryMountId?: string | null }): Promise<{ mountId: string }>
+
+/**
+ * Update the read-only / read-write access mode stored on a linked folder mount.
+ * @param request - space, mount, authorizing owner/admin, and target access mode.
+ * @returns the updated mount id and access mode.
+ */
+@Remote('setMountAccess') async setMountAccess(request: { readonly spaceId: string readonly mountId: string readonly actorId: string readonly access: 'read' | 'write' }): Promise<{ mount: { id: string; access: 'read' | 'write' } }>
+
+/**
+ * Assign the main (primary) folder role of a Space to the chosen active linked mount.
+ * @param request - space, chosen active mount, and authorizing owner/admin.
+ * @returns the chosen primary mount id.
+ */
+@Remote('setPrimaryMount') async setPrimaryMount(request: { readonly spaceId: string readonly mountId: string readonly actorId: string }): Promise<{ mountId: string }>
 
 /**
  * Apply settings with optimistic revision checking.
@@ -3288,6 +3309,22 @@ getPrincipal(principalId: string): (PrincipalRecord & { id: string }) | undefine
  * @returns members.
  */
 listMembers(spaceId: string): MemberRecord[]
+
+/**
+ * Whether a person was removed from one space and has not joined it again.
+ * @param spaceId - space id.
+ * @param principalId - person or agent.
+ * @returns true only for a retained removed membership.
+ */
+hasLeftSpace(spaceId: string, principalId: string): boolean
+
+/**
+ * Whether a principal is the member this Host creates for the person at its computer. Each Space has its own, so one
+ * of another Space is not somebody else.
+ * @param principalId - person or agent.
+ * @returns true for a provisioned local owner.
+ */
+isLocalOwnerPrincipal(principalId: string): boolean
 
 /**
  * Store an avatar or other small blob.
@@ -4678,17 +4715,39 @@ listMounts(spaceId: string, viewerPrincipalId: string = 'owner'): readonly Store
 
 /**
  * Require an active mount owned by the calling host before touching directory bytes.
- * @param mountId - mount whose bytes will change.
+ * @param mountId - mount whose bytes will be read or changed.
  * @param hostId - stable identity of the host performing the filesystem operation.
+ * @param options - pass `{ allowReadOnly: true }` only when reading directory bytes without modifying them.
  */
-assertMountWriter(mountId: string, hostId: string): void
+assertMountWriter(mountId: string, hostId: string, options?: { readonly allowReadOnly?: boolean }): void
+
+/**
+ * Update the read/write access mode stored on an active linked directory mount.
+ * @param spaceId - containing space.
+ * @param mountId - active mount id.
+ * @param actorId - current Space owner or administrator.
+ * @param access - `'read'` for read-only or `'write'` for read-write.
+ * @returns the updated stored mount.
+ */
+async setMountAccess(spaceId: string, mountId: string, actorId: string, access: 'read' | 'write'): Promise<Stored<MountRecord>>
+
+/**
+ * Assign the main (primary) directory role of `spaceId` to a chosen active linked mount.
+ * @param spaceId - containing space.
+ * @param mountId - active mount chosen by the Space owner or administrator.
+ * @param actorId - current Space owner or administrator.
+ * @returns the chosen primary mount.
+ */
+async setPrimaryMount(spaceId: string, mountId: string, actorId: string): Promise<Stored<MountRecord>>
 
 /**
  * Detach a mount. The directory workspace and running tasks stay.
  * @param mountId - mount id.
+ * @param options - when `nextPrimaryMountId` is passed, assign the primary role to that chosen mount
+ * (or `null` for none) rather than the first remaining mount.
  * @returns the stored mount.
  */
-async detachMount(mountId: string): Promise<Stored<MountRecord>>
+async detachMount(mountId: string, options?: { readonly nextPrimaryMountId?: string | null }): Promise<Stored<MountRecord>>
 
 /**
  * Remove a member, retain the membership record, and revoke its existing sign-ins.
@@ -5472,9 +5531,10 @@ notifyTouched( spaceId: string, paths: readonly string[] = [], source: SpaceFsTo
 /**
  * Map an absolute host filesystem path back to its owning Space root, if any Space mounts or owns a parent directory.
  * @param absPath - absolute host path.
+ * @param platform - host platform rules to apply; defaults to `process.platform`.
  * @returns Space match with posix-normalized relative path, or undefined if outside all Space roots.
  */
-locatePath(absPath: string): SpaceRootPathMatch | undefined
+locatePath(absPath: string, platform: NodeJS.Platform = process.platform): SpaceRootPathMatch | undefined
 ```
 
 Source: [`packages/workspace/space/src/space-root.ts`](../../packages/workspace/space/src/space-root.ts)

@@ -41,6 +41,28 @@ describe('list', () => {
     expect((await service.list(actor, { query: 'change 3' }, signal)).items).toHaveLength(1)
   })
 
+  it('returns partial results and retries the account without waiting for cache expiry', async () => {
+    const notice = { provider: 'a', source: 'a', problem: 'forbidden', message: { en: 'Permission denied.', zh: '权限不足。' } }
+    const { service, reads } = setup(() => Promise.resolve({ items: [item('2')], more: false, notice }))
+    expect(await service.list(actor, { provider: 'a' }, signal)).toMatchObject({ items: [item('2')], notices: [notice] })
+    await service.list(actor, { provider: 'a' }, signal)
+    expect(reads()).toBe(2)
+    expect(service.resolveLink(actor, 'https://b.example/x', 'a')).toBeUndefined()
+    expect(service.resolveLink(actor, 'https://b.example/x', 'b')).toMatchObject({ provider: 'b' })
+  })
+
+  it('clears a partial warning after recovery without discarding another source cache', async () => {
+    let blocked = true
+    const notice = { provider: 'a', source: 'a', problem: 'forbidden', message: { en: 'Denied.', zh: '拒绝。' } }
+    const { service, reads } = setup(() => Promise.resolve({ items: [item('2')], more: false, ...blocked ? { notice } : {} }))
+    expect((await service.list(actor, { provider: 'a' }, signal)).notices).toHaveLength(1)
+    blocked = false
+    expect((await service.list(actor, { provider: 'a', refresh: true }, signal)).notices).toEqual([])
+    await service.list(actor, { provider: 'b', refresh: true }, signal)
+    expect((await service.list(actor, { provider: 'a' }, signal)).notices).toEqual([])
+    expect(reads()).toBe(3)
+  })
+
   it('reuses an answer until something changes', async () => {
     const { service, reads } = setup(() => Promise.resolve({ items: [], more: false }))
     await service.list(actor, { provider: 'a' }, signal)

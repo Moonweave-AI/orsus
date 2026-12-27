@@ -270,10 +270,25 @@ export class SessionHistoryController {
     } catch (error: unknown) {
       if (error instanceof SessionQueryError
         && error.code === 'SESSION_QUERY_SESSION_NOT_FOUND') rejectNotFound(address)
-      throw error
+      const reason = unreadableReason(error)
+      if (reason === undefined) throw error
+      // The caller still gets what can be read; the stored log is not touched.
+      const salvage = await this.ctx.get('sessionPersistence')?.salvage(sessionId)
+      throw new RemoteError('session/unreadable', 'this conversation cannot be opened completely', {
+        reason, messages: [...salvage?.messages ?? []], unreadableRecords: salvage?.unreadableRecords ?? 0,
+      })
     }
   }
 
+}
+
+/** Why a stored log was refused, judged by the persistence error anywhere in the cause chain. */
+function unreadableReason(error: unknown): 'damaged' | 'unsupported' | undefined {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if (current.name === 'SessionPersistenceCorruptionError') return 'damaged'
+    if (current.name === 'SessionFormatUnsupportedError') return 'unsupported'
+  }
+  return undefined
 }
 
 function cursorBeforeNext(nextSeq: SessionLogOffsetType): SessionSeqCursor {

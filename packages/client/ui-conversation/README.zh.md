@@ -30,7 +30,7 @@ kind: "package-reference"
 <a id="conversation-assembly"></a>
 ## Conversation 组装
 
-主面板和输入区只在 Conversation 服务可用时注册。插件重载时，已开始的渲染继续使用持有当前草稿的控制器。
+主面板和输入区只在 Conversation 服务可用时注册。输入区在状态行下方保留间距，并避开设备底部安全区。插件重载时，已开始的渲染继续使用持有当前草稿的控制器。
 
 `UiConversation.events` 是 event Definition 的唯一 registry，`UiConversation.views` 是 target snapshot builder 的唯一 registry。两者都拒绝重复 key、保持注册顺序、返回幂等 disposer，并在 contribution roster 变化时重建现有 binding。`UiConversation.binding(bindingOrSessionId)` 为当前 Session Controller binding 返回 identity 稳定的 Conversation binding，不会另开事件源。 View Definition 可以声明 `toolCallFocus`，将工具调用 id 转换为自身的焦点标识。仅当此目标拥有可见的 View 条目时，Conversation 才提供 Inspect 回调；Chat 直接使用回调，不选择目标。
 
@@ -68,7 +68,7 @@ target package 通过 declaration merge 扩展 snapshot 与 Location data map，
 
 业务扩展本包 `/client` 入口的 `UserTextDataMap` 和 `UserTextFacts`，通过 `ctx.uiConversation.userText` 注册匹配器，并向 `conversation.user.text.node` 贡献 renderer。Session 作用域的 `conversation.user.text` Factory 拥有这个行内 keyed Slot。空白规则也通过同一调度器返回普通 Text 候选，trim 在同起点的边缘空白冲突中胜过 collapse。节点注册自行提供动作，`interactive` 和 CSS `ellipsis` 仍为 React Props。缺少 renderer 时显示原文片段，匹配失败时保留完整原文并报告规则错误。
 
-Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CSS 省略而不截断输入。编辑和复制保留原文；原生附件使用独立的展示路径。
+Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CSS 省略而不截断输入。编辑和复制保留原文；原生附件使用独立的展示路径。由 Orsus 自动排队的行会标明来源（智能体、子任务、后台任务、插件、自动化或事件），且没有编辑按钮；目标的轮次计入目标栏，不在此列出。
 
 <a id="shell-and-standard-props"></a>
 ## Shell 与标准 props
@@ -119,7 +119,7 @@ Session 首次绑定或缓存的 Session 成为 current 时，shell 会在渲染
 
 宽度拖拽条的指示线只在已捕获指针的拖拽期间跟随指针，普通悬停不改变其位置。
 
-从其他界面打开的空会话可以显示该功能提供的双语任务说明和可编辑的草稿建议。任务提示使用已选工作区，文案跟随该客户端的会话绑定。
+空会话在选择器中显示工作区。从其他界面打开的空会话可以显示该功能提供的双语任务说明和可编辑的草稿建议。任务提示使用已选工作区，文案跟随该客户端的会话绑定。
 
 常驻 composer 在无 Session 与有 Session 之间保持挂载。全高的轨迹页隐藏仍保持挂载的 composer。会话头部的待办入口可返回对话处理待处理请求。输入空白字符会隐藏占位提示；没有附件的纯空白草稿无法发送。无 Session 时，同一个编辑器表面保持 inert，Workspace picker 连接 blank Session。该表面是 shell 所有的 Lexical 编辑器：引用 chip 是携带 owner 序列化身份的原子 decorator 节点（提交时经 owner codec 展开），已认领的 slash command 是携带认领的行首原子 chip，文件夹文本引用以图标前缀携带文件夹图形，草稿文字和引用语义字段由逐 Session Conversation store 持久化。QueueDock 从 Session 的 `inbox` 投影读取 `next-turn`，包含从冷状态恢复的消息，仅排除仍由本地 transcript 提交承接的 requestId；已归档的会话还会略去并非由人发送的条目。其他排队行保留正常展示和操作。Queue 操作通过 scoped `ctx.conversation` service 寻址准确的 queue occurrence；queue 预览使用 [UserText Factory](#sent-user-text)（wire 会话形式折叠为其标签），并按原始附件顺序展示本地或持久化的图片和文件。图片使用缩略图，文件使用紧凑的名称与大小卡片。编辑态在 ui-primitives 的 `InlineEditor` 中展示字面发送文本，因此重新编辑不会丢失换行。持久化缩略图通过会话图片 URL 缓存解析。繁忙时 Enter 行为保存在 Host-backed `ui-conversation` settings namespace。 composer 键盘映射经斜杠流水线裁决触发菜单的按键——Tab 确认高亮补全项（可下钻项则下钻），Escape 与 Shift+Tab 离开菜单且不选定——其余按键交给编辑器自身。 接管键盘的浮层通过 `SessionInput.focus()` 把键盘还回来，该路径走 Lexical 自己的 focus，因此光标回到草稿原来的位置而不是开头。
 
@@ -145,6 +145,8 @@ Send 和 Stop 按钮禁用时不显示提示气泡，轮次结束后由 Stop 切
 
 <a id="temporary-composer-entries"></a>
 ## 临时 composer entry
+
+根作用域的 `messages.composer.worker` 插槽从消息页接收当前频道 ID。工作会话使用会话作用域的 `conversation.composer.dock`。
 
 `conversation.composer` 是通用 chain，其完整 owner currency 为：
 

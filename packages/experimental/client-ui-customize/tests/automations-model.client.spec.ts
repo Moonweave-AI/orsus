@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** The rule editor's state: stored rules become fields and back, missing values are named, and the list filters. */
 import { describe, expect, it } from 'vitest'
+import { formOfTemplate, TEMPLATES } from '../src/client/automations/templates.ts'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { AutomationItem } from '../src/client/controller.ts'
 import { en } from '../src/client/locales.ts'
@@ -142,6 +143,21 @@ describe('list', () => {
 })
 
 describe('drafted rules', () => {
+  it('reads schedule JSON while refusing to discard unsupported conditions or actions', () => {
+    const rule = { triggerKind: 'schedule', triggerFields: { everyMinutes: 1 }, actions: [{ kind: 'ask-resident', fields: { resident: 'a1', instruction: 'Read news' } }] }
+    const read = (patch: object) => formOfReply('```json\n' + JSON.stringify({ ...rule, ...patch }) + '\n```', 'request', 'a2')
+    expect(read({})).toMatchObject({ trigger: { minutes: '1' }, actions: [{ agent: 'a1', instruction: 'Read news' }] })
+    expect(read({ conditions: [{ op: 'unknown' }] })).toBeUndefined()
+    expect(read({ actions: [...rule.actions, { kind: 'unknown' }] })).toBeUndefined()
+  })
+
+  it('reviews concrete instructions without requesting a new rule', () => {
+    const rule = { ...emptyForm('a1'), actions: [{ kind: 'ask-resident' as const, agent: 'a1', instruction: 'Read news' }] }
+    const prompt = proposalPrompt('Check this', { agents: [], connections: [], mode: 'check', rule })
+    expect(prompt).toContain('Read news')
+    expect(prompt).not.toContain('automation-rule')
+  })
+
   it('tells the agent which ids it may use', () => {
     const prompt = proposalPrompt(' Watch bugs ', { agents: [{ id: 'a1', name: 'Atlas' }], connections })
     expect(prompt).toContain('Watch bugs')
@@ -200,5 +216,33 @@ describe('a newer rule taken into an edited form', () => {
     const edited: RuleForm = { ...two, actions: [two.actions[0]!, { kind: 'notify', text: 'Mine' }] }
     const next: RuleForm = { ...two, actions: [step] }
     expect(mergeForm(two, edited, next).actions).toEqual([step, { kind: 'notify', text: 'Mine' }])
+  })
+})
+
+describe('drafting a reply in one group', () => {
+  it('requires the member to select a visible group containing the agent and keeps that id on reopen', () => {
+    const template = TEMPLATES.find(candidate => candidate.id === 'answers')
+    if (template === undefined) throw new Error('missing template')
+    const base = formOfTemplate(template, t, 'a1', [])
+    expect(problemsOf(base, [])).toContainEqual({ key: 'au.miss.replyGroup' })
+    const form = { ...base, trigger: { ...base.trigger, channel: 'orsus:reply-draft:g1' } }
+    const group = { id: 'g1', name: 'Launch', members: ['a1'] }
+    expect(problemsOf(form, [], [{ ...group, id: 'g2' }])).toContainEqual({ key: 'au.miss.replyGroup' })
+    expect(problemsOf(form, [], [{ ...group, members: [] }])).toContainEqual({ key: 'au.miss.replyAgent' })
+    expect(problemsOf(form, [], [group])).toEqual([])
+    const draft = draftOf(form, undefined, [])
+    expect(draft.triggerSpec).toEqual({ kind: 'chat.message', channel: 'orsus:reply-draft:g1' })
+    expect(draft.actions).toMatchObject([{ kind: 'ask-resident', autonomyCap: 1, resident: 'a1' }])
+    expect(formOf(item({ triggerSpec: draft.triggerSpec })).trigger.channel).toBe(form.trigger.channel)
+    const ordinary = { ...form, trigger: { ...form.trigger, channel: '' } }
+    expect(problemsOf(ordinary, [])).toEqual([])
+    expect(draftOf(ordinary, undefined, []).triggerSpec).toEqual({ kind: 'chat.message' })
+  })
+
+  it('does not let a model choose a recipient or attach a sender to a reply draft', () => {
+    const proposal = { triggerKind: 'chat.message', triggerFields: { channel: 'guessed' }, actions: [{ kind: 'ask-resident' }] }
+    const reply = (data: object) => formOfReply('```automation-rule\n' + JSON.stringify(data) + '\n```', 'Draft a reply', 'a1')
+    expect(reply(proposal)?.trigger.channel).toBe('orsus:reply-draft:')
+    expect(reply({ ...proposal, actions: [...proposal.actions, { kind: 'notify', fields: { text: 'post' } }] })).toBeUndefined()
   })
 })

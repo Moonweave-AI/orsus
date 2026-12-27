@@ -257,7 +257,7 @@ describe('Org', () => {
     expect(await screen.findByText('Echo created')).toBeTruthy()
   })
 
-  it('shows loading, error, empty, and offline states', () => {
+  it('shows loading, error and empty states', () => {
     const commands = controller()
     page({ ...model, status: 'loading' }, commands)
     expect(screen.getByLabelText('Loading the org')).toBeTruthy()
@@ -268,9 +268,6 @@ describe('Org', () => {
     cleanup()
     page({ ...model, people: [], teams: [], roles: [] })
     expect(screen.getByText('No teams or agents yet')).toBeTruthy()
-    cleanup()
-    page({ ...model, online: false })
-    expect(screen.getByRole('status').textContent).toContain('offline')
   })
 
   it('starts a first team from the empty organization', () => {

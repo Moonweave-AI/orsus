@@ -77,34 +77,51 @@ describe('SSH host connection', () => {
     return view
   }
 
-  it('keeps the new host form open with the reason when binding the Session fails', async () => {
-    const save = vi.fn(async () => ({ id: 'p1' }))
+  const configHost = () => {
+    const plane = { activeTargetId: 'host', paused: false, targets: [{ id: 'ssh:devbox', kind: 'ssh', label: 'devbox', active: false }] }
+    return new EnvironmentViewModel(SESSION, Object.assign(new FakeRemote(), { controlPlane: async () => ok(plane) }) as never,
+      'browser', () => {})
+  }
+
+  it('keeps the menu open with the reason when binding the Session fails, and reuses the imported profile', async () => {
+    const importAlias = vi.fn(async () => ({ id: 'p1' }))
     const bindSession = vi.fn(async () => { throw new Error(refusal) })
-    const view = open(createModel(), { sshProfiles: { list: async () => [], save, bindSession } })
-    fireEvent.click(view.getByRole('menuitem', { name: en['targetPill.connectSsh'] }))
-    fireEvent.change(view.getByRole('textbox', { name: en['targetPill.alias'] }), { target: { value: 'devbox' } })
-    const submit = view.getByRole('button', { name: en['targetPill.addAndSelect'] })
-    fireEvent.click(submit)
+    const view = open(configHost(), { sshProfiles: { list: async () => [], test: async () => ({ ok: true }), importAlias, bindSession } })
+    const row = await view.findByRole('menuitem', { name: /devbox/ })
+    fireEvent.click(row)
     await vi.waitFor(() => { expect(view.getByRole('alert').textContent).toBe(refusal) })
-    fireEvent.click(submit)
+    await vi.waitFor(() => { expect(row).toHaveProperty('disabled', false) })
+    fireEvent.click(row)
     await vi.waitFor(() => { expect(bindSession).toHaveBeenCalledTimes(2) })
-    expect(save).toHaveBeenCalledOnce()
-    expect(view.getByRole('textbox', { name: en['targetPill.alias'] })).toBeTruthy()
+    expect(importAlias).toHaveBeenCalledOnce()
   })
 
   it('reports the connection while the host is being selected', async () => {
     const bound = Promise.withResolvers<undefined>()
-    const view = open(createModel(), {
-      sshProfiles: { list: async () => [], save: async () => ({ id: 'p1' }), bindSession: () => bound.promise },
-    })
-    fireEvent.click(view.getByRole('menuitem', { name: en['targetPill.connectSsh'] }))
-    fireEvent.change(view.getByRole('textbox', { name: en['targetPill.alias'] }), { target: { value: 'devbox' } })
-    const submit = view.getByRole('button', { name: en['targetPill.addAndSelect'] })
-    fireEvent.click(submit)
+    const view = open(configHost(), { sshProfiles: {
+      list: async () => [], test: async () => ({ ok: true }), importAlias: async () => ({ id: 'p1' }), bindSession: () => bound.promise,
+    } })
+    fireEvent.click(await view.findByRole('menuitem', { name: /devbox/ }))
     expect(await view.findByText(en['connection.connecting'])).toBeTruthy()
-    expect(submit).toHaveProperty('disabled', true)
     bound.resolve(undefined)
     await vi.waitFor(() => { expect(view.queryByText(en['connection.connecting'])).toBeNull() })
+  })
+
+  it('asks before trusting a host it has no key for, then records the key and connects', async () => {
+    const profile = { id: 'p1', name: 'devbox', host: 'devbox', port: 22, username: 'ana', strictHostKeyChecking: 'yes' }
+    const test = vi.fn(async (): Promise<{ ok: boolean; problem?: string }> => ({ ok: true }))
+    test.mockResolvedValueOnce({ ok: false, problem: 'unknown-host-key' })
+    const save = vi.fn(async () => profile)
+    const bindSession = vi.fn(async () => {})
+    const view = open(configHost(), { sshProfiles: {
+      list: async () => [profile], test, save, importAlias: async () => profile, bindSession,
+    } })
+    fireEvent.click(await view.findByRole('menuitem', { name: /devbox/ }))
+    await vi.waitFor(() => { expect(view.getByRole('alert').textContent).toBe(en['ssh.problem.unknown-host-key']) })
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.click(view.getByRole('button', { name: en['ssh.trust'] }))
+    await vi.waitFor(() => { expect(bindSession).toHaveBeenCalledWith(SESSION, 'p1') })
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', strictHostKeyChecking: 'accept-new' }))
   })
 
   it('keeps the menu open with the reason when a saved host cannot be reached', async () => {
@@ -126,7 +143,7 @@ describe('adding an Agent computer', () => {
   it('keeps the menu open with the reason when the Host refuses', async () => {
     const reason = "Changing 'environment' needs approval."
     const remote = Object.assign(new FakeRemote(), {
-      listDesks: async () => ok({ ...desks, agentsWithoutComputer: [{ residentId: 'atlas', name: 'Atlas' }] }),
+      listDesks: async () => ok({ ...desks, containerRuntime: { ...desks.containerRuntime, canBootstrapLocalContainer: true }, agentsWithoutComputer: [{ residentId: 'atlas', name: 'Atlas' }] }),
       deskLifecycle: async () => ({ ok: false, error: { code: 'refused', message: reason } }),
     })
     const model = new EnvironmentViewModel(SESSION, remote as never, 'browser', () => {})

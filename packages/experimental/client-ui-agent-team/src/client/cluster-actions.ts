@@ -57,7 +57,12 @@ export interface ClusterMutationEnv {
   /** Text for an action the workspace refused. */
   readonly refusedText: (result: ClusterActFailure) => string
   readonly getSignal: () => AbortSignal | undefined
-  readonly createSwarmSession: (options?: { readonly teamId?: string; readonly agentIds?: readonly string[] }) => Promise<SessionId | void>
+  readonly createSwarmSession: (options?: {
+    readonly teamId?: string
+    readonly agentIds?: readonly string[]
+    /** Continue the one Session of this item; omitted when a person asks for a new Session. */
+    readonly workRef?: string
+  }) => Promise<SessionId | void>
   readonly openSession: (leadId: SessionId, memberId?: SessionId) => void
   readonly onRefreshVisible: () => void
 }
@@ -104,7 +109,7 @@ export function createClusterMutationHandlers(env: ClusterMutationEnv): {
   openAgentSession: (sessionId?: SessionId, leadSessionId?: SessionId, residentId?: string) => Promise<void>
   decidePrompt: (prompt: ClusterInlinePrompt, decision: 'allow' | 'deny', answerText?: string, choice?: string) => Promise<void>
   sendAgentMessage: (agent: ClusterAgentItem, text: string) => Promise<boolean>
-  sendPlanWish: (mission: ClusterMissionGroup | undefined, text: string, targetAgentId: string | null) => Promise<boolean>
+  sendPlanWish: (mission: ClusterMissionGroup, text: string) => Promise<boolean>
   stopAgentWork: (agent: ClusterAgentItem) => Promise<void>
   toggleAgentPaused: (agent: ClusterAgentItem) => Promise<void>
   assignQueueTask: (taskId: string, assignee: string | null) => Promise<void>
@@ -159,7 +164,7 @@ export function createClusterMutationHandlers(env: ClusterMutationEnv): {
           // Fall back to creating a fresh Swarm session for this resident.
         }
       }
-      await env.createSwarmSession({ agentIds: [residentId] })
+      await env.createSwarmSession({ agentIds: [residentId], workRef: `agent:${residentId}` })
     }
   }
 
@@ -235,33 +240,22 @@ export function createClusterMutationHandlers(env: ClusterMutationEnv): {
         const opened = unwrap<{ readonly sessionId: string }>(await openThread({ residentId: agent.residentId }, env.getSignal()))
         return await promptSession(opened.sessionId as SessionId, trimmed, false)
       }
-      const created = await env.createSwarmSession({ agentIds: [agent.residentId] })
+      const created = await env.createSwarmSession({ agentIds: [agent.residentId], workRef: `agent:${agent.residentId}` })
       if (typeof created === 'string') return await promptSession(created, trimmed, false)
     }
     return false
   }
 
-  const sendPlanWish = async (
-    mission: ClusterMissionGroup | undefined,
-    text: string,
-    targetAgentId: string | null,
-  ): Promise<boolean> => {
+  const sendPlanWish = async (mission: ClusterMissionGroup, text: string): Promise<boolean> => {
     const trimmed = text.trim()
     if (trimmed === '') return false
-    if (targetAgentId !== null) {
-      // A named recipient is never replaced by the lead or another agent.
-      const target = mission?.agents.find(a => a.id === targetAgentId || a.residentId === targetAgentId)
-      if (target !== undefined) return await sendAgentMessage(target, trimmed)
-      throw new Error(env.refusedText({ ok: false, status: 'invalid', reason: { key: 'mission.agent-missing' } }))
-    }
-    if (mission?.leadSessionId !== undefined) return await promptSession(mission.leadSessionId, trimmed, true)
-    const firstWithSession = mission?.agents.find(a => a.sessionId !== undefined)
-    if (firstWithSession?.sessionId !== undefined) {
-      return await promptSession(firstWithSession.sessionId, trimmed, firstWithSession.state === 'working')
-    }
-    const created = await env.createSwarmSession()
-    if (typeof created === 'string') return await promptSession(created, trimmed, false)
-    return false
+    if (mission.leadSessionId !== undefined) return await promptSession(mission.leadSessionId, trimmed, true)
+    const first = mission.agents.find(agent => agent.sessionId !== undefined)
+    if (first?.sessionId !== undefined) return await promptSession(first.sessionId, trimmed, first.state === 'working')
+    const created = await env.createSwarmSession({
+      agentIds: mission.agents.flatMap(agent => agent.residentId ?? []), workRef: `mission:${mission.id}`,
+    })
+    return typeof created === 'string' && await promptSession(created, trimmed, false)
   }
 
   const stopAgentWork = async (agent: ClusterAgentItem): Promise<void> => {
@@ -303,7 +297,7 @@ export function createClusterMutationHandlers(env: ClusterMutationEnv): {
 
   /** Store the shown order of waiting tasks; entries of an outside engine keep their own order. */
   const storeQueueOrder = (ids: readonly string[]): Promise<void> => act('orderTasks', {
-    ranks: ids.filter(id => !id.startsWith('fleet:')).map((id, rank) => ({ id, rank })),
+    ranks: ids.filter(id => !id.includes(':')).map((id, rank) => ({ id, rank })),
   }, 'task')
 
   return {

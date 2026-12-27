@@ -5,14 +5,6 @@
 
 import type { EntityBase } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 
-/** One standing duty of an agent; the Host stores it without running it. */
-export interface Duty {
-  readonly id: string
-  readonly text: string
-  readonly cadence: string
-  readonly on: boolean
-}
-
 /** Execution environment section projected from an agent's charter. */
 export interface AgentEnvironment {
   readonly mode: 'own' | 'project' | 'host' | 'ephemeral'
@@ -46,10 +38,11 @@ export interface PersonEntity extends EntityBase {
   /** Space membership role of a human; `guest` may only read. */
   readonly spaceRole?: string | undefined
   readonly paused?: boolean
+  /** State of the agent's own computer; absent when it has none yet. */
+  readonly computer?: 'running' | 'stopped'
   readonly admin?: boolean
   /** The agent's own permission mode; null follows the workspace default. */
   readonly autonomy?: 'ask' | 'auto' | 'full' | null
-  readonly duties?: readonly Duty[]
   /** Plugin id to access level. */
   readonly perms?: Readonly<Record<string, 'off' | 'read' | 'ask' | 'write'>>
   /** Open Inbox items this agent posted and a human has to answer; absent when none. */

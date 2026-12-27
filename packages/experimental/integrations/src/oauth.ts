@@ -10,7 +10,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { IntegrationError, localizedIntegrationError } from './errors.ts'
-import { assertServerHost, normalizeServer, requestUrl, type HostResolver } from './http.ts'
+import { assertServerHost, isUrlProxied, normalizeServer, requestUrl, type HostResolver } from './http.ts'
 import type { ConnectionRow, OAuthTokens, SignIn, Vault, VaultRecord } from './internal.ts'
 import { integrationsEn, integrationsZh, localText } from './locales.ts'
 import type { AppDefinition, AuthMethod, AuthValues, ConnectInput, ConnectionView, IntegrationProblem } from './types.ts'
@@ -216,16 +216,23 @@ export function createSignIn(deps: SignInDeps): SignInFlows {
 
   /** Send one form to a sign-in endpoint and read the JSON answer. An error answer with JSON is returned, not thrown. */
   async function post(url: string, form: Record<string, string>, signal: AbortSignal): Promise<{ status: number; body: unknown }> {
-    await assertServerHost(new URL(url).hostname, deps.resolveHost)
+    const parsedUrl = new URL(url)
+    const deadline = AbortSignal.timeout(deps.timeoutMs)
+    const combinedSignal = AbortSignal.any([signal, closing.signal, deadline])
     let response: Response
     let text: string
     try {
+      if (deps.resolveHost !== undefined || !isUrlProxied(parsedUrl)) {
+        await assertServerHost(parsedUrl.hostname, deps.resolveHost, combinedSignal)
+      } else {
+        normalizeServer(url)
+      }
       response = await dispatch(url, {
         method: 'POST',
         headers: { 'accept': 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams(form).toString(),
         redirect: 'manual',
-        signal: AbortSignal.any([signal, closing.signal, AbortSignal.timeout(deps.timeoutMs)]),
+        signal: combinedSignal,
       })
       const chunks: Uint8Array[] = []
       let size = 0

@@ -7,6 +7,9 @@
  * the Gateway.
  */
 
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
@@ -119,6 +122,37 @@ describe('Session Controller access', () => {
       expect(reader?.({ address: { kind: 'session', sessionId: SHARED } })).toBe(SHARED)
       // A subagent address reads the child transcript; whether the parent's access covers it is the policy's rule.
       expect(reader?.({ address: { kind: 'subagent', parentSessionId: SHARED, childSessionId: PRIVATE } })).toBe(PRIVATE)
+    }
+  })
+
+  it('passes the Gateway peer only to the mounted project creation it called', async () => {
+    const { ctx, controller } = await harness()
+    await ctx.plugin(TypertGatewayService)
+    const peer: PeerScope = {
+      id: 'project-owner' as PeerId, ctx, principal: OWNER, interactions: 'answer',
+      signal: new AbortController().signal, dispose: async () => {},
+    }
+    const path = await mkdtemp(join(tmpdir(), 'orsus-gateway-project-'))
+    try {
+      const workspace = { id: 'ws', path, attachSession: vi.fn() }
+      ctx.provide('workspaceRegistry', { get: () => workspace } as never)
+      const bind = vi.fn()
+      const verify = vi.fn()
+      const authorize = vi.fn(() => ({ bind, verify }))
+      ctx.provide('mountedProjectSessions' as never, { authorize } as never)
+      const mountedProject = { spaceId: 'space', mountId: 'mount' }
+      const request = { workspaceId: workspace.id as never, mountedProject }
+      await expect(controller.create(request)).rejects.toMatchObject({ code: 'session/project-forbidden' })
+      const created = await ctx.typertGateway.invoke({ peer, namespace: 'session', method: 'create', args: { request } })
+      expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ peer }), mountedProject, workspace)
+      expect(verify).toHaveBeenCalled()
+      expect(created).toHaveProperty('sessionId', expect.any(String))
+      expect(bind).toHaveBeenCalledWith(expect.any(String))
+      expect(workspace.attachSession).toHaveBeenCalledWith(expect.any(String))
+      await expect(controller.create(request)).rejects.toMatchObject({ code: 'session/project-forbidden' })
+      expect(authorize).toHaveBeenCalledOnce()
+    } finally {
+      await rm(path, { recursive: true, force: true })
     }
   })
 

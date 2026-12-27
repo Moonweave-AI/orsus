@@ -1,4 +1,5 @@
 /** Tool-category and live-detail interpretation owned by Chat grouping. */
+import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ToolArgs } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { ProcessActivity, ProcessActivitySummary } from '../contract/process-groups.ts'
 import type { ChatNode } from '../contract/chat-nodes.ts'
@@ -142,7 +143,7 @@ function liveToolDetail(name: string, args: ToolArgs): string {
       : argumentTextDetail(args, key) ?? normalizeLiveToolDetail(args.value(key))
     if (detail !== '') return detail
   }
-  return args.closed() ? normalizeLiveToolDetail(name) : ''
+  return args.closed() ? toolDisplayName(name) : ''
 }
 
 /** Count overlapping calls once, including a parent call that encloses PTC dispatches. */

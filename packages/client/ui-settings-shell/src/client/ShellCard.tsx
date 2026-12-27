@@ -27,6 +27,7 @@ export function ShellCard(props: ShellCardProps) {
       <dl className={css.runtime}>
         <div><dt>{t('executor')}</dt><dd><Tag tone="outline">{t(props.executor)}</Tag></dd></div>
         <div><dt>{t('sandboxAndApproval')}</dt><dd>{t('sessionPermissions')}</dd></div>
+        {props.executor === 'pwsh' && <div><dt>{t('secretRead')}</dt><dd>{t('secretReadAbsent')}</dd></div>}
       </dl>
       <SettingsValueField
         id="plugin-config-shell-timeout"

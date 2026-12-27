@@ -89,7 +89,7 @@ export const ACP_HARNESS_PRESETS: Readonly<Record<AcpHarnessPresetId, AcpHarness
     family: 'gemini-cli',
     providerName: 'gemini-cli',
     command: 'gemini',
-    args: ['--experimental-acp'],
+    args: ['--acp'],
     permission: 'orsus-approval',
     capabilities: {
       streaming: true,
@@ -196,9 +196,15 @@ export async function launchAcpHarnessRun(
 
   const permission = options.permission ?? 'orsus-approval'
   const harnessId = request.descriptor.id
+  const command = options.command ?? request.descriptor.command
+  // The catalogued name is replaced by the program found on this computer, which may be outside `PATH`.
+  const executable = command === request.descriptor.command
+    ? ctx.get('harnessRegistry')?.executableOf(harnessId) ?? command
+    : command
   const spec: AcpRunSpec = {
-    command: options.command ?? request.descriptor.command,
+    command: executable,
     args: [...(options.args ?? request.descriptor.args)],
+    ...request.descriptor.model === undefined ? {} : { model: request.descriptor.model },
     cwd,
     permission,
     env: { ...(request.env ?? {}), ...(options.env ?? {}) },
@@ -234,7 +240,8 @@ export async function launchAcpHarnessRun(
     signal: request.signal,
   }, spec)
 
-  return harnessHandleOf(handle)
+  // ACP runs one prompt at a time per session.
+  return harnessHandleOf(handle, { steerable: false })
 }
 
 /**

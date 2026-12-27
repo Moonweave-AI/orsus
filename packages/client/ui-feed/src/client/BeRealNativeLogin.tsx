@@ -1,5 +1,5 @@
 /** Owner-entered phone verification keeps provider challenges and SMS acceptance as separate steps. */
-import { Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { FeedAccountResult, BeRealNativeAuthorization, BeRealNativeAuthorizationState,
   BeRealNativeCompletion, BeRealNativeConnection } from '@moonweaveai/orsus-feed-collector/types'
@@ -70,11 +70,11 @@ export function BeRealNativeLogin({ connection, begin, completeWidget, finish, c
             }
           })
         }} />}
-      {attempt?.status === 'challenge' && !attempt.challenge && <p role="alert">{t('beRealWidgetUnavailable')}</p>}
+      {attempt?.status === 'challenge' && !attempt.challenge && <ErrorBar>{t('beRealWidgetUnavailable')}</ErrorBar>}
       {attempt && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
         perform(() => cancel(attempt.state), (closed) => { clear(); if (!closed) { setError('accountUnavailable'); onUncertain?.() } })
       }}>{t('closeAuthorization')}</Button>}
     </>}
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <ErrorBar>{t(error)}</ErrorBar>}
   </div>
 }

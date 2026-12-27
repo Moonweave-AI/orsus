@@ -411,7 +411,8 @@ describe('Automations page with a rule provider', () => {
 
   it('starts a task from the empty action outside the Rules type', () => {
     const { props } = withSource({ status: 'ready', rows: [] }, [])
-    expect(screen.getByRole('heading', { level: 2, name: en['list.empty'] })).toBeTruthy()
+    const title = screen.getByRole('heading', { level: 2, name: en['list.empty'] })
+    expect(title.parentElement?.textContent).toBe(en['list.empty'])
     fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: en['empty.action'] }))
     expect(props.onNewTask).toHaveBeenCalledTimes(1)
   })

@@ -1,7 +1,7 @@
 /** Coordinates onboarding navigation, transitions and the shared native recharge page. */
 import type { ProductEventMap } from '@moonweaveai/orsus-client-product-analytics/client'
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconCheckOutlineRegular, OrsusMark } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconCheckOutlineRegular, OrsusMark } from '@moonweaveai/orsus-client-ui-primitives'
 import { hasOnboardingCredit } from './onboarding-balance.ts'
 import { OnboardingSurface } from './OnboardingSurface.tsx'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
@@ -141,7 +141,7 @@ export function DesktopOnboarding({
             {step === 'process' && <OnboardingProcessStep t={t} heading={heading} busy={busy} process={progress.process}
               onSelect={(process) => { void update({ process }) }} onComplete={() => { click('next'); setReview(true) }} />}
           </>}
-          {state.error !== null && <div className={css.status} role="alert">{t('onboardingSaveFailed')}<Button variant="secondary" size="sm" disabled={busy} onClick={() => { void retry() }}>{t('onboardingRetry')}</Button></div>}
+          {state.error !== null && <ErrorBar>{t('onboardingSaveFailed')}<Button variant="secondary" size="sm" disabled={busy} onClick={() => { void retry() }}>{t('onboardingRetry')}</Button></ErrorBar>}
           {step !== 'welcome' && <footer className={css.navigation}>
             <Button disabled={busy} onClick={() => {
               click('back')

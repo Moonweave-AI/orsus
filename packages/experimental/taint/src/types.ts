@@ -39,12 +39,16 @@ export type TaintState =
     readonly level: 'verified'
     /** Always null while clean. */
     readonly cause: null
+    /** The next message opens another job and clears nothing. */
+    readonly jobStart?: true | undefined
   }
   | {
     /** Lowest trust that influenced the model since the last human-verified input. */
     readonly level: 'internal' | 'untrusted'
     /** The event that set the level. */
     readonly cause: TaintCause
+    /** The next message opens another job and clears nothing. */
+    readonly jobStart?: true | undefined
   }
 
 /** Payload of the `plugin:taint/observed` Session record. */

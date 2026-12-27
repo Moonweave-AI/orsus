@@ -20,7 +20,7 @@ const DAYS_30 = 30
 /** Bars a rule shows. */
 export const BAR_COUNT = 14
 
-/** Names used to write a rule in words. Without them, stored ids are shown. */
+/** Display names available to the viewer of a rule. */
 export interface RuleNames {
   readonly t: CustomizeT
   readonly connections?: readonly AutomationConnection[] | undefined
@@ -55,8 +55,22 @@ export function RuleSentence({ rule, ...names }: RuleNames & { readonly rule: Au
 /** Reasons an agent did not take a request that have their own words; any other text is shown as recorded. */
 const REASONS = [
   'no-route', 'duplicate', 'cooldown', 'daily-cap', 'token-cap', 'concurrency-limit', 'paused', 'lifecycle', 'autonomy-cap', 'quiet-hours',
-  'activated', 'coalesced', 'agent-busy',
+  'activated', 'coalesced', 'agent-busy', 'waiting-for-you', 'still-running', 'interrupted', 'declined', 'request-expired',
+  'not-started', 'stopped', 'blocked', 'step-cap', 'page-not-written', 'already-there', 'daily-limit', 'loop', 'no-access', 'no-connection', 'cancelled',
 ] as const
+
+/** Start of the detail of a step whose agent reported that there was nothing new. */
+export const NOTHING_NEW = 'nothing-new: '
+
+/** Reasons the engine records as sentences, by the code that words them. */
+const SENTENCES: Readonly<Record<string, (typeof REASONS)[number]>> = {
+  'overlap policy skip: an earlier run is still active': 'still-running',
+  'interrupted by a restart before the run finished': 'interrupted',
+  'cancelled by a newer run (overlap policy)': 'cancelled',
+  'loop guard: the rule fired too often for this record': 'loop',
+  'the authorizer no longer has access': 'no-access',
+  'the authorizer may not use the connection': 'no-connection',
+}
 
 /**
  * Word the detail a step recorded.
@@ -65,7 +79,10 @@ const REASONS = [
  * @returns the words.
  */
 export function detailWords(t: CustomizeT, detail: string): string {
-  const known = REASONS.find(reason => reason === detail)
+  // The agent's own sentence follows the code.
+  if (detail.startsWith(NOTHING_NEW)) return detail.slice(NOTHING_NEW.length)
+  if (detail.startsWith('model-error: ')) return t('au.detail.model-error', { message: detail.slice('model-error: '.length) })
+  const known = SENTENCES[detail] ?? REASONS.find(reason => reason === detail)
   return known === undefined ? detail : t(`au.detail.${known}`)
 }
 

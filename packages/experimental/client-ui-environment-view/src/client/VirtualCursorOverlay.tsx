@@ -5,6 +5,7 @@
  */
 
 import type { ReactNode } from 'react'
+import { ActivityGlyph, type AgentActivityKind } from '@moonweaveai/orsus-client-ui-primitives'
 import type { VirtualCursorActionStatus, VirtualCursorState } from '../types.ts'
 import css from './environment-view.module.css'
 
@@ -25,6 +26,11 @@ export interface VirtualCursorOverlayProps {
   /** Localized labels owned by `locales.ts`. */
   readonly labels: VirtualCursorLabels
 }
+
+const ACTIVITIES = {
+  thinking: 'thinking', clicking: 'click', typing: 'type', scrolling: 'scroll', dragging: 'drag', hovering: 'move',
+  idle: 'waiting',
+} satisfies Record<VirtualCursorActionStatus, AgentActivityKind>
 
 function toPercent(value: number, span: number | undefined): number {
   if (span !== undefined && span > 0) {
@@ -147,6 +153,7 @@ export function VirtualCursorOverlay({ cursor, viewport, labels }: VirtualCursor
         </svg>
         <span className={css.cursorBadge} data-cursor-badge="">
           <span className={css.cursorAgent}>{cursor.agentName}</span>
+          <ActivityGlyph kind={ACTIVITIES[cursor.status]} size={11} still={cursor.status === 'idle'} />
           <span className={css.cursorSep} aria-hidden="true">·</span>
           <span className={css.cursorStatus}>{statusText}</span>
           {bounds === undefined && targetMetaText !== undefined && (

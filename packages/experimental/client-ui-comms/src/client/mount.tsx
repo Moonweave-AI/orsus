@@ -24,13 +24,15 @@ import { hashSource, writeConversationHash } from '../messages/route.ts'
 import { createMessagesContainer } from '../messages/container.ts'
 import { en as messagesEn, NS as MESSAGES_NS, zh as messagesZh, type CommsMessagesKey } from '../messages/locales.ts'
 import { MessagesPage } from '../messages/MessagesPage.tsx'
+import type { MessagesPageProps } from '../messages/MessagesPage.tsx'
 import { createMessagesRailState } from '../messages/rail-state.ts'
 import { MessagesBadge, MessagesNewSheetOverlay, MessagesSidebarView } from '../messages/MessagesSidebarView.tsx'
 import { createSessionContainer } from '../session/container.ts'
+import { openConversationSession, type ConversationSessionRequest, type ListedWork } from './conversation-session.ts'
 import { en as sessionEn, NS as SESSION_NS, zh as sessionZh } from '../session/locales.ts'
 import type { UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
 import {
-  BUILTIN_SESSION_AGENT_ID, createSessionAgentSelectionStore, resolveResidentModelSelection, resolveSessionAgent,
+  createSessionAgentSelectionStore, resolveResidentModelSelection, resolveSessionAgent,
   SessionAssistantIdentity, SessionSystemMark, SessionHeaderAgent, SessionHeroHeading, WorkspaceAgentChip,
   type ModelCatalogGroupFace, type ModelCatalogSource, type ResidentModelSpec, type SessionModelSelection, type SessionModelSync,
   type SessionModelSyncOptions,
@@ -70,6 +72,8 @@ export const MESSAGES_PANEL = 'comms-messages' as MainPanelId
 
 /** Services the pages need before they register. */
 export const inject = ['slots', 'locale', 'workspaceStore', 'breadcrumbs']
+
+const NO_CLI_MENTIONS: ReturnType<ClientContext['cliMentionRows']['getSnapshot']> = []
 
 function MessagesIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
   return <IconMessagesOutlineRegular size={size} />
@@ -155,6 +159,7 @@ function readActiveSpaceId(ctx: ClientContext): string | undefined {
 
 /** Optional session summary fields inspected when navigating to a subagent Session. */
 interface SessionListSummaryFace {
+  readonly running?: boolean
   readonly origin?: string
   readonly parentId?: string
   readonly parentSessionId?: string
@@ -164,6 +169,7 @@ interface SessionListSummaryFace {
 interface SessionsForkFace {
   fork(opts: { readonly sessionId: string; readonly increaseTitle?: boolean }): Promise<string>
   readonly list?: {
+    subscribe?(listener: () => void): () => void
     getSnapshot(): { readonly byId: Readonly<Record<string, SessionListSummaryFace | undefined>> }
   }
   binding?(sessionId: string): {
@@ -311,22 +317,10 @@ function EmptyDockSeat(): null {
 
 const MESSAGES_PROFILE_BUNDLE = '@moonweaveai/orsus-experimental-messages-profile'
 
-function activityOfPerson(person: PersonEntity): kit.Activity {
-  if (person.status === 'retired') return 'offline'
-  if (person.paused === true) return 'paused'
-  const raw = person as PersonEntity & { readonly state?: unknown }
-  switch (raw.state) {
-    case 'working': return 'tool'
-    case 'thinking': return 'thinking'
-    case 'waiting': return 'approval'
-    case 'blocked': return 'blocked'
-    default: return 'idle'
-  }
-}
-
 /** The part of the Environment tab opener (client-ui-environment-view) this plugin calls. */
 interface EnvironmentTabOpener {
   open(options: { readonly sessionId?: string; readonly surface: 'browser' }): Promise<void>
+  openResidentComputer?: MessagesPageProps['openComputer']
 }
 
 /**
@@ -362,6 +356,9 @@ export function apply(ctx: ClientContext): void {
       }
     },
   }
+  // Read at render, so the button follows whether the Environment tab is installed.
+  const tabOfAgentComputers = (): MessagesPageProps['openComputer'] =>
+    (ctx.get('environmentViewTab') as EnvironmentTabOpener | undefined)?.openResidentComputer
   registerPagePath(ctx, MESSAGES_PANEL, () => tMessages('messages'))
   const configureSources = (): void => {
     const nav = ctx.get('pluginNavigation') as PluginNavigationFace | undefined
@@ -484,8 +481,32 @@ export function apply(ctx: ClientContext): void {
   const hasAgentPermissionsDestination = (): boolean =>
     typeof (ctx as { get(name: string): unknown }).get('uiPeopleOpenAgentProfile') === 'function'
     || ctx.get('layout') !== undefined
+  // The CLI agent group of the `@` list; its plugin may mount after this page, or not at all.
+  const cliListeners = new Set<() => void>()
+  const tellCliListeners = (): void => { for (const listener of cliListeners) listener() }
+  ctx.inject(['cliMentionRows'], (scope) => {
+    const rows = kit.optionalService(scope, 'cliMentionRows') as ClientContext['cliMentionRows'] | undefined
+    if (rows === undefined) return
+    scope.effect(() => {
+      const stop = rows.subscribe(tellCliListeners)
+      tellCliListeners()
+      return () => {
+        stop()
+        tellCliListeners()
+      }
+    }, 'comms: CLI agent mentions')
+  })
+  const cliMentions: ClientContext['cliMentionRows'] = {
+    getSnapshot: () => (kit.optionalService(ctx, 'cliMentionRows') as ClientContext['cliMentionRows'] | undefined)
+      ?.getSnapshot() ?? NO_CLI_MENTIONS,
+    subscribe: (listener) => {
+      cliListeners.add(listener)
+      return () => { cliListeners.delete(listener) }
+    },
+  }
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: MESSAGES_PANEL, locale: MESSAGES_NS,
+    children: { 'messages.composer.worker': { kind: 'list', scope: 'root' } },
     inject: () => ({
       hooks: {
         ...messages.hooks,
@@ -495,6 +516,7 @@ export function apply(ctx: ClientContext): void {
         spaceDefaultAutonomy: spaceDefaultAutonomySource,
         railState,
         hash: hashSource,
+        cliMentions,
       },
       railState,
       act: messages.act,
@@ -504,12 +526,24 @@ export function apply(ctx: ClientContext): void {
       t: tMessages,
       sessionT: tSession,
       onFocusChannel,
+      onOpenConversations: ctx.get('sidebarNavigation') === undefined
+        ? undefined
+        : () => { ctx.get('sidebarNavigation')?.openView(MESSAGES_PANEL) },
       onOpenAgentPermissions: hasAgentPermissionsDestination() ? openAgentPermissionsProfile : undefined,
       onOpenWorkSession: (sessionId: string, options?: { readonly turnSeq?: number }) => {
         const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspaceNavigation | undefined
         uiWorkspace?.openSession(sessionId, options)
       },
+      startWorkSession: (request: ConversationSessionRequest) => openConversationSession({
+        get: name => kit.optionalService(ctx, name),
+        listed: () => (ctx.get('sessions') as { readonly list?: { getSnapshot(): { readonly byId: Record<string, ListedWork> } } } | undefined)
+          ?.list?.getSnapshot().byId ?? {},
+        agentOf: sessionId => session.hooks.workSessions.getSnapshot().items.find(row => row.sessionId === sessionId)?.agent,
+        bind: async (sessionId, agent, title) => { await messages.act('bindSessionAgent', { sessionId, agent, title }) },
+        closePanel: () => { (ctx.get('layout') as { selectPanel(id: null): void } | undefined)?.selectPanel(null) },
+      }, request),
       onConfigureSources: configureSources,
+      ...(tabOfAgentComputers() === undefined ? {} : { openComputer: tabOfAgentComputers() }),
       cards,
     }),
   }, MessagesPage))
@@ -559,6 +593,7 @@ export function apply(ctx: ClientContext): void {
   }, MessagesBadge))
   ctx.slots.inject('sidebar.panel.view', () => ctx.slots.register({
     name: 'sidebar.panel.view', id: MESSAGES_PANEL, locale: MESSAGES_NS,
+    children: { 'messages.row.badge': { kind: 'list', scope: 'root' } },
     inject: () => ({
       hooks: {
         groups: messages.hooks.groups,
@@ -818,7 +853,10 @@ export function apply(ctx: ClientContext): void {
     }, 'client-ui-comms: viewer composer block')
     scope.effect(() => conversation.agentNames.provide({
       nameOf: sessionId => resolveSubagentIdentity(sessionId, store.all('person'))?.name
-        ?? resolveSessionAgent(selection.getSnapshot(), sessionId, store.all('session'), store.all('person'))?.name,
+        ?? resolveSessionAgent(selection.getSnapshot(), sessionId, store.all('session'), store.all('person'), {
+          // The same name as above the messages: Orsus answers where no agent is assigned.
+          fallbackToFirst: false, includeBuiltinFallback: true,
+        })?.name,
       subscribe: (listener) => {
         const stopStore = store.subscribe(listener)
         const stopSelection = selection.subscribe(listener)
@@ -833,78 +871,6 @@ export function apply(ctx: ClientContext): void {
     if (publish === undefined) return
     scope.effect(() => publishStoredApprovals(publish, () => store.all('inbox'), listener => store.subscribe(listener)), 'client-ui-comms: stored approval status')
   })
-  // Global reactive agent activity bridge: mirror workspace persons, open inbox items, and live session status into animated avatars.
-  ctx.effect(() => {
-    const previous = new Map<string, kit.Activity>()
-    const uiSession = ctx.get('uiSession') as UiSessionStatusFace | undefined
-    const statusSource = uiSession?.sessionStatus
-    const syncActivity = (): void => {
-      const people = store.all('person')
-      const workSessions = store.all('session')
-      const openInbox = store.all('inbox').filter(item => item.status === 'open')
-      const liveStatuses = statusSource?.getSnapshot()
-      const overrides = selection.getSnapshot()
-      const waitingAgents = new Set<string>(openInbox.map(item => item.agent))
-      const runningAgents = new Set<string>()
-      for (const work of workSessions) {
-        if (work.status === 'waiting') waitingAgents.add(work.agent)
-        if (work.sessionId !== undefined && liveStatuses !== undefined) {
-          const live = liveStatuses.get(work.sessionId)
-          if (live?.pendingInteraction !== undefined) waitingAgents.add(work.agent)
-          else if (live?.running === true) runningAgents.add(work.agent)
-        }
-      }
-      if (liveStatuses !== undefined) {
-        for (const [sid, live] of liveStatuses.entries()) {
-          const agent = overrides.get(sid)
-          if (agent === undefined) continue
-          if (live.pendingInteraction !== undefined) waitingAgents.add(agent)
-          else if (live.running === true) runningAgents.add(agent)
-        }
-      }
-      const syncOne = (id: string, next: kit.Activity): void => {
-        const prev = previous.get(id)
-        if (prev === next) return
-        previous.set(id, next)
-        if (next === 'approval') kit.emitAgentEvent(id, 'approval-asked')
-        else if (next === 'idle' && (prev === 'thinking' || prev === 'tool' || prev === 'reading' || prev === 'writing')) {
-          kit.emitAgentEvent(id, 'done')
-        } else {
-          kit.setAgentActivity(id, next)
-        }
-      }
-      for (const person of people) {
-        if (person.kind !== 'agent') continue
-        const next: kit.Activity = person.status === 'retired'
-          ? 'offline'
-          : waitingAgents.has(person.id)
-            ? 'approval'
-            : runningAgents.has(person.id)
-              ? 'thinking'
-              : activityOfPerson(person)
-        syncOne(person.id, next)
-      }
-      if (waitingAgents.has(BUILTIN_SESSION_AGENT_ID)
-        || runningAgents.has(BUILTIN_SESSION_AGENT_ID)
-        || previous.has(BUILTIN_SESSION_AGENT_ID)) {
-        const next: kit.Activity = waitingAgents.has(BUILTIN_SESSION_AGENT_ID)
-          ? 'approval'
-          : runningAgents.has(BUILTIN_SESSION_AGENT_ID)
-            ? 'thinking'
-            : 'idle'
-        syncOne(BUILTIN_SESSION_AGENT_ID, next)
-      }
-    }
-    syncActivity()
-    const stopStore = typeof store.subscribe === 'function' ? store.subscribe(syncActivity) : () => {}
-    const stopSelection = selection.subscribe(syncActivity)
-    const stopStatus = statusSource?.subscribe(syncActivity)
-    return () => {
-      stopStatus?.()
-      stopSelection()
-      stopStore()
-    }
-  }, 'client-ui-comms: reactive agent activity bridge')
   // Global reactive Resident model bridge: keep open Work Sessions in sync even when the user edits
   // an agent from Org & Agents while SessionHeaderAgent is unmounted.
   ctx.effect(() => {

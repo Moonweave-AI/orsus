@@ -71,7 +71,11 @@
 .stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .stage:has(.thisComputerCard) { background: var(--dsw-bg-raised); }
 .stage[data-control-glow='step-in'] { box-shadow: inset 0 0 0 2px var(--dsw-warn-fg); }
-.stage[data-control-glow='human'] { box-shadow: inset 0 0 0 1px var(--dsw-border-default); }
+/* Blue means the person has control, as on the full screen; the agent's cursor fades beside theirs. */
+.stage[data-control-glow='human'] { box-shadow: inset 0 0 0 2px var(--dsw-info-dot); }
+.stage[data-control-glow='human'] .cursorAnchor { opacity: .45; }
+.stage { transition: box-shadow var(--dsw-dur-move) var(--dsw-ease-out); }
+@media (prefers-reduced-motion: reduce) { .stage, .cursorAnchor, .cursorHighlight { transition: none; } .cursorRipple, .stepRipple { animation: none; } }
 .stepInBanner { position: absolute; inset-block-start: 12px; inset-inline: 12px; z-index: 6; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border-radius: var(--dsw-radius-8); border: var(--dsw-border-width) solid var(--dsw-border-subtle); background: var(--dsw-bg-elevated); color: var(--dsw-text-1); }
 .stepInLead { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1 1 200px; }
 .stepInIcon { color: var(--dsw-warn-fg); flex: none; margin-top: 2px; }
@@ -131,16 +135,8 @@
 .sshRowTest { font-size: var(--dsw-font-size-12); color: var(--dsw-success-fg); }
 .sshRowTest[data-health='offline'] { color: var(--dsw-danger-fg); }
 .sshRowActions { display: flex; align-items: center; gap: 8px; flex: none; }
-.sshForm { display: flex; flex-direction: column; gap: 10px; }
-.sshQuickPaste { padding: 8px 10px; border-radius: var(--dsw-radius-8); border: var(--dsw-border-width) solid var(--dsw-border-default); }
-.sshQuickPasteField { display: flex; flex-direction: column; gap: 4px; font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); }
+.sshForm { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .sshQuickPasteRow { display: flex; align-items: center; gap: 8px; }
-.sshStepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.sshStep { padding: 6px 8px; border-radius: var(--dsw-radius-6); background: var(--dsw-control-fill); color: var(--dsw-text-3); font-size: var(--dsw-font-size-11); font-weight: 500; text-align: center; }
-.sshStep[data-step-state='active'] { background: var(--dsw-accent-soft); color: var(--dsw-accent-text); }
-.sshStep[data-step-state='done'] { background: var(--dsw-success-bg); color: var(--dsw-success-fg); }
-.sshProbeRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 6px 8px; border-radius: var(--dsw-radius-6); border: var(--dsw-border-width) solid var(--dsw-border-subtle); }
-.sshDaemonStatus { font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); }
 .sshWorkspaceBlock { display: flex; flex-direction: column; gap: 6px; }
 .sshFolderBrowser { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--dsw-radius-8); border: var(--dsw-border-width) solid var(--dsw-border-default); }
 .sshFolderBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
@@ -151,6 +147,8 @@
 .sshFolderEntry:hover:not(:disabled) { background: var(--dsw-bg-canvas); }
 .sshField { display: flex; flex-direction: column; gap: 4px; font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); }
 .sshCheckboxField { display: inline-flex; align-items: center; gap: 8px; font-size: var(--dsw-font-size-12); color: var(--dsw-text-2); cursor: pointer; }
+.sshHostRow { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: 8px; }
+.sshFooterSpace { flex: 1; }
 .sshFormActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 
 /* Codex-style portaled searchable execution target switcher pill (header + composer). */
@@ -254,8 +252,6 @@
 .menuItemDanger { color: var(--dsw-danger-fg); }
 .deskAddBtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 96px; padding: 8px 10px; border-radius: var(--dsw-radius-8); border: 1px dashed var(--dsw-border-default); background: transparent; color: var(--dsw-text-2); font-size: var(--dsw-font-size-12); font-weight: 500; cursor: pointer; flex-shrink: 0; }
 .deskAddLabel { white-space: nowrap; }
-.deskErrorNotice { margin: 0; font-size: var(--dsw-font-size-12); color: var(--dsw-danger-fg); }
-
 /* DK-3 Give a computer dialog + DK-4 runtime onboarding */
 .giveForm { display: flex; flex-direction: column; gap: 12px; }
 .giveEmpty { margin: 0; font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); }
@@ -283,7 +279,6 @@
 .signInCard button > span:first-child { display: none; }
 .signInReparentSlot { flex: 1; min-height: 0; overflow: hidden; }
 .signInShell { display: flex; flex-direction: column; border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
-.signInBanner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 12px; }
 .signInHead { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1; }
 .signInIcon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--dsw-radius-full); background: var(--dsw-control-fill); color: var(--dsw-warn-fg); flex-shrink: 0; }
 .signInCopy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -298,7 +293,6 @@
 /* CU-11 / BT-3 / DK-7 Settings -> Computer use */
 .settingsRoot { display: flex; flex-direction: column; gap: 20px; min-width: 0; padding-bottom: 24px; }
 .settingsStatus { margin: 0; font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); }
-.settingsError { margin: 0; font-size: var(--dsw-font-size-13); color: var(--dsw-danger-fg); }
 .settingsSaved { margin: 0; font-size: var(--dsw-font-size-13); color: var(--dsw-success-fg); }
 .settingsStackedRow { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 16px; border-top: 1px solid var(--dsw-border-subtle); }
 .settingsStackedRow > .giveFieldLabel { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); }
@@ -500,3 +494,14 @@
 .snapshotSelect { height: var(--dsw-control-h-sm); min-width: 140px; padding: 0 8px; border-radius: var(--dsw-radius-8); border: var(--dsw-border-width) solid var(--dsw-border-default); background: var(--dsw-bg-canvas); color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); }
 .startGo { width: var(--dsw-control-h-sm); padding: 0; flex: none; }
 .loadingRows { padding: 16px; }
+
+.steps {
+  padding: var(--dsw-space-1) var(--dsw-space-3);
+  border-top: var(--dsw-border-width) solid var(--dsw-border-default);
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-text-2);
+}
+
+.steps summary {
+  cursor: pointer;
+}

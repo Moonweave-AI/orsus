@@ -102,10 +102,10 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
 /** Dictionary namespace owned by this plugin (shell chrome + General copy). */
 const NS = 'settings'
 const settingsJump = 'settings.jump' as ShortcutCommandId
-/** Address names that open a section registered under another id; credential references live on Models. */
+/** Address names that open a section registered under another id. */
 const sectionAliases: Readonly<Record<string, string>> = {
   loop: 'agent-loop', search: 'web-search', websearch: 'web-search', log: 'session-log',
-  computer: 'computer-use', credentials: 'models',
+  computer: 'computer-use',
 }
 
 type SettingsPalette = {

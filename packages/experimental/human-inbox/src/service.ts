@@ -21,7 +21,7 @@ import { argumentsHashOf } from './continuation.ts'
 import { appendAuditRecord, assertAuditRecord, pruneAuditRecords, redactAuditRecord, selectAuditRecords } from './audit-stream.ts'
 import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
-import { DECISION_KINDS, InboxItemId, continuationStateOf, isGovernedApproval, isPersonalAcknowledgement, needsOneTimeDecision } from './types.ts'
+import { DECISION_KINDS, InboxItemId, continuationStateOf, isGovernedApproval, isInboxUnread, isPersonalAcknowledgement, needsOneTimeDecision } from './types.ts'
 import type {
   AuditAppendOptions, AuditStreamQuery, AuditStreamRecord, AuditStreamService, ComputerActApprovalPayload, NewAuditStreamRecord,
   ContinuationQuery, HumanInboxService, InboxAction, InboxApprovalOwner, InboxApproverPolicy, InboxAuditAction,
@@ -289,6 +289,7 @@ export class HumanInboxProvider implements HumanInboxService {
     call: Pick<ToolApprovalDetail, 'sessionId' | 'toolName'> & {
       readonly callId?: ToolApprovalDetail['callId'] | undefined
       readonly freshApproval?: boolean | undefined
+      readonly jobScoped?: boolean | undefined
       readonly computerAct?: ComputerActApprovalPayload | undefined
       readonly riskTier?: InboxRisk['tier']
     },
@@ -315,6 +316,7 @@ export class HumanInboxProvider implements HumanInboxService {
           ...detail.detail.pluginId === undefined ? {} : { pluginId: detail.detail.pluginId },
         },
         ...freshApproval ? { freshApproval: true } : {},
+        ...call.jobScoped === true ? { jobScoped: true } : {},
       },
     })
     if (detail !== undefined) detail.itemId = stored.id
@@ -529,6 +531,21 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
+  async closeQuestion(id: InboxItemId, actor: MemberRef): Promise<HumanInboxItem> {
+    const closed = await this.changeAsRecipient(id, actor, undefined, (tx, current, recipient, now) => {
+      if (current.kind !== 'question' || current.mirrored === true || current.toolCall !== undefined) {
+        throw new InboxDecisionInvalid(id, 'done')
+      }
+      if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
+      const readBy = [...new Set([...current.readBy ?? [], recipient.principal])]
+      const decision = { verdict: 'done' as const, by: recipient, at: now }
+      return this.store(tx, { ...current, state: 'done', readBy, decision }, recipient, now)
+    }, (item) => { this.notify({ type: 'decided', item }) })
+    this.publishSettlement(closed)
+    return closed
+  }
+
+  /** @inheritDoc */
   answerQuestion(
     id: InboxItemId, answer: AskUserQuestionAnswer, actor: MemberRef,
     bridge: (call: { readonly sessionId: SessionId; readonly callId: ToolCallId }, answer: AskUserQuestionAnswer) => boolean,
@@ -601,6 +618,7 @@ export class HumanInboxProvider implements HumanInboxService {
   setRead(id: InboxItemId, read: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
     let changed = false
     return this.changeAsRecipient(id, actor, authorize, (tx, current, recipient) => {
+      if (current.state !== 'open') return current
       const readers = current.readBy ?? []
       if (readers.includes(recipient.principal) === read) return current
       changed = true
@@ -617,7 +635,7 @@ export class HumanInboxProvider implements HumanInboxService {
         const items: HumanInboxItem[] = []
         for (const [, item] of tx.table('items').entries()) {
           if (!item.to.includes(principal) || (section !== undefined && item.section !== section)
-            || item.readBy?.includes(principal) === true) continue
+            || !isInboxUnread(item, principal)) continue
           const next = { ...item, readBy: [...item.readBy ?? [], principal] }
           tx.table('items').put(next.id, next)
           items.push(next)
@@ -973,7 +991,7 @@ export class HumanInboxProvider implements HumanInboxService {
       .filter(item => item.to.includes(principal)
         && (section === undefined || item.section === section)
         && (page.states === undefined || page.states.includes(item.state))
-        && (page.unread === undefined || (item.readBy?.includes(principal) !== true) === page.unread))
+        && (page.unread === undefined || isInboxUnread(item, principal) === page.unread))
       .sort((a, b) => b.createdAt - a.createdAt)
     const offset = page.offset ?? 0
     const items = matching.slice(offset, offset + page.limit)

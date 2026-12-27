@@ -16,6 +16,7 @@ const labels: InlineApprovalLabels = {
   moreCount: '+2 more',
   allowOnce: 'Allow once',
   allowSession: 'Allow for session',
+  allowJob: 'Allow for this job',
   allowAlways: 'Always allow',
   reject: 'Reject',
   failed: 'Action failed',

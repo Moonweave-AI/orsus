@@ -152,8 +152,8 @@ export function ProjectCardItem({
         <kit.Menu
           align="end"
           label={t('projectActions')}
-          trigger={({ ref, onClick }) => (
-            <kit.IconButton icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} ref={ref} />
+          trigger={({ ref, onClick, open }) => (
+            <kit.IconButton aria-expanded={open} icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} ref={ref} />
           )}
           items={[
             { id: 'open', label: t('viewTasks'), icon: G.external, onSelect: () => { (onViewTasks ?? onOpen)(p) } },

@@ -90,14 +90,14 @@ Bot tokens, webhook secrets, signing secrets, public keys, the WeCom corp id, ag
 | `adapters.wecomWechat.principals` | none | `{ externalId, role }` entries with WeCom user ids and the role `owner` or `member`; only these senders are admitted. |
 | `adapters.qq.enabled` | `false` | Starts the QQ bot adapter. |
 | `adapters.qq.path`, `appIdCredential`, `appSecretCredential` | required when enabled | Callback path and the credential references for the app id and the bot secret. |
-| `adapters.qq.principals`, `tokenUrl` | none, `https://bots.qq.com/app/getAppAccessToken` | Entries with QQ user openids, and the URL that issues access tokens. |
+| `adapters.qq.principals`, `tokenUrl` | none, `https://api.bot.qq.com/app/getAppAccessToken` | Entries with QQ user openids, and the URL that issues access tokens. |
 | `adapters.slack.enabled` | `false` | Starts the Slack adapter. |
 | `adapters.slack.path`, `botTokenCredential`, `signingSecretCredential` | required when enabled | Events path and the credential references for the bot token and the signing secret. |
 | `adapters.slack.principals` | none | `{ externalId, role }` entries with Slack member ids. |
 | `adapters.discord.enabled` | `false` | Starts the Discord adapter. |
 | `adapters.discord.path`, `botTokenCredential`, `publicKeyCredential` | required when enabled | Interactions path and the credential references for the bot token and the application public key. |
 | `adapters.discord.principals`, `acknowledgementText` | none, `Received.` | Entries with Discord user ids, and the private acknowledgement of a command. |
-| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`, `https://api.sgroup.qq.com`, `https://slack.com`, `https://discord.com/api/v10` | Platform API base URL for `wecomWechat`, `qq`, `slack`, and `discord`: `https`, or `http` on a loopback host. |
+| `adapters.<platform>.apiBaseUrl` | `https://qyapi.weixin.qq.com`, `https://api.bot.qq.com`, `https://slack.com`, `https://discord.com/api/v10` | Platform API base URL for `wecomWechat`, `qq`, `slack`, and `discord`: `https`, or `http` on a loopback host. |
 | `adapters.<platform>.maxBodyBytes`, `requestTimeoutMs`, `replayWindowSeconds` | `262144`, `15000`, `300` | Largest accepted callback body, milliseconds before an API request is aborted, and the largest accepted difference in seconds between a signed timestamp and the clock. |
 | `adapters.email.enabled` | `false` | Starts the email adapter; requires a `mailTransport` plugin option. |
 | `adapters.email.address`, `imap`, `smtp` | required when enabled | Mailbox and the two servers with their password credential references; `secure` defaults to `true`. |

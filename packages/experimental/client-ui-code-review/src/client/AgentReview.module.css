@@ -1,0 +1,85 @@
+/** Match the Summary timeline's reading edge and marker column. */
+.entry {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding: 22px clamp(18px, 3cqi, 36px) var(--dsw-space-2);
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-14);
+  line-height: var(--dsw-leading-14);
+}
+
+.marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--dsw-space-2);
+  padding-top: 7px;
+  color: var(--dsw-text-3);
+}
+.marker::after {
+  content: '';
+  flex: 1;
+  width: var(--dsw-border-width);
+  background: var(--dsw-border-subtle);
+}
+.content, .preview, .lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsw-space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.content { max-width: 86ch; }
+.preview { margin-block: var(--dsw-space-2); }
+.preview > button { align-self: flex-start; }
+.content strong, .preview strong { font-weight: var(--dsw-font-weight-medium); }
+.row, .commit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--dsw-space-2);
+  min-height: 30px;
+}
+.commit { gap: var(--dsw-space-1); }
+.commit, .hint, .lines code {
+  color: var(--dsw-text-2);
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-13);
+}
+.hint { margin-top: var(--dsw-space-1); }
+.lines {
+  border-block-start: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  padding-block-start: var(--dsw-space-3);
+}
+.raw, .editor, .commit code, .lines code { font-family: var(--dsw-font-mono); }
+.raw, .editor {
+  box-sizing: border-box;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: var(--dsw-font-size-13);
+  line-height: var(--dsw-leading-14);
+}
+.editor {
+  resize: vertical;
+  width: 100%;
+  padding: var(--dsw-space-3);
+  background: transparent;
+  color: var(--dsw-text-1);
+  border: var(--dsw-border-width) solid var(--dsw-border-default);
+  border-radius: var(--dsw-radius-8);
+}
+.editor:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: var(--dsw-space-1);
+}
+@container review-detail (max-width: 719.98px) {
+  .entry { padding: 16px 16px var(--dsw-space-2); }
+}

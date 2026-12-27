@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
-import { ThreadComposer, type ThreadComposerProps } from '../src/messages/Thread.tsx'
+import { ThreadComposer, type ThreadComposerProps, conversationScope } from '../src/messages/Thread.tsx'
+import { OutboxList, useOutbox } from '../src/messages/outbox.tsx'
 import { createDirectory } from '../src/messages/model.ts'
 import { en } from '../src/messages/locales.ts'
 import type { GroupEntity, PersonEntity } from '../src/messages/entities.ts'
@@ -36,10 +37,20 @@ const group = (patch: Record<string, unknown> = {}): GroupEntity => ({
 
 const ok = (): Promise<ActOutcome> => Promise.resolve({ ok: true, value: undefined })
 
+function Composer(props: Omit<ThreadComposerProps, 'outbox'>) {
+  const outbox = useOutbox([], props.self)
+  return (
+    <>
+      <OutboxList t={t} outbox={outbox} conv={props.group.id} scope={conversationScope(props.self, props.group)} disabled={false} />
+      <ThreadComposer {...props} outbox={outbox} />
+    </>
+  )
+}
+
 function mount(patch: Partial<ThreadComposerProps> = {}) {
   const onSend = vi.fn<ThreadComposerProps['onSend']>(ok)
-  const props: ThreadComposerProps = { t, dir, self: 'me', group: group(), onSend, ...patch }
-  const view = render(<ThreadComposer {...props} />)
+  const props: Omit<ThreadComposerProps, 'outbox'> = { t, dir, self: 'me', group: group(), onSend, ...patch }
+  const view = render(<Composer {...props} />)
   const box = screen.getByRole('textbox', { name: en.message })
   return { ...view, box, onSend, props }
 }
@@ -87,9 +98,25 @@ function choose(container: HTMLElement, files: readonly File[] | null): void {
 }
 
 describe('composer attachments and references', () => {
+  it('asks before sharing a session with members who cannot open it, and attaches nothing when cancelled', async () => {
+    const { box, onSend } = mount({
+      sessions: [{ id: 's1', title: 'Private planning', agent: 'a1' }],
+      onPreviewSession: async () => ({ ok: true, value: { preview: 'proof', outsiders: ['a1'] } }),
+    })
+    type(box, 'Plain text only')
+    fireEvent.click(screen.getByRole('button', { name: en.attach }))
+    fireEvent.click(screen.getByRole('button', { name: en.refSessions }))
+    fireEvent.click(screen.getByRole('button', { name: /Private planning/ }))
+    expect(await screen.findByText(en.shareOutsideTitle)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.cancel }))
+    fireEvent.click(screen.getByRole('button', { name: en.send }))
+    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'Plain text only', undefined) })
+  })
+
   it('attaches files and references, removes one of each, and sends the rest with the message', async () => {
     const { container, box, onSend } = mount({
       sessions: [{ id: 's1', title: 'Pricing research', agent: 'a1' }],
+      onPreviewSession: async () => ({ ok: true, value: { preview: 'confirmed', outsiders: [] } }),
       workspaceFiles: [{ id: 'f1', name: 'plan.md', size: 4096 }],
     })
     const attach = screen.getByRole('button', { name: en.attach })
@@ -106,6 +133,9 @@ describe('composer attachments and references', () => {
     expect(screen.getByText(en.noMatchingReferences)).toBeTruthy()
     fireEvent.change(screen.getByRole('textbox', { name: en.searchThisCategory }), { target: { value: 'pric' } })
     fireEvent.click(screen.getByRole('button', { name: /Pricing research/ }))
+    expect(await screen.findByRole('button', { name: 'Remove Pricing research' })).toBeTruthy()
+    expect(screen.queryByText(en.shareOutsideTitle)).toBeNull()
+    expect(onSend).not.toHaveBeenCalled()
 
     fireEvent.click(attach)
     fireEvent.click(screen.getByRole('button', { name: en.refPeople }))
@@ -142,9 +172,12 @@ describe('composer attachments and references', () => {
     type(box, 'See these')
     fireEvent.click(screen.getByRole('button', { name: en.send }))
     await waitFor(() => { expect(onSend).toHaveBeenCalled() })
-    expect(onSend).toHaveBeenCalledWith('g1', 'See these\nReference · plan.md\nReference · Pricing research', undefined, [
+    expect(onSend).toHaveBeenCalledWith('g1', 'See these', undefined, [
       { name: 'notes.txt', mediaType: 'text/plain', data: 'ZGF0YQ==' },
       { name: 'raw.bin', mediaType: 'application/octet-stream', data: 'ZGF0YQ==' },
+    ], [
+      { kind: 'file', id: 'f1', name: 'plan.md' },
+      { kind: 'session', id: 's1', name: 'Pricing research', preview: 'confirmed' },
     ])
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'Remove notes.txt' })).toBeNull() })
   })
@@ -159,7 +192,7 @@ describe('composer attachments and references', () => {
     expect(onSend).not.toHaveBeenCalled()
   })
 
-  it('holds the draft while files upload, and reports a file the browser cannot read', async () => {
+  it('clears the draft while files upload, and reports a file the browser cannot read', async () => {
     let finish: (outcome: ActOutcome) => void = () => {}
     const onSend = vi.fn(() => new Promise<ActOutcome>((resolve) => { finish = resolve }))
     const { container, box } = mount({ onSend })
@@ -173,14 +206,12 @@ describe('composer attachments and references', () => {
     fireEvent.keyDown(box, { key: 'Enter' })
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() => { expect(onSend).toHaveBeenCalledTimes(1) })
-    expect(box.getAttribute('aria-busy')).toBe('true')
-    expect(screen.getByText(en.sending)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove a.txt' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Echo' }))
-    expect(screen.getByRole('button', { name: 'Remove a.txt' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Remove Echo' })).toBeTruthy()
+    expect(box.textContent).toBe('')
+    expect(screen.queryByRole('button', { name: 'Remove a.txt' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove Echo' })).toBeNull()
+    type(box, 'next draft')
     await act(async () => { finish({ ok: true, value: undefined }) })
-    expect(screen.queryByText(en.sending)).toBeNull()
+    expect(box.textContent).toBe('next draft')
 
     vi.stubGlobal('FileReader', class {
       onload: (() => void) | null = null
@@ -191,23 +222,61 @@ describe('composer attachments and references', () => {
     choose(container, [file('b.txt')])
     type(box, 'again')
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en.attachmentUnreadable) })
-    expect(box.textContent).toBe('again')
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain(en.attachmentUnreadable) })
+    fireEvent.click(screen.getByRole('button', { name: en.putBack }))
+    expect(box.textContent).toContain('again')
     expect(onSend).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps an unreachable send in the composer with a retry that sends it', async () => {
+  it.each([true, false])('retries the original message apart from new attachments (also typing: %s)', async (typing) => {
+    let finish: (outcome: ActOutcome) => void = () => {}
+    const onSend = vi.fn<ThreadComposerProps['onSend']>(ok)
+      .mockImplementationOnce(() => new Promise<ActOutcome>((resolve) => { finish = resolve }))
+      .mockRejectedValueOnce(new Error('offline'))
+    const { container, box, rerender, props } = mount({ onSend })
+    type(box, 'First ')
+    mention(box, 'Nova')
+    choose(container, [file('first.txt')])
+    fireEvent.click(screen.getByRole('button', { name: en.attach }))
+    fireEvent.click(screen.getByRole('button', { name: en.refPeople }))
+    fireEvent.click(screen.getByRole('button', { name: /Echo/ }))
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledTimes(1) })
+    if (typing) type(box, 'Later')
+    choose(container, [file('later.txt')])
+    await act(async () => { finish({ ok: false, status: 'unavailable', reason: { key: 'x' } }) })
+    expect(box.textContent).toBe(typing ? 'Later' : '')
+    expect(chips(box)).toEqual([])
+    expect(screen.getByRole('button', { name: 'Remove later.txt' })).toBeTruthy()
+    rerender(<Composer {...props} group={group({ members: ['me', 'a1'] })} />)
+    expect(screen.getByText(en.retryChanged)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    expect(onSend).toHaveBeenCalledTimes(1)
+    rerender(<Composer {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    await waitFor(() => { expect(onSend).toHaveBeenCalledTimes(2) })
+    fireEvent.click(await screen.findByRole('button', { name: en.retry }))
+    await waitFor(() => { expect(onSend).toHaveBeenCalledTimes(3) })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(onSend.mock.calls[1]).toEqual(onSend.mock.calls[0])
+    expect(onSend.mock.calls[2]).toEqual(onSend.mock.calls[0])
+    if (!typing) type(box, 'Later')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledTimes(4) })
+    expect(onSend.mock.calls[3]).toEqual(['g1', 'Later', undefined, [expect.objectContaining({ name: 'later.txt' })]])
+  })
+
+  it('keeps a message that could not be sent in the list, and puts it back into the box on request', async () => {
     const onSend = vi.fn<ThreadComposerProps['onSend']>()
-      .mockResolvedValueOnce({ ok: false, status: 'unavailable', reason: { key: 'x' } })
-      .mockResolvedValue({ ok: true, value: undefined })
+      .mockResolvedValue({ ok: false, status: 'unavailable', reason: { key: 'x' } })
     const { box } = mount({ onSend })
     type(box, 'hold this')
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('Launch') })
+    expect(box.textContent).toBe('')
+    expect((await screen.findByRole('alert')).textContent).toContain('Launch')
+    fireEvent.click(screen.getByRole('button', { name: en.putBack }))
     expect(box.textContent).toBe('hold this')
-    fireEvent.click(screen.getByRole('button', { name: en.retry }))
-    await waitFor(() => { expect(box.textContent).toBe('') })
-    expect(onSend).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
 
@@ -413,7 +482,7 @@ describe('composer mentions and routing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reply · Atlas' }))
     expect(screen.getByRole('menuitemradio', { name: en.routeAutoMentioned })).toBeTruthy()
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
-    rerender(<ThreadComposer {...props} group={group({ replyMode: 'all' })} />)
+    rerender(<Composer {...props} group={group({ replyMode: 'all' })} />)
     expect(screen.getByRole('button', { name: 'Reply · Atlas' }).textContent).toContain(en.routeAll)
     fireEvent.click(screen.getByRole('button', { name: 'Reply · Atlas' }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Nova' }))
@@ -423,14 +492,19 @@ describe('composer mentions and routing', () => {
     expect(screen.getByRole('button', { name: 'Reply · Atlas' })).toBeTruthy()
   })
 
-  it('shows the model of the other agent in a direct message and the offline placeholder', () => {
-    const { rerender, props, box } = mount({ group: group({ kind: 'dm', members: ['me', 'a1'] }) })
-    expect(screen.getByText('fable')).toBeTruthy()
-    rerender(<ThreadComposer {...props} group={group({ kind: 'dm', members: ['me', 'a2'] })} offline />)
+  it('keeps channel tools with attachments, hides model IDs and preserves the offline placeholder', () => {
+    const { rerender, props, box } = mount({
+      group: group({ kind: 'dm', members: ['me', 'a1'] }),
+      workerControl: <button>Run CLI</button>,
+    })
+    expect(screen.queryByText('fable')).toBeNull()
+    const worker = screen.getByRole('button', { name: 'Run CLI' })
+    expect(worker.parentElement?.contains(screen.getByRole('button', { name: en.attach }))).toBe(true)
+    rerender(<Composer {...props} group={group({ kind: 'dm', members: ['me', 'a2'] })} offline />)
     expect(box.getAttribute('data-placeholder')).toBe(en.offlineDraftSaved.replace('{name}', 'Nova'))
-    rerender(<ThreadComposer {...props} group={group({ kind: 'dm', members: [] })} />)
+    rerender(<Composer {...props} group={group({ kind: 'dm', members: [] })} />)
     expect(box.getAttribute('data-placeholder')).toBe(en.message2.replace('{p1}', 'Chika'))
-    rerender(<ThreadComposer {...props} group={group()} offline />)
+    rerender(<Composer {...props} group={group()} offline />)
     expect(box.getAttribute('data-placeholder')).toBe(en.offlineDraftSaved.replace('{name}', 'Launch'))
   })
 
@@ -439,23 +513,52 @@ describe('composer mentions and routing', () => {
     const handoff = { threadId: 't', from: 'a1', to: 'a2', hops: 1, state: 'working', cap: 4, granted: 0, grantable: 0, ceiling: 4 }
     const { box } = mount({ group: group({ handoffs: [handoff] }), onStopAll })
     for (const button of screen.getAllByRole('button', { name: en.stopAll })) fireEvent.click(button)
-    expect(onStopAll).toHaveBeenCalledTimes(2)
+    expect(onStopAll).toHaveBeenCalledTimes(1)
     type(box, 'text')
     expect(within(screen.getByRole('textbox', { name: en.message }).parentElement!).getByRole('button', { name: en.send })).toBeTruthy()
   })
 
   it('places a prompt from the page into the box, replacing or appending', () => {
     const { rerender, props, box } = mount()
-    rerender(<ThreadComposer {...props} draftPrompt={{ text: '  Run it  ', nonce: 1 }} />)
+    rerender(<Composer {...props} draftPrompt={{ text: '  Run it  ', nonce: 1 }} />)
     expect(box.textContent).toBe('Run it')
-    rerender(<ThreadComposer {...props} draftPrompt={{ text: '> quoted', nonce: 2, append: true }} />)
+    rerender(<Composer {...props} draftPrompt={{ text: '> quoted', nonce: 2, append: true }} />)
     expect(box.textContent).toBe('Run it\n> quoted')
-    rerender(<ThreadComposer {...props} draftPrompt={{ text: 'Fresh', nonce: 3 }} />)
+    rerender(<Composer {...props} draftPrompt={{ text: 'Fresh', nonce: 3 }} />)
     expect(box.textContent).toBe('Fresh')
-    rerender(<ThreadComposer {...props} draftPrompt={{ text: '   ', nonce: 4 }} />)
+    rerender(<Composer {...props} draftPrompt={{ text: '   ', nonce: 4 }} />)
     expect(box.textContent).toBe('Fresh')
     box.innerHTML = ''
-    rerender(<ThreadComposer {...props} draftPrompt={{ text: 'Added', nonce: 5, append: true }} />)
+    rerender(<Composer {...props} draftPrompt={{ text: 'Added', nonce: 5, append: true }} />)
     expect(box.textContent).toBe('Added')
+  })
+})
+
+describe('the CLI agents group of the @ list', () => {
+  const cliAgents = [
+    { id: 'codex', name: 'Codex', detail: 'Ready', group: 'CLI agents', icon: () => null },
+    { id: 'claude-code', name: 'Claude Code', detail: 'Ready', group: 'CLI agents', icon: () => null },
+  ]
+
+  it('lists them after the people and writes the picked name as plain text', () => {
+    const { box, onSend } = mount({ cliAgents })
+    type(box, '@c')
+    expect(screen.getByText('CLI agents')).toBeTruthy()
+    fireEvent.click(screen.getByRole('option', { name: /Claude Code/ }))
+    expect(box.textContent).toBe('@Claude Code ')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledWith('g1', '@Claude Code', undefined)
+  })
+
+  it('is picked by keyboard, and absent where no agent would receive the words', () => {
+    const { box } = mount({ cliAgents })
+    type(box, '@cod')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(box.textContent).toBe('@Codex ')
+    cleanup()
+    const people = mount({ cliAgents, group: group({ members: ['me', 'h2'] }) })
+    type(people.box, '@cod')
+    expect(screen.queryByText('CLI agents')).toBeNull()
   })
 })

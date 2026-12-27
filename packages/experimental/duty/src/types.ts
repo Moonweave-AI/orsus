@@ -468,6 +468,14 @@ export interface DutyService {
   usageSince(resident: ResidentId, since: Date): Promise<readonly DutyTurnUsage[]>
 
   /**
+   * How many automation runs a resident took today (UTC) and the most it takes in a day. `own` marks the limit of
+   * the resident's own automation duty. A provider without a daily limit omits the method or returns nothing.
+   * @param resident - resident to read.
+   * @returns the count and the limit.
+   */
+  automationUseToday?(resident: ResidentId): { readonly used: number; readonly limit: number; readonly own?: true } | undefined
+
+  /**
    * Read the work topics of a resident's admissions that reserved an activation and have not yet queued their trigger.
    * @param resident - resident to read.
    * @returns the topic keys, one per in-flight admission, in no particular order.

@@ -36,6 +36,26 @@ export const egressPolicyDomainSpec = defineDomain({
   },
 })
 
+/** The person's permission for this PC to use a VPN's stand-in addresses. */
+export interface EgressVpnConsentRecord {
+  /** Whether it is allowed; `false` once withdrawn. */
+  readonly allowed: boolean
+  /** Epoch milliseconds of the person's last choice. */
+  readonly updatedAt: number
+}
+
+/** Storage domain specification for `egress_host`, settings of this PC rather than of one environment. Version 1. */
+export const egressHostDomainSpec = defineDomain({
+  name: 'egress_host',
+  version: 1,
+  tables: {
+    egress_vpn_consent: domainTable<string, EgressVpnConsentRecord>(z.object({ allowed: z.boolean(), updatedAt: epochMs })),
+  },
+})
+
+/** Opened handle of the `egress_host` storage domain. */
+export type EgressHostDomain = Domain<typeof egressHostDomainSpec>
+
 /** Opened handle of the `egress_policy` storage domain. */
 export type EgressPolicyDomain = Domain<typeof egressPolicyDomainSpec>
 
@@ -46,4 +66,13 @@ export type EgressPolicyDomain = Domain<typeof egressPolicyDomainSpec>
  */
 export function openEgressPolicyDomain(facility: DomainFacility): Promise<EgressPolicyDomain> {
   return facility.open(egressPolicyDomainSpec)
+}
+
+/**
+ * Open the `egress_host` storage domain.
+ * @param facility - mounted storage domain facility (`ctx.storageDomain`).
+ * @returns the opened typed domain handle.
+ */
+export function openEgressHostDomain(facility: DomainFacility): Promise<EgressHostDomain> {
+  return facility.open(egressHostDomainSpec)
 }

@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CallRequest, ConnectionView, IntegrationEvent, IntegrationsService, OperationRule } from '@moonweaveai/orsus-experimental-integrations/types'
 import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import { localDayOf } from '@moonweaveai/orsus-util-time'
-import { renderAppCall, runCursor, type AutomationAction } from '../src/index.ts'
-import { ada, bootEngine, contexts, createRule, START, SCOPE } from './harness.ts'
+import { AutomationId, AutomationRunId, renderAppCall, runAppCall, runCursor, type AppCallAction } from '../src/index.ts'
+import { ada, bootEngine, contexts, createRule, event, START, SCOPE } from './harness.ts'
 
 afterEach(async () => {
   await Promise.all(contexts.splice(0).map(context => context.fiber.dispose()))
 })
 
-const comment: AutomationAction = {
+const comment: AppCallAction = {
   kind: 'app-call', connection: 'c1', operation: 'issues.comment', input: { number: '{{event.number}}', body: 'Thanks {{ event.actor }}' },
 }
 const trigger = { kind: 'integration', connection: 'c1', trigger: 'issue.opened' } as const
@@ -18,13 +18,13 @@ function fakeApps(rule: OperationRule = 'ask') {
   const calls: CallRequest[] = []
   const watched: string[] = []
   const listeners = new Set<(event: IntegrationEvent) => Promise<void>>()
-  const state = { rule, usable: true }
+  const state = { rule, usable: true, requireApproval: false }
   const service: IntegrationsService = {
     connections: () => state.usable ? [{ id: 'c1', app: 'demo', account: 'orsus-bot' } as ConnectionView] : [],
     apps: () => [{ id: 'demo', name: 'Demo', operations: [{ id: 'issues.comment' }], events: { triggers: [{ id: 'issue.opened' }] } }],
     prepare: (request: { input: unknown }) => {
       const digest = JSON.stringify(request.input)
-      return { rule: state.rule, preview: `Comment ${digest}`, digest }
+      return { rule: state.rule, operation: { requireApproval: state.requireApproval }, preview: `Comment ${digest}`, digest }
     },
     call: async (request: CallRequest) => {
       calls.push(request)
@@ -74,6 +74,57 @@ describe('rules over connected apps', () => {
     expect(apps.watched).toEqual([])
   })
 
+  it('rejects a direct executor call with standing approval or another input digest', async () => {
+    const apps = fakeApps()
+    apps.state.requireApproval = true
+    const actor = { kind: 'human' as const, id: ada, spaceId: 'space-1' }
+    const context = {
+      approved: true, approver: ada, ruleId: AutomationId('rule'), runId: AutomationRunId('run'), signal: new AbortController().signal,
+    }
+    await expect(runAppCall(apps.service, actor, comment, context)).rejects.toThrow('Approve this exact operation once')
+    await expect(runAppCall(apps.service, actor, comment, { ...context, freshAppDigest: 'other' })).rejects.toThrow('Approve this exact operation once')
+    expect(apps.calls).toEqual([])
+  })
+
+  it('requires a new exact approval per event even for a rule with a standing grant', async () => {
+    const h = await bootEngine()
+    const apps = fakeApps()
+    h.engine.arm()
+    h.engine.attachApps(apps.service)
+    await createRule(h, { trigger, actions: [comment] }, true)
+    apps.state.requireApproval = true
+    await apps.emit()
+    expect(apps.calls).toEqual([])
+    const item = [...h.inbox.items.values()][0]!
+    expect(item.body).toContain("Run 'issues.comment' on connected app c1")
+    expect(item.body).toContain('Thanks bea')
+    h.inbox.settle(item.id, 'approved')
+    await vi.waitFor(() => { expect(apps.calls).toHaveLength(1) })
+    await apps.emit({ id: 'e2' })
+    expect(h.inbox.items.size).toBe(2)
+    expect(apps.calls).toHaveLength(1)
+  })
+
+  it.each(['changed', 'standing', 'allowance'] as const)('refuses a %s decision on recovery of a protected operation', async (reason) => {
+    const h = await bootEngine()
+    const apps = fakeApps()
+    apps.state.requireApproval = true
+    h.engine.attachApps(apps.service)
+    await createRule(h, { trigger, actions: [comment] })
+    await apps.emit()
+    const item = [...h.inbox.items.values()][0]!
+    h.inbox.settle(item.id, 'approved')
+    const settled = h.inbox.items.get(item.id)!
+    h.inbox.items.set(item.id, {
+      ...settled,
+      body: reason === 'changed' ? 'Old preview' : settled.body,
+      decision: { ...settled.decision!, scope: reason === 'standing' ? 'always' : 'once', storedAllowance: reason === 'allowance' },
+    })
+    await h.engine.recover()
+    expect(apps.calls).toEqual([])
+    expect(h.engine.runs()[0]).toMatchObject({ outcome: 'denied' })
+  })
+
   it('starts nothing for a change of the connected account itself and denies a lost connection', async () => {
     const h = await bootEngine()
     const apps = fakeApps('allow')
@@ -110,9 +161,10 @@ describe('rules over connected apps', () => {
     expect(other.engine.runs()[0]).toMatchObject({ outcome: 'denied' })
   })
 
-  it('keeps a call that was approved before a restart until the connected apps are mounted, then sends it once', async () => {
+  it.each([false, true])('sends once after reattaching apps to an approved call with requireApproval=%s', async (requireApproval) => {
     const h = await bootEngine()
     const apps = fakeApps()
+    apps.state.requireApproval = requireApproval
     const detach = h.engine.attachApps(apps.service)
     await createRule(h, { trigger, actions: [comment] })
     await apps.emit()
@@ -160,6 +212,32 @@ describe('rules over connected apps', () => {
 })
 
 describe('run queries', () => {
+  it('advances on start and settlement of the same run and resumes from stored and legacy counters', async () => {
+    const media = new MemoryStorageMedia()
+    const first = await bootEngine({ media })
+    const rule = await createRule(first)
+    await first.runDomain.table('rule_stats').put(rule.id, { days: {} })
+    await first.engine.close()
+    await first.ruleDomain.close()
+    await first.runDomain.close()
+
+    for (const offset of [0, 2]) {
+      const h = await bootEngine({ media })
+      expect(h.engine.stats(rule.id).runRevision).toBe(offset)
+      const seen: [number, string | undefined][] = []
+      h.engine.onRun(({ ruleId }) => {
+        const stats = h.engine.stats(ruleId)
+        seen.push([stats.runRevision, stats.lastRun?.outcome])
+      })
+      await h.engine.ingest(event())
+      expect(seen).toEqual([[offset + 1, 'running'], [offset + 2, 'succeeded']])
+      expect(h.engine.stats(rule.id).runs30d).toBe(offset / 2 + 1)
+      await h.engine.close()
+      await h.ruleDomain.close()
+      await h.runDomain.close()
+    }
+  })
+
   it('filters and pages runs, and keeps the last run and the 30-day count after pruning', async () => {
     const h = await bootEngine({ maxRunsRetained: 2, loopWindowSeconds: 1 })
     const rule = await createRule(h)
@@ -175,6 +253,7 @@ describe('run queries', () => {
     const dayKey = String(localDayOf(newest!.startedAt))
     expect(h.engine.stats(rule.id)).toEqual({
       runs30d: 4,
+      runRevision: 8,
       days: { [dayKey]: 4 },
       lastRun: { id: newest!.id, at: newest!.startedAt, outcome: 'succeeded' },
     })

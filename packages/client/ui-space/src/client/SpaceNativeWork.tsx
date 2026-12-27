@@ -1,8 +1,9 @@
 /** Native project execution and independent review use the existing resource and picker surfaces. */
 import { useRef, useState } from 'react'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { Button, StateDot, IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, StateDot, IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
 import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
@@ -50,8 +51,8 @@ Shared & Pick<SpaceInjected, 'requestNativeReview'> & { taskId: string }) {
       {currentReview?.reviewerSessionId == null ? null : <Button size="sm" variant="ghost" className={css.openReview}
         onClick={() => { if (currentReview.reviewerSessionId !== null) openSession(currentReview.reviewerSessionId) }}>{t('native.openReview')}</Button>}
     </div>
-    {resource.status !== 'failed' ? null : <p className={css.error} role="alert">{resource.failure?.message ?? t('teams.loadFailed')}
-      <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></p>}
+    {resource.status !== 'failed' ? null : <ErrorBar>{resource.failure?.message ?? t('teams.loadFailed')}
+      <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></ErrorBar>}
     {automatic?.reason != null ? <p className={css.secondary}>{automatic.reason}</p>
       : data?.submitted === true && choices.length === 0 ? <p className={css.secondary}>{t('native.noReviewer')}</p> : null}
     {reviewWorking ? <p className={css.secondary}>{t('teams.acceptance.workingCopy')}</p> : null}
@@ -68,7 +69,7 @@ Shared & Pick<SpaceInjected, 'requestNativeReview'> & { taskId: string }) {
           if (identity.current.key !== key) identity.current = { key, id: randomUUID() }
           void requestNativeReview({ taskId, reviewerAgentId: selected, requestId: identity.current.id,
             ...(reviewWorking ? { evidence: 'working' as const, expectedCandidateId: workingCopy.candidateId } : {}) })
-            .then(() => { identity.current = { key: '', id: '' } }, (cause: unknown) => { setError(cause instanceof Error ? cause.message : String(cause)) })
+            .then(() => { identity.current = { key: '', id: '' } }, (cause: unknown) => { setError(spaceFailureText(cause, t)) })
             .finally(() => { setBusy(false) })
         }}>{t(reviewWorking ? 'native.reviewWorkingCopy' : 'native.requestReview')}</Button>
         {choices.length > 0 ? null : <span className={css.secondary}>{t('native.noReviewer')}</span>}
@@ -83,7 +84,7 @@ Shared & Pick<SpaceInjected, 'requestNativeReview'> & { taskId: string }) {
           .map(item => <p key={`${item.code}:${item.message}`}><span className={css.label}>{item.code}</span> {item.message}</p>)}
       </div>}
     </div>}
-    {error === null ? null : <p className={css.error} role="alert">{error}</p>}
+    {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     {currentReview?.error == null ? null : <div className={css.decision} role={recovering ? undefined : 'alert'}>
       <p className={recovering ? css.secondary : css.error}>{currentReview.failureCode === null
         ? currentReview.error : t(`native.review.failure.${currentReview.failureCode}`)}</p>
@@ -133,7 +134,7 @@ Shared & Pick<SpaceInjected, 'controlNativeProject'> & { projectId: string }) {
     void controlNativeProject({ projectId, action, requestId: identity.current.id,
       ...(action === 'start' ? { reviewerAgentId: selectedReviewer, deliveryAgentId: selectedDelivery }
         : active === undefined ? {} : { projectRunId: active.id, expectedRevision: active.revision }) })
-      .then(() => { identity.current = { key: '', id: '' } }, (cause: unknown) => { setError(cause instanceof Error ? cause.message : String(cause)) })
+      .then(() => { identity.current = { key: '', id: '' } }, (cause: unknown) => { setError(spaceFailureText(cause, t)) })
       .finally(() => { setBusy(false) })
   }
   return <section className={css.section} aria-label={t('native.automaticVerification')}>
@@ -141,8 +142,8 @@ Shared & Pick<SpaceInjected, 'controlNativeProject'> & { projectId: string }) {
       {data === undefined ? null : <span className={css.state} role="status"><StateDot state={state} />{status}</span>}</div>
     <p className={css.secondary}>{t('native.automaticVerificationHint')}</p>
     {reason == null ? null : <p className={css.secondary}>{reason}</p>}
-    {resource.status !== 'failed' ? null : <p className={css.error} role="alert">{resource.failure?.message ?? t('teams.loadFailed')}
-      <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></p>}
+    {resource.status !== 'failed' ? null : <ErrorBar>{resource.failure?.message ?? t('teams.loadFailed')}
+      <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></ErrorBar>}
     {data === undefined ? null : <details className={css.adjustments}>
       <summary><IconChevronDownOutlineRegular size={14} />{t('native.executionOptions')}</summary>
       {active === undefined ? <div className={css.row}>
@@ -160,6 +161,6 @@ Shared & Pick<SpaceInjected, 'controlNativeProject'> & { projectId: string }) {
           : <Button size="sm" variant="secondary" disabled={busy} onClick={() => { control('resume') }}>{t('native.resume')}</Button>}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => { control('cancel') }}>{t('native.cancel')}</Button>
       </div>}</details>}
-    {error === null ? null : <p className={css.error} role="alert">{error}</p>}
+    {error === null ? null : <ErrorBar>{error}</ErrorBar>}
   </section>
 }

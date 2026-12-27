@@ -141,7 +141,7 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
           <Input
             id="mem-create-entities"
             type="text"
-            className={css.fieldFull as string}
+            className={css.fieldFull}
             value={entitiesRaw}
             placeholder={t('memory.create.entitiesPlaceholder')}
             onChange={(e) => { setEntitiesRaw(e.target.value) }}
@@ -153,7 +153,7 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
           <Input
             id="mem-create-tags"
             type="text"
-            className={css.fieldFull as string}
+            className={css.fieldFull}
             value={tagsRaw}
             placeholder={t('memory.create.tagsPlaceholder')}
             onChange={(e) => { setTagsRaw(e.target.value) }}
@@ -170,7 +170,7 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
             <div className={css.formRow3} style={{ marginTop: 8 }}>
               <Input
                 type="text"
-                className={css.fieldFull as string}
+                className={css.fieldFull}
                 value={relSource}
                 placeholder={t('memory.create.relationSource')}
                 aria-label={t('memory.create.relationSource')}
@@ -178,7 +178,7 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
               />
               <Input
                 type="text"
-                className={css.fieldFull as string}
+                className={css.fieldFull}
                 value={relName}
                 placeholder={t('memory.create.relationName')}
                 aria-label={t('memory.create.relationName')}
@@ -186,7 +186,7 @@ export function MemoryCreateDialog({ t, open, onClose, onSubmit }: MemoryCreateD
               />
               <Input
                 type="text"
-                className={css.fieldFull as string}
+                className={css.fieldFull}
                 value={relTarget}
                 placeholder={t('memory.create.relationTarget')}
                 aria-label={t('memory.create.relationTarget')}

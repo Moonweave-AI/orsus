@@ -63,6 +63,18 @@ function makePanelProps(
   } as ApprovalComposerProps
 }
 
+describe('the agent an approval names', () => {
+  it('is the one of the request, then the one of its conversation', () => {
+    const requesterOf = () => ({ id: 'agent-scout', name: 'Scout' })
+    const { rerender } = render(<ApprovalPanel {...makePanelProps(new PendingApproval(SID, { toolName: 'shell' }), { requesterOf })} />)
+    expect(screen.getByText('Scout')).toBeTruthy()
+
+    rerender(<ApprovalPanel {...makePanelProps(new PendingApproval(SID, { toolName: 'shell', actorName: 'Ledger' }), { requesterOf })} />)
+    expect(screen.getByText('Ledger')).toBeTruthy()
+    expect(screen.queryByText('Scout')).toBeNull()
+  })
+})
+
 describe('DK-6 computerAct review card in ApprovalPanel', () => {
   it('renders app identity, action, declared intent badge, zoomed crop image, and What goes out details', async () => {
     const payload = makePayload()

@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write editors/README.md
+/orsus-editor-tools:
+  en: 21b64145ab4f2551
+  zh: efd2b2b3816c01af
+/orsus-editor-tools/vs-code:
+  en: 45c4f25e6dc509ed
+  zh: 1db23bb7ecf8ba55
+/orsus-editor-tools/jetbrains:
+  en: 70bd59395af4bea1
+  zh: 54698b3b98c7226f
+/orsus-editor-tools/neovim:
+  en: cb5727a0b1140115
+  zh: 17ccbf8034cf032c
+/orsus-editor-tools/cursor-cline-and-continue:
+  en: 09c93efbd93e66cd
+  zh: 5387f99353d4cefe
+/orsus-editor-tools/aider:
+  en: 892b78c9158b890a
+  zh: fe30e36eec529a6d
+/orsus-editor-tools/local-checks:
+  en: baa62eba68537343
+  zh: 5d5185999dd942ae

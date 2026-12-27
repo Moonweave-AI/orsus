@@ -26,6 +26,7 @@ import {
   type AddressConnector,
   type ConfigInput,
   type DnsResolver,
+  type HostNetwork,
   type EgressErrorPayload,
   type UpstreamDialer,
 } from '../../src/index.ts'
@@ -283,6 +284,7 @@ export interface BootedEgressHarness {
 }
 
 export interface BootEgressOptions {
+  readonly network?: HostNetwork | undefined
   readonly config?: ConfigInput | undefined
   readonly secrets?: Record<string, string> | undefined
   readonly upstreamCaPems?: readonly string[] | undefined
@@ -312,6 +314,8 @@ export async function bootEgressHarness(options: BootEgressOptions = {}): Promis
     dialUpstream: options.dialUpstream ?? (options.routes === undefined ? undefined : createLoopbackDialer(options.routes)),
     dnsResolver: options.dnsResolver ?? network?.resolver,
     connectAddress: options.connectAddress ?? network?.connector,
+    // Specs never read the proxy or VPN settings of the machine they run on.
+    network: options.network ?? { platform: 'aix' },
   })
   const parsedConfig = Config({
     socketRoot,

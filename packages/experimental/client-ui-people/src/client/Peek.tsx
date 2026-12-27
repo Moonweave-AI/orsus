@@ -1,6 +1,6 @@
 /**
  * Detail view and side peek of one person, agent, team, or vacant role:
- * recorded figures as StatCards, recent work, capabilities and duties, and files, with zero empty blocks.
+ * recorded figures as StatCards, recent work, capabilities, and files, with zero empty blocks.
  */
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -10,9 +10,9 @@ import {
 } from 'lucide-react'
 import {
   Button, EmptyState, FileTypeIcon, IconEllipsisOutlineRegular, IconSettingsOutlineRegular,
-  IconUserOutlineRegular, IconWarningTriangleOutlineRegular, SidePeekContext,
+  IconUserOutlineRegular, IconWarningTriangleOutlineRegular, Menu, SidePeekContext,
   StatRow, TaskStatusIcon, Toast, TrayCard, WeekCard, countWriting, durationParts, durationWriting, fileSizeText, kit,
-  type TaskStatusIconStatus, type WeekFigureWords,
+  type TaskStatusIconStatus, type WeekFigureWords, formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity, ago as relativeAgo } from './Activity.tsx'
@@ -30,7 +30,9 @@ import {
   memberFigures, memberFiles, memberRecentWork,
   type MemberFileRow, type MemberWorkRow,
 } from './figures.ts'
-import type { PeopleKey, PeopleT } from './locales.ts'
+import { capabilityName, grantedCapabilities } from './capability-names.ts'
+import type { PeopleT } from './locales.ts'
+import type { WorksAloneApi } from './WorksAlone.tsx'
 import { formatCount } from './count-label.ts'
 import { teamDisplayName } from './team-name.ts'
 import { TeamDeleteDialog, toPickerItems } from './team-controls.tsx'
@@ -89,7 +91,45 @@ export const TEAM_PEEK_PREFIX = 'team:'
 /** Entity opener callback routed through `ctx.entityRegistry`. */
 export type OpenRelatedEntity = (kind: 'task' | 'file' | 'doc' | 'session', id: string) => void
 
+/** What a person can open on an agent's computer. */
+export type ComputerSurface = 'desktop' | 'browser' | 'terminal' | 'files'
+/** Opens a surface of an agent's own computer; resolves to the refusal, if any. */
+export type OpenAgentComputer = (residentId: string, surface: ComputerSurface) => Promise<string | undefined>
+
+const COMPUTER_SURFACES: readonly ComputerSurface[] = ['desktop', 'browser', 'terminal', 'files']
+
+/** The "Open computer" button of an agent, with the state of its computer. */
+function ComputerButton({ t, agent, open, onRefused }: {
+  readonly t: PeopleT
+  readonly agent: PersonEntity
+  readonly open: OpenAgentComputer
+  readonly onRefused: (reason: string) => void
+}): ReactNode {
+  const [menu, setMenu] = useState(false)
+  return (
+    <Menu open={menu} onClose={() => { setMenu(false) }}
+      items={COMPUTER_SURFACES.map(id => ({ id, label: t(`computer.${id}`) }))}
+      onSelect={(id) => {
+        setMenu(false)
+        const surface = COMPUTER_SURFACES.find(entry => entry === id)
+        if (surface === undefined) return
+        void open(agent.id, surface).then(
+          (refused) => { if (refused !== undefined) onRefused(refused) },
+          () => { onRefused(t('reason.unavailable')) },
+        )
+      }}
+      anchor={(
+        <Button size="sm" variant="secondary" aria-expanded={menu} data-computer-button={agent.id}
+          onClick={() => { setMenu(!menu) }}>
+          {t('computer.open')} · {t(`computer.state.${agent.computer ?? 'none'}`)}
+        </Button>
+      )} />
+  )
+}
+
 interface PersonNavigationProps {
+  /** Absent when the Environment tab is not installed. */
+  readonly openComputer?: OpenAgentComputer | undefined
   readonly locale?: string | undefined
   /** Navigate to the Messages panel, opening or creating a DM with `personId` when supplied. */
   readonly openMessages?: ((personId?: string) => void) | undefined
@@ -159,6 +199,8 @@ export interface PersonPeekProps extends PersonNavigationProps {
   readonly id: string
   readonly commands: OrgController
   readonly useModel: SnapshotSelectorHook<OrgModel>
+  /** Host calls of "Works on its own" in the settings dialog. */
+  readonly worksAlone: WorksAloneApi | undefined
 }
 
 type DialogKind = 'profile' | 'retire' | 'restore' | 'purge'
@@ -169,7 +211,9 @@ type DialogKind = 'profile' | 'retire' | 'restore' | 'purge'
  * @returns the person, agent, team, or vacant-role detail, or a notice when it no longer exists.
  */
 export function PersonPeek({
-  t, id, commands, useModel, locale, openMessages, openInbox, openPeek, onExpandPage, onBackToOrg, fullPage, openEntity, launchSwarm,
+  t, id, commands, useModel, worksAlone, locale, openMessages, openInbox, openPeek, onExpandPage, onBackToOrg, fullPage, openEntity,
+  launchSwarm,
+  openComputer,
 }: PersonPeekProps): ReactNode {
   const model = useModel(state => state)
   const [dialog, setDialog] = useState<DialogKind | null>(null)
@@ -247,6 +291,8 @@ export function PersonPeek({
           headerActionsHost={fullPage === true ? null : headerActionsHost}
           onOpen={openDialog}
           onReport={report}
+          openComputer={openComputer}
+          onRefused={(reason) => { setNotice({ text: reason, tone: 'danger' }) }}
         />
       )
       : (
@@ -282,6 +328,7 @@ export function PersonPeek({
             defaultAutonomy={model.defaultAutonomy}
             plugins={model.plugins ?? []}
             locale={locale}
+            worksAlone={worksAlone}
             openInbox={openInbox}
             initialTab={profileTab}
             onRetire={() => { setDialog('retire') }}
@@ -384,7 +431,6 @@ function agentMenuItems({ t, agent, role, model, commands, onReport, onOpen }: {
           about: agent.about ?? '',
           ...(agent.avatar === undefined || agent.avatar === '' ? {} : { avatar: agent.avatar }),
           ...(agent.prompt === undefined || agent.prompt === '' ? {} : { prompt: agent.prompt }),
-          duties: agent.duties ?? [],
           ...(agent.autonomy === 'ask' || agent.autonomy === 'auto' || agent.autonomy === 'full' ? { autonomy: agent.autonomy } : {}),
         }).then((outcome) => { onReport(outcome, t('peek.duplicated', { name: agent.name })) })
       },
@@ -439,37 +485,13 @@ function MoreMenu({ t, width, items }: { readonly t: PeopleT; readonly width: nu
 
 interface BodyProps { readonly t: PeopleT; readonly model: OrgModel }
 
-function forcedAgentActivity(agent: PersonEntity): kit.Activity | undefined {
-  if (agent.paused === true) return 'paused'
-  if ((agent.waiting?.length ?? 0) > 0 || agent.state === 'waiting') return 'approval'
-  switch (agent.state) {
-    case 'working': return 'tool'
-    case 'thinking': return 'thinking'
-    case 'blocked': return 'blocked'
-    case 'idle': return 'idle'
-    case 'online':
-    case 'none':
-    case undefined:
-      return undefined
-  }
-}
-
 function agentStateLabel(
   t: PeopleT,
   agent: PersonEntity,
-  liveActivity?: kit.Activity,
+  liveActivity: kit.Activity,
 ): { readonly label: string; readonly waiting: boolean } {
   if (agent.status === 'retired') return { label: t('retired.badge'), waiting: false }
   if (agent.status === 'removed') return { label: t('state.removed'), waiting: false }
-  if (agent.paused === true || liveActivity === 'paused') return { label: t('state.paused'), waiting: false }
-  const hasWaiting = (agent.waiting?.length ?? 0) > 0
-  if (hasWaiting || agent.state === 'waiting') return { label: t('state.waiting'), waiting: true }
-  if (
-    agent.state === 'working' || agent.state === 'thinking' || agent.state === 'blocked'
-    || agent.state === 'online' || agent.state === 'idle'
-  ) {
-    return { label: t(`state.${agent.state}`), waiting: false }
-  }
   switch (liveActivity) {
     case 'approval': return { label: t('state.waiting'), waiting: true }
     case 'tool': return { label: t('state.working'), waiting: false }
@@ -481,10 +503,9 @@ function agentStateLabel(
     case 'handoff':
     case 'done':
     case 'offline':
-      return { label: t(`state.${liveActivity}`), waiting: false }
+    case 'paused':
     case 'idle':
-    case undefined:
-      return { label: t('state.idle'), waiting: false }
+      return { label: t(`state.${liveActivity}`), waiting: false }
   }
 }
 
@@ -653,21 +674,6 @@ function MemberFilesCard({
   )
 }
 
-const KNOWN_CAP_KEYS: ReadonlySet<string> = new Set([
-  'files', 'content', 'shell', 'terminal', 'web', 'feeds', 'subagents', 'browser',
-  'github', 'calendar', 'agents', 'memory', 'tasks', 'goals', 'skills', 'workflows', 'lsp', 'worktree',
-])
-
-function formatPermCapabilityName(t: PeopleT, model: OrgModel, rawKey: string): string {
-  const plugin = model.plugins?.find(item => item.id === rawKey)
-  if (plugin !== undefined && plugin.name.trim() !== '') return plugin.name.trim()
-  const short = rawKey
-    .replace(/^@moonweaveai\/orsus-(?:experimental-)?(?:tool-)?/u, '')
-    .replace(/^tool-/u, '')
-  if (KNOWN_CAP_KEYS.has(short)) return t(`cap.${short}` as PeopleKey)
-  return short.replace(/[-_]+/gu, ' ')
-}
-
 function allowanceScopeLabel(t: PeopleT, scope: string): string {
   if (scope === 'always') return t('allowance.scope.always')
   if (scope === 'hour') return t('allowance.scope.hour')
@@ -677,7 +683,7 @@ function allowanceScopeLabel(t: PeopleT, scope: string): string {
 
 function AgentBody({
   t, agent, role, team, commands, model, locale, openMessages, openInbox, onExpandPage, onBackToOrg, fullPage,
-  openEntity, launchSwarm, headerActionsHost, onOpen, onReport,
+  openEntity, launchSwarm, headerActionsHost, onOpen, onReport, openComputer, onRefused,
 }: BodyProps & PersonNavigationProps & {
   readonly agent: PersonEntity
   readonly role: RoleEntity | undefined
@@ -686,20 +692,19 @@ function AgentBody({
   readonly headerActionsHost: HTMLElement | null
   readonly onOpen: (dialog: DialogKind, tab?: AgentProfileTab) => void
   readonly onReport: (outcome: Outcome, done: string) => void
+  readonly onRefused: (reason: string) => void
 }): ReactNode {
   const retired = agent.status === 'retired'
   const live = kit.useAgentActivity(!retired ? agent.id : '')
   const [revokingId, setRevokingId] = useState<string | null>(null)
   const waiting = agent.waiting ?? []
   const state = agentStateLabel(t, agent, live.activity)
-  const forcedActivity = forcedAgentActivity(agent)
   const effectiveAutonomy = agent.autonomy ?? model.defaultAutonomy ?? 'auto'
   const route = agent.model ?? model.defaultModel
   const creatorId = agent.by ?? agent.createdBy
   const creator = creatorId === undefined ? undefined : model.people.find(row => row.id === creatorId)
-  const duties = agent.duties ?? []
   const activeAllowances = model.allowances.filter(item => item.agent === agent.id && item.status === 'active')
-  const grantedPerms = Object.entries(agent.perms ?? {}).filter(([, level]) => level !== 'off')
+  const grantedPerms = grantedCapabilities(t, agent.perms ?? {}, model.plugins, locale)
   const recentWork = useMemo(() => memberRecentWork(model, agent), [model, agent])
   const files = useMemo(() => memberFiles(model, agent), [model, agent])
 
@@ -742,7 +747,6 @@ function AgentBody({
             avatar={agent.avatar}
             size={40}
             live={!retired}
-            {...(forcedActivity === undefined ? {} : { activity: forcedActivity })}
           />
           <div className={`${css.grow} ${css.col}`}>
             <div className={css.line}>
@@ -773,6 +777,10 @@ function AgentBody({
                 <Button size="sm" variant="secondary" icon={<MessageIcon size={16} />} onClick={() => { openMessages?.(agent.id) }}>
                   {t('peek.message')}
                 </Button>
+                {openComputer !== undefined
+                  // An agent bound to a project, this computer, or a throwaway environment has no computer of its own.
+                  && (agent.computer !== undefined || (agent.environment?.mode ?? 'own') === 'own')
+                  && <ComputerButton t={t} agent={agent} open={openComputer} onRefused={onRefused} />}
                 <Button variant="ghost" size="sm" icon={<IconSettingsOutlineRegular size={16} />} onClick={() => { onOpen('profile') }}>
                   {t('configure')}
                 </Button>
@@ -807,7 +815,7 @@ function AgentBody({
           title={t('member.mayDo')}
           actions={!retired ? (
             <Button size="xs" variant="ghost" onClick={() => { onOpen('profile', 'permissions') }}>
-              {t('duties.editInConfig')}
+              {t('member.editInConfig')}
             </Button>
           ) : undefined}
         >
@@ -822,7 +830,7 @@ function AgentBody({
               <PropertyRow label={t('peek.model')}>
                 {route === undefined ? <span className={css.dim}>{t('not.set')}</span> : modelName(model.modelOptions, route)}
               </PropertyRow>
-              <PropertyRow label={t('peek.harness')}>{harnessLabel}</PropertyRow>
+              {harnessId !== 'orsus' && <PropertyRow label={t('peek.harness')}>{harnessLabel}</PropertyRow>}
               {team !== undefined && (
                 <PropertyRow label={t('peek.team')}>
                   <span className={css.line}>
@@ -831,16 +839,16 @@ function AgentBody({
                   </span>
                 </PropertyRow>
               )}
-              {creatorId !== undefined && <PropertyRow label={t('peek.createdBy')}>{creator?.name ?? creatorId}</PropertyRow>}
+              {creatorId !== undefined && <PropertyRow label={t('peek.createdBy')}>{creator?.name ?? formatUiPrimitiveText('gone.person')}</PropertyRow>}
             </PropertyGrid>
           </div>
 
           {grantedPerms.length > 0 && (
             <div className={css.capChips}>
-              {grantedPerms.map(([cap, level]) => (
-                <span key={cap} className={css.capChip}>
-                  <span className={css.name}>{formatPermCapabilityName(t, model, cap)}</span>
-                  <span className={css.caption}>{t(`level.${level}`)}</span>
+              {grantedPerms.map(({ name, levels }) => (
+                <span key={name} className={css.capChip}>
+                  <span className={css.name}>{name}</span>
+                  <span className={css.caption}>{levels.map(level => t(`level.${level}`)).join(' / ')}</span>
                 </span>
               ))}
             </div>
@@ -852,7 +860,7 @@ function AgentBody({
               {activeAllowances.map(item => (
                 <div key={item.id} className={css.workRow}>
                   <span className={`${css.name} ${css.grow} ${css.trunc}`}>
-                    {formatPermCapabilityName(t, model, item.capability)}
+                    {capabilityName(t, item.capability, model.plugins, locale)}
                   </span>
                   <span className={css.caption}>
                     {allowanceScopeLabel(t, item.scope)} · {t('allowance.uses', { uses: item.uses })}
@@ -876,18 +884,6 @@ function AgentBody({
             </div>
           )}
 
-          {duties.length > 0 && (
-            <div className={css.traySubsec}>
-              <h4 className={css.pheading}>{t('duties')}</h4>
-              {duties.map(duty => (
-                <div key={duty.id} className={css.workRow}>
-                  <span className={`${css.sub} ${css.grow}`}>{duty.text}</span>
-                  <span className={css.caption}>{t(`cadence.${duty.cadence as 'daily'}`)}</span>
-                  {!duty.on && <Badge>{t('level.off')}</Badge>}
-                </div>
-              ))}
-            </div>
-          )}
         </TrayCard>
 
         <MemberFilesCard t={t} locale={locale} items={files} openEntity={openEntity} />

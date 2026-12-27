@@ -111,8 +111,10 @@ export interface SshProfileLinkFactory {
 
 /** Options configuring {@link createProfileSshLinkFactory}. */
 export interface ProfileSshLinkFactoryOptions {
-  /** Optional Host context for automatic `ctx.remoteHelper` re-registration on reconnect. */
+  /** Optional Host context for registering the reconnecting helper connection. */
   readonly hostCtx?: Context | undefined
+  /** Optional deployment-owned known_hosts file for bootstrap and helper traffic. */
+  readonly knownHostsFile?: string | undefined
   /** Optional SSH command runner override used by helper bootstrap in tests. */
   readonly executor?: SshCommandExecutor | undefined
   /** Optional client platform override. */
@@ -147,6 +149,7 @@ export function createProfileSshLinkFactory(options: ProfileSshLinkFactoryOption
         username: profile.username.length > 0 ? profile.username : undefined,
         identityFile: profile.identityFile,
         proxyJump: profile.proxyJump,
+        ...(options.knownHostsFile === undefined ? {} : { knownHostsFile: options.knownHostsFile }),
         strictHostKeyChecking: profile.strictHostKeyChecking,
         forwardAgent: profile.forwardAgent,
         keepaliveSeconds: profile.keepaliveSeconds,
@@ -175,6 +178,7 @@ export function createProfileSshLinkFactory(options: ProfileSshLinkFactoryOption
         port: profile.port,
         ...(profile.identityFile === undefined ? {} : { identityFile: profile.identityFile }),
         ...(profile.proxyJump === undefined ? {} : { proxyJump: profile.proxyJump }),
+        ...(options.knownHostsFile === undefined ? {} : { knownHostsFile: options.knownHostsFile }),
         strictHostKeyChecking: profile.strictHostKeyChecking,
         ...(profile.forwardAgent === undefined ? {} : { forwardAgent: profile.forwardAgent }),
         ...(profile.keepaliveSeconds === undefined ? {} : { keepaliveSeconds: profile.keepaliveSeconds }),
@@ -188,18 +192,15 @@ export function createProfileSshLinkFactory(options: ProfileSshLinkFactoryOption
       if (remoteHelper !== undefined) {
         const regName = `ssh:${profile.alias}`
         const unregister = remoteHelper.replaceConnection(regName, link.connection)
-        const offState = link.onStateChange?.((change) => {
-          if (change.state === 'connected') {
-            remoteHelper.replaceConnection(regName, link.connection)
-          }
-        })
         return {
           connection: link.connection,
           onStateChange: link.onStateChange,
           dispose: async () => {
-            offState?.()
-            await unregister()
-            await link.dispose()
+            try {
+              await unregister()
+            } finally {
+              await link.dispose()
+            }
           },
         }
       }

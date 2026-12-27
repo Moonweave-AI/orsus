@@ -91,7 +91,6 @@ interface AgentSeedSpec {
   readonly prompt?: string
   readonly accountabilities?: readonly string[]
   readonly skills?: readonly string[]
-  readonly duties?: readonly { readonly id: string; readonly text: string; readonly cadence: string; readonly on: boolean }[]
   readonly perms?: Readonly<Record<string, 'read' | 'ask' | 'write'>>
   readonly retired?: boolean
   /** `false` leaves the resident without a computer of its own. */
@@ -108,10 +107,6 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     prompt: 'You are Acme’s researcher. Verify before concluding and cite a source link for every claim; present prices and data in tables; state your confidence when unsure instead of guessing. Finish with a three-sentence summary for the owner.',
     accountabilities: ['Track competitor pricing and launches', 'Publish weekly market briefs with source citations'],
     skills: ['market-research', 'pricing-benchmark'],
-    duties: [
-      { id: 'd1', text: 'Summarize competitor price changes every Monday', cadence: 'weekly', on: true },
-      { id: 'd2', text: 'Brief one page when a new competitor appears', cadence: 'event', on: true },
-    ],
     perms: { content: 'write', terminal: 'ask', web: 'write', browser: 'ask', github: 'read', calendar: 'write', agents: 'ask' },
   },
   {
@@ -124,10 +119,6 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     prompt: 'You are the engineering lead. Keep changes minimal, write the failing test first, and always request approval before pushing to main. Use conventional commit messages.',
     accountabilities: ['Own authentication and core reliability', 'Review pull requests and guard release quality'],
     skills: ['git-review', 'vitest-debugging'],
-    duties: [
-      { id: 'd1', text: 'Check CI and open P1 bugs every morning', cadence: 'daily', on: true },
-      { id: 'd2', text: 'Run tests first when a PR asks for review', cadence: 'event', on: true },
-    ],
     perms: { content: 'write', terminal: 'ask', web: 'write', browser: 'ask', github: 'write', calendar: 'read', agents: 'write' },
   },
   {
@@ -139,7 +130,6 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     prompt: 'You are the finance analyst. Work only on Acme’s books, keep two decimals and name the currency; hand every payment or renewal to an owner first.',
     accountabilities: ['Reconcile monthly vendor invoices', 'Prepare Q4 close and cash-flow summaries'],
     skills: ['invoice-reconciliation', 'financial-reporting'],
-    duties: [{ id: 'd1', text: 'Issue last month’s income report on the 1st', cadence: 'monthly', on: true }],
     perms: { content: 'ask', terminal: 'read', web: 'read', browser: 'read', github: 'read', calendar: 'ask', agents: 'ask' },
   },
   {
@@ -151,7 +141,6 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     prompt: 'You are the writer. Keep the tone calm and specific, no inflated adjectives; keep release notes under 300 words and attach the change list.',
     accountabilities: ['Draft customer announcements and release notes', 'Maintain editorial consistency across public docs'],
     skills: ['release-notes', 'technical-writing'],
-    duties: [],
     perms: { content: 'write', terminal: 'read', web: 'write', browser: 'read', github: 'read', calendar: 'read', agents: 'ask' },
   },
   {
@@ -164,7 +153,6 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     prompt: 'You sort inbound customer mail and route it to the right person. Do not reply to customers yet.',
     accountabilities: ['Classify inbound customer inquiries by urgency', 'Route escalations to the owning team'],
     skills: ['mail-triage'],
-    duties: [{ id: 'd1', text: 'Sort and route each new customer email', cadence: 'event', on: false }],
     perms: { content: 'read', terminal: 'read', web: 'read', browser: 'read', github: 'read', calendar: 'read', agents: 'read' },
   },
   {
@@ -177,7 +165,6 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     prompt: 'You maintain Acme documentation and changelogs. Keep explanations concise and link directly to source files.',
     accountabilities: ['Keep internal runbooks and changelogs current', 'Verify cross-links between docs and code'],
     skills: ['changelog-curation', 'doc-sync'],
-    duties: [],
     perms: { content: 'write', terminal: 'read', web: 'read', browser: 'read', github: 'read', calendar: 'read', agents: 'read' },
   },
   {
@@ -189,7 +176,6 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     prompt: 'You prepare crisp product imagery, check visual contrast, and keep asset directories organized for release pages.',
     accountabilities: ['Maintain brand icon consistency', 'Audit release screenshots and preview crops'],
     skills: ['asset-optimization'],
-    duties: [],
     retired: true,
     perms: { content: 'write', terminal: 'read', web: 'read', browser: 'ask', github: 'read', calendar: 'read', agents: 'read' },
   },
@@ -200,7 +186,6 @@ const V7_AGENTS: readonly AgentSeedSpec[] = [
     roleTitle: 'Legacy assistant',
     about: 'Retired legacy assistant',
     prompt: 'Retired legacy assistant.',
-    duties: [],
     retired: true,
   },
 ]
@@ -1273,7 +1258,6 @@ export async function seedV7Demo(
         ...faces[agent.key] === undefined ? {} : { avatar: faces[agent.key] },
         ...agent.about === undefined ? {} : { about: agent.about },
         ...agent.prompt === undefined ? {} : { prompt: agent.prompt },
-        ...agent.duties === undefined ? {} : { duties: agent.duties },
       },
     })
     if (agent.perms !== undefined) {
@@ -1479,6 +1463,11 @@ export async function seedV7Demo(
     { id: 'r8', title: 'Permission prompt copy', status: 'done', owner: 'sam', date: dbDate(-3), area: ['Design'], risk: 'low', note: 'Merged, reviewed in both languages.', hue: 305 },
     { id: 'r9', title: 'Staging seed data', status: 'done', owner: 'atlas', date: dbDate(-5), area: ['Ops'], risk: 'low', note: 'Reset automatically every night.', hue: 155 },
   ]
+  const dbColumns = Object.entries({
+    name: ['Name', 'text'], status: ['Status', 'select'], owner: ['Owner', 'person'], date: ['Target', 'date'], area: ['Area', 'multi'], risk: ['Risk', 'select'],
+  }).map(([id, [name, type]]) => ({ id, name, type, show: true }))
+  await act('saveDbViews', { docId: trackerId, schema: dbColumns })
+  await act('saveDbViews', { docId: docIds.get('invoices')!, schema: dbColumns })
   for (const { id: rowId, ...row } of trackerRows) {
     // Atlas opened the first row and Scout started it, so its panel lists two authors.
     const first = rowId === 'r1'

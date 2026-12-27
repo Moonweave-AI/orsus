@@ -283,9 +283,10 @@ source(actor: ReviewActor, provider: string): ReviewSource
  * Find the review behind a pasted address.
  * @param actor - who asks.
  * @param url - the address.
+ * @param provider - restrict matching to the account selected in the source filter.
  * @returns the review it points at, or undefined.
  */
-resolveLink(actor: ReviewActor, url: string): ReviewKey | undefined
+resolveLink(actor: ReviewActor, url: string, provider?: string): ReviewKey | undefined
 
 /**
  * Read one review.
@@ -388,7 +389,7 @@ Controller of the `codeReview` namespace.
  * @param signal - cancels the call.
  * @returns the review it points at, or null.
  */
-@Remote('resolveLink') async resolveLink(request: { readonly url: string }, signal: AbortSignal): Promise<ReviewKey | null>
+@Remote('resolveLink') async resolveLink(request: { readonly url: string; readonly provider?: string }, signal: AbortSignal): Promise<ReviewKey | null>
 
 /**
  * Read one review.
@@ -469,6 +470,14 @@ Controller of the `codeReview` namespace.
  * @returns the started Session.
  */
 @Remote('askAgent') async askAgent(request: AskAgentRequest, signal: AbortSignal): Promise<{ readonly sessionId: string }>
+
+/**
+ * Fetch the private first answer from a review started by the caller.
+ * @param request - review address and Session returned by askAgent.
+ * @param signal - cancels the read.
+ * @returns progress or the completed review draft.
+ */
+@Remote('reviewDraft') async reviewDraft(request: { readonly key: ReviewKey; readonly sessionId: string }, signal: AbortSignal): Promise<ReviewDraftResult>
 ```
 
 Source: [`packages/experimental/code-review/src/controller.ts`](../../packages/experimental/code-review/src/controller.ts)
@@ -520,6 +529,15 @@ resolve(options: ResolveEnvelopeOptions = {}): ExecutionEnvelope
  * @returns compact anchor context string, or empty string if the Space is archived or missing.
  */
 formatSubagentAnchor(envelope: ExecutionEnvelope): string
+
+/**
+ * Name the member an agent's write is for, only where a record says so: the member who started the Session or a
+ * parent of it, the member who authorised its work set, or the only person of the Space.
+ * @param spaceId - Space the write runs in.
+ * @param agent - writing agent; without one nothing is named.
+ * @returns that member's principal id, or undefined when no record names one.
+ */
+memberBehind(spaceId: string, agent: ToolRunContext['agent'] | undefined): string | undefined
 ```
 
 Source: [`packages/experimental/workspace-domain/src/execution-envelope.ts`](../../packages/experimental/workspace-domain/src/execution-envelope.ts)
@@ -869,6 +887,15 @@ linkSession(channelId: ChannelId, sessionId: string, actor: Extract<MemberRef, {
  * @throws SpaceChatError `not-member` when the actor is not in the conversation.
  */
 sessionLinks(channelId: ChannelId, actor: MemberRef): readonly ChatSessionLink[]
+
+/**
+ * Whether a Session belongs to a group conversation of `member`: one linked to it, or the thread in which one of
+ * its agents answers. Permission checks use it to keep a shared conversation usable for everyone in it.
+ * @param sessionId - Session to look for.
+ * @param member - person who must be in the group.
+ * @returns whether such a group exists.
+ */
+groupHoldsSession(sessionId: string, member: Extract<MemberRef, { kind: 'human' }>): boolean
 
 /**
  * Read the actor's list preferences for every channel they changed.

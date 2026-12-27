@@ -221,6 +221,11 @@
   --dsw-frame-leading-clearance: 56px;
 }
 
+:global([data-platform='darwin']) .frame[data-sidebar-hidden] .sidebarCol {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* A hidden Web column fades while its grid track closes; macOS keeps its own window chrome geometry. */
 :global(html:not([data-platform='darwin'])) .sidebarCol {
   transition: opacity var(--dsw-dur-md) var(--dsw-ease-standard), visibility 0s;
@@ -525,7 +530,7 @@
   .mainPanel[data-panel-entering] { animation: none; }
 }
 
-/* Match the sidebar fill behind the inset center panel; enable vibrancy transparency only when requested. */
+/* Only the sidebar exposes the native vibrancy layer. */
 :global([data-platform='darwin']) .frame {
   background: var(--dsw-specific-sidebar-fill);
 }
@@ -570,24 +575,15 @@
   --dsw-frame-top-clearance: 0px;
 }
 
-/* A zero-width native sidebar leaves the center panel needing symmetric leading inset. */
-:global([data-platform='darwin']) .frame[data-sidebar-collapsed]:not([data-drawer]) .centerCol,
 :global([data-windows-titlebar]) .frame[data-sidebar-collapsed]:not([data-drawer]) .centerCol {
   margin-inline-start: 8px;
 }
 
-/* Align the macOS inset card's top header row (y = 6..42px, center y = 24px)
-   with the native traffic lights (y = 18..30px, center y = 24px) and the
-   28px sidebar toggle (y = 10..38px, center y = 24px). */
+/* Both headers stay centered with the traffic lights at y=24. */
 :global([data-platform='darwin']) .frame .centerCol {
-  /* Own-header pages and the Conversation take the same row height as the trail bar. */
   --dsw-topbar-h: 36px;
   --dsw-trail-row-size: 36px;
-  margin-top: 6px;
-}
-
-:global([data-platform='darwin']) .frame[data-rightbar-beside] .rightbarCol {
-  margin-top: 6px;
+  border-top: 6px solid transparent;
 }
 
 /* Published while the macOS sidebar is collapsed: reserves the traffic lights
@@ -778,78 +774,6 @@
 
 .toastStack > * { pointer-events: auto; }
 
-.toastCard {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 10px 12px;
-  border-radius: var(--dsw-radius-12);
-  background: var(--dsw-bg-elevated);
-  color: var(--dsw-text-1);
-  box-shadow: var(--dsw-shadow-toast);
-  animation: toast-enter var(--dsw-dur-md) var(--dsw-ease-spring) both;
-}
-
-@keyframes toast-enter {
-  from { opacity: 0.7; transform: translateY(12px) scale(0.98); }
-}
-
-/* On a small window only the newest notice shows, at the top, until focus moves into the stack. */
-@media (max-width: 720px), (max-height: 540px) {
-  .toastStack {
-    top: max(8px, var(--dsw-frame-overlay-top, 0px));
-    bottom: auto;
-    inset-inline: 0;
-    margin-inline: auto;
-    width: min(340px, calc(100vw - 96px));
-  }
-  .toastCard { padding: 6px 8px 6px 10px; min-height: 40px; }
-  .toastStack:not(:focus-within) > :not(:last-child) { display: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toastCard { animation: none; }
-}
-
-.toastIcon {
-  display: grid;
-  flex: none;
-  color: var(--dsw-text-2);
-}
-
-.toastCard[data-variant='success'] .toastIcon { color: var(--dsw-success-fg); }
-.toastCard[data-variant='error'] .toastIcon { color: var(--dsw-danger-fg); }
-.toastCard[data-variant='warning'] .toastIcon { color: var(--dsw-warn-fg); }
-.toastCard[data-variant='info'] .toastIcon { color: var(--dsw-info-fg); }
-.toastCard[data-variant='loading'] .toastIcon { color: var(--dsw-accent-text); }
-
-.toastBody {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.toastTitle {
-  font-size: var(--dsw-font-size-13);
-  line-height: var(--dsw-leading-13);
-  font-weight: var(--dsw-font-weight-medium);
-  color: var(--dsw-text-1);
-}
-
-.toastDesc {
-  font-size: var(--dsw-font-size-12);
-  line-height: var(--dsw-leading-12);
-  color: var(--dsw-text-2);
-}
-
-.toastAction { display: inline-flex; flex: none; }
-.toastAction > button { color: var(--dsw-accent-text); }
-
 /* Beside the panel's edge line and below the header row, whose buttons would share its hit strip. */
 .handle[data-side='rightbar'] {
   top: calc(8px + var(--dsw-topbar-h));
@@ -865,20 +789,9 @@
 .handle[data-side='rightbar']::after { left: 3px; }
 .handle[data-side='rightbar']:is(:hover, :focus-visible, [data-dragging])::after { left: 2px; }
 
-/*
- * A narrow Session column docks the right panel in a row under the Conversation:
- * 40% of the area below the header, or up to 58% when expanded, leaving the
- * Conversation 230px where the height allows it.
- */
+/* Narrow frames place the panel under the Conversation. */
 .frame[data-rightbar-below] {
   grid-template-rows: minmax(0, 1fr) calc((100% - 70px) * 0.4 + 8px) auto;
-}
-
-.frame[data-rightbar-below][data-rightbar-tall] {
-  grid-template-rows:
-    minmax(0, 1fr)
-    min(calc((100% - 70px) * 0.58 + 8px), max(calc((100% - 70px) * 0.4 + 8px), calc(100% - 292px)))
-    auto;
 }
 
 .frame[data-rightbar-below] .sidebarCol { grid-area: 1 / 1 / 3 / 2; }
@@ -905,7 +818,53 @@
 .frame[data-rightbar-below] .bottomRow { grid-row: 3; }
 
 .frame[data-rightbar-below]:is([data-drawer], [data-sidebar-hidden]) .rightbarCol,
-:global([data-platform='darwin']) .frame[data-rightbar-below][data-sidebar-collapsed] .rightbarCol,
-:global([data-windows-titlebar]) .frame[data-rightbar-below][data-sidebar-collapsed] .rightbarCol {
+:global([data-windows-titlebar]) .frame[data-rightbar-below][data-sidebar-collapsed]:not([data-rightbar-fullscreen]) .rightbarCol {
   margin-inline-start: 8px;
+}
+
+/* The native macOS window supplies the outside corners. Only interior seams divide its columns. */
+:global(html[data-platform='darwin']) .frame .centerCol,
+:global(html[data-platform='darwin']) .frame:is([data-rightbar-beside], [data-rightbar-below]) .rightbarCol {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: none;
+  background: var(--dsw-bg-surface);
+}
+
+:global(html[data-platform='darwin']) .frame[data-rightbar-beside]:not([data-rightbar-fullscreen]) .rightbarCol {
+  border-top: 6px solid transparent;
+}
+
+:global(html[data-platform='darwin']) .frame[data-rightbar-beside] .rightbarCol::before {
+  content: none;
+}
+
+:global(html[data-platform='darwin']) .frame:not([data-sidebar-collapsed], [data-drawer]) .sidebarCol {
+  box-shadow: inset -1px 0 var(--dsw-border-subtle);
+}
+
+/* Spanning the explicit grid keeps native caption padding outside the tool. */
+.frame[data-rightbar-fullscreen] > .rightbarCol[data-rightbar-col] {
+  position: absolute;
+  grid-area: 1 / 1 / -1 / -1;
+  inset: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: none;
+  overflow: visible;
+  background: var(--dsw-bg-surface);
+}
+
+.frame[data-rightbar-fullscreen] .rightbarCol::before {
+  content: none;
+}
+
+.frame[data-rightbar-fullscreen] > :is(.sidebarCol, .centerCol, .bottomRow) {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
 }

@@ -1,8 +1,8 @@
 /** Sidebar terminal screen and connection recovery. */
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type ILinkProvider } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import {
+import { ErrorBar,
   Button, IconPlusOutlineRegular, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TerminalViewState, TerminalView } from '@moonweaveai/orsus-api-terminal-controller/client'
@@ -15,6 +15,28 @@ import css from './terminal.module.css'
 import { TerminalBar } from './TerminalBar.tsx'
 import { TerminalTheme } from './terminal-theme.ts'
 import { observeTerminalCursor } from './terminal-cursor.ts'
+
+// A plain click opens the address in the built-in browser; Ctrl or Cmd click opens it outside.
+function webLinkProvider(xterm: Terminal): ILinkProvider {
+  return {
+    provideLinks(line, callback) {
+      const text = xterm.buffer.active.getLine(line - 1)?.translateToString(true) ?? ''
+      // Full-width punctuation ends an address written inside Chinese text.
+      callback([...text.matchAll(/https?:\/\/[^\s"'<>`\u3001-\u303f\uff01-\uff0f\uff1a-\uff20]+/gu)].map((match) => {
+        const url = match[0].replace(/[.,;:!?)\]}]+$/u, '')
+        return {
+          text: url,
+          range: { start: { x: match.index + 1, y: line }, end: { x: match.index + url.length, y: line } },
+          activate: (event: MouseEvent) => {
+            const request = new CustomEvent('orsus:open-link', { detail: { url }, cancelable: true })
+            // The built-in browser cancels the event when it takes the address.
+            if (event.ctrlKey || event.metaKey || window.dispatchEvent(request)) window.open(url, '_blank', 'noopener,noreferrer')
+          },
+        }
+      }))
+    },
+  }
+}
 
 /** Standard sidebar owner share plus terminal model and localized copy. */
 export type TerminalBodyProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'sidebarTerminal'> & InjectFace<TerminalBodyInjected>
@@ -41,7 +63,7 @@ export function TerminalBody({
   </Button>
   if (state.issue === 'missingTerminal') return <section className={css.root} data-sidebar-terminal>
     <div role="alert">
-      <EmptyState compact illustration="offline" title={t('missingTerminalTitle')} body={t('missingTerminal')} action={newTerminal} />
+      <EmptyState compact centered illustration="offline" title={t('missingTerminalTitle')} body={t('missingTerminal')} action={newTerminal} />
     </div>
   </section>
   const error = state.phase === 'disconnected' ? undefined : state.issue === undefined ? state.error ?? state.info?.error : t(state.issue)
@@ -65,7 +87,7 @@ export function TerminalBody({
         {ended && newTerminal}
       </div>}
       {state.info !== undefined && <TerminalScreen state={state} model={model} visible={tab.visible} detached={tab.detached} label={t('title')} theme={theme} />}
-      {error !== undefined && <p className={css.error} role="alert">{t('failed', { message: error })}</p>}
+      {error !== undefined && <ErrorBar>{t('failed', { message: error })}</ErrorBar>}
       {/* The switcher moves the panel's selection, which a tab's own window does not follow. */}
       {!tab.detached && <TerminalBar sessionId={sessionId} current={tab.id} glyph={glyph}
         useOpenTabs={useOpenTabs} useTerminal={useTerminal} focusTerminal={focusTerminal} t={t} />}
@@ -102,6 +124,7 @@ function TerminalScreen({ state, model, visible, detached, label, theme }: {
     const addon = new FitAddon()
     xterm.loadAddon(addon)
     xterm.open(node)
+    const links = xterm.registerLinkProvider(webLinkProvider(xterm))
     const palette = new TerminalTheme(xterm)
     colors.current = palette
     const cursor = observeTerminalCursor(xterm, node, () => palette.cursor)
@@ -112,6 +135,7 @@ function TerminalScreen({ state, model, visible, detached, label, theme }: {
     const input = xterm.onData((data) => { model.write(data) })
     return () => {
       input.dispose()
+      links.dispose()
       cursor.dispose()
       palette.dispose()
       xterm.dispose()

@@ -247,7 +247,7 @@ export function tableHasHeader(text: string): boolean {
  * @returns the header row followed by the body rows; the `---` separator row and optional header marker are dropped.
  */
 export function parseTable(text: string): string[][] {
-  return text.split('\n')
+  return text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n')
     .filter(line => line.trim() !== TABLE_NO_HEADER_MARKER && !/^[\s:|-]*-[\s:|-]*$/.test(line))
     .map(line => line.replace(/^\s*\|/, '').replace(/(?<!\\)\|\s*$/, '').split(/(?<!\\)\|/)
       .map(cell => cell.trim().replaceAll('\\|', '|')))
@@ -299,6 +299,8 @@ const PREFIX: Readonly<Record<'h1' | 'h2' | 'h3' | 'h4' | 'bullet' | 'quote', st
   bullet: '- ',
   quote: '> ',
 }
+
+const LIST_TYPES: ReadonlySet<string> = new Set(['bullet', 'num', 'todo'])
 
 let sequence = 0
 
@@ -362,11 +364,20 @@ export function placeAnchor<T extends { readonly block: string; readonly from: n
  */
 export function parseBlocks(markdown: string): Block[] {
   const blocks: Block[] = []
-  const lines = markdown.replaceAll('\r\n', '\n').split('\n')
+  const lines = markdown.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n')
   const push = (
     type: BlockType,
     text: string,
-    extra?: { checked?: boolean; lang?: string; tone?: string; icon?: string; agent?: string; body?: string; open?: boolean },
+    extra?: {
+      checked?: boolean
+      lang?: string
+      tone?: string
+      icon?: string
+      agent?: string
+      body?: string
+      open?: boolean
+      indent?: number
+    },
   ): void => {
     blocks.push({
       id: `b${blocks.length}`,
@@ -379,7 +390,14 @@ export function parseBlocks(markdown: string): Block[] {
       ...(extra?.agent === undefined ? {} : { agent: extra.agent }),
       ...(extra?.body === undefined ? {} : { body: extra.body }),
       ...(extra?.open === undefined ? {} : { open: extra.open }),
+      ...(extra?.indent === undefined || extra.indent === 0 ? {} : { indent: extra.indent }),
     })
+  }
+  /** Depth of a list line: two spaces or a tab per level, never more than one below the item above. */
+  const depthOf = (space: string): number => {
+    const above = blocks.at(-1)
+    const deepest = above !== undefined && LIST_TYPES.has(above.type) ? (above.indent ?? 0) + 1 : 0
+    return Math.min(6, deepest, Math.floor(space.replaceAll('\t', '  ').length / 2))
   }
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] as string
@@ -422,9 +440,16 @@ export function parseBlocks(markdown: string): Block[] {
       const isOpen = detailsOpen[1] !== undefined
       let summary = ''
       const bodyLines: string[] = []
+      // A toggle inside this one closes itself first; a `</details>` inside a code fence is only text.
+      let nested = 0
+      let fenced = false
       for (index += 1; index < lines.length; index += 1) {
         const nextLine = lines[index] as string
-        if (nextLine.trim() === '</details>') break
+        if (nextLine.startsWith('```')) fenced = !fenced
+        if (!fenced && nextLine.trim() === '</details>') {
+          if (nested === 0) break
+          nested -= 1
+        } else if (!fenced && DETAILS_OPEN.test(nextLine.trim())) nested += 1
         const sumMatch = /^<summary>(.*)<\/summary>$/.exec(nextLine.trim())
         if (sumMatch !== null && summary === '' && bodyLines.length === 0) {
           summary = sumMatch[1] ?? ''
@@ -442,10 +467,12 @@ export function parseBlocks(markdown: string): Block[] {
       push('table', rows.join('\n'))
       continue
     }
-    const todo = /^[-*] \[([ xX])\] ?(.*)$/.exec(line)
+    const space = /^[ \t]*/.exec(line)?.[0] ?? ''
+    const item = line.slice(space.length)
+    const todo = /^[-*] \[([ xX])\] ?(.*)$/.exec(item)
     const heading = /^(#{1,4}) (.*)$/.exec(line)
-    const bullet = /^[-*] (.*)$/.exec(line)
-    const numbered = /^\d+\. (.*)$/.exec(line)
+    const bullet = /^[-*] (.*)$/.exec(item)
+    const numbered = /^\d+\. (.*)$/.exec(item)
     const quote = /^> ?(.*)$/.exec(line)
     if (line.startsWith('|')) {
       const rows = [line]
@@ -453,11 +480,11 @@ export function parseBlocks(markdown: string): Block[] {
       push('table', rows.join('\n'))
       continue
     }
-    if (todo !== null) push('todo', todo[2] as string, { checked: todo[1] !== ' ' })
+    if (todo !== null) push('todo', todo[2] as string, { checked: todo[1] !== ' ', indent: depthOf(space) })
     else if (/^(?:---|\*\*\*)$/.test(line.trim())) push('divider', '')
     else if (heading !== null) push(`h${(heading[1] as string).length}` as BlockType, heading[2] as string)
-    else if (bullet !== null) push('bullet', bullet[1] as string)
-    else if (numbered !== null) push('num', numbered[1] as string)
+    else if (bullet !== null) push('bullet', bullet[1] as string, { indent: depthOf(space) })
+    else if (numbered !== null) push('num', numbered[1] as string, { indent: depthOf(space) })
     else if (quote !== null) {
       const callout = CALLOUT.exec(quote[1] as string)
       if (callout === null) push('quote', quote[1] as string)
@@ -487,16 +514,21 @@ export function parseBlocks(markdown: string): Block[] {
  * @returns body text ending in one newline, or the empty string for no blocks.
  */
 export function serializeBlocks(blocks: readonly Block[]): string {
-  let number = 0
+  const numbers: number[] = []
   const lines = blocks.map((block) => {
-    number = block.type === 'num' ? number + 1 : 0
+    const depth = LIST_TYPES.has(block.type) ? block.indent ?? 0 : -1
+    numbers.length = Math.min(numbers.length, depth + 1)
+    const number = block.type === 'num' ? (numbers[depth] ?? 0) + 1 : 0
+    if (depth >= 0) numbers[depth] = number
+    const pad = '  '.repeat(Math.max(0, depth))
     if (DIRECTIVE_SET.has(block.type)) {
       const payload = block.text.trim() === '' ? '{}' : block.text.replaceAll('\n', ' ')
       return `:::${block.type} ${payload}`
     }
     switch (block.type) {
-      case 'todo': return `- [${block.checked === true ? 'x' : ' '}] ${block.text}`
-      case 'num': return `${number}. ${block.text}`
+      case 'todo': return `${pad}- [${block.checked === true ? 'x' : ' '}] ${block.text}`
+      case 'num': return `${pad}${number}. ${block.text}`
+      case 'bullet': return `${pad}- ${block.text}`
       case 'code': return `\`\`\`${block.lang ?? ''}\n${block.text}\n\`\`\``
       case 'divider': return '---'
       case 'callout': {

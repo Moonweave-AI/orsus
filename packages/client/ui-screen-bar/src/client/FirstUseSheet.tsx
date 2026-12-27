@@ -121,15 +121,18 @@ function resolvePermissionEntries(report: ScreenBarPermissionsReport | undefined
   })
 }
 
-function reportNotice(report: ScreenBarPermissionsReport | undefined): string | undefined {
+/** What this system does not allow, in the bar's language; the shell's own notices are English diagnostics. */
+function reportNotice(report: ScreenBarPermissionsReport | undefined, t: ScreenBarTranslate): string | undefined {
   if (report === undefined) return undefined
   switch (report.platform) {
     case 'linux':
-      return report.notice
+      if (report.sessionType === 'unknown') return t('bar.limit.session')
+      if (report.sessionType !== 'wayland') return undefined
+      return t(report.status === 'unavailable' ? 'bar.limit.portals' : 'bar.limit.wayland')
     case 'win32':
-      return report.elevation?.uipiBlocked === true ? report.elevation.notice : undefined
+      return report.elevation?.uipiBlocked === true ? t('bar.limit.elevated') : undefined
     case 'unsupported':
-      return report.message
+      return t('bar.limit.unsupported')
     case 'darwin':
       return undefined
   }
@@ -170,7 +173,7 @@ export function FirstUseSheet({
 
   const entries = resolvePermissionEntries(permissionsReport)
   const canStart = permissionsReport !== undefined && hasRequiredScreenPermissions(permissionsReport)
-  const notice = reportNotice(permissionsReport)
+  const notice = reportNotice(permissionsReport, t)
   const missingRequired = entries.filter(entry => entry.required && !isPermissionSatisfied(entry.status))
   const showSetupSteps = permissionsReport?.platform === 'darwin' && missingRequired.length > 0
   const anyStale = missingRequired.some(entry => entry.stale === true)

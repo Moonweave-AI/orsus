@@ -213,7 +213,7 @@ export interface SidebarSearchEntry {
 export type SidebarRootInjected = {
   /**
    * Start a New Session: with a workspace, reuse-or-create its blank session
-   * and open it; without one, use `sessionTarget`, or clear into the New Session
+   * and open it; without one, use the Workspace service’s target, or clear into the New Session
    * pure view when there is none.
    */
   startSession: (workspaceId?: WorkspaceId) => void
@@ -229,13 +229,17 @@ export type SidebarRootInjected = {
    * @returns Disposer for the mounted renderer.
    */
   attachIconRenderer?: (render: PropsRenderSlots<'sidebar.panellist'>['renderSlot']) => () => void
+  /**
+   * Attach the destination switcher of the mounted sidebar.
+   * @param open - Show a registered list and focus its navigation.
+   * @returns Disposer for this sidebar instance.
+   */
+  attachViewOpener?: (open: (id: MainPanelId) => void) => () => void
   /** Private reactive sources bound to framework selector hooks. */
   hooks: {
     panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
     shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
     navIds: ObservableSnapshot<readonly string[]>
-    /** Workspace a New Session starts in, named beside the command; undefined while none is available. */
-    sessionTarget: ObservableSnapshot<{ readonly label: string; readonly path: string } | undefined>
     /** Wording of the registered search; undefined until one is named. */
     searchEntry: ObservableSnapshot<SidebarSearchEntry | undefined>
     /** Session search was asked for and the Session list has not opened it yet. */

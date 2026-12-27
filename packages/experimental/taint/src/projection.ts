@@ -81,23 +81,30 @@ const observedSchema = z.object({
 export const UNREADABLE_RECORD = 'unreadable-record'
 
 /**
- * Fold of the whole log, including fork-inherited events. A verified user message clears the state; any other
+ * Fold of the whole log, including fork-inherited events. A verified user message clears the state, except the one
+ * that opens a job announced by `session/grants-ended`; any other
  * admitted message and every `plugin:taint/observed` record can only lower it. An unreadable record lowers it to
  * `untrusted`, so damage to the log never raises trust.
  */
 export const taintProjection = {
   key: 'taint',
   // Increase whenever `messageTrust` or the record fields change what a stored log folds to.
-  stateVersion: 4,
+  stateVersion: 5,
   stateSchema: z.union([
-    z.object({ level: z.literal('verified'), cause: z.null() }),
-    z.object({ level: z.enum(['internal', 'untrusted']), cause: causeSchema }),
+    z.object({ level: z.literal('verified'), cause: z.null(), jobStart: z.literal(true).optional() }),
+    z.object({ level: z.enum(['internal', 'untrusted']), cause: causeSchema, jobStart: z.literal(true).optional() }),
   ]),
   init: () => CLEAN_STATE,
   apply: (state, event) => {
+    if (event.type === 'session/grants-ended') return { ...state, jobStart: true }
     if (event.type === 'user/message') {
       if (event.surfaceOp !== 'append') return state
       const trust = messageTrust(event.data)
+      // The message that opens another job clears nothing: what the earlier job read is still in the context.
+      if (state.jobStart === true) {
+        const { jobStart: _opened, ...held } = state
+        return trust === 'verified' ? held : lowered(held, trust, { kind: 'message', ref: event.data.source.kind, seq: event.seq })
+      }
       if (trust === 'verified') return state.level === 'verified' ? state : CLEAN_STATE
       return lowered(state, trust, { kind: 'message', ref: event.data.source.kind, seq: event.seq })
     }

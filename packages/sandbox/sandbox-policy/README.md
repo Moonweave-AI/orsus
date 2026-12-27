@@ -57,6 +57,8 @@ A session's mode can be switched at runtime through a UI policy control or an ex
 
 `allowWritableFolder(session, path)` is called on a person's request; no tool reaches it. It records one `sandbox/writable-folder` event, and later `workspace-write` policies of that Session carry the folder. It refuses a path that is not an existing directory, contains the home directory, lies under `~/Library` or a dot-folder of the home directory, overlaps a `PATH` directory or a protected path, is writable already, or belongs to a Session whose environment is not the Host's file system. A recorded folder that is later missing or replaced by a link grants nothing.
 
+Added folders are dropped when another job starts in the Session (`endsSessionGrants`, including `session/grants-ended`).
+
 ### Failures and recovery
 
 An invalid configured mode is rejected when the plugin loads, so a typo fails loud instead of silently changing policy. A session without a cwd, and agentless calls, fall back to the configured workspace root; a call with an approved explicit mode uses that mode for exactly that call.

@@ -1,16 +1,19 @@
 /* oxlint-disable @stylistic/max-len -- concise JSX rows keep layout readable */
-/** Plugin & connector detail page: 48×48 squircle header, contextual "Try asking" prompts, sub-tabs (Overview, Tools, Agents, Settings), and metadata sidebar. */
+/** Plugin & connector detail page: 48×48 squircle header, contextual "Try asking" prompts, sub-tabs (Overview, Tools, Skills, Agents, Settings), and metadata sidebar. */
 import type {} from '@moonweaveai/orsus-client-ui-skill/client'
-import { useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Check, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { useCallback, useContext, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Check, Plus, SlidersHorizontal, Sparkles } from 'lucide-react'
 import type { ConfigForm } from '@moonweaveai/orsus-client-ui-settings/client'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type { PluginsSubject } from '@moonweaveai/orsus-client-ui-plugin-manager/client'
-import {
+import { ErrorBar,
   IconDownloadOutlineRegular,
-  IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, kit,
-  Tabs, Button, EmptyState,
+  IconRefreshOutlineRegular, MarkdownText, kit,
+  AppMark, Tabs, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { AppExamples } from './directory/AppPage.tsx'
+import { connectorMark, familyKey, type AppRow } from './directory/model.ts'
+import dir from './directory/directory.module.css'
 import { HookSecret } from './automations/HookSecret.tsx'
 import type { AgentRef, CustomizeModel, Outcome, PluginAccessLevel } from './controller.ts'
 import { DetailBackRow } from './DetailBackRow.tsx'
@@ -28,7 +31,7 @@ import { pluginErrorText } from './plugin-errors.ts'
 import css from './Customize.module.css'
 import { ViewOnly } from './view-only.ts'
 
-const { AgentAvatar, Badge, I, IconButton, PageFrame, SettingCard, SettingItem, Switch } = kit
+const { AgentAvatar, Badge, IconButton, PageFrame, SettingCard, SettingItem, Switch } = kit
 
 const MESSAGES_BUNDLE_ID = '@moonweaveai/orsus-experimental-messages-profile'
 
@@ -203,12 +206,16 @@ export function ConfigSlotMount({
 interface NormalizedTool {
   readonly name: string
   readonly desc?: string
+  readonly permission?: CustomizeKey
 }
 
 function normalizeTool(tool: PluginToolEntry): NormalizedTool {
   if (typeof tool === 'string') return { name: tool }
   return {
     name: tool.name,
+    ...(tool.perm === 'read' ? { permission: 'permRead' }
+      : tool.perm === 'ask' ? { permission: 'permAsk' }
+        : tool.perm === 'write' ? { permission: 'permWrite' } : {}),
     ...(tool.desc !== undefined && tool.desc !== '' ? { desc: tool.desc } : {}),
   }
 }
@@ -285,6 +292,9 @@ export function PromptCards({ t, prompts }: { readonly t: CustomizeT; readonly p
 
 /** Props of {@link PluginPage}. */
 export interface PluginPageProps {
+  readonly indexTitle?: string | undefined
+  readonly family?: AppRow['family'] | undefined
+  readonly onTry?: ((title: string, text: string) => void) | undefined
   readonly t: CustomizeT
   readonly model: CustomizeModel
   /** The plugin or connector, absent when it no longer exists. */
@@ -312,7 +322,7 @@ export interface PluginPageProps {
 }
 
 /** Tabs of the plugin detail page. */
-export type DetailTab = 'overview' | 'tools' | 'agents' | 'settings'
+export type DetailTab = 'overview' | 'tools' | 'skills' | 'agents' | 'settings'
 
 function resolveAgentLevel(agent: AgentRef, item: PluginEntity): PluginAccessLevel {
   const perms = agent.perms
@@ -350,9 +360,12 @@ function subjectOf(item: PluginEntity, itemSlotKey: string | undefined): Plugins
  */
 export function PluginPage({
   t, model, item, initialTab, backLabel, onBack, onEnable, onInstall, onRemove, onReauth, onTestConnector, renderSlot, configSlots, getConfigForm,
-  onHookSecret,
+  onHookSecret, onTry, family, indexTitle,
 }: PluginPageProps): ReactNode {
   const [tab, setTab] = useState<DetailTab>(initialTab ?? 'overview')
+  const viewOnly = useContext(ViewOnly)
+  const skillTrigger = useRef<HTMLButtonElement>(null)
+  const [openSkill, setOpenSkill] = useState<string>()
   const [openRow, setOpenRow] = useState<string>()
   const back = <DetailBackRow label={backLabel} onBack={onBack} />
   if (item === undefined) {
@@ -368,7 +381,6 @@ export function PluginPage({
   const copy = localizedPluginCopy(item, t)
   const connector = item.kind === 'connector'
   const core = item.tier === 'core'
-  const viewOnly = useContext(ViewOnly)
   const readOnly = item.readOnly === true
   const isMessagesBundle = item.id === MESSAGES_BUNDLE_ID
   const onebotUrl = `${originUrl()}/api/automations/onebot`
@@ -385,30 +397,45 @@ export function PluginPage({
   const subject = subjectOf(item, itemSlotKey)
   const hasConfig = renderSlot !== undefined && (hasItemSlot || hasBundleSlot || rowKeys.length > 0)
   const hasSettingsTab = hasConfig || isMessagesBundle
-  const normalizedTools = (item.tools ?? []).map(normalizeTool)
+  const normalizedTools = [...new Map((item.tools ?? []).map((tool) => {
+    const normalized = normalizeTool(tool)
+    return [normalized.name, normalized] as const
+  })).values()]
   const prompts = examplePromptsFor(item, copy.name, t)
   const attention = connector && item.installed && item.on && (item.conn === 'error' || item.conn === 'signin')
+  const categoryKey = family === undefined ? categoryLabelKey(item.category) : familyKey(family)
+  const pendingTools = normalizedTools.length === 0 && (!item.installed || !item.on || attention)
+  const toolsHint = pendingTools ? t(connector ? 'toolsAfterConnect' : 'toolsAfterInstall') : t('pluginToolsEmptyBody')
+  const showSkills = item.installed && !connector
+  const modules = new Set([item.id, item.pkg, ...(item.rows ?? []).map(row => row.moduleName)])
+  const skills = showSkills ? model.skills.filter(skill => skill.scope === 'plugin' && !skill.trashed
+    && skill.providerModule !== undefined && modules.has(skill.providerModule)) : []
+  const language = t('locale.code') === 'zh' ? 0 : 1
   const tabItems = [
     { id: 'overview', label: t('overview') },
-    { id: 'tools', label: t('tools'), count: normalizedTools.length },
-    { id: 'agents', label: t('agents'), count: names.length },
+    { id: 'tools', label: t('tools'), ...(normalizedTools.length > 0 ? { count: normalizedTools.length } : {}) },
+    ...(showSkills ? [{ id: 'skills', label: t('skills'), ...(skills.length > 0 ? { count: skills.length } : {}) }] : []),
+    { id: 'agents', label: t('agents'), ...(names.length > 0 ? { count: names.length } : {}) },
     ...(hasSettingsTab ? [{ id: 'settings', label: t('settings') }] : []),
   ]
-  const activeTab: DetailTab = tab === 'settings' && !hasSettingsTab ? 'overview' : tab
+  const activeTab: DetailTab = tabItems.some(entry => entry.id === tab) ? tab : 'overview'
   return (
-    <div className={css.main} data-plugin-page="" role="region" aria-label={copy.name}>
-      <PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>
+    <div className={css.main} data-plugin-page="" data-page-scroll="" role="region" aria-label={copy.name}>
+      <PageFrame width="wide" className={css.in}>
         {back}
-        <div className={css.dh}>
-          <SquircleGlyph
-            icon={pluginIcon(item)}
-            src={item.icon}
-            brand={connectorBrandOf(item)}
-            tone={iconToneOf(item)}
-            size="lg"
-          />
-          <div className={css.grow}>
-            <h1 className={css.dTitle}>{copy.name}</h1>
+        <div className={dir.appHead}>
+          {connector ? <AppMark name={copy.name} mark={connectorMark(connectorBrandOf(item))} size={56} className={dir.appHeadMark} /> : (
+            <SquircleGlyph
+              icon={pluginIcon(item)}
+              src={item.icon}
+              brand={connectorBrandOf(item)}
+              tone={iconToneOf(item)}
+              size="lg"
+            />
+          )}
+          <div className={dir.appHeadText}>
+            <h1 className={dir.title}>{copy.name}</h1>
+            {connector && <div className={dir.meta}>{copy.desc}</div>}
             <div className={css.badges}>
               <Badge>{connector ? t('connector') : t('plugin')}</Badge>
               {core && <Badge>{t('builtIn')}</Badge>}
@@ -419,7 +446,7 @@ export function PluginPage({
               {subject !== undefined && renderSlot?.('plugins.detail.badge', { subject })}
             </div>
           </div>
-          <div className={css.dact}>
+          <div className={dir.actions}>
             {subject !== undefined && renderSlot?.('plugins.detail.actions', { subject })}
             {item.installed ? (
               <>
@@ -445,37 +472,41 @@ export function PluginPage({
                 )}
               </>
             ) : (
-              <Button size="sm" variant="primary" icon={<IconDownloadOutlineRegular size={16} />} onClick={() => { onInstall(item.id) }} disabled={viewOnly !== undefined} title={viewOnly}>
+              <Button size="sm" variant="primary" icon={connector ? <Plus size={14} /> : <IconDownloadOutlineRegular size={16} />} onClick={() => { onInstall(item.id) }} disabled={viewOnly !== undefined} title={viewOnly}>
                 {connector ? t('connect') : t('install')}
               </Button>
             )}
           </div>
         </div>
         {item.error !== undefined && item.error !== '' && (
-          <div className={css.banner} data-v="danger" role="alert">
-            <I icon={IconWarningTriangleOutlineRegular} size={14} />
+          <ErrorBar>
             <span className={css.grow}>{pluginErrorText(item.error, t)}</span>
             <span className={css.errorDetail}>{t('pluginErrorCode', { code: item.error })}{item.errorDetail === undefined ? null : ` · ${item.errorDetail}`}</span>
-          </div>
+          </ErrorBar>
         )}
         {attention && (
-          <div className={css.banner} data-v={item.conn === 'error' ? 'danger' : undefined} role="alert">
-            <I icon={IconWarningTriangleOutlineRegular} size={14} />
-            <span className={css.grow}>{item.connNote ?? t('needsSignIn')}</span>
+          <ErrorBar tone={item.conn === 'error' ? 'danger' : 'warning'}>
+            <span className={css.grow} title={item.connNote}>{t(item.conn === 'error' ? 'connFailed' : 'needsSignIn')}</span>
             {onReauth !== undefined && (
               <Button variant="secondary" size="xs" icon={item.conn === 'error' ? <IconRefreshOutlineRegular size={14} /> : undefined} onClick={() => { onReauth(item.id) }} disabled={viewOnly !== undefined} title={viewOnly}>
                 {item.conn === 'error' ? t('retry') : t('reauthorize')}
               </Button>
             )}
+          </ErrorBar>
+        )}
+        {connector && onTry !== undefined && (
+          <div className={dir.app}>
+            <AppExamples t={t} name={copy.name} mark={connectorMark(connectorBrandOf(item))} examples={prompts} onTry={(text) => { onTry(copy.name, text) }} />
           </div>
         )}
-        <Tabs ariaLabel={copy.name} value={activeTab} onChange={(id) => { setTab(id as DetailTab) }} tabs={tabItems} />
+        <Tabs ariaLabel={copy.name} value={activeTab} onChange={(id) => { setOpenSkill(undefined); setTab(id as DetailTab) }} tabs={tabItems} />
         <div className={css.dgrid} data-has-config={activeTab === 'settings' ? 'true' : undefined}>
           <div className={css.dmain}>
             {activeTab === 'overview' && (
               <>
-                {copy.desc !== '' && <p className={css.dlong}>{copy.desc}</p>}
-                <PromptCards t={t} prompts={prompts} />
+                {!connector && copy.desc !== '' && <p className={css.dlong}>{copy.desc}</p>}
+                {(!connector || onTry === undefined) && <PromptCards t={t} prompts={prompts} />}
+                {pendingTools && <p className={dir.meta}>{toolsHint}</p>}
                 {normalizedTools.length > 0 && (
                   <section aria-label={t('tools')}>
                     <div className={css.sectionHead}>
@@ -486,6 +517,7 @@ export function PluginPage({
                         <li key={tool.name} className={css.toolRow}>
                           <div className={css.toolHead}>
                             <span className={css.mono}>{tool.name}</span>
+                            {tool.permission !== undefined && <Badge v="outline">{t(tool.permission)}</Badge>}
                           </div>
                           {tool.desc !== undefined && <span className={css.ds}>{tool.desc}</span>}
                         </li>
@@ -552,13 +584,14 @@ export function PluginPage({
             {activeTab === 'tools' && (
               <section aria-label={t('tools')}>
                 {normalizedTools.length === 0 ? (
-                  <EmptyState compact illustration="code" title={t('pluginToolsEmpty')} body={t('pluginToolsEmptyBody')} />
+                  <EmptyState compact illustration="code" title={t('pluginToolsEmpty')} body={toolsHint} />
                 ) : (
                   <ul className={css.detailList}>
                     {normalizedTools.map(tool => (
                       <li key={tool.name} className={css.toolRow}>
                         <div className={css.toolHead}>
                           <span className={css.mono}>{tool.name}</span>
+                          {tool.permission !== undefined && <Badge v="outline">{t(tool.permission)}</Badge>}
                         </div>
                         {tool.desc !== undefined && <span className={css.ds}>{tool.desc}</span>}
                       </li>
@@ -566,6 +599,41 @@ export function PluginPage({
                   </ul>
                 )}
               </section>
+            )}
+            {activeTab === 'skills' && (
+              skills.length === 0
+                ? <EmptyState compact illustration="code" title={t('pluginSkillsEmpty')} />
+                : (
+                  <ul className={css.detailList} aria-label={t('skills')}>
+                    {skills.map((skill) => {
+                      const expanded = openSkill === skill.id
+                      const title = skill.name[language]
+                      return (
+                        <li key={skill.id}>
+                          <Button variant="ghost" size="sm" ref={expanded ? skillTrigger : undefined} aria-expanded={expanded} onClick={() => { setOpenSkill(expanded ? undefined : skill.id) }}>
+                            {title}
+                          </Button>
+                          <span className={css.ds}>{skill.desc[language]}</span>
+                          {expanded && (
+                            <section aria-label={title}>
+                              {skill.body.trim() === ''
+                                ? <p role="status">{t('skillBodyUnavailable')}</p>
+                                : (
+                                  <div className={dir.markdownBody}>
+                                    <MarkdownText
+                                      text={skill.body}
+                                      labels={{ code: { copyLabel: t('copy'), copiedLabel: t('copied') }, footnotes: t('skill.footnotes') }}
+                                    />
+                                  </div>
+                                )}
+                              <Button variant="secondary" size="sm" onClick={() => { skillTrigger.current?.focus(); setOpenSkill(undefined) }}>{t('close')}</Button>
+                            </section>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )
             )}
             {activeTab === 'agents' && (
               agentRows.length === 0 ? (
@@ -636,20 +704,34 @@ export function PluginPage({
           <DetailMetaAside t={t} agents={names}>
             <div className={css.k}>{t('status')}</div>
             <div className={css.v}>
-              {core ? t('alwaysOn') : item.installed && item.on ? (connector ? t('connected') : t('enabled')) : (connector ? t('notConnected') : t('disabled'))}
+              {core ? t('alwaysOn')
+                : connector ? t(!item.installed || !item.on ? 'notConnected' : item.conn === 'signin' ? 'needsSignIn' : item.conn === 'error' ? 'dir.unreachable' : 'connected')
+                  : t(!item.installed ? 'notInstalled' : item.on ? 'enabled' : 'disabled')}
             </div>
             <div className={css.k}>{t('source')}</div>
             <div className={css.v}>{item.tier === 'workspace' ? t('space') : core ? t('builtIn') : t('official')}</div>
-            {categoryLabelKey(item.category) !== undefined && (
+            {indexTitle !== undefined && indexTitle !== '' && (
+              <>
+                <div className={css.k}>{t('marketplace')}</div>
+                <div className={css.v}>{indexTitle}</div>
+              </>
+            )}
+            {categoryKey !== undefined && (
               <>
                 <div className={css.k}>{t('category')}</div>
-                <div className={css.v}>{t(categoryLabelKey(item.category) ?? 'cat.custom')}</div>
+                <div className={css.v}>{t(categoryKey)}</div>
               </>
             )}
             {item.version !== undefined && (
               <>
                 <div className={css.k}>{t('version')}</div>
                 <div className={`${css.v} ${css.tnum}`}>{item.version}</div>
+              </>
+            )}
+            {item.tags !== undefined && item.tags.length > 0 && (
+              <>
+                <div className={css.k}>{t('tagsLabel')}</div>
+                <div className={css.v}>{item.tags.map(tag => <Badge key={tag} v="outline">{tag}</Badge>)}</div>
               </>
             )}
             {connector && item.transport !== undefined && (

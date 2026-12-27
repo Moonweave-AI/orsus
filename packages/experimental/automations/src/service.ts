@@ -6,6 +6,8 @@
 
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import type { GroupMessagePosted } from '@moonweaveai/orsus-space'
+import { fromGroupMessage } from './space-events.ts'
 import type { DutyService } from '@moonweaveai/orsus-experimental-duty'
 import { TriggerEventId } from '@moonweaveai/orsus-experimental-duty'
 import type { HumanInboxItem, HumanInboxService, InboxChange } from '@moonweaveai/orsus-experimental-human-inbox/types'
@@ -19,6 +21,7 @@ import {
 import type { ExternalAutonomy, ExternalAutonomyDecision } from './autonomy-gate.ts'
 import { evaluateCondition, triggerMatches } from './conditions.ts'
 import { agentPayload, approvalRequest, describeAction, describeExternal, outcomeOf } from './dispatch.ts'
+import { judgeAgentWork, type AgentLog } from './follow.ts'
 import {
   AutomationClosed, AutomationExternalFailed, AutomationForbidden, AutomationInvalid, AutomationRevisionConflict, AutomationLimitExceeded,
   AutomationNoExecutor, AutomationNotFound, AutomationServiceUnavailable,
@@ -29,18 +32,26 @@ import type { HookSecrets } from './hook-secret.ts'
 import { withRecordSources } from './record-sources.ts'
 import type { PendingExternal, RuleStatsRow, ruleDomainSpec, runDomainSpec } from './schema.ts'
 import { firesBetween } from './next-fire.ts'
-import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, MAX_NAME_CHARS, OVERLAP_POLICIES, TRIGGER_KINDS } from './types.ts'
+import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, MAX_NAME_CHARS, OVERLAP_POLICIES, REPLY_DRAFT_CHANNEL, TRIGGER_KINDS } from './types.ts'
 import type {
   ActionDryRun, ActionReceipt, AutomationAction, AutomationApprovalAuthority, AutomationDryRun, RuleListFilter,
   AutomationEditor, AutomationEvent, AutomationProposalDecision, AutomationProposalId,
   AutomationCreatingRun, AutomationTrigger, AutomationTriggerInput, AutomationRule, AutomationRulePatch, AutomationRuleStats,
-  OverlapPolicy, ResidentId, RunNowPreview,
+  OverlapPolicy, ResidentId, RunNowPreview, RunOutcome,
   AutomationRuleView, AutomationRun, AutomationRunChange, AutomationRunListener, AutomationSpacePort, AutomationsService,
   AutomationTestResult, ExternalAction, ExternalExecutor, NewAutomationRule, PrincipalId, RecordSnapshot, RecordSource, RunQuery,
 } from './types.ts'
 import { bindingField } from './binding.ts'
 import { externalDigest, isExternal, validateBody } from './validate.ts'
 import type { RuleLimits } from './validate.ts'
+
+interface DraftChange {
+  readonly spaceId: string
+  readonly id: AutomationId
+  readonly revision: number
+  readonly schedule: boolean
+  readonly removed: boolean
+}
 
 /** Rule domain the service holds open. The caller closes it after {@link AutomationsEngine.close}. */
 export type RuleDomain = Domain<typeof ruleDomainSpec>
@@ -56,8 +67,8 @@ export interface AutomationsEngineOptions {
   readonly space: AutomationSpacePort
   /** Secrets of incoming requests; without them no webhook secret can be created. */
   readonly secrets?: Pick<HookSecrets, 'prepare'> | undefined
-  readonly duties: Pick<DutyService, 'deliver'>
-  readonly inbox: Pick<HumanInboxService, 'post' | 'postSystemAlert' | 'get' | 'onChange' | 'registerRecipientRouter' | 'registerApprovalOwner' | 'expireRetiredRequests'>
+  readonly duties: Pick<DutyService, 'deliver' | 'automationUseToday'>
+  readonly inbox: Pick<HumanInboxService, 'post' | 'postSystemAlert' | 'get' | 'list' | 'onChange' | 'registerRecipientRouter' | 'registerApprovalOwner' | 'expireRetiredRequests'>
   readonly limits: RuleLimits
   /** Most stored rules. */
   readonly maxRules: number
@@ -104,6 +115,23 @@ export interface AutomationsEngineOptions {
   readonly isAgent?: ((principal: string) => boolean) | undefined
   /** Space of an active resident agent, `null` when unknown or inactive, or `undefined` when no resident registry is mounted. */
   readonly residentSpace?: ((resident: ResidentId) => string | null | undefined) | undefined
+  /** Record whom a work Session of a rule belongs to and name it; absent when the Host keeps neither. */
+  readonly ownSession?: ((sessionId: string, owner: {
+    readonly ruleId: string
+    readonly spaceId: string
+    readonly member: string
+    readonly title: string
+  }) => Promise<void>) | undefined
+  /** Whether the agent of a Session is working now. */
+  readonly sessionWorking?: ((sessionId: string) => boolean) | undefined
+  /**
+   * What an agent's work Session says about the requests delivered to it, undefined while it is not loaded. With it, or
+   * after {@link AutomationsEngine.attachAgentLog}, a run stays running until the agent's turn ends; without it, delivery
+   * ends the run.
+   */
+  readonly agentLog?: ((sessionId: string) => AgentLog | undefined) | undefined
+  /** Lowest level at which an agent reads and writes on its own, or undefined when unknown. */
+  readonly agentLevel?: ((resident: ResidentId) => number | undefined) | undefined
 }
 
 type AdmitPending = (itemId: string, row: PendingExternal, waiting: ActionReceipt) => Promise<void>
@@ -112,6 +140,35 @@ type AdmitPending = (itemId: string, row: PendingExternal, waiting: ActionReceip
 const AGENT_BUSY = 'agent-busy'
 
 const waitsForAgent = (receipt: ActionReceipt): boolean => receipt.status === 'deferred' && receipt.detail === AGENT_BUSY
+
+/** An agent step whose turn has not been judged yet. */
+const withAgent = (receipt: ActionReceipt): boolean => receipt.kind === 'ask-resident' && receipt.sessionId !== undefined
+  && (receipt.status === 'delivered' || receipt.status === 'pending-approval')
+
+/** An agent step the duty service keeps until the agent's quiet hours end; it delivers the request later by itself. */
+const heldByDuty = (receipt: ActionReceipt): boolean => receipt.kind === 'ask-resident' && receipt.status === 'deferred'
+  && receipt.detail !== AGENT_BUSY
+
+/** Quiet hours repeat daily, so a request still held after this long is not coming. */
+const DUTY_HOLD_MS = 25 * 3_600_000
+
+const unfinished = (run: AutomationRun): boolean => run.outcome === 'running' || run.outcome === 'pending-approval'
+
+/** The codes of a failed agent step, as the failure alert says them. */
+const AGENT_FAILURES: Readonly<Record<string, string>> = {
+  'interrupted': 'Orsus stopped before the agent finished',
+  'declined': 'a step the agent needed was declined',
+  'request-expired': 'the request to you lapsed without an answer',
+  'not-started': 'the agent did not start on it',
+  'stopped': 'the agent was stopped',
+  'blocked': 'the agent was not allowed to start its turn',
+  'step-cap': 'the agent reached its step limit before finishing',
+  'page-not-written': 'the agent finished, but the page got nothing new',
+  'daily-cap': 'the daily run limit is reached, so the rule is paused',
+}
+
+/** At or below this level an agent asks before it acts. */
+const ASKING_LEVEL = 2
 
 /** A request to an agent never waits for an approval. */
 const noApproval: AdmitPending = () => Promise.resolve()
@@ -148,6 +205,12 @@ function countRun(row: RuleStatsRow | undefined, run: AutomationRun, isNew: bool
   const last = row?.lastRun
   const newest = last === undefined || last.id === run.id || run.startedAt >= last.at
   return { days, lastRun: newest ? { id: run.id, at: run.startedAt, outcome: run.outcome } : last }
+}
+
+/** Drop the fields that were cleared. */
+function stripped(receipt: ActionReceipt): ActionReceipt {
+  const { inboxItem, detail, ...rest } = receipt
+  return { ...rest, ...(inboxItem === undefined ? {} : { inboxItem }), ...(detail === undefined ? {} : { detail }) }
 }
 
 const eventSchema = z.object({
@@ -256,8 +319,12 @@ export class AutomationsEngine implements AutomationsService {
   private readonly sleepers = new Set<() => void>()
   private readonly executors = new Map<string, ExternalExecutor>()
   private readonly listeners = new Set<AutomationRunListener>()
+  private readonly draftListeners = new Set<(change: DraftChange) => void>()
   private readonly fires = new Map<string, number[]>()
   private readonly outsideFires = new Map<string, number[]>()
+  /** Runs whose actions are being dispatched now. */
+  private readonly dispatching = new Set<AutomationRunId>()
+  private attachedAgentLog: AutomationsEngineOptions['agentLog']
   private readonly active = new Map<AutomationId, Set<ActiveRun>>()
   private lastTick = 0
   private apps: IntegrationsService | undefined
@@ -332,7 +399,7 @@ export class AutomationsEngine implements AutomationsService {
       if (this.apps === undefined) throw new AutomationServiceUnavailable('app-call', 'integrations')
       throw new AutomationInvalid(problem)
     }
-    if (editor?.byAgent === true && rule.enabled && usesApps(rule)
+    if (editor?.byAgent === true && (rule.enabled || rule.trigger.kind === 'integration') && usesApps(rule)
       && (editor.sessionId !== undefined || editor.residentId !== undefined)) {
       const spaceId = this.options.space.record(rule.scopePage)?.spaceId ?? rule.scopePage
       const windowActor = editor.residentId !== undefined
@@ -422,17 +489,44 @@ export class AutomationsEngine implements AutomationsService {
    */
   async recover(): Promise<void> {
     const now = this.now()
+    const today = localDayOf(now)
     for (const [, run] of [...this.runDomain.table('runs').entries()]) {
-      if (run.outcome !== 'running') continue
-      const receipts = run.receipts.map((receipt): ActionReceipt =>
-        waitsForAgent(receipt) ? { ...receipt, status: 'dropped', detail: 'concurrency-limit' } : receipt)
+      if (run.outcome !== 'running' && !(run.outcome === 'pending-approval' && run.receipts.some(withAgent))) continue
+      const receipts = run.receipts.map((receipt): ActionReceipt => {
+        if (waitsForAgent(receipt)) return { ...receipt, status: 'dropped', detail: 'concurrency-limit' }
+        if (withAgent(receipt)) {
+          if (run.outcome === 'pending-approval' && receipt.status === 'pending-approval') {
+            const item = receipt.inboxItem === undefined
+              ? undefined
+              : this.options.inbox.get(receipt.inboxItem as Parameters<HumanInboxService['get']>[0])
+            if (item !== undefined && item.state === 'open' && item.continuation !== undefined) return receipt
+            const detail = item?.state === 'rejected'
+              ? 'declined'
+              : item?.state === 'expired' && item.continuation !== undefined ? 'request-expired' : 'interrupted'
+            return stripped({ ...receipt, status: 'failed', detail, inboxItem: undefined })
+          }
+          // The turn that served the step ended with the process.
+          return stripped({ ...receipt, status: 'failed', detail: 'interrupted', inboxItem: undefined })
+        }
+        // So did the timer that would have delivered a held request.
+        if (heldByDuty(receipt)) return { ...receipt, status: 'failed', detail: 'interrupted' }
+        return receipt
+      })
+      if (run.outcome === 'pending-approval' && receipts.every((receipt, at) => receipt === run.receipts[at])) continue
       const repaired: AutomationRun = {
         ...run, receipts,
         outcome: receipts.length === 0 ? 'failed' : outcomeOf(receipts),
         ...(receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: now }),
         reason: 'interrupted by a restart before the run finished',
       }
-      await this.runDomain.table('runs').put(run.id, repaired)
+      await this.runDomain.transaction((tx) => {
+        const stored = tx.table('rule_stats').get(run.ruleId)
+        tx.table('rule_stats').put(run.ruleId, {
+          ...countRun(stored ?? this.statsFromRuns(run.ruleId, today), repaired, false, today),
+          runRevision: (stored?.runRevision ?? 0) + 1,
+        })
+        tx.table('runs').put(run.id, repaired)
+      })
       await this.alertFailure(repaired)
     }
     // Decisions made while interrupted runs were being repaired are visible to the scan.
@@ -499,6 +593,9 @@ export class AutomationsEngine implements AutomationsService {
 
   /** @inheritDoc */
   async create(input: NewAutomationRule, editor: AutomationEditor, proposalId?: AutomationProposalId): Promise<AutomationRule> {
+    if (editor.byAgent === true && (input.enabled === true || editor.approveExternal === true || proposalId !== undefined)) {
+      throw new AutomationForbidden(editor.principal, automationMessage('tool.activate'))
+    }
     const body = this.validateNewRule(input, editor)
     if (this.options.space.record(input.scopePage) === undefined) {
       throw new AutomationInvalid(`scope page '${input.scopePage}' does not exist`)
@@ -548,6 +645,7 @@ export class AutomationsEngine implements AutomationsService {
       if (proposalKey !== undefined) tx.table('proposal_decisions').put(proposalKey, { kind: 'enabled', ruleId: rule.id })
       return rule
     })
+    this.publishDraft(editor, created, false)
     this.syncWatches()
     return created
   }
@@ -587,6 +685,9 @@ export class AutomationsEngine implements AutomationsService {
     this.assertEditor(editor, current.authorizer, current.scopePage)
     const revision = expectedRevision ?? current.revision
     if (current.revision !== revision) throw new AutomationRevisionConflict()
+    if (editor.byAgent === true && (patch.enabled === true || editor.approveExternal === true)) {
+      throw new AutomationForbidden(editor.principal, automationMessage('tool.activate'))
+    }
     const body = validateBody({
       name: patch.name ?? current.name,
       trigger: patch.trigger === undefined ? current.trigger : this.zoned(patch.trigger, current.trigger),
@@ -629,6 +730,8 @@ export class AutomationsEngine implements AutomationsService {
       if (revisions.get(previousKey) === undefined) revisions.put(previousKey, { rule: latest, savedBy: latest.authorizer })
       revisions.put(JSON.stringify([id, next.revision]), { rule: next, savedBy: editor.principal })
     })
+    if ((current.trigger.kind === 'schedule') !== (next.trigger.kind === 'schedule')) this.publishDraft(editor, current, true)
+    this.publishDraft(editor, next, false)
     if (patch.enabled === true) this.clearExternalFires(id)
     this.syncWatches()
     return next
@@ -647,6 +750,7 @@ export class AutomationsEngine implements AutomationsService {
       const revisions = tx.table('revisions')
       for (const [key, snapshot] of revisions.entries()) if (snapshot.rule.id === id) revisions.delete(key)
     })
+    this.publishDraft(editor, current, true)
     this.syncWatches()
   }
 
@@ -655,6 +759,7 @@ export class AutomationsEngine implements AutomationsService {
     if (latest === undefined) throw new AutomationNotFound(id)
     this.assertEditor(editor, latest.authorizer, latest.scopePage)
     if (latest.revision !== revision) throw new AutomationRevisionConflict()
+    if (editor.byAgent === true && latest.enabled) throw new AutomationForbidden(editor.principal, automationMessage('tool.pause'))
     return latest
   }
 
@@ -681,7 +786,147 @@ export class AutomationsEngine implements AutomationsService {
       ...rule, origin: { kind: 'native', ...rule.origin },
       ...(spaceId === undefined || spaceId === rule.scopePage ? {} : { spaceId }),
       ...(unavailable === undefined ? {} : { unavailable }),
+      ...this.agentFacts(rule),
     }
+  }
+
+  /** What holds the rule's agent step for the person, and how much of today's run limit its agent has used. */
+  private agentFacts(rule: AutomationRule): Pick<AutomationRuleView, 'holds' | 'today'> {
+    const step = rule.actions.find(action => action.kind === 'ask-resident')
+    if (step?.kind !== 'ask-resident') return {}
+    const level = this.options.agentLevel?.(step.resident)
+    const holds = level !== undefined && level <= ASKING_LEVEL ? 'agent'
+      : step.autonomyCap <= ASKING_LEVEL && !(rule.trigger.kind === 'chat.message' && rule.trigger.channel?.startsWith(REPLY_DRAFT_CHANNEL) === true)
+        ? 'rule'
+        : undefined
+    const today = this.options.duties.automationUseToday?.(step.resident)
+    return { ...(holds === undefined ? {} : { holds }), ...(today === undefined ? {} : { today }) }
+  }
+
+  /**
+   * Follow agent turns from now on.
+   * @param agentLog - reads what a work Session says about delivered requests.
+   * @returns a disposer that stops following.
+   */
+  attachAgentLog(agentLog: NonNullable<AutomationsEngineOptions['agentLog']>): () => void {
+    this.attachedAgentLog = agentLog
+    return () => { this.attachedAgentLog = undefined }
+  }
+
+  private get agentLog(): AutomationsEngineOptions['agentLog'] {
+    return this.attachedAgentLog ?? this.options.agentLog
+  }
+
+  /**
+   * A Session changed; judge the runs whose agent works in it.
+   * @param sessionId - the Session.
+   */
+  observe(sessionId: string): void {
+    if (this.agentLog === undefined || this.isClosed()) return
+    this.track(this.followRuns(run => run.receipts.some(receipt => receipt.sessionId === sessionId)))
+  }
+
+  /**
+   * A delivered request reached a Session. A step held for quiet hours learns its Session only now.
+   * @param sessionId - the Session.
+   * @param trigger - the trigger event id of the request.
+   */
+  delivered(sessionId: string, trigger: string): void {
+    if (this.agentLog === undefined || this.isClosed()) return
+    for (const [, run] of this.runDomain.table('runs').entries()) {
+      const held = run.receipts.find(receipt => heldByDuty(receipt) && `${run.ruleId}:${run.eventId}:${String(receipt.index)}` === trigger)
+      if (held !== undefined) this.track(this.adopt(run.id, held.index, sessionId))
+    }
+  }
+
+  private async adopt(id: AutomationRunId, index: number, sessionId: string): Promise<void> {
+    const found = this.runDomain.table('runs').get(id)
+    const rule = found === undefined ? undefined : this.ruleDomain.table('rules').get(found.ruleId)
+    if (rule === undefined) return
+    await this.enqueue(rule.scopePage, async () => {
+      const run = this.runDomain.table('runs').get(id)
+      if (run === undefined || !unfinished(run)) return
+      const receipts = run.receipts.map((receipt): ActionReceipt => receipt.index === index && heldByDuty(receipt)
+        ? { index, kind: receipt.kind, status: 'delivered', sessionId }
+        : receipt)
+      await this.saveRun({ ...run, receipts })
+    })
+    await this.options.ownSession?.(sessionId, {
+      ruleId: rule.id, spaceId: this.options.space.record(rule.scopePage)?.spaceId ?? rule.scopePage,
+      member: rule.authorizer, title: rule.name,
+    })
+  }
+
+  private async followRuns(of: (run: AutomationRun) => boolean = () => true): Promise<void> {
+    if (this.agentLog === undefined) return
+    const ids = [...this.runDomain.table('runs').entries()].map(([, run]) => run)
+      .filter(run => unfinished(run) && run.receipts.some(receipt => withAgent(receipt) || heldByDuty(receipt)) && of(run))
+      .map(run => run.id)
+    for (const id of ids) await this.follow(id)
+  }
+
+  /** Judge the agent steps of one run and store what changed. */
+  private async follow(id: AutomationRunId): Promise<void> {
+    const found = this.runDomain.table('runs').get(id)
+    if (found === undefined) return
+    const scope = this.ruleDomain.table('rules').get(found.ruleId)?.scopePage ?? found.ruleId
+    await this.enqueue(scope, async () => {
+      const run = this.runDomain.table('runs').get(id)
+      // A run that still dispatches or waits for a free agent stores its own result.
+      if (run === undefined || !unfinished(run) || this.dispatching.has(id) || run.receipts.some(waitsForAgent)) return
+      const lapsed = this.now() - run.startedAt > DUTY_HOLD_MS
+      const receipts = run.receipts.map((receipt): ActionReceipt => {
+        if (withAgent(receipt)) return this.judged(run, receipt)
+        return lapsed && heldByDuty(receipt) ? { ...receipt, status: 'failed', detail: 'not-started' } : receipt
+      })
+      if (receipts.every((receipt, at) => receipt === run.receipts[at])) return
+      const outcome = this.outcomeFor(receipts)
+      const open = outcome === 'running' || outcome === 'pending-approval'
+      await this.saveRun({ ...run, receipts, outcome, ...(open ? {} : { finishedAt: this.now() }) })
+    })
+  }
+
+  /** The receipt as the agent's Session shows it now; the same object when nothing changed. */
+  private judged(run: AutomationRun, receipt: ActionReceipt): ActionReceipt {
+    const sessionId = receipt.sessionId ?? ''
+    const rule = this.ruleDomain.table('rules').get(run.ruleId)
+    const action = rule?.actions[receipt.index]
+    const item = receipt.inboxItem === undefined
+      ? undefined
+      : this.options.inbox.get(receipt.inboxItem as Parameters<HumanInboxService['get']>[0])
+    const open = rule === undefined ? undefined : this.options.inbox
+      .list(rule.authorizer, undefined, { limit: 100, states: ['open'] }).items
+      .find(entry => entry.toolCall?.sessionId === sessionId && entry.createdAt >= run.startedAt
+        && (entry.kind === 'approval' || entry.kind === 'question' || entry.kind === 'draft'))
+    const verdict = judgeAgentWork({
+      log: this.agentLog?.(sessionId),
+      trigger: `${run.ruleId}:${run.eventId}:${String(receipt.index)}`,
+      openRequest: open?.id,
+      held: item === undefined || item.state === 'open'
+        ? undefined
+        : { id: item.id, state: item.state, decidedAt: item.decision?.at },
+      now: this.now(),
+      startedAt: run.startedAt,
+      graceMs: 2 * this.options.scheduleTickSeconds * SECOND_MS,
+      resultMissing: () => {
+        if (rule === undefined || action?.kind !== 'ask-resident' || action.page === undefined || action.page === '') return false
+        return this.options.space.pageChanged?.(rule.scopePage, action.page, run.startedAt, action.resident) === false
+      },
+    })
+    const base = { ...receipt, inboxItem: undefined, detail: undefined }
+    const next: ActionReceipt = verdict.state === 'working' ? { ...base, status: 'delivered', inboxItem: item?.id }
+      : verdict.state === 'waiting' ? { ...base, status: 'pending-approval', inboxItem: verdict.inboxItem }
+        : verdict.state === 'done' ? { ...base, status: 'done', detail: verdict.detail }
+          : { ...base, status: 'failed', detail: verdict.detail }
+    return next.status === receipt.status && next.inboxItem === receipt.inboxItem ? receipt : stripped(next)
+  }
+
+  /** A run waits while a step waits for the person, and runs until its agent steps are judged. */
+  private outcomeFor(receipts: readonly ActionReceipt[]): RunOutcome {
+    if (this.agentLog !== undefined && receipts.some(receipt => withAgent(receipt) || heldByDuty(receipt))) {
+      return receipts.some(receipt => receipt.status === 'pending-approval') ? 'pending-approval' : 'running'
+    }
+    return outcomeOf(receipts)
   }
 
   /** @inheritDoc */
@@ -756,10 +1001,32 @@ export class AutomationsEngine implements AutomationsService {
   async ingest(
     event: AutomationEvent, only?: readonly AutomationId[], authorize?: (ruleId: AutomationId) => boolean,
   ): Promise<readonly AutomationRun[]> {
+    return this.receive(event, only, authorize)
+  }
+
+  /**
+   * Admit group drafts only through the human-message listener, with membership kept outside the agent payload.
+   * @param posted - the committed message and group members when posted.
+   * @returns runs visible to the authorizing members.
+   */
+  ingestGroupMessage(posted: GroupMessagePosted): Promise<readonly AutomationRun[]> {
+    return this.receive(fromGroupMessage(posted), undefined, undefined, posted.memberIds)
+  }
+
+  private async receive(
+    event: AutomationEvent, only?: readonly AutomationId[], authorize?: (ruleId: AutomationId) => boolean, members?: readonly string[],
+  ): Promise<readonly AutomationRun[]> {
     this.assertOpen()
     const parsed = eventSchema.safeParse(event)
     if (!parsed.success) throw new AutomationInvalid(`event: ${parsed.error.issues.map(issue => issue.message).join('; ')}`)
-    const work = this.finishIngest(parsed.data, only, authorize)
+    const work = this.finishIngest(parsed.data, only, (id) => {
+      if (authorize?.(id) === false) return false
+      const rule = this.ruleDomain.table('rules').get(id)
+      if (rule === undefined || (members !== undefined && !members.includes(rule.authorizer))) return false
+      if (rule.trigger.kind !== 'chat.message' || rule.trigger.channel?.startsWith(REPLY_DRAFT_CHANNEL) !== true) return true
+      const step = rule.actions[0]
+      return step?.kind === 'ask-resident' && members?.includes(step.resident) === true
+    })
     this.inflight.add(work)
     try {
       return await work
@@ -789,15 +1056,22 @@ export class AutomationsEngine implements AutomationsService {
   private async admit(
     rule: AutomationRule, event: AutomationEvent, authorize?: (ruleId: AutomationId) => boolean, manualBy?: PrincipalId,
   ): Promise<AutomationRun | undefined> {
-    const policy = rule.overlap ?? 'queue'
+    // A timed rule that names no policy drops a due time that arrives while the last run still works; nothing piles up.
+    const policy = rule.overlap ?? (rule.trigger.kind === 'schedule' ? 'skip' : 'queue')
     const peers = this.active.get(rule.id) ?? new Set<ActiveRun>()
-    const busy = peers.size > 0 || this.openApprovalRuns(rule.id).length > 0
+    const waiting = this.openApprovalRuns(rule.id).length > 0
+    const busy = peers.size > 0 || waiting
+      || (policy === 'skip' && (this.unjudgedRuns(rule.id) || this.agentStillWorks(rule.id)))
+    // A scheduled run does not pile a second request on one that already waits for the person.
+    const held = rule.trigger.kind === 'schedule' && waiting && policy !== 'cancel' && manualBy === undefined
     const handle: ActiveRun = { cancelled: false }
     if (policy === 'cancel') for (const peer of peers) peer.cancelled = true
     // A skipped run touches no Space data, so it is recorded at once instead of waiting behind the active run.
-    if (policy === 'skip' && busy) {
+    if (held || (policy === 'skip' && busy)) {
       if (authorize?.(rule.id) === false) return undefined
-      return await this.recordOverlap(rule, event, 'skipped', 'overlap policy skip: an earlier run is still active', manualBy)
+      return await this.recordOverlap(
+        rule, event, 'skipped', waiting ? 'waiting-for-you' : 'overlap policy skip: an earlier run is still active', manualBy,
+      )
     }
     peers.add(handle)
     this.active.set(rule.id, peers)
@@ -821,6 +1095,23 @@ export class AutomationsEngine implements AutomationsService {
     if (run?.receipts.some(waitsForAgent) === true) this.track(this.handOverWhenFree(run, event, handle).finally(leave))
     else leave()
     return run
+  }
+
+  private unjudgedRuns(ruleId: AutomationId): boolean {
+    return this.agentLog !== undefined && [...this.runDomain.table('runs').entries()]
+      .some(([, run]) => run.ruleId === ruleId && run.outcome === 'running' && run.receipts.some(withAgent))
+  }
+
+  /** Whether the agent that the rule's newest run handed work to is still at it. */
+  private agentStillWorks(ruleId: AutomationId): boolean {
+    const working = this.options.sessionWorking
+    if (working === undefined) return false
+    let newest: AutomationRun | undefined
+    for (const [, run] of this.runDomain.table('runs').entries()) {
+      if (run.ruleId !== ruleId || !run.receipts.some(receipt => receipt.sessionId !== undefined)) continue
+      if (newest === undefined || run.startedAt > newest.startedAt) newest = run
+    }
+    return newest?.receipts.some(receipt => receipt.sessionId !== undefined && working(receipt.sessionId)) === true
   }
 
   /** Offer each request a busy agent did not take again, until it takes it or the wait ends, and store the outcome. */
@@ -853,9 +1144,11 @@ export class AutomationsEngine implements AutomationsService {
     if (this.isClosed()) return
     const pending = receipts.some(receipt => receipt.status === 'pending-approval')
     await this.saveRun({
-      ...run, receipts, outcome: ended === undefined ? outcomeOf(receipts) : 'cancelled', ...(pending ? {} : { finishedAt: this.now() }),
+      ...run, receipts, outcome: ended === undefined ? this.outcomeFor(receipts) : 'cancelled',
+      ...(pending || (ended === undefined && this.outcomeFor(receipts) === 'running') ? {} : { finishedAt: this.now() }),
       ...(ended === undefined ? {} : { reason: ended }),
     })
+    this.track(this.follow(run.id))
     // Decisions made while the run waited were left for this moment.
     for (const [itemId, row] of [...this.runDomain.table('pending_external').entries()]) {
       if (row.runId === run.id) this.track(this.reconcileApproval(itemId))
@@ -930,6 +1223,9 @@ export class AutomationsEngine implements AutomationsService {
     const rule = this.stored(id)
     this.assertEditor(editor, rule.authorizer, rule.scopePage)
     if (rule.revision !== confirmedRevision) throw new AutomationRevisionConflict()
+    if (rule.trigger.kind === 'chat.message' && rule.trigger.channel?.startsWith(REPLY_DRAFT_CHANNEL) === true) {
+      throw new AutomationInvalid(automationMessage('reply.manual'))
+    }
     if (editor.byAgent === true) {
       if (!rule.enabled) throw new AutomationForbidden(editor.principal, automationMessage('tool.runDisabled'))
       if (rule.actions.some(isExternal)) throw new AutomationForbidden(editor.principal, automationMessage('tool.runOutside'))
@@ -1000,6 +1296,7 @@ export class AutomationsEngine implements AutomationsService {
     const days = Object.fromEntries(Object.entries(row.days).filter(([day]) => Number(day) > today - STATS_DAYS))
     const runs30d = Object.values(days).reduce((sum, count) => sum + count, 0)
     return {
+      runRevision: row.runRevision ?? 0,
       runs30d,
       ...(Object.keys(days).length === 0 ? {} : { days }),
       ...(row.lastRun === undefined ? {} : { lastRun: row.lastRun }),
@@ -1035,6 +1332,30 @@ export class AutomationsEngine implements AutomationsService {
     }
   }
 
+  /**
+   * Subscribe to committed Session tool changes that have no workspace action or run.
+   * @param listener - receives only the affected Space, rule and list metadata.
+   * @returns a disposer.
+   */
+  onDraftChange(listener: (change: DraftChange) => void): () => void {
+    this.draftListeners.add(listener)
+    return () => { this.draftListeners.delete(listener) }
+  }
+
+  private publishDraft(editor: AutomationEditor, rule: AutomationRule, removed: boolean): void {
+    if (editor.byAgent !== true || editor.sessionId === undefined || editor.spaceId === undefined) return
+    const change = {
+      spaceId: editor.spaceId, id: rule.id, revision: rule.revision, schedule: rule.trigger.kind === 'schedule', removed,
+    }
+    for (const listener of this.draftListeners) {
+      try {
+        listener(change)
+      } catch (error) {
+        this.options.report(error)
+      }
+    }
+  }
+
   /** @inheritDoc */
   onRun(listener: AutomationRunListener): () => void {
     this.listeners.add(listener)
@@ -1045,6 +1366,7 @@ export class AutomationsEngine implements AutomationsService {
   async close(): Promise<void> {
     this.releaseWatches()
     this.closed = true
+    this.draftListeners.clear()
     if (this.timer !== undefined) this.options.clock.clearInterval(this.timer)
     this.timer = undefined
     this.unsubscribeInbox?.()
@@ -1144,7 +1466,10 @@ export class AutomationsEngine implements AutomationsService {
     await this.runDomain.transaction((tx) => {
       const stored = tx.table('rule_stats').get(run.ruleId)
       const isNew = tx.table('runs').get(run.id) === undefined
-      tx.table('rule_stats').put(run.ruleId, countRun(stored ?? this.statsFromRuns(run.ruleId, today), run, isNew, today))
+      tx.table('rule_stats').put(run.ruleId, {
+        ...countRun(stored ?? this.statsFromRuns(run.ruleId, today), run, isNew, today),
+        runRevision: (stored?.runRevision ?? 0) + 1,
+      })
       tx.table('runs').put(run.id, run)
       for (const itemId of settled) tx.table('pending_external').delete(itemId)
       const rows = [...tx.table('runs').entries()].map(([, row]) => row)
@@ -1177,7 +1502,9 @@ export class AutomationsEngine implements AutomationsService {
     if (run.outcome === 'running' || (run.outcome !== 'failed' && failed.length === 0)) return
     const rule = this.ruleDomain.table('rules').get(run.ruleId)
     if (rule === undefined || rule.notify === false) return
-    const detail = [run.reason, ...failed.map(receipt => receipt.detail === undefined ? receipt.kind : `${receipt.kind}: ${receipt.detail}`)]
+    const detail = [run.reason, ...failed.map(receipt => receipt.detail === undefined
+      ? receipt.kind
+      : `${receipt.kind}: ${AGENT_FAILURES[receipt.detail] ?? receipt.detail}`)]
       .filter(line => line !== undefined).join('\n')
     const window = Math.floor(run.startedAt / (this.options.failureAlertWindowMinutes * MINUTE_MS))
     const incident = `${rule.id}:${String(run.ruleRevision)}:${String(window)}:${alertCause(detail)}`
@@ -1229,7 +1556,7 @@ export class AutomationsEngine implements AutomationsService {
     return undefined
   }
 
-  private async pauseRuleForLoop(ruleId: AutomationId, reason: string): Promise<void> {
+  private async pauseRule(ruleId: AutomationId, reason: string): Promise<void> {
     const now = this.now()
     await this.ruleDomain.transaction((tx) => {
       const rules = tx.table('rules')
@@ -1267,6 +1594,9 @@ export class AutomationsEngine implements AutomationsService {
   ): Promise<AutomationRun | undefined> {
     const rule = this.ruleDomain.table('rules').get(ruleId)
     const manual = manualBy !== undefined
+    if (manual && rule?.trigger.kind === 'chat.message' && rule.trigger.channel?.startsWith(REPLY_DRAFT_CHANNEL) === true) {
+      throw new AutomationInvalid(automationMessage('reply.manual'))
+    }
     if (this.isClosed() || rule === undefined || (!manual && (!rule.enabled || !triggerMatches(rule.trigger, event, rule.id)))
       || !this.inScope(rule, event)) return undefined
     const runId = AutomationRunId(`${rule.id}:${event.id}`)
@@ -1297,7 +1627,7 @@ export class AutomationsEngine implements AutomationsService {
     if (!manual) {
       const pausedReason = this.externalLoopGuarded(rule, event)
       if (pausedReason !== undefined) {
-        await this.pauseRuleForLoop(rule.id, pausedReason)
+        await this.pauseRule(rule.id, pausedReason)
         const paused: AutomationRun = {
           ...base, outcome: 'skipped', reason: `loop guard: ${pausedReason}`, receipts: [], finishedAt: startedAt,
         }
@@ -1321,7 +1651,13 @@ export class AutomationsEngine implements AutomationsService {
       return denied
     }
     if (!manual && !evaluateCondition(rule.conditions, { record, event, now: startedAt })) return undefined
-    await this.saveRun({ ...base, outcome: 'running', receipts: [] })
+    this.dispatching.add(runId)
+    try {
+      await this.saveRun({ ...base, outcome: 'running', receipts: [] })
+    } catch (error) {
+      this.dispatching.delete(runId)
+      throw error
+    }
     const receipts: ActionReceipt[] = []
     const pending: string[] = []
     // Stores one request with its waiting receipt before the Inbox item exists, so the authorizer is known as soon as
@@ -1350,16 +1686,44 @@ export class AutomationsEngine implements AutomationsService {
       stopped = receipt.status === 'failed' || receipt.status === 'denied'
     }
     const waits = receipts.some(waitsForAgent)
+    const outcome = cancelled ? 'cancelled' : waits ? 'running' : this.outcomeFor(receipts)
     const finished: AutomationRun = {
-      ...base, outcome: cancelled ? 'cancelled' : waits ? 'running' : outcomeOf(receipts), receipts,
+      ...base, outcome, receipts,
       ...(cancelled ? { reason: 'cancelled by a newer run (overlap policy)' } : {}),
-      ...(waits || receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: this.now() }),
+      ...(outcome === 'running' || receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: this.now() }),
     }
-    await this.saveRun(finished)
-    for (const itemId of pending) {
-      if (!this.isClosed()) this.track(this.reconcileApproval(itemId))
-    }
+    await this.storeDispatched(finished, () => {
+      this.dispatching.delete(runId)
+      if (!waits && receipts.some(withAgent) && !this.isClosed()) this.track(this.follow(runId))
+      for (const itemId of pending) {
+        if (!this.isClosed()) this.track(this.reconcileApproval(itemId))
+      }
+    })
     return finished
+  }
+
+  /**
+   * Store what a dispatch ended with, then continue. A write that fails is tried again until it succeeds or the
+   * service closes, so a run does not stay `running` until a restart.
+   */
+  private async storeDispatched(run: AutomationRun, stored: () => void): Promise<void> {
+    const attempt = async (): Promise<boolean> => {
+      try {
+        await this.saveRun(run)
+      } catch (error) {
+        this.options.report(error)
+        return false
+      }
+      stored()
+      return true
+    }
+    if (await attempt()) return
+    const again = async (): Promise<void> => {
+      do {
+        await this.sleep(this.options.agentRetrySeconds * SECOND_MS)
+      } while (!this.isClosed() && !await attempt())
+    }
+    this.track(again())
   }
 
   private async dispatch(
@@ -1474,14 +1838,21 @@ export class AutomationsEngine implements AutomationsService {
       trust: event.trust,
       dedupeKey: `automation:${rule.id}:${event.id}:${String(index)}`,
       occurredAt: new Date(event.at),
-      payload: [{ type: 'text', text: agentPayload(rule, event, record, action.instruction, action, PAYLOAD_CHARS) }],
+      payload: [{ type: 'text', text: agentPayload(rule, event, record, action.instruction, action, PAYLOAD_CHARS, action.page) }],
       targets: [action.resident],
       limits: { autonomyCap: action.autonomyCap, budgetCap: action.budgetCap },
     })
     if (decision.decision === 'activated' || decision.decision === 'coalesced') {
+      // The work Session of the rule carries the member who authorized it, and shows under the rule's name.
+      await this.options.ownSession?.(decision.sessionId, {
+        ruleId: rule.id, spaceId: this.options.space.record(rule.scopePage)?.spaceId ?? rule.scopePage,
+        member: rule.authorizer, title: rule.name,
+      })
       return { index, kind: 'ask-resident', status: 'delivered', detail: decision.decision, sessionId: decision.sessionId }
     }
     if (decision.decision === 'deferred') return { index, kind: 'ask-resident', status: 'deferred', detail: decision.reason }
+    // Every later run would be refused the same way, so the rule stops and says why.
+    if (decision.reason === 'daily-cap') await this.pauseRule(rule.id, 'daily-limit')
     if (decision.reason === 'concurrency-limit' && this.options.agentWaitMinutes > 0) {
       return { index, kind: 'ask-resident', status: 'deferred', detail: AGENT_BUSY }
     }
@@ -1550,11 +1921,11 @@ export class AutomationsEngine implements AutomationsService {
 
   /**
    * Decide a call to a connected app by the connection's own rule for the authorizer: block refuses, allow runs, and
-   * ask runs only with the standing approval a member gave when saving the rule.
+   * ask accepts a saved approval only when the operation permits standing approval.
    */
   private decideAppCall(
-    rule: AutomationRule, action: AppCallAction, standing: boolean,
-  ): { readonly decision: ExternalAutonomyDecision; readonly preview: string } {
+    rule: AutomationRule, action: AppCallAction, standing: boolean, item?: HumanInboxItem,
+  ): { readonly decision: ExternalAutonomyDecision; readonly preview: string; readonly freshAppDigest?: string } {
     const apps = this.requireApps()
     const actor = this.actorOf(rule)
     if (appConnection(apps, actor, action.connection) === undefined) {
@@ -1562,6 +1933,14 @@ export class AutomationsEngine implements AutomationsService {
     }
     const prepared = apps.prepare(appRequest(actor, action))
     if (prepared.rule === 'block') return { decision: { outcome: 'deny', detail: 'the connection blocks this operation' }, preview: '' }
+    if (prepared.operation.requireApproval === true) {
+      const preview = [prepared.preview, describeExternal(action)].filter(Boolean).join('\n\n')
+      if (item === undefined) return { decision: { outcome: 'approval' }, preview }
+      if (item.decision?.scope !== 'once' || item.decision.storedAllowance === true || item.body !== preview) {
+        return { decision: { outcome: 'deny', detail: automationMessage('approval.freshRequired') }, preview }
+      }
+      return { decision: { outcome: 'allow' }, preview, freshAppDigest: prepared.digest }
+    }
     const approved = prepared.rule === 'allow' || (standing && actor.kind === 'human')
     return { decision: { outcome: approved ? 'allow' : 'approval' }, preview: prepared.preview }
   }
@@ -1588,6 +1967,7 @@ export class AutomationsEngine implements AutomationsService {
     idempotencyKey: string,
     manual: boolean,
     approved: boolean,
+    freshAppDigest?: string,
   ): Promise<ActionReceipt> {
     const denial = this.authorizerCanWrite(rule, pageId) ? this.dispatchDenial(rule, pageId, manual) : 'the authorizer no longer has write access'
     if (denial !== undefined) {
@@ -1605,6 +1985,7 @@ export class AutomationsEngine implements AutomationsService {
       signal: controller.signal,
       idempotencyKey,
       approved,
+      ...(freshAppDigest === undefined ? {} : { freshAppDigest }),
       ...(action.kind === 'a2a-call' ? { actor: action.actor } : {}),
     }))()
     // The executor keeps its slot in the drain set and its controller until it really settles, even after a timeout.
@@ -1634,6 +2015,8 @@ export class AutomationsEngine implements AutomationsService {
   }
 
   private async onInbox(change: InboxChange): Promise<void> {
+    const sessionId = change.item.toolCall?.sessionId
+    if (sessionId !== undefined) this.observe(sessionId)
     if (change.type === 'posted') return
     await this.reconcileApproval(change.item.id)
   }
@@ -1675,10 +2058,10 @@ export class AutomationsEngine implements AutomationsService {
     if (this.isClosed()) return { ...base, status: 'failed', detail: 'the service closed before the action ran' }
     const missing = this.unavailableService(row.action.kind)
     if (missing !== undefined && row.action.kind === 'app-call') return { ...base, status: 'failed', detail: missing.message }
-    const decision = row.action.kind === 'app-call'
-      // The member just approved this exact call; only a block that was set meanwhile refuses it.
-      ? this.decideAppCall(rule, row.action, true).decision
-      : await this.decideExternal(row.approver, row.action, row.trust ?? 'internal', false, true)
+    const gate = row.action.kind === 'app-call'
+      ? this.decideAppCall(rule, row.action, true, item)
+      : { decision: await this.decideExternal(row.approver, row.action, row.trust ?? 'internal', false, true), freshAppDigest: undefined }
+    const { decision } = gate
     if (this.isClosed()) return { ...base, status: 'failed', detail: 'the service closed before the action ran' }
     if (decision.outcome === 'deny') return this.autonomyDenied(row.action.kind, row.index, decision)
     if (decision.outcome === 'approval' && row.action.kind !== 'app-call') {
@@ -1695,7 +2078,9 @@ export class AutomationsEngine implements AutomationsService {
     if (failure !== undefined) return { ...base, status: 'failed', detail: failure.message }
     const claim = await this.storeClaim(itemId, row)
     const idempotencyKey = row.action.kind === 'app-call' ? `${row.runId}:${String(row.index)}` : claim
-    return await this.runExternal(rule, row.action, row.index, row.runId, row.pageId, idempotencyKey, run.manualBy !== undefined, true)
+    return await this.runExternal(
+      rule, row.action, row.index, row.runId, row.pageId, idempotencyKey, run.manualBy !== undefined, true, gate.freshAppDigest,
+    )
   }
 
   private authorizerCanWrite(rule: AutomationRule, pageId: string | undefined): boolean {
@@ -1729,7 +2114,8 @@ export class AutomationsEngine implements AutomationsService {
   private settledRun(run: AutomationRun, receipt: ActionReceipt): AutomationRun {
     const receipts = run.receipts.map(existing => existing.index === receipt.index ? receipt : existing)
     const waiting = receipts.some(item => item.status === 'pending-approval')
-    return { ...run, receipts, outcome: outcomeOf(receipts), ...(waiting ? {} : { finishedAt: this.now() }) }
+    const outcome = this.outcomeFor(receipts)
+    return { ...run, receipts, outcome, ...(waiting || outcome === 'running' ? {} : { finishedAt: this.now() }) }
   }
 
   private async safeIngest(event: AutomationEvent): Promise<void> {
@@ -1748,6 +2134,7 @@ export class AutomationsEngine implements AutomationsService {
 
   private async tick(): Promise<void> {
     await this.resumeApprovals()
+    await this.followRuns()
     const now = this.now()
     const rules = [...this.ruleDomain.table('rules').entries()].map(([, rule]) => rule).filter(rule => rule.enabled)
     const since = this.lastTick

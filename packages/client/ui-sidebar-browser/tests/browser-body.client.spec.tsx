@@ -93,9 +93,17 @@ describe('BrowserBody', () => {
       modified: true, conflicts: [], issue: null } })
     expect(mounted.view.getByRole('button', { name: zh.reload }).getAttribute('aria-keyshortcuts')).toBe('Control+R')
   })
-  it('shows the saved title and URL without loading until Restore is clicked', async () => {
+  it('loads a saved page without asking', () => {
     const target = { kind: 'https' as const, url: 'https://saved.example/page', title: 'Saved title' }
     const mounted = mountBrowser(undefined, { initial: browserAddressCheckpoint(target, 1) })
+    expect(mounted.view.container.querySelector('iframe')?.src).toBe(target.url)
+    expect(mounted.view.queryByRole('button', { name: zh['restore.action'] })).toBeNull()
+  })
+
+  it('shows a crashed page without loading it until Restore is clicked', async () => {
+    const target = { kind: 'https' as const, url: 'https://saved.example/page', title: 'Saved title' }
+    const mounted = mountBrowser(undefined,
+      { initial: { ...browserAddressCheckpoint(target, 1), failure: { kind: 'crash' } } })
     expect(mounted.view.getByText(target.title)).toBeDefined()
     expect(mounted.view.getByText(target.url)).toBeDefined()
     expect(mounted.view.container.querySelector('iframe')).toBeNull()
@@ -113,7 +121,8 @@ describe('BrowserBody', () => {
       return {
         presentation: { mount: () => () => {} },
         frame: { getSnapshot: () => state.getSnapshot(), subscribe: listener => state.subscribe(listener),
-          loadUrl: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), dispose: async () => {} },
+          loadUrl: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), stop: vi.fn(), setZoom: vi.fn(),
+          dispose: async () => {} },
       }
     } })
     expect(mounted.view.getByRole('status').textContent).toContain('DNS failure')
@@ -152,17 +161,6 @@ describe('BrowserBody', () => {
     expect(frame.getAttribute('allow')).toBeNull()
     // jsdom does not reflect the iframe referrerPolicy property to its attribute.
     expect(frame.referrerPolicy).toBe('no-referrer')
-    const disableSandbox = mounted.view.getByRole('button', { name: zh['sandbox.disable'] })
-    const protectedMark = disableSandbox.querySelector('svg path:last-child')?.getAttribute('d')
-    fireEvent.click(disableSandbox)
-    await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.getAttribute('sandbox')).toBeNull() })
-    expect(mounted.view.getByRole('status').textContent).toBe(zh['sandbox.warning'])
-    const enableSandbox = mounted.view.getByRole('button', { name: zh['sandbox.enable'] })
-    expect(enableSandbox.querySelector('svg path:last-child')?.getAttribute('d')).not.toBe(protectedMark)
-    fireEvent.click(enableSandbox)
-    await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.getAttribute('sandbox')).toBe(WEB_BROWSER_SANDBOX) })
-    expect(mounted.view.getByRole('button', { name: zh['sandbox.disable'] }).querySelector('svg path:last-child')?.getAttribute('d')).toBe(protectedMark)
-
     fireEvent.change(input, { target: { value: 'https://example.com/two' } })
     fireEvent.submit(input.closest('form')!)
     await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.getAttribute('src')).toBe('https://example.com/two') })
@@ -176,6 +174,8 @@ describe('BrowserBody', () => {
     await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.getAttribute('src')).toBe('https://example.com/two') })
     expect(input).toHaveProperty('value', 'https://example.com/two')
 
+    // While a page loads the reload button is the stop button.
+    fireEvent.load(mounted.view.container.querySelector('iframe')!)
     const beforeReload = mounted.store.getSnapshot().byTab[TAB]!.request!.revision
     fireEvent.click(mounted.view.getByRole('button', { name: zh.reload }))
     expect(mounted.store.getSnapshot().byTab[TAB]!.request?.revision).toBe(beforeReload + 1)
@@ -232,7 +232,7 @@ describe('BrowserBody', () => {
     expect(mounted.view.queryByText(zh['load.failed'])).toBeNull()
   })
 
-  it('loads loopback under the default sandbox and keeps it across sandbox changes', async () => {
+  it('loads loopback under the default sandbox and offers no way to lift it', async () => {
     const mounted = mountBrowser()
     const input = mounted.view.getByRole('textbox')
     fireEvent.change(input, { target: { value: 'http://localhost:5173/' } })
@@ -240,11 +240,7 @@ describe('BrowserBody', () => {
     await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:5173/') })
     expect(mounted.view.container.querySelector('iframe')?.getAttribute('sandbox')).toBe(WEB_BROWSER_SANDBOX)
 
-    fireEvent.click(mounted.view.getByRole('button', { name: zh['sandbox.disable'] }))
-    await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.getAttribute('sandbox')).toBeNull() })
-    fireEvent.click(mounted.view.getByRole('button', { name: zh['sandbox.enable'] }))
-    await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.getAttribute('sandbox')).toBe(WEB_BROWSER_SANDBOX) })
-    expect(mounted.view.container.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:5173/')
+    expect(mounted.view.queryByRole('button', { name: /沙箱/u })).toBeNull()
   })
 
   it('opens known Web targets externally and consumes an initial typed navigation', async () => {
@@ -263,6 +259,26 @@ describe('BrowserBody', () => {
     await waitFor(() => { expect(mounted.view.getByRole('alert').textContent).toBe(zh['error.protocol']) })
     expect(input).toHaveProperty('value', 'file:/work/index.html')
     expect(mounted.view.container.querySelector('iframe')).toBeNull()
+  })
+
+  it('ignores Ctrl+Shift+F and IME keyCode 229 Enter, and re-shows a dismissed address error on resubmit', async () => {
+    const mounted = mountBrowser()
+    const input = mounted.view.getByRole('textbox')
+    const shiftFind = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ctrlKey: true, shiftKey: true, code: 'KeyF', key: 'F' })
+    expect(input.dispatchEvent(shiftFind)).toBe(true)
+
+    // oxlint-disable-next-line typescript/no-deprecated -- Some IMEs report composition only through keyCode 229.
+    const imeEnter = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', keyCode: 229 })
+    expect(input.dispatchEvent(imeEnter)).toBe(false)
+
+    fireEvent.change(input, { target: { value: 'file:/work/index.html' } })
+    fireEvent.submit(input.closest('form')!)
+    const alert = await waitFor(() => mounted.view.getByRole('alert'))
+    expect(alert.textContent).toBe(zh['error.protocol'])
+    fireEvent.click(alert.querySelector('button')!)
+    expect(mounted.view.queryByRole('alert')).toBeNull()
+    fireEvent.submit(input.closest('form')!)
+    expect((await waitFor(() => mounted.view.getByRole('alert'))).textContent).toBe(zh['error.protocol'])
   })
 
   it('reloads the latest controlled URL instead of replaying the initial URL after remount', async () => {

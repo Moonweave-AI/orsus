@@ -1,7 +1,8 @@
 /** Docs surfaces over the Space access-request, template and block-author Remotes. */
 import { useCallback, useEffect, useState } from 'react'
-import { EmptyState, SkeletonRows, Select, Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, EmptyState, SkeletonRows, Select, Button, Input } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccessRequestRecord, BlockAuthor, PageRecord } from '@moonweaveai/orsus-space/types'
+import { spaceFailureText } from './SpaceErrorBanner.tsx'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceDocsAccess.module.css'
 
@@ -58,7 +59,7 @@ export interface SpaceDocsPort {
 const LEVELS: readonly DocsAccessLevel[] = ['read', 'comment', 'write']
 
 /** Run one Host call and report a refusal as text. */
-function useCall<T>(): {
+function useCall<T>(t: SpaceTranslate): {
   readonly busy: boolean
   readonly error: string | null
   readonly run: (call: () => Promise<T>) => Promise<T | undefined>
@@ -71,12 +72,12 @@ function useCall<T>(): {
     try {
       return await call()
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      setError(spaceFailureText(failure, t))
       return undefined
     } finally {
       setBusy(false)
     }
-  }, [])
+  }, [t])
   return { busy, error, run }
 }
 
@@ -95,8 +96,8 @@ export function AccessRequests({ port, spaceId, actorId, nameOf, t }: {
 }) {
   const [requests, setRequests] = useState<readonly DocsAccessRequest[] | null>(null)
   const [levels, setLevels] = useState<Readonly<Record<string, DocsAccessLevel>>>({})
-  const load = useCall<readonly DocsAccessRequest[]>()
-  const decide = useCall<unknown>()
+  const load = useCall<readonly DocsAccessRequest[]>(t)
+  const decide = useCall<unknown>(t)
   const refresh = useCallback(async () => {
     const next = await load.run(() => port.listAccessRequests({ spaceId, actorId }))
     if (next !== undefined) setRequests(next)
@@ -113,8 +114,8 @@ export function AccessRequests({ port, spaceId, actorId, nameOf, t }: {
     request.kind === 'session' && request.pageTitle === '' ? t('docs.requests.untitledSession') : request.pageTitle
   return <section className={css.requests} aria-label={t('docs.requests.title')}>
     <h2>{t('docs.requests.title')}</h2>
-    {load.error === null ? null : <p role="alert" className={css.error}>{load.error}</p>}
-    {decide.error === null ? null : <p role="alert" className={css.error}>{decide.error}</p>}
+    {load.error === null ? null : <ErrorBar>{load.error}</ErrorBar>}
+    {decide.error === null ? null : <ErrorBar>{decide.error}</ErrorBar>}
     {requests === null ? <SkeletonRows rows={2} label={t('docs.requests.loading')} />
       : requests.length === 0 ? <p className={css.hint}>{t('docs.requests.none')}</p>
         : <ul>{requests.map(request => request.state === 'approved' ? <li key={request.id}>
@@ -149,7 +150,7 @@ export function RequestAccess({ port, spaceId, pageId, actorId, t }: {
   const [level, setLevel] = useState<DocsAccessLevel>('write')
   const [note, setNote] = useState('')
   const [open, setOpen] = useState<{ readonly id: string } | null>(null)
-  const call = useCall<{ id: string }>()
+  const call = useCall<{ id: string }>(t)
   if (open !== null) {
     return <p className={css.pending} role="status">{t('docs.request.pending')}
       <Button size="sm" variant="ghost" disabled={call.busy} onClick={() => {
@@ -171,7 +172,7 @@ export function RequestAccess({ port, spaceId, pageId, actorId, t }: {
     <Input value={note} maxLength={500} aria-label={t('docs.request.note')} placeholder={t('docs.request.note')}
       onChange={(event) => { setNote(event.target.value) }} />
     <Button variant="secondary" size="sm" type="submit" disabled={call.busy}>{t('docs.request.send')}</Button>
-    {call.error === null ? null : <p role="alert" className={css.error}>{call.error}</p>}
+    {call.error === null ? null : <ErrorBar>{call.error}</ErrorBar>}
   </form>
 }
 
@@ -188,14 +189,14 @@ export function BlockAuthors({ port, pageId, actorId, nameOf, t }: {
   readonly t: SpaceTranslate
 }) {
   const [authors, setAuthors] = useState<readonly BlockAuthor[] | null>(null)
-  const call = useCall<readonly BlockAuthor[]>()
+  const call = useCall<readonly BlockAuthor[]>(t)
   return <details className={css.authors} onToggle={(event) => {
     if (event.currentTarget.open && authors === null) {
       void call.run(() => port.blockAuthors({ pageId, actorId })).then((next) => { if (next !== undefined) setAuthors(next) })
     }
   }}>
     <summary>{t('docs.authors.title')}</summary>
-    {call.error === null ? null : <p role="alert" className={css.error}>{call.error}</p>}
+    {call.error === null ? null : <ErrorBar>{call.error}</ErrorBar>}
     {authors === null ? (call.busy ? <SkeletonRows rows={2} label={t('docs.requests.loading')} /> : null)
       : authors.length === 0 ? <p className={css.hint}>{t('docs.authors.none')}</p>
         : <ul>{countAuthors(authors).map(([id, blocks]) => <li key={id ?? ''}>
@@ -229,14 +230,14 @@ export function TemplateLibrary({ port, spaceId, actorId, onOpen, t, listedElsew
   readonly listedElsewhere?: boolean
 }) {
   const [pages, setPages] = useState<readonly (PageRecord & { id: string })[] | null>(null)
-  const call = useCall<readonly (PageRecord & { id: string })[]>()
+  const call = useCall<readonly (PageRecord & { id: string })[]>(t)
   const { run } = call
   useEffect(() => {
     void run(() => port.listTemplates({ spaceId, actorId })).then((next) => { if (next !== undefined) setPages(next) })
   }, [port, spaceId, actorId, run])
   return <section className={css.templates} aria-label={t('docs.templates.title')}>
     <h2>{t('docs.templates.title')}</h2>
-    {call.error === null ? null : <p role="alert" className={css.error}>{call.error}</p>}
+    {call.error === null ? null : <ErrorBar>{call.error}</ErrorBar>}
     {pages === null ? <SkeletonRows rows={2} label={t('docs.requests.loading')} />
       : pages.length === 0 ? listedElsewhere ? <p className={css.hint}>{t('docs.templates.none')}</p>
         : <EmptyState illustration="docs" title={t('docs.templates.none')} body={t('docs.templates.emptyBody')} />

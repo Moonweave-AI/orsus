@@ -15,7 +15,9 @@ import {
   type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { newSourceLines } from './doc-sources.ts'
 import { registerDocBlocks } from './blocks.ts'
+import { notifyMentions } from './mention-notices.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import { SpaceStateError, type DeletedPageSnapshot } from '@moonweaveai/orsus-space'
 import {
@@ -41,6 +43,8 @@ export function isDoc(page: Page): boolean {
   if (page.lifecycle === 'purged') return false
   if (page.kind === 'content') return page.bodyKind === 'prose' && (page.organizationRole === null || page.organizationRole === 'folder' || page.organizationRole === 'project' || page.organizationRole === 'wiki' || page.organizationRole === 'collection')
   if (page.kind === 'organization') {
+    // Agent creation commits the internal index before the resident charter exists.
+    if (page.organizationRole === 'index') return false
     if (page.organizationRole === 'project' && page.bodyKind !== 'prose') return false
     return true
   }
@@ -117,7 +121,7 @@ function docReferencesFromText(
   const { activeById: byId, activeByTitle: byTitle } = resolvedIndex
   const targets = new Set<string>()
   for (const match of scanEntityRefs(text)) {
-    if ((match.ref.kind === DOC_KIND || match.ref.kind === 'page') && match.ref.id !== selfId && byId.has(match.ref.id)) {
+    if ((match.ref.kind === DOC_KIND || match.ref.kind === 'db' || match.ref.kind === 'page') && match.ref.id !== selfId && byId.has(match.ref.id)) {
       targets.add(match.ref.id)
     }
   }
@@ -328,12 +332,15 @@ function entity(
     who: resolveShareWho(ports, granteeOf(grant), page.spaceId),
     role: grant.level === 'edit' ? 'edit' as const : 'view' as const,
   }))
-  const head = ports.space.listRevisions(page.id).find(revision => revision.id === page.headRevisionId)
+  const revisions = ports.space.listRevisions(page.id)
+  const head = revisions.find(revision => revision.id === page.headRevisionId)
   const headText = head?.text ?? ''
   const agent = meta?.agent ?? page.assigneeAgentId
   const kind = docKind(page)
   const resolvedOwner = resolveDocAuthorId(ports, page.spaceId, meta?.owner, index)
-  const resolvedBy = resolveDocAuthorId(ports, page.spaceId, page.createdBy, index)
+  // An agent creates pages with the authority of the person it works for; the first version names the agent.
+  const firstAuthor = page.createdBy === null ? undefined : revisions.find(revision => revision.sequence === 1)?.authorPrincipalId
+  const resolvedBy = resolveDocAuthorId(ports, page.spaceId, firstAuthor ?? page.createdBy, index)
   const effectiveCover = meta?.cover ?? (page.cover ?? undefined)
   const excerpt = extractDocExcerpt(headText)
   const restrictedBy = restrictedAncestorOf(ports, page)
@@ -791,6 +798,20 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
   const accessInput = sk.object(accessFields, { description: 'Choose whether a document keeps its own access list.' })
   type AccessInput = InferObject<typeof accessFields>
 
+  const sourceFields = {
+    id: docIdField,
+    items: sk.array(sk.struct({
+      sourceUrl: sk.string({ trim: true, min: 1, max: 8192, description: 'Stable HTTP(S) URL of this individual source item.' }),
+      text: sk.string({ trim: true, min: 1, max: 8000, description: 'Plain text title or concise summary.' }),
+    }), {
+      min: 1, max: 100,
+      description: 'Entries in display order. Each needs sourceUrl and text.',
+      example: [{ sourceUrl: 'https://example.com/article', text: 'Article title' }],
+    }),
+  }
+  const sourceInput = sk.object(sourceFields, { description: 'Append only new source links to an existing page, retaining its current contents.' })
+  type SourceInput = InferObject<typeof sourceFields>
+
   const writeFields = {
     id: docIdField,
     text: sk.prose({ max: 2_000_000, description: 'Markdown body content to write, append, or place under a section heading.' }),
@@ -858,7 +879,10 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
       lockKeys: (_input, actor) => [docSpaceLockKey(actor.spaceId)],
       input: createInput,
       plan(input, actor) {
-        if (input.parent != null) ownDoc(ports, input.parent, actor)
+        if (input.parent != null) {
+          ownDoc(ports, input.parent, actor)
+          requireAction(ports, input.parent, actor, 'write')
+        }
         // Normalize legacy `folder` requests to editable `page` documents (Everything-is-a-Page).
         const kind: 'page' | 'db' = input.kind === 'db' ? 'db' : 'page'
         const requestId = input.requestId ?? randomUUID()
@@ -893,7 +917,8 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               && parentPage.organizationRole === 'database'
               && parentPage.lifecycle !== 'purged'
             const createPayload = {
-              spaceId: actor.spaceId, title: input.title, parentId: input.parent ?? null, actorId: effectiveActorId, requestId,
+              spaceId: actor.spaceId, title: input.title, parentId: input.parent ?? null, actorId: effectiveActorId,
+              authorPrincipalId: actor.id, requestId,
               kind: kind === 'page' ? 'content' as const : 'organization' as const, bodyKind: 'prose' as const,
               mediaType: 'text/markdown', text: initialText,
               ...kind === 'page' ? {} : { organizationRole: 'database' as const },
@@ -986,7 +1011,10 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
       input: moveInput,
       plan(input, actor) {
         const before = ownDoc(ports, input.id, actor)
-        if (input.parent !== null) ownDoc(ports, input.parent, actor)
+        if (input.parent !== null) {
+          ownDoc(ports, input.parent, actor)
+          requireAction(ports, input.parent, actor, 'write')
+        }
         return {
           target: target(before),
           text: { key: 'doc.moved', params: { title: before.title } },
@@ -1127,7 +1155,17 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         const collectRestoreScope = () => {
           const members = ports.space.listPages(actor.spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'trashed'
             && page.id !== root.id && ports.domain.table('doc_trash').get(page.id)?.with === root.id).map(page => page.id)
-          const ids = [root.id, ...members]
+          // A page is restored below its old parent only when that parent is active again, so parents go first.
+          const depth = (id: string): number => {
+            const seen = new Set<string>()
+            for (let at = ports.space.getPage(id); at !== undefined && at.id !== root.id && !seen.has(at.id);) {
+              seen.add(at.id)
+              const above = at.previousParentId ?? at.parentId
+              at = above === null ? undefined : ports.space.getPage(above)
+            }
+            return seen.size
+          }
+          const ids = [root.id, ...members.toSorted((a, b) => depth(a) - depth(b))]
           const detachedRows = new Map<string, NonNullable<DocTrashRow['detachedRow']>>()
           for (const id of ids) {
             const detached = ports.domain.table('doc_trash').get(id)?.detachedRow
@@ -1308,6 +1346,50 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         }
       },
     } satisfies ActionDefinition<AccessInput, null>),
+    workspace.registerAction('appendDocSources', {
+      authority: 'routine',
+      area: 'knowledge',
+      kind: DOC_KIND,
+      summary: 'Append text and source URLs to an existing page once per source. Returns added and skipped counts.',
+      lockKeys: docLockKey,
+      input: sourceInput,
+      plan(input, actor) {
+        const authorize = () => {
+          const page = ownDoc(ports, input.id, actor)
+          if (page.lifecycle !== 'active' || docKind(page) !== 'page') throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+          requireAction(ports, page.id, actor, 'read')
+          requireAction(ports, page.id, actor, 'write')
+          return page
+        }
+        const doc = authorize()
+        return {
+          target: target(doc),
+          text: { key: 'doc.written', params: { title: doc.title } },
+          async apply() {
+            const page = authorize()
+            const head = ports.space.listRevisions(page.id).find(revision => revision.id === page.headRevisionId)
+            if (!head || head.text === null) throw new WorkspaceActionInvalid({ key: 'knowledge.changed' })
+            const lines = newSourceLines(head.text, input.items)
+            const value = { id: page.id, added: lines.length, skipped: input.items.length - lines.length }
+            if (lines.length === 0) return { value: { ...value, headRevisionId: head.id }, patches: [] }
+            // Adjacent ledger blocks contribute one newline. Keep existing block IDs and rich content.
+            const blocks = [...head.blocks]
+            const empty = blocks.length === 1 && blocks[0]?.type === 'paragraph' && blocks[0].text === ''
+            const separator = head.text === '' ? '' : head.text.endsWith('\n') ? '\n' : '\n\n'
+            const suffix = separator + lines.join('\n')
+            const nextText = head.text + suffix
+            if (nextText.length > 2_000_000) throw new WorkspaceActionInvalid({ key: 'doc.too-large' })
+            if (empty) blocks[0] = { id: blocks[0]!.id, type: 'paragraph', text: suffix }
+            else blocks.push({ id: randomUUID(), type: 'paragraph', text: blocks.length === 0 ? nextText : suffix.replace(/^\n/u, '') })
+            const revision = await guard(() => ports.space.appendRevision(page.id, head.id, {}, {
+              blocks, authorPrincipalId: actor.id, preconditions: { authorize },
+            }))
+            await workspace.indexEntityRefs(actor.spaceId, { kind: DOC_KIND, id: page.id, title: page.title }, [revision.text ?? ''])
+            return { value: { ...value, headRevisionId: revision.id }, patches: [putPatch(ports, page.id)] }
+          },
+        }
+      },
+    } satisfies ActionDefinition<SourceInput, { id: string; headRevisionId: string; added: number; skipped: number }>),
     workspace.registerAction('writeDoc', {
       authority: 'routine',
       aliases: ['updateDoc', 'editDoc'],
@@ -1353,6 +1435,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               }))
             }
             await workspace.indexEntityRefs(actor.spaceId, { kind: DOC_KIND, id: input.id, title: latestPage.title }, [nextText])
+            await notifyMentions(ports, actor, input.id, 'page', nextText, existing)
             return { value: { id: input.id, headRevisionId: revision.id }, patches: [putPatch(ports, input.id)] }
           },
           inverse: outcome => prior === null ? undefined

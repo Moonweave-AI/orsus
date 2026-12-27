@@ -17,7 +17,7 @@ declare module '@moonweaveai/orsus-llm' {
 }
 
 import { scopeTarget } from '@moonweaveai/orsus-scope'
-import type { Session, SessionId } from '@moonweaveai/orsus-session'
+import { endsSessionGrants, type Session, type SessionId } from '@moonweaveai/orsus-session'
 import { SessionSeq } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-system-prompt'
 
@@ -158,7 +158,7 @@ function presentedFields(
   ApprovalRequest,
   'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability' | 'freshApproval'
   | 'riskTier' | 'riskLevel' | 'riskReason' | 'impactScope' | 'matchedRule' | 'agentId' | 'computerAct'
-  | 'targetFingerprint' | 'policyRevision'
+  | 'targetFingerprint' | 'policyRevision' | 'jobScoped'
 > {
   return {
     ...(req.callId === undefined ? {} : { callId: req.callId }),
@@ -177,11 +177,22 @@ function presentedFields(
     ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
     ...(req.targetFingerprint === undefined ? {} : { targetFingerprint: req.targetFingerprint }),
     ...(req.policyRevision === undefined ? {} : { policyRevision: req.policyRevision }),
+    ...(req.jobScoped === undefined ? {} : { jobScoped: req.jobScoped }),
   }
 }
 
 function freshCallKey(sessionId: SessionId, callId: ToolCallId): string {
   return `${sessionId}\0${callId}`
+}
+
+/** Whether another job ever started in the Session, so its allowances "for this session" end with their job. */
+function startsJobs(session: Session): boolean {
+  for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+    const event = session.eventAt(SessionSeq(seq))
+    if (event !== undefined && endsSessionGrants(event)) return true
+  }
+  return false
 }
 
 /**
@@ -705,9 +716,10 @@ export class ApprovalService extends Service {
     if (!freshApproval && this.effectivePolicy(session) === 'never') return 'rejected'
     // A high-risk request still honors `never` above; past it, it is approved one time only.
     const oneTime = freshApproval || isHighRiskApproval(req)
-    const effectiveReq: ApprovalRequest = oneTime && req.freshApproval !== true
+    const marked: ApprovalRequest = oneTime && req.freshApproval !== true
       ? { ...req, freshApproval: true }
       : req
+    const effectiveReq: ApprovalRequest = !oneTime && startsJobs(session) ? { ...marked, jobScoped: true } : marked
     if (oneTime) this.oneTimeRequests.add(req)
     const rootSessionId = this.resolveRootSessionId(session)
     const targetAgent = this.resolveRootAgent(req.agent)

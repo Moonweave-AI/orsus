@@ -87,6 +87,16 @@
   justify-content: center;
 }
 
+.previewOpen {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
 .previewImage {
   width: 100%;
   height: 100%;

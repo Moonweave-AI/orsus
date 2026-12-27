@@ -8,10 +8,12 @@
 import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
+import { preferredEnvironmentRecord } from '@moonweaveai/orsus-experimental-environment'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { ComputerUseChoices, Config } from './config.ts'
 import {
   fallbackContainerRuntimeReadiness,
+  assignedComputerProvider,
   readContainerRuntimeReadiness,
   resolveAgentBrowserTabs,
   resolveContainerRuntimeService,
@@ -390,10 +392,12 @@ export class ComputerUseSettingsCoordinator {
 
     const residents = (resolveResidentsService(this.ctx)?.list() ?? []).filter(resident => resident.state !== 'archived')
     const envRecords = residents.length > 0 && typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
-    const byResident = new Map<string, (typeof envRecords)[number]>()
+    const byResident = new Map<string, (typeof envRecords)[number][]>()
     for (const record of envRecords) {
-      if (record.state === 'destroyed' || record.owner.kind !== 'resident' || byResident.has(record.owner.id)) continue
-      byResident.set(record.owner.id, record)
+      if (record.state === 'destroyed' || record.owner.kind !== 'resident') continue
+      const records = byResident.get(record.owner.id)
+      if (records === undefined) byResident.set(record.owner.id, [record])
+      else records.push(record)
     }
     const browserTabs = resolveAgentBrowserTabs(this.ctx)
     const activeTab = browserTabs?.inspect(agent)
@@ -418,8 +422,12 @@ export class ComputerUseSettingsCoordinator {
 
     const agents = residents.map((resident) => {
       const name = resident.name?.trim() || resident.charter.name?.trim() || resident.id
-      const record = byResident.get(resident.id)
-      const hasComputer = resident.charter.environment?.mode === 'own' || record !== undefined
+      const selected = assignedComputerProvider(resident)
+      const image = resident.charter.environment?.request?.image
+      const record = preferredEnvironmentRecord((byResident.get(resident.id) ?? []).filter(candidate =>
+        (selected === undefined || candidate.provider === selected) && (image === undefined || candidate.image === image)))
+      const provider = record?.provider ?? selected
+      const hasComputer = provider !== undefined
       const status = record === undefined
         ? (hasComputer ? 'suspended' as const : undefined)
         : record.state === 'running'
@@ -433,12 +441,11 @@ export class ComputerUseSettingsCoordinator {
       const sizePreset: DeskSizePreset | undefined = hasComputer
         ? (cpus === undefined ? this.choices.defaultSizePreset : cpus <= 2 ? 'small' : cpus >= 8 ? 'large' : 'medium')
         : undefined
-      const provider = record?.provider ?? resident.charter.environment?.request?.provider
       const source: DeskProviderSource | undefined = !hasComputer
         ? undefined
         : provider === 'ssh'
           ? 'remote-ssh'
-          : provider?.includes('cloud') === true
+          : provider.includes('cloud')
             ? 'cloud'
             : 'local-docker'
       return {

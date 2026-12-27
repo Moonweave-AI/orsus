@@ -2,17 +2,17 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { formatEntityMarkdownLink, parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import {
   Copy, CornerDownRight, Ellipsis, Forward, ListTodo, MessageSquareQuote, MessageSquareReply, Pencil, Pin, PinOff, SmilePlus,
-  SquareTerminal, Trash2, Undo2, Zap,
+  SquarePlus, SquareTerminal, ListChecks, Trash2, Undo2,
 } from 'lucide-react'
-import {
-  ConfirmDialog, EntityChip, IntelligentMarkdown, MenuSurface, kit, type MarkdownLabels,
+import { ErrorBar,
+  EntityChip, IntelligentMarkdown, MenuSurface, kit, type MarkdownLabels,
   IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconPinOutlineRegular, IconTrashOutlineRegular,
-  isComposingKey,
+  isComposingKey, toolDisplayName,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, IconButton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
 import type { MessageEntity, PersonEntity } from './entities.ts'
-import type { GroupActiveWave, GroupLiveActivity, GroupWaveStatus, GroupWaveStepView, MessageTraceStep } from '../kinds.ts'
+import type { GroupActiveWave, GroupLiveActivity, GroupWaveStepView, MessageTraceStep } from '../kinds.ts'
 import { EMOJI, dayKey, dayLabel, hhmm, reactionsOf, type Directory } from './model.ts'
 import { PersonAvatar } from './Faces.tsx'
 import { AttachmentCard } from './Attachments.tsx'
@@ -164,7 +164,11 @@ export interface MsgActionsProps {
   readonly onThread: () => void
   readonly onPin: () => void
   readonly onEdit: () => void
-  readonly onDelete: () => void
+  readonly onDelete?: (() => void) | undefined
+  /** Deleting removes it for everybody, not only from the reader's view. */
+  readonly forAll?: boolean | undefined
+  /** Start selecting several messages with this one. */
+  readonly onSelectMessage?: (() => void) | undefined
   /** Opens the forward dialog; the item is absent without it. */
   readonly onForward?: (() => void) | undefined
   /** The member is a viewer of the Space: the toolbar only names the author. */
@@ -173,12 +177,20 @@ export interface MsgActionsProps {
 
 /** Props of {@link messageMenu}. */
 export interface MessageMenuProps {
+  /** Delete the message. */
+  readonly onDelete?: (() => void) | undefined
+  /** Deleting removes it for everybody, not only from the reader's view. */
+  readonly forAll?: boolean | undefined
+  /** Start selecting several messages with this one. */
+  readonly onSelectMessage?: (() => void) | undefined
   readonly t: MessagesT
   readonly text: string
   /** Puts the message into the composer as a quotation; absent for a viewer of the Space, who may only copy. */
   readonly onQuote?: (() => void) | undefined
-  /** Opens a work session from this message; the item is absent without it. */
+  /** Opens the conversation's work session; the item is absent without it. */
   readonly onSession?: (() => void) | undefined
+  /** Starts another work session although one may exist; the item is absent without it. */
+  readonly onNewSession?: (() => void) | undefined
   /** Opens the task dialog; the item is absent without it. */
   readonly onTask?: (() => void) | undefined
 }
@@ -188,7 +200,8 @@ export interface MessageMenuProps {
  * @param props - message text and callbacks.
  * @returns the menu rows.
  */
-export function messageMenu({ t, text, onQuote, onSession, onTask }: MessageMenuProps): kit.MenuEntry[] {
+export function messageMenu({
+  t, text, onQuote, onSession, onNewSession, onTask, onDelete, forAll, onSelectMessage }: MessageMenuProps): kit.MenuEntry[] {
   return [
     ...(onQuote === undefined ? [] : [{ id: 'quote', label: t('quoteInComposer'), icon: MessageSquareQuote, onSelect: onQuote }]),
     // A refused clipboard write leaves the message on screen for manual selection.
@@ -196,6 +209,10 @@ export function messageMenu({ t, text, onQuote, onSession, onTask }: MessageMenu
     ...(onTask === undefined && onSession === undefined ? [] : [{ type: 'sep' as const }]),
     ...(onTask === undefined ? [] : [{ id: 'task', label: t('makeThisATask'), icon: ListTodo, onSelect: onTask }]),
     ...(onSession === undefined ? [] : [{ id: 'session', label: t('startSessionFromHere'), icon: SquareTerminal, onSelect: onSession }]),
+    ...(onNewSession === undefined ? [] : [{ id: 'session-new', label: t('startNewSessionFromHere'), icon: SquarePlus, onSelect: onNewSession }]),
+    ...(onSelectMessage === undefined ? [] : [{ id: 'select', label: t('selectMessages'), icon: ListChecks, onSelect: onSelectMessage }]),
+    ...(onDelete === undefined ? []
+      : [{ id: 'delete', label: t(forAll === true ? 'delete' : 'deleteForMe'), icon: Trash2, danger: true, onSelect: onDelete }]),
   ]
 }
 
@@ -206,7 +223,7 @@ export function messageMenu({ t, text, onQuote, onSession, onTask }: MessageMenu
  * @returns the toolbar.
  */
 export function MsgActions({
-  t, message, mine, author, onReact, onThread, onPin, onEdit, onDelete, onForward, readOnly,
+  t, message, mine, author, onReact, onThread, onPin, onEdit, onDelete, forAll, onSelectMessage, onForward, readOnly,
 }: MsgActionsProps) {
   const [picking, setPicking] = useState(false)
   const by = author !== undefined && <span className={`${css.caption} ${css.c4} ${css.actor}`}>{t('by', { author })}</span>
@@ -216,10 +233,11 @@ export function MsgActions({
     { id: 'thread', label: t('replyInThread'), icon: MessageSquareReply, onSelect: onThread },
     { id: 'pin', label: pinned ? t('unpin') : t('pinMessage'), icon: pinned ? PinOff : Pin, onSelect: onPin },
     ...(onForward === undefined ? [] : [{ id: 'forward', label: t('forwardTo2'), icon: Forward, onSelect: onForward }]),
-    ...(message.card ? [] : [
+    ...(onSelectMessage === undefined ? [] : [{ id: 'select', label: t('selectMessages'), icon: ListChecks, onSelect: onSelectMessage }]),
+    ...(message.card || onDelete === undefined ? [] : [
       { type: 'sep' as const },
       ...(mine && message.forwardedFrom === undefined ? [{ id: 'edit', label: t('edit'), icon: Pencil, onSelect: onEdit }] : []),
-      { id: 'delete', label: t('delete'), icon: Trash2, danger: true, onSelect: onDelete },
+      { id: 'delete', label: t(forAll === true ? 'delete' : 'deleteForMe'), icon: Trash2, danger: true, onSelect: onDelete },
     ]),
   ]
   return (
@@ -423,34 +441,6 @@ export function EditBox({ t, initial, dir, onSave, onCancel }: EditBoxProps) {
   )
 }
 
-/** Props of {@link DeleteDialog}. */
-export interface DeleteDialogProps {
-  readonly t: MessagesT
-  /** Display name of the author. */
-  readonly who: string
-  readonly replyCount: number
-  readonly pinned: boolean
-  readonly onConfirm: () => void
-  readonly onClose: () => void
-}
-
-/**
- * Confirmation of a message delete with its consequences.
- * @param props - author, consequences and callbacks.
- * @returns the dialog.
- */
-export function DeleteDialog({ t, who, replyCount, pinned, onConfirm, onClose }: DeleteDialogProps) {
-  return (
-    <ConfirmDialog title={t('deleteThisMessage')} confirmLabel={t('delete')} cancelLabel={t('cancel')}
-      closeLabel={t('close')} onClose={onClose} onConfirm={onConfirm}>
-      {t('sMessageIsHiddenFor', { who })}
-      {replyCount > 0 && ` ${t('itsThreadRepliesAreDeleted', { replyCount })}`}
-      {pinned && ` ${t('itIsRemovedFromPinned')}`}
-      {' '}{t('theTextStaysInThe')}
-    </ConfirmDialog>
-  )
-}
-
 /** Props of {@link ThreadPanel}. */
 export interface ThreadPanelProps {
   readonly t: MessagesT
@@ -543,40 +533,15 @@ export function ThreadPanel({ t, dir, parent, replies, onReply, onClose, locked 
   )
 }
 
-function waveStatusText(t: MessagesT, status: GroupWaveStatus): string {
-  switch (status) {
-    case 'todo': return t('wave.status.todo')
-    case 'running': return t('wave.status.running')
-    case 'input-required': return t('wave.status.inputRequired')
-    case 'verifying': return t('wave.status.verifying')
-    case 'done': return t('wave.status.done')
-    case 'stopped': return t('wave.status.stopped')
-    case 'failed': return t('wave.status.failed')
-  }
-}
-
 function activityPhaseShort(t: MessagesT, activity: GroupLiveActivity): string {
   switch (activity.phase) {
     case 'streaming': return t('stream.streaming')
     case 'tool': return activity.currentToolLabel !== undefined && activity.currentToolLabel !== ''
-      ? t('stream.callingTool', { tool: activity.currentToolLabel })
+      ? t('stream.callingTool', { tool: toolDisplayName(activity.currentToolLabel) })
       : t('stream.callingToolGeneric')
     case 'planning': return t('stream.planning')
     case 'waiting-approval': return t('stream.waitingApproval')
     case 'thinking': return t('stream.thinking')
-  }
-}
-
-function activityHeadline(t: MessagesT, dir: Directory, activity: GroupLiveActivity): string {
-  const agent = activity.agentName ?? dir.name(activity.agentId)
-  switch (activity.phase) {
-    case 'streaming': return t('wave.activityStreaming', { agent })
-    case 'tool': return activity.currentToolLabel !== undefined && activity.currentToolLabel !== ''
-      ? t('wave.activityTool', { agent, tool: activity.currentToolLabel })
-      : t('wave.activityToolGeneric', { agent })
-    case 'planning': return t('wave.activityPlanning', { agent })
-    case 'waiting-approval': return t('wave.activityWaitingApproval', { agent })
-    case 'thinking': return t('wave.activityThinking', { agent })
   }
 }
 
@@ -587,129 +552,6 @@ function activityHeadline(t: MessagesT, dir: Directory, activity: GroupLiveActiv
  */
 export function isWaveActive(wave: GroupActiveWave | undefined): wave is GroupActiveWave {
   return wave !== undefined && wave.status !== 'done' && wave.status !== 'stopped' && wave.status !== 'failed'
-}
-
-/** Props of {@link WaveActivityCapsule}. */
-export interface WaveActivityCapsuleProps {
-  readonly t: MessagesT
-  readonly dir: Directory
-  readonly groupId: string
-  readonly activeWave?: GroupActiveWave | undefined
-  readonly liveActivities?: readonly GroupLiveActivity[] | undefined
-}
-
-/**
- * Collapsible Linear-style wave and live activity capsule rendered above the composer.
- * Clicking toggles the step list and exposes a one-click jump to the Swarm lane view.
- * @param props - translator, directory, conversation id, active wave, and live agent activities.
- * @returns the collapsible capsule, or null when no wave or live activity is active.
- */
-export function WaveActivityCapsule({ t, dir, groupId, activeWave, liveActivities }: WaveActivityCapsuleProps) {
-  const [expanded, setExpanded] = useState(false)
-  const waveActive = isWaveActive(activeWave)
-  const activities = liveActivities ?? []
-  if (!waveActive && activities.length === 0) return null
-
-  const primary = activities[0]
-  const capsuleParts: string[] = []
-  if (waveActive) {
-    capsuleParts.push(t('wave.capsuleTitle'))
-    const total = activeWave.steps.length
-    if (total > 0) {
-      const activeCount = activeWave.steps.filter(step => step.status === 'running' || step.status === 'verifying').length
-      const doneCount = activeWave.steps.filter(step => step.status === 'done').length
-      if (activeWave.mode === 'parallel-split' || activeWave.mode === 'mixed-human-agent-dag') {
-        capsuleParts.push(t('wave.capsuleParallel', { active: activeCount > 0 ? activeCount : doneCount, total }))
-      } else {
-        capsuleParts.push(t('wave.capsuleSteps', { done: doneCount, total }))
-      }
-    }
-    if (primary !== undefined) {
-      capsuleParts.push(activityHeadline(t, dir, primary))
-    }
-  } else if (primary !== undefined) {
-    capsuleParts.push(activityHeadline(t, dir, primary))
-  } else {
-    capsuleParts.push(t('wave.capsuleThinking'))
-  }
-
-  const openSwarmLane = (): void => {
-    window.dispatchEvent(new CustomEvent('orsus:open-swarm-wave', {
-      detail: { waveId: activeWave?.waveId, groupId },
-    }))
-  }
-
-  return (
-    <div className={css.waveCapsuleBox} data-testid="wave-activity-capsule">
-      <button
-        type="button"
-        className={css.waveCapsuleBtn}
-        aria-expanded={expanded}
-        aria-label={t('wave.expandAria')}
-        onClick={() => { setExpanded(open => !open) }}
-      >
-        <span className={css.waveBolt}><Zap size={14} /></span>
-        <span className={`${css.grow} ${css.trunc}`}>{capsuleParts.join(' · ')}</span>
-        <IconChevronDownOutlineRegular size={12} className={css.chev} />
-      </button>
-      {expanded && (
-        <div className={css.wavePanel} data-testid="wave-activity-panel">
-          {waveActive && activeWave.summary.trim() !== '' && (
-            <div className={css.waveSummary}>{activeWave.summary}</div>
-          )}
-          <div className={css.waveStepList}>
-            {waveActive
-              ? activeWave.steps.map(step => (
-                <div key={step.stepId} className={css.waveStepRow} data-wave-step={step.stepId}>
-                  <PersonAvatar
-                    dir={dir}
-                    id={step.assigneeId}
-                    size={20}
-                    state={step.status === 'running' ? 'working' : step.status === 'input-required' ? 'waiting' : undefined}
-                    live={step.status === 'running'}
-                  />
-                  <div className={css.waveStepBody}>
-                    <div className={css.waveStepTitle}>
-                      <span className={css.trunc}>{step.assigneeName ?? dir.name(step.assigneeId)}</span>
-                      <span className={css.c3}>·</span>
-                      <span className={css.trunc}>{step.title}</span>
-                    </div>
-                    {step.objective.trim() !== '' && <div className={css.waveStepObj}>{step.objective}</div>}
-                  </div>
-                  <span className={css.waveBadge} data-status={step.status}>{waveStatusText(t, step.status)}</span>
-                </div>
-              ))
-              : activities.map(activity => (
-                <div key={activity.agentId} className={css.waveStepRow} data-wave-activity={activity.agentId}>
-                  <PersonAvatar
-                    dir={dir}
-                    id={activity.agentId}
-                    size={20}
-                    state={activity.phase === 'tool' ? 'working' : activity.phase === 'waiting-approval' ? 'waiting' : 'thinking'}
-                    live
-                  />
-                  <div className={css.waveStepBody}>
-                    <div className={css.waveStepTitle}>
-                      <span className={css.trunc}>{activity.agentName ?? dir.name(activity.agentId)}</span>
-                      {activity.stepTitle !== undefined && activity.stepTitle !== '' && (
-                        <>
-                          <span className={css.c3}>·</span>
-                          <span className={css.trunc}>{activity.stepTitle}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <span className={css.waveBadge} data-status="running">{activityPhaseShort(t, activity)}</span>
-                </div>
-              ))}
-          </div>
-          <div className={css.waveFoot}>
-            <Button size="xs" variant="secondary" onClick={openSwarmLane}>{t('wave.openSwarmLane')}</Button>
-          </div>
-        </div>
-      )}
-    </div>
-  )
 }
 
 function isVisibleWorkSessionId(sessionId: string | undefined): sessionId is string {
@@ -775,7 +617,7 @@ export function ExecutionTraceBar({ t, dir, steps, live, onOpenWorkSession }: Ex
             return (
               <div key={`${step.tool}:${index}`} className={css.traceStepRow} data-trace-step={step.tool}>
                 <div className={css.traceStepHead}>
-                  <span className={css.traceTool}>{step.tool}</span>
+                  <span className={css.traceTool}>{toolDisplayName(step.tool)}</span>
                   {dur !== undefined && <span className={css.traceDuration}>{dur}</span>}
                   {collaborators.length > 0 && (
                     <span className={`${css.caption} ${css.c3}`}>
@@ -981,7 +823,7 @@ export function ElicitationGateCard({ t, dir, waveId, step, onRespond }: Elicita
           {t('elicitation.abort')}
         </Button>
       </div>
-      {failed && <p className={css.elicitError} role="alert">{t('elicitation.failed')}</p>}
+      {failed && <ErrorBar onDismiss={() => { setFailed(false) }}>{t('elicitation.failed')}</ErrorBar>}
     </section>
   )
 }

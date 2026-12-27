@@ -102,10 +102,38 @@ export function latestQuestionSource(source: SessionEventSource): ObservableSnap
       for (let index = entries.length - 1; index >= 0; index -= 1) {
         const event = entries[index]?.event
         if (event?.type !== 'user/message') continue
+        // Recalled memory and other injected context are user messages too; only what a person sent counts.
+        const kind = (event.data as { readonly source?: { readonly kind: string } }).source?.kind
+        if (kind !== undefined && kind !== 'user') continue
         const text = event.data.content.map(block => block.type === 'text' ? block.text : '').join('').trim()
         if (text !== '') return text
       }
       return undefined
+    },
+  }
+}
+
+/**
+ * Observe what a side chat hands to the main conversation: the latest question and, once given, its answer.
+ * @param source - event window of the Session.
+ * @returns the text, or undefined while the loaded window holds no message with text.
+ */
+export function latestExchangeSource(source: SessionEventSource): ObservableSnapshot<string | undefined> {
+  const question = latestQuestionSource(source)
+  return {
+    subscribe: listener => source.subscribe(listener),
+    getSnapshot: () => {
+      const asked = question.getSnapshot()
+      if (asked === undefined) return undefined
+      const { entries } = source.getSnapshot()
+      for (let index = entries.length - 1; index >= 0; index -= 1) {
+        const event = entries[index]?.event
+        if (event?.type === 'user/message') break
+        if (event?.type !== 'assistant/message') continue
+        const answer = event.data.message.content.map(block => block.type === 'text' ? block.text : '').join('').trim()
+        if (answer !== '') return `${asked}\n\n${answer}`
+      }
+      return asked
     },
   }
 }

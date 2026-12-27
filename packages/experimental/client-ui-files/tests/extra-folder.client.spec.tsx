@@ -165,6 +165,220 @@ describe('Extra components', () => {
     expect(onOpen).toHaveBeenCalledWith('unopened', 3)
   })
 
+  describe('read-only folder picker', () => {
+    const folder = (name: string, children: object[] = []) => ({ kind: 'directory', name, values: () => children.values() })
+    const select = async (root: object, close: () => void) => {
+      const picker = vi.fn(async () => root)
+      vi.stubGlobal('showDirectoryPicker', picker)
+      render(<FilesProvider t={t}><UploadDialog s={getFs()} dir={null} onClose={close} /><FilesToasts /></FilesProvider>)
+      fireEvent.click(screen.getByRole('button', { name: t('importFolder') }))
+      await settle()
+      expect(picker).toHaveBeenCalledWith({ mode: 'read' })
+    }
+    afterEach(() => { vi.unstubAllGlobals() })
+
+    it('creates an empty root once and keeps its existing namesake', async () => {
+      const b = setup({ file: [file('existing', { kind: 'folder', name: 'empty' })] })
+      const close = vi.fn()
+      await select(folder('empty'), close)
+      expect(screen.getByText(/Empty folder/)).toBeTruthy()
+      fireEvent.click(screen.getByText(t('upload', { length: 1 })))
+      await settle()
+      expect(b.calls.map(c => c.input)).toEqual([{ parent: null, name: 'empty (2)', folder: true }])
+      expect(screen.getByText(t('uploadedEntries', { length: 1 }))).toBeTruthy()
+      expect(close).toHaveBeenCalledOnce()
+    })
+
+    it('keeps a nested empty leaf and file under a single root', async () => {
+      const b = setup()
+      const close = vi.fn()
+      const note = { name: 'note.md', kind: 'file', getFile: async () => new File(['hi'], 'note.md') }
+      await select(folder('root', [folder('sub', [folder('empty'), note])]), close)
+      expect(screen.getByText('root/sub/empty')).toBeTruthy()
+      expect(screen.getByText('root/sub/note.md')).toBeTruthy()
+      fireEvent.click(screen.getByText(t('upload', { length: 2 })))
+      await settle()
+      expect(b.calls.map(c => c.input)).toEqual([
+        { parent: null, name: 'root', folder: true },
+        { parent: 'new-1', name: 'sub', folder: true },
+        { parent: 'new-2', name: 'empty', folder: true },
+        { parent: 'new-2', name: 'note.md', folder: false, body: 'hi' },
+      ])
+      expect(close).toHaveBeenCalledOnce()
+    })
+
+    it('retains a refused empty folder for explicit retry without reporting success', async () => {
+      const b = setup()
+      b.ws.act.mockResolvedValueOnce(failure('refused'))
+      const close = vi.fn()
+      await select(folder('empty'), close)
+      fireEvent.click(screen.getByText(t('upload', { length: 1 })))
+      await settle()
+      expect(close).not.toHaveBeenCalled()
+      expect(screen.queryByText(t('uploadedEntries', { length: 1 }))).toBeNull()
+      fireEvent.click(screen.getByText(t('upload', { length: 1 })))
+      await settle()
+      expect(close).toHaveBeenCalledOnce()
+    })
+
+    it('discards a partial scan when a descendant cannot be read', async () => {
+      const b = setup()
+      await select(folder('root', [folder('empty'), { kind: 'file', name: 'missing', getFile: async () => { throw new Error('gone') } }]), vi.fn())
+      expect(screen.getByText(t('uploadReadFailed'))).toBeTruthy()
+      expect(screen.queryByRole('listitem')).toBeNull()
+      expect(b.calls).toEqual([])
+    })
+
+    it('stops a pending folder scan on close', async () => {
+      const b = setup()
+      const pending = Promise.withResolvers<File>()
+      const close = vi.fn()
+      const next = vi.fn()
+      await select(folder('root', [{ kind: 'file', name: 'item', getFile: () => pending.promise }, { kind: 'file', name: 'next', getFile: next }]), close)
+      fireEvent.click(screen.getByRole('button', { name: t('close') }))
+      expect(close).toHaveBeenCalledOnce()
+      pending.resolve(new File([], 'item'))
+      await settle()
+      expect(next).not.toHaveBeenCalled()
+      expect(b.calls).toEqual([])
+    })
+  })
+
+  it('explains the file-only fallback and never reports an empty selection as imported', async () => {
+    const b = setup()
+    const close = vi.fn()
+    render(<FilesProvider t={t}><UploadDialog s={getFs()} dir={null} onClose={close} /></FilesProvider>)
+    expect(screen.getByText(t('uploadNoEmptyFolders'))).toBeTruthy()
+    fireEvent.change(document.querySelector('input[webkitdirectory]')!, { target: { files: [] } })
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: t('upload2') }).disabled).toBe(true)
+    expect(close).not.toHaveBeenCalled()
+    expect(b.calls).toEqual([])
+  })
+
+  it('imports a native folder into the selected parent with one shared directory and original binary bytes', async () => {
+    const b = setup({ file: [file('docs', { name: 'docs', kind: 'folder' })] })
+    const importBytes = vi.fn(async () => {})
+    Object.assign(b.runtime, { importBytes })
+    const close = vi.fn()
+    render(<FilesProvider t={t}><UploadDialog s={getFs()} dir="docs" onClose={close} /></FilesProvider>)
+    const image = new File([new Uint8Array([0, 255])], 'art.png')
+    const note = new File(['test'], 'note.md')
+    for (const item of [image, note]) Object.defineProperty(item, 'webkitRelativePath', { value: 'album/2026/' + item.name })
+    fireEvent.change(document.querySelector('input[webkitdirectory]')!, { target: { files: [image, note] } })
+    expect(screen.getByText('album/2026/art.png')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('upload', { length: 2 }) }))
+    await settle()
+    expect(importBytes).toHaveBeenCalledWith('docs/album/2026/art.png', image)
+    expect(b.calls.filter(c => c.name === 'createFile').map(c => c.input)).toEqual([
+      { parent: 'docs', name: 'album', folder: true },
+      { parent: 'new-1', name: '2026', folder: true },
+      { parent: 'new-2', name: 'note.md', folder: false, body: 'test' },
+    ])
+    expect(b.calls.at(-1)?.name).toBe('syncFiles')
+    expect(close).toHaveBeenCalledOnce()
+  })
+
+  it('creates the parent folders of a binary-only folder before the byte upload', async () => {
+    const b = setup({ file: [file('p', { name: 'Photos', kind: 'folder' })] })
+    const importBytes = vi.fn(async () => {})
+    Object.assign(b.runtime, { importBytes })
+    render(<FilesProvider t={t}><UploadDialog s={getFs()} dir={null} onClose={vi.fn()} /></FilesProvider>)
+    const image = new File([new Uint8Array([0])], '图.png')
+    Object.defineProperty(image, 'webkitRelativePath', { value: 'photos/旅行/图.png' })
+    fireEvent.change(document.querySelector('input[webkitdirectory]')!, { target: { files: [image] } })
+    fireEvent.click(screen.getByRole('button', { name: t('upload', { length: 1 }) }))
+    await settle()
+    expect(b.calls.filter(c => c.name === 'createFile').map(c => c.input)).toEqual([{ parent: 'p', name: '旅行', folder: true }])
+    expect(importBytes).toHaveBeenCalledWith('Photos/旅行/图.png', image)
+  })
+
+  it('keeps a drop on the upload dialog away from the page behind it', async () => {
+    setup()
+    const outer = vi.fn()
+    render(<div onDrop={outer}><FilesProvider t={t}><UploadDialog s={getFs()} dir={null} onClose={vi.fn()} /></FilesProvider></div>)
+    fireEvent.drop(screen.getByRole('dialog'), { dataTransfer: { types: ['Files'], files: [new File(['x'], 'one.md')], items: [] } })
+    await settle()
+    expect(outer).not.toHaveBeenCalled()
+    expect(screen.getAllByText('one.md')).toHaveLength(1)
+  })
+
+  it('closes after all 225 copies are confirmed even while the file list refresh is pending', async () => {
+    const refresh = Promise.withResolvers<ReturnType<typeof applied>>()
+    const b = setup({}, { syncFiles: () => refresh.promise })
+    const importBytes = vi.fn(async (path: string) => path)
+    Object.assign(b.runtime, { importBytes })
+    const close = vi.fn()
+    render(<FilesProvider t={t}><UploadDialog s={getFs()} dir={null} onClose={close} /></FilesProvider>)
+    const files = Array.from({ length: 225 }, (_, index) => new File([], String(index) + '.png'))
+    fireEvent.change(document.querySelector('input[type=file]')!, { target: { files } })
+    expect(document.querySelector('.lucide-check')).toBeNull()
+    fireEvent.click(screen.getByText(t('upload', { length: files.length })))
+    await settle()
+    expect(close).toHaveBeenCalledOnce()
+    expect(importBytes.mock.calls.map(([path]) => path)).toEqual(files.map(item => item.name))
+    expect(b.calls.map(call => call.name)).toEqual(['syncFiles'])
+    refresh.resolve(applied({}))
+    await settle()
+    expect(close).toHaveBeenCalledOnce()
+  })
+
+  it.each(['cancel', 'close'] as const)('stops the queue on %s without waiting for the current copy', async (button) => {
+    const b = setup()
+    const pending = Promise.withResolvers<undefined>()
+    const importBytes = vi.fn<(path: string) => Promise<void>>().mockResolvedValueOnce(undefined).mockReturnValue(pending.promise)
+    Object.assign(b.runtime, { importBytes })
+    const close = vi.fn()
+    render(<FilesProvider t={t}><UploadDialog s={getFs()} dir={null} onClose={close} /><FilesToasts /></FilesProvider>)
+    const files = ['one.png', 'two.png', 'three.png'].map(name => new File([], name))
+    fireEvent.change(document.querySelector('input[type=file]')!, { target: { files } })
+    fireEvent.click(screen.getByText(t('upload', { length: files.length })))
+    await settle()
+    expect(screen.getByText(t('uploadProgress', { count: 1, total: 3 }))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t(button) }))
+    expect(close).toHaveBeenCalledOnce()
+    expect(screen.getByText(t('uploadStopped', { count: 1, name: 'two.png' }))).toBeTruthy()
+    pending.resolve(undefined)
+    await settle()
+    expect(importBytes.mock.calls.map(([path]) => path)).toEqual(['one.png', 'two.png'])
+    expect(close).toHaveBeenCalledOnce()
+    expect(b.calls.map(call => call.name)).toEqual(['syncFiles'])
+  })
+
+  it('keeps only failed copies after a partial import and does not repeat completed work', async () => {
+    const b = setup()
+    const importBytes = vi.fn<(path: string, file: File) => Promise<void>>().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue(undefined)
+    Object.assign(b.runtime, { importBytes })
+    const close = vi.fn()
+    render(<FilesProvider t={t}><UploadDialog s={getFs()} dir={null} onClose={close} /></FilesProvider>)
+    const files = [new File([], 'one.png'), new File([], 'two.png')]
+    fireEvent.change(document.querySelector('input[type=file]')!, { target: { files } })
+    fireEvent.click(screen.getByRole('button', { name: t('upload', { length: 2 }) }))
+    await settle()
+    expect(close).not.toHaveBeenCalled()
+    expect(screen.queryByText('two.png')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe(t('uploadRetryHint'))
+    fireEvent.click(screen.getByRole('button', { name: t('upload', { length: 1 }) }))
+    await settle()
+    expect(importBytes.mock.calls.map(call => call[0])).toEqual(['one.png', 'two.png', 'one.png'])
+    expect(close).toHaveBeenCalledOnce()
+  })
+
+  it('refuses parent segments and keeps unreadable files available for retry', async () => {
+    const b = setup()
+    const close = vi.fn()
+    render(<FilesProvider t={t}><UploadDialog s={getFs()} dir={null} onClose={close} /></FilesProvider>)
+    const invalid = new File([], 'skip.txt')
+    Object.defineProperty(invalid, 'webkitRelativePath', { value: '../skip.txt' })
+    const note = new File([], 'note.md')
+    Object.defineProperty(note, 'arrayBuffer', { value: async () => { throw new Error('gone') } })
+    fireEvent.change(document.querySelector('input[webkitdirectory]')!, { target: { files: [invalid, note] } })
+    fireEvent.click(screen.getByRole('button', { name: t('upload', { length: 1 }) }))
+    await settle()
+    expect(b.calls).toEqual([])
+    expect(close).not.toHaveBeenCalled()
+    expect(screen.getByText('note.md')).toBeTruthy()
+  })
+
   it('uploads files handling ok, dup (replace/both/skip), big and unsupported types', async () => {
     const b = setup({
       file: [
@@ -209,7 +423,10 @@ describe('Extra components', () => {
     await settle()
     expect(b.calls.map(c => c.name)).toContain('writeFile')
     expect(b.calls.map(c => c.name)).toContain('createFile')
-    expect(onClose).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.queryByText('fresh.md')).toBeNull()
+    expect(screen.getByText('huge.md')).toBeTruthy()
+    expect(screen.getByText('app.exe')).toBeTruthy()
 
     // Test keep-both on duplicate with extension and dot-leading name, plus null files and refused write/create
     rerender(<FilesProvider t={t}><UploadDialog s={getFs()} dir={null} onClose={onClose} /></FilesProvider>)
@@ -430,7 +647,7 @@ describe('FolderView', () => {
     b.bodies.set('a', '# Alpha')
     b.bodies.set('c', '# Inside')
 
-    // Empty folder phase: New file and New folder buttons; mounting stays in the right-click menu the hint names
+    // Empty folder phase: New file and New folder buttons; mounting remains available from the context menu
     rerender(
       <FilesProvider t={t}>
         <FolderView s={getFs()} dir="empty-dir" phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={onRetry} onUpload={onUpload} />
@@ -497,7 +714,8 @@ describe('FolderView', () => {
     // Toolbar buttons: trash, upload, New (drafts a file name in the list head)
     fireEvent.click(screen.getByRole('button', { name: t('recentlyDeleted') }))
     expect(getFs().dlg).toEqual({ kind: 'trash', id: '' })
-    fireEvent.click(screen.getByRole('button', { name: t('upload2') }))
+    fireEvent.click(screen.getByRole('button', { name: t('fileActions') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: t('uploadFiles') }))
     expect(onUpload).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: t('new') }))
     rerender(
@@ -526,8 +744,11 @@ describe('FolderView', () => {
     // Row click, double click, Enter key, non-Enter key
     const items = screen.getAllByRole('listitem')
     fireEvent.click(items[0]!)
-    fireEvent.doubleClick(items[0]!)
     expect(onEnter).toHaveBeenCalledWith('sub')
+    fireEvent.click(items[0]!, { detail: 2 })
+    expect(onEnter).toHaveBeenCalledTimes(1)
+    fireEvent.click(items[2]!)
+    expect(onOpenFile).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(items[2]!, { key: 'a' })
     fireEvent.keyDown(items[2]!, { key: 'Enter' })
     expect(onOpenFile).toHaveBeenCalled()
@@ -597,8 +818,9 @@ describe('FolderView', () => {
     // Grid view
     fireEvent.click(screen.getByRole('button', { name: t('grid') }))
     const card = screen.getAllByRole('listitem').find(c => c.textContent?.includes('beta.txt'))!
+    onOpenFile.mockClear()
     fireEvent.click(card)
-    fireEvent.doubleClick(card)
+    expect(onOpenFile).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(card, { key: 'Enter' })
     fireEvent.keyDown(card, { key: 'a' })
 
@@ -621,12 +843,67 @@ describe('FolderView', () => {
 })
 
 describe('FolderView actions', () => {
-  interface FolderProps { dir?: string | null; onEnter?: (id: string) => void; onOpenFile?: (id: string) => void }
+  interface FolderProps { dir?: string | null; onEnter?: (id: string) => void; onOpenFile?: (id: string, pin?: boolean) => void }
   function Folder({ dir = null, onEnter = () => undefined, onOpenFile = () => undefined }: FolderProps) {
     return <FolderView s={useFs()} dir={dir} phase="ok" onOpenFile={onOpenFile} onEnter={onEnter} onRetry={() => undefined} onUpload={() => undefined} />
   }
   const view = (props: FolderProps = {}) => render(<FilesProvider t={t}><Folder {...props} /><FilesToasts /></FilesProvider>)
   const openBackgroundMenu = () => { fireEvent.contextMenu(screen.getByLabelText(t('filterFiles'))) }
+
+  it.each(['grid', 'list'])('previews one click and pins a double click or Enter in %s', (layout) => {
+    setup({ file: [file('one', { name: 'one.md' }), file('two', { name: 'two.md' })] })
+    vi.useFakeTimers()
+    try {
+      const onOpenFile = vi.fn()
+      const result = view({ onOpenFile })
+      if (layout === 'grid') fireEvent.click(screen.getByRole('button', { name: t('grid') }))
+      const [one, two] = screen.getAllByRole('listitem')
+      fireEvent.click(one!, { detail: 1 })
+      expect(onOpenFile).not.toHaveBeenCalled()
+      act(() => { vi.advanceTimersByTime(500) })
+      expect(onOpenFile.mock.calls).toEqual([['one', false]])
+      fireEvent.click(two!, { detail: 1 })
+      fireEvent.click(two!, { detail: 2 })
+      fireEvent.doubleClick(two!)
+      act(() => { vi.advanceTimersByTime(500) })
+      expect(onOpenFile.mock.calls).toEqual([['one', false], ['two', true]])
+      fireEvent.click(one!, { detail: 1 })
+      fireEvent.keyDown(one!, { key: 'Enter' })
+      act(() => { vi.advanceTimersByTime(500) })
+      expect(onOpenFile.mock.calls).toEqual([['one', false], ['two', true], ['one', true]])
+      fireEvent.click(two!, { detail: 1 })
+      result.unmount()
+      act(() => { vi.advanceTimersByTime(500) })
+      expect(onOpenFile).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('navigates, checks multiple rows and renames without a pending preview taking focus', () => {
+    setup({ file: [file('one', { name: 'one.md' }), file('two', { name: 'two.md' })] })
+    vi.useFakeTimers()
+    try {
+      const onOpenFile = vi.fn()
+      view({ onOpenFile })
+      const [one, two] = screen.getAllByRole('listitem')
+      fireEvent.click(one!, { detail: 1 })
+      fireEvent.keyDown(one!, { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(two)
+      fireEvent.keyDown(two!, { key: ' ' })
+      fireEvent.click(one!, { metaKey: true })
+      expect(screen.getAllByRole('button', { pressed: true, name: /\.md/ })).toHaveLength(2)
+      fireEvent.keyDown(two!, { key: 'Home' })
+      expect(document.activeElement).toBe(one)
+      fireEvent.keyDown(one!, { key: 'F2' })
+      fireEvent.keyDown(screen.getByLabelText(t('newName')), { key: 'Escape' })
+      expect(document.activeElement).toBe(one)
+      act(() => { vi.advanceTimersByTime(500) })
+      expect(onOpenFile).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   it('starts a file, a folder or a mount from the right-click menu and from the empty folder', async () => {
     const b = setup({ file: [] })

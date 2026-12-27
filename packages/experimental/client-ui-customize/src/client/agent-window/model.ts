@@ -7,7 +7,7 @@ import type { DirectoryView } from '@moonweaveai/orsus-experimental-integrations
 import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { AutomationHistoryEntry, AutomationItem, CustomizeModel } from '../controller.ts'
-import type { CustomizeKey, CustomizeT } from '../locales.ts'
+import type { CustomizeT } from '../locales.ts'
 import { connectionsOf, type AutomationConnection } from '../automations/apps.ts'
 import {
   actionWords, conditionWords, emptyForm, formOf, operationOf, outsideActions, triggerWords,
@@ -400,7 +400,6 @@ function buildFlowParts(
   form: RuleForm,
   names: Names,
   directory: DirectoryView | undefined,
-  t: AgentWindowT,
 ): readonly FlowPart[] {
   const triggerText = triggerWords(form.trigger, names)
   const triggerApp = form.trigger.type === 'integration' ? appBadgeOf(form.trigger.connection, directory) : {}
@@ -411,19 +410,9 @@ function buildFlowParts(
     ...triggerApp,
   }
 
+  // A rule without a condition shows none: "runs every time" tells the member nothing.
   const condText = conditionWords(form, names)
-  const secondText = condText !== ''
-    ? condText
-    : form.trigger.type === 'integration' && form.trigger.connection !== ''
-      ? (names.connections.find(item => item.id === form.trigger.connection)?.label ?? t('card.anyEvent'))
-      : form.trigger.type === 'chat' && form.trigger.channel !== ''
-        ? form.trigger.channel
-        : t('card.anyEvent')
-  const second: FlowPart = {
-    kind: 'condition',
-    text: secondText,
-    ...(condText === '' && form.trigger.type === 'integration' ? triggerApp : {}),
-  }
+  const second: readonly FlowPart[] = condText === '' ? [] : [{ kind: 'condition', text: condText }]
 
   const firstAction = form.actions[0]
   const actionText = form.actions.length === 0
@@ -440,7 +429,7 @@ function buildFlowParts(
     ...actionApp,
   }
 
-  return [first, second, third]
+  return [first, ...second, third]
 }
 
 function formFromArgs(props: ToolCallOwnerProps, fallbackTitle: string): RuleForm {
@@ -486,7 +475,7 @@ export function deriveAutomationCardModel(input: {
   const { props, model, directory, t, customizeT } = input
   const connections = connectionsOfDirectory(directory)
   const agents = model.agents.map(agent => ({ id: agent.id, name: agent.name }))
-  const names: Names = { t: customizeT, connections, agents }
+  const names: Names = { t: customizeT, connections, agents, groups: model.replyGroups }
   const draftedForm = formFromArgs(props, t('card.fallbackName'))
 
   if (props.phase === 'preparing' || props.phase === 'start') {
@@ -494,7 +483,7 @@ export function deriveAutomationCardModel(input: {
       phase: 'setting-up',
       title: draftedForm.title,
       form: draftedForm,
-      flow: buildFlowParts(draftedForm, names, directory, t),
+      flow: buildFlowParts(draftedForm, names, directory),
       running: false,
       hasRunBefore: false,
       outsideCount: outsideActions(draftedForm.actions, connections).length,
@@ -506,7 +495,7 @@ export function deriveAutomationCardModel(input: {
       phase: 'stopped',
       title: draftedForm.title,
       form: draftedForm,
-      flow: buildFlowParts(draftedForm, names, directory, t),
+      flow: buildFlowParts(draftedForm, names, directory),
       running: false,
       hasRunBefore: false,
       outsideCount: outsideActions(draftedForm.actions, connections).length,
@@ -522,7 +511,7 @@ export function deriveAutomationCardModel(input: {
       phase: 'error',
       title: draftedForm.title,
       form: draftedForm,
-      flow: buildFlowParts(draftedForm, names, directory, t),
+      flow: buildFlowParts(draftedForm, names, directory),
       running: false,
       hasRunBefore: false,
       outsideCount: outsideActions(draftedForm.actions, connections).length,
@@ -539,7 +528,7 @@ export function deriveAutomationCardModel(input: {
       ruleId,
       title: draftedForm.title,
       form: draftedForm,
-      flow: buildFlowParts(draftedForm, names, directory, t),
+      flow: buildFlowParts(draftedForm, names, directory),
       running: false,
       hasRunBefore: false,
       outsideCount: outsideActions(draftedForm.actions, connections).length,
@@ -561,28 +550,9 @@ export function deriveAutomationCardModel(input: {
     title: liveRule?.title ?? activeForm.title,
     ...(liveRule === undefined ? {} : { liveRule }),
     form: activeForm,
-    flow: buildFlowParts(activeForm, names, directory, t),
+    flow: buildFlowParts(activeForm, names, directory),
     running,
     hasRunBefore,
     outsideCount,
   }
-}
-
-/**
- * Format the outcome of `testAutomation` into a localized dry-run sentence.
- * @param customizeT - Customize namespace translator.
- * @param value - JSON payload returned by `testAutomation`.
- * @returns plain-language summary noting what would run and that nothing was sent.
- */
-export function formatDryRunResult(customizeT: CustomizeT, value: unknown): string {
-  const result = isJsonRecord(value) ? value : {}
-  const rawSteps = result['wouldRun']
-  const steps = Array.isArray(rawSteps) ? rawSteps.filter((step): step is string => typeof step === 'string') : []
-  const passed = result['conditionsPassed'] !== false && result['matched'] !== false && steps.length > 0
-  const base = !passed
-    ? customizeT('au.dry.skip')
-    : customizeT('au.dry.run', {
-      steps: steps.map(step => customizeT(`au.act.${step}` as CustomizeKey)).join(customizeT('au.w.list')),
-    })
-  return result['needsApproval'] === true ? `${base} ${customizeT('au.dry.approval')}` : base
 }

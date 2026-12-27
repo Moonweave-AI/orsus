@@ -11,24 +11,24 @@ const t = (key: SpaceKey, values?: Record<string, string | number>): string =>
   Object.entries(values ?? {}).reduce<string>((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), en[key])
 const click = (role: string, name: string) => { fireEvent.click(screen.getByRole(role, { name })) }
 
-it('saves a product glyph under its stored name, offers upload and removes', () => {
+it('saves a catalog icon with its colour, offers upload and removes', () => {
   const onChange = vi.fn()
   const onUpload = vi.fn()
-  render(<SpaceIconPicker value="icon:IconClockOutlineRegular" t={t} onChange={onChange} onUpload={onUpload} />)
-  const clock = screen.getByRole('button', { name: t('icon.named', { name: 'Clock' }) })
-  expect(clock.getAttribute('aria-pressed')).toBe('true')
-  fireEvent.click(clock)
-  click('button', en['page.removeIcon'])
+  render(<SpaceIconPicker value="icon:lucide:rocket:default" t={t} onChange={onChange} onUpload={onUpload} />)
+  expect(screen.getByRole('button', { name: 'launch' }).getAttribute('aria-pressed')).toBe('true')
+  click('radio', 'Blue')
+  click('button', 'launch')
+  click('button', 'Remove icon')
   click('tab', en['icon.tab.upload'])
   click('button', en['icon.uploadImage'])
-  expect(onChange.mock.calls).toEqual([['icon:IconClockOutlineRegular'], [null]])
+  expect(onChange.mock.calls).toEqual([['icon:lucide:rocket:blue'], [null]])
   expect(onUpload).toHaveBeenCalledOnce()
 })
 
 it('saves a plain emoji with the chosen skin tone', () => {
   const onChange = vi.fn()
   render(<SpaceIconPicker value="🚀" t={t} onChange={onChange} />)
-  fireEvent.change(screen.getByRole('searchbox', { name: en['icon.searchEmoji'] }), { target: { value: 'waving hand' } })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search emoji' }), { target: { value: 'waving hand' } })
   click('button', en['icon.skin.neutral'])
   click('radio', en['icon.skin.dark'])
   click('button', '👋🏿')

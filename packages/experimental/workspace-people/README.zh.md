@@ -55,9 +55,11 @@ MCP 清单中的连接器共用一份当前 profile 插入的条目标识集合�
 
 权限与实验室一致。`inviteMember`、`removeMember`、`setAccess`、`retireAgent`、`restoreAgent` 和 `deleteSpace` 为敏感动作：成员直接执行，非 Full 的智能体需要请求批准。其他动作为常规动作。成员必须是空间所有者或管理员；智能体的资格由生命周期服务检查。`retireAgent` 和 `removeMember` 接受 `reassignTo`，即接收离开者目标的人（智能体归档时目标原本交给决定归档的成员，`removeMember` 则交给执行者）。两者都会结束该人的角色任命和团队负责人身份，智能体归档还会暂停其计划和自动化并结束其许可。它们以 `in-use` 停止，每个角色、所负责团队、目标、许可和已启用自动化各对应一条绑定，带 `force` 时执行。需要空间主体的成员动作（`inviteMember`、`removeMember`、`setMemberRole`、`createSpace`）会以 `people.human-only` 拒绝智能体操作者。
 
-`about`、`avatar`、`title`、`duties`，以及成员的 `email`，由本包保存在其领域的 `profile` 表中，每人一行，人员实体会携带它们。`createAgent` 和 `updateAgent` 接受前四项，`updateMember` 接受全部五项，空字符串或空列表会清除该字段。字符串为单语言，`duties` 保留实验室的行（`id`、`text`、`cadence`、`on`），但不执行它们。目前没有服务存储的人员字段（`updateAgent` 的 `roleId` 和 `paused`、`updateMember` 的 `roleId`，以及 `createAgent` 和 `inviteMember` 的显式 `id`）会以 `person.field-unsupported` 并附字段名被拒绝，不会被静默丢弃。 资料操作接受最长为 256 个字符的头像引用，其中包括当前头像选择器生成的引用。
+`about`、`avatar`、`title`，以及成员的 `email`，由本包保存在其领域的 `profile` 表中，每人一行，人员实体会携带它们。`createAgent` 和 `updateAgent` 接受前三项，`updateMember` 接受全部四项，空字符串会清除该字段。字符串为单语言。早期版本存储的 `duties` 列表可以照常读取，不再显示，也不再修改。目前没有服务存储的人员字段（`updateAgent` 的 `roleId` 和 `paused`、`updateMember` 的 `roleId`，以及 `createAgent` 和 `inviteMember` 的显式 `id`）会以 `person.field-unsupported` 并附字段名被拒绝，不会被静默丢弃。 资料操作接受最长为 256 个字符的头像引用，其中包括当前头像选择器生成的引用。
 
 `plugin` 类型读取插件管理器（`ctx.pluginManager`，可选）和 MCP 资源运行时（`ctx.mcpResources`，可选）；两者都没有时不提供任何行。插件包行来自启动时和每次插件动作之后取得的快照，因此其他界面安装的插件包会在下一次插件动作或重启后出现。`installPlugin` 先检查安装规格，再安装，并在给出 `approvedBuilds` 时一并传入；有待批准的构建脚本时以 `invalid` 和 `plugin.builds-pending` 返回，并带上包名。它是敏感动作，`removePlugin` 也是：它先从每个持有该插件授权的活跃智能体移除授权（批准的后果行统计这些智能体），再移除插件包；撤销按记录的安装规格重新安装。安装随附或被管理器保护的插件包，`removePlugin` 以 `plugin.protected` 拒绝，改用 `setPluginEnabled` 开关。`expireConnectorAuth` 在 `connector` 表中记录过期，并向空间的所有者和管理员发出一条收件箱提醒，返回提醒的 id。`reauthConnector` 仅限成员（智能体得到 `forbidden` 和 `approve.own`）：它发起该服务器的 OAuth 登录，成员需要在授权服务器完成时返回 `{status: 'redirect', authorizationUrl}`，否则重新连接并清除过期记录、处理提醒，返回 `{status: 'authorized'}`。对不是连接器的行，两者都返回 `invalid`。
+
+共享目录从注册表中对应的提供方读取内置技能正文。目录不共享本机和项目技能的正文，提供方无法加载时正文留空。
 
 技能存放在 `skill` 表中，限于其作者所在的空间。开启、不是草稿且不在回收站的技能，会以其英文名的 kebab-case 形式注册到技能注册表（`ctx.skills`，可选），英文描述和正文作为指令，智能体因此可以加载它；每个技能动作之后都会同步注册，启动时也会重新注册。`createSkill` 在名称为空时返回 `skill.name-empty`，在另一个未删除技能已有该英文名时返回 `skill.name-taken`，其撤销把技能移入回收站。`assignSkill` 把智能体记录在技能行上，不写入智能体的章程。`deleteSkill` 和 `restoreSkill` 把技能移入回收站或移回。
 
@@ -68,6 +70,10 @@ MCP 清单中的连接器共用一份当前 profile 插入的条目标识集合�
 `purge` 只注册一次，用于 `person`：它用 `drop` 补丁把已退役的智能体移出 person 类型，其日志仍留在驻留者处，`restoreAgent` 可使其恢复。它是敏感动作，没有撤销，对未退役的智能体（`purge.not-retired`）、成员（空间保留成员记录）和实验室的其他类型（`purge.kind-unsupported`）一律拒绝。
 
 加载失败的 bundle 行在 `error` 中携带拒绝代码；插件管理器给出说明文字时，另在 `errorDetail` 中携带。只有读取该行的 Space 所有者或管理员会收到 `errorDetail`，其中的凭据已隐藏，主目录写作 `~`；成员、访客、智能体和广播的补丁只得到代码，因此应用补丁的页面要到下一次读取后才重新显示这段文字。
+
+插件加载期间，随包技能行的 `providerModule` 记录注册该技能的加载器模块。注册表变化时目录会刷新，本地技能正文不共享。
+
+`readSkillFile` 按 `id` 和 `path` 返回技能中的一个文件。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

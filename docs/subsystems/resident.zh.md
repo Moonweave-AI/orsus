@@ -112,6 +112,45 @@ amendCharter?( manager: AgentManager, residentId: string, expectedRevision: numb
 
 Source: [`packages/experimental/resident-profile-controller/src/agent-lifecycle-service.ts`](../../packages/experimental/resident-profile-controller/src/agent-lifecycle-service.ts)
 
+<a id="ctxagentstates--agentstates"></a>
+
+### `ctx.agentStates` — `AgentStates`
+
+Live per-Session bookkeeping and the projection of it, per viewer, onto agents.
+
+```ts cordis-catalog
+/** Follow Session and Agent events for as long as the plugin is mounted. */
+start(): void
+
+/**
+ * Observe changes. A time limit can also change the answer without any event, so followers re-read periodically.
+ * @param listener - called after a state may have changed.
+ * @returns disposer.
+ */
+onChange(listener: () => void): () => void
+
+/** Tell followers to re-read. */
+changed(): void
+
+/**
+ * Read the state of every agent the viewer may read, and of the built-in agent.
+ * @param spaceId - Space of the viewer.
+ * @param viewer - human principal.
+ * @returns one entry per agent, archived agents included.
+ */
+list(spaceId: string, viewer: string): AgentStateView[]
+
+/**
+ * Read the state of one agent.
+ * @param residentId - agent.
+ * @param viewer - human principal.
+ * @returns the state, or undefined when the agent does not exist or the viewer may not read it.
+ */
+read(residentId: string, viewer: string): AgentStateView | undefined
+```
+
+Source: [`packages/experimental/resident-profile-controller/src/agent-state.ts`](../../packages/experimental/resident-profile-controller/src/agent-state.ts)
+
 <a id="ctxknowledgepage--knowledgecontroller"></a>
 
 ### `ctx.knowledgePage` — `KnowledgeController`

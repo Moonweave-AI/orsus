@@ -70,15 +70,34 @@ async function boot(platform: ShortcutPlatform = 'macos', runtime: 'desktop' | '
 }
 
 describe('ui-sidebar-browser apply', () => {
+  it('follows the chat setting for where links open, outside the chat too', async () => {
+    const h = await boot()
+    const openTab = vi.fn()
+    Object.assign(h.sidebar, { openTab })
+    let linkOpening = 'sidebar'
+    const forms = h.fiber.ctx.root
+    forms.provide('configForms', { get: () => ({ getSnapshot: () => ({ value: { linkOpening } }) }) } as never)
+    const request = (): boolean => window.dispatchEvent(new CustomEvent('orsus:open-link',
+      { detail: { url: 'https://example.com/' }, cancelable: true }))
+    await vi.waitFor(() => { expect(request()).toBe(false) })
+    linkOpening = 'new-tab'
+    openTab.mockClear()
+    await vi.waitFor(() => { expect(request()).toBe(true) })
+    expect(openTab).not.toHaveBeenCalled()
+  })
+
   it.each([0, 1])('binds and rebinds session controllers under desktop protocol %s', async (protocolVersion) => {
     const acquire = vi.fn(async () => ({ lease: 'test-lease' as DesktopBrowserLeaseId, partition: 'test-partition' }))
     const bridge: DesktopBrowserBridge = {
       acquire,
       release: vi.fn(async () => {}),
       onOpenRequested: vi.fn(() => () => {}),
+      control: vi.fn(async () => {}),
+      subscribe: vi.fn(() => () => {}),
     }
     vi.stubGlobal('orsusDesktop', { protocolVersion, browser: bridge })
     const h = await boot()
+    expect(h.tabs.get(BROWSER_KIND)?.blankPageKind).toBeUndefined()
     expect(h.tabs.get(BROWSER_KIND)?.keepMounted).toBe(protocolVersion === 1)
     const injectFace = h.registered.find(entry => entry.name === 'sidebar.right.pane.tab')!.inject as
       (sessionId: string, actions: Parameters<BrowserInjected['rebind']>[0]) => BrowserInjected
@@ -132,7 +151,7 @@ describe('ui-sidebar-browser apply', () => {
     })
     expect(registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
       ['sidebar.right.pane.tab', BROWSER_ID, 'sidebarBrowser', BrowserBody],
-      ['sidebar.right.pane.tab.title', BROWSER_ID, undefined, BrowserTitle],
+      ['sidebar.right.pane.tab.title', BROWSER_ID, 'sidebarBrowser', BrowserTitle],
     ])
     expect(registered[0]?.store).toBeDefined()
     expect(registered[0]?.inject).toBeTypeOf('function')

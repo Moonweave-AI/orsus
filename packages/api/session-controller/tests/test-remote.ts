@@ -61,6 +61,8 @@ import type {
   SessionContextBudgetValue,
   SessionSetCompactionThresholdRequest,
   SessionRenameRequest,
+  SessionRepairRequest,
+  SessionRepairValue,
   SessionRenameValue,
   SessionSearchRequest,
   SessionSearchValue,
@@ -86,6 +88,7 @@ export interface TestSessionRemote {
   contextBudget(request: SessionContextBudgetRequest): Promise<RemoteResult<SessionContextBudgetValue>>
   setCompactionThreshold(request: SessionSetCompactionThresholdRequest): Promise<RemoteResult<void>>
   allowFolder(request: SessionAllowFolderRequest): Promise<RemoteResult<SessionAllowFolderValue>>
+  repair(request: SessionRepairRequest, signal?: AbortSignal): Promise<RemoteResult<SessionRepairValue>>
   fork(request: SessionForkRequest): Promise<RemoteResult<SessionForkValue>>
   prompt(request: SessionPromptRequest, signal?: AbortSignal): Promise<RemoteResult<SessionPromptValue>>
   attachment(request: SessionAttachmentRequest): Promise<RemoteResult<SessionAttachmentValue>>
@@ -381,6 +384,7 @@ export function createSessionTestRemote(
     contextBudget: request => remoteResult(() => direct.contextBudget(request)),
     setCompactionThreshold: request => remoteResult(() => direct.setCompactionThreshold(request)),
     allowFolder: request => remoteResult(() => direct.allowFolder(request)),
+    repair: (request, signal = new AbortController().signal) => remoteResult(() => direct.repair(request, signal), signal),
     fork: request => remoteResult(() => direct.fork(request)),
     prompt: (request, signal = new AbortController().signal) => remoteResult(
       () => direct.prompt(request, signal),

@@ -1,13 +1,14 @@
 /**
  * `'Pick up again'` cards (recent sessions, opened pages, Space docs, and files) and the compact
- * `'While you were away'` & agent notes (digests, thoughts) section.
+ * `'While you were away'` section with what agents found on their own.
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/PickupAndAway
  */
 
 import { useState, type ReactNode } from 'react'
 import {
-  Button, EntityRichText, IconCloseOutlineRegular, IconDocumentOutlineRegular,
+  Button, EntityRichText, IconDocumentOutlineRegular,
   IconTile, Skeleton, Toast, kit,
+  formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { HomeFields } from './entity.ts'
@@ -16,15 +17,6 @@ import type { HomeTranslate } from './model.ts'
 import type { HomeRecent, RecentPages } from './recents.ts'
 import type { HomePickupCard } from './workspace-types.ts'
 import css from './Home.module.css'
-
-const LEGACY_DEBUG_SUMMARY_RE = /^workspace\s+(?:tasks|goals|projects)\s*\(/iu
-
-function isLegacyDebugInsight(title: string | undefined, body: string | undefined): boolean {
-  const normalizedTitle = (title ?? '').trim().toLowerCase()
-  const normalizedBody = (body ?? '').trim()
-  if (normalizedTitle === 'cold-start' || normalizedTitle === 'idle-exploration') return true
-  return LEGACY_DEBUG_SUMMARY_RE.test(normalizedBody) || normalizedBody.includes('Workspace tasks (')
-}
 
 /** Props of {@link PickupSection}. */
 export interface PickupSectionProps {
@@ -126,34 +118,26 @@ export interface AwayAndNotesSectionProps {
   readonly t: HomeTranslate
   readonly home: HomeFields | undefined
   readonly locked?: string | undefined
-  readonly openInbox?: (() => void) | undefined
+  readonly openSession?: ((sessionId: string) => void) | undefined
   readonly openProjects?: (() => void) | undefined
   readonly onAct: (action: string, input: { readonly id: string } | { readonly at: number }, okText: string) => Promise<boolean>
 }
 
 /**
- * Render what happened while away and notes from agents (digests, thoughts) as a compact section when non-empty.
- * @param props - away runs, proactive summary, and action runner.
+ * Render what happened while away and one line per agent that found something on its own.
+ * @param props - away runs, agent results, and action runner.
  * @returns the compact section, or `null` when both are empty.
  */
 export function AwayAndNotesSection({
-  t, home, locked, openInbox, openProjects, onAct,
+  t, home, locked, openSession, openProjects, onAct,
 }: AwayAndNotesSectionProps): ReactNode {
-  const [dismissedIcebreakerId, setDismissedIcebreakerId] = kit.useRemembered<string | null>('home.icebreaker', null)
   if (home === undefined) return null
 
   const away = home.away ?? []
-  const proactive = home.proactive
-  const visibleIcebreaker = proactive?.icebreaker !== undefined
-    && proactive.icebreaker.id !== dismissedIcebreakerId
-    && !isLegacyDebugInsight(proactive.icebreaker.title, proactive.icebreaker.summary)
-    ? proactive.icebreaker : undefined
-  const visibleDigests = (proactive?.digests ?? []).filter(item => !isLegacyDebugInsight(item.title, item.body))
-  const visibleThoughts = (proactive?.thoughts ?? []).filter(th => !isLegacyDebugInsight(th.topic, th.summary))
-  const hasProactive = visibleIcebreaker !== undefined || visibleDigests.length > 0 || visibleThoughts.length > 0
+  const worksAlone = home.worksAlone ?? []
   const hasAway = away.length > 0
 
-  if (!hasAway && !hasProactive) return null
+  if (!hasAway && worksAlone.length === 0) return null
 
   return (
     <section className={css.secFull} aria-label={t('section.away')}>
@@ -165,9 +149,9 @@ export function AwayAndNotesSection({
           })}>
             {away.map(row => (
               <button key={row.id} type="button" className={css.awayR} disabled={openProjects === undefined} onClick={openProjects}>
-                {row.who !== undefined && <kit.PersonAvatar id={row.who.id} kind={row.who.kind} name={row.who.name} size={20} />}
+                {row.who !== undefined && <kit.PersonAvatar id={row.who.id} kind={row.who.kind} name={row.who.name || formatUiPrimitiveText(row.who.kind === 'agent' ? 'gone.agent' : 'gone.person')} size={20} />}
                 <span className={`${css.uiReg} ${css.c2} ${css.grow}`}>
-                  {row.who !== undefined && <><span className={css.c1} style={{ fontWeight: 500 }}>{row.who.name}</span>{' '}</>}
+                  {row.who !== undefined && <><span className={css.c1} style={{ fontWeight: 500 }}>{row.who.name || formatUiPrimitiveText(row.who.kind === 'agent' ? 'gone.agent' : 'gone.person')}</span>{' '}</>}
                   <span className={css.c1} style={row.who === undefined ? { fontWeight: 500 } : undefined}>{row.title}</span>
                 </span>
                 <span className={css.st} data-v={row.outcome === 'failed' ? 'danger' : 'success'}>
@@ -185,67 +169,20 @@ export function AwayAndNotesSection({
         </div>
       )}
 
-      {hasProactive && proactive !== undefined && (
-        <div className={css.proactiveWrap} data-home-proactive="">
-          <div className={css.secH}>
-            <h2 id="home-proactive" className={css.heading}>{t('proactive.home.title')}</h2>
-            {proactive.runningTasks > 0 && (
-              <span className={`${css.caption} ${css.c3}`}>
-                {t('proactive.home.running', { count: proactive.runningTasks })}
+      {worksAlone.length > 0 && (
+        <div className={css.aloneCard} data-home-works-alone="">
+          {worksAlone.map(row => (
+            <div key={row.id} className={css.awayR}>
+              <kit.PersonAvatar id={row.id} kind="agent" name={row.name} size={20} />
+              <span className={`${css.uiReg} ${css.c2} ${css.grow} ${css.trunc}`}>
+                <span className={css.c1} style={{ fontWeight: 500 }}>{row.name}</span>{' '}
+                <EntityRichText text={row.summary} />
               </span>
-            )}
-          </div>
-          <div className={css.proactiveCard}>
-            {visibleIcebreaker !== undefined && (
-              <div className={css.proactiveRow}>
-                <div className={`${css.col} ${css.grow} ${css.proactiveCopy}`}>
-                  <span className={css.proactiveTitle}>{visibleIcebreaker.title}</span>
-                  <p className={css.proactiveBody}><EntityRichText text={visibleIcebreaker.summary} /></p>
-                </div>
-                <div className={css.proactiveActions}>
-                  {openInbox !== undefined && (
-                    <Button size="xs" variant="ghost" onClick={openInbox}>{t('needs.review')}</Button>
-                  )}
-                  <kit.IconButton icon={IconCloseOutlineRegular} label={t('proactive.action.dismiss')} size="xs"
-                    onClick={() => { setDismissedIcebreakerId(visibleIcebreaker.id) }} />
-                </div>
-              </div>
-            )}
-            {visibleDigests.map(item => (
-              <div key={item.id} className={css.proactiveRow}>
-                <div className={`${css.col} ${css.grow} ${css.proactiveCopy}`}>
-                  <span className={css.proactiveTitle}>{item.title}</span>
-                  <p className={css.proactiveBody}><EntityRichText text={item.body} /></p>
-                </div>
-                <div className={css.proactiveActions}>
-                  <Button disabled={locked !== undefined} title={locked} size="xs" variant="secondary"
-                    onClick={() => { void onAct('promoteDigest', { id: item.id }, t('proactive.action.promoted')) }}>
-                    {t('proactive.action.promote')}
-                  </Button>
-                  <kit.IconButton icon={IconCloseOutlineRegular} label={t('proactive.action.dismiss')} size="xs"
-                    disabled={locked !== undefined}
-                    onClick={() => { void onAct('dismissDigest', { id: item.id }, t('proactive.action.dismissed')) }} />
-                </div>
-              </div>
-            ))}
-            {visibleThoughts.map(thought => (
-              <div key={thought.id} className={css.proactiveRow}>
-                <div className={`${css.col} ${css.grow} ${css.proactiveCopy}`}>
-                  <span className={css.proactiveTitle}>{thought.topic}</span>
-                  <p className={css.proactiveBody}><EntityRichText text={thought.summary} /></p>
-                </div>
-                <div className={css.proactiveActions}>
-                  <Button disabled={locked !== undefined} title={locked} size="xs" variant="ghost"
-                    onClick={() => { void onAct('promoteThought', { id: thought.id }, t('proactive.action.promoted')) }}>
-                    {t('proactive.action.promote')}
-                  </Button>
-                  <kit.IconButton icon={IconCloseOutlineRegular} label={t('proactive.action.dismiss')} size="xs"
-                    disabled={locked !== undefined}
-                    onClick={() => { void onAct('dismissThought', { id: thought.id }, t('proactive.action.dismissed')) }} />
-                </div>
-              </div>
-            ))}
-          </div>
+              <Button size="xs" variant="ghost" disabled={openSession === undefined} onClick={() => { openSession?.(row.sessionId) }}>
+                {t(row.needsYou ? 'alone.needsYou' : 'alone.open')}
+              </Button>
+            </div>
+          ))}
         </div>
       )}
     </section>

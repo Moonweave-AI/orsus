@@ -127,6 +127,16 @@ it('ends access while the agent is paused, archived, or its directory is gone', 
   expect(() => { registry.assertWorkSetPage(workSet.id, task, 'read') }).toThrow('paused, archived, or unavailable')
 })
 
+it('tells a removed member apart from one who was never here', async () => {
+  const { registry, space, owner, person } = await setup()
+  expect(registry.hasLeftSpace(space.id, person.principalId)).toBe(false)
+  expect(registry.hasLeftSpace(space.id, 'nobody')).toBe(false)
+  await registry.removeMember(space.id, owner.principalId, person.principalId)
+  expect(registry.hasLeftSpace(space.id, person.principalId)).toBe(true)
+  await registry.setMember(space.id, person.principalId, 'member')
+  expect(registry.hasLeftSpace(space.id, person.principalId)).toBe(false)
+})
+
 it('intersects every use with the authorizer’s current access', async () => {
   const { registry, space, owner, person, input, task, start } = await setup()
   const { workSet } = await start()

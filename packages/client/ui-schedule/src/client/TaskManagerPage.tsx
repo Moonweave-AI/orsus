@@ -1,7 +1,7 @@
 /** Customize > Automations tab: cross-session retained reminders with local search, run history, and selection. */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import clsx from 'clsx'
-import {
+import { ErrorBar,
   Button,
   IconChevronDownOutlineRegular,
   IconClockOutlineRegular,
@@ -21,6 +21,7 @@ import {
   EmptyState,
   ErrorState,
   conceptIcons,
+  isComposingKey,
   type IllustrationVariant,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { formatReadableSessionTitle } from '@moonweaveai/orsus-api-session-controller/readable-names'
@@ -234,7 +235,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   </Button>
   const emptyViews = {
     'list.empty': {
-      illustration: 'automations', body: 'list.emptyBody', hint: t('list.emptyHint'), action: newTaskButton,
+      illustration: 'automations', action: newTaskButton,
       secondary: onCreateSchedule === undefined ? undefined
         : <Button variant="ghost" size="md" onClick={() => { setScheduleEditorOpen(true) }}>{t('empty.schedule')}</Button>,
     },
@@ -250,8 +251,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   } as const
   const emptyView: {
     readonly illustration: IllustrationVariant
-    readonly body: 'list.emptyBody' | 'list.emptyRulesBody' | 'list.emptyInactiveBody' | 'list.noMatchesBody'
-    readonly hint?: string
+    readonly body?: 'list.emptyRulesBody' | 'list.emptyInactiveBody' | 'list.noMatchesBody'
     readonly action: ReactNode
     readonly secondary?: ReactNode
   } = emptyViews[emptyTitle]
@@ -353,7 +353,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
       onDirtyChange: reportDirty,
       editorControls: <>
         {refused ? <p role="status">{t('drawer.unsaved')}</p> : null}
-        {writeError === null ? null : <p role="alert">{writeError}</p>}
+        {writeError === null ? null : <ErrorBar onDismiss={() => { setWriteError(null) }}>{writeError}</ErrorBar>}
         {!canToggleTask || selected.status !== 'active' ? null : <label className={editorCss.enable}>
           <span>{t('editor.enabled')}</span>
           <Switch label={t('editor.enabled')} checked={selected.paused !== true}
@@ -375,7 +375,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
         // A dropdown that closed on this Escape has already consumed the key: the
         // Menu primitive closes from the document capture phase and calls
         // preventDefault there, before React dispatches this handler.
-        if (editInSheet || event.key !== 'Escape' || event.defaultPrevented || confirmId !== null
+        if (editInSheet || event.key !== 'Escape' || event.defaultPrevented || isComposingKey(event) || confirmId !== null
           || selectedId === null) return
         event.preventDefault()
         event.stopPropagation()
@@ -501,7 +501,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                 </select>
               </div>
               <div className={css.list}>
-                {writeError === null ? null : <p className={css.notice} role="alert">{writeError}</p>}
+                {writeError === null ? null : <ErrorBar onDismiss={() => { setWriteError(null) }}>{writeError}</ErrorBar>}
                 {rows.length === 0 && ruleRows.length === 0 ? null : <div className={css.listHeader} aria-hidden="true">
                   <span>{t('catalog.name')}</span>
                   <span>{t('typeFilter.label')}</span><span>{t('catalog.subject')}</span>
@@ -512,7 +512,9 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                 {showTasks && selected === undefined
                   && <CatalogFeedback status={status} populated={rows.length > 0} onRetry={onRetry} t={t} />}
                 {ruleNotice !== undefined && !rulesOnly && <div className={css.notice}>
-                  <p role={ruleNotice.status === 'failed' ? 'alert' : 'status'}>{ruleNotice.message()}</p>
+                  {ruleNotice.status === 'failed'
+                    ? <ErrorBar>{ruleNotice.message()}</ErrorBar>
+                    : <p role="status">{ruleNotice.message()}</p>}
                   {ruleNotice.status === 'failed' && source !== undefined
                     && <Button variant="secondary" size="sm" onClick={source.refresh}>{t('list.retry')}</Button>}
                 </div>}
@@ -530,8 +532,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                   <EmptyState
                     illustration={emptyView.illustration}
                     title={t(emptyTitle)}
-                    body={t(emptyView.body)}
-                    hint={emptyView.hint}
+                    body={emptyView.body === undefined ? undefined : t(emptyView.body)}
                     action={emptyView.action}
                     secondary={emptyView.secondary}
                   />

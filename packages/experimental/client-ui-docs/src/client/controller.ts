@@ -15,10 +15,13 @@ import type { ActivityEntry, I18nText } from '@moonweaveai/orsus-experimental-wo
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { DocsAiRequest, DocsAiResult, DocsAiRunner } from './ai-runner.ts'
 import type { DocsKey } from './locales.ts'
-import { parseBlocks, serializeBlocks, type Block } from './markdown.ts'
+import { blockSegments } from './AgentChanges.tsx'
+import { withoutChange } from './HistoryDialog.tsx'
+import { parseBlockPayload, parseBlocks, parseTable, serializeBlocks, serializeTable, tableHasHeader, type Block } from './markdown.ts'
 import { PageLinks, type LinkDays, type PageLinkRemote } from './page-link.ts'
 import type {
-  AgentChange, CommentAnchor, CommentEntity, DbViewEntity, DocAssetPayload, DocEntity, DocRefFile, DocRefGoal, DocRefProject, DocRefTask,
+  AgentChange, CommentAnchor, CommentEntity, DbViewEntity, DbViewFilterEntity, DocAssetPayload, DocEntity,
+  DocRefFile, DocRefGoal, DocRefProject, DocRefTask,
   DocsDialog, DocTemplateEntity, DocumentAssetPreview, Person, SyncedBlockEntity, UnfurlMetadata,
 } from './types.ts'
 
@@ -120,6 +123,15 @@ export function outcomeOf(result: StoreResult): Outcome {
  */
 export const reasonKey: (reason: I18nText) => DocsKey = kit.knownReasonKey<DocsKey>(REASONS, 'reason.generic')
 
+function serializeDbViewFilter(filter: DbViewFilterEntity): JsonValue {
+  const isStringList = (value: unknown): value is readonly string[] => Array.isArray(value)
+  const f: Record<string, JsonValue> = { property: filter.property, op: filter.op }
+  if (filter.value !== undefined) {
+    f['value'] = isStringList(filter.value) ? [...filter.value] : filter.value
+  }
+  return f
+}
+
 /**
  * Serialize one {@link DbViewEntity} into a JSON-safe payload for `saveDbViews`, preserving
  * `filters`, `sorts`, `groupBy`, `hiddenProperties`, and `chartConfig`.
@@ -133,16 +145,15 @@ export function serializeDbView(view: DbViewEntity): JsonValue {
     kind: view.kind,
   }
   if (view.filters !== undefined) {
-    const isStringList = (value: unknown): value is readonly string[] => Array.isArray(value)
-    out['filters'] = view.filters.map((filter): JsonValue => {
-      const f: Record<string, JsonValue> = { property: filter.property, op: filter.op }
-      if (filter.value !== undefined) {
-        f['value'] = isStringList(filter.value) ? [...filter.value] : filter.value
-      }
-      return f
-    })
+    out['filters'] = view.filters.map(serializeDbViewFilter)
   }
   if (view.filterLogic !== undefined) out['filterLogic'] = view.filterLogic
+  if (view.filterGroups !== undefined && view.filterGroups.length > 0) {
+    out['filterGroups'] = view.filterGroups.map((group): JsonValue => ({
+      logic: group.logic,
+      filters: group.filters.map(serializeDbViewFilter),
+    }))
+  }
   if (view.sorts !== undefined) {
     out['sorts'] = view.sorts.map((sort): JsonValue => ({ property: sort.property, dir: sort.dir }))
   }
@@ -212,6 +223,8 @@ interface PendingWrite {
   readonly blocks: readonly Block[]
   /** Revision the text was typed on, sent as the expected head; null when the page was never read. */
   readonly base: string | null
+  /** Stored text these edits started from, which a merge with another writer compares against. */
+  readonly origin: string | null
 }
 
 /** Text the Host did not take, kept with why until a write of its page succeeds or the person reloads. */
@@ -219,6 +232,138 @@ interface HeldWrite {
   readonly job: PendingWrite
   /** Dictionary key of a failed write, or undefined for a refused stale revision. */
   readonly error: DocsKey | undefined
+  /** True when the failure came from a lost connection, so reconnecting tries the write again. */
+  readonly retryOnConnect?: boolean
+}
+
+const INLINE_WIKI_OR_CODE = /(`[^`\n]+`)|\[([^\]]*)\]\(([^)\s]+)\)|\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/gu
+const PROSE_WIKI_BLOCKS: ReadonlySet<Block['type']> = new Set([
+  'p', 'h1', 'h2', 'h3', 'h4', 'bullet', 'num', 'todo', 'quote', 'callout',
+])
+
+/**
+ * Resolve `[[Title]]` and `[[Title|Alias]]` tokens inside changed blocks to canonical `orsus://` id links
+ * when `Title` matches exactly one live readable document. Zero or multiple matches stay untouched.
+ * @param blocks - blocks being saved.
+ * @param origin - stored Markdown these edits started from, or null when every block is new.
+ * @param docs - readable documents currently in the store.
+ * @returns resolved blocks and whether any wikilink was rewritten.
+ */
+export function resolveSavedWikilinks(
+  blocks: readonly Block[],
+  origin: string | null,
+  docs: readonly DocEntity[],
+): { readonly blocks: readonly Block[]; readonly changed: boolean } {
+  const liveDocs = docs.filter(doc => doc.trashed !== true)
+  if (liveDocs.length === 0) return { blocks, changed: false }
+
+  const resolveInline = (text: string): string => {
+    if (!text.includes('[[')) return text
+    return text.replace(
+      INLINE_WIKI_OR_CODE,
+      (full, code: string | undefined, _lbl: string | undefined, _url: string | undefined,
+        target: string | undefined, alias: string | undefined) => {
+        if (code !== undefined || target === undefined) return full
+        const needle = target.trim().toLowerCase()
+        if (needle === '') return full
+        const [matched, ...others] = liveDocs.filter(doc => doc.title.trim().toLowerCase() === needle)
+        if (matched === undefined || others.length > 0) return full
+        const rawLabel = alias !== undefined ? alias.trim() || matched.title : matched.title
+        const label = rawLabel.replace(/[[\]\r\n]+/gu, ' ').trim() || matched.id
+        const scheme = matched.kind === 'db' ? 'db' : 'doc'
+        return `[${label}](orsus://${scheme}/${encodeURIComponent(matched.id)})`
+      },
+    )
+  }
+
+  const resolveNestedMarkdown = (markdown: string, priorMarkdown: string | null): string => {
+    if (!markdown.includes('[[')) return markdown
+    const inner = resolveSavedWikilinks(parseBlocks(markdown), priorMarkdown, liveDocs)
+    return inner.changed ? serializeBlocks(inner.blocks).trimEnd() : markdown
+  }
+
+  const resolveOneBlock = (block: Block, prior: Block | undefined): Block => {
+    if (PROSE_WIKI_BLOCKS.has(block.type)) {
+      const nextText = resolveInline(block.text)
+      return nextText === block.text ? block : { ...block, text: nextText }
+    }
+    if (block.type === 'toggle') {
+      const nextTitle = prior?.type === 'toggle' && prior.text === block.text ? block.text : resolveInline(block.text)
+      const body = block.body
+      const nextBody = body === undefined || body === ''
+        ? body
+        : resolveNestedMarkdown(body, prior?.type === 'toggle' ? (prior.body ?? '') : null)
+      return nextTitle === block.text && nextBody === body
+        ? block
+        : { ...block, text: nextTitle, ...(nextBody === undefined ? {} : { body: nextBody }) }
+    }
+    if (block.type === 'toggle_h1' || block.type === 'toggle_h2' || block.type === 'toggle_h3') {
+      if (!block.text.includes('[[')) return block
+      const payload = parseBlockPayload<{ title: string; body: string; open: boolean }>(block.text, { title: '', body: '', open: true })
+      const priorPayload = prior?.type === block.type
+        ? parseBlockPayload<{ title: string; body: string; open: boolean }>(prior.text, { title: '', body: '', open: true })
+        : undefined
+      const nextTitle = priorPayload !== undefined && priorPayload.title === payload.title ? payload.title : resolveInline(payload.title)
+      const nextBody = payload.body === '' ? '' : resolveNestedMarkdown(payload.body, priorPayload?.body ?? null)
+      return nextTitle === payload.title && nextBody === payload.body
+        ? block
+        : { ...block, text: JSON.stringify({ ...payload, title: nextTitle, body: nextBody }) }
+    }
+    if (block.type === 'columns') {
+      if (!block.text.includes('[[')) return block
+      const payload = parseBlockPayload<{ cols: string[]; widths?: number[] }>(block.text, { cols: [] })
+      const priorCols = prior?.type === 'columns'
+        ? parseBlockPayload<{ cols: string[] }>(prior.text, { cols: [] }).cols
+        : undefined
+      const nextCols = payload.cols.map((col, idx) => resolveNestedMarkdown(col, priorCols?.[idx] ?? null))
+      return nextCols.some((col, idx) => col !== payload.cols[idx])
+        ? { ...block, text: JSON.stringify({ ...payload, cols: nextCols }) }
+        : block
+    }
+    if (block.type === 'tabs') {
+      if (!block.text.includes('[[')) return block
+      const payload = parseBlockPayload<{ active: number; tabs: { id: string; title: string; body: string }[] }>(
+        block.text, { active: 0, tabs: [] })
+      const priorTabs = prior?.type === 'tabs'
+        ? parseBlockPayload<{ tabs: { id: string; title: string; body: string }[] }>(prior.text, { tabs: [] }).tabs
+        : undefined
+      const nextTabs = payload.tabs.map((tab, idx) => {
+        const oldTab = priorTabs?.[idx]
+        const nextTitle = oldTab !== undefined && oldTab.title === tab.title ? tab.title : resolveInline(tab.title)
+        const nextBody = tab.body === '' ? '' : resolveNestedMarkdown(tab.body, oldTab?.body ?? null)
+        return nextTitle === tab.title && nextBody === tab.body ? tab : { ...tab, title: nextTitle, body: nextBody }
+      })
+      return nextTabs.some((tab, idx) => tab !== payload.tabs[idx])
+        ? { ...block, text: JSON.stringify({ ...payload, tabs: nextTabs }) }
+        : block
+    }
+    if (block.type === 'table') {
+      if (!block.text.includes('[[')) return block
+      const rows = parseTable(block.text)
+      const oldRows = prior?.type === 'table' ? parseTable(prior.text) : undefined
+      const nextRows = rows.map((row, rIdx) => {
+        const oldRow = oldRows?.[rIdx]
+        if (oldRow !== undefined && oldRow.length === row.length && oldRow.every((cell, cIdx) => cell === row[cIdx])) return row
+        const nextRow = row.map(resolveInline)
+        return nextRow.some((cell, cIdx) => cell !== row[cIdx]) ? nextRow : row
+      })
+      return nextRows.some((row, rIdx) => row !== rows[rIdx])
+        ? { ...block, text: serializeTable(nextRows, tableHasHeader(block.text)) }
+        : block
+    }
+    return block
+  }
+
+  const next = origin === null
+    ? blocks.map(block => resolveOneBlock(block, undefined))
+    : blockSegments(parseBlocks(origin), blocks).flatMap(segment => segment.changed
+      ? segment.after.map((block, index) => {
+        const prior = segment.before[index]
+        return resolveOneBlock(block, prior?.type === block.type ? prior : undefined)
+      })
+      : segment.after)
+  const changed = next.length !== blocks.length || next.some((block, index) => block !== blocks[index])
+  return { blocks: changed ? next : blocks, changed }
 }
 
 /** A synced block as the Host answers it. */
@@ -261,6 +406,19 @@ export class DocsController {
   /** Number of this client's finished writes per doc, so a read that overlapped one is repeated. */
   private readonly written = new Map<string, number>()
   private selfRev = new Map<string, number>()
+  /** Text of the latest write per doc that got no answer: the Host may have stored it. */
+  private readonly unanswered = new Map<string, string>()
+  /** Input-method composition under way in the editor, which outside text must not interrupt. */
+  private composing: { readonly done: Promise<void>; readonly end: () => void } | undefined
+  /** Open pages whose remote revision moved while an input method was composing on unsaved text. */
+  private readonly deferredSync = new Set<string>()
+  /** Syncs any uncommitted DOM composition from the mounted editor before flushing or leaving a page. */
+  private beforeFlush: (() => void) | undefined
+  /** True after the workspace stream dropped (`reconnecting` or `closed`) until it reaches `live` again. */
+  private disconnected = false
+  /** Monotonic counter incremented each time the stream returns to `live` after a disconnect. */
+  private connectGen = 0
+  private readonly stopStore: () => void
   private epoch = 0
   private readonly assetCache = new Map<string, DocAssetPayload>()
   private readonly assetInflight = new Map<string, Promise<DocAssetPayload | null>>()
@@ -300,6 +458,40 @@ export class DocsController {
   ) {
     this.aiRunner = aiRunner
     this.links = new PageLinks(links)
+    const initialLink = this.store.getSnapshot().link
+    this.disconnected = initialLink === 'reconnecting' || initialLink === 'closed'
+    this.stopStore = this.store.subscribe(() => { this.onStoreChange() })
+  }
+
+  private isOfflineLink(): boolean {
+    const { link } = this.store.getSnapshot()
+    return link === 'reconnecting' || link === 'closed'
+  }
+
+  private onStoreChange(): void {
+    const { link } = this.store.getSnapshot()
+    if (link === 'reconnecting' || link === 'closed') {
+      this.disconnected = true
+      return
+    }
+    if (!this.disconnected || link !== 'live') return
+    this.disconnected = false
+    this.connectGen += 1
+    this.retryDisconnectedWrites()
+  }
+
+  private retryDisconnectedWrites(): void {
+    let woken = false
+    for (const [id, held] of [...this.held]) {
+      if (held.retryOnConnect !== true) continue
+      if (!this.pending.has(id)) this.pending.set(id, held.job)
+      this.hold(id, undefined)
+      woken = true
+    }
+    if (!woken && this.pending.size === 0) return
+    const now = this.state.getSnapshot()
+    this.state.set({ ...now, ...this.saveState(now.docId, now.save === 'idle' ? 'idle' : 'saved') })
+    void this.flush()
   }
 
   private readonly personListeners = new Set<() => void>()
@@ -479,7 +671,7 @@ export class DocsController {
     const ui = this.state.getSnapshot()
     const { link } = this.store.getSnapshot()
     // Only a lost stream is offline; the first connection is loading.
-    const online = link !== 'reconnecting' && link !== 'closed'
+    const online = !this.disconnected && link !== 'reconnecting' && link !== 'closed'
     const last = this.model
     const same = last !== undefined && last.docs === docs && last.comments === comments
       && last.syncedBlocks === syncedBlocks && last.templates === templates && last.tasks === tasks
@@ -515,6 +707,8 @@ export class DocsController {
    * @param id - doc id, or null to clear the selection.
    */
   select(id: string | null): void {
+    this.beforeFlush?.()
+    this.setComposing(false)
     void this.flush()
     const current = this.state.getSnapshot()
     const pendingRow = id !== null && current.pendingRow !== null
@@ -588,6 +782,49 @@ export class DocsController {
   }
 
   /**
+   * Register a callback invoked synchronously before flushing or leaving the open page so an active DOM composition is captured.
+   * @param sync - callback reading uncommitted editor DOM text, or undefined to clear.
+   * @returns disposer that clears this registration if still active.
+   */
+  onBeforeFlush(sync: (() => void) | undefined): () => void {
+    this.beforeFlush = sync
+    return () => {
+      if (this.beforeFlush === sync) this.beforeFlush = undefined
+    }
+  }
+
+  /**
+   * End any active input-method composition and flush queued edits when focus leaves the editor or the page unmounts.
+   */
+  blurEditor(): void {
+    this.beforeFlush?.()
+    this.setComposing(false)
+    if (this.pending.size > 0) void this.flush()
+  }
+
+  /**
+   * Note that an input method composes text in the editor. Text another writer stored waits until it ends, because
+   * showing it would discard the unfinished composition.
+   * @param active - true at the start of a composition, false at its end.
+   */
+  setComposing(active: boolean): void {
+    if (!active) {
+      const wasComposing = this.composing !== undefined
+      this.composing?.end()
+      this.composing = undefined
+      const { docId } = this.state.getSnapshot()
+      if (wasComposing && docId !== null && this.deferredSync.delete(docId) && !this.writing.has(docId)) {
+        void this.loadBody(docId, true)
+      }
+      return
+    }
+    if (this.composing !== undefined) return
+    let end = (): void => undefined
+    const done = new Promise<void>((resolve) => { end = resolve })
+    this.composing = { done, end }
+  }
+
+  /**
    * Keep the body in step with the doc the Host holds: read it again when the doc moved on without this page's own write.
    * @param id - open doc.
    * @param rev - the doc's current revision.
@@ -597,19 +834,65 @@ export class DocsController {
     if (body === null || body.id !== id || body.status === 'loading' || this.selfRev.get(id) === rev) return
     if (this.unsaved(id) !== undefined) {
       this.selfRev.set(id, rev)
+      if (this.composing !== undefined) this.deferredSync.add(id)
       return
     }
     void this.loadBody(id)
   }
 
   /** Read the page's stored text. Unsaved text of the page stays in place of it, with the revision it was typed on. */
-  private async loadBody(id: string): Promise<void> {
+  private async loadBody(id: string, joinAfterCompose = false): Promise<void> {
     const before = this.written.get(id)
     const result = await this.store.read('doc', id)
+    // The composed text is queued when the composition ends, and then stays in place of what was read.
+    let waitedForCompose = joinAfterCompose
+    while (this.composing !== undefined) {
+      waitedForCompose = true
+      await this.composing.done
+    }
+    const read = result.ok ? result.value : null
+    if (waitedForCompose && read !== null && this.written.get(id) === before && !this.writing.has(id)) {
+      const pendingJob = this.pending.get(id)
+      if (pendingJob !== undefined && pendingJob.origin !== null && read.headRevisionId !== pendingJob.base) {
+        const theirs = read.body ?? ''
+        const origin = this.unanswered.get(id) === theirs ? theirs : pendingJob.origin
+        const joined = pendingJob.text === theirs ? theirs : withoutChange(pendingJob.text, origin, theirs)
+        if (joined !== null) {
+          this.unanswered.delete(id)
+          this.heads.set(id, read.headRevisionId)
+          this.selfRev.set(id, read.rev)
+          if (joined === theirs && pendingJob.text === theirs) {
+            this.pending.delete(id)
+          } else {
+            this.pending.set(id, {
+              id, text: joined, blocks: parseBlocks(joined), base: read.headRevisionId, origin: theirs,
+            })
+          }
+          const latestNow = this.state.getSnapshot()
+          if (latestNow.docId === id) {
+            const access = read.access === undefined ? {} : { access: read.access }
+            this.epoch += 1
+            this.state.set({
+              ...latestNow,
+              ...this.saveState(id, 'saved'),
+              body: {
+                id, status: 'ready', text: joined, headRevisionId: read.headRevisionId, epoch: this.epoch,
+                ...access,
+                ...(read.agentChange === undefined ? {} : { agentChange: read.agentChange }),
+              },
+            })
+          }
+          if (this.pending.has(id)) {
+            clearTimeout(this.timer)
+            this.timer = setTimeout(() => { void this.flush() }, WRITE_DELAY_MS)
+          }
+          return
+        }
+      }
+    }
     const now = this.state.getSnapshot()
     if (now.docId !== id) return
     if (this.written.get(id) !== before) return this.loadBody(id)
-    const read = result.ok ? result.value : null
     const access = read?.access === undefined ? {} : { access: read.access }
     const job = this.unsaved(id)
     if (job !== undefined) {
@@ -623,7 +906,8 @@ export class DocsController {
       this.state.set({ ...now, body: { id, status: 'error', text: '', headRevisionId: null, epoch: this.epoch } })
       return
     }
-    this.epoch += 1
+    // The same text again, such as after a rename, keeps the editor and its undo steps.
+    if (!(now.body?.id === id && now.body.status === 'ready' && now.body.text === (read.body ?? ''))) this.epoch += 1
     this.selfRev.set(id, read.rev)
     this.heads.set(id, read.headRevisionId)
     this.state.set({ ...now, body: { id, status: 'ready', text: read.body ?? '', headRevisionId: read.headRevisionId, epoch: this.epoch,
@@ -770,12 +1054,13 @@ export class DocsController {
   /**
    * Fetch SSRF-safe Open Graph / HTML preview metadata for a URL via Host `unfurlUrl`.
    * @param url - HTTP/HTTPS URL string.
+   * @param options - `automatic` when the page asks by itself, not because a person pasted or reloaded the link.
    * @returns unfurled bookmark metadata, or null when unavailable.
    */
-  async unfurlUrl(url: string): Promise<UnfurlMetadata | null> {
+  async unfurlUrl(url: string, options: { readonly automatic?: boolean } = {}): Promise<UnfurlMetadata | null> {
     const trimmed = url.trim()
     if (trimmed === '') return null
-    const outcome = await this.run('unfurlUrl', { url: trimmed })
+    const outcome = await this.run('unfurlUrl', { url: trimmed, ...(options.automatic === true ? {} : { asked: true }) })
     if (!outcome.ok) return null
     const rec = asRecord(outcome.value)
     if (rec === null || typeof rec['url'] !== 'string') return null
@@ -786,6 +1071,7 @@ export class DocsController {
       ...(typeof rec['image'] === 'string' ? { image: rec['image'] } : {}),
       ...(typeof rec['favicon'] === 'string' ? { favicon: rec['favicon'] } : {}),
       ...(typeof rec['siteName'] === 'string' ? { siteName: rec['siteName'] } : {}),
+      ...(rec['frameBlocked'] === true ? { frameBlocked: true } : {}),
       ok: rec['ok'] === true,
     }
   }
@@ -950,7 +1236,9 @@ export class DocsController {
     const prior = this.unsaved(id)
     const base = prior !== undefined ? prior.base
       : now.body?.id === id && now.body.status === 'ready' ? now.body.headRevisionId : this.heads.get(id) ?? null
-    const job: PendingWrite = { id, text, blocks, base }
+    const origin = prior !== undefined ? prior.origin
+      : now.body?.id === id && now.body.status === 'ready' ? now.body.text : null
+    const job: PendingWrite = { id, text, blocks, base, origin }
     this.pending.set(id, job)
     // A refused text stays refused; a failed one is sent again with the new keystrokes.
     const held = this.held.get(id)
@@ -986,6 +1274,7 @@ export class DocsController {
    * @returns the outcome of the newest edit this call wrote, or undefined when it wrote nothing.
    */
   async flush(): Promise<Outcome | undefined> {
+    if (this.composing !== undefined) this.beforeFlush?.()
     clearTimeout(this.timer)
     const jobs = [...this.pending.values()].filter(job => !this.writing.has(job.id))
     if (jobs.length < this.pending.size) this.timer = setTimeout(() => { void this.flush() }, 50)
@@ -994,40 +1283,140 @@ export class DocsController {
   }
 
   private async write(job: PendingWrite): Promise<Outcome> {
-    this.writing.set(job.id, job)
+    const gen = this.connectGen
+    const resolved = resolveSavedWikilinks(job.blocks, job.origin, this.store.view('doc').items)
+    const activeJob: PendingWrite = resolved.changed
+      ? { ...job, blocks: resolved.blocks, text: serializeBlocks(resolved.blocks) }
+      : job
+    this.writing.set(job.id, activeJob)
     try {
       const outcome = await this.perform('writeDoc', {
-        id: job.id, text: job.text, ...job.base === null ? {} : { expectedHeadId: job.base },
+        id: activeJob.id, text: activeJob.text, ...activeJob.base === null ? {} : { expectedHeadId: activeJob.base },
       })
+      // The write counts as running until a merge is queued, so no read replaces the typed text meanwhile.
+      let unjoined: DocsKey | undefined
+      if (!outcome.ok && outcome.key === 'reason.knowledge.changed' && !this.discarded.has(job) && !this.discarded.has(activeJob)) {
+        const joined = await this.merge(activeJob)
+        if (joined === true) {
+          this.written.set(job.id, (this.written.get(job.id) ?? 0) + 1)
+          return outcome
+        }
+        if (joined !== false) unjoined = joined
+      }
       this.writing.delete(job.id)
       this.written.set(job.id, (this.written.get(job.id) ?? 0) + 1)
       const newer = this.pending.get(job.id)
       if (!outcome.ok) {
-        if (!this.discarded.has(job)) {
-          const conflict = outcome.key === 'reason.knowledge.changed'
-          const error = conflict ? undefined : outcome.key === 'reason.generic' ? 'save.failed' : outcome.key
+        const wasDiscarded = this.discarded.has(job) || this.discarded.has(activeJob)
+        if (!wasDiscarded) {
+          const conflict = outcome.key === 'reason.knowledge.changed' && unjoined === undefined
+          const error = conflict ? undefined : unjoined ?? (outcome.key === 'reason.generic' ? 'save.failed' : outcome.key)
+          const retryOnConnect = !conflict && (outcome.key === 'reason.unavailable' || unjoined === 'save.failed')
+          if (outcome.key !== 'reason.knowledge.changed') this.unanswered.set(job.id, activeJob.text)
+          if (retryOnConnect && this.connectGen > gen && !this.isOfflineLink()) {
+            if (!this.pending.has(job.id)) this.pending.set(job.id, job)
+            this.hold(job.id, undefined)
+            this.settle(job.id, undefined)
+            void this.flush()
+            return outcome
+          }
           // A failed write with newer text queued needs no record: that text is sent next.
-          if (conflict || newer === undefined) this.hold(job.id, { job: newer ?? job, error })
+          if (conflict || newer === undefined) {
+            this.hold(job.id, { job: newer ?? job, error, ...(retryOnConnect ? { retryOnConnect: true } : {}) })
+          }
         }
         this.settle(job.id, undefined)
         return outcome
       }
       this.hold(job.id, undefined)
+      this.unanswered.delete(job.id)
       const written = outcome.value as { readonly headRevisionId?: string; readonly rev?: number } | null
       const rev = written?.rev ?? this.store.find('doc', job.id)?.rev
       if (rev !== undefined) this.selfRev.set(job.id, rev)
-      const head = written?.headRevisionId ?? job.base
+      const head = written?.headRevisionId ?? activeJob.base
       this.heads.set(job.id, head)
       // Text queued during this write was typed on top of the text it wrote.
-      if (newer !== undefined) this.pending.set(job.id, { ...newer, base: head })
-      this.settle(job.id, { text: newer === undefined ? job.text : undefined, head })
+      if (newer !== undefined) this.pending.set(job.id, { ...newer, base: head, origin: activeJob.text })
+      this.settle(job.id, { text: newer === undefined ? activeJob.text : undefined, head })
+      // A writer after this write was stored may have been noted before its answer came, so the page is read again.
+      const latest = this.store.find('doc', job.id)?.rev
+      if (newer === undefined && written?.rev !== undefined && latest !== undefined && latest > written.rev
+        && this.state.getSnapshot().docId === job.id) {
+        this.writing.delete(job.id)
+        void this.loadBody(job.id)
+      }
       if (this.store.view('comment').items.some(c => c.on.kind === 'doc' && c.on.id === job.id)) {
-        void this.reanchor(job.id, job.blocks)
+        void this.reanchor(job.id, activeJob.blocks)
       }
       return outcome
     } finally {
       this.writing.delete(job.id)
     }
+  }
+
+  /**
+   * Put the unsaved blocks on top of what another writer stored, and queue the result. Changes to different blocks both
+   * stay; changes to the same blocks cannot be joined.
+   * @returns true when the joined text is queued or already stored, false when the person has to decide, or why the
+   * other version could not be read.
+   */
+  private async merge(job: PendingWrite): Promise<boolean | DocsKey> {
+    if (job.origin === null) return false
+    const result = await this.store.read('doc', job.id)
+    if (!result.ok) return 'save.failed'
+    const read = result.value
+    if (read === null) return 'reason.doc.not-found'
+    // Showing the joined text would discard an unfinished composition; its text is part of mine once it ends.
+    while (this.composing !== undefined) await this.composing.done
+    // The same stored version again would be refused again: that is for the person to decide.
+    if (this.discarded.has(job) || read.headRevisionId === job.base) return false
+    const theirs = read.body ?? ''
+    const mine = (this.pending.get(job.id) ?? job).text
+    // A stored version this client sent itself is what the newer keystrokes were typed on.
+    const origin = this.unanswered.get(job.id) === theirs ? theirs : job.origin
+    const text = mine === theirs ? theirs : withoutChange(mine, origin, theirs)
+    if (text === null) return false
+    this.unanswered.delete(job.id)
+    this.heads.set(job.id, read.headRevisionId)
+    this.selfRev.set(job.id, read.rev)
+    if (text === theirs && mine === theirs) {
+      this.pending.delete(job.id)
+      this.writing.delete(job.id)
+      this.hold(job.id, undefined)
+      this.settle(job.id, { text: theirs, head: read.headRevisionId })
+      return true
+    }
+    this.pending.set(job.id, { id: job.id, text, blocks: parseBlocks(text), base: read.headRevisionId, origin: theirs })
+    this.hold(job.id, undefined)
+    const now = this.state.getSnapshot()
+    if (now.docId === job.id && now.body?.id === job.id && now.body.status === 'ready') {
+      this.epoch += 1
+      this.state.set({
+        ...now,
+        ...this.saveState(job.id, 'saved'),
+        body: { ...now.body, text, headRevisionId: read.headRevisionId, epoch: this.epoch },
+      })
+    }
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => { void this.flush() }, WRITE_DELAY_MS)
+    return true
+  }
+
+  /**
+   * After a refused write, store the open page's typed text over the other writer's version, which stays in the history.
+   */
+  async keepMine(): Promise<void> {
+    const { docId } = this.state.getSnapshot()
+    const held = docId === null ? undefined : this.held.get(docId)
+    if (held === undefined) return
+    const result = await this.store.read('doc', held.job.id)
+    const read = result.ok ? result.value : null
+    if (read === null) return
+    const job = this.held.get(held.job.id)?.job ?? held.job
+    this.hold(job.id, undefined)
+    this.pending.set(job.id, { ...job, base: read.headRevisionId, origin: read.body ?? '' })
+    this.state.set({ ...this.state.getSnapshot(), ...this.saveState(this.state.getSnapshot().docId, 'saved') })
+    await this.flush()
   }
 
   /** Publish the result of a finished write; only the open page's write changes the bar and the body. */
@@ -1060,7 +1449,7 @@ export class DocsController {
     const newId = (created.value as { readonly id: string }).id
     if (doc.db !== undefined && targetKind === 'db') {
       const { db } = doc
-      if (db.views.length > 0 || db.schema.length > 0) {
+      if (db.views.length > 0 || db.schema.length > 0 || (db.templates !== undefined && db.templates.length > 0)) {
         const saved = await this.run('saveDbViews', {
           docId: newId,
           ...(db.views.length > 0 ? { views: db.views.map(serializeDbView) } : {}),
@@ -1072,6 +1461,17 @@ export class DocsController {
               show: s.show,
               ...(s.locked === undefined ? {} : { locked: s.locked }),
               ...(s.options === undefined ? {} : { options: [...s.options] }),
+              ...(s.optionColors === undefined ? {} : { optionColors: { ...s.optionColors } }),
+              ...(s.format === undefined ? {} : { format: s.format }),
+            })),
+          } : {}),
+          ...(db.templates !== undefined && db.templates.length > 0 ? {
+            templates: db.templates.map(({ values, ...rest }) => ({
+              ...rest,
+              ...(values === undefined ? {} : {
+                values: Object.fromEntries(Object.entries(values)
+                  .map(([key, value]) => [key, typeof value === 'object' ? [...value] : value])),
+              }),
             })),
           } : {}),
         })
@@ -1122,8 +1522,9 @@ export class DocsController {
     await this.run('reanchorComments', { doc: id, blocks: blocks.map(block => ({ id: block.id, text: block.text })) })
   }
 
-  /** Release the timer. */
+  /** Release the store subscription and write timer. */
   dispose(): void {
+    this.stopStore()
     clearTimeout(this.timer)
   }
 }

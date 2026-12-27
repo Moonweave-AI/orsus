@@ -57,4 +57,14 @@ for name in "${names[@]}"; do
     ${input_args[@]+"${input_args[@]}"} \
     --tag "${repository}:${tag}" \
     --load
+
+  # The desktop image also carries Orsus Web, which the `desktop-web` service launches.
+  if [ "$name" = env-gui ]; then
+    docker buildx build "$here/$name" \
+      --file "$here/$name/web.Dockerfile" \
+      --platform "$platform" \
+      --build-arg "PARENT_IMAGE=${repository}:${tag}" \
+      --tag "${repository}:${tag}" \
+      --load
+  fi
 done

@@ -146,7 +146,13 @@ export interface EnvironmentProvider {
    */
   probe(signal?: AbortSignal): Promise<ProbeResult>
   /**
-   * Optional check whether a digest-pinned image (or its local `:local` build tag) is present locally.
+   * Start a managed runtime for an explicit request after a passive probe failed.
+   * @param signal - Cancels the caller's wait.
+   * @returns The availability observed after startup.
+   */
+  prepareRuntime?(signal?: AbortSignal): Promise<ProbeResult>
+  /**
+   * Optional check whether the requested digest or matching image ID is present locally.
    * @param imageRef - digest-pinned image reference to check.
    * @param signal - cancels the inspection.
    * @returns `true` when the image is available locally on this provider.
@@ -362,10 +368,11 @@ export interface EnvironmentService {
   /**
    * Provision a new environment record and allocate its instance on the resolved provider.
    * Transitions `'provisioning'` to `'stopped'` on success, or `'failed'` if creation fails.
+   * Concurrent Docker requests with the same resident and spec share one creation.
    * @param spec - fully specified spec returned by {@link resolve}.
    * @param owner - owning principal.
    * @param actor - initiating actor.
-   * @param signal - cancels provider creation.
+   * @param signal - cancels provider creation for the initiator or stops a duplicate caller waiting.
    * @returns the persisted environment record.
    */
   provision(
@@ -376,6 +383,7 @@ export interface EnvironmentService {
   ): Promise<EnvironmentRecord>
   /**
    * Acquire a reference-counted lease on an environment.
+   * Leases wait for an in-flight resident Docker creation before entering the capacity queue.
    * The first lease starts or resumes the environment subject to host capacity limits;
    * waiting leases queue with `'work'` prioritized over `'heartbeat'` and time out after `leaseWaitSeconds`.
    * @param id - target environment id.

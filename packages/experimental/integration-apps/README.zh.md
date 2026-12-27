@@ -1,5 +1,5 @@
 ---
-description: "@moonweaveai/orsus-experimental-integrations 的内置应用定义：35 个自托管与自有账户应用，覆盖代码、任务、文件、研究、搜索、设计、数据、监控、AI、订阅、消息、办公与页面。"
+description: "通过 Orsus 连接应用账户、读取数据、审批更改并订阅更新。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-连接 35 个自托管与自有账户产品，覆盖代码服务器、任务看板、文件、研究、搜索、设计、数据、监控、AI、订阅源、聊天、邮件、日历、通讯录、文档与知识库，使成员可以查看账户实时内容，智能体可以通过 Orsus 读取、更改或关注它们。每次更改都会在批准前预览确切内容并留下回执，机密始终留在凭据库中。请将本包与 `@moonweaveai/orsus-experimental-integrations` 一同加载；缺少本包时，内置应用均无法连接。
+从插件页连接自托管服务或个人账户。成员可以查看实时内容，为智能体限制可用的操作，并在应用支持时让新事件触发自动化。写入、发送和删除默认需要批准。连接依赖 `@moonweaveai/orsus-experimental-integrations`，密钥保留在凭据库。
 
 ## 目录
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 
 ### 已注册应用
 
-[src/apps.ts](src/apps.ts) 导出的全部 35 个定义都会注册到 `ctx.integrations`。会改变状态的操作带有影响标记（`write`、`send` 或 `delete`），除非成员修改连接规则，否则默认需要批准；只读应用不执行写入。每个已注册应用都提供 1 到 3 个实时视图，标有范围的应用支持成员将智能体限制在账户的选定部分内。选定的文件夹包含其下的内容，访问时指明该文件夹及其内部路径。选定架构后，`query.select` 会被拒绝。
+[src/apps.ts](src/apps.ts) 导出的定义都会注册到 `ctx.integrations`。会改变状态的操作带有影响标记（`write`、`send` 或 `delete`），除非成员修改连接规则，否则默认需要批准；只读应用不执行写入。每个已注册应用都提供 1 到 3 个实时视图，标有范围的应用支持成员将智能体限制在账户的选定部分内。选定的文件夹包含其下的内容，访问时指明该文件夹及其内部路径。选定架构后，`query.select` 会被拒绝。
 
 | 应用 | 成员可执行的操作 | 登录方式 | 产生变更的操作 | 可触发自动化的变更 | 实时视图 |
 |---|---|---|---|---|---|
@@ -69,6 +69,12 @@ kind: "package-reference"
 | FreshRSS（`freshrss`） | 列出订阅源、未读计数与文章；更改文章状态；标记流为已读；添加或移除订阅源 | 用户名与 API 密码（`user`、`apiPassword`） | `entries.set-state`（write）、`stream.mark-read`（write）、`subscriptions.add`（write）、`subscriptions.remove`（delete） | 轮询：`entry.published` | 有：未读（行操作 `entries.set-state`）、已收藏、订阅源 |
 | Miniflux（`miniflux`） | 列出订阅源、分类与文章；阅读文章；设置状态；切换收藏；添加、刷新或删除订阅源 | 访问令牌（`token`）或密码（`user`、`password`） | `entries.set-status`（write）、`entries.toggle-bookmark`（write）、`feeds.create`（write）、`feeds.refresh`（write）、`feeds.delete`（delete） | 轮询 + webhook：`entry.created`、`entry.saved`（仅 webhook） | 有：未读、收藏、订阅源（范围：订阅源） |
 | Matrix（`matrix`） | 列出与查看房间；读取最近与历史消息；发送或撤回消息；创建、加入或离开房间 | 访问令牌（`token`） | `messages.send`（send）、`messages.redact`（delete）、`rooms.create`（write）、`rooms.join`（write）、`rooms.leave`（write） | 轮询：`message.received` | 有：最近消息、房间（范围：房间） |
+| QQ（`qq`） | 使用近期消息 ID 和相应 openid 回复一次私聊或群聊 | 机器人 AppID 和 AppSecret | `messages.reply`、`messages.group`（send） | 无 | 已连接账号 |
+| 微信公众号（`wechat`） | 在有效互动期内向 openid 发送客服文本消息 | 具有获取回调 IP 和客服消息权限的公众号令牌 | `messages.send`（send） | 无 | 令牌检查 |
+| 企业微信（`wecom`） | 向自建应用可见范围内的一名成员发消息 | 应用访问令牌和数字 AgentId | `messages.send`（send） | 无 | 已连接账号 |
+| Telegram（`telegram`） | 按聊天 ID 向已有私聊、群组或频道发消息 | BotFather 令牌 | `messages.send`（send） | 无 | 已连接账号 |
+| 钉钉（`dingtalk`） | 机器人按 userId 或 openConversationId 发消息 | 内部应用 AppKey、AppSecret 和 RobotCode | `messages.send`、`messages.group`（send） | 无 | 应用凭据 |
+| Slack（`slack`）、Discord（`discord`）、飞书（`feishu`）、Microsoft Teams（`teams`） | 按会话 ID 读取近期消息及发送消息，Slack、飞书和 Teams 还可列出会话 | Slack 或 Discord 机器人令牌、飞书用户令牌或 Graph 委托访问令牌 | `messages.send`（send） | 每个连接可选轮询一个会话：`message.received` | 已连接账号 |
 | Mattermost（`mattermost`） | 列出团队与频道；读取与搜索消息及话题；发送、编辑或删除消息；添加表情回应 | 访问令牌（`token`） | `posts.send`（send）、`posts.edit`（send）、`posts.delete`（delete）、`reactions.add`（send） | 轮询 + webhook：`post.created` | 有：最近消息、频道、团队（范围：频道） |
 | ntfy（`ntfy`） | 拉取主题消息；检查服务状态与账户配额；发布、清空或删除通知 | 访问令牌（`token`）、密码（`user`、`password`）或无需登录（`none`） | `messages.publish`（send）、`messages.clear`（write）、`messages.delete`（delete） | 无 | 有：账户配额、服务状态 |
 | Zulip（`zulip`） | 列出频道、主题与消息；发送频道消息或私信；编辑或删除消息；添加表情回应 | 邮箱与 API 密钥（`email`、`apiKey`） | `messages.send-channel`（send）、`messages.send-direct`（send）、`messages.edit`（send）、`messages.delete`（delete）、`reactions.add`（send） | 轮询 + webhook：`message.received` | 有：未读、提及我、频道（范围：频道） |
@@ -78,6 +84,40 @@ kind: "package-reference"
 | Paperless-ngx（`paperless`） | 搜索与读取 OCR 文档；列出标签与往来方；更新文档；添加备注；删除文档；创建标签 | 访问令牌（`token`） | `documents.update`（write）、`documents.note`（write）、`documents.delete`（delete）、`tags.create`（write） | 轮询：`document.added` | 有：最近文档、往来方、标签 |
 | BookStack（`bookstack`） | 列出与阅读书籍及页面；搜索知识库内容；创建、更新与删除页面 | API 令牌 ID 与密钥（`tokenId`、`tokenSecret`） | `pages.create`（write）、`pages.update`（write）、`pages.delete`（delete） | 无 | 有：最近页面、书籍（范围：书籍） |
 | Joplin（`joplin`） | 列出笔记本、笔记与标签；搜索与阅读笔记；创建、更新或删除笔记；新建笔记本 | 授权令牌（`token`） | `notes.create`（write）、`notes.update`（write）、`folders.create`（write）、`notes.delete`（delete） | 轮询：`note.changed` | 有：笔记、待办（行操作 `notes.update`）、笔记本（范围：笔记本） |
+
+<a id="connect-by-task"></a>
+### 按用途连接
+
+| 用途 | 入口和范围 |
+| --- | --- |
+| 项目与文档 | 项目和截止日期 [EN](projects.md) · [中文](projects.zh.md) · Notion、Logseq 和思源笔记 [EN](knowledge.md) · [中文](knowledge.zh.md) · Google 和 Microsoft 办公应用 [EN](office.md) · [中文](office.zh.md) |
+| 模型与计算 | 模型、数据集和图像队列 [EN](ai.md) · [中文](ai.zh.md) · 工作负载和受控调度 [EN](compute.md) · [中文](compute.zh.md) |
+| 通信与工作流 | 消息、群组和通知 [EN](more-messaging.md) · [中文](more-messaging.zh.md) · 查看工作流 [EN](workflow.md) · [中文](workflow.zh.md) |
+| 素材与数据 | 图片和三维模型 [EN](media-search.md) · [中文](media-search.zh.md) · 扩展与开放目录 [EN](registry-search.md) · [中文](registry-search.zh.md) · 经济与公共数据 [EN](public-data.md) · [中文](public-data.zh.md) |
+| 即时通信与邮件 | Signal、iMessage、RCS、WPS 和腾讯会议 [EN](account-communications.md) · [中文](account-communications.zh.md) · 桥接聊天室、JMAP 和 Apprise [EN](open-messaging.md) · [中文](open-messaging.zh.md) |
+| 会议与推送 | 会议室与通话状态 [EN](meetings.md) · [中文](meetings.zh.md) · Web Push 和 WebSub [EN](push-services.md) · [中文](push-services.zh.md) |
+| 数据与公告 | 统计数据、政策与法规 [EN](public-statistics.md) · [中文](public-statistics.zh.md) · 披露、招聘与出行 [EN](disclosures.md) · [中文](disclosures.zh.md) |
+| 本地模型与实验服务 | 本地推理服务器 [EN](local-inference.md) · [中文](local-inference.zh.md) · 训练记录与智能体 [EN](experiment-services.md) · [中文](experiment-services.zh.md) · 百科与论文 [EN](research-index.md) · [中文](research-index.zh.md) |
+| 科研与出版 | 推理与实验 [EN](model-tools.md) · [中文](model-tools.zh.md) · 实验室动态与会议论文 [EN](research-news.md) · [中文](research-news.zh.md) · 新闻与媒体搜索 [EN](media-news.md) · [中文](media-news.zh.md) |
+| 生活与设备 | 家庭、地点和预算 [EN](life.md) · [中文](life.zh.md) · [NetBird](https://docs.netbird.io/api/resources/peers)、[Tailscale](https://tailscale.com/api) 与 [Headscale](https://headscale.net/stable/ref/remote-cli/) 只读设备列表 |
+| 文件与笔记 | [Syncthing](https://docs.syncthing.net/dev/rest.html) 查看设备和同步目录。[rclone](https://rclone.org/rc/) 浏览已配置的远端。启用 [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) 后可读取仓库、提取双链和追加 Markdown |
+| 订阅 | 选择 RSSHub 或站点的公开 RSS、Atom、JSON Feed 地址。分别填写源站和以 `/` 开头的路径，路径可带查询参数。不要填写含口令的私有链接 |
+
+启用订阅后，首次轮询记录当前条目，之后以 `entry.published` 报告新增条目。条目按来源标识去重，缺少标识时使用链接或标题和日期。发布方在两次轮询之间移除的内容可能无法采集。
+
+**Pinterest 灵感画板。** 使用已授权账号的 OAuth 访问令牌。只读连接使用 `boards:read` 和 `pins:read` 查看[画板](https://developers.pinterest.com/docs/api/v5/boards-list/)与[收藏的 Pin](https://developers.pinterest.com/docs/api/v5/boards-list_pins/)。[账号内搜索](https://developers.pinterest.com/docs/api/v5/search_user_pins-list/)支持关键词或 Pin ID，可能还需 `boards:read_secret` 和 `pins:read_secret`。[v5 公开规范](https://github.com/pinterest/api-description/blob/main/v5/openapi.yaml)未提供 Lens 以图搜图接口。选择**整理画板**时使用正式 API，需要 `boards:write` 和 `pins:write`。[创建画板](https://developers.pinterest.com/docs/api/v5/boards-create/)和[收藏 Pin](https://developers.pinterest.com/docs/api/v5/pins-save/)需逐次批准。请核对可见范围。若操作结果不明，请先用 `boards.get` 和 `boards.pins` 回读，再决定是否重试。
+
+**Crossref 引文核对。** 连接无需账号。`citations.verify` 仅向 [Crossref Works API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) 发送 DOI，在本地核对题名 `title`、按原顺序填写的作者全名 `authors` 和期刊或书名 `source`。结果保留双方的值和登记记录链接。比较忽略大小写和连续空白。冲突优先于缺证，缺少字段或查无记录时标记为 `insufficient`。元数据匹配无法证明论文支持引述的观点。
+
+**逐次审批。** LangGraph 可以基于已部署的图创建助手。Flowise 可以向可信的已部署对话流程发送问题。查看列表不会运行流程。运行流程可能调用工具并产生上游费用。
+
+**rclone 文本读取。** 可将智能体的访问范围限定在选定的远端。已认证的 [RC 服务器开放文件读取](https://rclone.org/rc/#rc-serve)后，调用 `files.read` 可按已配置的远端名称和相对路径读取单个文件。支持不超过 16 KiB 的 UTF-8 纯文本、Markdown、CSV、TSV 和 JSON，返回 SHA-256 摘要。若提供预期摘要，校验不符则拒绝返回内容。此操作不会开启服务器文件读取或写入文件。
+
+**所选笔记之间的链接。** 调用 Obsidian 的 `notes.read`（`path`）或 Logseq、思源笔记的 `pages.read`（`id`）时，传入数组并把目标笔记放在首位。结果包含目标正文、所选来源、带行号和引文的链接，以及所选范围内指向目标的反向链接。思源笔记使用原始 Kramdown。系统只在本地匹配链接，不打开链接目标。Obsidian 短名称须在所选范围内唯一。来源和链接数量均受条目上限约束，每篇最多分析 20,000 个字符。`more` 表示结果有截断。
+
+**[GDELT](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/)。** `articles.search` 和 `coverage.timeline` 使用英文主题，可通过 `sourceLanguage` 和 `sourceCountry` 筛选，例如 Spanish 和 Mexico。趋势默认显示总体报道占比，把 `groupBy` 设为 `language` 或 `country` 可按报道语种或媒体所在国分组。
+
+**[changedetection.io](https://changedetection.io/docs/api_v1/index.html)。** 调用 `watches.list` 时单独传入已有监控的 `watchId`。无快照返回 `empty`，仅一次快照标为基线 `baseline`，两次及以上返回最近两次的时间戳和最多 320 个字符的文本差异。不会触发重新检查。以上两个服务遇到 HTTP 429 均停止请求。
 
 ### 地址、机密、限制与付费使用
 
@@ -91,7 +131,7 @@ kind: "package-reference"
 
 **修改与列表。** `events.update` 和 `contacts.update` 只改写已存储的 iCalendar 或 vCard 文本中被指定的属性，重复规则、提醒、时区、参与人回复、照片和地址都会保留。重复日程的时间修改作用于整个系列；如果会打乱排除日期、单独修改过的场次或重复规则，则拒绝修改。日程列表中每个场次占一行；当服务器不展开且本包无法计算该规则时，以 `recurrence: 'not-computed'` 标明；日程或单个场次为 `cancelled` 或 `tentative` 时带有 `status`。GitLab 轮询每轮最多读取 20 个所属项目中所有作者的新议题和合并请求，最久未检查的项目优先。
 
-**付费使用。** 集成服务在 `freeOnly` 设置开启时（默认 `true`）会拒绝所有 `cost: 'metered'` 的应用。本包中有 34 个应用声明 `cost: 'free'`，GitHub 声明 `cost: 'own-account'`（适用成员自有账户与套餐），没有任何应用声明 `cost: 'metered'`。
+**费用。** 默认开启的 `freeOnly` 会拦截标记为 `metered` 的应用，包括可派发任务的 Nomad。自有账户仍受提供商的套餐、配额和许可条件约束。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -142,10 +182,11 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **真实服务器验证覆盖** — 有 15 个应用针对各自真实的服务器完成了验证（`Forgejo`、`Vikunja`、`Gitea`、`Grafana`、对接 Conduit 的 `Matrix`、`ntfy`、`Prometheus`、`SearXNG`、对接 VersityGW 的 `S3 Storage`、对接 Radicale 的 `Calendar` 与 `Contacts`、完成登录／读取／非抓取写入与空轮询验证的 `FreshRSS`、`Miniflux`、对接 GreenMail 的 `Mail`，以及 `PostgreSQL`）。其余 20 个应用（`GitHub`、`GitLab`、`OpenProject`、`Plane`、`Nextcloud`、`WebDAV`、`GROBID`、`Zotero`、`Kroki`、`Penpot`、`Metabase`、`Uptime Kuma`、`MLflow`、`Ollama`、`OpenAI-compatible server`、`Mattermost`、`Zulip`、`Paperless-ngx`、`BookStack` 与 `Joplin`）仅在单元测试中针对记录或模拟的协议应答完成了验证，所有检查均未使用任何厂商账户。
+- **聊天账号。** 从 QQ 到 Teams 的九个客户端使用模拟 HTTP 检查。令牌过期后需在连接中更换。QQ 需已发布或已获授权的机器人及来自 [QQ 机器人 API](https://bot.q.qq.com/wiki/develop/api-v2/) 的入站事件。微信需使用[微信公众号](https://developers.weixin.qq.com/doc/offiaccount/Message_Management/Service_Center_messages.html)，不支持个人账号。检查成功不保证发送权限或最终送达。可选轮询以最新一页为起点，之后仅推送新发现的消息，突发消息超出一页时可能遗漏。订阅 ID 留空可关闭轮询。签名回调由[消息渠道](../channels/README.zh.md)独立处理。
+- **验证范围** — 测试使用本地 HTTP 服务和固定响应。实际账户的授权、可用范围和版本需要在对应的连接页面核实。
 - **未做实机验证的回调与传输路径** — 入站 webhook（`events.webhook`）仅在单元测试中以记录负载验证；`mail` 与 `postgresql` 的实机检查运行在本地明文连接上，TLS 校验与非 localhost 拒绝由单元测试覆盖；`freshrss` 的实机订阅添加与文章轮询受本地测试服务器的 SSRF 防护拦截而未能实测。
-- **尚未包含 OAuth 2 登录** — 35 个内置应用目前均未定义 `oauth2` 登录方式，全部采用表单字段或本地无登录访问（`none`）。
-- **通讯录目录链接** — `contacts` 已注册且可使用，但 [catalogue.json](../integrations/catalogue.json) 中的 Radicale 条目目前仅链接到 `calendar`，尚无单独链接到 `contacts` 的目录条目。
+- **OAuth 登录。** Google 和 Microsoft 办公应用需要提供商登记的客户端与可用的回调地址。没有可核实的账户标识时，重新授权会创建独立连接。
+- **设备范围。** 设备列表只显示管理接口返回的状态。远程终端仍需单独配置 SSH。
 
 <a id="dev-note"></a>
 ### 开发备注

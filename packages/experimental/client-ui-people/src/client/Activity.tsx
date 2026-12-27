@@ -7,6 +7,7 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { outcomeErrorText, type OrgController, type Outcome } from './controller.ts'
+import { capabilityName } from './capability-names.ts'
 import type { PeopleKey, PeopleT } from './locales.ts'
 import type { PersonEntity } from './types.ts'
 import css from './Org.module.css'
@@ -39,6 +40,15 @@ export interface ActivityProps {
   readonly onNotice?: ((outcome: Outcome, done: string) => void) | undefined
 }
 
+/** Word a recorded parameter: a permission, its level, and an autonomy mode are stored as ids. */
+function paramText(t: PeopleT, name: string, value: string): string {
+  if (name === 'plugin' || name === 'capability') return capabilityName(t, value)
+  if (name !== 'level' && name !== 'autonomy') return value
+  const key = `${name}.${value}` as PeopleKey
+  const text = t(key)
+  return text === key ? value : text
+}
+
 /**
  * Render one activity row's text from the dictionary, falling back to the action name.
  * @param t - translator.
@@ -47,7 +57,8 @@ export interface ActivityProps {
  */
 export function activityText(t: PeopleT, entry: ActivityEntry): string {
   const key = `act.${entry.text.key.replace(/^people\./, '')}` as PeopleKey
-  const params = Object.fromEntries(Object.entries(entry.text.params ?? {}).map(([name, value]) => [name, String(value)]))
+  const params = Object.fromEntries(Object.entries(entry.text.params ?? {})
+    .map(([name, value]) => [name, paramText(t, name, String(value))]))
   const text = t(key, params)
   if (text !== key) return text
   const opKey = `act.op.${entry.op}` as PeopleKey

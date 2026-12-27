@@ -13,19 +13,27 @@ import { createPortal } from 'react-dom'
 import {
   ArrowLeft, ArrowRight, ArrowUpDown, BarChart3, Calculator, CalendarDays, CalendarPlus, Check as CheckIcon,
   ChevronDown, ChevronLeft, ChevronRight, Clock, Columns3, Copy, Download, ExternalLink, EyeOff, FileSpreadsheet,
-  FunctionSquare, GanttChart, Gauge, Hash, Layers, LayoutGrid, Link2, List, ListChecks, ListFilter, Maximize2,
-  Ellipsis, Newspaper, PanelRight, Paperclip, Pencil, PieChart, Plus, Rows3, Search, Sigma, Table2, Trash2,
-  TrendingUp, Type, Upload, User, X,
+  Fingerprint, FunctionSquare, GanttChart, Gauge, GripVertical, Hash, Layers, LayoutGrid, Link2, List, ListChecks, ListFilter, Mail, Maximize2, Phone,
+  Ellipsis, Newspaper, PanelRight, Paperclip, Pencil, PieChart, Play, Plus, Rows3, Search, Sigma, SlidersHorizontal, Table2, Trash2,
+  TrendingUp, Type, Undo2, Upload, User, UserCheck, X,
 } from 'lucide-react'
-import { CATEGORY_HUES, ConfirmDialog, Dialog, EntityRichText, MenuSurface, Modal, QuietField, kit, Button, EmptyState, isComposingKey, useUnmountSave, toSpreadsheetText } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, CATEGORY_HUES, ConfirmDialog, Dialog, EntityRichText, MenuSurface, Modal, QuietField, kit, Button, EmptyState, isComposingKey, useUnmountSave, toSpreadsheetText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { serializeDbView, type DocsController, type Outcome } from './controller.ts'
-import { ChartDbView, DashboardDbView, FeedDbView, FormDbView, ListDbView, TimelineDbView } from './DatabaseViews.tsx'
-import { DatabaseEmbed } from './DatabaseEmbed.tsx'
+import { ChartDbView, DashboardDbView, FeedDbView, FormDbView, ListDbView, TimelineDbView, type DbRowGroupBucket } from './DatabaseViews.tsx'
 import { DatabaseImportDialog } from './DatabaseImportDialog.tsx'
+import {
+  ColumnConfigModal, DateCellEditor, DbActionButtonCell, FilesCellEditor, NUMBER_FORMATS, OptionPill, RowTemplateModal,
+  evaluateDbFormula, evaluateDbRollup, formatDbNumberText, formatUniqueId,
+  parseButtonConfig, parseDbFileEntry, parseTsvCells, planCellTypeConversion, readDateMeta, renderFormattedDbNumber,
+  resolveRelationLabel, serializeCellsToTsv,
+} from './database-helpers.tsx'
 import { PropsPopover } from './PropsPopover.tsx'
 import { RowExtras } from './RowExtras.tsx'
-import { BUILTIN_COL_IDS, DEFAULT_SCHEMA, RISK_LIST, STATUS_LIST, parseCsvRows, parseDbNumber, splitList } from './database-csv.ts'
+import {
+  BUILTIN_COL_IDS, DEFAULT_SCHEMA, RISK_LIST, STATUS_LIST, buildCellLookups, cellPatchFromText, isFixedChoice, parseCsvBundle, parseDbNumber, splitList,
+  type CellPatch, type ParsedCsvBundle,
+} from './database-csv.ts'
 import { DatabaseRowPage, type OpenMode } from './DatabaseRowPage.tsx'
 import { downloadDoc } from './Dialogs.tsx'
 import type { DocsKey, DocsT } from './locales.ts'
@@ -33,8 +41,8 @@ import { personOf, pickerItems } from './people.ts'
 import { formatDocsRowHash } from './route.ts'
 import { docIcon } from './tree.ts'
 import type {
-  DbCellValue, DbChartConfigEntity, DbFilterOp, DbPropertyEntity, DbPropertyType, DbRowEntity, DbRowRisk,
-  DbRowStatus, DbViewEntity, DbViewFilterEntity, DbViewKind, DbViewSortEntity, DocEntity, Person,
+  DbCellValue, DbChartConfigEntity, DbColCalcMode, DbFilterOp, DbPropertyEntity, DbPropertyType, DbRowEntity, DbRowRisk,
+  DbRowStatus, DbRowTemplateEntity, DbViewEntity, DbViewFilterEntity, DbViewFilterGroupEntity, DbViewKind, DbViewSortEntity, DocEntity, Person,
 } from './types.ts'
 import css from './Docs.module.css'
 
@@ -57,12 +65,12 @@ const eventHue = (angle: number): string => EVENT_HUES[Math.floor((((angle % 360
 const choiceListOpen = (): boolean => document.querySelector('[data-popover-portal][role="listbox"]') !== null
 
 /** Calculation mode for the Table view bottom summary row. */
-export type CalcMode = 'count' | 'sum' | 'avg' | 'percent_checked'
+export type CalcMode = DbColCalcMode
 
 /** Per-view persisted query/layout configuration shared by full-page views and linked database blocks. */
 export type DbViewConfig = Pick<
   DbViewEntity,
-  'filters' | 'filterLogic' | 'sorts' | 'groupBy' | 'hiddenProperties' | 'chartConfig' | 'colWidths' | 'colCalcs'
+  'filters' | 'filterLogic' | 'filterGroups' | 'sorts' | 'groupBy' | 'hiddenProperties' | 'chartConfig' | 'colWidths' | 'colCalcs'
 >
 
 /** All supported database view kinds in menu order (including Bar/Line/Donut/Pie charts and Form). */
@@ -76,9 +84,6 @@ export const FILTER_UI_OPS = [
   'eq', 'neq', 'contains', 'not_contains', 'starts_with', 'ends_with',
   'gt', 'gte', 'lt', 'lte', 'is_empty', 'is_not_empty', 'in', 'not_in',
 ] as const
-
-/** Properties whose values the filter menu and the list operators offer as checkboxes. */
-const CHOICE_PROPERTIES: ReadonlySet<string> = new Set(['status', 'owner', 'risk'])
 
 const isListOp = (op: DbFilterOp): boolean => op === 'in' || op === 'not_in'
 
@@ -131,8 +136,8 @@ const DEFAULT_VIEWS: readonly DbViewEntity[] = [
 ]
 
 const DB_PROP_TYPES: readonly DbPropertyType[] = [
-  'text', 'number', 'select', 'multi', 'multi_select', 'status', 'date', 'person', 'checkbox', 'url', 'relation',
-  'files', 'rollup', 'formula', 'created_time', 'last_edited_time',
+  'text', 'number', 'select', 'multi_select', 'status', 'date', 'person', 'files', 'checkbox', 'url', 'email', 'phone',
+  'formula', 'relation', 'rollup', 'created_time', 'created_by', 'last_edited_time', 'last_edited_by', 'unique_id', 'button',
 ]
 
 const DEFAULT_COL_NAMES: Readonly<Record<string, { readonly raw: string; readonly key: DocsKey }>> = {
@@ -154,7 +159,9 @@ const DEFAULT_VIEW_NAMES: Readonly<Record<string, { readonly raw: string; readon
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 
-const CALC_MODES: readonly CalcMode[] = ['count', 'sum', 'avg', 'percent_checked']
+const CALC_MODES: readonly CalcMode[] = [
+  'count', 'count_values', 'count_empty', 'sum', 'avg', 'min', 'max', 'percent_checked',
+]
 
 /**
  * Format an ISO `'YYYY-MM-DD'` database date for single-line display in Table, Board, or RowPeek.
@@ -218,7 +225,11 @@ function propTypeIcon(type: DbPropertyType) {
     case 'multi_select': return ListChecks
     case 'date': return CalendarDays
     case 'person': return User
+    case 'created_by':
+    case 'last_edited_by': return UserCheck
     case 'checkbox': return CheckIcon
+    case 'email': return Mail
+    case 'phone': return Phone
     case 'url':
     case 'relation': return Link2
     case 'files': return Paperclip
@@ -226,15 +237,18 @@ function propTypeIcon(type: DbPropertyType) {
     case 'formula': return FunctionSquare
     case 'created_time':
     case 'last_edited_time': return Clock
+    case 'unique_id': return Fingerprint
+    case 'button': return Play
   }
 }
 
 /** Minimum width and share of free space of a table column that has no stored width. */
 function defaultColTrack(col: DbPropertyEntity): { readonly min: number; readonly weight: number } {
-  // The status column holds the widest built-in chip.
+  if (col.id === 'name') return { min: 232, weight: 3 }
   if (col.id === 'status') return { min: 128, weight: 1 }
-  if (col.type === 'person') return { min: 120, weight: 1.4 }
-  return { min: col.type === 'date' ? 118 : 90, weight: 1 }
+  if (col.type === 'person' || col.type === 'created_by' || col.type === 'last_edited_by') return { min: 124, weight: 1.3 }
+  if (col.type === 'unique_id' || col.type === 'button') return { min: 96, weight: 0.9 }
+  return { min: col.type === 'date' ? 124 : 104, weight: 1 }
 }
 
 type WeekStartDay = 'sunday' | 'monday' | 'saturday'
@@ -246,15 +260,9 @@ function readDocumentWeekStart(): WeekStartDay {
   return 'monday'
 }
 
-function evaluateRowFormula(expr: string, row: DbRowEntity): string {
-  const trimmed = expr.trim()
-  if (trimmed === '') return ''
-  return trimmed
-    .replaceAll('{title}', () => row.title)
-    .replaceAll('{status}', () => row.status)
-    .replaceAll('{risk}', () => row.risk)
-    .replaceAll('{date}', () => row.date)
-    .replaceAll('{owner}', () => row.owner)
+/** The options a new status column starts with, in the language of the page. */
+function newStatusOptions(t: DocsT): string[] {
+  return STATUS_LIST.filter(status => status !== 'blocked').map(status => t(`db.status.${status}`))
 }
 
 function colLabel(col: DbPropertyEntity, t: DocsT): string {
@@ -270,7 +278,23 @@ function safeExternalUrl(raw: string): string | null {
   return null
 }
 
-function rawFieldValue(row: DbRowEntity, property: string): DbCellValue | undefined {
+function cellHref(type: DbPropertyType, value: string): string | null {
+  const text = value.trim()
+  if (type === 'email' && /^[^\s@?&#%]+@[^\s@?&#%]+\.[^\s@?&#%]+$/.test(text)) return `mailto:${text}`
+  if (type === 'phone' && /^\+?[0-9][0-9 ().-]*$/.test(text)) return `tel:${text.replace(/[^0-9+]/g, '')}`
+  return type === 'url' ? safeExternalUrl(text) : null
+}
+
+function rawFieldValue(row: DbRowEntity, property: string, col?: DbPropertyEntity): DbCellValue | undefined {
+  if (col !== undefined) {
+    if (col.type === 'created_time') return row.values?.[col.id] ?? row.createdAt ?? row.values?.['__createdAt']
+    if (col.type === 'last_edited_time') return row.values?.[col.id] ?? row.editedAt ?? row.values?.['__editedAt']
+    if (col.type === 'created_by') return row.values?.[col.id] ?? row.createdBy ?? row.values?.['__createdBy'] ?? row.owner
+    if (col.type === 'last_edited_by') return row.values?.[col.id] ?? row.editedBy ?? row.values?.['__editedBy'] ?? row.owner
+    if (col.type === 'unique_id') return formatUniqueId(row, 0, col.format)
+    // If a legacy column id was converted to another type and holds a custom value, prefer row.values[col.id]
+    if (row.values?.[col.id] !== undefined) return row.values[col.id]
+  }
   switch (property) {
     case 'name':
     case 'title': return row.title
@@ -284,9 +308,42 @@ function rawFieldValue(row: DbRowEntity, property: string): DbCellValue | undefi
   }
 }
 
-function cellToString(row: DbRowEntity, col: DbPropertyEntity): string {
-  const val = rawFieldValue(row, col.id)
+function cellToString(
+  row: DbRowEntity,
+  col: DbPropertyEntity,
+  schema: readonly DbPropertyEntity[] = [],
+  docs: readonly DocEntity[] = [],
+  people: readonly Person[] = [],
+  rowIdx = 0,
+  labels?: { readonly deletedPage?: string; readonly cycle?: string },
+): string {
+  const deletedPageText = labels?.deletedPage ?? ''
+  const cycleText = labels?.cycle ?? ''
+  if (col.type === 'unique_id') return formatUniqueId(row, rowIdx, col.format)
+  if (col.type === 'formula') {
+    const expr = col.format ?? (typeof row.values?.[col.id] === 'string' ? (row.values[col.id] as string) : (col.options?.[0] ?? ''))
+    return expr !== ''
+      ? evaluateDbFormula(expr, row, schema, people, { docs, selfColId: col.id, cycleText, deletedPageText })
+      : ''
+  }
+  if (col.type === 'rollup') return evaluateDbRollup(col, row, schema, docs, people, { cycleText, deletedPageText })
+  if (col.type === 'button') return parseButtonConfig(col.format, 'Run').label
+  const val = rawFieldValue(row, col.id, col)
   if (val === undefined) return ''
+  if ((col.type === 'created_time' || col.type === 'last_edited_time') && typeof val === 'number') {
+    return new Date(val).toISOString().slice(0, 16).replace('T', ' ')
+  }
+  if ((col.id === 'owner' || col.type === 'person' || col.type === 'created_by' || col.type === 'last_edited_by') && typeof val === 'string' && val !== '') {
+    return people.find(p => p.id === val)?.name ?? val
+  }
+  if (col.type === 'relation') {
+    const ids = Array.isArray(val) ? val.map(String).filter(Boolean) : typeof val === 'string' && val !== '' ? splitList(val) : []
+    return ids.map(id => resolveRelationLabel(id, docs, deletedPageText).label).filter(Boolean).join(', ')
+  }
+  if (col.type === 'files') {
+    const items = Array.isArray(val) ? val.map(String) : typeof val === 'string' && val !== '' ? [val] : []
+    return items.map(item => parseDbFileEntry(item).name).filter(Boolean).join('; ')
+  }
   if (Array.isArray(val)) return val.join('; ')
   return String(val)
 }
@@ -300,8 +357,21 @@ function cellToString(row: DbRowEntity, col: DbPropertyEntity): string {
  * @param people - Space members/agents for matching person display names as well as ids.
  * @returns true when the row satisfies `filter`.
  */
-export function matchesDbFilter(row: DbRowEntity, filter: DbViewFilterEntity, people: readonly Person[] = []): boolean {
-  const raw = rawFieldValue(row, filter.property)
+export function matchesDbFilter(
+  row: DbRowEntity,
+  filter: DbViewFilterEntity,
+  people: readonly Person[] = [],
+  schema: readonly DbPropertyEntity[] = [],
+  docs: readonly DocEntity[] = [],
+): boolean {
+  const col = schema.find(c => c.id === filter.property)
+  const stored = col !== undefined
+    ? (col.type === 'formula' || col.type === 'rollup' || col.type === 'unique_id'
+      ? cellToString(row, col, schema, docs, people)
+      : rawFieldValue(row, filter.property, col))
+    : rawFieldValue(row, filter.property)
+  // A box never touched is unchecked, not empty.
+  const raw = col?.type === 'checkbox' ? stored === true : stored
   const isEmpty = raw === undefined
     || raw === ''
     || (Array.isArray(raw) && raw.length === 0)
@@ -313,13 +383,22 @@ export function matchesDbFilter(row: DbRowEntity, filter: DbViewFilterEntity, pe
   if (needle === undefined || needle === null || needle === '') return true
 
   const rawText = Array.isArray(raw) ? raw.join(' ') : raw === undefined ? '' : String(raw)
-  const personName = filter.property === 'owner' && typeof raw === 'string' && raw !== ''
+  const isPersonField = filter.property === 'owner'
+    || col?.type === 'person'
+    || col?.type === 'created_by'
+    || col?.type === 'last_edited_by'
+  const personName = isPersonField && typeof raw === 'string' && raw !== ''
     ? people.find(p => p.id === raw)?.name ?? ''
     : ''
   const rawLower = rawText.toLowerCase()
   const personLower = personName.toLowerCase()
   const needleStr = Array.isArray(needle) ? needle.join(',') : String(needle)
   const needleLower = needleStr.toLowerCase()
+
+  if (typeof raw === 'number' && (filter.op === 'eq' || filter.op === 'neq')) {
+    const wanted = parseDbNumber(needleStr)
+    if (wanted !== null) return (raw === wanted) === (filter.op === 'eq')
+  }
 
   switch (filter.op) {
     case 'eq':
@@ -382,6 +461,8 @@ export function sortDbRows(
   rows: readonly DbRowEntity[],
   sorts: readonly DbViewSortEntity[],
   schema: readonly DbPropertyEntity[],
+  docs: readonly DocEntity[] = [],
+  people: readonly Person[] = [],
 ): readonly DbRowEntity[] {
   if (sorts.length === 0) return rows
   const colById = new Map(schema.map(col => [col.id, col]))
@@ -392,13 +473,13 @@ export function sortDbRows(
       let cmp = 0
       if (rule.property === 'name' || rule.property === 'title') {
         cmp = a.title.localeCompare(b.title)
-      } else if (rule.property === 'status') {
+      } else if (rule.property === 'status' && a.values?.['status'] === undefined && b.values?.['status'] === undefined) {
         cmp = a.status.localeCompare(b.status)
-      } else if (rule.property === 'owner') {
+      } else if (rule.property === 'owner' && a.values?.['owner'] === undefined && b.values?.['owner'] === undefined) {
         cmp = a.owner.localeCompare(b.owner)
-      } else if (rule.property === 'date') {
+      } else if (rule.property === 'date' && a.values?.['date'] === undefined && b.values?.['date'] === undefined) {
         cmp = a.date.localeCompare(b.date)
-      } else if (rule.property === 'risk') {
+      } else if (rule.property === 'risk' && a.values?.['risk'] === undefined && b.values?.['risk'] === undefined) {
         cmp = RISK_LIST.indexOf(a.risk) - RISK_LIST.indexOf(b.risk)
       } else if (col !== undefined && col.type === 'number') {
         const an = typeof a.values?.[col.id] === 'number' ? (a.values[col.id] as number) : Number.NEGATIVE_INFINITY
@@ -407,7 +488,7 @@ export function sortDbRows(
       } else if (col !== undefined && col.type === 'checkbox') {
         cmp = Number(a.values?.[col.id] === true) - Number(b.values?.[col.id] === true)
       } else if (col !== undefined) {
-        cmp = cellToString(a, col).localeCompare(cellToString(b, col))
+        cmp = cellToString(a, col, schema, docs, people).localeCompare(cellToString(b, col, schema, docs, people))
       } else {
         const av = rawFieldValue(a, rule.property)
         const bv = rawFieldValue(b, rule.property)
@@ -419,13 +500,19 @@ export function sortDbRows(
   })
 }
 
-function toCsv(rows: readonly DbRowEntity[], schema: readonly DbPropertyEntity[]): string {
+function toCsv(
+  rows: readonly DbRowEntity[],
+  schema: readonly DbPropertyEntity[],
+  docs: readonly DocEntity[],
+  people: readonly Person[],
+  labels: { readonly deletedPage: string; readonly cycle: string },
+): string {
   const esc = (v: string): string => {
     const text = toSpreadsheetText(v)
     return /[,"\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
   }
   const head = [...schema.map(c => c.name), 'Note'].map(esc).join(',')
-  const body = rows.map(r => [...schema.map(col => cellToString(r, col)), r.note ?? ''].map(esc).join(','))
+  const body = rows.map((r, idx) => [...schema.map(col => cellToString(r, col, schema, docs, people, idx, labels)), r.note ?? ''].map(esc).join(','))
   return `${[head, ...body].join('\n')}\n`
 }
 
@@ -435,21 +522,51 @@ function serializeCellPatch(val: DbCellValue | null): JsonValue {
   return val as string | number | boolean
 }
 
-function computeColSummary(rows: readonly DbRowEntity[], col: DbPropertyEntity, mode: CalcMode): string {
+function computeColSummary(
+  rows: readonly DbRowEntity[],
+  col: DbPropertyEntity,
+  mode: CalcMode,
+  schema: readonly DbPropertyEntity[] = [],
+  docs: readonly DocEntity[] = [],
+  people: readonly Person[] = [],
+  lang = 'en',
+): string {
   if (mode === 'count') return String(rows.length)
+  if (mode === 'count_values' || mode === 'count_empty') {
+    const filled = rows.filter((r, idx) => {
+      if (col.type === 'checkbox') return r.values?.[col.id] === true
+      return cellToString(r, col, schema, docs, people, idx).trim() !== ''
+    }).length
+    return mode === 'count_values' ? String(filled) : String(Math.max(0, rows.length - filled))
+  }
   if (mode === 'percent_checked') {
     if (rows.length === 0) return '0%'
-    const checked = col.id === 'status'
+    const checked = col.id === 'status' && col.type === 'select'
       ? rows.filter(r => r.status === 'done').length
-      : rows.filter(r => r.values?.[col.id] === true).length
+      : col.type === 'checkbox'
+        ? rows.filter(r => r.values?.[col.id] === true).length
+        : rows.filter((r, idx) => cellToString(r, col, schema, docs, people, idx).trim() !== '').length
     return `${Math.round((checked / rows.length) * 100)}%`
   }
   const nums = rows
-    .map(r => r.values?.[col.id])
-    .filter((v): v is number => typeof v === 'number' && !Number.isNaN(v))
+    .map((r, idx) => {
+      const raw = r.values?.[col.id]
+      if (typeof raw === 'number' && Number.isFinite(raw)) return raw
+      return parseDbNumber(cellToString(r, col, schema, docs, people, idx))
+    })
+    .filter((v): v is number => v !== null && Number.isFinite(v))
   if (nums.length === 0) return '0'
   const sum = nums.reduce((a, b) => a + b, 0)
-  return mode === 'sum' ? sum.toLocaleString() : (Math.round((sum / nums.length) * 100) / 100).toLocaleString()
+  const val = mode === 'sum'
+    ? sum
+    : mode === 'avg'
+      ? Math.round((sum / nums.length) * 100) / 100
+      : mode === 'min'
+        ? Math.min(...nums)
+        : Math.max(...nums)
+  return col.type === 'number' && col.format && col.format !== 'bar'
+    ? formatDbNumberText(val, col.format, lang)
+    : val.toLocaleString()
 }
 
 /**
@@ -460,10 +577,12 @@ function computeColSummary(rows: readonly DbRowEntity[], col: DbPropertyEntity, 
  */
 export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   const {
-    t, lang, now, commands, doc, docs = [], people, report = () => undefined, onOpenDoc,
+    t, lang, now, commands, doc, docs = [], people, onOpenDoc,
     embedded = false, initialViewKind, viewConfig, onViewKindChange, onViewConfigChange, header, onOpenTask,
     routedRowId,
   } = props
+  const [failure, setFailure] = useState<DocsKey | null>(null)
+  const report = props.report ?? ((outcome: Outcome): void => { setFailure(outcome.ok ? null : outcome.key) })
   // An embedded database has its own access; it is read-only until that is known.
   const [own, setOwn] = useState<{ readonly id: string; readonly writable: boolean } | null>(null)
   const ownAccess = embedded && props.readOnly === undefined
@@ -474,7 +593,10 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     return () => { active = false }
   }, [commands, doc.id, doc.rev, ownAccess])
   const readOnly = props.readOnly ?? (ownAccess && !(own?.id === doc.id && own.writable))
-  const [openMode, setOpenMode] = useRemembered<OpenMode>(`docs.db.openMode.${doc.id}`, 'side')
+  const [rememberedMode, rememberMode] = useRemembered<OpenMode>(`docs.db.openMode.${doc.id}`, 'side')
+  const [inlineMode, setInlineMode] = useState<OpenMode>('side')
+  const openMode = embedded ? inlineMode : rememberedMode
+  const setOpenMode = embedded ? setInlineMode : rememberMode
   const db = doc.db
   const storedViews = db?.views.length ? db.views : DEFAULT_VIEWS
   const [optimisticViews, setOptimisticViews] = useState<readonly DbViewEntity[] | null>(null)
@@ -491,7 +613,9 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   const docById = useMemo(() => new Map(docs.map(d => [d.id as string, d])), [docs])
   const rows = useMemo<readonly DbRowEntity[]>(() => {
     const out: DbRowEntity[] = []
-    for (const row of rawRows) {
+    for (const [at, stored] of rawRows.entries()) {
+      // A row without a stored number is numbered by its stored place, whatever the view shows.
+      const row = stored.uid === undefined && stored.values?.['__uid'] === undefined ? { ...stored, uid: at + 1 } : stored
       if (row.rowPageId === undefined) {
         out.push(row)
         continue
@@ -535,7 +659,11 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     return () => { obs.disconnect() }
   }, [])
 
-  const [rowId, setRowId] = useState<string | null>(null)
+  const [rowId, selectRow] = useState<string | null>(null)
+  const setRowId = (id: string | null): void => {
+    if (embedded && id !== null && commands.ui.getSnapshot().commentsOpen) commands.toggleComments()
+    selectRow(id)
+  }
   useEffect(() => {
     if (routedRowId === undefined || db === undefined) return
     if (rows.some(row => row.id === routedRowId)) setRowId(routedRowId)
@@ -557,10 +685,53 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   const [importOpen, setImportOpen] = useState(false)
   const [calMonthOffset, setCalMonthOffset] = useState(0)
   const [renamingProp, setRenamingProp] = useState<{ readonly id: string; readonly name: string } | null>(null)
+  const [configuringColId, setConfiguringColId] = useState<string | null>(null)
+  const [pendingTypeChange, setPendingTypeChange] = useState<{
+    readonly col: DbPropertyEntity
+    readonly nextType: DbPropertyType
+    readonly affectedCount: number
+  } | null>(null)
+  const [templateModal, setTemplateModal] = useState<{ readonly open: boolean; readonly initial: DbRowTemplateEntity | null }>({ open: false, initial: null })
   const [liveColWidths, setLiveColWidths] = useState<Readonly<Record<string, number>> | null>(null)
   const [draggingRowId, setDraggingRowId] = useState<string | null>(null)
+  const [dragOverRowId, setDragOverRowId] = useState<string | null>(null)
+  const [draggingColId, setDraggingColId] = useState<string | null>(null)
+  const [dragOverColId, setDragOverColId] = useState<string | null>(null)
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set())
+  const [cellSel, setCellSel] = useState<{ readonly startRow: number; readonly startCol: number; readonly endRow: number; readonly endCol: number } | null>(null)
+  const draggingCellSelRef = useRef(false)
+  const pendingCsvColsRef = useRef<readonly DbPropertyEntity[]>([])
+  const undoStackRef = useRef<Array<() => Promise<Outcome>>>([])
+  const [undoDepth, setUndoDepth] = useState(0)
   /** Counts refused row writes; remounting the text fields puts the stored text back. */
   const [refused, setRefused] = useState(0)
+
+  const recordOutcome = (outcome: Outcome, done?: string): void => {
+    if (outcome.ok && outcome.undo !== undefined) {
+      undoStackRef.current.push(outcome.undo)
+      if (undoStackRef.current.length > 40) undoStackRef.current.shift()
+      setUndoDepth(undoStackRef.current.length)
+    }
+    report(outcome, done)
+  }
+
+  const performUndo = async (): Promise<void> => {
+    const fn = undoStackRef.current.pop()
+    setUndoDepth(undoStackRef.current.length)
+    if (fn === undefined) return
+    const res = await fn()
+    report(res)
+  }
+  const performUndoRef = useRef(performUndo)
+  performUndoRef.current = performUndo
+
+  useEffect(() => {
+    const up = (): void => { draggingCellSelRef.current = false }
+    window.addEventListener('mouseup', up)
+    return () => { window.removeEventListener('mouseup', up) }
+  }, [])
+
+  const templates = db?.templates ?? []
 
   const viewName = (view: DbViewEntity): string => {
     const builtin = DEFAULT_VIEW_NAMES[view.id]
@@ -578,8 +749,16 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
 
   const activeFilters: readonly DbViewFilterEntity[] = currentView.filters ?? []
   const activeFilterLogic: 'and' | 'or' = currentView.filterLogic === 'or' ? 'or' : 'and'
+  const activeFilterGroups: readonly DbViewFilterGroupEntity[] = currentView.filterGroups ?? []
   const activeSorts: readonly DbViewSortEntity[] = currentView.sorts ?? []
-  const activeGroupBy: string = currentView.groupBy ?? 'status'
+  const defaultBoardGroup = useMemo(() => {
+    if (schema.some(c => c.id === 'status')) return 'status'
+    return schema.find(c => c.type === 'status' || c.type === 'select' || c.type === 'person' || c.id === 'owner' || c.id === 'risk')?.id ?? ''
+  }, [schema])
+  const storedGroupBy = currentView.groupBy
+  const activeGroupBy: string = storedGroupBy !== undefined && storedGroupBy !== null
+    ? (storedGroupBy === '' || schema.some(c => c.id === storedGroupBy) ? storedGroupBy : (currentView.kind === 'board' ? defaultBoardGroup : ''))
+    : (currentView.kind === 'board' ? defaultBoardGroup : '')
   const activeHiddenSet = useMemo(() => new Set(currentView.hiddenProperties ?? []), [currentView.hiddenProperties])
   const colWidths: Readonly<Record<string, number>> = liveColWidths ?? currentView.colWidths ?? {}
   const colCalcs: Readonly<Record<string, CalcMode>> = currentView.colCalcs ?? {}
@@ -592,27 +771,54 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     () => nonNameSchema.filter(col => col.show && !activeHiddenSet.has(col.id)),
     [nonNameSchema, activeHiddenSet],
   )
+  const tableGridCols = useMemo(
+    () => [...(nameCol ? [nameCol] : [{ id: 'name', name: 'Name', type: 'text' as const, show: true }]), ...visibleCols],
+    [nameCol, visibleCols],
+  )
   // A rule may outlive its column; every row has the built-in fields.
-  const liveFilters = activeFilters.filter(rule => BUILTIN_COL_IDS.has(rule.property)
-    || rule.property === 'title' || rule.property === 'note' || schema.some(col => col.id === rule.property))
+  const isLiveRule = (rule: DbViewFilterEntity): boolean =>
+    rule.property === 'title' || rule.property === 'note' || schema.some(col => col.id === rule.property) || BUILTIN_COL_IDS.has(rule.property)
+  const liveFilters = activeFilters.filter(isLiveRule)
+  const liveFilterGroups = activeFilterGroups
+    .map(g => ({ logic: g.logic, filters: g.filters.filter(isLiveRule) }))
+    .filter(g => g.filters.length > 0)
   const nFilters = activeFilters.reduce((count, rule) => count + (isListOp(rule.op) ? filterValues(rule).length : 1), 0)
+    + activeFilterGroups.reduce((sum, g) => sum + g.filters.length, 0)
   const nSorts = activeSorts.length
+
+  const cellLabels = useMemo(
+    () => ({ deletedPage: t('db.deletedPage'), cycle: t('db.formula.cycle') }),
+    [t],
+  )
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const filtered = rows.filter((r) => {
+    const filtered = rows.filter((r, idx) => {
       const matchesQuery = q === ''
         || r.title.toLowerCase().includes(q)
         || (r.note ?? '').toLowerCase().includes(q)
-        || nonNameSchema.some(col => cellToString(r, col).toLowerCase().includes(q))
+        || nonNameSchema.some(col => cellToString(r, col, schema, docs, people, idx, cellLabels).toLowerCase().includes(q))
       if (!matchesQuery) return false
-      if (liveFilters.length === 0) return true
-      return activeFilterLogic === 'or'
-        ? liveFilters.some(rule => matchesDbFilter(r, rule, people))
-        : liveFilters.every(rule => matchesDbFilter(r, rule, people))
+      if (liveFilters.length === 0 && liveFilterGroups.length === 0) return true
+      const groupOutcomes: boolean[] = []
+      if (liveFilters.length > 0) {
+        groupOutcomes.push(
+          activeFilterLogic === 'or'
+            ? liveFilters.some(rule => matchesDbFilter(r, rule, people, schema, docs))
+            : liveFilters.every(rule => matchesDbFilter(r, rule, people, schema, docs)),
+        )
+      }
+      for (const grp of liveFilterGroups) {
+        groupOutcomes.push(
+          grp.logic === 'or'
+            ? grp.filters.some(rule => matchesDbFilter(r, rule, people, schema, docs))
+            : grp.filters.every(rule => matchesDbFilter(r, rule, people, schema, docs)),
+        )
+      }
+      return activeFilterLogic === 'or' ? groupOutcomes.some(Boolean) : groupOutcomes.every(Boolean)
     })
-    return sortDbRows(filtered, activeSorts, schema)
-  }, [rows, query, activeFilters, activeFilterLogic, activeSorts, schema, nonNameSchema, people])
+    return sortDbRows(filtered, activeSorts, schema, docs, people)
+  }, [rows, query, activeFilters, activeFilterLogic, activeFilterGroups, activeSorts, schema, nonNameSchema, people, docs])
 
   const selected = checked.filter(id => rows.some(r => r.id === id))
   const selectedRow = rowId === null ? null : rows.find(r => r.id === rowId) ?? null
@@ -631,7 +837,8 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
 
   const statusOpts = STATUS_LIST.map(s => ({ id: s, label: t(`db.status.${s}`) }))
   const riskOpts = RISK_LIST.map(r => ({ id: r, label: t(`db.risk.${r}`) }))
-  const propTypeOpts = DB_PROP_TYPES.map(type => ({ id: type, label: t(`db.propType.${type}`), icon: propTypeIcon(type) }))
+  const userPropTypes = DB_PROP_TYPES.filter(type => type !== 'multi')
+  const propTypeOpts = userPropTypes.map(type => ({ id: type, label: t(`db.propType.${type}`), icon: propTypeIcon(type) }))
 
   const patchRow = async (
     id: string,
@@ -655,7 +862,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
       cleanPatch.values = Object.fromEntries(Object.entries(patch.values).map(([k, v]) => [k, serializeCellPatch(v)]))
     }
     const outcome = await commands.run('updateDbRow', { docId: doc.id, rowId: id, patch: cleanPatch })
-    report(outcome)
+    recordOutcome(outcome)
     if (!outcome.ok) setRefused(count => count + 1)
   }
 
@@ -663,7 +870,20 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     await patchRow(id, { values: { [propId]: value } })
   }
 
-  const addRow = async (init?: Partial<DbRowEntity>): Promise<boolean> => {
+  const lookups = buildCellLookups(t, people, docs)
+
+  /** The row a set of typed cell texts stands for; cells a column cannot hold are left out. */
+  const rowFromText = (cells: ReadonlyArray<readonly [DbPropertyEntity, string]>): CellPatch => {
+    let out: CellPatch = {}
+    for (const [col, text] of cells) {
+      if (text === '') continue
+      const patch = cellPatchFromText(col, text, lookups)
+      if (patch !== null) out = { ...out, ...patch, ...(patch.values === undefined ? {} : { values: { ...out.values, ...patch.values } }) }
+    }
+    return out
+  }
+
+  const addRow = async (init?: Partial<Omit<DbRowEntity, 'values'>> & CellPatch, opts?: { readonly openPeek?: boolean; readonly initialPageBody?: string }): Promise<boolean> => {
     if (readOnly) return false
     const payload: Record<string, JsonValue> = {
       docId: doc.id,
@@ -672,18 +892,64 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
       ...(init?.owner === undefined ? {} : { owner: init.owner }),
       ...(init?.date === undefined || init.date === '' ? {} : { date: init.date }),
       ...(init?.risk === undefined ? {} : { risk: init.risk }),
+      ...(init?.area === undefined ? {} : { area: [...init.area] }),
       ...(init?.note === undefined ? {} : { note: init.note }),
       ...(init?.values === undefined ? {} : {
-        values: Object.fromEntries(Object.entries(init.values).map(([k, v]) => [k, serializeCellPatch(v)])),
+        values: Object.fromEntries(Object.entries(init.values).flatMap(([k, v]) => v === null ? [] : [[k, serializeCellPatch(v)]])),
       }),
     }
     const outcome = await commands.run('createDbRow', payload)
-    report(outcome, t('db.rowCreated'))
-    if (outcome.ok && !embedded) {
-      const created = outcome.value as { readonly id?: string } | null
-      if (created?.id) setRowId(created.id)
+    recordOutcome(outcome, t('db.rowCreated'))
+    if (!outcome.ok) return false
+    const createdId = (outcome.value as { readonly id?: string } | null)?.id ?? null
+    if (createdId !== null && opts?.initialPageBody && opts.initialPageBody.trim() !== '') {
+      const opened = await commands.run('openDbRowPage', { docId: doc.id, rowId: createdId })
+      const pageId = opened.ok ? (opened.value as { readonly pageId?: string } | null)?.pageId : undefined
+      if (pageId) {
+        const body = await commands.readBody(pageId)
+        await commands.run('writeDoc', { id: pageId, text: opts.initialPageBody, expectedHeadId: body?.headRevisionId ?? null })
+      }
     }
-    return outcome.ok
+    if (createdId !== null && !embedded && opts?.openPeek !== false) {
+      setRowId(createdId)
+    }
+    return true
+  }
+
+  const reorderRowsTo = async (fromId: string, targetId: string, after: boolean): Promise<void> => {
+    if (readOnly || fromId === targetId) return
+    const currentIds = rows.map(r => r.id)
+    const fromIdx = currentIds.indexOf(fromId)
+    const toIdx = currentIds.indexOf(targetId)
+    if (fromIdx < 0 || toIdx < 0) return
+    const without = currentIds.filter(id => id !== fromId)
+    const newTargetIdx = without.indexOf(targetId)
+    const insertIdx = after ? newTargetIdx + 1 : newTargetIdx
+    without.splice(insertIdx, 0, fromId)
+    const outcome = await commands.run('reorderDbRows', { docId: doc.id, rowIds: without })
+    recordOutcome(outcome)
+  }
+
+  const insertRowRelative = async (anchorId: string, after: boolean): Promise<void> => {
+    if (readOnly) return
+    const outcome = await commands.run('createDbRow', {
+      docId: doc.id,
+      title: t('title.untitled'),
+      status: 'todo',
+    })
+    recordOutcome(outcome, t('db.rowCreated'))
+    const createdId = outcome.ok ? ((outcome.value as { readonly id?: string } | null)?.id ?? null) : null
+    if (createdId !== null) {
+      const currentIds = rows.map(r => r.id)
+      if (!currentIds.includes(createdId)) currentIds.push(createdId)
+      const without = currentIds.filter(id => id !== createdId)
+      const newTargetIdx = without.indexOf(anchorId)
+      if (newTargetIdx >= 0) {
+        without.splice(after ? newTargetIdx + 1 : newTargetIdx, 0, createdId)
+        await commands.run('reorderDbRows', { docId: doc.id, rowIds: without })
+      }
+      if (!embedded) setRowId(createdId)
+    }
   }
 
   const openRowPage = async (row: DbRowEntity): Promise<void> => {
@@ -715,12 +981,12 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   }
 
   const dupRow = async (row: DbRowEntity): Promise<void> => {
-    report(await commands.run('duplicateDbRow', { docId: doc.id, rowId: row.id, suffix: ` (${t('menu.copySuffix')})` }), t('db.rowDuplicated'))
+    recordOutcome(await commands.run('duplicateDbRow', { docId: doc.id, rowId: row.id, suffix: ` (${t('menu.copySuffix')})` }), t('db.rowDuplicated'))
   }
 
   const removeRows = async (ids: readonly string[]): Promise<void> => {
     const outcome = await commands.run('deleteDbRows', { docId: doc.id, rowIds: [...ids] })
-    report(outcome, t('db.rowsDeleted', { count: ids.length }))
+    recordOutcome(outcome, t('db.rowsDeleted', { count: ids.length }))
     setDeletingRows(null)
     // A refused delete keeps the selection.
     if (!outcome.ok) return
@@ -728,23 +994,54 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     if (rowId !== null && ids.includes(rowId)) setRowId(null)
   }
 
-  const saveViews = async (nextViews: readonly DbViewEntity[], nextSchema: readonly DbPropertyEntity[] = schema, done?: string): Promise<void> => {
+  const buildSaveDbViewsPayload = (
+    nextViews: readonly DbViewEntity[],
+    nextSchema: readonly DbPropertyEntity[],
+    nextTemplates: readonly DbRowTemplateEntity[],
+    rowPatches?: readonly Record<string, JsonValue>[],
+  ): Record<string, JsonValue> => ({
+    docId: doc.id,
+    views: nextViews.map(serializeDbView),
+    schema: nextSchema.map(s => ({
+      id: s.id,
+      name: s.name,
+      type: s.type,
+      show: s.show,
+      ...(s.locked === undefined ? {} : { locked: s.locked }),
+      ...(s.options === undefined ? {} : { options: [...s.options] }),
+      ...(s.optionColors === undefined ? {} : { optionColors: { ...s.optionColors } }),
+      ...(s.format === undefined ? {} : { format: s.format }),
+    })),
+    ...(nextTemplates.length === 0 && db?.templates === undefined ? {} : {
+      templates: nextTemplates.map(tpl => ({
+        id: tpl.id,
+        name: tpl.name,
+        title: tpl.title,
+        ...(tpl.icon === undefined ? {} : { icon: tpl.icon }),
+        ...(tpl.body === undefined ? {} : { body: tpl.body }),
+        ...(tpl.values === undefined ? {} : {
+          values: Object.fromEntries(Object.entries(tpl.values).map(([k, v]) => [k, serializeCellPatch(v)])),
+        }),
+      })),
+    }),
+    ...(rowPatches === undefined || rowPatches.length === 0 ? {} : { rowPatches: [...rowPatches] }),
+  })
+
+  const saveViews = async (
+    nextViews: readonly DbViewEntity[],
+    nextSchema: readonly DbPropertyEntity[] = schema,
+    done?: string,
+    nextTemplates: readonly DbRowTemplateEntity[] = templates,
+  ): Promise<boolean> => {
     setOptimisticViews(nextViews)
     // A reader's filters, sorts and widths stay in this window.
-    if (readOnly) return
+    if (readOnly) return false
     savingViews.current += 1
-    report(await commands.run('saveDbViews', {
-      docId: doc.id,
-      views: nextViews.map(serializeDbView),
-      schema: nextSchema.map(s => ({
-        id: s.id,
-        name: s.name,
-        type: s.type,
-        show: s.show,
-        ...(s.locked === undefined ? {} : { locked: s.locked }),
-        ...(s.options === undefined ? {} : { options: [...s.options] }),
-      })),
-    }).finally(() => { savingViews.current -= 1 }), done)
+    const outcome = await commands.run('saveDbViews', buildSaveDbViewsPayload(nextViews, nextSchema, nextTemplates))
+      .finally(() => { savingViews.current -= 1 })
+    if (!outcome.ok) setOptimisticViews(current => current === nextViews ? null : current)
+    recordOutcome(outcome, done)
+    return outcome.ok
   }
 
   const renameView = (id: string, name: string): void => {
@@ -761,6 +1058,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     const merged: DbViewConfig = {
       ...(currentView.filters === undefined ? {} : { filters: currentView.filters }),
       ...(currentView.filterLogic === undefined ? {} : { filterLogic: currentView.filterLogic }),
+      ...(currentView.filterGroups === undefined ? {} : { filterGroups: currentView.filterGroups }),
       ...(currentView.sorts === undefined ? {} : { sorts: currentView.sorts }),
       ...(currentView.groupBy === undefined ? {} : { groupBy: currentView.groupBy }),
       ...(currentView.hiddenProperties === undefined ? {} : { hiddenProperties: currentView.hiddenProperties }),
@@ -783,15 +1081,205 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     if (trimmed === '') return
     const existing = col.options ?? []
     if (existing.includes(trimmed)) return
-    const nextSchema = schema.map(c => c.id === col.id ? { ...c, options: [...existing, trimmed] } : c)
+    const hue = CATEGORY_HUES[existing.length % CATEGORY_HUES.length] ?? 'indigo'
+    const nextColors = { ...(col.optionColors ?? {}), [trimmed]: hue }
+    const nextSchema = schema.map(c => c.id === col.id ? { ...c, options: [...existing, trimmed], optionColors: nextColors } : c)
     void saveViews(views, nextSchema)
   }
 
-  const addProperty = (type: DbPropertyType): void => {
+  const allocPropertyId = (): { readonly id: string; readonly count: number } => {
     let number = schema.length + 1
-    while (schema.some(col => col.id === `p-${number}`)) number += 1
-    const name = t('db.propDefaultName', { count: number })
-    void saveViews(views, [...schema, { id: `p-${number}`, name, type, show: true }], t('db.propCreated', { name }))
+    const retained = new Set(rawRows.flatMap(row => Object.keys(row.values ?? {})))
+    while (schema.some(col => col.id === `p-${number}`) || retained.has(`p-${number}`)) number += 1
+    return { id: `p-${number}`, count: number }
+  }
+
+  const addProperty = (
+    type: DbPropertyType,
+    customName?: string,
+    customOptions?: readonly string[],
+    nextViews: (id: string) => readonly DbViewEntity[] = () => views,
+  ): DbPropertyEntity => {
+    const { id, count } = allocPropertyId()
+    const name = customName ?? t('db.propDefaultName', { count })
+    const defaultOptions = customOptions ?? (type === 'status' ? newStatusOptions(t) : undefined)
+    const col: DbPropertyEntity = {
+      id,
+      name,
+      type,
+      show: true,
+      ...(defaultOptions === undefined ? {} : {
+        options: [...defaultOptions],
+        optionColors: Object.fromEntries(defaultOptions.map((opt, idx) => [opt, CATEGORY_HUES[idx % CATEGORY_HUES.length] ?? 'indigo'])),
+      }),
+      ...(type === 'unique_id' ? { format: 'ID' } : {}),
+    }
+    void saveViews(nextViews(id), [...schema, col], t('db.propCreated', { name }))
+    if (type === 'formula' || type === 'rollup' || type === 'button') {
+      setConfiguringColId(id)
+    }
+    return col
+  }
+
+  const duplicateProperty = async (col: DbPropertyEntity): Promise<void> => {
+    if (readOnly || col.id === 'name') return
+    const { id: newId } = allocPropertyId()
+    const copyName = `${colLabel(col, t)} (${t('menu.copySuffix')})`
+    const copyCol: DbPropertyEntity = {
+      ...col,
+      id: newId,
+      name: copyName,
+      locked: false,
+      show: true,
+    }
+    const idx = schema.findIndex(c => c.id === col.id)
+    const nextSchema = [...schema]
+    nextSchema.splice(idx >= 0 ? idx + 1 : nextSchema.length, 0, copyCol)
+    if (!await saveViews(views, nextSchema, t('db.propDuplicated', { name: copyName }))) return
+    for (const r of rows) {
+      const existingVal = rawFieldValue(r, col.id, col)
+      if (existingVal !== undefined && existingVal !== '') {
+        await patchValue(r.id, newId, typeof existingVal === 'object' ? [...existingVal] : existingVal)
+      }
+    }
+  }
+
+  const buildTypeChangePayload = (col: DbPropertyEntity, nextType: DbPropertyType): {
+    readonly nextSchema: readonly DbPropertyEntity[]
+    readonly rowPatches: readonly Record<string, JsonValue>[]
+    readonly affectedCount: number
+  } => {
+    const keptChoices = new Set<string>(col.options ?? [])
+    const rowPatches: Record<string, JsonValue>[] = []
+    let affectedCount = 0
+
+    for (const r of rawRows) {
+      const prevVal = rawFieldValue(r, col.id, col)
+      const hasCustom = r.values?.[col.id] !== undefined
+      const isBuiltinPresent = !hasCustom && (
+        (col.id === 'date' && r.date !== '')
+        || (col.id === 'owner' && r.owner !== '')
+        || (col.id === 'area' && r.area.length > 0)
+        || ((col.id === 'status' || col.id === 'risk') && isFixedChoice(col))
+      )
+      if (prevVal === undefined && !isBuiltinPresent) continue
+
+      const { value: converted, losesData } = planCellTypeConversion(prevVal, nextType, {
+        fromType: col.type,
+        people,
+        docs,
+        deletedPageText: t('db.deletedPage'),
+      })
+      if (losesData) affectedCount += 1
+
+      if (nextType === 'select' || nextType === 'status') {
+        if (typeof converted === 'string' && converted.trim() !== '') keptChoices.add(converted.trim())
+      } else if (nextType === 'multi' || nextType === 'multi_select') {
+        if (Array.isArray(converted)) {
+          for (const tag of converted) {
+            if (typeof tag === 'string' && tag.trim() !== '') keptChoices.add(tag.trim())
+          }
+        }
+      }
+
+      const patch: Record<string, JsonValue> = { rowId: r.id }
+      const valPatch: Record<string, JsonValue> = { [col.id]: serializeCellPatch(converted) }
+      if (col.type === 'date' && nextType !== 'date' && r.values?.[`${col.id}__meta`] !== undefined) {
+        valPatch[`${col.id}__meta`] = null
+      }
+      if (col.id === 'date') {
+        if (nextType === 'date') {
+          patch['date'] = typeof converted === 'string' ? converted : ''
+          valPatch['date'] = null
+        } else {
+          patch['date'] = ''
+          if (r.endDate !== undefined) patch['endDate'] = null
+        }
+      } else if (col.id === 'owner') {
+        if (nextType === 'person') {
+          patch['owner'] = typeof converted === 'string' ? converted : ''
+          valPatch['owner'] = null
+        } else {
+          patch['owner'] = ''
+        }
+      } else if (col.id === 'area') {
+        if (nextType === 'multi' || nextType === 'multi_select') {
+          patch['area'] = Array.isArray(converted) ? converted.map(String) : []
+          valPatch['area'] = null
+        } else {
+          patch['area'] = []
+        }
+      }
+      patch['values'] = valPatch
+      rowPatches.push(patch)
+    }
+
+    const isChoiceTarget = nextType === 'select' || nextType === 'status' || nextType === 'multi' || nextType === 'multi_select'
+    let nextOptions: string[] | undefined
+    let nextOptionColors: Record<string, string> | undefined
+    if (isChoiceTarget) {
+      if (nextType === 'status' && keptChoices.size === 0) {
+        nextOptions = newStatusOptions(t)
+      } else if (keptChoices.size > 0) {
+        nextOptions = [...keptChoices]
+      }
+      if (nextOptions !== undefined) {
+        const colors: Record<string, string> = { ...(col.optionColors ?? {}) }
+        nextOptions.forEach((opt, idx) => { colors[opt] ??= CATEGORY_HUES[idx % CATEGORY_HUES.length] ?? 'indigo' })
+        nextOptionColors = colors
+      }
+    }
+
+    const keepFormat = col.type === nextType || (col.type === 'multi' && nextType === 'multi_select')
+    const nextSchema = schema.map((c): DbPropertyEntity => {
+      if (c.id !== col.id) return c
+      return {
+        id: c.id,
+        name: c.name,
+        type: nextType,
+        show: c.show,
+        ...(c.locked === undefined ? {} : { locked: c.locked }),
+        ...(nextOptions === undefined ? {} : { options: nextOptions }),
+        ...(nextOptionColors === undefined || Object.keys(nextOptionColors).length === 0 ? {} : { optionColors: nextOptionColors }),
+        ...(keepFormat && c.format !== undefined ? { format: c.format } : nextType === 'unique_id' ? { format: 'ID' } : {}),
+      }
+    })
+
+    return { nextSchema, rowPatches, affectedCount }
+  }
+
+  const commitPropertyTypeChange = async (col: DbPropertyEntity, nextType: DbPropertyType): Promise<void> => {
+    if (readOnly || col.id === 'name' || col.type === nextType) return
+    const { nextSchema, rowPatches } = buildTypeChangePayload(col, nextType)
+    savingViews.current += 1
+    const outcome = await commands.run('saveDbViews', buildSaveDbViewsPayload(views, nextSchema, templates, rowPatches))
+      .finally(() => { savingViews.current -= 1 })
+    recordOutcome(outcome)
+    if (outcome.ok && (nextType === 'formula' || nextType === 'rollup' || nextType === 'button')) {
+      setConfiguringColId(col.id)
+    }
+  }
+
+  const changePropertyType = async (col: DbPropertyEntity, nextType: DbPropertyType): Promise<void> => {
+    if (readOnly || col.id === 'name' || col.type === nextType || (col.type === 'multi' && nextType === 'multi_select')) return
+    const { affectedCount } = buildTypeChangePayload(col, nextType)
+    if (affectedCount > 0) {
+      setPendingTypeChange({ col, nextType, affectedCount })
+      return
+    }
+    await commitPropertyTypeChange(col, nextType)
+  }
+
+  const reorderColumns = (fromColId: string, toColId: string): void => {
+    if (readOnly || fromColId === toColId || fromColId === 'name' || toColId === 'name') return
+    const next = [...schema]
+    const fromIdx = next.findIndex(c => c.id === fromColId)
+    const toIdx = next.findIndex(c => c.id === toColId)
+    if (fromIdx < 0 || toIdx < 0) return
+    const [moved] = next.splice(fromIdx, 1)
+    if (!moved) return
+    next.splice(toIdx, 0, moved)
+    void saveViews(views, next)
   }
 
   const commitRenameProp = (): void => {
@@ -819,14 +1307,19 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   }
 
   const exportCsv = (subset: readonly DbRowEntity[]): void => {
-    downloadDoc(`${doc.title.replace(/\s+/g, '-').toLowerCase() || 'database'}.csv`, toCsv(subset, schema), 'text/csv;charset=utf-8')
+    // The byte order mark makes Excel on Windows read the file as UTF-8.
+    downloadDoc(`${doc.title.replace(/\s+/g, '-').toLowerCase() || 'database'}.csv`, `\uFEFF${toCsv(subset, schema, docs, people, cellLabels)}`, 'text/csv;charset=utf-8')
     report({ ok: true, value: null }, t('db.exportedCsv', { count: subset.length }))
   }
 
   const importRows = async (parsed: readonly JsonValue[]): Promise<void> => {
     setImportOpen(false)
+    const addedCols = pendingCsvColsRef.current
+    pendingCsvColsRef.current = []
+    // Rows are not written when their new columns were refused.
+    if (addedCols.length > 0 && !await saveViews(views, [...schema, ...addedCols])) return
     const outcome = await commands.run('importDbCsv', { docId: doc.id, rows: [...parsed] })
-    report(outcome, t('db.importedCsv', { count: parsed.length }))
+    recordOutcome(outcome, t('db.importedCsv', { count: parsed.length }))
   }
 
   const renderStatusBadge = (status: DbRowStatus): ReactNode => {
@@ -919,37 +1412,87 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     return hideLabel ? picker : <PropertyRow key={label} label={label}>{picker}</PropertyRow>
   }
 
-  const renderStoredValue = (row: DbRowEntity, col: DbPropertyEntity): ReactNode => {
-    const raw = rawFieldValue(row, col.id)
+  const renderStoredValue = (row: DbRowEntity, col: DbPropertyEntity, rowIdx = 0): ReactNode => {
+    const raw = rawFieldValue(row, col.id, col)
     const empty = <span className={css.dim}>{t('prop.empty')}</span>
-    if (col.id === 'status') return renderStatusBadge(row.status)
-    if (col.id === 'risk') return renderRiskBadge(row.risk)
-    if (col.id === 'owner' || col.type === 'person') {
+    if (col.id === 'status' && row.values?.['status'] === undefined && col.type === 'select') return renderStatusBadge(row.status)
+    if (col.id === 'risk' && row.values?.['risk'] === undefined && col.type === 'select') return renderRiskBadge(row.risk)
+    if (col.id === 'owner' || col.type === 'person' || col.type === 'created_by' || col.type === 'last_edited_by') {
       if (typeof raw !== 'string' || raw === '') return empty
       const person = personOf(people, raw)
       return <span className={css.dbCellPerson} data-kind={person.kind}>{personAvatar(person, 20)}<span className={css.trunc}>{person.name}</span></span>
     }
     if (col.id === 'date' || col.type === 'date') {
-      return typeof raw === 'string' && raw !== '' ? <span className={css.dbDate}>{formatDbDate(raw, lang, 'short')}</span> : empty
+      if (typeof raw !== 'string' || raw === '') return empty
+      const meta = readDateMeta(row, col.id)
+      const labelText = `${formatDbDate(raw, lang, 'short')}${meta.endDate ? ` → ${formatDbDate(meta.endDate, lang, 'short')}` : ''}`
+      return <span className={css.dbDate}>{labelText}</span>
     }
     if (col.type === 'checkbox') return <Check on={raw === true} />
-    const text = col.type === 'relation'
-      ? docById.get(String(raw ?? ''))?.title ?? String(raw ?? '')
-      : col.type === 'formula' && typeof raw === 'string' && raw !== '' ? evaluateRowFormula(raw, row) : cellToString(row, col)
-    const href = col.type === 'url' ? safeExternalUrl(text) : null
+    if (col.type === 'number') {
+      return typeof raw === 'number' && Number.isFinite(raw)
+        ? renderFormattedDbNumber(raw, col.format, lang, colLabel(col, t))
+        : empty
+    }
+    if (col.type === 'select' || col.type === 'status') {
+      return typeof raw === 'string' && raw !== '' ? <OptionPill col={col} option={raw} /> : empty
+    }
+    if (col.type === 'multi' || col.type === 'multi_select') {
+      const list = Array.isArray(raw) ? raw.map(String).filter(Boolean) : []
+      return list.length === 0 ? empty : <span className={css.row}>{list.map(tag => <OptionPill key={tag} col={col} option={tag} />)}</span>
+    }
+    if (col.type === 'files') {
+      const list: string[] = Array.isArray(raw)
+        ? raw.map(item => String(item))
+        : typeof raw === 'string' && raw.trim() !== ''
+          ? [raw]
+          : []
+      return (
+        <FilesCellEditor
+          t={t}
+          label={colLabel(col, t)}
+          docId={doc.id}
+          rawEntries={list}
+          commands={commands}
+          readOnly
+          onSave={() => undefined}
+        />
+      )
+    }
+    if (col.type === 'unique_id') return <Badge>{formatUniqueId(row, rowIdx, col.format)}</Badge>
+    if (col.type === 'button') return <Badge>{parseButtonConfig(col.format, t('db.btn.runDefault')).label}</Badge>
+    const text = cellToString(row, col, schema, docs, people, rowIdx, cellLabels)
+    const href = cellHref(col.type, text)
     if (href !== null) return <a href={href} target="_blank" rel="noreferrer noopener" className={`${css.link} ${css.trunc}`}>{text}</a>
     return text === '' ? empty : <span className={css.trunc}>{text}</span>
   }
 
-  const renderPropertyControl = (row: DbRowEntity, col: DbPropertyEntity, hideLabel: boolean): ReactNode => {
-    // The preview names these two built-in columns differently while they keep their default name.
+  const executeButtonAction = (row: DbRowEntity, col: DbPropertyEntity): void => {
+    const cfg = parseButtonConfig(col.format, t('db.btn.runDefault'))
+    if (cfg.action === 'dup_row') {
+      void dupRow(row)
+      return
+    }
+    if (cfg.action === 'set_prop' && cfg.propId) {
+      const targetCol = schema.find(c => c.id === cfg.propId)
+      if (targetCol !== undefined) {
+        const patch = cellPatchFromText(targetCol, cfg.value ?? '', lookups, row)
+        if (patch === null) report({ ok: false, key: 'reason.generic' })
+        else void patchRow(row.id, patch)
+        return
+      }
+    }
+    void openRowPage(row)
+  }
+
+  const renderPropertyControl = (row: DbRowEntity, col: DbPropertyEntity, hideLabel: boolean, rowIdx = 0): ReactNode => {
     const peek = col.id === 'date' ? { short: 'db.peek.date', full: 'db.col.date' } as const
       : col.id === 'area' ? { short: 'db.peek.area', full: 'db.col.area' } as const : null
     const label = hideLabel || peek === null || colLabel(col, t) !== t(peek.full) ? colLabel(col, t) : t(peek.short)
     const wrapRow = (control: ReactNode): ReactNode => hideLabel ? control : <PropertyRow key={col.id} label={label}>{control}</PropertyRow>
-    if (readOnly) return wrapRow(<span key={col.id} aria-label={label}>{renderStoredValue(row, col)}</span>)
+    if (readOnly) return wrapRow(<span key={col.id} aria-label={label}>{renderStoredValue(row, col, rowIdx)}</span>)
 
-    if (col.id === 'status') {
+    if (col.id === 'status' && row.values?.['status'] === undefined && isFixedChoice(col)) {
       return (
         <InlineProperty
           key={col.id}
@@ -964,7 +1507,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
       )
     }
 
-    if (col.id === 'risk') {
+    if (col.id === 'risk' && row.values?.['risk'] === undefined && isFixedChoice(col)) {
       return (
         <InlineProperty
           key={col.id}
@@ -979,33 +1522,59 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
       )
     }
 
-    if (col.id === 'owner') {
+    if (col.id === 'owner' && col.type === 'person' && row.values?.['owner'] === undefined) {
       const picker = renderPersonCellPicker(label, row.owner, (next) => { void patchRow(row.id, { owner: next ?? '' }) }, hideLabel)
-      // A labelled row is already two cells of the property grid; a wrapper would merge them into one.
       return hideLabel ? <span key={col.id}>{picker}</span> : picker
     }
 
-    if (col.id === 'date') {
-      return (
-        <InlineProperty
+    if ((col.id === 'date' && col.type === 'date' && row.values?.['date'] === undefined) || col.type === 'date') {
+      const isBuiltinDate = col.id === 'date' && row.values?.['date'] === undefined
+      const val = isBuiltinDate ? row.date : (typeof row.values?.[col.id] === 'string' ? (row.values[col.id] as string) : '')
+      const meta = readDateMeta(row, col.id)
+      const displayNode = val
+        ? (
+          <span className={css.dbDate}>
+            {formatDbDate(val, lang, hideLabel ? 'short' : 'long')}
+            {meta.endDate ? ` → ${formatDbDate(meta.endDate, lang, 'short')}` : ''}
+          </span>
+        )
+        : <span className={css.dim}>{t('prop.empty')}</span>
+      return wrapRow(
+        <DateCellEditor
           key={col.id}
-          hideLabel={hideLabel}
-          kind="date"
+          t={t}
           locale={dateLocale}
           label={label}
-          value={row.date || null}
-          onChange={(next) => { void patchRow(row.id, { date: next ?? '' }) }}
-          display={<span className={css.dbDate}>{row.date ? formatDbDate(row.date, lang, hideLabel ? 'short' : 'long') : t('prop.empty')}</span>}
-        />
+          startDate={val}
+          meta={meta}
+          display={displayNode}
+          onSave={(nextDate, nextMeta) => {
+            // Only what changed is written, so clearing a date does not touch its other fields.
+            const metaJson = nextMeta === null ? null : JSON.stringify(nextMeta)
+            const metaKey = `${col.id}__meta`
+            const metaPatch = metaJson === (row.values?.[metaKey] ?? null) ? {} : { [metaKey]: metaJson }
+            if (isBuiltinDate) {
+              const endDate = nextMeta?.endDate ?? ''
+              void patchRow(row.id, {
+                date: nextDate,
+                ...(endDate === (meta.endDate ?? '') ? {} : { endDate }),
+                ...(Object.keys(metaPatch).length === 0 ? {} : { values: metaPatch }),
+              })
+            } else {
+              void patchRow(row.id, { values: { [col.id]: nextDate === '' ? null : nextDate, ...metaPatch } })
+            }
+          }}
+        />,
       )
     }
 
-    if (col.id === 'area' || col.type === 'multi' || col.type === 'multi_select') {
-      const rawVal = col.id === 'area' ? row.area : row.values?.[col.id]
+    if ((col.id === 'area' && (col.type === 'multi' || col.type === 'multi_select')) || col.type === 'multi' || col.type === 'multi_select') {
+      const isBuiltinArea = col.id === 'area' && row.values?.['area'] === undefined
+      const rawVal = isBuiltinArea ? row.area : row.values?.[col.id]
       const currentTags: string[] = Array.isArray(rawVal) ? rawVal.map(item => String(item)) : []
       const options = collectOptionsFor(col).map(tag => ({ id: tag, label: tag }))
       const commitTags = (next: string[]): void => {
-        if (col.id === 'area') void patchRow(row.id, { area: next })
+        if (isBuiltinArea) void patchRow(row.id, { area: next })
         else void patchValue(row.id, col.id, next.length === 0 ? null : next)
       }
       return wrapRow(
@@ -1018,6 +1587,11 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           width={240}
           matchWidth={false}
           onChange={commitTags}
+          footer={(
+            <Button variant="ghost" size="xs" onClick={() => { setConfiguringColId(col.id) }}>
+              {t('db.opt.manage')}
+            </Button>
+          )}
           createSlot={(typed, close) => (
             <button
               type="button"
@@ -1044,16 +1618,15 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             >
               {currentTags.length === 0
                 ? <span className={css.dim}>{t('prop.empty')}</span>
-                : hideLabel
-                  ? <span className={css.trunc}>{currentTags.join(', ')}</span>
-                  : currentTags.map(tag => <Badge key={tag}>{tag}</Badge>)}
+                : currentTags.slice(0, hideLabel ? 2 : currentTags.length).map(tag => <OptionPill key={tag} col={col} option={tag} />)}
+              {hideLabel && currentTags.length > 2 && <span className={css.caption}>{`+${currentTags.length - 2}`}</span>}
             </button>
           )}
         />,
       )
     }
 
-    const raw = row.values?.[col.id]
+    const raw = rawFieldValue(row, col.id, col)
     const textCell = (value: string) => ({
       kind: 'text' as const,
       label,
@@ -1073,7 +1646,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
         )
       }
       case 'number': {
-        const val = typeof raw === 'number' ? raw : null
+        const val = typeof raw === 'number' && Number.isFinite(raw) ? raw : null
         const text = val === null ? '' : String(val)
         return (
           <InlineProperty
@@ -1082,17 +1655,19 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             kind="text"
             label={label}
             value={text}
+            display={val === null ? undefined : renderFormattedDbNumber(val, col.format, lang, label)}
             onChange={(next) => {
               const num = parseDbNumber(next)
-              // Text that is not a number leaves the cell as it was.
               if (num !== null || next === '') void patchValue(row.id, col.id, num)
             }}
           />
         )
       }
+      case 'email':
+      case 'phone':
       case 'url': {
         const val = typeof raw === 'string' ? raw : ''
-        const href = safeExternalUrl(val)
+        const href = cellHref(col.type, val)
         return (
           <InlineProperty
             key={col.id}
@@ -1118,40 +1693,52 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
         )
       }
       case 'relation': {
-        const val = typeof raw === 'string' ? raw : ''
-        const related = docs.find(d => d.id === val && d.trashed !== true)
-        const docOptions = docs
-          .filter(d => d.trashed !== true && d.id !== doc.id)
-          .map(d => ({ id: d.id, label: d.title }))
+        const val = typeof raw === 'string' ? raw : Array.isArray(raw) ? String(raw[0] ?? '') : ''
+        const resolved = val !== '' ? resolveRelationLabel(val, docs, t('db.deletedPage')) : null
+        const pinnedDb = col.format ? docs.find(d => d.id === col.format && d.kind === 'db' && d.trashed !== true) : undefined
+        const docOptions: { readonly id: string; readonly label: string }[] = []
+        const seenIds = new Set<string>()
+        const pushOpt = (id: string, optLabel: string): void => {
+          if (id === '' || seenIds.has(id)) return
+          seenIds.add(id)
+          docOptions.push({ id, label: optLabel })
+        }
+        if (pinnedDb?.db) {
+          for (const subRow of pinnedDb.db.rows) {
+            if (subRow.rowPageId !== undefined) {
+              const linked = docs.find(d => d.id === subRow.rowPageId)
+              if (linked?.trashed === true) continue
+            }
+            pushOpt(subRow.rowPageId ?? subRow.id, subRow.title)
+          }
+          for (const d of docs) {
+            if (d.trashed !== true && d.parent === pinnedDb.id) pushOpt(d.id, d.title)
+          }
+        } else {
+          for (const d of docs) {
+            if (d.trashed === true || d.id === doc.id) continue
+            pushOpt(d.id, d.title)
+            if (d.db) {
+              for (const subRow of d.db.rows) {
+                if (subRow.rowPageId !== undefined) {
+                  const linked = docs.find(p => p.id === subRow.rowPageId)
+                  if (linked?.trashed === true) continue
+                }
+                pushOpt(subRow.rowPageId ?? subRow.id, subRow.title)
+              }
+            }
+          }
+        }
         return wrapRow(
-          <Picker
-            searchable
-            ariaLabel={label}
-            value={val === '' ? [] : [val]}
-            options={docOptions}
-            width={240}
-            matchWidth={false}
-            onChange={(next) => { void patchValue(row.id, col.id, next[0] ?? null) }}
-            trigger={tp => (
-              <button
-                ref={tp.ref}
-                type="button"
-                className={css.dbTagTrigger}
-                aria-label={label}
-                aria-haspopup="listbox"
-                aria-expanded={tp.open}
-                onClick={tp.onClick}
-              >
-                {related ? (
-                  <Badge>{related.title}</Badge>
-                ) : val ? (
-                  <Badge>{val}</Badge>
-                ) : (
-                  <span className={css.dim}>{t('prop.empty')}</span>
-                )}
-              </button>
-            )}
-          />,
+          renderSingleCellPicker({
+            rowId: row.id,
+            colId: col.id,
+            label,
+            value: val,
+            options: docOptions,
+            configureLabel: t('db.relation.edit'),
+            selectedChip: resolved !== null ? <Badge>{resolved.label}</Badge> : null,
+          }),
         )
       }
       case 'checkbox': {
@@ -1169,21 +1756,6 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           </button>,
         )
       }
-      case 'date': {
-        const val = typeof raw === 'string' ? raw : ''
-        return (
-          <InlineProperty
-            key={col.id}
-            hideLabel={hideLabel}
-            kind="date"
-            locale={dateLocale}
-            label={label}
-            value={val || null}
-            onChange={(next) => { void patchValue(row.id, col.id, next) }}
-            display={<span className={css.dbDate}>{val ? formatDbDate(val, lang, hideLabel ? 'short' : 'long') : t('prop.empty')}</span>}
-          />
-        )
-      }
       case 'person': {
         const val = typeof raw === 'string' ? raw : ''
         return (
@@ -1192,48 +1764,71 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           </span>
         )
       }
+      case 'created_by':
+      case 'last_edited_by': {
+        const val = typeof raw === 'string' ? raw : ''
+        if (val === '') return wrapRow(<span className={css.dim}>{t('prop.empty')}</span>)
+        const person = personOf(people, val)
+        return wrapRow(
+          <span className={css.dbCellPerson} data-kind={person.kind}>
+            {personAvatar(person, 20)}
+            <span className={css.trunc}>{person.name}</span>
+          </span>,
+        )
+      }
       case 'files': {
         const list: string[] = Array.isArray(raw)
           ? raw.map(item => String(item))
           : typeof raw === 'string' && raw.trim() !== ''
             ? [raw]
             : []
-        return (
-          <InlineProperty
+        return wrapRow(
+          <FilesCellEditor
             key={col.id}
-            hideLabel={hideLabel}
-            kind="text"
+            t={t}
             label={label}
-            value={list.join(', ')}
-            onChange={(next) => {
-              const items = splitList(next)
-              void patchValue(row.id, col.id, items.length === 0 ? null : items)
-            }}
-            display={list.length === 0
-              ? <span className={css.dim}>{t('prop.empty')}</span>
-              : <span className={css.row}>{list.map(file => <Badge key={file}><Paperclip size={12} />{file}</Badge>)}</span>}
-          />
+            docId={doc.id}
+            rawEntries={list}
+            commands={commands}
+            onSave={(next) => { void patchValue(row.id, col.id, next) }}
+          />,
         )
       }
       case 'rollup': {
-        const rollupText = (typeof raw === 'string' && raw.trim() !== '') || (typeof raw === 'number' && Number.isFinite(raw))
-          ? String(raw)
-          : ''
-        return wrapRow(rollupText === '' ? <span className={css.dim}>{t('prop.empty')}</span> : <Badge>{rollupText}</Badge>)
+        const rollupText = evaluateDbRollup(col, row, schema, docs, people, {
+          cycleText: t('db.formula.cycle'),
+          deletedPageText: t('db.deletedPage'),
+        })
+        return wrapRow(
+          <button
+            type="button"
+            className={css.dbTagTrigger}
+            aria-label={label}
+            onClick={(e) => { e.stopPropagation(); setConfiguringColId(col.id) }}
+          >
+            {rollupText === '' ? <span className={css.dim}>{t('prop.empty')}</span> : <Badge>{rollupText}</Badge>}
+          </button>,
+        )
       }
       case 'formula': {
-        const expr = typeof raw === 'string' ? raw : (col.options?.[0] ?? '')
-        const computed = expr !== '' ? evaluateRowFormula(expr, row) : ''
-        return (
-          <InlineProperty
-            key={col.id}
-            hideLabel={hideLabel}
-            kind="text"
-            label={label}
-            value={expr}
-            onChange={(next) => { void patchValue(row.id, col.id, next === '' ? null : next) }}
-            display={computed === '' ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.trunc}>{computed}</span>}
-          />
+        const expr = col.format ?? (typeof raw === 'string' ? raw : (col.options?.[0] ?? ''))
+        const computed = expr !== ''
+          ? evaluateDbFormula(expr, row, schema, people, {
+            docs,
+            selfColId: col.id,
+            cycleText: t('db.formula.cycle'),
+            deletedPageText: t('db.deletedPage'),
+          })
+          : ''
+        return wrapRow(
+          <button
+            type="button"
+            className={css.dbTagTrigger}
+            aria-label={label}
+            onClick={(e) => { e.stopPropagation(); setConfiguringColId(col.id) }}
+          >
+            {computed === '' ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={css.trunc}>{computed}</span>}
+          </button>,
         )
       }
       case 'created_time':
@@ -1245,25 +1840,33 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             : ''
         return wrapRow(ts === '' ? <span className={css.dim}>{t('prop.empty')}</span> : <span className={`${css.dbDate} ${css.trunc}`}>{ts}</span>)
       }
+      case 'unique_id': {
+        return wrapRow(<Badge>{formatUniqueId(row, rowIdx, col.format)}</Badge>)
+      }
+      case 'button': {
+        const cfg = parseButtonConfig(col.format, t('db.btn.runDefault'))
+        return wrapRow(
+          <DbActionButtonCell
+            label={cfg.label}
+            disabled={false}
+            onTrigger={() => { executeButtonAction(row, col) }}
+          />,
+        )
+      }
       case 'select':
       case 'status': {
         const val = typeof raw === 'string' ? raw : ''
         const options = collectOptionsFor(col).map(opt => ({ id: opt, label: opt }))
         return wrapRow(
-          <Picker
-            searchable
-            ariaLabel={label}
-            value={val === '' ? [] : [val]}
-            options={options}
-            width={240}
-            matchWidth={false}
-            onChange={(next) => { void patchValue(row.id, col.id, next[0] ?? null) }}
-            footer={val === '' ? undefined : (
-              <Button variant="ghost" size="xs" onClick={() => { void patchValue(row.id, col.id, null) }}>
-                {t('db.clearValue')}
-              </Button>
-            )}
-            createSlot={(typed, close) => (
+          renderSingleCellPicker({
+            rowId: row.id,
+            colId: col.id,
+            label,
+            value: val,
+            options,
+            configureLabel: t('db.opt.manage'),
+            selectedChip: val === '' ? null : <OptionPill col={col} option={val} />,
+            createSlot: (typed, close) => (
               <button
                 type="button"
                 className={css.dbCreateBtn}
@@ -1275,45 +1878,89 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
               >
                 <Plus size={14} />{t('db.createTag', { name: typed })}
               </button>
-            )}
-            trigger={tp => (
-              <button
-                ref={tp.ref}
-                type="button"
-                className={css.dbTagTrigger}
-                aria-label={label}
-                aria-haspopup="listbox"
-                aria-expanded={tp.open}
-                onClick={tp.onClick}
-              >
-                {val === '' ? <span className={css.dim}>{t('prop.empty')}</span> : <Badge>{val}</Badge>}
-              </button>
-            )}
-          />,
+            ),
+          }),
         )
       }
     }
   }
 
-  const renderBoardChip = (row: DbRowEntity, col: DbPropertyEntity): ReactNode => {
+  const renderSingleCellPicker = (params: {
+    readonly rowId: string
+    readonly colId: string
+    readonly label: string
+    readonly value: string
+    readonly options: Parameters<typeof Picker>[0]['options']
+    readonly configureLabel: string
+    readonly selectedChip: ReactNode | null
+    readonly createSlot?: ((typed: string, close: () => void) => ReactNode) | undefined
+  }): ReactNode => (
+    <Picker
+      searchable
+      ariaLabel={params.label}
+      value={params.value === '' ? [] : [params.value]}
+      options={params.options}
+      width={240}
+      matchWidth={false}
+      onChange={(next) => { void patchValue(params.rowId, params.colId, next[0] ?? null) }}
+      footer={(
+        <span className={css.row}>
+          {params.value !== '' && (
+            <Button variant="ghost" size="xs" onClick={() => { void patchValue(params.rowId, params.colId, null) }}>
+              {t('db.clearValue')}
+            </Button>
+          )}
+          <Button variant="ghost" size="xs" onClick={() => { setConfiguringColId(params.colId) }}>
+            {params.configureLabel}
+          </Button>
+        </span>
+      )}
+      {...(params.createSlot === undefined ? {} : { createSlot: params.createSlot })}
+      trigger={tp => (
+        <button
+          ref={tp.ref}
+          type="button"
+          className={css.dbTagTrigger}
+          aria-label={params.label}
+          aria-haspopup="listbox"
+          aria-expanded={tp.open}
+          onClick={tp.onClick}
+        >
+          {params.selectedChip ?? <span className={css.dim}>{t('prop.empty')}</span>}
+        </button>
+      )}
+    />
+  )
+
+  const renderBoardChip = (row: DbRowEntity, col: DbPropertyEntity, rowIdx = 0): ReactNode => {
     if (col.id === activeGroupBy || col.id === 'name') return null
-    if (col.id === 'status') return <span key={col.id}>{renderStatusBadge(row.status)}</span>
-    if (col.id === 'area') return row.area.map(a => <Badge key={`${col.id}:${a}`}>{a}</Badge>)
-    if (col.id === 'risk') return <span key={col.id}>{renderRiskBadge(row.risk)}</span>
-    if (col.id === 'date') return row.date ? <span key={col.id} className={css.dbDate}>{formatDbDate(row.date, lang, 'monthDay')}</span> : null
-    if (col.id === 'owner') return row.owner ? <span key={col.id}>{personAvatar(personOf(people, row.owner), 18)}</span> : null
-    const raw = row.values?.[col.id]
-    if (raw === undefined) return null
-    if ((col.type === 'multi' || col.type === 'multi_select') && Array.isArray(raw)) return raw.map(tag => <Badge key={`${col.id}:${tag}`}>{tag}</Badge>)
+    if (col.id === 'status' && row.values?.['status'] === undefined && isFixedChoice(col)) return <span key={col.id}>{renderStatusBadge(row.status)}</span>
+    if (col.id === 'area' && row.values?.['area'] === undefined) return row.area.map(a => <Badge key={`${col.id}:${a}`}>{a}</Badge>)
+    if (col.id === 'risk' && row.values?.['risk'] === undefined && isFixedChoice(col)) return <span key={col.id}>{renderRiskBadge(row.risk)}</span>
+    if (col.id === 'date' && row.values?.['date'] === undefined) return row.date ? <span key={col.id} className={css.dbDate}>{formatDbDate(row.date, lang, 'monthDay')}</span> : null
+    if (col.id === 'owner' && row.values?.['owner'] === undefined) return row.owner ? <span key={col.id}>{personAvatar(personOf(people, row.owner), 18)}</span> : null
+    const raw = rawFieldValue(row, col.id, col)
+    if (raw === undefined || raw === '') return null
+    if (col.type === 'select' || col.type === 'status') return <OptionPill key={col.id} col={col} option={String(raw)} />
+    if ((col.type === 'multi' || col.type === 'multi_select') && Array.isArray(raw)) {
+      return raw.map(tag => <OptionPill key={`${col.id}:${String(tag)}`} col={col} option={String(tag)} />)
+    }
     if (col.type === 'checkbox') return raw === true ? <Badge key={col.id}>{colLabel(col, t)}</Badge> : null
     if (col.type === 'date' && typeof raw === 'string') return <span key={col.id} className={css.dbDate}>{formatDbDate(raw, lang, 'monthDay')}</span>
-    if (col.type === 'person' && typeof raw === 'string') return <span key={col.id}>{personAvatar(personOf(people, raw), 18)}</span>
-    return <Badge key={col.id}>{String(raw)}</Badge>
+    if ((col.type === 'person' || col.type === 'created_by' || col.type === 'last_edited_by') && typeof raw === 'string') {
+      return <span key={col.id}>{personAvatar(personOf(people, raw), 18)}</span>
+    }
+    if (col.type === 'number' && typeof raw === 'number') {
+      return <Badge key={col.id}>{formatDbNumberText(raw, col.format, lang)}</Badge>
+    }
+    const text = cellToString(row, col, schema, docs, people, rowIdx, cellLabels)
+    return text === '' ? null : <Badge key={col.id}>{text}</Badge>
   }
 
   const tracks = [
     { min: 232, weight: 3, width: colWidths.name },
     ...visibleCols.map(c => ({ ...defaultColTrack(c), width: colWidths[c.id] })),
+    ...(readOnly ? [] : [{ min: 40, weight: 0, width: 40 }]),
   ]
   // Each row is its own grid: tracks and the row's minimum width must not depend on the row's content.
   const tableStyle = {
@@ -1321,63 +1968,135 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     minWidth: tracks.reduce((sum, track) => sum + (track.width ?? track.min) + 12, 4),
   }
 
+  const clearColCalc = (colId: string): void => {
+    const next = Object.fromEntries(Object.entries(colCalcs).filter(([id]) => id !== colId))
+    updateCurrentViewConfig({ colCalcs: next })
+  }
+
+  const colCalcMenuItems = (colId: string, activeMode: CalcMode | undefined, toggleActive: boolean): kit.MenuEntry[] => [
+    {
+      id: toggleActive ? `calc-${colId}-clear` : `cc-none-${colId}`,
+      label: t('db.calc.clear'),
+      checked: activeMode === undefined,
+      role: 'menuitemradio' as const,
+      onSelect: () => { clearColCalc(colId) },
+    },
+    ...CALC_MODES.map(m => ({
+      id: toggleActive ? `calc-${colId}-${m}` : `cc-${colId}-${m}`,
+      label: t(`db.calc.${m}`),
+      checked: activeMode === m,
+      role: 'menuitemradio' as const,
+      onSelect: () => {
+        if (toggleActive && activeMode === m) {
+          clearColCalc(colId)
+          return
+        }
+        updateCurrentViewConfig({ colCalcs: { ...colCalcs, [colId]: m } })
+      },
+    })),
+  ]
+
   const colMenuItems = (col: DbPropertyEntity): kit.MenuEntry[] => {
-    const isCustom = !BUILTIN_COL_IDS.has(col.id)
+    const isName = col.id === 'name'
+    const locked = col.locked === true
+    const index = visibleCols.indexOf(col)
+    const move = (step: -1 | 1): kit.MenuEntry => {
+      const neighbor = visibleCols[index + step]
+      return {
+        id: step === -1 ? 'left' : 'right',
+        label: t(step === -1 ? 'db.moveLeft' : 'db.moveRight'),
+        icon: step === -1 ? ArrowLeft : ArrowRight,
+        disabled: isName || locked || !neighbor || neighbor.locked === true,
+        onSelect: () => {
+          if (!neighbor || locked || neighbor.locked === true) return
+          void saveViews(views, schema.map(item => item === col ? neighbor : item === neighbor ? col : item))
+        },
+      }
+    }
+    // The fixed status and risk columns have no options of their own; saving an empty list would hide every row's value.
+    const configurable = (col.type === 'select' && !isFixedChoice(col)) || col.type === 'multi' || col.type === 'multi_select'
+      || col.type === 'status' || col.type === 'formula' || col.type === 'relation' || col.type === 'rollup'
+      || col.type === 'unique_id' || col.type === 'button'
+    const configLabel = col.type === 'formula'
+      ? t('db.formula.edit')
+      : col.type === 'relation'
+        ? t('db.relation.edit')
+        : col.type === 'rollup'
+          ? t('db.rollup.edit')
+          : (col.type === 'select' || col.type === 'multi' || col.type === 'multi_select' || col.type === 'status')
+            ? t('db.opt.manage')
+            : t('db.propConfigure')
     const items: kit.MenuEntry[] = [
+      ...(!locked ? [{ id: 'rename', label: t('db.propRename'), icon: Pencil, onSelect: () => { setRenamingProp({ id: col.id, name: colLabel(col, t) }) } }] : []),
+      ...(configurable && !locked ? [{
+        id: 'config',
+        label: configLabel,
+        icon: SlidersHorizontal,
+        onSelect: () => { setConfiguringColId(col.id) },
+      }] : []),
+      ...(col.type === 'number' && !locked ? [{
+        type: 'submenu' as const,
+        id: 'num-fmt',
+        label: t('db.numFmt.label'),
+        icon: Hash,
+        items: NUMBER_FORMATS.map(fmt => ({
+          id: `nf-${fmt}`,
+          label: t(`db.numFmt.${fmt}`),
+          checked: (col.format ?? 'plain') === fmt,
+          role: 'menuitemradio' as const,
+          onSelect: () => {
+            void saveViews(views, schema.map(c => c.id === col.id ? { ...c, format: fmt } : c))
+          },
+        })),
+      }] : []),
+      ...(!isName && !locked ? [{
+        type: 'submenu' as const,
+        id: 'type',
+        label: t('db.propChangeType'),
+        icon: propTypeIcon(col.type),
+        items: userPropTypes.map(type => ({
+          id: `t-${type}`,
+          label: t(`db.propType.${type}`),
+          icon: propTypeIcon(type),
+          checked: col.type === type || (col.type === 'multi' && type === 'multi_select'),
+          role: 'menuitemradio' as const,
+          onSelect: () => { void changePropertyType(col, type) },
+        })),
+      }] : []),
       {
         type: 'submenu' as const,
         id: 'calc',
         label: t('db.calc.label'),
         icon: Calculator,
-        items: CALC_MODES.map(mode => ({
-          id: `calc-${col.id}-${mode}`,
-          label: t(`db.calc.${mode}`),
-          checked: colCalcs[col.id] === mode,
-          role: 'menuitemradio' as const,
-          onSelect: () => {
-            const next = Object.fromEntries(Object.entries(colCalcs).filter(([id]) => id !== col.id))
-            updateCurrentViewConfig({ colCalcs: colCalcs[col.id] === mode ? next : { ...next, [col.id]: mode } })
-          },
-        })),
+        items: colCalcMenuItems(col.id, colCalcs[col.id], true),
       },
-      { id: 'rename', label: t('db.propRename'), icon: Pencil, onSelect: () => { setRenamingProp({ id: col.id, name: colLabel(col, t) }) } },
-      ...(isCustom ? [{
-        type: 'submenu' as const,
-        id: 'type',
-        label: t('db.propChangeType'),
-        icon: propTypeIcon(col.type),
-        items: DB_PROP_TYPES.map(type => ({
-          id: `t-${type}`,
-          label: t(`db.propType.${type}`),
-          icon: propTypeIcon(type),
-          checked: col.type === type,
-          role: 'menuitemradio' as const,
-          onSelect: () => {
-            void saveViews(views, schema.map(c => c.id === col.id ? { ...c, type } : c))
-          },
-        })),
-      }] : []),
-      {
-        id: 'hide',
-        label: t('db.propHide'),
-        icon: EyeOff,
-        disabled: col.locked === true,
-        onSelect: () => {
-          const nextHidden = [...new Set([...(currentView.hiddenProperties ?? []), col.id])]
-          updateCurrentViewConfig({ hiddenProperties: nextHidden })
-        },
-      },
-      ...(isCustom ? [
-        { type: 'sep' as const },
+      ...(!isName ? [
+        move(-1),
+        move(1),
+        ...(!locked ? [{ id: 'dup-col', label: t('db.propDuplicate'), icon: Copy, onSelect: () => { void duplicateProperty(col) } }] : []),
         {
-          id: 'del',
-          label: t('db.propDelete'),
-          icon: Trash2,
-          danger: true,
+          id: 'hide',
+          label: t('db.propHide'),
+          icon: EyeOff,
+          disabled: locked,
           onSelect: () => {
-            void saveViews(views, schema.filter(c => c.id !== col.id), t('db.propDeleted', { name: col.name }))
+            if (locked) return
+            const nextHidden = [...new Set([...(currentView.hiddenProperties ?? []), col.id])]
+            updateCurrentViewConfig({ hiddenProperties: nextHidden })
           },
         },
+        ...(!locked ? [
+          { type: 'sep' as const },
+          {
+            id: 'del',
+            label: t('db.propDelete'),
+            icon: Trash2,
+            danger: true,
+            onSelect: () => {
+              void saveViews(views, schema.filter(c => c.id !== col.id), t('db.propDeleted', { name: col.name }))
+            },
+          },
+        ] : []),
       ] : []),
     ]
     return readOnly ? items.filter(item => 'id' in item && (item.id === 'calc' || item.id === 'hide')) : items
@@ -1473,18 +2192,106 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             </>
           }
         >
-          <QuietField
-            autoFocus
-            value={renamingProp.name}
-            onChange={(name) => { setRenamingProp({ id: renamingProp.id, name }) }}
-            label={t('db.propName')}
-            width="100%"
-          />
+          <div onKeyDown={(e) => { if (e.key === 'Enter' && !isComposingKey(e)) { e.preventDefault(); commitRenameProp() } }}>
+            <QuietField
+              autoFocus
+              value={renamingProp.name}
+              onChange={(name) => { setRenamingProp({ id: renamingProp.id, name }) }}
+              label={t('db.propName')}
+              width="100%"
+            />
+          </div>
         </Dialog>
+      )}
+      {configuringColId !== null && (() => {
+        const targetCol = schema.find(c => c.id === configuringColId)
+        if (targetCol === undefined) return null
+        return (
+          <ColumnConfigModal
+            t={t}
+            col={targetCol}
+            schema={schema}
+            sampleRow={shown[0] ?? rows[0]}
+            people={people}
+            docs={docs}
+            rows={rows}
+            docId={doc.id}
+            initialOptions={collectOptionsFor(targetCol)}
+            onClose={() => { setConfiguringColId(null) }}
+            onSave={(nextCol, renamedOptions) => {
+              setConfiguringColId(null)
+              void saveViews(views, schema.map(c => c.id === nextCol.id ? nextCol : c)).then(async () => {
+                if (!renamedOptions || renamedOptions.length === 0) return
+                const renameMap = new Map(renamedOptions.map(r => [r.from, r.to]))
+                for (const r of rows) {
+                  if (nextCol.id === 'area' && r.values?.['area'] === undefined) {
+                    if (r.area.some(x => renameMap.has(x))) {
+                      await patchRow(r.id, { area: r.area.map(x => renameMap.get(x) ?? x).filter(Boolean) })
+                    }
+                    continue
+                  }
+                  const v = r.values?.[nextCol.id]
+                  if (typeof v === 'string' && renameMap.has(v)) {
+                    await patchValue(r.id, nextCol.id, renameMap.get(v) || null)
+                  } else if (Array.isArray(v) && v.some(x => renameMap.has(String(x)))) {
+                    await patchValue(r.id, nextCol.id, v.map(x => renameMap.get(String(x)) ?? String(x)).filter(Boolean))
+                  }
+                }
+              })
+            }}
+          />
+        )
+      })()}
+      {templateModal.open && (
+        <RowTemplateModal
+          t={t}
+          schema={schema}
+          initial={templateModal.initial}
+          onClose={() => { setTemplateModal({ open: false, initial: null }) }}
+          onDelete={(tplId) => {
+            setTemplateModal({ open: false, initial: null })
+            void saveViews(views, schema, undefined, templates.filter(tpl => tpl.id !== tplId))
+          }}
+          onSave={(tpl) => {
+            setTemplateModal({ open: false, initial: null })
+            const exists = templates.some(x => x.id === tpl.id)
+            const nextTpls = exists ? templates.map(x => x.id === tpl.id ? tpl : x) : [...templates, tpl]
+            void saveViews(views, schema, t('db.tpl.saved', { name: tpl.name }), nextTpls)
+          }}
+        />
+      )}
+      {pendingTypeChange !== null && (
+        <ConfirmDialog
+          title={t('db.typeChange.confirmTitle', { name: colLabel(pendingTypeChange.col, t) })}
+          confirmLabel={t('db.typeChange.confirmAction')}
+          cancelLabel={t('cancel')}
+          closeLabel={t('close')}
+          onClose={() => { setPendingTypeChange(null) }}
+          onConfirm={() => {
+            const target = pendingTypeChange
+            setPendingTypeChange(null)
+            void commitPropertyTypeChange(target.col, target.nextType)
+          }}
+        >
+          {t('db.typeChange.confirmBody', {
+            count: pendingTypeChange.affectedCount,
+            type: t(`db.propType.${pendingTypeChange.nextType}`),
+          })}
+        </ConfirmDialog>
       )}
     </>
   )
 
+  const calDateCol = useMemo(
+    () => schema.find(c => c.id === 'date' && c.type === 'date') ?? schema.find(c => c.type === 'date'),
+    [schema],
+  )
+  const rowCalendarDate = (r: DbRowEntity): string => {
+    if (calDateCol === undefined) return ''
+    if (calDateCol.id === 'date' && r.values?.['date'] === undefined) return r.date
+    const v = r.values?.[calDateCol.id]
+    return typeof v === 'string' ? v : ''
+  }
   const calBase = new Date(now)
   const calFirst = new Date(calBase.getFullYear(), calBase.getMonth() + calMonthOffset, 1)
   const weekStartDow = weekStart === 'sunday' ? 0 : weekStart === 'saturday' ? 6 : 1
@@ -1497,17 +2304,20 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     new Intl.DateTimeFormat(lang, { weekday: lang.startsWith('zh') ? 'narrow' : 'short' }).format(new Date(calStart.getFullYear(), calStart.getMonth(), calStart.getDate() + idx)),
   )
 
-  const groupableOptions = useMemo(() => [
-    { id: 'status', label: t('db.col.status') },
-    { id: 'risk', label: t('db.col.risk') },
-    { id: 'owner', label: t('db.col.owner') },
-    ...schema
-      .filter(c => !BUILTIN_COL_IDS.has(c.id) && (c.type === 'select' || c.type === 'status'))
-      .map(c => ({ id: c.id, label: c.name })),
-  ], [schema, t])
+  const groupableOptions = useMemo(() => {
+    const out: { readonly id: string; readonly label: string }[] = []
+    for (const c of schema) {
+      if (['status', 'risk', 'owner'].includes(c.id) || ['select', 'status', 'person', 'checkbox'].includes(c.type)) {
+        out.push({ id: c.id, label: colLabel(c, t) })
+      }
+    }
+    return out
+  }, [schema, t])
 
   const boardGroups = useMemo(() => {
-    if (activeGroupBy === 'status') {
+    if (activeGroupBy === '') return []
+    const groupCol = schema.find(c => c.id === activeGroupBy)
+    if (activeGroupBy === 'status' && groupCol !== undefined && isFixedChoice(groupCol)) {
       return STATUS_LIST.map(s => ({
         key: s,
         label: renderStatusBadge(s),
@@ -1516,7 +2326,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
         initForAdd: (): Partial<DbRowEntity> => ({ status: s }),
       }))
     }
-    if (activeGroupBy === 'risk') {
+    if (activeGroupBy === 'risk' && groupCol !== undefined && isFixedChoice(groupCol)) {
       return RISK_LIST.map(risk => ({
         key: risk,
         label: renderRiskBadge(risk),
@@ -1525,32 +2335,56 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
         initForAdd: (): Partial<DbRowEntity> => ({ risk }),
       }))
     }
-    if (activeGroupBy === 'owner') {
+    if (activeGroupBy === 'owner' || groupCol?.type === 'person') {
+      const isBuiltinOwner = activeGroupBy === 'owner'
+      const readPerson = (r: DbRowEntity): string => isBuiltinOwner && r.values?.['owner'] === undefined
+        ? r.owner
+        : String(r.values?.[activeGroupBy] ?? '')
       const ownerGroups = people.map(p => ({
         key: p.id,
         label: <span className={css.row}>{personAvatar(p, 16)}<span className={css.name}>{p.name}</span></span>,
-        rows: shown.filter(r => r.owner === p.id),
-        patchForDrop: (): Partial<DbRowEntity> => ({ owner: p.id }),
-        initForAdd: (): Partial<DbRowEntity> => ({ owner: p.id }),
+        rows: shown.filter(r => readPerson(r) === p.id),
+        patchForDrop: (): Partial<DbRowEntity> => isBuiltinOwner ? ({ owner: p.id }) : ({ values: { [activeGroupBy]: p.id } }),
+        initForAdd: (): Partial<DbRowEntity> => isBuiltinOwner ? ({ owner: p.id }) : ({ values: { [activeGroupBy]: p.id } }),
       }))
-      const unassigned = shown.filter(r => r.owner === '' || !people.some(p => p.id === r.owner))
+      const unassigned = shown.filter((r) => {
+        const pid = readPerson(r)
+        return pid === '' || !people.some(p => p.id === pid)
+      })
       return [
         ...ownerGroups,
         {
           key: '__unassigned__',
           label: <Badge>{t('prop.empty')}</Badge>,
           rows: unassigned,
-          patchForDrop: (): Partial<DbRowEntity> => ({ owner: '' }),
-          initForAdd: (): Partial<DbRowEntity> => ({ owner: '' }),
+          patchForDrop: (): Partial<DbRowEntity> => isBuiltinOwner ? ({ owner: '' }) : ({ values: { [activeGroupBy]: '' } }),
+          initForAdd: (): Partial<DbRowEntity> => isBuiltinOwner ? ({ owner: '' }) : ({}),
         },
       ]
     }
-    const customCol = schema.find(c => c.id === activeGroupBy)
-    const opts = customCol ? collectOptionsFor(customCol) : []
+    if (groupCol?.type === 'checkbox') {
+      return [
+        {
+          key: 'true',
+          label: <Badge><Check on />{colLabel(groupCol, t)}</Badge>,
+          rows: shown.filter(r => r.values?.[activeGroupBy] === true),
+          patchForDrop: (): Partial<DbRowEntity> => ({ values: { [activeGroupBy]: true } }),
+          initForAdd: (): Partial<DbRowEntity> => ({ values: { [activeGroupBy]: true } }),
+        },
+        {
+          key: 'false',
+          label: <Badge>{t('db.unchecked')}</Badge>,
+          rows: shown.filter(r => r.values?.[activeGroupBy] !== true),
+          patchForDrop: (): Partial<DbRowEntity> => ({ values: { [activeGroupBy]: false } }),
+          initForAdd: (): Partial<DbRowEntity> => ({ values: { [activeGroupBy]: false } }),
+        },
+      ]
+    }
+    const opts = groupCol ? collectOptionsFor(groupCol) : []
     return [
       ...opts.map(opt => ({
         key: opt,
-        label: <Badge>{opt}</Badge>,
+        label: groupCol ? <OptionPill col={groupCol} option={opt} /> : <Badge>{opt}</Badge>,
         rows: shown.filter(r => String(r.values?.[activeGroupBy] ?? '') === opt),
         patchForDrop: (): Partial<DbRowEntity> => ({ values: { [activeGroupBy]: opt } }),
         initForAdd: (): Partial<DbRowEntity> => ({ values: { [activeGroupBy]: opt } }),
@@ -1568,33 +2402,102 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     ]
   }, [activeGroupBy, shown, people, schema, t])
 
+  const activeGroupsForView: readonly DbRowGroupBucket[] | undefined =
+    activeGroupBy !== '' && boardGroups.length > 0 ? boardGroups : undefined
+
   const sharedViewProps = {
     t,
     lang,
     now,
     rows: shown,
     schema,
+    docs,
     people,
+    groups: activeGroupsForView,
     renderStatusBadge,
     readOnly,
     onSelectRow: (id: string) => { setRowId(id) },
     onOpenRowPage: (row: DbRowEntity) => { void openRowPage(row) },
     onAddRow: (init?: Partial<DbRowEntity>) => { void addRow(init) },
-    onPatchRow: (id: string, patch: Partial<DbRowEntity>) => { void patchRow(id, patch) },
+    onAddDateColumn: readOnly ? undefined : () => { addProperty('date', t('db.col.date')) },
+    onPatchRow: (id: string, patch: Partial<Omit<DbRowEntity, 'values'>> & { readonly values?: Readonly<Record<string, DbCellValue | null>> }) => { void patchRow(id, patch) },
   }
 
-  const showEmptyWhenNoRows = currentView.kind !== 'calendar' && currentView.kind !== 'form' && currentView.kind !== 'dashboard'
+  const showEmptyWhenNoRows = currentView.kind !== 'calendar'
+    && currentView.kind !== 'form'
+    && currentView.kind !== 'dashboard'
+    && !(currentView.kind === 'timeline' && calDateCol === undefined)
   const isChartKind = currentView.kind === 'chart'
     || currentView.kind === 'chart_bar'
     || currentView.kind === 'chart_line'
     || currentView.kind === 'chart_donut'
     || currentView.kind === 'chart_pie'
 
+  /** The values a column offers to pick from, or null for one that takes typed text. */
+  const choicesFor = (property: string): readonly { readonly id: string; readonly label: string }[] | null => {
+    const col = schema.find(c => c.id === property)
+    if (col === undefined) return property === 'status' ? statusOpts : property === 'risk' ? riskOpts : null
+    if (isFixedChoice(col)) return property === 'status' ? statusOpts : riskOpts
+    if (col.id === 'owner' || col.type === 'person' || col.type === 'created_by' || col.type === 'last_edited_by') {
+      return people.map(p => ({ id: p.id, label: p.name }))
+    }
+    if (col.type === 'checkbox') return [{ id: 'true', label: t('db.checked') }, { id: 'false', label: t('db.unchecked') }]
+    if (col.type === 'select' || col.type === 'status') return collectOptionsFor(col).map(option => ({ id: option, label: option }))
+    return null
+  }
+
+  /** A new rule asks "is" of a column with choices and "contains" of one with text. */
+  const newRule = (property: string): DbViewFilterEntity => ({ property, op: choicesFor(property) === null ? 'contains' : 'eq', value: '' })
+
   const addFilterRule = (): void => {
-    const defaultProp = schema.find(c => c.id === 'status')?.id ?? schema[0]?.id ?? 'status'
+    const defaultProp = schema.find(c => c.id === 'status')?.id ?? schema[0]?.id ?? 'name'
+    updateCurrentViewConfig({ filters: [...activeFilters, newRule(defaultProp)] })
+  }
+
+  const addFilterGroup = (): void => {
+    const nextGroup: DbViewFilterGroupEntity = {
+      logic: activeFilterLogic === 'and' ? 'or' : 'and',
+      filters: [newRule(schema[0]?.id ?? 'name')],
+    }
+    updateCurrentViewConfig({ filterGroups: [...activeFilterGroups, nextGroup] })
+  }
+
+  const updateGroupLogic = (gIdx: number, logic: 'and' | 'or'): void => {
     updateCurrentViewConfig({
-      filters: [...activeFilters, { property: defaultProp, op: 'eq', value: '' }],
+      filterGroups: activeFilterGroups.map((g, i) => i === gIdx ? { ...g, logic } : g),
     })
+  }
+
+  const addRuleToGroup = (gIdx: number): void => {
+    updateCurrentViewConfig({
+      filterGroups: activeFilterGroups.map((g, i) =>
+        i === gIdx ? { ...g, filters: [...g.filters, newRule(schema[0]?.id ?? 'name')] } : g),
+    })
+  }
+
+  const updateGroupRule = (gIdx: number, rIdx: number, patch: Partial<DbViewFilterEntity>): void => {
+    updateCurrentViewConfig({
+      filterGroups: activeFilterGroups.map((g, i) => {
+        if (i !== gIdx) return g
+        return {
+          ...g,
+          filters: g.filters.map((rule, j) => {
+            if (j !== rIdx) return rule
+            const merged: DbViewFilterEntity = { ...rule, ...patch }
+            return merged.op === 'is_empty' || merged.op === 'is_not_empty'
+              ? { property: merged.property, op: merged.op }
+              : merged
+          }),
+        }
+      }),
+    })
+  }
+
+  const removeGroupRule = (gIdx: number, rIdx: number): void => {
+    const nextGroups = activeFilterGroups
+      .map((g, i) => i === gIdx ? { ...g, filters: g.filters.filter((_, j) => j !== rIdx) } : g)
+      .filter(g => g.filters.length > 0)
+    updateCurrentViewConfig({ filterGroups: nextGroups })
   }
 
   const updateFilterRule = (idx: number, patch: Partial<DbViewFilterEntity>): void => {
@@ -1624,7 +2527,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     updateCurrentViewConfig({ filters: next.length === 0 ? others : [...others, { property, op: 'in', value: next }] })
   }
   const menuGroup = (property: string, options: readonly { readonly id: string; readonly label: string }[]): kit.MenuEntry[] => [
-    { type: 'label', label: t(`db.col.${property}` as DocsKey) },
+    { type: 'label', label: colLabel(schema.find(c => c.id === property) as DbPropertyEntity, t) },
     ...options.map(option => ({
       id: `f-${property}-${option.id}`,
       label: option.label,
@@ -1632,8 +2535,46 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
       onSelect: () => { toggleMenuValue(property, option.id) },
     })),
   ]
-  const choiceOptions = (property: string): readonly { readonly id: string; readonly label: string }[] =>
-    property === 'status' ? statusOpts : property === 'risk' ? riskOpts : people.map(p => ({ id: p.id, label: p.name }))
+  const renderRuleValue = (rule: DbViewFilterEntity, onValue: (value: string | string[]) => void): ReactNode => {
+    if (rule.op === 'is_empty' || rule.op === 'is_not_empty') return null
+    const choices = choicesFor(rule.property)
+    const valStr = typeof rule.value === 'string' || typeof rule.value === 'number' || typeof rule.value === 'boolean' ? String(rule.value) : ''
+    if (isListOp(rule.op) && choices !== null) {
+      return (
+        <span role="group" aria-label={t('db.filterVal')} className={css.row}>
+          {choices.map(option => (
+            <label key={option.id} className={css.row}>
+              <input type="checkbox" checked={filterValues(rule).includes(option.id)} onChange={() => { onValue([...toggleIn(filterValues(rule), option.id)]) }} />
+              {option.label}
+            </label>
+          ))}
+        </span>
+      )
+    }
+    if (choices !== null && (rule.op === 'eq' || rule.op === 'neq')) {
+      return (
+        <SelectMenu
+          size="sm"
+          matchWidth={false}
+          triggerWidth={128}
+          ariaLabel={t('db.filterVal')}
+          value={valStr}
+          onChange={onValue}
+          options={[{ id: '', label: t('db.filterAny') }, ...choices]}
+        />
+      )
+    }
+    return (
+      <input
+        type="text"
+        className={css.dbRuleInput}
+        aria-label={t('db.filterVal')}
+        placeholder={t('db.filterValPh')}
+        value={isListOp(rule.op) ? filterValues(rule).join(',') : valStr}
+        onChange={(e) => { onValue(isListOp(rule.op) ? e.target.value.split(',') : e.target.value) }}
+      />
+    )
+  }
 
   const addSortRule = (): void => {
     const unused = schema.find(c => !activeSorts.some(s => s.property === c.id)) ?? schema[0]
@@ -1651,24 +2592,129 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
 
   const addRowRef = useRef(addRow)
   addRowRef.current = addRow
+
+  const cellSelBounds = useMemo(() => {
+    if (cellSel === null) return null
+    return {
+      r0: Math.min(cellSel.startRow, cellSel.endRow),
+      r1: Math.max(cellSel.startRow, cellSel.endRow),
+      c0: Math.min(cellSel.startCol, cellSel.endCol),
+      c1: Math.max(cellSel.startCol, cellSel.endCol),
+    }
+  }, [cellSel])
+
+  const isCellSelected = (rIdx: number, cIdx: number): boolean =>
+    cellSelBounds !== null
+    && rIdx >= cellSelBounds.r0 && rIdx <= cellSelBounds.r1
+    && cIdx >= cellSelBounds.c0 && cIdx <= cellSelBounds.c1
+
+  const copySelectedCellsToClipboard = async (): Promise<boolean> => {
+    if (cellSelBounds === null || currentView.kind !== 'table') return false
+    const grid: string[][] = []
+    let count = 0
+    for (let r = cellSelBounds.r0; r <= cellSelBounds.r1; r += 1) {
+      const targetRow = shown[r]
+      if (!targetRow) continue
+      const rowCells: string[] = []
+      for (let c = cellSelBounds.c0; c <= cellSelBounds.c1; c += 1) {
+        const targetCol = tableGridCols[c]
+        if (!targetCol) continue
+        rowCells.push(targetCol.id === 'name' ? targetRow.title : cellToString(targetRow, targetCol, schema, docs, people, r, cellLabels))
+        count += 1
+      }
+      grid.push(rowCells)
+    }
+    if (grid.length === 0) return false
+    const tsv = serializeCellsToTsv(grid)
+    const clipboard = (navigator as { readonly clipboard?: Clipboard }).clipboard
+    const copied = await clipboard?.writeText(tsv).then(() => true, (_clipError: unknown) => false) ?? false
+    if (copied) report({ ok: true, value: null }, t('db.range.copied', { count }))
+    else report({ ok: false, key: 'reason.generic' })
+    return true
+  }
+
+  const pasteCellsFromTsv = async (tsvText: string): Promise<void> => {
+    if (readOnly || cellSelBounds === null || currentView.kind !== 'table') return
+    const parsed = parseTsvCells(tsvText)
+    if (parsed.length === 0) return
+    let touchedRows = 0
+    for (let dr = 0; dr < parsed.length; dr += 1) {
+      const targetRow = shown[cellSelBounds.r0 + dr]
+      const cells = (parsed[dr] ?? []).flatMap((text, dc): [DbPropertyEntity, string][] => {
+        const col = tableGridCols[cellSelBounds.c0 + dc]
+        return col === undefined ? [] : [[col, text]]
+      })
+      if (targetRow === undefined) {
+        const init = rowFromText(cells)
+        if (Object.keys(init).length === 0) continue
+        await addRow(init, { openPeek: false })
+      } else {
+        for (const [col, text] of cells) {
+          const patch = cellPatchFromText(col, text, lookups, targetRow)
+          if (patch !== null) await patchRow(targetRow.id, patch)
+        }
+      }
+      touchedRows += 1
+    }
+    report({ ok: true, value: null }, t('db.range.pasted', { rows: touchedRows }))
+  }
+
+  const copyCellsRef = useRef(copySelectedCellsToClipboard)
+  copyCellsRef.current = copySelectedCellsToClipboard
+  const pasteCellsRef = useRef(pasteCellsFromTsv)
+  pasteCellsRef.current = pasteCellsFromTsv
+
   useEffect(() => {
     if (embedded) return
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target instanceof Element ? event.target : null
+      const inEditable = target?.closest('input,textarea,select,[contenteditable],[role=dialog],[role=menu]') != null
+      if (!inEditable && (event.metaKey || event.ctrlKey) && !event.altKey) {
+        const lower = event.key.toLowerCase()
+        if (lower === 'z' && !event.shiftKey && undoStackRef.current.length > 0) {
+          event.preventDefault()
+          void performUndoRef.current()
+          return
+        }
+        // Text the person marked elsewhere keeps the ordinary copy.
+        if (lower === 'c' && cellSelBounds !== null && (window.getSelection()?.isCollapsed ?? true)) {
+          event.preventDefault()
+          void copyCellsRef.current()
+          return
+        }
+      }
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (inEditable) return
+      if (event.key === 'Escape') {
+        if (cellSelBounds !== null) setCellSel(null)
+        else setRowId(null)
+      } else if (event.key === 'n' || event.key === 'N') {
+        event.preventDefault()
+        void addRowRef.current()
+      }
+    }
+    const onPaste = (event: ClipboardEvent): void => {
+      const target = event.target instanceof Element ? event.target : null
       if (target?.closest('input,textarea,select,[contenteditable],[role=dialog],[role=menu]') != null) return
-      if (event.key === 'Escape') setRowId(null)
-      else if (event.key === 'n' || event.key === 'N') { event.preventDefault(); void addRowRef.current() }
+      if (cellSelBounds === null) return
+      const text = event.clipboardData?.getData('text/plain') ?? ''
+      if (text === '') return
+      event.preventDefault()
+      void pasteCellsRef.current(text)
     }
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('keydown', onKey) }
-  }, [embedded])
+    window.addEventListener('paste', onPaste)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('paste', onPaste)
+    }
+  }, [embedded, cellSelBounds])
 
   const openIcons = { side: PanelRight, center: Maximize2, page: ExternalLink } as const
   const openLabels = { side: t('db.openSide'), center: t('db.openCenter'), page: t('db.openPage') } as const
   const calcText = visibleCols.concat(nameCol === undefined ? [] : [nameCol]).flatMap((col) => {
     const mode = colCalcs[col.id]
-    return mode === undefined ? [] : [`${colLabel(col, t)} · ${t(`db.calc.${mode}`)} ${computeColSummary(shown, col, mode)}`]
+    return mode === undefined ? [] : [`${colLabel(col, t)} · ${t(`db.calc.${mode}`)} ${computeColSummary(shown, col, mode, schema, docs, people, lang)}`]
   })
 
   const surface = (
@@ -1790,22 +2836,20 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
               </Button>
             )}
             items={[
-              ...menuGroup('status', statusOpts),
-              ...menuGroup('owner', choiceOptions('owner')),
-              { type: 'sep' },
+              ...(schema.some(c => c.id === 'status') ? menuGroup('status', choicesFor('status') ?? []) : []),
+              ...(schema.some(c => c.id === 'owner') ? menuGroup('owner', choicesFor('owner') ?? []) : []),
+              ...(schema.some(c => c.id === 'status' || c.id === 'owner') ? [{ type: 'sep' as const }] : []),
               { id: 'f-advanced', label: t('db.filterAdvanced'), onSelect: () => { setFilterOpen(true) } },
-              ...(activeFilters.length === 0 ? [] : [{ id: 'f-clear', label: t('db.clearFilters'), onSelect: () => { updateCurrentViewConfig({ filters: [] }) } }]),
+              ...(nFilters === 0 ? [] : [{ id: 'f-clear', label: t('db.clearFilters'), onSelect: () => { updateCurrentViewConfig({ filters: [], filterGroups: [] }) } }]),
             ]}
           />
         </span>
-        <Popover anchor={filterBtnRef} open={filterOpen} onClose={() => { if (!choiceListOpen()) setFilterOpen(false) }} align="end" width={400} label={t('db.filter')}>
+        <Popover anchor={filterBtnRef} open={filterOpen} onClose={() => { if (!choiceListOpen()) setFilterOpen(false) }} align="end" width={420} label={t('db.filter')}>
           <MenuSurface compact>
             <div className={css.dbRulePop}>
-              {activeFilters.length === 0 ? (
+              {activeFilters.length === 0 && activeFilterGroups.length === 0 ? (
                 <div className={css.caption}>{t('db.filterEmpty')}</div>
               ) : activeFilters.map((rule, idx) => {
-                const needsVal = rule.op !== 'is_empty' && rule.op !== 'is_not_empty'
-                const valStr = typeof rule.value === 'string' || typeof rule.value === 'number' ? String(rule.value) : ''
                 return (
                   <div key={idx} className={css.dbRuleRow}>
                     <SelectMenu
@@ -1829,68 +2873,68 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                       }}
                       options={FILTER_UI_OPS.map(op => ({ id: op, label: t(`db.filterOp.${op}`) }))}
                     />
-                    {needsVal && (
-                      isListOp(rule.op) ? (
-                        CHOICE_PROPERTIES.has(rule.property) ? (
-                          <span role="group" aria-label={t('db.filterVal')} className={css.row}>
-                            {choiceOptions(rule.property).map(option => (
-                              <label key={option.id} className={css.row}>
-                                <input
-                                  type="checkbox"
-                                  checked={filterValues(rule).includes(option.id)}
-                                  onChange={() => { updateFilterRule(idx, { value: [...toggleIn(filterValues(rule), option.id)] }) }}
-                                />
-                                {option.label}
-                              </label>
-                            ))}
-                          </span>
-                        ) : (
-                          <input
-                            type="text"
-                            className={css.dbRuleInput}
-                            aria-label={t('db.filterVal')}
-                            placeholder={t('db.filterValPh')}
-                            value={filterValues(rule).join(',')}
-                            onChange={(e) => { updateFilterRule(idx, { value: e.target.value.split(',') }) }}
-                          />
-                        )
-                      ) : rule.property === 'status' || rule.property === 'risk' || rule.property === 'owner' ? (
-                        <SelectMenu
-                          size="sm"
-                          matchWidth={false}
-                          triggerWidth={128}
-                          ariaLabel={t('db.filterVal')}
-                          value={valStr}
-                          onChange={(value) => { updateFilterRule(idx, { value }) }}
-                          options={[
-                            { id: '', label: t('db.filterAny') },
-                            ...(rule.property === 'status' ? STATUS_LIST.map(s => ({ id: s, label: t(`db.status.${s}`) }))
-                              : rule.property === 'risk' ? RISK_LIST.map(r => ({ id: r, label: t(`db.risk.${r}`) }))
-                                : people.map(p => ({ id: p.id, label: p.name }))),
-                          ]}
-                        />
-                      ) : (
-                        <input
-                          type="text"
-                          className={css.dbRuleInput}
-                          aria-label={t('db.filterVal')}
-                          placeholder={t('db.filterValPh')}
-                          value={valStr}
-                          onChange={(e) => { updateFilterRule(idx, { value: e.target.value }) }}
-                        />
-                      )
-                    )}
+                    {renderRuleValue(rule, (value) => { updateFilterRule(idx, { value }) })}
                     <IconButton icon={X} size="xs" label={t('db.removeRule')} onClick={() => { removeFilterRule(idx) }} />
                   </div>
                 )
               })}
+              {activeFilterGroups.map((group, gIdx) => (
+                <div key={`fg-${gIdx}`} className={css.dbFilterGroupBox} role="group" aria-label={t('db.filter.groupLabel')}>
+                  <div className={css.row}>
+                    <span className={css.caption}>{t('db.filter.groupLabel')}</span>
+                    <SelectMenu<'and' | 'or'>
+                      size="sm"
+                      matchWidth={false}
+                      triggerWidth={104}
+                      ariaLabel={t('db.filterLogic')}
+                      value={group.logic}
+                      onChange={(logic) => { updateGroupLogic(gIdx, logic) }}
+                      options={[{ id: 'and', label: t('db.filterLogic.and') }, { id: 'or', label: t('db.filterLogic.or') }]}
+                    />
+                    <span className={css.grow} />
+                    <Button variant="ghost" size="xs" icon={<Plus size={12} />} onClick={() => { addRuleToGroup(gIdx) }}>
+                      {t('db.addFilter')}
+                    </Button>
+                  </div>
+                  {group.filters.map((rule, rIdx) => {
+                    return (
+                      <div key={rIdx} className={css.dbRuleRow}>
+                        <SelectMenu
+                          size="sm"
+                          matchWidth={false}
+                          triggerWidth={112}
+                          ariaLabel={t('db.filterProp')}
+                          value={rule.property}
+                          onChange={(property) => { updateGroupRule(gIdx, rIdx, { property, value: isListOp(rule.op) ? [] : '' }) }}
+                          options={schema.map(col => ({ id: col.id, label: colLabel(col, t) }))}
+                        />
+                        <SelectMenu<DbFilterOp>
+                          size="sm"
+                          matchWidth={false}
+                          triggerWidth={112}
+                          ariaLabel={t('db.filterOp')}
+                          value={rule.op}
+                          onChange={(op) => {
+                            const values = filterValues(rule)
+                            updateGroupRule(gIdx, rIdx, { op, value: isListOp(op) ? [...values] : values[0] ?? '' })
+                          }}
+                          options={FILTER_UI_OPS.map(op => ({ id: op, label: t(`db.filterOp.${op}`) }))}
+                        />
+                        {renderRuleValue(rule, (value) => { updateGroupRule(gIdx, rIdx, { value }) })}
+                        <IconButton icon={X} size="xs" label={t('db.removeRule')} onClick={() => { removeGroupRule(gIdx, rIdx) }} />
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
               <div className={css.dbRuleFoot}>
                 <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={addFilterRule}>{t('db.addFilter')}</Button>
-                {activeFilters.length > 1 && (
+                <Button variant="ghost" size="xs" icon={<Layers size={14} />} onClick={addFilterGroup}>{t('db.filter.addGroup')}</Button>
+                {(activeFilters.length > 1 || activeFilterGroups.length > 0) && (
                   <SelectMenu<'and' | 'or'>
                     size="sm"
                     matchWidth={false}
-                    triggerWidth={116}
+                    triggerWidth={108}
                     ariaLabel={t('db.filterLogic')}
                     value={activeFilterLogic}
                     onChange={(filterLogic) => { updateCurrentViewConfig({ filterLogic }) }}
@@ -1899,7 +2943,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                 )}
                 <span className={css.grow} />
                 {nFilters > 0 && (
-                  <Button variant="ghost" size="xs" onClick={() => { updateCurrentViewConfig({ filters: [] }) }}>{t('db.clearFilters')}</Button>
+                  <Button variant="ghost" size="xs" onClick={() => { updateCurrentViewConfig({ filters: [], filterGroups: [] }) }}>{t('db.clearFilters')}</Button>
                 )}
               </div>
             </div>
@@ -1957,6 +3001,54 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           </MenuSurface>
         </Popover>
 
+        {groupableOptions.length > 0 && ['table', 'board', 'list', 'gallery'].includes(currentView.kind) && (
+          <Menu
+            align="end"
+            label={t('db.groupBy')}
+            width={200}
+            trigger={p => (
+              <Button
+                ref={p.ref}
+                variant="ghost"
+                size="sm"
+                className={css.dbChip}
+                {...(activeGroupBy !== '' ? { 'aria-pressed': true } : { 'data-add': true })}
+                aria-label={t('db.groupBy')}
+                aria-expanded={p.open}
+                onClick={p.onClick}
+              >
+                <I icon={Layers} size={14} />
+                <span className={css.dbLabel}>{t('db.groupBy')}</span>
+              </Button>
+            )}
+            items={[
+              ...(currentView.kind === 'board' ? [] : [{
+                id: 'grp-none',
+                label: t('db.group.none'),
+                checked: activeGroupBy === '',
+                role: 'menuitemradio' as const,
+                onSelect: () => { updateCurrentViewConfig({ groupBy: '' }) },
+              }]),
+              ...groupableOptions.map(opt => ({
+                id: `grp-bar-${opt.id}`,
+                label: opt.label,
+                checked: activeGroupBy === opt.id,
+                role: 'menuitemradio' as const,
+                onSelect: () => { updateCurrentViewConfig({ groupBy: opt.id }) },
+              })),
+            ]}
+          />
+        )}
+
+        {!readOnly && undoDepth > 0 && (
+          <IconButton
+            icon={Undo2}
+            size="xs"
+            label={t('undo')}
+            onClick={() => { void performUndo() }}
+          />
+        )}
+
         {searching || query !== '' ? (
           <QuietField
             autoFocus
@@ -2001,7 +3093,8 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           types={propTypeOpts}
           onAdd={addProperty}
           onRename={(col, name) => { void saveViews(views, schema.map(c => c.id === col.id ? { ...c, name } : c)) }}
-          onType={(col, type) => { void saveViews(views, schema.map(c => c.id === col.id ? { ...c, type } : c)) }}
+          onType={(col, type) => { void changePropertyType(col, type) }}
+          onDuplicate={(col) => { void duplicateProperty(col) }}
           onDelete={(col) => { void saveViews(views, schema.filter(c => c.id !== col.id), t('db.propDeleted', { name: colLabel(col, t) })) }}
           onToggle={(col) => {
             const isVisible = col.show && !activeHiddenSet.has(col.id)
@@ -2025,18 +3118,27 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             items={[
               { id: 'exp', label: t('db.exportCsv'), icon: Download, onSelect: () => { exportCsv(shown) } },
               ...(readOnly ? [] : [{ id: 'imp', label: t('db.importCsv'), icon: Upload, onSelect: () => { setImportOpen(true) } }]),
-              ...(currentView.kind === 'board' ? [{
+              ...(groupableOptions.length > 0 && ['table', 'board', 'list', 'gallery'].includes(currentView.kind) ? [{
                 type: 'submenu' as const,
                 id: 'group',
                 label: t('db.groupBy'),
                 icon: Layers,
-                items: groupableOptions.map(opt => ({
-                  id: `grp-${opt.id}`,
-                  label: opt.label,
-                  checked: activeGroupBy === opt.id,
-                  role: 'menuitemradio' as const,
-                  onSelect: () => { updateCurrentViewConfig({ groupBy: opt.id }) },
-                })),
+                items: [
+                  ...(currentView.kind === 'board' ? [] : [{
+                    id: 'grp-menu-none',
+                    label: t('db.group.none'),
+                    checked: activeGroupBy === '',
+                    role: 'menuitemradio' as const,
+                    onSelect: () => { updateCurrentViewConfig({ groupBy: '' }) },
+                  }]),
+                  ...groupableOptions.map(opt => ({
+                    id: `grp-${opt.id}`,
+                    label: opt.label,
+                    checked: activeGroupBy === opt.id,
+                    role: 'menuitemradio' as const,
+                    onSelect: () => { updateCurrentViewConfig({ groupBy: opt.id }) },
+                  })),
+                ],
               }] : []),
               {
                 id: 'dup',
@@ -2053,7 +3155,63 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           />
         )}
 
-        {!readOnly && <Button className={css.dbNew} variant="secondary" size="sm" icon={<I icon={Plus} size={14} />} {...(embedded ? {} : { kbd: 'N' })} onClick={() => { void addRow() }}>{t('db.new')}</Button>}
+        {!readOnly && (
+          <span className={css.dbNewSplit}>
+            <Button className={css.dbNew} variant="secondary" size="sm" icon={<I icon={Plus} size={14} />} {...(embedded ? {} : { kbd: 'N' })} onClick={() => { void addRow() }}>
+              {t('db.new')}
+            </Button>
+            <Menu
+              align="end"
+              label={t('db.tpl.menu')}
+              width={220}
+              trigger={p => (
+                <IconButton
+                  ref={p.ref}
+                  icon={ChevronDown}
+                  size="xs"
+                  label={t('db.tpl.menu')}
+                  aria-expanded={p.open}
+                  onClick={p.onClick}
+                />
+              )}
+              items={[
+                {
+                  id: 'tpl-blank',
+                  label: t('db.tpl.blank'),
+                  icon: Plus,
+                  onSelect: () => { void addRow() },
+                },
+                ...templates.flatMap(tpl => ([
+                  {
+                    id: `tpl-use-${tpl.id}`,
+                    label: tpl.name,
+                    icon: FileSpreadsheet,
+                    onSelect: () => {
+                      const cells = schema.flatMap((col): [DbPropertyEntity, string][] => {
+                        const value = tpl.values?.[col.id]
+                        return value === undefined ? [] : [[col, Array.isArray(value) ? value.join('; ') : String(value)]]
+                      })
+                      void addRow({ ...rowFromText(cells), title: tpl.title }, tpl.body === undefined ? {} : { initialPageBody: tpl.body })
+                    },
+                  },
+                  {
+                    id: `tpl-edit-${tpl.id}`,
+                    label: `${t('db.propRename')} · ${tpl.name}`,
+                    icon: Pencil,
+                    onSelect: () => { setTemplateModal({ open: true, initial: tpl }) },
+                  },
+                ])),
+                { type: 'sep' as const },
+                {
+                  id: 'tpl-create',
+                  label: t('db.tpl.new'),
+                  icon: Plus,
+                  onSelect: () => { setTemplateModal({ open: true, initial: null }) },
+                },
+              ]}
+            />
+          </span>
+        )}
       </div>
 
       <div className={css.dbBody}>
@@ -2062,30 +3220,34 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             <span className={css.dbBulkCount}>{t('db.selectedCount', { count: selected.length })}</span>
             <span className={css.grow} />
             {!readOnly && <>
-              <Menu
-                align="end"
-                label={t('db.setStatus')}
-                trigger={p => <Button ref={p.ref} variant="secondary" size="sm" onClick={p.onClick}>{t('db.setStatus')}</Button>}
-                items={STATUS_LIST.map(s => ({
-                  id: s,
-                  label: t(`db.status.${s}`),
-                  onSelect: () => { for (const id of selected) void patchRow(id, { status: s }) },
-                }))}
-              />
-              <PersonPicker
-                presence
-                people={pickerPeople}
-                value={null}
-                allowUnassigned
-                unassignedLabel={t('prop.empty')}
-                ariaLabel={t('db.setOwner')}
-                agentBadgeLabel={t('person.agent')}
-                align="end"
-                onChange={(nextOwner) => { for (const id of selected) void patchRow(id, { owner: nextOwner ?? '' }) }}
-                trigger={tp => (
-                  <Button ref={tp.ref} variant="secondary" size="sm" onClick={tp.onClick}>{t('db.setOwner')}</Button>
-                )}
-              />
+              {schema.some(c => c.id === 'status') && (
+                <Menu
+                  align="end"
+                  label={t('db.setStatus')}
+                  trigger={p => <Button ref={p.ref} variant="secondary" size="sm" onClick={p.onClick}>{t('db.setStatus')}</Button>}
+                  items={STATUS_LIST.map(s => ({
+                    id: s,
+                    label: t(`db.status.${s}`),
+                    onSelect: () => { for (const id of selected) void patchRow(id, { status: s }) },
+                  }))}
+                />
+              )}
+              {schema.some(c => c.id === 'owner') && (
+                <PersonPicker
+                  presence
+                  people={pickerPeople}
+                  value={null}
+                  allowUnassigned
+                  unassignedLabel={t('prop.empty')}
+                  ariaLabel={t('db.setOwner')}
+                  agentBadgeLabel={t('person.agent')}
+                  align="end"
+                  onChange={(nextOwner) => { for (const id of selected) void patchRow(id, { owner: nextOwner ?? '' }) }}
+                  trigger={tp => (
+                    <Button ref={tp.ref} variant="secondary" size="sm" onClick={tp.onClick}>{t('db.setOwner')}</Button>
+                  )}
+                />
+              )}
             </>}
             <Button variant="secondary" size="sm" icon={<I icon={Download} size={14} />} onClick={() => { exportCsv(rows.filter(r => selected.includes(r.id))) }}>{t('db.exportSelected')}</Button>
             {!readOnly && <Button variant="danger-text" size="sm" icon={<I icon={Trash2} size={14} />} onClick={() => { setDeletingRows(selected) }}>{t('db.delete')}</Button>}
@@ -2106,199 +3268,490 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             illustration="search-none"
             title={t('db.noMatchTitle')}
             body={t('db.noMatchDesc', { count: rows.length })}
-            action={<Button variant="secondary" onClick={() => { updateCurrentViewConfig({ filters: [] }); setQuery('') }}>{t('db.clearFilters')}</Button>}
+            action={<Button variant="secondary" onClick={() => { updateCurrentViewConfig({ filters: [], filterGroups: [] }); setQuery('') }}>{t('db.clearFilters')}</Button>}
           />
         ) : (
           <>
-            {currentView.kind === 'table' && (
-              <div role="table" aria-label={doc.title} className={css.dbTable}>
+            {currentView.kind === 'table' && (() => {
+              const nameTargetCol = nameCol ?? { id: 'name', name: 'Name', type: 'text' as const, show: true }
+              const renderTableRow = (row: DbRowEntity, rIdx: number): ReactNode => {
+                const isChecked = checked.includes(row.id)
+                return (
+                  <div
+                    key={row.id}
+                    role="row"
+                    tabIndex={0}
+                    className={css.dbRow}
+                    style={tableStyle}
+                    data-sel={rowId === row.id || undefined}
+                    data-drag-over={dragOverRowId === row.id || undefined}
+                    aria-selected={isChecked}
+                    onDragOver={(e) => {
+                      if (!draggingRowId || draggingRowId === row.id) return
+                      e.preventDefault()
+                      setDragOverRowId(row.id)
+                    }}
+                    onDragLeave={() => { if (dragOverRowId === row.id) setDragOverRowId(null) }}
+                    onDrop={(e) => {
+                      if (!draggingRowId) return
+                      e.preventDefault()
+                      const rect = e.currentTarget.getBoundingClientRect()
+                      const after = e.clientY > rect.top + rect.height / 2
+                      void reorderRowsTo(draggingRowId, row.id, after)
+                      setDraggingRowId(null)
+                      setDragOverRowId(null)
+                    }}
+                    onClick={() => { setRowId(row.id) }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setRowId(row.id) }}
+                  >
+                    <span
+                      role="cell"
+                      className={`${css.dbGridCell} ${css.dbNameCell}`}
+                      data-cell-sel={isCellSelected(rIdx, 0) || undefined}
+                      onMouseDown={(e) => {
+                        if ((e.target as HTMLElement).closest('button,a,input')) return
+                        if (e.shiftKey && cellSel !== null) {
+                          e.preventDefault()
+                          setCellSel({ ...cellSel, endRow: rIdx, endCol: 0 })
+                        } else if (e.altKey) {
+                          e.preventDefault()
+                          draggingCellSelRef.current = true
+                          setCellSel({ startRow: rIdx, startCol: 0, endRow: rIdx, endCol: 0 })
+                        }
+                      }}
+                      onMouseEnter={() => {
+                        if (draggingCellSelRef.current) {
+                          setCellSel(prev => prev === null ? null : { ...prev, endRow: rIdx, endCol: 0 })
+                        }
+                      }}
+                    >
+                      {!readOnly && activeSorts.length === 0 && (
+                        <button
+                          type="button"
+                          draggable
+                          className={css.dbRowGrip}
+                          aria-label={t('db.row.drag')}
+                          onClick={(e) => { e.stopPropagation() }}
+                          onDragStart={(e) => {
+                            e.stopPropagation()
+                            setDraggingRowId(row.id)
+                            e.dataTransfer.effectAllowed = 'move'
+                            e.dataTransfer.setData('text/plain', row.id)
+                          }}
+                          onDragEnd={() => { setDraggingRowId(null); setDragOverRowId(null) }}
+                        >
+                          <GripVertical size={13} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={css.dbRowChk}
+                        data-any={checked.length > 0 || undefined}
+                        aria-label={t('db.selectRow')}
+                        aria-pressed={isChecked}
+                        onClick={(e) => { e.stopPropagation(); setChecked(prev => toggleIn(prev, row.id)) }}
+                      >
+                        <Check on={isChecked} />
+                      </button>
+                      <span className={css.dbNameText}>{row.title}</span>
+                      <Button variant="secondary" size="xs"
+                        className={css.dbOpenPill}
+                        onClick={(e) => { e.stopPropagation(); void openRowPage(row) }}
+                      >
+                        {t('db.open')}<ChevronRight size={12} />
+                      </Button>
+                      <span className={css.dbRowMenu} onClick={(e) => { e.stopPropagation() }}>
+                        <Menu
+                          align="end"
+                          label={t('db.rowActions')}
+                          trigger={p => <IconButton ref={p.ref} icon={Ellipsis} size="xs" label={t('db.rowActions')} aria-expanded={p.open} onClick={p.onClick} />}
+                          items={readOnly ? [openPageItem(row)] : [
+                            openPageItem(row),
+                            { id: 'above', label: t('db.row.insertAbove'), icon: Plus, onSelect: () => { void insertRowRelative(row.id, false) } },
+                            { id: 'below', label: t('db.row.insertBelow'), icon: Plus, onSelect: () => { void insertRowRelative(row.id, true) } },
+                            { id: 'dup', label: t('db.dupRow'), icon: Copy, onSelect: () => { void dupRow(row) } },
+                            { type: 'sep' },
+                            { id: 'del', label: t('db.delRow'), icon: Trash2, danger: true, onSelect: () => { setDeletingRows([row.id]) } },
+                          ]}
+                        />
+                      </span>
+                    </span>
+                    {visibleCols.map((col, vcIdx) => {
+                      const cIdx = vcIdx + 1
+                      return (
+                        <span
+                          key={col.id}
+                          role="cell"
+                          className={`${css.dbGridCell} ${css.dbCell}`}
+                          data-cell-sel={isCellSelected(rIdx, cIdx) || undefined}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (e.shiftKey && cellSel !== null) {
+                              setCellSel({ ...cellSel, endRow: rIdx, endCol: cIdx })
+                            }
+                          }}
+                          onMouseDown={(e) => {
+                            if (e.shiftKey && cellSel !== null) {
+                              e.preventDefault()
+                              setCellSel({ ...cellSel, endRow: rIdx, endCol: cIdx })
+                            } else if (!(e.target as HTMLElement).closest('input,textarea')) {
+                              draggingCellSelRef.current = true
+                              setCellSel({ startRow: rIdx, startCol: cIdx, endRow: rIdx, endCol: cIdx })
+                            }
+                          }}
+                          onMouseEnter={() => {
+                            if (draggingCellSelRef.current) {
+                              setCellSel(prev => prev === null ? null : { ...prev, endRow: rIdx, endCol: cIdx })
+                            }
+                          }}
+                        >
+                          {renderPropertyControl(row, col, true, rIdx)}
+                        </span>
+                      )
+                    })}
+                    {!readOnly && <span className={css.dbGridCell} />}
+                  </div>
+                )
+              }
+
+              const renderCalcCell = (col: DbPropertyEntity, targetRows: readonly DbRowEntity[]): ReactNode => {
+                const mode = colCalcs[col.id]
+                return (
+                  <span key={`calc-${col.id}`} className={css.dbGridCell}>
+                    <Menu
+                      align="start"
+                      label={t('db.calc.label')}
+                      trigger={p => (
+                        <button
+                          ref={p.ref}
+                          type="button"
+                          className={css.dbCalcBtn}
+                          data-has-calc={mode !== undefined || undefined}
+                          aria-expanded={p.open}
+                          onClick={p.onClick}
+                        >
+                          {mode === undefined ? (
+                            <span>{t('db.calc.none')}</span>
+                          ) : (
+                            <span>{`${t(`db.calc.${mode}`)} ${computeColSummary(targetRows, col, mode, schema, docs, people, lang)}`}</span>
+                          )}
+                          <ChevronDown size={11} />
+                        </button>
+                      )}
+                      items={colCalcMenuItems(col.id, mode, false)}
+                    />
+                  </span>
+                )
+              }
+
+              const headRow = (
                 <div role="row" className={`${css.dbRow} ${css.dbHeadRow}`} style={tableStyle}>
                   <span role="columnheader" className={`${css.dbGridCell} ${css.row}`}>
                     <Rows3 size={12} />
-                    <span className={css.trunc}>{nameCol ? colLabel(nameCol, t) : t('db.col.name')}</span>
+                    <Menu
+                      align="start"
+                      label={t('db.propActions')}
+                      trigger={p => (
+                        <button
+                          ref={p.ref}
+                          type="button"
+                          className={css.dbColHeadBtn}
+                          aria-haspopup="menu"
+                          aria-expanded={p.open}
+                          onClick={p.onClick}
+                        >
+                          <span className={css.trunc}>{colLabel(nameTargetCol, t)}</span>
+                        </button>
+                      )}
+                      items={colMenuItems(nameTargetCol)}
+                    />
                     <span
                       className={css.dbColResize}
                       onMouseDown={(e) => { startResizeCol('name', e) }}
                     />
                   </span>
-                  {visibleCols.map(col => (
-                    <span key={col.id} role="columnheader" className={css.dbGridCell}>
+                  {visibleCols.map((col) => {
+                    const ColIcon = propTypeIcon(col.type)
+                    return (
+                      <span
+                        key={col.id}
+                        role="columnheader"
+                        draggable={!readOnly}
+                        className={css.dbGridCell}
+                        data-col-over={dragOverColId === col.id || undefined}
+                        onDragStart={(e) => {
+                          if (readOnly) return
+                          setDraggingColId(col.id)
+                          e.dataTransfer.effectAllowed = 'move'
+                          e.dataTransfer.setData('application/x-orsus-db-col', col.id)
+                        }}
+                        onDragOver={(e) => {
+                          if (!draggingColId || draggingColId === col.id) return
+                          e.preventDefault()
+                          setDragOverColId(col.id)
+                        }}
+                        onDragLeave={() => { if (dragOverColId === col.id) setDragOverColId(null) }}
+                        onDrop={(e) => {
+                          if (!draggingColId) return
+                          e.preventDefault()
+                          reorderColumns(draggingColId, col.id)
+                          setDraggingColId(null)
+                          setDragOverColId(null)
+                        }}
+                        onDragEnd={() => { setDraggingColId(null); setDragOverColId(null) }}
+                      >
+                        <Menu
+                          align="start"
+                          label={t('db.propActions')}
+                          trigger={p => (
+                            <button
+                              ref={p.ref}
+                              type="button"
+                              className={css.dbColHeadBtn}
+                              aria-haspopup="menu"
+                              aria-expanded={p.open}
+                              onClick={p.onClick}
+                            >
+                              <ColIcon size={12} className={css.dim} />
+                              <span className={css.trunc}>{colLabel(col, t)}</span>
+                            </button>
+                          )}
+                          items={colMenuItems(col)}
+                        />
+                        <span
+                          className={css.dbColResize}
+                          onMouseDown={(e) => { startResizeCol(col.id, e) }}
+                        />
+                      </span>
+                    )
+                  })}
+                  {!readOnly && (
+                    <span className={`${css.dbGridCell} ${css.dbAddColCell}`}>
                       <Menu
-                        align="start"
-                        label={t('db.propActions')}
+                        align="end"
+                        label={t('db.propAddCol')}
+                        width={210}
                         trigger={p => (
-                          <button
+                          <IconButton
                             ref={p.ref}
-                            type="button"
-                            className={css.dbColHeadBtn}
-                            aria-haspopup="menu"
+                            icon={Plus}
+                            size="xs"
+                            label={t('db.propAddCol')}
                             aria-expanded={p.open}
                             onClick={p.onClick}
-                          >
-                            <span className={css.trunc}>{colLabel(col, t)}</span>
-                          </button>
+                          />
                         )}
-                        items={colMenuItems(col)}
-                      />
-                      <span
-                        className={css.dbColResize}
-                        onMouseDown={(e) => { startResizeCol(col.id, e) }}
+                        items={propTypeOpts.map(pt => ({
+                          id: `add-col-${pt.id}`,
+                          label: pt.label,
+                          icon: pt.icon,
+                          onSelect: () => { addProperty(pt.id) },
+                        }))}
                       />
                     </span>
-                  ))}
+                  )}
                 </div>
-                {shown.map((row) => {
-                  const isChecked = checked.includes(row.id)
-                  return (
-                    <div
-                      key={row.id}
-                      role="row"
-                      tabIndex={0}
-                      className={css.dbRow}
-                      style={tableStyle}
-                      data-sel={rowId === row.id || undefined}
-                      aria-selected={isChecked}
-                      onClick={() => { setRowId(row.id) }}
-                      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setRowId(row.id) }}
-                    >
-                      <span role="cell" className={`${css.dbGridCell} ${css.dbNameCell}`}>
-                        <button
-                          type="button"
-                          className={css.dbRowChk}
-                          data-any={checked.length > 0 || undefined}
-                          aria-label={t('db.selectRow')}
-                          aria-pressed={isChecked}
-                          onClick={(e) => { e.stopPropagation(); setChecked(prev => toggleIn(prev, row.id)) }}
-                        >
-                          <Check on={isChecked} />
-                        </button>
-                        <span className={css.dbNameText}>{row.title}</span>
-                        <Button variant="secondary" size="xs"
-                          className={css.dbOpenPill}
-                          onClick={(e) => { e.stopPropagation(); void openRowPage(row) }}
-                        >
-                          {t('db.open')}<ChevronRight size={12} />
-                        </Button>
-                        <span className={css.dbRowMenu} onClick={(e) => { e.stopPropagation() }}>
-                          <Menu
-                            align="end"
-                            label={t('db.rowActions')}
-                            trigger={p => <IconButton ref={p.ref} icon={Ellipsis} size="xs" label={t('db.rowActions')} aria-expanded={p.open} onClick={p.onClick} />}
-                            items={readOnly ? [openPageItem(row)] : [
-                              openPageItem(row),
-                              { id: 'dup', label: t('db.dupRow'), icon: Copy, onSelect: () => { void dupRow(row) } },
-                              { type: 'sep' },
-                              { id: 'del', label: t('db.delRow'), icon: Trash2, danger: true, onSelect: () => { setDeletingRows([row.id]) } },
-                            ]}
-                          />
-                        </span>
-                      </span>
-                      {visibleCols.map(col => (
-                        <span key={col.id} role="cell" className={`${css.dbGridCell} ${css.dbCell}`} onClick={(e) => { e.stopPropagation() }}>
-                          {renderPropertyControl(row, col, true)}
-                        </span>
-                      ))}
-                    </div>
-                  )
-                })}
-                {!readOnly && <button type="button" className={css.dbAddRow} onClick={() => { void addRow() }}>
-                  <Plus size={14} />{t('db.newRow')}
-                </button>}
-                <div className={css.dbFoot}>
-                  <span>{nFilters > 0 || query !== '' ? t('db.rowCountFiltered', { shown: shown.length, total: rows.length }) : t('db.rowCount', { count: rows.length })}</span>
-                  {calcText.map(text => <span key={text}>{text}</span>)}
+              )
+
+              if (activeGroupsForView !== undefined) {
+                return (
+                  <div className={css.dbGroupStack}>
+                    {activeGroupsForView.map((grp) => {
+                      const collapsed = collapsedGroups.has(grp.key)
+                      return (
+                        <div key={grp.key} className={css.dbGroupSection}>
+                          <div className={css.dbGroupHead}>
+                            <button
+                              type="button"
+                              className={css.dbGroupToggle}
+                              aria-expanded={!collapsed}
+                              onClick={() => {
+                                setCollapsedGroups((prev) => {
+                                  const next = new Set(prev)
+                                  if (next.has(grp.key)) next.delete(grp.key)
+                                  else next.add(grp.key)
+                                  return next
+                                })
+                              }}
+                            >
+                              {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                              {grp.label}
+                              <span className={css.caption}>{grp.rows.length}</span>
+                            </button>
+                            {!readOnly && (
+                              <IconButton icon={Plus} size="xs" label={t('db.newRow')} onClick={() => { void addRow(grp.initForAdd()) }} />
+                            )}
+                          </div>
+                          {!collapsed && (
+                            <div role="table" aria-label={doc.title} className={css.dbTable}>
+                              {headRow}
+                              {grp.rows.map(r => renderTableRow(r, shown.indexOf(r)))}
+                              <div className={`${css.dbRow} ${css.dbCalcRow}`} style={tableStyle}>
+                                {renderCalcCell(nameTargetCol, grp.rows)}
+                                {visibleCols.map(c => renderCalcCell(c, grp.rows))}
+                                {!readOnly && <span className={css.dbGridCell} />}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              }
+
+              return (
+                <div role="table" aria-label={doc.title} className={css.dbTable}>
+                  {headRow}
+                  {shown.map((row, rIdx) => renderTableRow(row, rIdx))}
+                  {!readOnly && <button type="button" className={css.dbAddRow} onClick={() => { void addRow() }}>
+                    <Plus size={14} />{t('db.newRow')}
+                  </button>}
+                  <div className={`${css.dbRow} ${css.dbCalcRow}`} style={tableStyle}>
+                    {renderCalcCell(nameTargetCol, shown)}
+                    {visibleCols.map(col => renderCalcCell(col, shown))}
+                    {!readOnly && <span className={css.dbGridCell} />}
+                  </div>
+                  <div className={css.dbFoot}>
+                    <span>{nFilters > 0 || query !== '' ? t('db.rowCountFiltered', { shown: shown.length, total: rows.length }) : t('db.rowCount', { count: rows.length })}</span>
+                    {calcText.map(text => <span key={text}>{text}</span>)}
+                  </div>
                 </div>
-              </div>
-            )}
+              )
+            })()}
 
             {currentView.kind === 'board' && (
-              <div className={css.dbBoard}>
-                {boardGroups.map((group, groupIdx) => (
-                  <div
-                    key={group.key}
-                    className={css.dbCol}
-                    onDragOver={(e) => { e.preventDefault() }}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      const droppedId = draggingRowId ?? e.dataTransfer.getData('text/plain')
-                      if (droppedId && !readOnly) void patchRow(droppedId, group.patchForDrop())
-                      setDraggingRowId(null)
-                    }}
-                  >
-                    <div className={css.dbColHead}>
-                      {group.label}
-                      <span className={css.grow} />
-                      <span className={css.dbColCount}>{group.rows.length}</span>
-                      {!readOnly && <IconButton icon={Plus} size="xs" label={t('db.new')} onClick={() => { void addRow(group.initForAdd()) }} />}
+              boardGroups.length === 0 ? (
+                <EmptyState
+                  illustration="tasks"
+                  title={t('db.group.emptyBoard')}
+                  action={readOnly ? undefined : (
+                    <Button
+                      variant="secondary"
+                      icon={<Plus size={14} />}
+                      onClick={() => {
+                        const options = newStatusOptions(t)
+                        // One save adds the column and groups by it: a second save would still hold the old columns.
+                        const created = addProperty('status', t('db.col.status'), options, id => embedded
+                          ? views
+                          : views.map(v => v.id === currentView.id ? { ...v, groupBy: id } : v))
+                        if (embedded) updateCurrentViewConfig({ groupBy: created.id })
+                      }}
+                    >
+                      {t('db.group.addStatusCol')}
+                    </Button>
+                  )}
+                />
+              ) : (
+                <div className={css.dbBoard}>
+                  {boardGroups.map((group, groupIdx) => (
+                    <div
+                      key={group.key}
+                      className={css.dbCol}
+                      onDragOver={(e) => { e.preventDefault() }}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        const droppedId = draggingRowId ?? e.dataTransfer.getData('text/plain')
+                        if (droppedId && !readOnly) void patchRow(droppedId, group.patchForDrop())
+                        setDraggingRowId(null)
+                      }}
+                    >
+                      <div className={css.dbColHead}>
+                        {group.label}
+                        <span className={css.grow} />
+                        <span className={css.dbColCount}>{group.rows.length}</span>
+                        {!readOnly && <IconButton icon={Plus} size="xs" label={t('db.new')} onClick={() => { void addRow(group.initForAdd()) }} />}
+                      </div>
+                      {group.rows.map((row, rIdx) => (
+                        <div
+                          key={row.id}
+                          draggable={!readOnly}
+                          className={css.dbCard}
+                          data-blocked={row.status === 'blocked' || undefined}
+                          data-sel={rowId === row.id || undefined}
+                          tabIndex={0}
+                          onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setRowId(row.id) }}
+                          onDragStart={(e) => { setDraggingRowId(row.id); e.dataTransfer.setData('text/plain', row.id) }}
+                          onDragEnd={() => { setDraggingRowId(null) }}
+                          onClick={() => { setRowId(row.id) }}
+                        >
+                          <span className={css.dbCardTitle}><EntityRichText text={row.title} size="sm" /></span>
+                          <span className={css.dbCardFoot}>
+                            {schema.some(c => c.id === 'area') && row.area.map(tag => <Badge key={tag}>{tag}</Badge>)}
+                            {visibleCols.filter(col => !['area', 'date', 'owner'].includes(col.id)).map(col => renderBoardChip(row, col, rIdx))}
+                            <span className={css.grow} />
+                            {schema.some(c => c.id === 'date') && row.date ? <span className={css.dbDate}>{formatDbDate(row.date, lang, 'monthDay')}</span> : null}
+                            {schema.some(c => c.id === 'owner') && row.owner ? personAvatar(personOf(people, row.owner), 20) : null}
+                          </span>
+                          {!readOnly && <div className={css.dbCardMove} onClick={(e) => { e.stopPropagation() }}>
+                            {groupIdx > 0 && (
+                              <IconButton size="xs" icon={ArrowLeft} label={t('db.movePrev')} onClick={() => {
+                                const prev = boardGroups[groupIdx - 1]
+                                if (prev !== undefined) void patchRow(row.id, prev.patchForDrop())
+                              }} />
+                            )}
+                            {groupIdx < boardGroups.length - 1 && (
+                              <IconButton size="xs" icon={ArrowRight} label={t('db.moveNext')} onClick={() => {
+                                const next = boardGroups[groupIdx + 1]
+                                if (next !== undefined) void patchRow(row.id, next.patchForDrop())
+                              }} />
+                            )}
+                          </div>}
+                        </div>
+                      ))}
                     </div>
-                    {group.rows.map(row => (
-                      <div
-                        key={row.id}
-                        draggable={!readOnly}
-                        className={css.dbCard}
-                        data-blocked={row.status === 'blocked' || undefined}
-                        data-sel={rowId === row.id || undefined}
-                        tabIndex={0}
-                        onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setRowId(row.id) }}
-                        onDragStart={(e) => { setDraggingRowId(row.id); e.dataTransfer.setData('text/plain', row.id) }}
-                        onDragEnd={() => { setDraggingRowId(null) }}
-                        onClick={() => { setRowId(row.id) }}
-                      >
-                        <span className={css.dbCardTitle}><EntityRichText text={row.title} size="sm" /></span>
-                        <span className={css.dbCardFoot}>
-                          {row.area.map(tag => <Badge key={tag}>{tag}</Badge>)}
-                          {visibleCols.filter(col => !['status', 'area', 'date', 'owner', 'risk'].includes(col.id)).map(col => renderBoardChip(row, col))}
-                          <span className={css.grow} />
-                          {row.date ? <span className={css.dbDate}>{formatDbDate(row.date, lang, 'monthDay')}</span> : null}
-                          {row.owner ? personAvatar(personOf(people, row.owner), 20) : null}
+                  ))}
+                </div>
+              )
+            )}
+
+            {currentView.kind === 'gallery' && (() => {
+              const renderGalleryGrid = (subset: readonly DbRowEntity[]): ReactNode => (
+                <div className={css.dbGallery}>
+                  {subset.map((row, rIdx) => {
+                    const hasStatus = schema.some(c => c.id === 'status')
+                    const hasOwner = schema.some(c => c.id === 'owner')
+                    const owner = personOf(people, row.owner)
+                    return (
+                      <button key={row.id} type="button" className={css.dbGCard} data-sel={rowId === row.id || undefined} onClick={() => { setRowId(row.id) }}>
+                        <span
+                          className={css.dbGThumb}
+                          style={row.cover ? { backgroundImage: `url(${JSON.stringify(row.cover)})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+                        >
+                          {row.area[0] ?? ''}
                         </span>
-                        {!readOnly && <div className={css.dbCardMove} onClick={(e) => { e.stopPropagation() }}>
-                          {groupIdx > 0 && (
-                            <IconButton size="xs" icon={ArrowLeft} label={t('db.movePrev')} onClick={() => {
-                              const prev = boardGroups[groupIdx - 1]
-                              if (prev !== undefined) void patchRow(row.id, prev.patchForDrop())
-                            }} />
-                          )}
-                          {groupIdx < boardGroups.length - 1 && (
-                            <IconButton size="xs" icon={ArrowRight} label={t('db.moveNext')} onClick={() => {
-                              const next = boardGroups[groupIdx + 1]
-                              if (next !== undefined) void patchRow(row.id, next.patchForDrop())
-                            }} />
-                          )}
-                        </div>}
+                        <span className={css.dbGBody}>
+                          <span className={`${css.dbGTitle} ${css.trunc}`}>{row.title}</span>
+                          <span className={`${css.caption} ${css.trunc}`}>{row.note ?? ''}</span>
+                          <span className={css.dbGFoot}>
+                            {hasStatus ? renderStatusBadge(row.status) : visibleCols.slice(0, 2).map(c => renderBoardChip(row, c, rIdx))}
+                            <span className={css.grow} />
+                            {hasOwner && row.owner ? personAvatar(owner, 20) : null}
+                          </span>
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )
+              if (activeGroupsForView !== undefined) {
+                return (
+                  <div className={css.dbGroupStack}>
+                    {activeGroupsForView.map(grp => (
+                      <div key={grp.key} className={css.dbGroupSection}>
+                        <div className={css.dbGroupHead}>
+                          {grp.label}
+                          <span className={css.caption}>{grp.rows.length}</span>
+                          {!readOnly && <IconButton icon={Plus} size="xs" label={t('db.newRow')} onClick={() => { void addRow(grp.initForAdd()) }} />}
+                        </div>
+                        {renderGalleryGrid(grp.rows)}
                       </div>
                     ))}
                   </div>
-                ))}
-              </div>
-            )}
-
-            {currentView.kind === 'gallery' && (
-              <div className={css.dbGallery}>
-                {shown.map((row) => {
-                  const owner = personOf(people, row.owner)
-                  return (
-                    <button key={row.id} type="button" className={css.dbGCard} data-sel={rowId === row.id || undefined} onClick={() => { setRowId(row.id) }}>
-                      <span
-                        className={css.dbGThumb}
-                        style={row.cover ? { backgroundImage: `url(${JSON.stringify(row.cover)})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
-                      >
-                        {row.area[0] ?? ''}
-                      </span>
-                      <span className={css.dbGBody}>
-                        <span className={`${css.dbGTitle} ${css.trunc}`}>{row.title}</span>
-                        <span className={`${css.caption} ${css.trunc}`}>{row.note ?? ''}</span>
-                        <span className={css.dbGFoot}>
-                          {renderStatusBadge(row.status)}
-                          <span className={css.grow} />
-                          {row.owner ? personAvatar(owner, 20) : null}
-                        </span>
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
+                )
+              }
+              return renderGalleryGrid(shown)
+            })()}
 
             {currentView.kind === 'list' && <ListDbView {...sharedViewProps} />}
             {currentView.kind === 'feed' && <FeedDbView {...sharedViewProps} />}
@@ -2326,6 +3779,24 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
 
             {currentView.kind === 'calendar' && (
               <div>
+                {calDateCol === undefined && (
+                  <div className={css.dbDateNotice} role="region" aria-label={t('db.dateView.needDateTitle')}>
+                    <div className={css.dbDateNoticeText}>
+                      <span className={css.dbDateNoticeTitle}>{t('db.dateView.needDateTitle')}</span>
+                      <span className={css.caption}>{t('db.dateView.needDateDesc')}</span>
+                    </div>
+                    {!readOnly && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        icon={<Plus size={14} />}
+                        onClick={() => { addProperty('date', t('db.col.date')) }}
+                      >
+                        {t('db.dateView.addDateCol')}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <div className={css.dbCalHead}>
                   <span className={css.dbCalMonth}>
                     {new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(calFirst)}
@@ -2338,7 +3809,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                   {calWeekdays.map((wd, idx) => <div key={idx} className={css.dbCalDow}>{wd}</div>)}
                   {calDays.map((day) => {
                     const iso = isoDay(day)
-                    const dayRows = shown.filter(r => r.date === iso)
+                    const dayRows = calDateCol === undefined ? [] : shown.filter(r => rowCalendarDate(r) === iso)
                     return (
                       <div
                         key={iso}
@@ -2347,20 +3818,33 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                         data-out={day.getMonth() !== calFirst.getMonth() || undefined}
                         data-today={iso === isoDay(calBase) || undefined}
                         data-weekend={day.getDay() % 6 === 0 || undefined}
-                        onDragOver={(e) => { e.preventDefault() }}
+                        onDragOver={(e) => { if (calDateCol !== undefined) e.preventDefault() }}
                         onDrop={(e) => {
+                          if (calDateCol === undefined) return
                           e.preventDefault()
                           const droppedId = draggingRowId ?? e.dataTransfer.getData('text/plain')
-                          if (droppedId && !readOnly) void patchRow(droppedId, { date: iso })
+                          if (droppedId && !readOnly) {
+                            if (calDateCol.id !== 'date') {
+                              void patchValue(droppedId, calDateCol.id, iso)
+                            } else {
+                              void patchRow(droppedId, { date: iso })
+                            }
+                          }
                           setDraggingRowId(null)
                         }}
                       >
                         <span className={css.dbCalDay}>{day.getDate()}</span>
-                        {!readOnly && <button
+                        {!readOnly && calDateCol !== undefined && <button
                           type="button"
                           className={css.dbCalAdd}
                           aria-label={`${t('db.newRow')} ${iso}`}
-                          onClick={() => { void addRow({ date: iso }) }}
+                          onClick={() => {
+                            if (calDateCol.id !== 'date') {
+                              void addRow({ values: { [calDateCol.id]: iso } })
+                            } else {
+                              void addRow({ date: iso })
+                            }
+                          }}
                         >
                           <I icon={Plus} size={14} />
                         </button>}
@@ -2425,9 +3909,14 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
       {importOpen && (
         <DatabaseImportDialog
           t={t}
-          parse={csv => parseCsvRows(csv, schema, t('title.untitled'))}
+          parse={(csv) => {
+            const retained = rawRows.flatMap(row => Object.keys(row.values ?? {}))
+            const bundle: ParsedCsvBundle = parseCsvBundle(csv, schema, t('title.untitled'), true, lookups, retained)
+            pendingCsvColsRef.current = bundle.addedColumns
+            return bundle.rows
+          }}
           onImport={(parsed) => { void importRows(parsed) }}
-          onClose={() => { setImportOpen(false) }}
+          onClose={() => { pendingCsvColsRef.current = []; setImportOpen(false) }}
         />
       )}
 
@@ -2451,37 +3940,10 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   if (embedded) {
     /** The page that shows this database; its row preview stands beside the page's text. */
     const page = root?.closest('[data-doc-page]') ?? null
-    // A page shows the table and board views as a compact card; the other view kinds keep the database's full surface.
-    const cardViews = (['table', 'board'] as const).flatMap(kind => views.find(view => view.kind === kind) ?? [])
-    const card = currentView.kind === 'table' || currentView.kind === 'board'
     return (
-      <div ref={setRoot} className={card ? undefined : css.dbEmbedded}>
-        {!card ? surface : (
-          <DatabaseEmbed
-            t={t}
-            title={doc.title}
-            rows={shown}
-            filtered={nFilters > 0}
-            views={cardViews}
-            view={currentView.kind === 'board' ? 'board' : 'table'}
-            viewName={viewName}
-            personOf={id => (id === '' ? undefined : personOf(people, id))}
-            statusBadge={renderStatusBadge}
-            formatDate={iso => formatDbDate(iso, lang, 'monthDay')}
-            onView={(view) => {
-              setActiveViewId(view.id)
-              setEmbeddedKind(view.kind)
-              onViewKindChange?.(view.kind)
-            }}
-            onRow={(id) => {
-              if (commands.ui.getSnapshot().commentsOpen) commands.toggleComments()
-              setOpenMode('side')
-              setRowId(id)
-            }}
-            onOpen={() => { onOpenDoc(doc.id) }}
-            {...(readOnly ? {} : { onAdd: () => { void addRow() } })}
-          />
-        )}
+      <div ref={setRoot} className={css.dbEmbedded}>
+        {failure && <ErrorBar>{t(failure)}</ErrorBar>}
+        {surface}
         {selectedRow !== null && (page === null || openMode === 'center') ? centerPeek(selectedRow) : null}
         {page === null ? null : createPortal(sidePeek, page)}
       </div>

@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { registerIntegrationTools } from '../src/tools.ts'
-import { ada, boot, signal, type World } from './harness.ts'
+import { ada, boot, demoApp, signal, type World } from './harness.ts'
 
 let world: World
 afterEach(async () => { await world.dispose() })
@@ -34,6 +34,36 @@ describe('connector_find', () => {
 })
 
 describe('connector_call', () => {
+  it('overrides an older allow grant on discovery and asks afresh for each protected call', async () => {
+    world = await boot()
+    const { service } = world
+    const retire = service.registerApp(demoApp({}, 'protected'))
+    const { id } = await world.connect(ada, { app: 'protected' })
+    await service.update(ada, id, { rules: { 'issue.create': 'allow', 'cache.purge': 'block' } })
+    retire()
+    const operations = demoApp().operations.map(item => ({ ...item, requireApproval: true }))
+    service.registerApp(demoApp({ operations }, 'protected'))
+    world.setInvocation('ada')
+    const directory = await world.ctx.integrationsController.directory(signal())
+    expect(directory.apps.find(app => app.id === 'protected')?.operations[0]).toMatchObject({ requireApproval: true })
+    const listed = (await world.tool('connector_find', { app: 'protected' })).text
+    expect(JSON.parse(listed)).toMatchObject({
+      operations: [
+        { operation: 'issue.list', needsApproval: true },
+        { operation: 'whoami', needsApproval: true },
+        { operation: 'issue.create', needsApproval: true },
+      ],
+    })
+    const fresh = vi.spyOn(world.ctx.approval, 'requireFreshApproval')
+    const args = { connection: id, operation: 'issue.create', input: issue }
+    expect((await world.tool('connector_call', args)).isError).toBe(false)
+    world.answer = 'rejected'
+    expect((await world.tool('connector_call', args)).isError).toBe(true)
+    expect(fresh).toHaveBeenCalledTimes(2)
+    expect(world.prompts).toHaveLength(2)
+    expect(posts(world)).toBe(1)
+  })
+
   it('runs an allowed read without asking and keeps the facts the browser needs', async () => {
     world = await boot()
     const { id } = await world.connect()

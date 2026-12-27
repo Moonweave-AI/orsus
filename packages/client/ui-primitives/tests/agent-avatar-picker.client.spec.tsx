@@ -38,7 +38,7 @@ describe('botLook and avatar presets', () => {
     expect(container.querySelector('[data-tinted="true"]')).not.toBeNull()
   })
 
-  it('draws a still portrait at rest while the agent waits, and a live one waiting', () => {
+  it('shows the same waiting state on a still and a live portrait', () => {
     const { container } = render(
       <>
         <kit.AgentAvatar agentId="agent-busy" name="Atlas" />
@@ -49,7 +49,7 @@ describe('botLook and avatar presets', () => {
       container.querySelectorAll<HTMLElement>('[data-act][data-ring]'), dot => dot.dataset.act,
     )
     act(() => { kit.setAgentActivity('agent-busy', 'approval') })
-    expect(activities()).toEqual(['idle', 'approval'])
+    expect(activities()).toEqual(['approval', 'approval'])
     act(() => { kit.clearAgentActivity('agent-busy') })
     expect(activities()).toEqual(['idle', 'idle'])
   })
@@ -252,7 +252,7 @@ describe('AgentAvatarPicker character roster', () => {
       expect(options()[index]!.getAttribute('aria-label')).toBe(`${item.seatId} ${item.nameZh} (${seriesLabel(item.series, 'labelZh')})`)
     }
     expect(screen.getByText(`AV19 · ${seat.nameZh}`)).toBeTruthy()
-    expect(screen.getByRole('button', { name: `${seriesLabel('bocchi', 'labelZh')} 5` }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByRole('searchbox')).toBeNull()
   })
 
   it('animates a hovered character only for a mouse pointer and stops when the pointer leaves', () => {

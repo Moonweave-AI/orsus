@@ -20,7 +20,7 @@ describe('Files without a Space member identity', () => {
     ctx.provide('remote', { workspace: {} } as never)
     ctx.provide('remote.workspace', {} as never)
     ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => snapshot, subscribe: () => () => {} } as never)
-    ctx.provide('uiSpaceMembers', { openSignIn: members, getSnapshot: () => ({ spaceId: null }) } as never)
+    ctx.provide('uiSpaceMembers', { openSignIn: members, subscribe: () => () => {}, getSnapshot: () => ({ spaceId: null }) } as never)
     ctx.provide('uiSettingsAccount', { openSignIn: account } as never)
     ctx.provide('locale', new LocaleRuntime(ctx))
     await ctx.plugin(SlotRegistry).await()

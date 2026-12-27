@@ -1,6 +1,6 @@
 /** General settings row and clean-up dialog for stored Session logs. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, ConfirmDialog, Dialog, Input, fileSizeText } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, ConfirmDialog, Dialog, Input, fileSizeText } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import css from './StorageRow.module.css'
 
@@ -161,7 +161,7 @@ function CleanUp({ port, t, onClose, onRemoved }: {
       <div className={css.form}>
         <label className={css.field}>
           {t('storageDaysLabel')}
-          <Input className={css.days as string} type="number" min={1} step={1} inputMode="numeric" value={days} data-autofocus
+          <Input className={css.days} type="number" min={1} step={1} inputMode="numeric" value={days} data-autofocus
             onChange={(event) => { setDays(event.target.value); setPhase({ status: 'idle' }); setFailure(undefined) }} />
         </label>
         <div>
@@ -177,7 +177,7 @@ function CleanUp({ port, t, onClose, onRemoved }: {
             })}
         </p>}
         {phase.status === 'removed' && <p className={css.result} role="status">{t(phase.removed === 1 ? 'storageRemovedOne' : 'storageRemoved', { sessions: String(phase.removed) })}</p>}
-        {failure !== undefined && <p className={css.error} role="alert">{t(failureKey[failure])}</p>}
+        {failure !== undefined && <ErrorBar>{t(failureKey[failure])}</ErrorBar>}
       </div>
     </Dialog>
     {phase.status === 'confirming' && <ConfirmDialog

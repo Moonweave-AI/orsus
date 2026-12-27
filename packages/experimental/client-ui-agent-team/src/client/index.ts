@@ -2,6 +2,7 @@
 
 import residentProfileRemote from '@moonweaveai/orsus-experimental-resident-profile-controller/remote'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
+import { followAgentStates } from './agent-states.ts'
 import { registerAgentTeamUi } from './mount.ts'
 
 export { inject, SWARM_PANEL_ID } from './mount.ts'
@@ -112,6 +113,7 @@ export type { TeamKey } from './locales.ts'
  */
 export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(residentProfileRemote)
+  followAgentStates(ctx)
   registerAgentTeamUi(ctx)
   return unmount
 }

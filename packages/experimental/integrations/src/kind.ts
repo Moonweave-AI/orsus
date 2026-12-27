@@ -21,10 +21,11 @@ export const CONNECTION_KIND = 'connection'
  */
 export function registerConnectionKind(ctx: Context, service: IntegrationsServiceImpl): void {
   const revisions = new Map<string, number>()
-  const entity = ({ scope, ...view }: ConnectionView): WorkspaceEntity => ({
+  const entity = ({ scope, agents, ...view }: ConnectionView): WorkspaceEntity => ({
     ...view,
     rules: { ...view.rules },
     ...scope === undefined ? {} : { scope: [...scope] },
+    ...agents === undefined ? {} : { agents: [...agents] },
     id: EntityId(view.id),
     rev: revisions.get(view.id) ?? view.createdAt,
   })

@@ -13,7 +13,7 @@ import { TypertRemoteService, Remote } from '@moonweaveai/orsus-typert-protocol'
 import { pluginEntryId, readPluginInventory } from '@moonweaveai/orsus-host-plugin-inventory'
 import {
   readPluginMeta, readProfileManifest, resolveBundleDir, loadOverlayPatches, loadOptionalPatches, composeEntries,
-  readProfilePatches, OPTIONAL_BUNDLES, bundlePatchPaths,
+  readProfilePatches, COVERED_BY_WORKSPACE_BUNDLES, OPTIONAL_BUNDLES, WORKSPACE_BUNDLES, bundlePatchPaths,
   evaluatePluginCompatibility, readProfileCompatibility, readProfileVersionExemptions,
   setProfileVersionExemption, PROFILE_COMPATIBILITY_FILENAME,
   OFFICIAL_ON_DEMAND_CATALOG, getOrsusRuntimeVersion, ResolutionRestartRequired,
@@ -421,7 +421,10 @@ export class PluginManager extends TypertRemoteService {
     const dependencies = Object.keys(recorded)
     const installation = this.cachedInstallationManifest()
     const catalog = new Map(OFFICIAL_ON_DEMAND_CATALOG.map(entry => [entry.packageName, entry]))
+    // The workspace layer already runs these; the profile drops an earlier selection of them at its next start.
+    const covered = WORKSPACE_BUNDLES.every(name => selected.includes(name)) ? COVERED_BY_WORKSPACE_BUNDLES : new Set<string>()
     const names = [...new Set([...selected, ...dependencies, ...Object.keys(installation.dependencies ?? {}), ...catalog.keys()])]
+      .filter(name => !covered.has(name))
     const live = new Map<string, { entryId: PluginEntryId; baseUrl: string | undefined }>()
     for (const entry of this.ctx.loader.entries()) {
       /* v8 ignore next -- the Loader gives every entry an id before it is listed */

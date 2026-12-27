@@ -500,6 +500,7 @@ describe('loadProfile', () => {
     const covered = [
       '@moonweaveai/orsus-experimental-agent-team-profile',
       '@moonweaveai/orsus-experimental-auto-review',
+      '@moonweaveai/orsus-subagent-claude-code',
       '@moonweaveai/orsus-experimental-plugin-market-bundle',
     ]
     const anchor = stageInstallation({

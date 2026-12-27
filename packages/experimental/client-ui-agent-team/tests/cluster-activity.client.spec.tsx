@@ -35,6 +35,19 @@ const SESS_LEAD = 'sess-lead-1' as SessionId
 const SESS_NOVA = 'sess-nova-1' as SessionId
 const SESS_ATLAS = 'sess-atlas-1' as SessionId
 
+/** The Host's answer to `querySwarmWork`: one item per invocation, as the Host assembles them. */
+function workAnswer(items: readonly object[] = []) {
+  return { ok: true, value: { spaceId: 's', items, truncated: false, pending: false, refreshMs: 4_000 } }
+}
+
+function workItem(id: string, agentId: string, state: 'running' | 'waiting' | 'done', title: string, endMs: number, sessionId?: string) {
+  return {
+    id, kind: 'task', title, agentId, agentName: '', state, updatedAt: endMs, toolCalls: 0,
+    ...(sessionId === undefined ? {} : { sessionId }),
+    runs: [{ id, startMs: endMs - 60_000, status: state === 'done' ? 'done' : 'running', ...(state === 'done' ? { endMs } : {}) }],
+  }
+}
+
 function buildClusterHarness(options?: {
   readonly link?: 'live' | 'reconnecting' | 'closed'
   readonly personLoading?: boolean
@@ -47,7 +60,14 @@ function buildClusterHarness(options?: {
   const ctx = new Context()
   const now = Date.now()
   const wsLoad = vi.fn().mockResolvedValue(undefined)
+  const work = () => workAnswer([
+    workItem('run:run-nova', 'nova', 'running', 'Write payment migration', now, SESS_NOVA),
+    workItem('session:atlas', 'atlas', 'waiting', 'Approve schema push', now, SESS_ATLAS),
+    ...Array.from({ length: 5 }, (_, idx) => workItem(
+      `run:run-done-${idx}`, idx % 2 === 0 ? 'nova' : 'sage', 'done', `Finished deliverable ${idx + 1}`, now - (idx + 1) * 1_000)),
+  ])
   const wsAct = vi.fn().mockImplementation(async (action: string) => {
+    if (action === 'querySwarmWork') return work()
     if (action === 'startRun') return { ok: true, value: 'run-new-1' }
     return { ok: true, value: undefined }
   })
@@ -100,7 +120,7 @@ function buildClusterHarness(options?: {
         runId: 'fleet-1', harnessId: 'codex', label: 'Nova', prompt: 'Run payment migration', cwd: '/repo/payments',
         status: 'running', startedAt: now - 300_000, sessionId: SESS_NOVA, worktreeBranch: 'feat/payments',
         outputPreview: '$ pnpm test payments\n✓ 18 passed', changedFiles: ['src/pay.ts'], pendingApprovals: [],
-        telemetry: { costUsd: 1.42, inputTokens: 12_400, outputTokens: 3_100 },
+        telemetry: { costUsd: 1.42, inputTokens: 12_400, outputTokens: 3_100, totalTokens: 15_500 },
       }],
       fanOuts: [],
       budget: { totalCostUsd: 0, totalInputTokens: 0, totalOutputTokens: 0, activeRuns: 1 },
@@ -478,8 +498,10 @@ describe('Agent cluster first-batch loading gate, partial failures, and refresh 
       if (kind === 'task') return taskGate.promise
       return Promise.resolve()
     })
+    const work: unknown = await h.wsAct('querySwarmWork')
     h.wsAct.mockReset().mockImplementation((action: string) => {
       if (action === 'querySwarmTimeline') return timelineGate.promise
+      if (action === 'querySwarmWork') return Promise.resolve(work)
       return Promise.resolve({ ok: true, value: undefined })
     })
 
@@ -533,6 +555,7 @@ describe('Agent cluster first-batch loading gate, partial failures, and refresh 
     // A Space without agents exits loading after its first batch and shows its invitation.
     const hEmpty = buildClusterHarness({ personLoading: true })
     hEmpty.sessions.set({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} })
+    hEmpty.wsAct.mockResolvedValue(workAnswer())
     hEmpty.listRoster.mockResolvedValue({ ok: true, value: { humans: [], canManage: true, agents: [] } })
     hEmpty.agentActivity.mockResolvedValue({ ok: true, value: [] })
     hEmpty.listFleetSnapshot.mockResolvedValue({
@@ -701,7 +724,7 @@ describe('Agent cluster first-batch loading gate, partial failures, and refresh 
         return () => { wsListeners.delete(fn) }
       },
       load: wsLoad,
-      act: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
+      act: vi.fn().mockResolvedValue(workAnswer([workItem('run:r-1', 'nova', 'running', 'Ship fix', Date.now(), SESS_NOVA)])),
     } as never)
     ctx.provide('remote.residentProfile' as never, {
       listRoster: vi.fn().mockResolvedValue({

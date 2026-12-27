@@ -637,6 +637,20 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       .rejects.toMatchObject({ code: 'knowledge/bad-request' })
   })
 
+  it('sends the summaries with a first page only, and says nothing when they cannot be read', async () => {
+    const { ctx, controller, asAlice } = await createHostFixture()
+    const listMentalModels = vi.fn(async () => [])
+    ctx.provide('memoryEngine', { listMentalModels, listConflicts: async () => [], listProceduralSkills: async () => [] } as never)
+    await expect(asAlice(signal => controller.listMemories({ lite: true }, signal))).resolves.toMatchObject({ mentalModels: [] })
+    const next = await asAlice(signal => controller.listMemories({ lite: true, after: FactId('fact-1') }, signal))
+    expect(next.mentalModels).toBeUndefined()
+    expect(listMentalModels).toHaveBeenCalledOnce()
+    listMentalModels.mockRejectedValueOnce(new Error('busy'))
+    const without = await asAlice(signal => controller.listMemories({ lite: true }, signal))
+    expect(without.mentalModels).toBeUndefined()
+    expect(without.facts).toEqual([])
+  })
+
   it('keeps manually entered memories independent of the first visible conversation', async () => {
     const { controller, asAlice, readTitles } = await createHostFixture()
     for (const statement of ['First note', 'Second note']) {
@@ -893,6 +907,23 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(trace.scoreBreakdown.length).toBeGreaterThanOrEqual(1)
     expect(trace.scoreBreakdown[0]?.total).toBeGreaterThan(0)
     expect(trace.tokenBudgetUsed).toBeGreaterThan(0)
+  })
+
+  it('gives up on a conversation listing that never answers, and lists again for the next request', async () => {
+    const { ctx, controller, asAlice } = await createHostFixture()
+    const listSessions = vi.fn(() => new Promise<never>(() => {}))
+    Object.assign(ctx.sessionQuery, { listSessions })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      for (const attempts of [1, 2]) {
+        const read = asAlice(signal => controller.listMemories({ layer: 'all' }, signal))
+        await vi.advanceTimersByTimeAsync(10_000)
+        await read
+        expect(listSessions).toHaveBeenCalledTimes(attempts)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps traceRecall to the one chosen scope, with and without the engine', async () => {

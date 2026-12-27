@@ -2,9 +2,9 @@
  * The Automations page at `#/automations`: the grouped table of rules or the create column, the rule page at
  * `#/automations/new` and `#/automations/<id>`, and the reminders set for Sessions.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { TriangleAlert, Trash2 } from 'lucide-react'
-import {
+import { ErrorBar,
   Button, Dialog, EmptyState, SearchField, Skeleton, Toast, isComposingKey, kit, popupSelector,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
@@ -15,14 +15,16 @@ import type { CustomizeKey, CustomizeT } from './locales.ts'
 import type { ReminderModel, ReminderRow } from './reminders.ts'
 import { useOutcomeNotice } from './outcome-notice.ts'
 import { NO_APPS, type AppsModel } from './automations/apps.ts'
-import { CreateColumn, TemplateStrip, type Draft } from './automations/Create.tsx'
+import { CreateColumn, TemplateStrip, type ComposerDraft, type Draft } from './automations/Create.tsx'
+import { readPanel, rememberEdit, writePanel } from './automations/drafts.ts'
 import { ApprovalDialog, ApprovalList } from './automations/fields.tsx'
+import { manualRunNotice } from './automations/History.tsx'
 import { formatShortTime } from './automations/format.ts'
 import { emptyForm, formOf, outsideActions, type Names, type RuleForm } from './automations/model.ts'
 import { formOfDraft, takeDraft } from './automations/open.ts'
 import type { Proposer } from './automations/proposal.ts'
 import { automationsHash, parseAutomationsHash, type AutomationsRoute } from './automations/route.ts'
-import { RulePage } from './automations/RulePage.tsx'
+import { RulePage, type EditorDraft } from './automations/RulePage.tsx'
 import { RulesView, type RowCommands } from './automations/Table.tsx'
 import { TEMPLATES, formOfTemplate } from './automations/templates.ts'
 import css from './Automations.module.css'
@@ -123,10 +125,20 @@ export interface ModelAvailability {
   readonly hasModel?: boolean | undefined
 }
 
+/** Panel-local drafts, owned by the mounted client plugin and partitioned by Space and member. */
+export interface AutomationPanelState {
+  route?: AutomationsRoute | undefined
+  draft?: Draft | undefined
+  composer?: ComposerDraft | undefined
+  readonly edits: Map<string, EditorDraft>
+}
+
 /** Props of the Automations page. */
 export interface AutomationsPageProps {
   readonly t: CustomizeT
   readonly useModel: SnapshotSelectorHook<CustomizeModel>
+  readonly drafts?: Map<string, AutomationPanelState> | undefined
+  readonly useAutomationAccess?: SnapshotSelectorHook<{ readonly spaceId?: string | null | undefined }> | undefined
   readonly commands: CustomizeController
   readonly useReminders?: SnapshotSelectorHook<ReminderModel> | undefined
   readonly reminderCommands?: {
@@ -145,6 +157,7 @@ export interface AutomationsPageProps {
   readonly setCrumb?: ((name: string | null, back: () => void) => void) | undefined
 }
 
+const useNoAccess: SnapshotSelectorHook<{ readonly spaceId?: string | null | undefined }> = select => select({})
 const NO_REMINDERS: ReminderModel = { status: 'refused', rows: [] }
 const useNoReminders: SnapshotSelectorHook<ReminderModel> = select => select(NO_REMINDERS)
 const useNoApps: SnapshotSelectorHook<AppsModel> = select => select(NO_APPS)
@@ -154,8 +167,14 @@ const useUnknownModels: SnapshotSelectorHook<ModelAvailability> = select => sele
 /** Where the closed template strip is remembered on this computer. */
 const STRIP_KEY = 'orsus.automations.templates'
 
-function useRoute(): readonly [AutomationsRoute, (next: AutomationsRoute) => void, string] {
-  const [hash, setHash] = useState(() => window.location.hash)
+function useRoute(panel: AutomationPanelState): readonly [AutomationsRoute, (next: AutomationsRoute) => void, string] {
+  const [hash, setHash] = useState(() => window.location.hash === '#/automations' && panel.route !== undefined
+    ? automationsHash(panel.route) : window.location.hash)
+  useEffect(() => {
+    if (window.location.hash === '#/automations' && hash !== window.location.hash) {
+      window.history.replaceState(window.history.state, '', hash)
+    }
+  }, [])
   useEffect(() => {
     const read = (): void => { setHash(window.location.hash) }
     window.addEventListener('hashchange', read)
@@ -163,6 +182,9 @@ function useRoute(): readonly [AutomationsRoute, (next: AutomationsRoute) => voi
     return () => { window.removeEventListener('hashchange', read); window.removeEventListener('popstate', read) }
   }, [])
   const route = useMemo(() => parseAutomationsHash(hash), [hash])
+  useEffect(() => {
+    if (hash.startsWith('#/automations')) panel.route = route
+  }, [route, hash, panel])
   const go = useCallback((next: AutomationsRoute): void => {
     window.location.hash = automationsHash(next)
     setHash(window.location.hash)
@@ -198,16 +220,39 @@ function ListSkeleton({ label }: { readonly label: string }): ReactNode {
  * @param props - copy, models, commands, and the optional services for apps, drafting, and reminders.
  * @returns the page.
  */
-export function AutomationsPage({
-  t, useModel, commands, useReminders = useNoReminders, reminderCommands, useApps = useNoApps, useModels = useUnknownModels,
-  propose, sessionTitle, setCrumb,
-}: AutomationsPageProps): ReactNode {
-  const model = useModel(state => state)
+export function AutomationsPage(props: AutomationsPageProps): ReactNode {
+  const model = props.useModel(state => state)
+  const useAccess = props.useAutomationAccess ?? useNoAccess
+  const spaceId = useAccess(state => state.spaceId)
+  const scope = JSON.stringify([spaceId, model.selfId, model.viewer === true])
+  return <AutomationPanel key={scope} {...props} model={model} scope={scope} spaceId={spaceId} />
+}
+
+function AutomationPanel({
+  t, commands, useReminders = useNoReminders, reminderCommands, useApps = useNoApps, useModels = useUnknownModels,
+  propose, sessionTitle, setCrumb, drafts, scope, model, spaceId,
+}: AutomationsPageProps & {
+  readonly scope: string
+  readonly model: CustomizeModel
+  readonly spaceId: string | null | undefined
+}): ReactNode {
+  const scoped = Boolean(spaceId && model.selfId && model.viewer !== true)
+  const [panel] = useState<AutomationPanelState>(() => scoped ? drafts?.get(scope) ?? readPanel(scope) : { edits: new Map() })
+  const [storageFailed, setStorageFailed] = useState(false)
+  const persist = useCallback(() => {
+    if (scoped) setStorageFailed(!writePanel(scope, panel))
+  }, [scope, panel, scoped])
+  useEffect(() => {
+    if (!scoped || !drafts) return
+    drafts.set(scope, panel)
+    if (drafts.size > 8) drafts.delete(drafts.keys().next().value ?? '')
+  }, [scope, panel, drafts, scoped])
   const reminders = useReminders(state => state)
   const apps = useApps(state => state)
   const { hasModel } = useModels(state => state)
-  const [route, go, hash] = useRoute()
-  const [chosen, setChosen] = useState<{ readonly seq: number; readonly draft?: Draft | undefined }>({ seq: 0 })
+  const [route, go, hash] = useRoute(panel)
+  useEffect(persist, [persist, route])
+  const [chosen, setChosen] = useState<{ readonly seq: number; readonly draft?: Draft | undefined }>({ seq: 0, draft: hash.includes('?') ? undefined : panel.draft })
   const [query, setQuery] = useState('')
   const [strip, setStrip] = useState(() => window.localStorage.getItem(STRIP_KEY) !== 'hidden')
   const [dropping, setDropping] = useState<ReminderRow | null>(null)
@@ -219,26 +264,37 @@ export function AutomationsPage({
   const { notice, setNotice, report, run } = useOutcomeNotice(t)
   const readOnly = model.viewer === true
   const agent = model.agents[0]?.id ?? ''
-  const names: Names = { t, connections: apps.connections, agents: model.agents }
+  const names: Names = { t, connections: apps.connections, agents: model.agents, groups: model.replyGroups }
   const openSession = reminderCommands?.openSession
 
   const openDraft = (draft: Draft): void => {
+    panel.edits.delete('')
+    panel.draft = draft
     setChosen(current => ({ seq: current.seq + 1, draft }))
     go({ view: 'new' })
   }
   const openNew = (): void => {
-    setChosen(current => ({ seq: current.seq + 1 }))
+    setChosen(current => ({ seq: current.seq + 1, draft: panel.draft }))
     go({ view: 'new' })
   }
   const back = useCallback((): void => {
+    panel.route = { view: 'list' }
+    persist()
     setChosen(current => ({ seq: current.seq + 1 }))
     go({ view: 'list' })
-  }, [go])
+  }, [go, panel, persist])
+  const clearNew = (): void => {
+    panel.edits.delete('')
+    panel.draft = undefined
+    panel.composer = undefined
+    persist()
+  }
   const opened = route.view === 'list' ? null
     : route.view === 'new' ? t('newAutomation') : model.automations.find(candidate => candidate.id === route.id)?.title ?? null
   useEffect(() => { setCrumb?.(opened, back) }, [setCrumb, opened, back])
-  const pick = (template: (typeof TEMPLATES)[number]): void => {
-    openDraft({ mode: 'template', template: template.id, form: formOfTemplate(template, t, agent, apps.connections) })
+  const pick = (template: (typeof TEMPLATES)[number], selected = agent, allowed = apps.connections): void => {
+    openDraft({ mode: 'template', template: template.id, form: formOfTemplate(template, t, selected, allowed),
+      allowed: allowed.map(connection => connection.id) })
   }
   const showStrip = (shown: boolean): void => {
     setStrip(shown)
@@ -249,23 +305,27 @@ export function AutomationsPage({
   useEffect(() => {
     if (route.view !== 'new') return
     const handed = takeDraft()
-    if (handed !== undefined) setChosen(current => ({ seq: current.seq + 1, draft: { mode: 'ask', form: formOfDraft(handed) } }))
+    const incoming = handed === undefined ? draftFromAddress(hash, agent) : { mode: 'ask' as const, form: formOfDraft(handed) }
+    if (incoming !== undefined) openDraft(incoming)
   }, [hash])
 
+  const keyStateRef = useRef({ readOnly, routeView: route.view, openNew, back })
+  keyStateRef.current = { readOnly, routeView: route.view, openNew, back }
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.repeat || isComposingKey(event) || event.ctrlKey || event.metaKey || event.altKey) return
       // Dialogs, menus, and text fields own their keys.
       if (document.querySelector(`[aria-modal="true"], ${popupSelector}`) !== null) return
       if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable]') !== null) return
-      if (event.key === 'n' && !readOnly && route.view === 'list') openNew()
-      else if (event.key === 'Escape' && route.view !== 'list') back()
+      const current = keyStateRef.current
+      if (event.key === 'n' && !current.readOnly && current.routeView === 'list') current.openNew()
+      else if (event.key === 'Escape' && current.routeView !== 'list') current.back()
       else return
       event.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey) }
-  })
+  }, [])
 
   const canChange = (rule: AutomationItem): boolean => (
     !readOnly && (model.selfId === undefined || rule.authorizer === undefined || rule.authorizer === model.selfId)
@@ -284,6 +344,24 @@ export function AutomationsPage({
     }
   }
 
+  const [running] = useState(() => new Set<string>())
+  const runNow = async (rule: AutomationItem): Promise<void> => {
+    if (!canChange(rule) || running.has(rule.id)) return
+    if (!model.online) {
+      setNotice({ text: t('au.offlineRun'), tone: 'danger' })
+      return
+    }
+    running.add(rule.id)
+    setNotice({ text: t('au.requestRun') })
+    try {
+      const result = await commands.runNow(rule.kind, rule.id)
+      if (!result.ok) report(result, t('runStarted'))
+      else setNotice(manualRunNotice(t, result.value, rule.history))
+    } finally {
+      running.delete(rule.id)
+    }
+  }
+
   const rows: RowCommands = {
     toggle: (rule) => {
       if (!canChange(rule)) return
@@ -296,7 +374,7 @@ export function AutomationsPage({
       }
       void run(commands.setAutomationActive(rule.kind, rule.id, !rule.on), t(rule.on ? 'paused' : 'resumed'))
     },
-    runNow: (rule) => { void run(commands.runNow(rule.kind, rule.id), t('runStarted')) },
+    runNow: (rule) => { void runNow(rule) },
     copy: (rule) => { void run(commands.duplicateAutomationItem(rule.kind, rule.id), t('duplicated')) },
     rename: (rule, title) => { void run(commands.renameAutomation(rule.kind, rule.id, title), t('au.renamed')) },
     remove: (rule) => {
@@ -329,17 +407,35 @@ export function AutomationsPage({
   }
 
   const create = (
-    <CreateColumn t={t} propose={propose} hasModel={hasModel} connections={apps.connections}
+    <CreateColumn saved={panel.composer} remember={(state) => { panel.composer = state; persist() }}
+      t={t} propose={propose} hasModel={hasModel} connections={apps.connections}
       context={{ agents: model.agents, connections: apps.connections, projects: model.projects }}
-      onDraft={openDraft} onPick={pick} onOpenSession={openSession} />
+      onDraft={openDraft} onPick={pick} />
   )
   const item = route.view === 'rule' ? model.automations.find(candidate => candidate.id === route.id) : undefined
   const draft = route.view === 'new' ? chosen.draft ?? draftFromAddress(hash, agent) : undefined
   const rulePage = (stored: typeof item): ReactNode => (
     <RulePage key={stored?.id ?? `draft-${chosen.seq}`} t={t} item={stored} draft={stored === undefined ? draft : undefined}
+      saved={readOnly || hash.includes('?') ? undefined : panel.edits.get(stored?.id ?? '')}
+      onDiscard={() => { clearNew(); back() }}
+      remember={(state) => {
+        if (readOnly || hash.includes('?')) return
+        rememberEdit(panel, stored?.id ?? '', state)
+        persist()
+      }}
       initial={stored === undefined ? draft?.form ?? emptyForm(agent) : formOf(stored)} model={model} apps={apps} propose={propose}
       hasModel={hasModel} openSession={openSession} sessionTitle={sessionTitle} commands={rows} onBack={back}
-      onSave={next => run(commands.saveAutomation(next, stored), stored === undefined ? t('automationCreated') : t('automationSaved'))}
+      onSave={async (next) => {
+        const outcome = await run(commands.saveAutomation(next, stored), stored === undefined ? t('automationCreated') : t('automationSaved'))
+        if (outcome.ok) {
+          if (stored === undefined) clearNew()
+          else {
+            panel.edits.delete(stored.id)
+            persist()
+          }
+        }
+        return outcome
+      }}
       onDryRun={(next, data) => commands.dryRunDraft(next, data)}
       onHookSecret={renew => commands.createWebhookSecret(renew)}
       onTurnOn={(rule) => { void run(commands.setAutomationActive(rule.kind, rule.id, true), t('au.turnedOn')) }} />
@@ -373,7 +469,7 @@ export function AutomationsPage({
         query={query} onQuery={setQuery} commands={rows} now={Date.now()} onOpen={(id) => { go({ view: 'rule', id }) }}
         onNew={readOnly ? undefined : openNew} stripShown={strip} onStrip={showStrip}
         strip={!readOnly && strip ? <TemplateStrip t={t} onPick={pick} onAll={openNew} onClose={() => { showStrip(false) }} /> : undefined}>
-        {readOnly ? <EmptyState illustration="automations" title={t('noAutomationsYet')} body={t('au.emptyBody')} /> : create}
+        {readOnly ? <EmptyState illustration="automations" title={t('noAutomationsYet')} /> : create}
       </RulesView>
     )
   }
@@ -382,8 +478,16 @@ export function AutomationsPage({
   return (
     <div className={css.page} data-automation-page="">
       <div className={css.scroll} role="region" aria-label={t('automations')}>
-        <h1 className={css.srOnly}>{t('automations')}</h1>
-        {!model.online && <div className={css.banner} role="status">{t('youAreOfflineChangesSync')}</div>}
+        {setCrumb === undefined && <h1 className={css.srOnly}>{t('automations')}</h1>}
+        {storageFailed && <ErrorBar onDismiss={() => { setStorageFailed(false) }}>{t('au.storageFailed')}</ErrorBar>}
+        {!readOnly && listing && panel.draft !== undefined && (
+          <div className={css.notice}>
+            <Button variant="secondary" size="sm" onClick={openNew}>{t('au.resumeDraft')}</Button>
+            <Button variant="ghost" size="sm" onClick={() => { clearNew(); setChosen(current => ({ seq: current.seq + 1 })) }}>
+              {t('au.discardDraft')}
+            </Button>
+          </div>
+        )}
         {readOnly && listing && <p className={css.banner} role="status">{t('au.readOnly')}</p>}
         <HeaderShowsWayBack.Provider value={setCrumb !== undefined}>{body}</HeaderShowsWayBack.Provider>
         {listing && reminderCommands !== undefined && reminders.status !== 'refused' && (reminders.status === 'error' || reminders.rows.length > 0) && (
@@ -430,7 +534,8 @@ export function AutomationsPage({
         <Toast
           text={notice.text}
           {...notice.tone === 'danger' ? { icon: <TriangleAlert size={14} />, holdMs: 5000 } : { tone: 'success' as const }}
-          {...notice.undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { setNotice(null); void notice.undo?.().then((outcome) => { report(outcome, t('undone')) }) } }] }}
+          {...notice.openInbox === true ? { actions: [{ label: t('au.seeInbox'), onClick: () => { window.location.hash = '#/inbox' } }] }
+            : notice.undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { setNotice(null); void notice.undo?.().then((outcome) => { report(outcome, t('undone')) }) } }] }}
           onDone={() => { setNotice(null) }}
         />
       )}

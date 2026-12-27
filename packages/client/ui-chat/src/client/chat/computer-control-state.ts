@@ -37,6 +37,8 @@ export interface ComputerTakeoverState {
   readonly environmentId?: string | undefined
   /** Whether the person explicitly asked to stay paused until manual hand-back. */
   readonly pinned: boolean
+  /** Progress of giving control back from the chat; absent before the person asks. */
+  readonly handBack?: 'pending' | 'failed' | undefined
 }
 
 /** In-place stop notice derived when screen/computer input verification fails. */
@@ -250,8 +252,13 @@ export interface ComputerControlSessionTracker {
   readonly unverifiedNotice: ObservableSnapshot<UnverifiedInputStopNoticeState | null>
   /** Optimistically toggle "Stay paused" on the active takeover state. */
   setPinned(pinned: boolean): void
-  /** Optimistically clear the active takeover state when handing back control. */
-  clearTakeover(): void
+  /** Record that giving back is running or has failed; the strip stays until it succeeds. */
+  setHandBack(progress: 'pending' | 'failed', takeoverId?: string): void
+  /**
+   * Remove the takeover once giving back has succeeded.
+   * @param takeoverId - takeover that was given back; a newer one stays.
+   */
+  clearTakeover(takeoverId: string): void
   /** Dismiss the currently displayed unverified-input stop notice until a newer one arrives. */
   dismissNotice(): void
   /** Tear down event-source subscriptions. */
@@ -268,6 +275,7 @@ function sameTakeover(a: ComputerTakeoverState | null, b: ComputerTakeoverState 
     && a.surface === b.surface
     && a.environmentId === b.environmentId
     && a.pinned === b.pinned
+    && a.handBack === b.handBack
 }
 
 function sameNotice(
@@ -290,6 +298,7 @@ export function createComputerControlTracker(binding: SessionBinding): ComputerC
   let dismissedNoticeId: string | null = null
   let clearedTakeoverId: string | null = null
   let pinnedOverride: { readonly takeoverId: string; readonly pinned: boolean } | null = null
+  let handBack: { readonly takeoverId: string; readonly progress: 'pending' | 'failed' } | null = null
 
   const sync = (): void => {
     const entries = binding.eventSource.getSnapshot().entries
@@ -307,6 +316,10 @@ export function createComputerControlTracker(binding: SessionBinding): ComputerC
     } else if (nextTakeover === null) {
       clearedTakeoverId = null
       pinnedOverride = null
+      handBack = null
+    }
+    if (nextTakeover !== null && handBack?.takeoverId === nextTakeover.takeoverId) {
+      nextTakeover = { ...nextTakeover, handBack: handBack.progress }
     }
     if (!sameTakeover(takeoverStore.getSnapshot(), nextTakeover)) {
       takeoverStore.set(nextTakeover)
@@ -331,11 +344,18 @@ export function createComputerControlTracker(binding: SessionBinding): ComputerC
       pinnedOverride = { takeoverId: current.takeoverId, pinned }
       takeoverStore.set({ ...current, pinned })
     },
-    clearTakeover(): void {
+    setHandBack(progress: 'pending' | 'failed', takeoverId?: string): void {
       const current = takeoverStore.getSnapshot()
-      if (current === null) return
-      clearedTakeoverId = current.takeoverId
+      if (current === null || (takeoverId !== undefined && current.takeoverId !== takeoverId)) return
+      handBack = { takeoverId: current.takeoverId, progress }
+      takeoverStore.set({ ...current, handBack: progress })
+    },
+    clearTakeover(takeoverId: string): void {
+      const current = takeoverStore.getSnapshot()
+      if (current?.takeoverId !== takeoverId) return
+      clearedTakeoverId = takeoverId
       pinnedOverride = null
+      handBack = null
       takeoverStore.set(null)
     },
     dismissNotice(): void {

@@ -21,6 +21,23 @@ const QUEUE_TEXT_FACTS: Readonly<Partial<UserTextFacts>> = {
   trimWhitespace: true,
 }
 
+/** Name of a waiting message Orsus sends to the agent by itself; its text is written for the model. */
+const AUTOMATIC: Readonly<Record<string, Parameters<QueueDockProps['t']>[0]>> = {
+  'agent-message': 'queue.notice.agent',
+  'team-message': 'queue.notice.agent',
+  'subagent-settled': 'queue.notice.subtask',
+  'tool-jobs': 'queue.notice.job',
+  'cordis-host-runner': 'queue.notice.plugin',
+  'duty-trigger': 'queue.notice.automation',
+  schedule: 'queue.notice.automation',
+  webhook: 'queue.notice.event',
+}
+
+/** Whether the row is a goal's next round, which the goal bar already counts. */
+function isGoalRound(source: { readonly kind: string; readonly round?: unknown }): boolean {
+  return source.kind === 'goal' && typeof source.round === 'number' && source.round > 0
+}
+
 function textOf(content: InboxState['next-turn'][number]['content']): string | null {
   if (!content.every(block => block.type === 'text')) return null
   return content.map(block => block.text).join('')
@@ -112,7 +129,7 @@ export function QueueDock({
   const queue = useMemo(() => {
     const queued = inbox?.['next-turn'] ?? EMPTY_QUEUE
     // An archived Session runs no turn; what remains to show there is what a person sent, not notices for the agent.
-    const rows = archived ? queued.filter(({ source }) => source.kind === 'user') : queued
+    const rows = queued.filter(({ source }) => archived ? source.kind === 'user' : !isGoalRound(source))
     const inChat = new Set(pendingSubmissions.filter(item => item.placement === 'transcript').map(item => item.requestId))
     return inChat.size === 0 ? rows : rows.filter(({ source }) => (
       source.kind !== 'user' || !('rpcId' in source) || !inChat.has(source.rpcId)
@@ -198,7 +215,8 @@ export function QueueDock({
         <ul id={listId} className={css.list} hidden={!listVisible}>
           {listVisible && queue.map((row) => {
             const attachments = queueAttachments(row.content)
-            const text = textOf(row.content)
+            const notice = AUTOMATIC[row.source.kind]
+            const text = notice === undefined ? textOf(row.content) : null
             return (
               <li key={row.id} className={css.row}>
                 {/* Single-item strip has no count header, so the row itself carries the queue glyph. */}
@@ -235,7 +253,7 @@ export function QueueDock({
                             ))}
                         </span>
                       )}
-                      <span className={css.preview}>{renderFactorySlot('conversation.user.text', {
+                      <span className={css.preview}>{notice !== undefined ? t(notice) : renderFactorySlot('conversation.user.text', {
                         text: row.content.filter(block => block.type === 'text').map(block => block.text).join(''),
                         facts: QUEUE_TEXT_FACTS, interactive: false, ellipsis: true,
                       })}</span>
@@ -273,7 +291,7 @@ export function QueueDock({
                     )
                     : (
                       <>
-                        <Tooltip portal label={t('queue.edit')} side="bottom" delayMs={500} disabled={text === null}>
+                        {notice === undefined && <Tooltip portal label={t('queue.edit')} side="bottom" delayMs={500} disabled={text === null}>
                           <Button
                             variant="ghost"
                             size="xs"
@@ -289,7 +307,7 @@ export function QueueDock({
                           >
                             <IconEditOutlineRegular size={14} />
                           </Button>
-                        </Tooltip>
+                        </Tooltip>}
                         <Tooltip portal label={t('queue.remove')} side="bottom" delayMs={500}>
                           <Button
                             variant="ghost"

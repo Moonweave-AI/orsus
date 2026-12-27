@@ -131,7 +131,12 @@ describe('file block', () => {
     const slash = mount('file', {})
     type(en['block.file.urlPh'], 'https://a.test/folder/')
     click(en['block.apply'])
-    expect(slash.stored()['name']).toBe(en['block.file.linked'])
+    expect(slash.stored()['name']).toBe('folder')
+    cleanup()
+    const bare = mount('file', {})
+    type(en['block.file.urlPh'], 'https://a.test')
+    click(en['block.apply'])
+    expect(bare.stored()['name']).toBe('a.test')
   })
 
   it.each([
@@ -214,6 +219,15 @@ describe('file block', () => {
 describe('bookmark block', () => {
   const site = { url: 'https://a.test/x', title: 'A', description: 'About' }
 
+  it.each(['mention', 'preview', 'bookmark'])('previews a pasted %s without writing while rendering', async (displayMode) => {
+    const unfurlUrl = vi.fn(async () => ({ title: 'Report', description: 'Overview', favicon: 'https://a.test/icon.png' }))
+    const { spy } = mount('bookmark', { url: site.url, title: '', description: '', displayMode }, { commands: { unfurlUrl } as never })
+    expect(await screen.findByText('Report')).toBeTruthy()
+    expect(document.querySelector('img')?.src).toBe('https://a.test/icon.png')
+    if (displayMode !== 'mention') expect(screen.getByText('Overview')).toBeTruthy()
+    expect(spy).not.toHaveBeenCalled()
+  })
+
   it('takes an address by Enter, reads its preview, and can be cancelled while editing', async () => {
     const commands = { unfurlUrl: vi.fn(async () => ({
       url: 'https://a.test/x', title: '', description: 'D', image: 'https://a.test/i.png', favicon: 'https://a.test/f.ico', siteName: 'A Site',
@@ -291,6 +305,14 @@ describe('bookmark block', () => {
 
 describe('embed block', () => {
   const url = 'https://youtu.be/abcdef123'
+
+  it.each([true, false])('retains a source card when framing is restricted (%s)', async (frameBlocked) => {
+    const unfurlUrl = vi.fn(async () => ({ title: 'Competition', description: 'Rules', frameBlocked, ok: true }))
+    mount('embed', { url: 'https://www.example.org/competition' }, { commands: { unfurlUrl } as never })
+    expect(await screen.findByText('Competition')).toBeTruthy()
+    expect(screen.getByText('Rules').closest('a')?.href).toBe('https://www.example.org/competition')
+    expect(document.querySelector('iframe') === null).toBe(frameBlocked)
+  })
 
   it('takes a supported address by Enter, explains an unsupported one, and cancels an edit', () => {
     const { spy, stored } = mount('embed', {})

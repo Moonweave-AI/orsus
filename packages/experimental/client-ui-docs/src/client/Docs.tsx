@@ -1,8 +1,9 @@
 /** Docs main panel: start page with favourites and recent cards, open page or database, comments column, banners, and dialogs. */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FilePlus2, Plus, Star, Upload } from 'lucide-react'
-import {
-  Button, EmptyState, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Skeleton, Toast, kit,
+import { ErrorBar,
+  Button, EmptyState, IconButton, IconCloseOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Skeleton,
+  Toast, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { AgentChangeBar } from './AgentChanges.tsx'
@@ -57,6 +58,7 @@ function ConflictBar({
         : <PersonAvatar id={person.id} name={person.name} kind={person.kind} avatar={person.avatar} size={18} presence />}
       <span className={css.grow}>{conflictCopy}</span>
       <Button variant="ghost" size="xs" onClick={() => { commands.openDialog('history') }}>{t('bar.compare')}</Button>
+      <Button variant="ghost" size="xs" onClick={() => { void commands.keepMine() }}>{t('bar.keepMine')}</Button>
       <Button variant="ghost" size="xs" icon={<IconRefreshOutlineRegular size={14} />} onClick={() => { commands.reloadBody() }}>
         {t('bar.reload')}
       </Button>
@@ -74,6 +76,8 @@ export interface DocsInjected {
   readonly onOpenFile?: (id: string) => void
   /** Open a workspace task in the Projects panel. */
   readonly onOpenTask?: (id: string) => void
+  /** Resolve an id that no page shows to the view of the record it names, or `undefined` when it names none. */
+  readonly openRecord?: (id: string) => Promise<(() => void) | undefined>
 }
 
 /** Props of the page; `useModel` is bound by the renderer from the `model` source of the `hooks` compartment. */
@@ -302,7 +306,7 @@ function PageSkeleton({ label, cards = false }: { readonly label: string; readon
  * @param props - model source, injected services, and the translator.
  * @returns the start page or open document in its loading, error, or ready state.
  */
-export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask }: DocsProps): ReactNode {
+export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask, openRecord }: DocsProps): ReactNode {
   const model = useModel(current => current)
   const [notice, setNotice] = useState<Notice | null>(null)
   const { ui } = model
@@ -316,6 +320,34 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
   const missingPending = ui.pendingDocId !== null && pendingResolved === undefined && model.status === 'ready'
   const node = missingPending ? undefined : (pendingResolved ?? open)
   const language = lang()
+
+  // An address can name a record that is not a page, such as an agent's persona; that record opens in its own view.
+  const unshown = model.status !== 'ready' ? null
+    : missingPending ? ui.pendingDocId
+      : node !== undefined && ui.body?.id === node.id && ui.body.status === 'error' ? node.id : null
+  const [notARecord, setNotARecord] = useState<string | null>(null)
+  const [offlineClosed, setOfflineClosed] = useState(false)
+  useEffect(() => { if (model.online) setOfflineClosed(false) }, [model.online])
+  const lookingUp = unshown !== null && openRecord !== undefined && notARecord !== unshown
+  useEffect(() => {
+    if (unshown === null || openRecord === undefined) return
+    let current = true
+    void openRecord(unshown).then((show) => {
+      if (!current) return
+      if (show === undefined) {
+        setNotARecord(unshown)
+        return
+      }
+      const parsed = parseDocsHash(window.location.hash)
+      if (parsed !== null && parsed.kind !== 'root') window.history.replaceState(window.history.state, '', '#/docs')
+      commands.select(null)
+      show()
+    }, (_lookupFailed: unknown) => {
+      // The lookup only improves on the not-found and load-error views, which stay.
+      if (current) setNotARecord(unshown)
+    })
+    return () => { current = false }
+  }, [commands, openRecord, unshown])
 
   useEffect(() => commands.onPersonAction(() => { setNotice(shown => shown?.undo === undefined ? shown : null) }), [commands])
   useEffect(() => {
@@ -334,7 +366,10 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
   const left = live.find(doc => doc.id !== ui.docId && ui.unsavedIds?.includes(doc.id) === true)
   const [leftId, leftTitle] = [left?.id, left?.title]
   useEffect(() => {
-    if (leftId === undefined) return
+    if (leftId === undefined) {
+      setNotice(shown => (shown?.open !== undefined ? null : shown))
+      return
+    }
     setNotice({ text: t('notice.leftUnsaved', { title: leftTitle === '' || leftTitle === undefined ? t('title.untitled') : leftTitle }), tone: 'danger', open: leftId })
   }, [leftId, leftTitle, t])
   useEffect(() => {
@@ -371,6 +406,8 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
         retryLabel={t('retry')}
       />
     )
+  } else if (lookingUp) {
+    body = <PageSkeleton label={t('loading')} />
   } else if (missingPending) {
     body = (
       <div data-doc-not-found={ui.pendingDocId}>
@@ -467,7 +504,7 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
   // A database has no save state in the top bar, so its failed description write is offered here.
   const databaseSaveError = node?.kind === 'db' && ui.save === 'error' ? ui.saveError ?? 'save.failed' : undefined
   const showBars = model.status === 'ready'
-    && (!model.online || ui.save === 'conflict' || databaseSaveError !== undefined || loaded?.access !== undefined
+    && ((!model.online && !offlineClosed) || ui.save === 'conflict' || databaseSaveError !== undefined || loaded?.access !== undefined
       || activeAgentChange !== null)
   return (
     <LabCopyContext.Provider value={copy}>
@@ -475,20 +512,22 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
         <div className={css.main} data-page-scroll="">
           <div className={css.scroll}>
             {showBars ? <div className={css.bars}>
-              {model.online ? null : (
+              {model.online || offlineClosed ? null : (
                 <div className={css.bar} data-tone="warning" role="status">
-                  <IconWarningTriangleOutlineRegular size={14} />{t('bar.offline')}
+                  <IconWarningTriangleOutlineRegular size={14} />
+                  <span className={css.grow}>{t('bar.offline')}</span>
+                  <IconButton icon={IconCloseOutlineRegular} size="xs" label={t('close')} onClick={() => { setOfflineClosed(true) }} />
                 </div>
               )}
               {ui.save === 'conflict' && node !== undefined
                 ? <ConflictBar key={node.id} t={t} commands={commands} docId={node.id} people={model.people} />
                 : null}
               {databaseSaveError === undefined ? null : (
-                <div className={css.bar} data-tone="warning" role="alert">
+                <ErrorBar tone="warning">
                   <IconWarningTriangleOutlineRegular size={14} />
                   <span className={css.grow}>{t(databaseSaveError)}</span>
                   <Button variant="ghost" size="xs" onClick={() => { void commands.retrySave() }}>{t('retry')}</Button>
-                </div>
+                </ErrorBar>
               )}
               {node !== undefined && loaded?.access !== undefined
                 ? <ViewOnlyBar key={node.id} t={t} commands={commands} doc={node} people={model.people} />
@@ -569,7 +608,8 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
       {dialog === 'delete' && node !== undefined
         ? <DeleteDialog {...dialogProps} doc={node} onDone={() => { commands.select(null) }} />
         : null}
-      {dialog === 'history' && node !== undefined ? <HistoryDialog {...dialogProps} doc={node} /> : null}
+      {dialog === 'history' && node !== undefined ? <HistoryDialog {...dialogProps} doc={node}
+        viewOnly={ui.body?.id === node.id && ui.body.status === 'ready' && ui.body.access !== undefined} /> : null}
       {dialog === 'saveTemplate' && node !== undefined
         ? <SaveTemplateDialog {...dialogProps} doc={node} bodyText={ui.body?.text ?? ''} />
         : null}

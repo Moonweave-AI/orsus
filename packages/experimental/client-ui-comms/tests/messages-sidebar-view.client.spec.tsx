@@ -79,7 +79,6 @@ describe('U06 MessagesSidebarView', () => {
     expect(screen.getByText('5')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Release squad' }).getAttribute('aria-current')).toBe('false')
     expect(screen.getByRole('button', { name: 'Ops' }).getAttribute('aria-current')).toBe('false')
-    expect(railState.getSnapshot().mountedSidebarViewCount).toBe(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Ops' }))
     expect(onOpenChannel).toHaveBeenCalledWith('g2')
@@ -173,7 +172,6 @@ describe('U06 MessagesSidebarView', () => {
     fireEvent.keyDown(window, { key: 'n', code: 'KeyN', metaKey: true })
     expect(screen.getByRole('dialog')).toBeTruthy()
 
-    // Unmounting MessagesSidebarView restores MessagesPage's internal rail immediately.
     rerender(
       <MessagesPage
         t={t} self={SELF} act={act} reload={() => {}}
@@ -181,8 +179,9 @@ describe('U06 MessagesSidebarView', () => {
         useRailState={hooks.useRailState} railState={railState}
       />,
     )
-    expect(railState.getSnapshot().mountedSidebarViewCount).toBe(0)
-    expect(screen.getAllByRole('complementary', { name: 'Conversations' })).toHaveLength(1)
+    expect(screen.queryByRole('complementary', { name: en.conversations })).toBeNull()
+    expect(document.querySelector('[data-row]')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Release squad' })).toBeTruthy()
   })
 })
 
@@ -211,10 +210,12 @@ describe('the sidebar rail keys and rows', () => {
   }
   const press = (patch: Record<string, unknown> = {}) => fireEvent.keyDown(window, { key: 'n', code: 'KeyN', ctrlKey: true, ...patch })
 
-  it('ignores Ctrl+N with another modifier, key, or an open dialog', () => {
+  it('ignores Ctrl+N with another modifier, key, IME composition, or an open dialog', () => {
     const { railState } = mount()
     press({ ctrlKey: false })
     press({ shiftKey: true })
+    press({ altKey: true })
+    press({ keyCode: 229 })
     press({ code: 'KeyM' })
     press({ repeat: true })
     const dialog = document.body.appendChild(document.createElement('div'))

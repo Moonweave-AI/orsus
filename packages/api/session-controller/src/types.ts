@@ -23,6 +23,8 @@ declare module '@moonweaveai/orsus-session-projection/types' {
     modelSelection: ModelSelectionProjectionState
     /** Open turn and unanswered approval requests of one Session. */
     sessionActivity: SessionActivityState
+    /** What the Session works on; null for a plain conversation that recorded nothing. */
+    sessionWork: SessionWork | null
   }
   interface SessionProjectionMap {
     /** Persisted facts used to summarize a Session without activating it. */
@@ -35,6 +37,8 @@ declare module '@moonweaveai/orsus-session-projection/types' {
     modelSelection: ModelSelectionProjection
     /** What the Session is doing now, for presence dots and the Needs approval status. */
     sessionActivity: SessionActivityProjection
+    /** What the Session works on, for its icon, filter, and group in the sidebar. */
+    sessionWork: SessionWork | null
   }
 }
 
@@ -45,7 +49,43 @@ declare module '@moonweaveai/orsus-session/types' {
      * assembly. Log-only: it never enters derived model history.
      */
     'model/selection': ModelSelection
+    /** What the Session works on. Log-only and ignorable: it never enters derived model history. */
+    'session/work': SessionWork
   }
+}
+
+/** Sort of work a Session is for. */
+export type SessionWorkKind =
+  'chat' | 'message' | 'task' | 'project' | 'goal' | 'automation' | 'computer' | 'side-chat' | 'worker'
+
+/** The item one Session works on. */
+export interface SessionWork {
+  readonly kind: SessionWorkKind
+  /** Identity of the item inside its kind. */
+  readonly ref: string
+}
+
+/** Ask for the one work session of an item. */
+export interface SessionForWorkRequest extends SessionWork {
+  /** Title a newly created session starts with; an existing session keeps its own. */
+  readonly title?: string
+  /** Workspace a newly created session joins; exclusive with `cwd`. */
+  readonly workspaceId?: WorkspaceId
+  /** Directory a newly created session owns when no Workspace is named. */
+  readonly cwd?: string
+  /** Preset a newly created session runs. */
+  readonly agentPreset?: string
+  /**
+   * A Session the item's own record already links, such as one from before items had a derived Session.
+   * It is continued and marked while it exists; a deleted or missing one is ignored.
+   */
+  readonly keep?: SessionId
+}
+
+/** The item's work session. */
+export interface SessionForWorkValue {
+  readonly sessionId: SessionId
+  readonly created: boolean
 }
 
 /** Persisted hints used to summarize a cold Session. */
@@ -248,6 +288,12 @@ declare module '@moonweaveai/orsus-typert-protocol' {
       readonly existingCwd?: string
     }
     'session/projections-unavailable': Record<string, never>
+    'session/unreadable': {
+      readonly reason: 'damaged' | 'unsupported'
+      /** What people and agents wrote, as far as it can be read. */
+      readonly messages: readonly { readonly role: 'user' | 'assistant'; readonly text: string }[]
+      readonly unreadableRecords: number
+    }
     'session/writer-held': { readonly sessionId: SessionId }
     'session/agent-busy': { readonly reason: string }
     /** The side chat id names no open side chat of that Session. */
@@ -255,6 +301,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     /** The side chat's turn ended without an answer. */
     'session/side-chat-failed': { readonly reason: string }
     'session/invalid-time-zone': { readonly value: string }
+    'session/project-forbidden': Record<string, never>
     'session/workspace-attach-failed': { readonly sessionId: SessionId; readonly workspaceId: string }
     'agent-preset/conflict': {
       readonly sessionId: SessionId
@@ -330,6 +377,8 @@ export interface SessionSearchValue {
 
 /** Request for a Session for a new conversation. */
 export interface SessionCreateRequest {
+  /** Require current administrator and host writer access to this Space mount when starting a fresh project Session. */
+  readonly mountedProject?: { readonly spaceId: string; readonly mountId: string | null }
   /** Workspace the Session joins; exclusive with `cwd`. */
   readonly workspaceId?: WorkspaceId
   /** Directory the Session owns when no Workspace is named. */
@@ -381,6 +430,37 @@ export interface SessionAllowFolderRequest {
 export interface SessionAllowFolderValue {
   readonly path: string
 }
+
+/** The one thing an opened Session needs before it can take another message. */
+export type SessionOpenIssue =
+  /** The folder the Session works in is not there; `name` is its last path segment. */
+  | { readonly kind: 'folder'; readonly name: string }
+  /** The agent preset the Session recorded no longer exists or does not load. */
+  | { readonly kind: 'agent' }
+  /** The model the Session used is not offered by any configured provider; `name` is the model. */
+  | { readonly kind: 'model'; readonly name: string }
+
+/** Ask what a stored Session is missing. */
+export interface SessionOpenIssueRequest {
+  readonly sessionId: SessionId
+}
+
+/** What is missing, or null when the Session can continue. */
+export interface SessionOpenIssueValue {
+  readonly issue: SessionOpenIssue | null
+}
+
+/** A person's replacement for a missing folder or agent. */
+export interface SessionRepairRequest {
+  readonly sessionId: SessionId
+  /** Absolute path of the folder to work in from now on. */
+  readonly folder?: string
+  /** Agent preset replacing one that no longer exists. */
+  readonly agentPreset?: string
+}
+
+/** What the Session still misses after the replacement. */
+export type SessionRepairValue = SessionOpenIssueValue
 
 /** Session model-selection request. */
 export interface SessionSelectModelRequest extends ModelSelection {

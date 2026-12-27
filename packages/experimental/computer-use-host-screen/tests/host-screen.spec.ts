@@ -343,6 +343,8 @@ describe('CU-3 secure-field refusal, 3-tier routing, and cua/before-action water
     expect(shot.isError).toBe(false)
     const frameAttachmentId = (shot.meta as CuaResultMeta).frameAttachmentId
     expect(frameAttachmentId).toBeTruthy()
+    // A screenshot is announced like an input, so the bar and overlay can show it.
+    expect(activities.at(-1)).toMatchObject({ method: 'screenshot', displayOrigin: { x: 0, y: 0 } })
 
     // Tier 1 AX click
     const t1 = await h.execute('click', { x: 50, y: 50, intent: 'send' })

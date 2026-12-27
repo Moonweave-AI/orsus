@@ -8,7 +8,7 @@ import type { FNode } from './data.ts'
 const ICON: Record<FNode['kind'], LucideIcon> = { folder: Folder, md: FileText, html: FileCode2, text: File, image: FileImage, csv: Table2 }
 const CODE_EXT = /\.(?:tsx?|jsx?|mjs|cjs|json|css|py|sh|bash|zsh|ya?ml)$/i
 /** Quiet file-type icon (14px, text-3 from the surrounding row). `pv` is the live-preview tab icon. */
-export function FIcon({ file, open, pv, size = 14 }: { file?: FNode | undefined; open?: boolean | undefined; pv?: boolean | undefined; folder?: boolean | undefined; size?: number }) {
+export function FIcon({ file, open, pv, size = 14 }: { file?: Pick<FNode, 'name' | 'kind'> | undefined; open?: boolean | undefined; pv?: boolean | undefined; folder?: boolean | undefined; size?: number }) {
   if (pv) return <I icon={Eye} size={size} />
   if (!file) return <I icon={Folder} size={size} />
   return <I icon={file.kind === 'folder' && open ? FolderOpen : file.kind !== 'folder' && CODE_EXT.test(file.name) ? FileCode2 : ICON[file.kind]} size={size} />

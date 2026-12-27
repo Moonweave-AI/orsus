@@ -96,3 +96,16 @@ it('stops nesting at a fixed depth and reads a crafted page in linear time', () 
   for (const piece of ['[', '[[a|', '`', '**a', '|', '-', '[](x', '<details>\n']) html(piece.repeat(Math.floor(200_000 / piece.length)))
   expect(performance.now() - started).toBeLessThan(10_000)
 })
+
+it('keeps indented list items as lists under the item above', () => {
+  expect(html('- a\n  - b\n    1. c\n- d\nend')).toBe([
+    '<ul>', '<li>a', '<ul>', '<li>b', '<ol>', '<li value="1">c</li>', '</ol></li>', '</ul></li>', '<li>d</li>', '</ul>', '<p>end</p>',
+  ].join('\n'))
+})
+
+it('keeps a toggle inside a toggle closed by its own end', () => {
+  const page = html('<details>\n<summary>Outer</summary>\n<details>\n<summary>Inner</summary>\ndeep\n</details>\nstill outer\n</details>\nafter')
+  expect(page.match(/<details/g)).toHaveLength(2)
+  expect(page.indexOf('still outer')).toBeLessThan(page.lastIndexOf('</details>'))
+  expect(page.indexOf('after')).toBeGreaterThan(page.lastIndexOf('</details>'))
+})

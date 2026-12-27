@@ -135,8 +135,14 @@ export function describeFailure(failure: ParsedFailure, appName: string, action:
       return t('live.rateLimited')
     case 'paid-refused':
       return t('live.paidRefused')
-    default:
+    case 'not-found':
+      return t('live.notFound', { app: appName })
+    case 'invalid-input':
+      // The Host names the field to correct, which no general sentence can.
       if (failure.message.trim() !== '') return failure.message
+      return t(action ? 'live.actionFailed' : 'live.failed')
+    default:
+      // Other Host messages are English only.
       return t(action ? 'live.actionFailed' : 'live.failed')
   }
 }

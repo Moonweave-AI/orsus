@@ -238,10 +238,12 @@ const RETIRED_BUNDLES: ReadonlySet<string> = new Set([
  * Bundles whose rows {@link WORKSPACE_BUNDLES} already delivers; {@link dropRetiredBundles} removes them from a stored
  * bundle list that also carries {@link WORKSPACE_BUNDLES} and leaves profiles without that layer unchanged.
  */
-const COVERED_BY_WORKSPACE_BUNDLES: ReadonlySet<string> = new Set([
+export const COVERED_BY_WORKSPACE_BUNDLES: ReadonlySet<string> = new Set([
   '@moonweaveai/orsus-experimental-agent-team-profile',
   '@moonweaveai/orsus-experimental-auto-review',
   '@moonweaveai/orsus-experimental-plugin-market-bundle',
+  '@moonweaveai/orsus-subagent-claude-code',
+  '@moonweaveai/orsus-subagent-codex',
 ])
 
 /** The bundle list an `orsus plugin` init uses for a name with no shipped template. */

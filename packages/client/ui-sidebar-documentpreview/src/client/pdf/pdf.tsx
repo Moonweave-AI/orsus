@@ -108,12 +108,12 @@ export function PdfContent({ data, signal: ownerSignal, view, pageVisible, setPr
   }, [data, ownerSignal, attempt])
   if (data === undefined) {
     return <div role="alert">
-      <EmptyState compact illustration="docs" title={t('failedTitle')} body={t('unsupported')} />
+      <EmptyState compact centered illustration="docs" title={t('failedTitle')} body={t('unsupported')} />
     </div>
   }
   if (load?.data !== data) return loading
   if (load.kind === 'failed') {
-    return <ErrorState compact illustration="docs" title={t('failedTitle')} desc={failureText(load.error, t)}
+    return <ErrorState compact centered illustration="docs" title={t('failedTitle')} desc={failureText(load.error, t)}
       retryLabel={t('retry')} onRetry={() => { setAttempt(value => value + 1) }} />
   }
   const pageCount = load.document.numPages

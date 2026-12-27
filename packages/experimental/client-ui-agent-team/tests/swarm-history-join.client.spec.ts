@@ -7,8 +7,6 @@ import type {
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en } from '../src/client/locales.ts'
 import { EMPTY_ORG_SNAPSHOT, type OrgSnapshot } from '../src/client/org-swarm-store.ts'
-import { buildMissionGraph } from '../src/client/cluster-graph-queue.ts'
-import type { ClusterAgentItem, ClusterMissionGroup } from '../src/client/cluster-types.ts'
 import { resolveAgentWork, traceRows } from '../src/client/cluster-work.ts'
 import { deriveUnifiedSwarmModel, mergeSwarmHistoryIntoModel } from '../src/client/swarm-data.ts'
 import {
@@ -270,29 +268,6 @@ describe('recorded history joined with the live team', () => {
     })
     expect(mergeSwarmHistoryIntoModel(live(), slugged, org).handoffs.find(entry => entry.id === 'handoff-9')?.ends)
       .toEqual({ from: undefined, to: 'ses-gone-vera' })
-  })
-
-  it('shows a step of another team with the agent of that team', () => {
-    const recorded = history({
-      spans: [span('ses-old', 'span-9', { agentId: 'ses-old-worker', agentName: 'worker' })],
-      waves: [{
-        id: 'team:ses-old:wave-9', spaceId: 'space-1', source: 'team', sessionId: 'ses-old', label: 'Old wave', status: 'completed',
-        startedAt: 500, updatedAt: 900, taskIds: ['task-1'],
-      }],
-      taskEvents: [task('ses-old', 'task-1', { ownerId: 'ses-old-worker' })],
-    })
-    const model = mergeSwarmHistoryIntoModel(live(), recorded, org, { openSessionId: LEAD })
-    const agents = model.agents.map((agent): ClusterAgentItem => ({
-      id: agent.id, name: agent.displayName, avatarSeed: agent.avatarSeed, state: 'free', paused: false, frozen: false, subtitle: '',
-      segments: [], outputLines: [], steps: [], canStop: false, canPause: false,
-    }))
-    const mission: ClusterMissionGroup = {
-      id: 'm', title: 'M', goalText: 'M', hue: 'sky', iconKind: 'rocket', doneSteps: 0, totalSteps: 1, agents: [], dependencies: [],
-    }
-    const mapOf = (waveId: string) => buildMissionGraph({ ...mission, waveId }, agents, model, org, t)
-      .mapNodes.flatMap(node => node.agentId ?? [])
-    expect(mapOf('wave-9')).toEqual(['ses-old-worker'])
-    expect(mapOf('wave-1')).toEqual([WORKER])
   })
 
   it('sees two agents of the same name in different teams as two owners of a file', () => {

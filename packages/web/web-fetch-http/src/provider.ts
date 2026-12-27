@@ -10,7 +10,7 @@ import { WebError } from '@moonweaveai/orsus-web'
 import type { WebFetchBody, WebFetchProvider, WebFetchRequest, WebFetchResult } from '@moonweaveai/orsus-web'
 import { deadline, timeoutOf } from '@moonweaveai/orsus-timeout'
 import type { Response } from 'undici'
-import { proxyRouteFor } from '@moonweaveai/orsus-http-proxy'
+import { proxyRouteFor, refreshProxyRoute } from '@moonweaveai/orsus-http-proxy'
 import { isNonPublicIpLiteral, publicHttpNetwork } from './network.ts'
 import type { PublicAddress } from './network.ts'
 import {
@@ -201,6 +201,7 @@ export class HttpFetchProvider implements WebFetchProvider {
       // nothing — the address is already stated — so the shortcut would spend the checks for
       // nothing and let a proxy on this machine reach the very service they keep out of reach.
       if (!this.limits.directOnly) {
+        await refreshProxyRoute()
         const route = proxyRouteFor(url)
         if (route.proxied && !isNonPublicIpLiteral(url.hostname)) {
           return await publicHttpNetwork.requestVia(route.dispatcher, url, headers, signal)

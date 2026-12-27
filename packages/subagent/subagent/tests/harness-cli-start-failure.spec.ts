@@ -1,6 +1,8 @@
 /** A command-line agent whose process the operating system refuses to create. */
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import { HarnessRegistry, HarnessScheduler } from '@moonweaveai/orsus-subagent'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -11,10 +13,14 @@ vi.mock('node:child_process', async original => ({ ...await original<typeof impo
 it('reports the operating system error when the process has no streams', async () => {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
+  const home = mkdtempSync(join(tmpdir(), 'orsus-cli-'))
+  onTestFinished(() => { rmSync(home, { recursive: true, force: true }) })
   await ctx.plugin(HarnessRegistry, {
+    persistencePath: join(home, 'harnesses.json'),
     probeDeps: { resolveBinary: () => Promise.resolve('/bin/cli'), execCommand: () => Promise.resolve({ exitCode: 0, stdout: '1.0.0', stderr: '' }) },
   })
   await ctx.harnessRegistry.registerCustomHarness({ id: 'cli', displayName: 'CLI', command: '/bin/cli', protocol: 'cli' })
+  await ctx.harnessRegistry.updateSettings('cli', { enabled: true })
   await ctx.harnessRegistry.probeAll()
   await ctx.plugin(HarnessScheduler, { defaultCwd: tmpdir() })
   // Node returns such a child when the process has no free file descriptor.

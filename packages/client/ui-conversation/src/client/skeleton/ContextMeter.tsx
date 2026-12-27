@@ -10,7 +10,7 @@ import type { UseProjection } from '@moonweaveai/orsus-api-session-controller/cl
 import type { SessionContextBudgetValue } from '@moonweaveai/orsus-api-session-controller/types'
 // Type-only: the `contextPressure` / `contextBreakdown` projection key merges.
 import type { ContextDetailProjection } from '@moonweaveai/orsus-token-meter/client'
-import { Button,
+import { ErrorBar, Button,
   IconCheckOutlineMedium, IconChevronDownOutlineMedium, IconChevronRightOutlineMedium, MenuSurface,
   relativeTime, SplitBar, Tooltip, useAnchoredPosition, useDismissOnOutsidePointer, useOverlayDocument, windowOf,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -154,7 +154,7 @@ function Budget({ budget, chosen, locked, t, access }: {
                 onClick={() => {
                   finish()
                   setFailed(false)
-                  void access.choose(tokens).then((recorded) => { setFailed(!recorded) })
+                  void access.choose(tokens).then((recorded) => { setFailed(!recorded) }, () => { setFailed(true) })
                 }}
               >
                 {tokens === null ? auto : formatTokens(tokens, t)}
@@ -167,7 +167,7 @@ function Budget({ budget, chosen, locked, t, access }: {
         )}
       </div>
       <div className={css.note}>{t('context.compactNote')}</div>
-      {failed && <div className={css.note} role="alert">{t('context.compactFailed')}</div>}
+      {failed && <ErrorBar onDismiss={() => { setFailed(false) }}>{t('context.compactFailed')}</ErrorBar>}
     </>
   )
 }

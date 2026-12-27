@@ -29,6 +29,14 @@ const readDocDbRows = (domain: Host['domain'], dbId: string, actor: ReturnType<H
 }
 
 describe('doc projection', () => {
+  it('names the agent that created a page as its author, not the person it works for', async () => {
+    const { domain, registry, human, owner, agent } = await fixture()
+    const made = ok<{ id: string }>(await domain.act('createDoc', { title: 'News', text: '- One' }, agent('full')))
+    expect(registry.getPage(made.value.id)?.createdBy).toBe('owner')
+    expect(registry.listRevisions(made.value.id)[0]?.authorPrincipalId).toBe('full')
+    expect(domain.get('doc', EntityId(made.value.id), human(owner))).toMatchObject({ by: 'full' })
+  })
+
   it('creates pages, folders, and databases and lists them with order, parent, and favorite fields', async () => {
     const host = await fixture()
     const { domain, owner, human } = host
@@ -58,6 +66,13 @@ describe('doc projection', () => {
   it('never exposes a resident persona page as a user document even when stored as legacy content prose', async () => {
     const host = await fixture()
     const { ctx, domain, owner, human, registry, space } = host
+    const { page: anchor } = await registry.createPage({
+      spaceId: space.id, title: '111', actorId: owner,
+      kind: 'organization', organizationRole: 'index', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
+    })
+    expect(domain.get('doc', EntityId(anchor.id), human(owner))).toBeUndefined()
+    expect(listDocs(host).map(doc => doc.id)).not.toContain(anchor.id)
+    expect(registry.getPage(anchor.id)?.title).toBe('111')
     const { page: personaPage } = await registry.createPage({
       spaceId: space.id, title: '111', actorId: owner,
       kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '',
@@ -160,6 +175,18 @@ describe('doc trash', () => {
     expect(member).toBeDefined()
   })
 
+  it('restores a subtree in its shape when a sub-page was stored before the page above it', async () => {
+    const { domain, owner, human } = await fixture()
+    const make = async (title: string) => ok<{ id: string }>(await domain.act('createDoc', { title }, human(owner))).value.id
+    const grand = await make('Grand'), mid = await make('Mid'), root = await make('Root')
+    ok(await domain.act('moveDoc', { id: mid, parent: root }, human(owner)))
+    ok(await domain.act('moveDoc', { id: grand, parent: mid }, human(owner)))
+    ok(await domain.act('deleteDoc', { id: root }, human(owner)))
+    ok(await domain.act('restoreDoc', { id: root }, human(owner)))
+    expect(domain.get('doc', EntityId(grand), human(owner))).toMatchObject({ parent: mid })
+    expect(domain.get('doc', EntityId(mid), human(owner))).toMatchObject({ parent: root })
+  })
+
   it('purges a trashed subtree and refuses a live page', async () => {
     const { domain, owner, human } = await fixture()
     const root = ok<{ id: string }>(await domain.act('createDoc', { title: 'Root' }, human(owner))).value.id
@@ -200,6 +227,18 @@ describe('doc sharing and access', () => {
     expect(domain.get('doc', EntityId(a), human(member))).toBeUndefined()
     expect(listDocs(host, member).some(doc => doc.id === a)).toBe(false)
     expect(await domain.act('renameDoc', { id: a, title: 'X' }, human(member))).toMatchObject({ status: 'invalid', reason: { key: 'knowledge.page/forbidden' } })
+  })
+
+  it('lets a reader of a page neither add a sub-page under it nor move a page there', async () => {
+    const { domain, owner, member, human, registry } = await fixture()
+    const shared = ok<{ id: string }>(await domain.act('createDoc', { title: 'Shared' }, human(owner))).value.id
+    await registry.updatePage(shared, { aclMode: 'restrict' })
+    ok(await domain.act('shareDoc', { doc: shared, who: member, role: 'view' }, human(owner)))
+    const own = ok<{ id: string }>(await domain.act('createDoc', { title: 'Mine' }, human(member))).value.id
+    expect(await domain.act('createDoc', { title: 'Under', parent: shared }, human(member)))
+      .toMatchObject({ status: 'invalid', reason: { key: 'knowledge.page/forbidden' } })
+    expect(await domain.act('moveDoc', { id: own, parent: shared }, human(member)))
+      .toMatchObject({ status: 'invalid', reason: { key: 'knowledge.page/forbidden' } })
   })
 
   it('asks for approval when an agent that is not Full shares, and runs it for a Full agent', async () => {
@@ -583,6 +622,8 @@ describe('doc sharing and access', () => {
       schema: [
         { id: 'name', name: 'Name', type: 'text', show: true, locked: true },
         { id: 'p-rel', name: 'Spec', type: 'relation', show: true },
+        { id: 'mail', name: 'Team', type: 'email', show: true },
+        { id: 'tel', name: 'Phone', type: 'phone', show: true },
         { id: 'p-ms', name: 'Tags', type: 'multi_select', show: true, options: ['Q4'] },
         { id: 'p-st', name: 'Phase', type: 'status', show: true, options: ['Alpha'] },
       ],
@@ -595,6 +636,7 @@ describe('doc sharing and access', () => {
       date: '2026-12-10',
       endDate: '2026-12-20',
       note: 'Ship to beta',
+      values: { mail: 'team@example.org', tel: '+1 (555) 123' },
     }, actor))
 
     // Lazily create a full Space page for the DB row, and reuse it on subsequent calls
@@ -607,6 +649,7 @@ describe('doc sharing and access', () => {
 
     const dbEntity = domain.get('doc', EntityId(dbId), actor) as { db?: { views: unknown[]; rows: { rowPageId?: string }[] } }
     expect(dbEntity.db?.views).toHaveLength(12)
+    expect(dbEntity.db?.rows[0]).toMatchObject({ values: { mail: 'team@example.org', tel: '+1 (555) 123' } })
     expect(dbEntity.db?.rows[0]?.rowPageId).toBe(opened1.value.pageId)
   })
 
@@ -716,6 +759,7 @@ describe('doc sharing and access', () => {
     const actor = human(owner)
     const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Live Agent DB', kind: 'db' }, actor)).value.id
     const readRows = () => readDocDbRows(domain, dbId, actor)
+    ok(await domain.act('saveDbViews', { docId: dbId, templates: [{ id: 'tpl-bug', name: 'Bug report', title: 'Bug' }] }, actor))
 
     // Direct SpaceRegistry create (as performed by canti_content_edit) under the database reconciles into doc_db.
     const created = await registry.createPage({
@@ -738,6 +782,8 @@ describe('doc sharing and access', () => {
       icon: '⚡',
       rowPageId: created.page.id,
     })
+    // Reconciling rows keeps the database's row templates.
+    expect((domain.get('doc', EntityId(dbId), actor) as { db?: { templates?: unknown[] } }).db?.templates).toHaveLength(1)
   })
 
   it('lets an active Org Resident read, create, and edit Space docs even without a registered agent directory', async () => {
@@ -872,5 +918,16 @@ describe('the refusal to open a page below a restricted one', () => {
     expect(refused).toMatchObject({ ok: false, reason: { key: 'doc.parent-restricted' } })
     expect(JSON.stringify(refused)).not.toContain('Pay')
     expect(await open(owner)).toMatchObject({ reason: { key: 'doc.parent-restricted', params: { title: 'Pay' } } })
+  })
+})
+
+describe('database page links in doc references', () => {
+  it('extracts orsus://db/<id> links into doc.mentions.docs alongside orsus://doc/<id>', async () => {
+    const { domain, owner, human } = await fixture()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Roadmap DB', kind: 'db' }, actor)).value.id
+    const pageId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Overview' }, actor)).value.id
+    ok(await domain.act('writeDoc', { id: pageId, text: `Track in [Roadmap DB](orsus://db/${dbId}).\n` }, actor))
+    expect(domain.get('doc', EntityId(pageId), actor)).toMatchObject({ mentions: { docs: [dbId] } })
   })
 })

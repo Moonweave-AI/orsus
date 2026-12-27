@@ -1,21 +1,22 @@
 /** Goal detail page (`W4.goal`): progress curve, key results with history, check-ins, What happened, and side rail. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  Button, EntityRichText, IconArchiveOutlineRegular, IconCheckCircleOutlineRegular, IconChevronDownOutlineRegular,
+import { ErrorBar,
+  Button, IconArchiveOutlineRegular, IconCheckCircleOutlineRegular, IconChevronDownOutlineRegular,
   IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular,
-  IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, QuietField, TrendChart, kit,
+  IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, QuietArea, QuietField, TrendChart, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { buildGoalTrend } from './chart.ts'
 import type { GoalFields } from './entity.ts'
 import { GoalCheckInComposer, GoalWhatHappened } from './GoalCheckIns.tsx'
 import { GoalKrRow } from './GoalKrRow.tsx'
+import { GoalMarkdownDescription } from './GoalMarkdown.tsx'
 import {
   GoalBanners, HealthBadge, PaceStatus, ProjectGlyph,
   type GoalActivityItem, type GoalApprovalItem, type GoalEdit, type GoalPeekOps, type GoalProjectInfo,
   type GoalTaskInfo, type KeyResultEdit,
 } from './GoalParts.tsx'
 import { GoalSideRail } from './GoalSideRail.tsx'
-import { clampKrMagnitude, goalDate, goalPaceOf, type GoalsTranslate } from './model.ts'
+import { clampKrMagnitude, goalDate, goalNextStepOf, goalPaceOf, type GoalsTranslate } from './model.ts'
 import type { GoalPersonOption } from './NewGoalDialog.tsx'
 import { GOAL_SCALE, GoalFigure } from './OverviewCards.tsx'
 import css from './Goals.module.css'
@@ -67,6 +68,7 @@ export function GoalPeek({
   const [krUnit, setKrUnit] = useState('')
   const [krErr, setKrErr] = useState<string | null>(null)
   const [editingDesc, setEditingDesc] = useState(false)
+  const [descDraft, setDescDraft] = useState(goal.desc ?? '')
   const composerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export function GoalPeek({
     setKrUnit('')
     setKrErr(null)
     setEditingDesc(false)
+    setDescDraft(goal.desc ?? '')
   }, [goal.id])
 
   const focusCheckInBox = (): void => {
@@ -108,7 +111,9 @@ export function GoalPeek({
   }
 
   const pace = goalPaceOf(goal, now, t)
-  const trend = useMemo(() => buildGoalTrend(goal, now, t, { maxMarks: 2, detailedTicks: true }), [goal, now, t])
+  const projectMap = useMemo(() => new Map(projects.map(project => [project.id, project])), [projects])
+  const nextStep = goalNextStepOf(goal, { tasks, projectMap, approvals, t })
+  const trend = useMemo(() => buildGoalTrend(goal, now, t, { readCheckIns: true, detailedTicks: true }), [goal, now, t])
 
   const menuItems: kit.MenuEntry[] = [
     ...menuExtra,
@@ -185,30 +190,51 @@ export function GoalPeek({
           />
 
           {editingDesc && !readOnly ? (
-            <kit.InlineText autoFocus multiline className={css.detailDesc} key={`${goal.id}:desc`}
-              value={goal.desc ?? ''} placeholder={t('goalDesc.placeholder')} ariaLabel={t('goalDesc')}
-              onCancel={() => { setEditingDesc(false) }}
-              onCommit={(value) => {
-                setEditingDesc(false)
-                const trimmed = value.trim()
-                if (trimmed !== (goal.desc ?? '')) ops.updateGoal({ desc: trimmed })
-              }} />
-          ) : (
-            <div className={`${css.detailDesc} ${css.descRich}`} role={readOnly ? undefined : 'button'} tabIndex={readOnly ? undefined : 0}
-              aria-label={t('goalDesc')} data-ph={t('goalDesc.placeholder')} data-empty={(goal.desc ?? '').trim() === '' || undefined}
-              onClick={(event) => {
-                if (!readOnly && (event.target as HTMLElement).closest('button, a, [data-entity-chip]') === null) setEditingDesc(true)
-              }}
-              onKeyDown={(event) => {
-                if (!readOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setEditingDesc(true) }
-              }}>
-              {(goal.desc ?? '').trim() !== '' && <EntityRichText text={goal.desc ?? ''} />}
+            <div className={css.descEditorWrap}>
+              <QuietArea
+                autoFocus
+                rows={4}
+                maxRows={12}
+                maxLength={2000}
+                value={descDraft}
+                onChange={setDescDraft}
+                placeholder={t('goalDesc.placeholder')}
+                label={t('goalDesc')}
+              />
+              <div className={css.krAddBtns}>
+                <Button size="xs" variant="primary" onClick={() => {
+                  setEditingDesc(false)
+                  const trimmed = descDraft.trim()
+                  if (trimmed !== (goal.desc ?? '')) ops.updateGoal({ desc: trimmed })
+                }}>{t('save')}</Button>
+                <Button size="xs" variant="ghost" onClick={() => {
+                  setEditingDesc(false)
+                  setDescDraft(goal.desc ?? '')
+                }}>{t('cancel')}</Button>
+                <span className={css.grow} />
+                <span className={`${css.metaMuted} ${css.tnum}`}>{descDraft.length}/2000</span>
+              </div>
             </div>
+          ) : (
+            <GoalMarkdownDescription
+              key={`desc-${goal.id}`}
+              text={goal.desc ?? ''}
+              readOnly={readOnly}
+              ariaLabel={t('goalDesc')}
+              placeholder={t('goalDesc.placeholder')}
+              showMoreLabel={t('desc.showMore')}
+              showLessLabel={t('desc.showLess')}
+              onEdit={() => {
+                setDescDraft(goal.desc ?? '')
+                setEditingDesc(true)
+              }}
+            />
           )}
 
           <div className={css.detailChartHead}>
             <GoalFigure t={t} progress={goal.progress} weekPoints={trend.weekPoints} size="lg" />
             <PaceStatus dot={pace.dot} text={pace.fullText} />
+            <span className={`${css.detailNextStep} ${css.trunc}`}>{nextStep}</span>
             <span className={css.grow} />
             {trend.forecastPct !== undefined && trend.forecastAt !== undefined && (
               <span className={`${css.forecastNote} ${css.tnum}`}>
@@ -220,7 +246,7 @@ export function GoalPeek({
           <div className={css.detailChartWrap}>
             <TrendChart
               points={trend.points} plan={trend.plan} planLabel={t('chart.plan')} forecast={trend.forecast}
-              marks={trend.marks} scale={GOAL_SCALE} ticks={trend.ticks} height={200}
+              scale={GOAL_SCALE} ticks={trend.ticks} height={200}
               label={t('chart.aria', { title: goal.title, pct: Math.round(goal.progress * 100) })}
             />
           </div>
@@ -252,7 +278,7 @@ export function GoalPeek({
                   <QuietField size="sm" width={72} value={krUnit} maxLength={6} label={t('result.unit')} placeholder={t('result.unitPlaceholder')}
                     onChange={setKrUnit} />
                 </div>
-                {krErr !== null && <div className={css.errText} role="alert">{krErr}</div>}
+                {krErr !== null && <ErrorBar onDismiss={() => { setKrErr(null) }}>{krErr}</ErrorBar>}
                 <div className={css.krAddBtns}>
                   <Button size="xs" variant="primary" type="submit">{t('result.add')}</Button>
                   <Button size="xs" variant="ghost" type="button" onClick={() => { setAddingKr(false); setKrErr(null) }}>{t('cancel')}</Button>

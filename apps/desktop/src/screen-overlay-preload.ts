@@ -33,6 +33,9 @@ const VALID_ACTIVITY_KINDS: ReadonlySet<string> = new Set<ScreenOverlayActivityK
   'drag',
   'scroll',
   'annotate',
+  'capture',
+  'think',
+  'read',
 ])
 
 function isRecord(value: unknown): value is Record<string, unknown> {

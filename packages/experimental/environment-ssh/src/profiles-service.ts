@@ -63,6 +63,8 @@ export interface SshProfilesServiceOptions {
   readonly provider?: SshEnvironmentProvider | undefined
   /** Default path to `~/.ssh/config` for imports. */
   readonly defaultSshConfigPath?: string | undefined
+  /** Optional deployment-owned known_hosts file for probes and browsing. */
+  readonly knownHostsFile?: string | undefined
   /** Default home directory for `~/.ssh/config` path expansion. */
   readonly homeDir?: string | undefined
   /** Injectable host probe implementation for unit testing. */
@@ -127,6 +129,7 @@ const upsertInputSchema = z.object({
 export class SshProfilesService extends TypertRemoteService {
   private readonly store: SshProfileStore
   private readonly provider: SshEnvironmentProvider | undefined
+  private readonly knownHostsFile: string | undefined
   private readonly defaultSshConfigPath: string | undefined
   private readonly homeDir: string | undefined
   private readonly probeFn: (target: SshHostProbeTarget, signal?: AbortSignal) => Promise<SshHostProbeResult>
@@ -142,6 +145,7 @@ export class SshProfilesService extends TypertRemoteService {
     super(ctx, 'sshProfiles', { namespace: 'sshProfiles' })
     this.store = options.store
     this.provider = options.provider
+    this.knownHostsFile = options.knownHostsFile
     this.defaultSshConfigPath = options.defaultSshConfigPath
     this.homeDir = options.homeDir
     this.platform = options.platform
@@ -236,7 +240,7 @@ export class SshProfilesService extends TypertRemoteService {
     const data = parsed.data
     const existing = data.id === undefined ? undefined : this.store.get(data.id)
     const aliasConflict = this.store.getByAlias(data.alias)
-    if (aliasConflict !== undefined && aliasConflict.id !== existing?.id) {
+    if (this.provider?.hasStaticAlias(data.alias) || (aliasConflict !== undefined && aliasConflict.id !== existing?.id)) {
       throw new RemoteError(
         'ssh-profiles/duplicate-alias',
         `SSH profile alias "${data.alias}" is already in use.`,
@@ -245,7 +249,13 @@ export class SshProfilesService extends TypertRemoteService {
     }
 
     const id = existing?.id ?? data.id ?? `ssh-${randomUUID().slice(0, 8)}`
-    let resolvedCredRef = data.credentialRef ?? existing?.credentialRef
+    const sameLogin = existing !== undefined && data.host === existing.host
+      && (data.port ?? existing.port) === existing.port && (data.username ?? existing.username) === existing.username
+      && (data.authMethod ?? existing.authMethod) === existing.authMethod
+    const secret = data.secret === '' ? undefined : data.secret
+    const resolvedCredRef = data.credentialRef ?? (secret === undefined
+      ? sameLogin ? existing.credentialRef : undefined
+      : managedCredentialRefFor(randomUUID()))
     if (resolvedCredRef !== undefined && !isCredentialRefName(resolvedCredRef)) {
       throw new RemoteError(
         'ssh-profiles/invalid-input',
@@ -254,18 +264,9 @@ export class SshProfilesService extends TypertRemoteService {
       )
     }
 
-    if (data.secret !== undefined && data.secret.length > 0) {
-      const credentials = this.ctx.get('credentials')
-      if (credentials === undefined) {
-        throw new RemoteError(
-          'ssh-profiles/credentials-unavailable',
-          'Cannot store SSH secret because ctx.credentials is not mounted.',
-          { message: 'ctx.credentials is not mounted' },
-        )
-      }
-      const refName = resolvedCredRef ?? managedCredentialRefFor(id)
-      await credentials.set(credentialRef(refName), data.secret)
-      resolvedCredRef = refName
+    if ((data.authMethod ?? existing?.authMethod) === 'password' && resolvedCredRef === undefined) {
+      const message = 'Enter the password for this SSH host and user before saving.'
+      throw new RemoteError('ssh-profiles/invalid-input', message, { field: 'secret', message })
     }
 
     // An absent field keeps the saved value; `null` removes it.
@@ -301,7 +302,6 @@ export class SshProfilesService extends TypertRemoteService {
         ? { keepaliveSeconds: data.keepaliveSeconds }
         : existing?.keepaliveSeconds !== undefined ? { keepaliveSeconds: existing.keepaliveSeconds } : {}),
       autoReconnect: data.autoReconnect ?? existing?.autoReconnect ?? true,
-      ...(existing?.lastHealth === undefined ? {} : { lastHealth: existing.lastHealth }),
       source: data.source ?? existing?.source ?? 'manual',
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -318,11 +318,34 @@ export class SshProfilesService extends TypertRemoteService {
       })
     }
 
-    if (existing !== undefined && existing.alias !== validated.data.alias) {
-      this.provider?.removeDynamicProfile(existing.alias)
-      await this.provider?.releaseAlias(existing.alias)
+    const credentials = this.ctx.get('credentials')
+    if (secret !== undefined && resolvedCredRef !== undefined) {
+      if (credentials === undefined) {
+        const message = 'Connect a credentials vault before saving SSH secrets.'
+        throw new RemoteError('ssh-profiles/credentials-unavailable', message, { message })
+      }
+      await credentials.set(credentialRef(resolvedCredRef), secret)
     }
-    const saved = await this.store.put(validated.data)
+    let saved: SshProfile
+    try {
+      saved = await this.store.put(validated.data)
+    } catch (error) {
+      if (secret !== undefined && data.credentialRef === undefined) await this.dropManagedSecret(resolvedCredRef)
+      throw error
+    }
+    if (existing !== undefined) {
+      const staticAlias = this.provider?.hasStaticAlias(existing.alias)
+      if (!staticAlias && existing.alias !== saved.alias) this.provider?.removeDynamicProfile(existing.alias)
+      if (!sameLogin || existing.alias !== saved.alias || existing.identityFile !== saved.identityFile
+        || existing.proxyJump !== saved.proxyJump || existing.remoteWorkdir !== saved.remoteWorkdir
+        || existing.credentialRef !== saved.credentialRef || existing.strictHostKeyChecking !== saved.strictHostKeyChecking
+        || existing.forwardAgent !== saved.forwardAgent || existing.autoReconnect !== saved.autoReconnect
+        || existing.keepaliveSeconds !== saved.keepaliveSeconds || existing.helperPath !== saved.helperPath
+        || existing.helperHash !== saved.helperHash) {
+        if (!staticAlias) await this.provider?.releaseAlias(existing.alias)
+      }
+      if (existing.credentialRef !== saved.credentialRef) await this.dropManagedSecret(existing.credentialRef)
+    }
     this.syncProfileToProvider(saved)
     return this.toView(saved)
   }
@@ -341,18 +364,32 @@ export class SshProfilesService extends TypertRemoteService {
     if (existing === undefined) return { deleted: false }
     const deleted = await this.store.delete(id)
     if (deleted) {
-      this.provider?.removeDynamicProfile(existing.alias)
-      await this.provider?.releaseAlias(existing.alias)
-      if (existing.credentialRef !== undefined && existing.credentialRef.startsWith(MANAGED_REF_PREFIX)) {
-        const credentials = this.ctx.get('credentials')
-        if (credentials !== undefined && isCredentialRefName(existing.credentialRef)) {
-          await credentials.unset(credentialRef(existing.credentialRef)).catch((_unsetError: unknown) => {
-            // Credential may already be absent from the vault; profile deletion still succeeds.
-          })
-        }
+      if (!this.provider?.hasStaticAlias(existing.alias)) {
+        this.provider?.removeDynamicProfile(existing.alias)
+        await this.provider?.releaseAlias(existing.alias)
       }
+      await this.dropManagedSecret(existing.credentialRef)
     }
     return { deleted }
+  }
+
+  private async dropManagedSecret(ref?: string): Promise<void> {
+    if (ref === undefined || !ref.startsWith(MANAGED_REF_PREFIX) || !isCredentialRefName(ref)) return
+    if (this.store.list().some(profile => profile.credentialRef === ref)) return
+    await this.ctx.get('credentials')?.unset(credentialRef(ref)).catch((_error: unknown) => {
+      this.ctx.logger.warn('environment-ssh: could not remove an unused SSH credential from the vault')
+    })
+  }
+
+  /**
+   * Hosts of the configured OpenSSH config file, so a device list can offer them before they are saved.
+   * @param signal - cancels the read.
+   * @returns the alias of every concrete host; empty when the file is missing.
+   */
+  async listConfigHosts(signal?: AbortSignal): Promise<readonly string[]> {
+    signal?.throwIfAborted()
+    const read = await importLocalSshConfig({ configPath: this.defaultSshConfigPath, homeDir: this.homeDir })
+    return read.entries.map(entry => entry.alias)
   }
 
   /**
@@ -377,6 +414,7 @@ export class SshProfilesService extends TypertRemoteService {
     const imported: SshProfileView[] = []
     const skipped: string[] = []
     for (const entry of read.entries) {
+      if (opts.alias !== undefined && entry.alias !== opts.alias) continue
       signal?.throwIfAborted()
       const existing = this.store.getByAlias(entry.alias)
       if (existing !== undefined && opts.overwrite !== true) {
@@ -431,6 +469,7 @@ export class SshProfilesService extends TypertRemoteService {
       username: profile.username.length > 0 ? profile.username : undefined,
       identityFile: profile.identityFile,
       proxyJump: profile.proxyJump,
+      knownHostsFile: this.knownHostsFile,
       strictHostKeyChecking: profile.strictHostKeyChecking,
       forwardAgent: profile.forwardAgent,
       keepaliveSeconds: profile.keepaliveSeconds,
@@ -468,6 +507,7 @@ export class SshProfilesService extends TypertRemoteService {
         username: normalized.username !== undefined && normalized.username.length > 0 ? normalized.username : undefined,
         identityFile: normalized.identityFile,
         proxyJump: normalized.proxyJump,
+        knownHostsFile: this.knownHostsFile,
         strictHostKeyChecking: normalized.strictHostKeyChecking ?? 'yes',
         forwardAgent: normalized.forwardAgent,
         keepaliveSeconds: normalized.keepaliveSeconds,
@@ -493,9 +533,10 @@ export class SshProfilesService extends TypertRemoteService {
       hasNode: result.hasNode,
       hasHelper: result.hasHelper,
       ...(result.error === undefined ? {} : { error: result.error }),
+      ...(result.problem === undefined ? {} : { problem: result.problem }),
     }
     if (savedProfile !== undefined) {
-      await this.store.updateHealth(savedProfile.id, health)
+      await this.store.updateHealth(savedProfile.id, health, savedProfile)
     }
     return health
   }
@@ -534,6 +575,7 @@ export class SshProfilesService extends TypertRemoteService {
         username: input.username !== undefined && input.username.length > 0 ? input.username : undefined,
         identityFile: input.identityFile,
         proxyJump: input.proxyJump,
+        knownHostsFile: this.knownHostsFile,
         strictHostKeyChecking: input.strictHostKeyChecking ?? 'yes',
         forwardAgent: input.forwardAgent,
         resolveSecret: this.adHocSecret(input),
@@ -640,6 +682,9 @@ export class SshProfilesService extends TypertRemoteService {
         { message: 'environmentBindings is not mounted' },
       )
     }
+    if (this.provider?.hasStaticAlias(profile.alias)) {
+      throw new RemoteError('ssh-profiles/duplicate-alias', 'Rename the profile to avoid a configured SSH alias.', { alias: profile.alias })
+    }
     this.syncProfileToProvider(profile)
     const section = {
       mode: 'own' as const,
@@ -702,6 +747,7 @@ export class SshProfilesService extends TypertRemoteService {
   }
 
   private syncProfileToProvider(profile: SshProfile): void {
+    if (this.provider?.hasStaticAlias(profile.alias)) return
     this.provider?.setDynamicProfile(profile, this.secretResolverFor(profile.credentialRef))
   }
 

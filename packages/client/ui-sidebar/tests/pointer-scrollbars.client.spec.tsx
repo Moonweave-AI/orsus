@@ -44,7 +44,7 @@ function mountColumn(): { column: HTMLElement; quiet: () => boolean } {
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
-      useNavIds={selector => selector([])} useSessionTarget={select => select(undefined)}
+      useNavIds={selector => selector([])}
       useSearchEntry={select => select(undefined)}
       useSearchRequested={select => select(false)} openSearch={() => {}} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}

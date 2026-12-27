@@ -1,7 +1,10 @@
 /**
  * Addresses of the Plugins page. `#/plugins` and `#/plugins/<app>` show apps, `#/plugins/plugins[/<id>]` plugins, and
- * `#/plugins/skills[/<id>]` skills. Every `#/customize…` address leads to the matching one.
+ * `#/plugins/skills[/<id>]` skills. `#/plugins?purpose=<group>` shows the apps of one group. Every `#/customize…` address leads to
+ * the matching one.
  */
+
+import { PURPOSE_GROUPS, type PurposeGroup } from './model.ts'
 
 /** Tabs of the Plugins page. */
 export type PluginsTab = 'apps' | 'plugins' | 'skills'
@@ -11,6 +14,8 @@ export interface PluginsRoute {
   readonly tab: PluginsTab
   /** App, connector, plugin, or skill shown as a page; absent on the list. */
   readonly id?: string | undefined
+  /** Group of apps to show first; an unknown group shows all. */
+  readonly purpose?: PurposeGroup | undefined
 }
 
 const LEGACY: Readonly<Record<string, PluginsRoute>> = {
@@ -43,7 +48,11 @@ export function parsePluginsHash(hash: string): PluginsRoute | undefined {
   }
   if (head !== 'plugins') return undefined
   const [first, ...more] = rest
-  if (first === undefined) return { tab: 'apps' }
+  if (first === undefined) {
+    const asked = new URLSearchParams(hash.split('?')[1] ?? '').get('purpose')
+    const purpose = PURPOSE_GROUPS.find(group => group === asked)
+    return purpose === undefined ? { tab: 'apps' } : { tab: 'apps', purpose }
+  }
   if (first === 'plugins' || first === 'skills') {
     return more.length === 0 ? { tab: first } : { tab: first, id: decode(more.join('/')) }
   }

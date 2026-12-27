@@ -36,6 +36,8 @@ export interface OperationView {
   readonly title: LocalText
   /** Effect. */
   readonly effect: OperationEffect
+  /** Require a separate approval for each call, even if the connection previously allowed this operation. */
+  readonly requireApproval?: boolean
   /** JSON Schema of the input, for the automation editor. */
   readonly input: JsonValue
 }

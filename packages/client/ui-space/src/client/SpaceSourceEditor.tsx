@@ -18,7 +18,7 @@ import { HistoryPlugin, createEmptyHistoryState } from '@lexical/react/LexicalHi
 import type { HistoryState } from '@lexical/react/LexicalHistoryPlugin'
 import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
-import { Button, IconPlayOutlineRegular, IconEnhanceOutlineRegular, FileTypeIcon, languageForPath, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, IconPlayOutlineRegular, IconEnhanceOutlineRegular, FileTypeIcon, languageForPath, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceDocumentDraft } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpaceSourceEditor.module.css'
@@ -220,7 +220,7 @@ function SourceSession(props: SourceSessionProps) {
         }}
       />
       {props.presentation !== 'workbench' || props.locked ? null : <p className={css.keyHint}>{props.t('files.tabKeyHint')}</p>}
-      {error === null ? null : <p role="alert">{error}</p>}
+      {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     </LexicalComposer>
   )
 }

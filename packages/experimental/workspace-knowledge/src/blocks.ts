@@ -179,6 +179,8 @@ export interface UnfurlOptions {
   readonly maxRedirects?: number | undefined
   readonly fetchFn?: typeof fetch | undefined
   readonly lookupFn?: UnfurlDnsLookup | undefined
+  /** Whether names that a VPN answers with stand-ins from 198.18.0.0/15 may be opened; asked only when one appears, refused by default. */
+  readonly allowStandIns?: (() => boolean | Promise<boolean>) | undefined
 }
 
 /** Structured metadata returned by {@link unfurlWebUrl} and the `unfurlUrl` action. */
@@ -187,6 +189,7 @@ export interface UnfurlResult {
   readonly title: string
   readonly description: string
   readonly image?: string | undefined
+  readonly frameBlocked?: boolean
   readonly favicon?: string | undefined
   readonly siteName?: string | undefined
   readonly ok: boolean
@@ -273,7 +276,50 @@ function isBlockedHostname(hostname: string): boolean {
   return false
 }
 
-async function assertSafeUnfurlTarget(rawUrl: string, lookupFn: UnfurlDnsLookup): Promise<URL> {
+function hostMatchesNoProxyRule(hostname: string, port: string, rule: string): boolean {
+  const trimmed = rule.trim().toLowerCase()
+  if (trimmed === '') return false
+  if (trimmed === '*') return true
+  let ruleHost = trimmed
+  let rulePort = ''
+  if (trimmed.startsWith('[')) {
+    const closeIdx = trimmed.indexOf(']')
+    if (closeIdx > 0) {
+      ruleHost = trimmed.slice(1, closeIdx)
+      if (trimmed[closeIdx + 1] === ':') rulePort = trimmed.slice(closeIdx + 2)
+    }
+  } else {
+    const colonIdx = trimmed.lastIndexOf(':')
+    if (colonIdx > 0 && !trimmed.slice(0, colonIdx).includes(':')) {
+      ruleHost = trimmed.slice(0, colonIdx)
+      rulePort = trimmed.slice(colonIdx + 1)
+    }
+  }
+  if (rulePort !== '' && rulePort !== port) return false
+  const cleanRule = ruleHost.replace(/^\*?\./u, '').replace(/\.+$/gu, '')
+  if (cleanRule === '') return false
+  return hostname === cleanRule || hostname.endsWith(`.${cleanRule}`)
+}
+
+function isProxiedByEnv(target: URL, env: NodeJS.ProcessEnv = process.env): boolean {
+  const proxyRaw = target.protocol === 'https:'
+    ? (env['HTTPS_PROXY'] ?? env['https_proxy'] ?? env['ALL_PROXY'] ?? env['all_proxy'] ?? '')
+    : (env['HTTP_PROXY'] ?? env['http_proxy'] ?? env['ALL_PROXY'] ?? env['all_proxy'] ?? '')
+  if (proxyRaw.trim() === '') return false
+  const noProxyRaw = env['NO_PROXY'] ?? env['no_proxy'] ?? ''
+  if (noProxyRaw.trim() === '') return true
+  const bareHost = target.hostname.replace(/^\[|\]$/gu, '').toLowerCase().replace(/\.+$/gu, '')
+  const effectivePort = target.port !== '' ? target.port : (target.protocol === 'https:' ? '443' : '80')
+  const rules = noProxyRaw.split(',')
+  return !rules.some(rule => hostMatchesNoProxyRule(bareHost, effectivePort, rule))
+}
+
+async function assertSafeUnfurlTarget(
+  rawUrl: string,
+  lookupFn: UnfurlDnsLookup,
+  skipLocalDnsWhenProxied: boolean,
+  allowStandIns: () => boolean | Promise<boolean>,
+): Promise<URL> {
   let parsed: URL
   try {
     parsed = new URL(rawUrl)
@@ -297,12 +343,23 @@ async function assertSafeUnfurlTarget(rawUrl: string, lookupFn: UnfurlDnsLookup)
     }
     return parsed
   }
+  // When an upstream HTTP(S) proxy routes this request, the proxy resolves the public origin;
+  // local DNS can time out on firewalled hosts or return proxy Fake-IP ranges (198.18.0.0/15).
+  if (skipLocalDnsWhenProxied && isProxiedByEnv(parsed)) {
+    return parsed
+  }
   let resolved: readonly { readonly address: string; readonly family: number }[]
   try {
     resolved = await lookupFn(bareHost, { all: true })
   } catch (_error: unknown) {
     // Let DNS lookup failures fall through to the caller's network fallback only if hostname wasn't private.
     return parsed
+  }
+  // A VPN that answers every name with a stand-in from 198.18.0.0/15 carries the request to the real site. Which site
+  // that is cannot be checked here, so it needs a person's word.
+  if (resolved.length > 0 && bareHost.includes('.') && resolved.every(entry => /^198\.1[89]\./u.test(entry.address))) {
+    if (await allowStandIns()) return parsed
+    throw new WorkspaceActionInvalid({ key: 'doc.unfurl-blocked', params: { reason: 'vpn-consent' } })
   }
   if (resolved.length === 0 || resolved.some(entry => !isPublicIpAddress(entry.address))) {
     throw new WorkspaceActionInvalid({ key: 'doc.unfurl-blocked', params: { reason: 'private-ip' } })
@@ -352,7 +409,7 @@ function extractHtmlMetadata(html: string, finalUrl: URL): UnfurlResult {
   const metaRe = /<meta\b[^>]*>/giu
   for (let m = metaRe.exec(html); m !== null; m = metaRe.exec(html)) {
     const attrs = parseTagAttrs(m[0])
-    const key = (attrs['property'] ?? attrs['name'] ?? '').toLowerCase()
+    const key = (attrs['property'] ?? attrs['name'] ?? attrs['itemprop'] ?? '').toLowerCase()
     const content = attrs['content']
     if (key !== '' && content !== undefined && content !== '' && !metaByKey.has(key)) {
       metaByKey.set(key, content)
@@ -365,7 +422,7 @@ function extractHtmlMetadata(html: string, finalUrl: URL): UnfurlResult {
     const attrs = parseTagAttrs(m[0])
     const rel = (attrs['rel'] ?? '').toLowerCase()
     const tokens = rel.split(/\s+/u)
-    if (tokens.includes('icon') || rel === 'shortcut icon' || rel === 'apple-touch-icon') {
+    if (tokens.includes('icon') || rel === 'shortcut icon' || rel === 'apple-touch-icon' || rel === 'fluid-icon' || rel === 'mask-icon') {
       const resolved = resolveHttpAssetUrl(attrs['href'], finalUrl)
       if (resolved !== undefined) {
         faviconHref = resolved
@@ -374,13 +431,22 @@ function extractHtmlMetadata(html: string, finalUrl: URL): UnfurlResult {
     }
   }
 
-  const title = (metaByKey.get('og:title') ?? metaByKey.get('twitter:title') ?? docTitle) || finalUrl.hostname
+  const title = metaByKey.get('og:title') ?? metaByKey.get('twitter:title')
+    ?? (docTitle === '' ? metaByKey.get('name') ?? finalUrl.hostname : docTitle)
   const description = metaByKey.get('og:description')
     ?? metaByKey.get('description')
     ?? metaByKey.get('twitter:description')
     ?? ''
-  const image = resolveHttpAssetUrl(metaByKey.get('og:image') ?? metaByKey.get('twitter:image'), finalUrl)
-  const siteName = metaByKey.get('og:site_name') || finalUrl.hostname
+  const image = resolveHttpAssetUrl(
+    metaByKey.get('og:image')
+    ?? metaByKey.get('og:image:secure_url')
+    ?? metaByKey.get('og:image:url')
+    ?? metaByKey.get('twitter:image')
+    ?? metaByKey.get('twitter:image:src')
+    ?? metaByKey.get('image'),
+    finalUrl,
+  )
+  const siteName = metaByKey.get('og:site_name') ?? metaByKey.get('application-name') ?? finalUrl.hostname
   const favicon = faviconHref ?? `${finalUrl.origin}/favicon.ico`
 
   return {
@@ -391,6 +457,19 @@ function extractHtmlMetadata(html: string, finalUrl: URL): UnfurlResult {
     favicon,
     siteName: siteName.slice(0, 120),
     ok: true,
+  }
+}
+
+/** Decode a page in the character set it declares; many Chinese sites still serve GBK. */
+function decodePage(bytes: Buffer, contentType: string): string {
+  const declared = /charset\s*=\s*["']?([\w-]+)/iu.exec(contentType)?.[1]
+    ?? /<meta[^>]+charset\s*=\s*["']?([\w-]+)/iu.exec(bytes.subarray(0, 4096).toString('latin1'))?.[1]
+  if (declared === undefined || /^utf-?8$/iu.test(declared)) return bytes.toString('utf8')
+  try {
+    return new TextDecoder(declared).decode(bytes)
+  } catch (_unknownCharset: unknown) {
+    // A name the decoder does not know reads as UTF-8.
+    return bytes.toString('utf8')
   }
 }
 
@@ -419,7 +498,7 @@ async function readBoundedText(response: Response, maxBytes: number): Promise<st
   } finally {
     await reader.cancel().catch(() => undefined)
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return decodePage(Buffer.concat(chunks), response.headers.get('content-type') ?? '')
 }
 
 function fallbackUnfurl(url: URL): UnfurlResult {
@@ -431,6 +510,113 @@ function fallbackUnfurl(url: URL): UnfurlResult {
     favicon: `${url.origin}/favicon.ico`,
     ok: false,
   }
+}
+
+function isFrameEmbeddingBlocked(headers: Headers): boolean {
+  const xfo = headers.get('x-frame-options') ?? ''
+  if (/\b(?:deny|sameorigin|allow-from)\b/iu.test(xfo)) return true
+  const csp = headers.get('content-security-policy') ?? ''
+  const faMatch = /(?:^|[;,])\s*frame-ancestors\s+([^;,]+)/iu.exec(csp)
+  if (faMatch?.[1] !== undefined) {
+    const tokens = faMatch[1].trim().toLowerCase().split(/\s+/u)
+    const allowsPublicHttps = tokens.includes('*') || tokens.includes('https:') || tokens.includes('http:')
+    if (!allowsPublicHttps) return true
+  }
+  return false
+}
+
+function oembedEndpointFor(target: URL): { endpoint: string; siteName: string; favicon?: string } | null {
+  const host = target.hostname.toLowerCase().replace(/^www\./u, '')
+  const encoded = encodeURIComponent(target.toString())
+  if (host === 'x.com' || host === 'twitter.com' || host === 'mobile.twitter.com') {
+    return {
+      endpoint: `https://publish.twitter.com/oembed?url=${encoded}&omit_script=true`,
+      siteName: 'X',
+      favicon: 'https://abs.twimg.com/favicons/twitter.3.ico',
+    }
+  }
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
+    return {
+      endpoint: `https://www.youtube.com/oembed?url=${encoded}&format=json`,
+      siteName: 'YouTube',
+      favicon: 'https://www.youtube.com/favicon.ico',
+    }
+  }
+  if (host === 'vimeo.com') {
+    return { endpoint: `https://vimeo.com/api/oembed.json?url=${encoded}`, siteName: 'Vimeo' }
+  }
+  if (host === 'figma.com') {
+    return {
+      endpoint: `https://www.figma.com/api/oembed?url=${encoded}`,
+      siteName: 'Figma',
+      favicon: 'https://static.figma.com/app/icon/1/favicon.png',
+    }
+  }
+  if (host === 'loom.com') {
+    return { endpoint: `https://www.loom.com/v1/oembed?url=${encoded}`, siteName: 'Loom' }
+  }
+  if (host === 'open.spotify.com' || host === 'spotify.com') {
+    return { endpoint: `https://open.spotify.com/oembed?url=${encoded}`, siteName: 'Spotify' }
+  }
+  return null
+}
+
+async function tryOembedFallback(
+  target: URL,
+  fetchFn: typeof globalThis.fetch,
+  timeoutMs: number,
+  maxBytes: number,
+): Promise<UnfurlResult | null> {
+  const spec = oembedEndpointFor(target)
+  if (spec === null) return null
+  try {
+    const resp = await fetchFn(spec.endpoint, {
+      method: 'GET',
+      signal: AbortSignal.timeout(Math.min(timeoutMs, 4_000)),
+      headers: { Accept: 'application/json' },
+    })
+    if (!resp.ok) return null
+    const raw = await readBoundedText(resp, Math.min(maxBytes, 128 * 1024))
+    const data = JSON.parse(raw) as Record<string, unknown>
+    const rawTitle = typeof data['title'] === 'string' ? data['title'].trim() : ''
+    const author = typeof data['author_name'] === 'string' ? data['author_name'].trim() : ''
+    const provider = typeof data['provider_name'] === 'string' && data['provider_name'].trim() !== ''
+      ? data['provider_name'].trim()
+      : spec.siteName
+    const htmlSnippet = typeof data['html'] === 'string' ? data['html'] : ''
+    const strippedSnippet = htmlSnippet !== ''
+      ? decodeHtmlEntities(htmlSnippet.replace(/<br\s*\/?>/giu, ' ').replace(/<[^>]+>/gu, ' '))
+      : ''
+    const title = rawTitle !== ''
+      ? rawTitle
+      : author !== ''
+        ? `${author} (${provider})`
+        : target.hostname
+    const description = strippedSnippet !== ''
+      ? strippedSnippet
+      : (author !== '' && rawTitle !== '' ? author : '')
+    const thumb = typeof data['thumbnail_url'] === 'string'
+      ? resolveHttpAssetUrl(data['thumbnail_url'], target)
+      : undefined
+    return {
+      url: target.toString(),
+      title: title.slice(0, 300),
+      description: description.slice(0, 1000),
+      ...(thumb === undefined ? {} : { image: thumb }),
+      favicon: spec.favicon ?? `${target.origin}/favicon.ico`,
+      siteName: provider.slice(0, 120),
+      ok: true,
+    }
+  } catch (_oembedErr: unknown) {
+    return null
+  }
+}
+
+function isBareHostTitle(title: string, target: URL): boolean {
+  const clean = title.trim().toLowerCase()
+  const host = target.hostname.toLowerCase()
+  const bare = host.replace(/^www\./u, '')
+  return clean === '' || clean === host || clean === bare || clean === 'x' || clean === 'twitter'
 }
 
 /**
@@ -447,8 +633,11 @@ export async function unfurlWebUrl(rawUrl: string, options: UnfurlOptions = {}):
   const maxRedirects = options.maxRedirects ?? MAX_UNFURL_REDIRECTS
   const fetchFn = options.fetchFn ?? globalThis.fetch
   const lookupFn = options.lookupFn ?? dnsLookup
+  const allowProxyDnsSkip = options.lookupFn === undefined
+  const allowOembed = options.fetchFn === undefined
+  const allowStandIns = options.allowStandIns ?? (() => false)
 
-  let current = await assertSafeUnfurlTarget(rawUrl, lookupFn)
+  let current = await assertSafeUnfurlTarget(rawUrl, lookupFn, allowProxyDnsSkip, allowStandIns)
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
     let response: Response
     try {
@@ -457,11 +646,16 @@ export async function unfurlWebUrl(rawUrl: string, options: UnfurlOptions = {}):
         redirect: 'manual',
         signal: AbortSignal.timeout(timeoutMs),
         headers: {
-          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
-          'User-Agent': 'OrsusBookmarkBot/1.0',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en-US,en;q=0.8',
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         },
       })
     } catch (_error: unknown) {
+      if (allowOembed) {
+        const viaOembed = await tryOembedFallback(current, fetchFn, timeoutMs, maxBytes)
+        if (viaOembed !== null) return viaOembed
+      }
       // Network, timeout, or DNS failure degrades gracefully into a hostname bookmark card.
       return fallbackUnfurl(current)
     }
@@ -476,11 +670,19 @@ export async function unfurlWebUrl(rawUrl: string, options: UnfurlOptions = {}):
         // Malformed redirect Location header returns safe fallback.
         return fallbackUnfurl(current)
       }
-      current = await assertSafeUnfurlTarget(nextUrl.toString(), lookupFn)
+      current = await assertSafeUnfurlTarget(nextUrl.toString(), lookupFn, allowProxyDnsSkip, allowStandIns)
       continue
     }
 
-    if (!response.ok) return fallbackUnfurl(current)
+    const restricted = isFrameEmbeddingBlocked(response.headers)
+    if (!response.ok) {
+      if (allowOembed) {
+        const viaOembed = await tryOembedFallback(current, fetchFn, timeoutMs, maxBytes)
+        if (viaOembed !== null) return restricted ? { ...viaOembed, frameBlocked: true } : viaOembed
+      }
+      const fb = fallbackUnfurl(current)
+      return restricted ? { ...fb, frameBlocked: true } : fb
+    }
     const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
     if (contentType !== '' && !contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) {
       return {
@@ -489,12 +691,27 @@ export async function unfurlWebUrl(rawUrl: string, options: UnfurlOptions = {}):
         description: '',
         siteName: current.hostname,
         favicon: `${current.origin}/favicon.ico`,
+        ...(restricted ? { frameBlocked: true } : {}),
         ok: true,
       }
     }
     try {
       const html = await readBoundedText(response, maxBytes)
-      return extractHtmlMetadata(html, current)
+      let metadata = extractHtmlMetadata(html, current)
+      if (allowOembed && isBareHostTitle(metadata.title, current)) {
+        const viaOembed = await tryOembedFallback(current, fetchFn, timeoutMs, maxBytes)
+        if (viaOembed !== null) {
+          metadata = {
+            ...metadata,
+            title: viaOembed.title,
+            description: metadata.description || viaOembed.description,
+            ...(metadata.image ? { image: metadata.image } : viaOembed.image ? { image: viaOembed.image } : {}),
+            favicon: viaOembed.favicon || metadata.favicon,
+            siteName: viaOembed.siteName || metadata.siteName,
+          }
+        }
+      }
+      return restricted ? { ...metadata, frameBlocked: true } : metadata
     } catch (_error: unknown) {
       // Truncated or aborted stream degrades gracefully.
       return fallbackUnfurl(current)
@@ -662,6 +879,7 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
 
   const unfurlUrlFields = {
     url: sk.string({ trim: true, min: 1, max: 2048, description: 'Public HTTP/HTTPS URL to unfurl into a bookmark preview card.' }),
+    asked: sk.optional(sk.boolean({ description: 'A person pasted or reloaded this link just now. Ignored for agents.' })),
   }
   const unfurlUrlInput = sk.object(unfurlUrlFields, {
     description: 'Fetch SSRF-guarded Open Graph and HTML metadata for a Web Bookmark block.',
@@ -849,14 +1067,17 @@ export function registerDocBlocks(workspace: WorkspaceDomainService, ports: Know
       kind: DOC_KIND,
       summary: 'Unfurl Open Graph and HTML preview metadata for a safe public HTTP/HTTPS URL.',
       input: unfurlUrlInput,
-      plan(input) {
+      plan(input, actor) {
+        const askedByPerson = input.asked === true && actor.kind === 'human' && actor.agentAuthored !== true
         return {
           silent: true,
           reads: true,
           target: { kind: DOC_KIND, id: EntityId('bookmark'), label: input.url },
           text: { key: 'doc.url-unfurled', params: { url: input.url } },
           async apply() {
-            const result = await unfurlWebUrl(input.url)
+            const result = await unfurlWebUrl(input.url, {
+              allowStandIns: () => askedByPerson || (ports.vpnConsented?.() ?? false),
+            })
             return { value: result, patches: [] }
           },
         }

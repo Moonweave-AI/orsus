@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock } from '@moonweaveai/orsus-util-time'
-import type {} from '@moonweaveai/orsus-session'
+import type { Session } from '@moonweaveai/orsus-session'
 import { SessionId } from '@moonweaveai/orsus-session/types'
 import { installModelSelection, type Agent } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-experimental-agent-bus'
@@ -59,6 +59,7 @@ import {
   type SwarmTeamEventType,
   type SwarmBackfillChatMessage,
 } from './swarm-history.ts'
+import { registerSwarmWorkActions, type SwarmWorkLimits } from './swarm-work.ts'
 import { watchChanges } from './sync.ts'
 
 export * from './types.ts'
@@ -135,9 +136,11 @@ export const name = 'workspace-comms'
 export const inject = ['workspaceDomain', 'spaceChat', 'humanInbox', 'autonomyAllowances', 'residents', 'spaceRegistry', 'storageDomain']
 
 /** Configuration of the communication kinds. */
-export interface Config extends StartCheckpointLimits {
+export interface Config extends StartCheckpointLimits, SwarmWorkLimits {
   /** Most recent messages of a conversation that `query` lists. */
   readonly historyWindow: number
+  /** Maximum combined user and assistant text characters shared in one session excerpt. */
+  readonly sessionExcerptChars: number
   /** Most Inbox items `query` lists for a member. */
   readonly inboxWindow: number
 }
@@ -148,7 +151,13 @@ export type ConfigInput = Partial<Config>
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
   historyWindow: z.number().step(1).min(1).default(200),
+  sessionExcerptChars: z.number().step(1).min(1).default(8192),
   inboxWindow: z.number().step(1).min(1).default(500),
+  swarmWorkDays: z.number().step(1).min(1).default(14),
+  swarmWorkSessions: z.number().step(1).min(1).default(500),
+  swarmWorkRefreshMs: z.number().step(1).min(500).default(4_000),
+  swarmWorkReadBatch: z.number().step(1).min(1).default(40),
+  swarmSearchLimit: z.number().step(1).min(1).default(50),
   startCheckpointTimeoutMs: z.number().step(1).min(1).default(30_000),
   startCheckpointMaxFiles: z.number().step(1).min(1).default(100_000),
   startCheckpointMaxBytes: z.number().step(1).min(1).default(1024 * 1024 * 1024),
@@ -316,12 +325,43 @@ interface SessionProjectionCacheReadFace {
   cachedSnapshot?(meta: unknown, keys?: readonly string[]): { readonly values: Record<string, unknown> } | undefined
 }
 
-/** The live Space whose folder holds a working directory. */
-function spaceOfDirectory(ctx: Context, cwd: string | undefined): string | undefined {
-  if (cwd === undefined) return undefined
-  const normalized = cwd.replace(/\\/gu, '/')
-  return ctx.spaceRegistry.listSpaces().find(space => !space.deleted
-    && (normalized.includes(`/workspaces/${space.id}`) || normalized.includes(`/spaces/${space.id}`)))?.id
+function hasDirectorySegmentPair(haystack: string, prefix: string): boolean {
+  let from = 0
+  while (from <= haystack.length) {
+    const index = haystack.indexOf(prefix, from)
+    if (index === -1) return false
+    const next = haystack[index + prefix.length]
+    if (next === undefined || next === '/') return true
+    from = index + 1
+  }
+  return false
+}
+
+/**
+ * Resolve the live Space whose managed directory contains `cwd`.
+ * @param ctx - Host context.
+ * @param cwd - Session working directory.
+ * @param platform - target host platform (`process.platform` by default).
+ * @returns matching Space id, or undefined when `cwd` is outside all live Space directories.
+ */
+export function spaceOfDirectory(
+  ctx: Context,
+  cwd: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  if (cwd === undefined || cwd.trim() === '') return undefined
+  const located = ctx.get('spaceRoot')?.locatePath(cwd, platform)?.spaceId
+  if (located !== undefined) {
+    const space = ctx.spaceRegistry.listSpaces().find(entry => !entry.deleted && entry.id === located)
+    if (space !== undefined) return space.id
+  }
+  const normalized = (platform === 'win32' ? cwd.toLowerCase() : cwd).replace(/\\/gu, '/').replace(/\/+$/u, '')
+  return ctx.spaceRegistry.listSpaces().find((space) => {
+    if (space.deleted) return false
+    const needle = platform === 'win32' ? space.id.toLowerCase() : space.id
+    return hasDirectorySegmentPair(normalized, `/workspaces/${needle}`)
+      || hasDirectorySegmentPair(normalized, `/spaces/${needle}`)
+  })?.id
 }
 
 function endedWorkRun(spaceId: string, entity: WorkspaceEntity, endedAt: number | undefined): EndedWorkRun | undefined {
@@ -418,6 +458,20 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     residentSyncQueue.set(residentId, next)
   }
 
+  /** Pair the Session of a rule or of an agent working on its own with that agent, as `bindSessionAgent` does for a person. */
+  const recordAgentWork = async (session: Session, agentId: ResidentId): Promise<void> => {
+    const view = ctx.residents.get(agentId)
+    if (view === undefined || [...domain.table('session').entries()].some(([, row]) => row.sessionId === session.id)) return
+    const { spaceId } = view.charter.personaPage
+    const id = `ses_${randomUUID()}`
+    const titles = (ctx as { get(key: 'sessionTitle'): { get(session: Session): { readonly title: string } | undefined } | undefined })
+      .get('sessionTitle')
+    await domain.table('session').put(id, {
+      id, spaceId, title: titles?.get(session)?.title ?? view.name, agent: agentId, sessionId: session.id, created: c.now(),
+    })
+    if (!closed) c.workspace.announce(spaceId, [bumpPatch(c, SESSION_KIND, id)])
+  }
+
   const enqueueTitleSync = (sessionId: string, work: () => Promise<void>): void => {
     const previous = titleSyncQueue.get(sessionId) ?? Promise.resolve()
     const next = previous
@@ -435,10 +489,45 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     titleSyncQueue.set(sessionId, next)
   }
 
-  const managerActorFor = (spaceId: string): WorkspaceActor | undefined => {
+  // The Session of a member changes its agent only with that member's own rights, never with the owner's.
+  const managerActorFor = (spaceId: string, sessionId?: string, changer?: string): WorkspaceActor | undefined => {
     const members = ctx.spaceRegistry.listMembers(spaceId).filter(member => member.status === 'active')
-    const manager = members.find(member => member.role === 'owner')
-      ?? members.find(member => member.role === 'admin')
+    if (sessionId === undefined) {
+      const manager = members.find(member => member.role === 'owner') ?? members.find(member => member.role === 'admin')
+      return manager === undefined ? undefined : { kind: 'human', id: manager.principalId, spaceId }
+    }
+    if (changer === '') return undefined
+    const account = ctx.spaceRegistry.getAccountScope()
+    if (changer === undefined && account.mode === 'signed-out') return undefined
+    const effectivePerson = changer ?? (account.mode === 'account' ? account.principalId : undefined)
+    if (effectivePerson !== undefined) {
+      if (ctx.spaceRegistry.hasLeftSpace(spaceId, effectivePerson)) return undefined
+      if (ctx.spaceRegistry.isLocalOwnerPrincipal(effectivePerson)) {
+        const localManager = members.find(member =>
+          (member.principalId === effectivePerson || ctx.spaceRegistry.isLocalOwnerPrincipal(member.principalId))
+          && (member.role === 'owner' || member.role === 'admin'))
+        return localManager === undefined ? undefined : { kind: 'human', id: localManager.principalId, spaceId }
+      }
+      const manager = members.find(member =>
+        member.principalId === effectivePerson && (member.role === 'owner' || member.role === 'admin'))
+      return manager === undefined ? undefined : { kind: 'human', id: manager.principalId, spaceId }
+    }
+    const starter = ctx.get('spaceRoot')?.starterOfSession(sessionId)
+    if (starter !== undefined && ctx.spaceRegistry.isLocalOwnerPrincipal(starter)) {
+      const localManager = members.find(member =>
+        (member.principalId === starter || ctx.spaceRegistry.isLocalOwnerPrincipal(member.principalId))
+        && (member.role === 'owner' || member.role === 'admin'))
+        ?? members.find(member => member.role === 'owner')
+      return localManager === undefined ? undefined : { kind: 'human', id: localManager.principalId, spaceId }
+    }
+    // An id no Space knows names nobody, as before an account was linked.
+    const known = starter !== undefined && (ctx.spaceRegistry.hasLeftSpace(spaceId, starter)
+      || !ctx.spaceRegistry.isLocalOwnerPrincipal(starter) && ctx.spaceRegistry.listSpaces()
+        .some(space => ctx.spaceRegistry.listMembers(space.id).some(member => member.principalId === starter))
+      || members.some(member => member.principalId === starter))
+    const manager = known
+      ? members.find(member => member.principalId === starter && (member.role === 'owner' || member.role === 'admin'))
+      : members.find(member => member.role === 'owner') ?? members.find(member => member.role === 'admin')
     if (manager === undefined) return undefined
     return { kind: 'human', id: manager.principalId, spaceId }
   }
@@ -769,10 +858,76 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     })
     yield ctx.provide('swarmHistory', swarmHistory)
     yield registerSwarmHistoryActions(c.workspace, swarmHistory)
+    yield registerSwarmWorkActions(c, ctx, config)
     yield (ctx as Context & { on(event: 'llm/adapters-updated', listener: () => void): () => void })
       .on('llm/adapters-updated', () => { void primeResidentModelCache(ctx) })
     // Values written while a session is being created are its start values, not a person's choice.
     const startingSessions = new Set<string>()
+    const pendingSessionCallers = new Map<string, Array<{ readonly kind: 'command' | 'model'; readonly changer: string }>>()
+    const activeCommandChangers = new Map<string, string>()
+    const pushSessionCaller = (sessionId: string, kind: 'command' | 'model', changer: string): void => {
+      const queue = pendingSessionCallers.get(sessionId) ?? []
+      if (queue.length >= 8) queue.shift()
+      queue.push({ kind, changer })
+      pendingSessionCallers.set(sessionId, queue)
+    }
+    const takeSessionCaller = (sessionId: string, kind: 'command' | 'model'): string | undefined => {
+      const queue = pendingSessionCallers.get(sessionId)
+      if (queue === undefined) return undefined
+      const index = queue.findIndex(entry => entry.kind === kind)
+      if (index < 0) return undefined
+      const [found] = queue.splice(index, 1)
+      if (queue.length === 0) pendingSessionCallers.delete(sessionId)
+      return found?.changer
+    }
+    type RemoteAdmitCallLike = {
+      readonly endpoint: string
+      readonly args: Readonly<Record<string, unknown>>
+      readonly peer: {
+        readonly principal: { readonly kind: string; readonly principalId?: unknown }
+      }
+    }
+    type RemoteAdmitEventsContext = Context & {
+      on(
+        name: 'remote/admit-call',
+        listener: (call: RemoteAdmitCallLike, next: () => Promise<unknown>) => Promise<unknown>,
+      ): () => void
+    }
+    type VerifiedSpaceMemberLookup = ((peer: unknown) => { readonly principalId: string } | undefined) | undefined
+    yield (ctx as RemoteAdmitEventsContext).on('remote/admit-call', async (call, next) => {
+      const kind = call.endpoint === 'commands/execute'
+        ? 'command'
+        : call.endpoint === 'session/selectModel'
+          ? 'model'
+          : undefined
+      const verdict = await next()
+      if (kind === undefined) return verdict
+      if (typeof verdict === 'object' && verdict !== null && 'refused' in verdict
+        && (verdict as { readonly refused?: unknown }).refused !== undefined) {
+        return verdict
+      }
+      const nested = typeof call.args['request'] === 'object' && call.args['request'] !== null
+        ? call.args['request'] as Readonly<Record<string, unknown>>
+        : undefined
+      const rawSessionId = call.args['sessionId'] ?? call.args['agentId'] ?? nested?.['sessionId'] ?? nested?.['agentId']
+      const sessionId = typeof rawSessionId === 'string' && rawSessionId !== '' ? rawSessionId : undefined
+      if (sessionId === undefined) return verdict
+      const verify = (ctx as Context & { get(key: 'verifiedSpaceMember'): VerifiedSpaceMemberLookup }).get('verifiedSpaceMember')
+      const verified = verify?.(call.peer)
+      let changer: string | undefined
+      if (typeof verified?.principalId === 'string' && verified.principalId !== '') {
+        changer = verified.principalId
+      } else if (typeof call.peer.principal.principalId === 'string' && call.peer.principal.principalId !== '') {
+        changer = call.peer.principal.principalId
+      } else if (call.peer.principal.kind === 'owner') {
+        const account = ctx.spaceRegistry.getAccountScope()
+        changer = account.mode === 'account' ? account.principalId : account.mode === 'signed-out' ? '' : undefined
+      } else {
+        changer = ''
+      }
+      if (changer !== undefined) pushSessionCaller(sessionId, kind, changer)
+      return verdict
+    })
     yield ctx.on('session/created', (session) => {
       startingSessions.add(session.id)
       queueMicrotask(() => { startingSessions.delete(session.id) })
@@ -808,6 +963,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield ctx.on('session/event', (session, event) => {
       if (closed) return
       const eventType: string = event.type
+      if (event.type === 'turn/start' || event.type === 'turn/end' || event.type === 'step/start'
+        || event.type === 'step/end' || event.type === 'tool/call' || event.type === 'tool/result') {
+        for (const [, row] of domain.table('session').entries()) {
+          if (row.sessionId !== session.id || row.closedAt !== undefined) continue
+          swarmHistory.recordSessionActivity({
+            spaceId: row.spaceId, sessionId: session.id, agentId: row.agent, agentName: nameOf(c, row.agent), title: row.title,
+          }, event)
+          break
+        }
+        return
+      }
       if (isSwarmTeamEventType(eventType)) {
         const spaceId = resolveSpaceForSession(session)
         if (spaceId !== undefined) {
@@ -821,7 +987,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         }
         return
       }
+      if (eventType === 'command/run') {
+        const changer = takeSessionCaller(session.id, 'command')
+        if (changer !== undefined) activeCommandChangers.set(session.id, changer)
+        return
+      }
+      if (eventType === 'command/done') {
+        activeCommandChangers.delete(session.id)
+        return
+      }
       if (eventType === 'model/selection') {
+        const changer = takeSessionCaller(session.id, 'model') ?? activeCommandChangers.get(session.id)
         const provider = readStringField(event.data, 'provider')?.trim() ?? ''
         const model = readStringField(event.data, 'model')?.trim() ?? ''
         if (provider === '' || model === '') return
@@ -834,7 +1010,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           const view = ctx.get('residents')?.get(residentId)
           if (view?.state !== 'active') return
           if (view.charter.capabilities?.model.trim() === nextModel) return
-          const managerActor = managerActorFor(view.charter.personaPage.spaceId)
+          const managerActor = managerActorFor(view.charter.personaPage.spaceId, session.id, changer)
           if (managerActor === undefined) return
           const result = await ctx.workspaceDomain.act('updateAgent', { id: residentId, patch: { model: nextModel } }, managerActor)
           if (result.ok) return
@@ -901,6 +1077,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         return
       }
       if (eventType === 'permission/preset' || eventType === 'sandbox/mode') {
+        const changer = activeCommandChangers.get(session.id) ?? takeSessionCaller(session.id, 'command')
         const rawValue = eventType === 'permission/preset'
           ? readStringField(event.data, 'preset')
           : readStringField(event.data, 'mode')
@@ -914,10 +1091,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           const view = ctx.get('residents')?.get(residentId)
           if (view?.state !== 'active') return
           if (normalizeAutonomyMode(autonomyVectorOf(view.charter.autonomy)) === wantedAutonomy) return
-          const managerActor = managerActorFor(view.charter.personaPage.spaceId)
+          const managerActor = managerActorFor(view.charter.personaPage.spaceId, session.id, changer)
           if (managerActor === undefined) return
           await ctx.workspaceDomain.act('setAutonomy', { agent: residentId, autonomy: wantedAutonomy }, managerActor)
         })
+        return
+      }
+      if (eventType === 'session/work') {
+        const agentId = readStringField(event.data, 'kind') === 'automation'
+          ? ctx.get('residentBindings')?.boundResidentId(session.id)
+          : undefined
+        if (agentId !== undefined) enqueueTitleSync(session.id, () => recordAgentWork(session, agentId))
         return
       }
       if (eventType === 'session/title') {

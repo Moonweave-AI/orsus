@@ -370,7 +370,7 @@ describe('database row sections', () => {
 
   it('names only the id of a task it does not know, and cannot open it without a handler', () => {
     mount({ row: { ...baseRow, task: 'T-9' } }, { tasks: [] })
-    const link = screen.getByRole<HTMLButtonElement>('button', { name: 'T-9' })
+    const link = screen.getByRole<HTMLButtonElement>('button', { name: /T-9\s*Deleted task/ })
     expect(link.disabled).toBe(true)
   })
 

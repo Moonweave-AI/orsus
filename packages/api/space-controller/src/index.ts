@@ -9,7 +9,7 @@ import type { ProjectGraphAccess, ProjectGraphOverviewRequest, ProjectGraphOptio
  */
 
 import { createHash } from 'node:crypto'
-import { realpath, rm, stat } from 'node:fs/promises'
+import { mkdir, realpath, rm, stat } from 'node:fs/promises'
 import { homedir, hostname, platform } from 'node:os'
 import { posix, relative, sep } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -40,7 +40,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
 import { WorkspaceId, realpathNormalize, namesRepositoryMetadata } from '@moonweaveai/orsus-workspace'
 import { ProjectEntryError, moveProjectEntry, resolveTrashLocation, trashProjectEntry, type TrashLocation } from './project-files.ts'
 import SpaceRegistry, { TaskEvidenceCandidateId, VerificationTargetId, SpaceRevisionConflictError, SpaceStateError, SpaceProjectLinkError,
-  pageMutationRevision, transitionTask, watchProjectDirectory, type ProjectWatch } from '@moonweaveai/orsus-space'
+  pageMutationRevision, sameHostPath, transitionTask, watchProjectDirectory, type ProjectWatch } from '@moonweaveai/orsus-space'
 import type { AccessRequestRecord, BlockAuthor } from '@moonweaveai/orsus-space/types'
 import type { CommentMentioned } from '@moonweaveai/orsus-space'
 import { contentReferenceLink, spaceContentReference } from '@moonweaveai/orsus-space/references'
@@ -55,7 +55,7 @@ import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, Property
   ViewRecord, WorkSetRecord, ProjectApplyRequest, ProjectOverview, PlanApplyRequest, StructuredPlanState,
   TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig, SpaceSettings } from '@moonweaveai/orsus-space/types'
 import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile,
-  resolveInside, createProjectText, isProjectText, projectCreateTarget, ProjectCreateError, isProtectedProjectPath } from './mount.ts'
+  resolveInside, createProjectText, isProjectText, parentChain, projectCreateTarget, ProjectCreateError, isProtectedProjectPath } from './mount.ts'
 import { recordProjectSave, type ProjectSaveRecord } from './project-save.ts'
 import { intersectPreset } from './gates.ts'
 import { installDirectoryRunTools, installSpaceTools } from './execution.ts'
@@ -70,6 +70,7 @@ import { createNativeArtifactFile } from './native-artifact-file.ts'
 import NativeReviewController from './native-review.ts'
 import { NativeProjectRuns } from './project-run.ts'
 import { assertHelperScope } from './delegation.ts'
+import { sessionLedgerActor } from './session-member.ts'
 import { DispatchDecisions } from './dispatch-decisions.ts'
 import { ExecutionSessions } from './execution-sessions.ts'
 import { readTaskRunMetrics } from './run-metrics.ts'
@@ -332,10 +333,35 @@ export class SpaceController extends TypertRemoteService {
     const replies = new CommentReplyBridge(
       this.registry,
       this.runtime,
-      (signal) => {
+      // One discussion with one AI member has one work Session for each person whose access answers it.
+      async (signal, { page, agent, comment }) => {
         const sessions = replyOwner.ctx.get('sessionController')
         if (sessions === undefined) throw new Error('session runtime is not available')
-        return sessions.createOwnedSession(replyOwner.ctx, signal)
+        const comments = this.registry.listComments(page.id)
+        let root = comment
+        const seen = new Set<string>()
+        while (root.parentId !== null && !seen.has(root.id)) {
+          seen.add(root.id)
+          const parentId: string = root.parentId
+          const parent = comments.find(item => item.id === parentId)
+          if (parent === undefined) break
+          root = parent
+        }
+        const work = { kind: 'message' as const,
+          ref: JSON.stringify([page.id, root.id, agent.id, comment.accessPrincipalId ?? comment.authorId]) }
+        const sessionId = sessions.workSessionIdFor(work)
+        const open = replyOwner.ctx.get('agents')?.get(sessionId) !== undefined
+          || await replyOwner.ctx.get('sessionPersistence')?.stat(sessionId) !== undefined
+        signal.throwIfAborted()
+        if (!open) {
+          const handle = await sessions.createOwnedSession(replyOwner.ctx, signal, sessionId)
+          sessions.markWork(handle.agent.session, work)
+          return handle
+        }
+        const resolved = await sessions.resolveAgent(sessionId)
+        if ('error' in resolved) throw new Error(resolved.error.message)
+        // The Session was opened before this reply; disposing it is not this reply's to do.
+        return { agent: resolved.agent, dispose: () => Promise.resolve() }
       },
       payload => this.pageText(payload),
       (sessionId, payload, pageText) => {
@@ -452,7 +478,8 @@ export class SpaceController extends TypertRemoteService {
           const candidateSpace = candidateSpaceId === undefined ? undefined : this.registry.getSpace(candidateSpaceId)
           if (permissions !== undefined && candidateSpace !== undefined && candidateSpace.lifecycle === 'active' && !candidateSpace.archived) {
             parentSet = await this.registry.bindWorkSet({
-              spaceId: candidateSpace.id, authorizedBy: 'owner', aiMemberId: null, runId: null,
+              spaceId: candidateSpace.id, authorizedBy: sessionLedgerActor(ctx, this.registry, parent, candidateSpace.id),
+              aiMemberId: null, runId: null,
               sessionId: String(parent.id), purpose: 'conversation', spaceReadable: true, spaceWritable: true,
               readablePageIds: [], writablePageIds: [], searchRootIds: [], includeChildren: false, followReferences: false,
               toolPreset: permissions.current(parent.session), maxTokens: null, instruction: null,
@@ -1569,7 +1596,7 @@ export class SpaceController extends TypertRemoteService {
   @Remote('adopt')
   async adopt(request: SpaceAdoptRequest): Promise<SpacePageValue> {
     const mediaType = mediaTypeFor(request.relativePath)
-    const absolute = await this.projectLocation({ ...request, mountId: request.mountId ?? null })
+    const absolute = await this.projectLocation({ ...request, mountId: request.mountId ?? null }, 'read')
     const { body, digest } = await readProjectSnapshot(absolute, mediaType, this.config.maxInlineBytes)
     return this.registry.createPage({
       spaceId: request.spaceId,
@@ -1593,7 +1620,7 @@ export class SpaceController extends TypertRemoteService {
   @Remote('project')
   async project(request: SpaceProjectRequest): Promise<SpaceProjectValue> {
     const mountId = request.mountId ?? null
-    const root = this.authorizedProjectRoot({ ...request, mountId, relativePath: '' })
+    const root = this.authorizedProjectRoot({ ...request, mountId, relativePath: '' }, 'read')
     const paths = await listProjectFiles(root, this.config.projectListLimit)
     const pages = this.registry.snapshot(request.spaceId, request.actorId).pages.filter(page => this.pageMount(page.id) === mountId)
     return { paths: paths.map(relativePath => ({ relativePath,
@@ -1607,7 +1634,7 @@ export class SpaceController extends TypertRemoteService {
    */
   @Remote('browseProject')
   async browseProject(request: SpaceProjectPathRequest): Promise<SpaceProjectDirectoryValue> {
-    const root = this.authorizedProjectRoot(request)
+    const root = this.authorizedProjectRoot(request, 'read')
     try { return await browseProjectDirectory(root, request.relativePath, this.config.projectListLimit) }
     catch (cause) {
       throw new RemoteError('space-project/invalid-path', 'The project directory is unavailable or outside its linked root.',
@@ -1624,17 +1651,19 @@ export class SpaceController extends TypertRemoteService {
   @Remote('readProject')
   async readProject(request: SpaceProjectPathRequest, signal?: AbortSignal): Promise<SpaceProjectFileValue> {
     signal?.throwIfAborted()
-    const absolute = await this.projectLocation(request)
+    const absolute = await this.projectLocation(request, 'read')
     await this.projectWrites.get(absolute)
     const mediaType = mediaTypeFor(request.relativePath)
     const read = await readProjectSnapshot(absolute, mediaType, this.config.maxInlineBytes)
-    await this.projectLocation(request)
+    await this.projectLocation(request, 'read')
     const body = await this.presentFile(read.digest, request.relativePath, read.body, signal)
     signal?.throwIfAborted()
-    await this.projectLocation(request)
-    const metadata = await isProtectedProjectPath(this.authorizedProjectRoot(request), request.relativePath, absolute)
+    await this.projectLocation(request, 'read')
+    const mount = this.registry.authorizeProject(request.spaceId, request.mountId, request.actorId)
+    const metadata = await isProtectedProjectPath(this.authorizedProjectRoot(request, 'read'), request.relativePath, absolute)
     return { relativePath: request.relativePath, body, digest: read.digest, byteSize: read.byteSize, mediaType,
-      writable: body.kind === 'text' && !metadata, desktopAvailable: this.ctx.get('sessionController')?.workspaceDesktop().available ?? false }
+      writable: body.kind === 'text' && !metadata && mount.access !== 'read',
+      desktopAvailable: this.ctx.get('sessionController')?.workspaceDesktop().available ?? false }
   }
 
   /**
@@ -1645,8 +1674,8 @@ export class SpaceController extends TypertRemoteService {
    */
   @Remote('openProjectPath')
   async openProjectPath(request: SpaceProjectOpenRequest, signal: AbortSignal): Promise<SpaceProjectOpenValue> {
-    const root = this.authorizedProjectRoot(request)
-    const absolute = await this.projectLocation(request)
+    const root = this.authorizedProjectRoot(request, 'read')
+    const absolute = await this.projectLocation(request, 'read')
     const desktop = this.ctx.get('sessionController')
     if (desktop === undefined || !desktop.workspaceDesktop().available) {
       throw new RemoteError('space-project/desktop-unavailable', 'Native file opening is unavailable on this host.', {})
@@ -1654,7 +1683,7 @@ export class SpaceController extends TypertRemoteService {
     try {
       return await desktop.openAuthorizedWorkspacePath({ path: absolute,
         ...(request.action === 'reveal' ? { action: request.action } : {}) }, signal, async (verified) => {
-        const current = await this.projectLocation(request)
+        const current = await this.projectLocation(request, 'read')
         if (current !== absolute || verified !== absolute) {
           throw new RemoteError('space-project/changed', 'The project file changed. Reopen it before opening.', {})
         }
@@ -1663,11 +1692,11 @@ export class SpaceController extends TypertRemoteService {
         if (read.digest !== request.expectedDigest) {
           throw new RemoteError('space-project/changed', 'The project file changed. Reopen it before opening.', {})
         }
-        const finalPath = await this.projectLocation(request)
+        const finalPath = await this.projectLocation(request, 'read')
         if (finalPath !== absolute) throw new RemoteError('space-project/changed', 'The project path changed before opening.', {})
         return () => {
           signal.throwIfAborted()
-          if (this.authorizedProjectRoot(request) !== root) {
+          if (this.authorizedProjectRoot(request, 'read') !== root) {
             throw new RemoteError('space-project/changed', 'The linked project changed before opening.', {})
           }
         }
@@ -1689,7 +1718,7 @@ export class SpaceController extends TypertRemoteService {
   @Remote({ mode: 'stream' })
   downloadProject(request: SpaceProjectPathRequest & { readonly expectedDigest: string }, signal: AbortSignal):
   AsyncIterable<SpaceProjectDownloadFrame> {
-    return downloadProjectFile(() => this.projectLocation(request), request.expectedDigest, this.config.projectDownloadMemoryBytes, signal)
+    return downloadProjectFile(() => this.projectLocation(request, 'read'), request.expectedDigest, this.config.projectDownloadMemoryBytes, signal)
   }
 
   /**
@@ -1882,6 +1911,53 @@ export class SpaceController extends TypertRemoteService {
     })
   }
 
+  /**
+   * Create a new directory inside a writable linked project without replacing any existing entry.
+   * @param request - authorized mount and new relative directory path.
+   * @returns confirmation after the directory exists.
+   */
+  @Remote('createProjectDirectory')
+  async createProjectDirectory(request: SpaceProjectPathRequest): Promise<{ created: true }> {
+    const root = this.authorizedProjectRoot(request)
+    if (namesRepositoryMetadata(request.relativePath)) throw this.repositoryMetadataRefusal(request.relativePath)
+    try {
+      const target = await projectCreateTarget(root, request.relativePath)
+      const segments = request.relativePath.split('/')
+      return await this.withProjectWrite(target.absolute, async () => {
+        for (let idx = 0; idx < segments.length - 1; idx += 1) {
+          const stepTarget = await projectCreateTarget(root, segments.slice(0, idx + 1).join('/'))
+          await parentChain(stepTarget)
+          if (this.authorizedProjectRoot(request) !== root) {
+            throw new RemoteError('space-project/invalid-path', 'The linked project changed while creating.', { relativePath: request.relativePath })
+          }
+          try {
+            await mkdir(stepTarget.absolute)
+          } catch (cause) {
+            if (cause instanceof Error && 'code' in cause && cause.code === 'EEXIST') continue
+            throw new ProjectCreateError('failed', { cause: cause instanceof Error ? cause : undefined })
+          }
+        }
+        await parentChain(target)
+        if (this.authorizedProjectRoot(request) !== root) {
+          throw new RemoteError('space-project/invalid-path', 'The linked project changed while creating.', { relativePath: request.relativePath })
+        }
+        try {
+          await mkdir(target.absolute)
+        } catch (cause) {
+          if (cause instanceof Error && 'code' in cause) {
+            if (cause.code === 'EEXIST') throw new ProjectCreateError('exists', { cause })
+            if (cause.code === 'ENOENT') throw new ProjectCreateError('missing-parent', { cause })
+          }
+          throw new ProjectCreateError('failed', { cause: cause instanceof Error ? cause : undefined })
+        }
+        return { created: true as const }
+      })
+    } catch (error) {
+      if (error instanceof ProjectCreateError) throw this.projectCreateFailure(error, request.relativePath)
+      throw error
+    }
+  }
+
   private async publishNewProjectFile(request: SpaceProjectPathRequest, content: () => Buffer): Promise<SpaceProjectSavedValue> {
     const root = this.authorizedProjectRoot(request)
     const details = { relativePath: request.relativePath }
@@ -2039,10 +2115,14 @@ export class SpaceController extends TypertRemoteService {
     return absolute
   }
 
-  private authorizedProjectRoot(request: SpaceProjectPathRequest): string {
+  private authorizedProjectRoot(request: SpaceProjectPathRequest, mode: 'read' | 'write' = 'write'): string {
     try {
       const mount = this.registry.authorizeProject(request.spaceId, request.mountId, request.actorId)
-      this.registry.assertMountWriter(mount.id, hostname())
+      if (mode === 'read') {
+        this.registry.assertMountWriter(mount.id, hostname(), { allowReadOnly: true })
+      } else {
+        this.registry.assertMountWriter(mount.id, hostname())
+      }
       return this.projectRoot(request.spaceId, mount.id)
     } catch (cause) {
       throw new RemoteError('space-project/forbidden', 'The linked project is not authorized on this host.',
@@ -2050,8 +2130,8 @@ export class SpaceController extends TypertRemoteService {
     }
   }
 
-  private async projectLocation(request: SpaceProjectPathRequest): Promise<string> {
-    const root = this.authorizedProjectRoot(request)
+  private async projectLocation(request: SpaceProjectPathRequest, mode: 'read' | 'write' = 'write'): Promise<string> {
+    const root = this.authorizedProjectRoot(request, mode)
     try {
       const absolute = await resolveInside(root, request.relativePath)
       if (!(await stat(absolute)).isFile()) throw new Error('the project source is not a regular file')
@@ -2110,7 +2190,7 @@ export class SpaceController extends TypertRemoteService {
     }
     if (reference.type === 'project') {
       const path = { spaceId: reference.spaceId, mountId: reference.mountId, relativePath: reference.path, actorId: request.actorId }
-      this.authorizedProjectRoot(path)
+      this.authorizedProjectRoot(path, 'read')
       const mount = this.registry.authorizeProject(reference.spaceId, reference.mountId, request.actorId)
       const space = this.registry.getSpace(reference.spaceId)
       if (space === undefined) this.referenceFailure('forbidden')
@@ -2233,7 +2313,7 @@ export class SpaceController extends TypertRemoteService {
       const snapshot = this.registry.snapshot(space.id, request.actorId)
       for (const page of snapshot.pages) if (page.lifecycle === 'active') push({ type: 'page', spaceId: space.id, pageId: page.id }, page.title, space.title)
       for (const mount of snapshot.mounts) if (mount.status === 'active') {
-        try { this.authorizedProjectRoot({ spaceId: space.id, mountId: mount.id, relativePath: '', actorId: request.actorId }) }
+        try { this.authorizedProjectRoot({ spaceId: space.id, mountId: mount.id, relativePath: '', actorId: request.actorId }, 'read') }
         catch (error) { if (error instanceof RemoteError) continue; throw error }
         push({ type: 'project', spaceId: space.id, mountId: mount.id, path: '', kind: 'directory' }, mount.label ?? space.title, space.title)
       }
@@ -2611,12 +2691,18 @@ export class SpaceController extends TypertRemoteService {
       if (member === undefined) throw new Error('the AI member no longer exists')
       this.registry.assertPageAction(member.pageId, request.actorId, 'comment')
       if (member.status !== 'active') throw new Error('the AI member must be active to open its conversation')
-      const existingSessionId = this.registry.getAgentConversation(member.id, request.actorId)
+      const linked = this.registry.getAgentConversation(member.id, request.actorId)
+      // A conversation a person deleted is replaced; its saved work set carries over to the new Session.
+      const existingSessionId = linked !== null && this.ctx.get('workspaceRegistry')?.deletedSessionIds.includes(SessionId(linked)) === true
+        ? null : linked
       if (existingSessionId !== null && this.registry.getSessionRun(existingSessionId)?.endedAt === null) {
         await this.runtime.openSession({ mountWorkspaceId: null, existingSessionId, unmountedCwd: null })
         return { sessionId: existingSessionId }
       }
       const sessionId = await this.runtime.openSession({ mountWorkspaceId: null, existingSessionId, unmountedCwd: null })
+      if (existingSessionId === null && request.actorId !== 'owner') {
+        await this.ctx.get('spaceRoot')?.noteSessionStarter(member.spaceId, sessionId, request.actorId)
+      }
       const live = this.ctx.get('agents')?.get(SessionId(sessionId))
       if (live === undefined) throw new Error('the conversation has no live session')
       if (live.status === 'running') return { sessionId }
@@ -2679,6 +2765,9 @@ export class SpaceController extends TypertRemoteService {
       owner?.toolPreset ?? (directory ? presets.defaultPreset : request.toolPreset))
     const meta = this.registry.snapshot(task.spaceId).taskMeta.find(item => item.pageId === task.id)
     if (meta === undefined || !meta.objective.trim()) throw new Error('write explicit task instructions before execution')
+    if (!directory && request.sessionId != null) {
+      this.assertExistingTaskSession(task.spaceId, request.sessionId, request.ownerPrincipalId, request.actorId ?? 'owner')
+    }
     const started = await this.refuseDirectoryRun(() => this.registry.startRun({ ...request, toolPreset: preset,
       // A directory run refuses an existing conversation, so Space must see the requested one.
       sessionId: directory ? request.sessionId ?? null : null, hold: true,
@@ -2754,7 +2843,7 @@ export class SpaceController extends TypertRemoteService {
       if (session === undefined) return undefined
       const title = Object.entries(session.projections?.values ?? {}).find(([key]) => key === 'title')?.[1]
       const compatible = mount === null || workspace !== undefined && session.cwd !== undefined
-        && await realpathNormalize(session.cwd).then(path => path === workspace.path, () => false)
+        && await realpathNormalize(session.cwd).then(path => sameHostPath(path, workspace.path), () => false)
       return { ...candidate, title: typeof title === 'string' ? title : '', updatedAt: session.updatedAt,
         running: session.running, ...(compatible ? {} : { directoryMismatch: true as const }) }
     }))
@@ -2799,7 +2888,7 @@ export class SpaceController extends TypertRemoteService {
       if (body.kind === 'text') {
         const range = pin.anchor
         const text = range === null ? body.text : range.unit === 'line'
-          ? body.text.split('\n').slice(range.start, range.end).join('\n') : range.unit === 'char'
+          ? body.text.split(/\r\n|\n|\r/).slice(range.start, range.end).join('\n') : range.unit === 'char'
             ? body.text.slice(range.start, range.end) : range.unit === 'block' && range.blockId !== undefined
               ? this.selectedBlockText(revision.blocks, range.blockId).slice(range.start, range.end) : body.text
         parts.push({ type: 'text', text })
@@ -2908,13 +2997,16 @@ export class SpaceController extends TypertRemoteService {
       }
       let sessionId: string
       if (existingSessionId !== null) {
+        this.assertExistingTaskSession(task.spaceId, existingSessionId, started.run.ownerPrincipalId, authorizer)
         const stored = await this.ctx.get('sessionPersistence')?.stat(SessionId(existingSessionId))
         const header = agents.get(SessionId(existingSessionId))?.session.header ?? stored?.header
         if (header === undefined) throw new SpaceStateError('page/not-found', 'The selected execution Session is unavailable.')
         if (mount !== null) {
           const workspace = this.ctx.get('workspaceRegistry')?.get(WorkspaceId(mount))
           if (workspace === undefined || header.cwd === undefined
-            || await realpathNormalize(header.cwd) !== workspace.path) throw new SpaceStateError('page/forbidden', 'The selected conversation belongs to another directory.')
+            || !sameHostPath(await realpathNormalize(header.cwd), workspace.path)) {
+            throw new SpaceStateError('page/forbidden', 'The selected conversation belongs to another directory.')
+          }
         }
         sessionId = existingSessionId
         await this.executionSessions.continue(sessionId, createUserMessage({ content: [{ type: 'text', text: title }],
@@ -2948,6 +3040,58 @@ export class SpaceController extends TypertRemoteService {
   }
 
   /** Report a refused directory run with a reason the client can explain in the person's language. */
+  private sameSessionStarter(starter: string, actorId: string): boolean {
+    if (starter === actorId) return true
+    const starterLocal = starter === 'owner' || this.registry.isLocalOwnerPrincipal(starter)
+    const actorLocal = actorId === 'owner' || this.registry.isLocalOwnerPrincipal(actorId)
+    return starterLocal && actorLocal
+  }
+
+  private isHostPersonForSpace(spaceId: string, actorId: string): boolean {
+    if (this.registry.hasLeftSpace(spaceId, actorId)) return false
+    const account = this.registry.getAccountScope()
+    if (account.mode === 'signed-out') return false
+    if (account.mode === 'account') {
+      if (actorId === account.principalId) return true
+      if (actorId === 'owner') {
+        return this.registry.listMembers(spaceId).some(member => member.principalId === account.principalId && member.role === 'owner')
+      }
+      return false
+    }
+    if (actorId === 'owner' || this.registry.isLocalOwnerPrincipal(actorId)) return true
+    const members = this.registry.listMembers(spaceId)
+    if (members.some(member => this.registry.isLocalOwnerPrincipal(member.principalId))) return false
+    const owners = members.filter(member => member.role === 'owner')
+    return owners.length === 1 && owners[0]?.principalId === actorId
+  }
+
+  private assertExistingTaskSession(spaceId: string, sessionId: string, agentId: string, actorId: string): void {
+    const existing = this.registry.getSessionWorkSet(sessionId) ?? this.registry.getSessionRun(sessionId)
+    if (existing !== undefined || this.registry.snapshot(spaceId, 'owner').agents.some(agent => agent.sessionId === sessionId)) {
+      this.registry.assertTaskSession(sessionId, agentId, actorId)
+      return
+    }
+    if (this.registry.hasLeftSpace(spaceId, actorId)) {
+      throw new SpaceStateError('forbidden', 'You are no longer a member of this space.')
+    }
+    if (actorId !== 'owner') {
+      const role = this.registry.listMembers(spaceId).find(member => member.principalId === actorId)?.role
+      if (role === undefined || role === 'guest') {
+        throw new SpaceStateError('forbidden', 'Only active space members may start a run.')
+      }
+    }
+    const starter = this.ctx.get('spaceRoot')?.starterOfSession(sessionId)
+    if (starter !== undefined) {
+      if (!this.sameSessionStarter(starter, actorId)) {
+        throw new SpaceStateError('page/forbidden', 'This conversation belongs to another member.')
+      }
+      return
+    }
+    if (!this.isHostPersonForSpace(spaceId, actorId)) {
+      throw new SpaceStateError('page/forbidden', 'This conversation belongs to another member.')
+    }
+  }
+
   private async refuseDirectoryRun<Result>(start: () => Promise<Result>): Promise<Result> {
     try {
       return await start()
@@ -3789,13 +3933,57 @@ export class SpaceController extends TypertRemoteService {
 
   /**
    * Detach a mount while retaining adopted page history.
-   * @param request - mount id.
+   * @param request - mount id and optional chosen replacement primary mount id (`null` leaves no user mount promoted).
    * @returns the detached mount.
    */
   @Remote('detachMount')
-  async detachMount(request: { readonly mountId: string }): Promise<{ mountId: string }> {
-    const mount = await this.registry.detachMount(request.mountId)
+  async detachMount(request: { readonly mountId: string; readonly nextPrimaryMountId?: string | null }): Promise<{ mountId: string }> {
+    const mount = await this.registry.detachMount(
+      request.mountId,
+      request.nextPrimaryMountId === undefined ? undefined : { nextPrimaryMountId: request.nextPrimaryMountId },
+    )
     return { mountId: mount.id }
+  }
+
+  /**
+   * Update the read-only / read-write access mode stored on a linked folder mount.
+   * @param request - space, mount, authorizing owner/admin, and target access mode.
+   * @returns the updated mount id and access mode.
+   */
+  @Remote('setMountAccess')
+  async setMountAccess(request: {
+    readonly spaceId: string
+    readonly mountId: string
+    readonly actorId: string
+    readonly access: 'read' | 'write'
+  }): Promise<{ mount: { id: string; access: 'read' | 'write' } }> {
+    try {
+      const mount = await this.registry.setMountAccess(request.spaceId, request.mountId, request.actorId, request.access)
+      return { mount: { id: mount.id, access: mount.access ?? 'write' } }
+    } catch (cause) {
+      throw new RemoteError('space-project/forbidden', 'The linked project access could not be changed.',
+        { spaceId: request.spaceId, mountId: request.mountId }, { cause })
+    }
+  }
+
+  /**
+   * Assign the main (primary) folder role of a Space to the chosen active linked mount.
+   * @param request - space, chosen active mount, and authorizing owner/admin.
+   * @returns the chosen primary mount id.
+   */
+  @Remote('setPrimaryMount')
+  async setPrimaryMount(request: {
+    readonly spaceId: string
+    readonly mountId: string
+    readonly actorId: string
+  }): Promise<{ mountId: string }> {
+    try {
+      const mount = await this.registry.setPrimaryMount(request.spaceId, request.mountId, request.actorId)
+      return { mountId: mount.id }
+    } catch (cause) {
+      throw new RemoteError('space-project/forbidden', 'The linked project could not be made primary.',
+        { spaceId: request.spaceId, mountId: request.mountId }, { cause })
+    }
   }
 
   /**
@@ -4671,7 +4859,12 @@ export class SpaceController extends TypertRemoteService {
           if (args.action !== 'observe' && this.ctx.get('sandboxPolicy')?.resolve({ session: agent.session }).mode === 'read-only') {
             throw new SpaceStateError('page/forbidden', 'the current conversation permits reading only')
           }
-          this.registry.assertPageAction(args.projectId, 'owner', args.action === 'observe' ? 'read' : 'write')
+          const actorId = sessionLedgerActor(this.ctx, this.registry, agent, this.requirePage(args.projectId).spaceId)
+          // A project run is authorized by the owner, who does not stand in for another member.
+          if (actorId !== 'owner' && args.action !== 'observe') {
+            throw new SpaceStateError('page/forbidden', 'project execution requires current ordinary owner authority')
+          }
+          this.registry.assertPageAction(args.projectId, actorId, args.action === 'observe' ? 'read' : 'write')
         }
         assertCaller()
         if (args.action === 'observe') {
@@ -4719,6 +4912,9 @@ export class SpaceController extends TypertRemoteService {
           if (intersectPreset(presets, permissionCeiling, presets.current(agent.session)) !== permissionCeiling) {
             throw new SpaceStateError('page/forbidden', 'the initiating conversation narrowed its review permissions')
           }
+          if (sessionLedgerActor(this.ctx, this.registry, agent, this.requirePage(args.taskId).spaceId) !== 'owner') {
+            throw new SpaceStateError('page/forbidden', 'independent review requires current ordinary owner execution authority')
+          }
         }
         const task = this.requirePage(args.taskId)
         const agreement = this.registry.snapshot(task.spaceId, 'owner').taskMeta.find(item => item.pageId === args.taskId)
@@ -4759,7 +4955,7 @@ export class SpaceController extends TypertRemoteService {
     const disposeContext = installNativeConversationContext(this.ctx, this.registry, agent, this.config.referenceListLimit)
     const audit = createOperationAudit(this.ctx, this.registry, () => {
       const set = this.registry.getSessionWorkSet(sessionId)
-      return { actorId: set?.aiMemberId ?? 'owner', authorizedBy: set?.authorizedBy ?? 'owner' }
+      return { actorId: set?.aiMemberId ?? set?.authorizedBy ?? 'owner', authorizedBy: set?.authorizedBy ?? 'owner' }
     })
     const disposeNative = this.ctx.orsusTools.install(agent, forwardedExecution(forward), undefined, audit)
     const release = agent.ctx.effect(() => async () => {

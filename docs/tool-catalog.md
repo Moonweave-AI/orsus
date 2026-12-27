@@ -6210,7 +6210,7 @@ create, edit, pause, and resume require direct-human root authority; complete an
 
 ### `schedule_create`
 
-Create a reminder in the current session that delivers prompt when it becomes due. Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron. Local times that do not exist in the zone are skipped; repeated local times fire once, at the earlier instant. After downtime, a recurring reminder delivers only its latest missed occurrence. Delivery can repeat after a crash.
+Create a scheduled task in the current session that delivers prompt when it becomes due. Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron. Local times that do not exist in the zone are skipped; repeated local times fire once, at the earlier instant. After downtime, a recurring scheduled task delivers only its latest missed occurrence. Delivery can repeat after a crash.
 
 ```json
 {
@@ -6218,7 +6218,7 @@ Create a reminder in the current session that delivers prompt when it becomes du
   "properties": {
     "prompt": {
       "type": "string",
-      "description": "Reminder content to present when the target becomes due."
+      "description": "Content to present when the target becomes due."
     },
     "title": {
       "type": "string",
@@ -6230,7 +6230,7 @@ Create a reminder in the current session that delivers prompt when it becomes du
     },
     "review_required": {
       "type": "boolean",
-      "description": "Set true when proposing a reminder for user review. It stays paused until the user enables it. Omit for an immediately active reminder."
+      "description": "Set true when proposing a scheduled task for user review. It stays paused until the user enables it. Omit for an immediately active scheduled task."
     },
     "every_seconds": {
       "type": "number",
@@ -6341,7 +6341,7 @@ Source: [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/to
 
 ### `schedule_delete`
 
-Delete a reminder in the current session, active or inactive. Deletion does not retract a reminder message that is already queued.
+Delete a scheduled task in the current session, active or inactive. Deletion does not retract a message that is already queued.
 
 ```json
 {
@@ -6362,7 +6362,7 @@ Source: [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/to
 
 ### `schedule_list`
 
-List the active reminders in the current session.
+List the active scheduled tasks in the current session.
 
 ```json
 {
@@ -6375,7 +6375,7 @@ Source: [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/to
 
 ### `schedule_update`
 
-Change a reminder in place, keeping its id. Supply a new title, prompt, or at most one timing parameter; omitted fields keep their stored values. To change a relative delay, create a new reminder.
+Change a scheduled task in place, keeping its id. Supply a new title, prompt, or at most one timing parameter; omitted fields keep their stored values. To change a relative delay, create a new scheduled task.
 
 ```json
 {
@@ -6391,7 +6391,7 @@ Change a reminder in place, keeping its id. Supply a new title, prompt, or at mo
     },
     "prompt": {
       "type": "string",
-      "description": "New reminder content."
+      "description": "New content."
     },
     "every_seconds": {
       "type": "number",
@@ -6846,7 +6846,7 @@ The five read-only tools hide provider cursors and authorize every result from t
 
 ### `dispatch_harness`
 
-Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover.
+Start another command-line agent (Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Cursor, Grok and more; see list_harnesses) as a worker on one part of the current task. It runs in this folder under this Session's approvals while you keep working, and its result reaches you as a message; do not poll or repeat its work. The worker does not see this conversation, so give it everything it needs in the prompt.
 
 ```json
 {
@@ -6854,61 +6854,25 @@ Dispatch a task through the multi-harness scheduler with concurrency pooling, ca
   "properties": {
     "description": {
       "type": "string",
-      "description": "Short (3-6 word) label describing this task."
+      "description": "Short (3-6 word) name of the task, shown to the person."
     },
     "prompt": {
       "type": "string",
-      "description": "Complete self-contained task prompt for the selected harness."
+      "description": "Complete self-contained task for the worker."
     },
     "harness": {
       "type": "string",
-      "description": "Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id)."
-    },
-    "required_capabilities": {
-      "type": "array",
-      "description": "Optional capabilities required from candidate harnesses.",
-      "items": {
-        "type": "string",
-        "enum": [
-          "streaming",
-          "worktree",
-          "steer",
-          "approvalForwarding",
-          "mcp",
-          "structuredDiff"
-        ]
-      }
-    },
-    "priority": {
-      "type": "string",
-      "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
-      "enum": [
-        "urgent",
-        "high",
-        "normal",
-        "low"
-      ]
+      "description": "CLI agent id from list_harnesses, e.g. claude-code, codex, gemini-cli, grok."
     },
     "isolate_worktree": {
       "type": "boolean",
-      "description": "Provision an isolated Git worktree and branch for this run."
-    },
-    "allow_failover": {
-      "type": "boolean",
-      "description": "Fail over automatically to the next healthy harness on startup/quota error (default true)."
-    },
-    "cwd": {
-      "type": "string",
-      "description": "Optional working directory override."
-    },
-    "budget_usd": {
-      "type": "number",
-      "description": "Optional USD budget cap for this run."
+      "description": "Run in a separate Git worktree and branch, for workers that edit the same files."
     }
   },
   "required": [
     "description",
-    "prompt"
+    "prompt",
+    "harness"
   ]
 }
 ```
@@ -6973,7 +6937,7 @@ Source: [`packages/subagent/tool-subagent/src/harness-tools.ts`](../packages/sub
 
 ### `list_harnesses`
 
-List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization.
+List the command-line agents installed on this computer and switched on (Claude Code, Codex, Gemini CLI and others), with their health, version and sign-in state.
 
 ```json
 {
@@ -7078,7 +7042,7 @@ Inspect and control multi-harness scheduled runs and fan-out groups: list active
     },
     "message": {
       "type": "string",
-      "description": "Steering instruction message (required for steer)."
+      "description": "Message for the worker (required for steer); a finished worker starts another turn with it."
     }
   },
   "required": [

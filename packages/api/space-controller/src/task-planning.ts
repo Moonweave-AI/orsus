@@ -9,6 +9,7 @@ import { SpaceStateError } from '@moonweaveai/orsus-space'
 import type SpaceRegistry from '@moonweaveai/orsus-space'
 import { defineDomain, domainTable, type KvTable } from '@moonweaveai/orsus-storage-domain'
 import { defineTool } from '@moonweaveai/orsus-tools'
+import type {} from '@moonweaveai/orsus-workspace'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 
@@ -31,8 +32,10 @@ const draftParameters = {
       properties: { title: text, acceptance: { type: 'array', items: { type: 'string' } } } } } } },
 } as const
 
-function identity(record: Assignment): SessionId {
-  const hex = createHash('sha256').update(JSON.stringify([record.taskId, record.actorId, record.plannerId])).digest('hex')
+function identity(record: Assignment, generation: number): SessionId {
+  // Generation 0 keeps the identity of planning Sessions stored before deleted ones were replaced.
+  const hex = createHash('sha256').update(JSON.stringify([record.taskId, record.actorId, record.plannerId,
+    ...(generation === 0 ? [] : [generation])])).digest('hex')
   return SessionId(`${prefix}${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`)
 }
 
@@ -208,7 +211,10 @@ export class TaskPlanningSessions {
    */
   start(request: DraftRequest, actorId: string, signal: AbortSignal): Promise<{ sessionId: SessionId }> {
     const record: Assignment = { taskId: request.taskId, plannerId: request.plannerId, actorId }
-    const id = identity(record)
+    const deleted: readonly SessionId[] = this.ctx.get('workspaceRegistry')?.deletedSessionIds ?? []
+    let generation = 0
+    let id = identity(record, generation)
+    while (deleted.includes(id)) id = identity(record, ++generation)
     const previous = this.pending.get(id)
     const admission = (previous ?? Promise.resolve()).catch(() => undefined).then(() => this.admit(id, record, request, signal))
     this.pending.set(id, admission)
@@ -234,15 +240,19 @@ export class TaskPlanningSessions {
       await assignments.put(id, record)
     }
     signal.throwIfAborted()
-    this.authorize(record)
+    const { task: plannedTask } = this.authorize(record)
     if (agents.get(id) === undefined && await persistence.stat(id) === undefined) {
       const created = await sessions.create({ sessionId: id })
       if (created.sessionId !== id) throw new SpaceStateError('page/forbidden', 'Task planning did not retain its Session identity.')
+      if (record.actorId !== 'owner') {
+        await this.ctx.get('spaceRoot')?.noteSessionStarter(plannedTask.spaceId, id, record.actorId)
+      }
     }
     const restored = await sessions.resolveAgent(id)
     if ('error' in restored) throw new SpaceStateError('page/forbidden', restored.error.message)
     const agent = agents.get(id)
     if (agent === undefined || !await this.install(agent)) throw new SpaceStateError('page/forbidden', 'The task planner could not be restored.')
+    sessions.markWork(agent.session, { kind: 'task', ref: record.taskId })
     const promptId = brandString<SessionRequestId>(`task-planning:${request.requestId}`)
     const original = [...agent.inbox.nextTurn, ...agent.inbox.nextStep, ...agent.session.deriveMessages()]
       .some(message => message.role === 'user' && message.source.kind === 'user' && 'rpcId' in message.source && message.source.rpcId === promptId)
@@ -250,7 +260,6 @@ export class TaskPlanningSessions {
     if (original) return { sessionId: id }
     const current = this.registry.structuredPlan(task.id, record.actorId)
     if (current.revision !== request.expectedRevision) throw new SpaceStateError('page/revision-conflict', 'The task plan changed before drafting.')
-    if (agent.status === 'running') throw new SpaceStateError('page/revision-conflict', 'The task planner is still responding.')
     const selected = await this.resolveModel(member.modelId)
     const planner = this.installed.get(agent)
     const permissionPresets = this.ctx.get('permissionPresets')

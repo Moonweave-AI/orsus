@@ -13,13 +13,15 @@ import type { CredentialProvider, CredentialUsage } from '@moonweaveai/orsus-cre
 import type { EgressPosture, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import type { ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-experimental-workforce'
+import { launchEnvironmentOf } from '@moonweaveai/orsus-launch-environment'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import { startDnsForwarder, type DnsForwarderHandle } from './dns.ts'
+import { hasNetwork, hasVpnTunnel, HostRoute, type HostNetwork } from './host-route.ts'
 import { EgressError } from './errors.ts'
 import { startForwardProxy, type ForwardProxyHandle } from './forward-proxy.ts'
 import { startGatewayServer, type GatewayServerHandle } from './gateway.ts'
-import { evaluateEgressDomain, isNonPublicIpAddress, isValidServiceName, normalizeDomainList, resolvePolicyRequest } from './policy.ts'
-import type { EgressPolicyDomain } from './schema.ts'
+import { admitAnswers, evaluateEgressDomain, isValidServiceName, normalizeDomainList, resolvePolicyRequest, type ResolvedAnswers, type VpnAccess } from './policy.ts'
+import type { EgressHostDomain, EgressPolicyDomain } from './schema.ts'
 import { environmentSocketPaths, socketFilesIn } from './sockets.ts'
 import type {
   AddressConnector,
@@ -32,6 +34,7 @@ import type {
   EgressBrowsingGrant,
   EgressAuditFilter,
   EgressDecision,
+  EgressNetworkStatus,
   EgressPolicyRecord,
   EgressPolicyRequest,
   EgressPolicyWidening,
@@ -52,6 +55,10 @@ export interface EgressServiceOptions {
   readonly ctx: Context
   /** Opened `egress_policy` storage domain. */
   readonly domain: EgressPolicyDomain
+  /** Opened `egress_host` storage domain holding the person's VPN permission. */
+  readonly hostDomain: EgressHostDomain
+  /** Operating system whose proxy and VPN settings are followed. */
+  readonly network?: HostNetwork | undefined
   /** Host credential service resolved per gateway request. */
   readonly credentials: CredentialProvider
   /** Validated deployment settings. */
@@ -77,6 +84,9 @@ interface ActiveAttachment {
   readonly teardown: () => Promise<void>
 }
 
+/** Row of the `egress_vpn_consent` table: the permission belongs to this PC. */
+const THIS_PC = 'this-pc'
+
 /** Policy principal prefix of a resident-owned environment. */
 const RESIDENT_PRINCIPAL_PREFIX = 'resident:'
 
@@ -90,6 +100,15 @@ export class EgressServiceImpl implements EgressService {
   private readonly dialUpstream: UpstreamDialer | undefined
   private readonly connectAddress: AddressConnector | undefined
   private readonly dnsResolver: DnsResolver
+  private readonly route: HostRoute
+  private readonly hostDomain: EgressHostDomain
+  private readonly network: HostNetwork
+  /** Class of the latest name lookup of an environment. */
+  private answers: ResolvedAnswers = 'public'
+  private readonly vpn: VpnAccess = {
+    allowed: () => this.vpnConsented(),
+    seen: (answers) => { this.answers = answers },
+  }
 
   private readonly policies = new Map<string, EgressPolicyRecord>()
   private readonly taintedEnvironments = new Set<string>()
@@ -108,6 +127,9 @@ export class EgressServiceImpl implements EgressService {
    */
   constructor(options: EgressServiceOptions) {
     this.ctx = options.ctx
+    this.network = options.network ?? {}
+    this.route = HostRoute.fromLaunch(launchEnvironmentOf(options.ctx), this.network)
+    this.hostDomain = options.hostDomain
     this.domain = options.domain
     this.credentials = options.credentials
     this.spec = options.spec
@@ -115,6 +137,39 @@ export class EgressServiceImpl implements EgressService {
     this.dialUpstream = options.dialUpstream
     this.connectAddress = options.connectAddress
     this.dnsResolver = options.dnsResolver ?? defaultDnsResolver
+  }
+
+  /** @inheritdoc */
+  async networkStatus(): Promise<EgressNetworkStatus> {
+    this.assertOpen()
+    const { via, problem } = await this.route.inspect()
+    const vpnConsent = this.vpnConsented()
+    const interfaces = this.network.interfaces
+    const cause = problem
+      ?? (via === 'direct' && !hasNetwork(interfaces?.()) ? 'offline' : undefined)
+      ?? (this.answers === 'vpn' && !vpnConsent ? 'vpn-consent' : undefined)
+      ?? (this.answers === 'unresolved' && !vpnConsent && via === 'proxy' ? 'proxy-dns-consent' : undefined)
+    if (cause !== undefined) return { route: 'none', cause, vpnConsent }
+    if (via === 'proxy') return { route: 'proxy', vpnConsent }
+    return { route: this.answers === 'vpn' || hasVpnTunnel(interfaces?.()) ? 'vpn' : 'direct', vpnConsent }
+  }
+
+  /** @inheritdoc */
+  async setVpnConsent(allowed: boolean): Promise<void> {
+    this.assertOpen()
+    const updatedAt = this.clock.now().getTime()
+    await this.hostDomain.transaction((tx) => { tx.table('egress_vpn_consent').put(THIS_PC, { allowed, updatedAt }) })
+    if (!allowed) for (const environmentId of this.attachments.keys()) this.revalidateAttachment(environmentId as EnvironmentId)
+  }
+
+  /** @inheritdoc */
+  async hostProxy(url: URL): Promise<string | undefined> {
+    this.assertOpen()
+    return await this.route.proxyFor(url)
+  }
+
+  private vpnConsented(): boolean {
+    return this.hostDomain.table('egress_vpn_consent').get(THIS_PC)?.allowed === true
   }
 
   /**
@@ -422,8 +477,10 @@ export class EgressServiceImpl implements EgressService {
     }
 
     const addresses = await this.dnsResolver(decision.host, signal)
-    if (addresses.some(isNonPublicIpAddress)) {
-      const message = `Egress denied for '${decision.host}': the name resolves to a private or internal address.`
+    try {
+      admitAnswers(decision.host, addresses, this.vpn)
+    } catch (error: unknown) {
+      if (!(error instanceof EgressError)) throw error
       this.recordAudit({
         component: 'dns',
         environmentId,
@@ -433,10 +490,10 @@ export class EgressServiceImpl implements EgressService {
         decision: 'deny',
         posture: decision.effectivePosture,
         tainted: decision.tainted,
-        errorCode: 'EGRESS_DENIED',
-        reason: message,
+        errorCode: error.code,
+        reason: error.message,
       })
-      throw new EgressError(message, 'EGRESS_DENIED', { environmentId, domain: decision.host })
+      throw new EgressError(error.message, error.code, { environmentId, domain: decision.host })
     }
     return addresses
   }
@@ -482,6 +539,7 @@ export class EgressServiceImpl implements EgressService {
         recordAudit: (event) => { this.recordAudit(event) },
         authorizeCredential: credential => this.residentCredentialRefusal(request.environmentId, credential),
         dialUpstream: this.dialUpstream,
+        route: this.route,
       })
       if (signal?.aborted) throw abortError(signal)
 
@@ -494,6 +552,8 @@ export class EgressServiceImpl implements EgressService {
         recordAudit: (event) => { this.recordAudit(event) },
         resolveHost: this.dnsResolver,
         connectAddress: this.connectAddress,
+        route: this.route,
+        vpn: this.vpn,
       })
       if (signal?.aborted) throw abortError(signal)
 

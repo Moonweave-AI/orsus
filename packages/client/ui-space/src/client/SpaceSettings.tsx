@@ -1,6 +1,6 @@
 /** Space identity, folder connections, and lifecycle actions. */
 import { useId, useState, type ReactNode } from 'react'
-import { Button, IconFolderOpenOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
+import { ErrorBar, Button, IconFolderOpenOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
   Input, Modal, SegmentedTabs, Switch, Toast, EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
@@ -232,7 +232,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
             onChange={(event) => { setTyped(event.target.value) }} />
           {nameMismatch && <p id={`${id}-mismatch`} className={settingsCss.error} role="status">{t('space.deleteNameMismatch')}</p>}
         </>}
-        {lifecycleFailed && <p className={settingsCss.error} role="alert">{t('space.actionError')}</p>}
+        {lifecycleFailed && <ErrorBar>{t('space.actionError')}</ErrorBar>}
       </form>
     </Modal>}
     {outcome !== undefined && intent === undefined && <Toast

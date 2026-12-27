@@ -49,6 +49,10 @@ export interface HostAutomationRuleView {
   readonly updatedAt: number
   /** Why a rule that uses a connected app cannot run now. */
   readonly unavailable?: string | undefined
+  /** The agent step asks the person first, because of the rule or the agent. */
+  readonly holds?: 'rule' | 'agent' | undefined
+  /** Runs the agent of the rule took today and its daily limit. */
+  readonly today?: { readonly used: number; readonly limit: number } | undefined
   /** Where the rule came from; may name the Session and resident that made it. */
   readonly origin?: object | undefined
 }
@@ -77,6 +81,12 @@ export interface HostAutomationRun {
   }[]
 }
 
+interface RuleEditor {
+  readonly principal: string
+  readonly byAgent?: boolean | undefined
+  readonly approveExternal?: boolean | undefined
+}
+
 /** Structural view of `ctx.automations` bridged by workspace-work. */
 export interface AutomationsServicePort {
   create(
@@ -92,7 +102,7 @@ export interface AutomationsServicePort {
       readonly project?: string | undefined
       readonly notify?: boolean | undefined
     },
-    editor: { readonly principal: string; readonly approveExternal?: boolean | undefined },
+    editor: RuleEditor,
   ): Promise<HostAutomationRuleView>
   update(
     id: string,
@@ -106,10 +116,10 @@ export interface AutomationsServicePort {
       readonly project?: string | null | undefined
       readonly notify?: boolean | null | undefined
     },
-    editor: { readonly principal: string; readonly approveExternal?: boolean | undefined },
+    editor: RuleEditor,
     expectedRevision?: number,
   ): Promise<HostAutomationRuleView>
-  remove(id: string, editor: { readonly principal: string }, expectedRevision?: number): Promise<void>
+  remove(id: string, editor: RuleEditor, expectedRevision?: number): Promise<void>
   get(id: string): HostAutomationRuleView | undefined
   list(scopePage?: string): readonly HostAutomationRuleView[]
   previewRunNow(id: string): {
@@ -120,7 +130,7 @@ export interface AutomationsServicePort {
   }
   runNow(
     id: string,
-    editor: { readonly principal: string; readonly approveExternal?: boolean | undefined },
+    editor: RuleEditor,
     confirmedRevision: number,
     pageId?: string,
   ): Promise<HostAutomationRun>
@@ -153,10 +163,19 @@ export interface AutomationsServicePort {
   /** Facts about a rule's runs that survive pruning; an engine without them answers nothing. */
   stats?(id: string): {
     readonly lastRun?: { readonly id: string; readonly at: number; readonly outcome: string } | undefined
+    readonly runRevision?: number | undefined
     readonly runs30d: number
     readonly days?: Readonly<Record<string, number>> | undefined
   }
   onRun(listener: (change: { readonly runId: string; readonly ruleId: string }) => void): () => void
+  /** Changes from Session tools that bypass workspace actions and do not start runs. */
+  onDraftChange?(listener: (change: {
+    readonly spaceId: string
+    readonly id: string
+    readonly revision: number
+    readonly schedule: boolean
+    readonly removed: boolean
+  }) => void): () => void
 }
 
 function summarizeSchedule(entity: WorkspaceEntity): EntitySummary {
@@ -335,13 +354,24 @@ function hasExternalAction(actions: readonly Record<string, unknown>[] | undefin
     || a['kind'] === 'app-call')
 }
 
-function editorOptions(
+function agentWrite(actor: WorkspaceActor): boolean {
+  return actor.kind === 'agent' || actor.agentAuthored === true
+}
+
+/**
+ * Carry the tool author through operations under a member principal, including project cascades.
+ * @param actor - workspace caller.
+ * @param actions - actions shown for approval.
+ * @param approveExternal - whether the member gave standing approval.
+ * @returns the editor passed to the automation engine.
+ */
+export function automationEditor(
   actor: WorkspaceActor,
-  actions: readonly Record<string, unknown>[] | undefined,
-  approveExternal: boolean | undefined,
-): { readonly principal: string; readonly approveExternal?: boolean } {
-  // Approval of outside actions is a member's explicit decision; an agent never approves what it wrote.
-  return actor.kind === 'human' && approveExternal === true && hasExternalAction(actions)
+  actions?: readonly Record<string, unknown>[],
+  approveExternal?: boolean,
+): RuleEditor {
+  if (agentWrite(actor)) return { principal: actor.id, byAgent: true }
+  return approveExternal === true && hasExternalAction(actions)
     ? { principal: actor.id, approveExternal: true }
     : { principal: actor.id }
 }
@@ -388,6 +418,7 @@ function synthesizeActions(
   owner: string | undefined,
   actor: WorkspaceActor,
   title: string,
+  tokenBudget: number,
 ): Record<string, unknown>[] {
   const textBody = (instruction ?? '').trim() || title
   if (explicit !== undefined && explicit.length > 0) {
@@ -399,7 +430,7 @@ function synthesizeActions(
       resident: owner,
       instruction: textBody,
       autonomyCap: 2,
-      budgetCap: 1,
+      budgetCap: tokenBudget,
     }]
   }
   return [{
@@ -470,8 +501,11 @@ function ruleLabel(rule: HostAutomationRuleView, meta: RuleUiMeta | undefined): 
     : formatTriggerSummary(rule.trigger)
 }
 
-function ruleRev(rule: HostAutomationRuleView, runCount: number): number {
-  return rule.revision * 1000 + runCount
+const HISTORY_LIMIT = 20
+
+/** Start above every cached revision that included only the length of the history page. */
+function ruleRev(rule: Pick<HostAutomationRuleView, 'revision'>, runRevision: number): number {
+  return rule.revision * 1000 + HISTORY_LIMIT + 1 + runRevision
 }
 
 function sanitizeAutomationTitle(
@@ -499,9 +533,10 @@ function ruleToEntity(
   rule: HostAutomationRuleView,
   runs: readonly HostAutomationRun[],
   meta: RuleUiMeta | undefined,
-  resolveRunTitle?: ResolveRunTitlePort,
-  stats?: ReturnType<NonNullable<AutomationsServicePort['stats']>>,
+  resolveRunTitle: ResolveRunTitlePort | undefined,
+  version: { rev: number; stats: ReturnType<NonNullable<AutomationsServicePort['stats']>> | undefined },
 ): WorkspaceEntity {
+  const { rev, stats } = version
   const isSchedule = rule.trigger['kind'] === 'schedule'
   const summary = ruleLabel(rule, meta)
   const instruction = ruleInstructionOf(rule, meta?.instruction)
@@ -510,7 +545,7 @@ function ruleToEntity(
   const title = sanitizeAutomationTitle(spaceOf(rule), rule.name, owner, isSchedule ? SCHEDULE_KIND : AUTOMATION_KIND, resolveRunTitle)
   const base: Record<string, JsonValue> = {
     id: EntityId(rule.id),
-    rev: ruleRev(rule, runs.length),
+    rev,
     createdAt: rule.createdAt,
     title,
     owner,
@@ -526,6 +561,8 @@ function ruleToEntity(
     ...(stats?.days === undefined || Object.keys(stats.days).length === 0 ? {} : { runDays: toJson(stats.days) }),
     ...(stats?.lastRun === undefined ? {} : { lastRun: toJson(stats.lastRun) }),
     ...(rule.unavailable === undefined ? {} : { unavailable: rule.unavailable }),
+    ...(rule.holds === undefined ? {} : { holds: rule.holds }),
+    ...(rule.today === undefined ? {} : { today: toJson(rule.today) }),
     ...(rule.project === undefined ? {} : { project: rule.project }),
     ...(instruction === undefined ? {} : { instruction }),
     ...(isSchedule
@@ -631,6 +668,7 @@ const RULE_KEYS = {
  * @param now - clock in epoch milliseconds.
  * @param getAutomations - optional getter returning live `ctx.automations` when mounted.
  * @param resolveRunTitle - optional host port resolving human-readable titles for opaque or UUID-prefixed inputs.
+ * @param tokenBudget - total tokens per generated agent action.
  * @returns one disposer that removes every registration.
  */
 export function registerAutomations(
@@ -639,24 +677,42 @@ export function registerAutomations(
   now: () => number,
   getAutomations?: () => AutomationsServicePort | undefined,
   resolveRunTitle?: ResolveRunTitlePort,
+  tokenBudget = 65_536,
 ): () => void {
   const { of: metaOf, save: saveMeta, forget: forgetMeta } = ruleMetaStore(domain)
 
   const liveEngine = (): AutomationsServicePort | undefined => getAutomations?.()
 
+  // Optional engines without durable counters still deliver every transition while attached.
+  const changes = new Map<string, number>()
+  const versionOf = (rule: HostAutomationRuleView, engine: AutomationsServicePort | undefined, changed = false) => {
+    const stats = engine?.stats?.(rule.id)
+    const counter = stats?.runRevision ?? (changes.get(rule.id) ?? 0) + (changed ? 1 : 0)
+    if (changed && stats?.runRevision === undefined) changes.set(rule.id, counter)
+    return { rev: ruleRev(rule, counter), stats }
+  }
+
   let runUnsubscribe: (() => void) | undefined
+  let draftUnsubscribe: (() => void) | undefined
   let subscribedEngine: AutomationsServicePort | undefined
   const ensureRunSubscription = (): void => {
     const engine = liveEngine()
     if (engine === undefined || engine === subscribedEngine) return
     runUnsubscribe?.()
+    draftUnsubscribe?.()
     subscribedEngine = engine
+    draftUnsubscribe = engine.onDraftChange?.((change) => {
+      const kind = change.schedule ? SCHEDULE_KIND : AUTOMATION_KIND
+      const counter = engine.stats?.(change.id).runRevision ?? changes.get(change.id) ?? 0
+      const rev = ruleRev(change, counter) + (change.removed ? 1 : 0)
+      workspace.announce(change.spaceId, [{ kind, id: EntityId(change.id), rev, op: change.removed ? 'drop' : 'put' }])
+    })
     runUnsubscribe = engine.onRun((change) => {
       const rule = engine.get(change.ruleId)
       if (rule === undefined) return
-      const runs = engine.runs({ ruleId: rule.id, limit: 20 })
+      const { rev } = versionOf(rule, engine, true)
       const kind = rule.trigger['kind'] === 'schedule' ? SCHEDULE_KIND : AUTOMATION_KIND
-      workspace.announce(spaceOf(rule), [{ kind, id: EntityId(rule.id), rev: ruleRev(rule, runs.length), op: 'put' }])
+      workspace.announce(spaceOf(rule), [{ kind, id: EntityId(rule.id), rev, op: 'put' }])
     })
   }
   const requireEngine = (): AutomationsServicePort => {
@@ -676,7 +732,7 @@ export function registerAutomations(
     ensureRunSubscription()
     const matching = engine.list(actor.spaceId)
       .filter(rule => (kind === SCHEDULE_KIND) === (rule.trigger['kind'] === 'schedule'))
-      .map(rule => ruleToEntity(rule, engine.runs({ ruleId: rule.id, limit: 20 }), metaOf(rule), resolveRunTitle, engine.stats?.(rule.id)))
+      .map(rule => ruleToEntity(rule, hostRuns(engine, rule), metaOf(rule), resolveRunTitle, versionOf(rule, engine)))
     return pageEntities(matching, filter)
   }
 
@@ -690,18 +746,18 @@ export function registerAutomations(
     const rule = engine.get(entityId)
     if (rule === undefined || spaceOf(rule) !== actor.spaceId) return undefined
     if ((kind === SCHEDULE_KIND) !== (rule.trigger['kind'] === 'schedule')) return undefined
-    return ruleToEntity(rule, engine.runs({ ruleId: rule.id, limit: 20 }), metaOf(rule), resolveRunTitle, engine.stats?.(rule.id))
+    return ruleToEntity(rule, hostRuns(engine, rule), metaOf(rule), resolveRunTitle, versionOf(rule, engine))
   }
 
   const hostRuns = (engine: AutomationsServicePort, rule: HostAutomationRuleView): readonly HostAutomationRun[] =>
-    engine.runs({ ruleId: rule.id, limit: 20 })
+    engine.runs({ ruleId: rule.id, limit: HISTORY_LIMIT })
 
   const putOutcome = (
     kind: RuleKind,
     rule: HostAutomationRuleView,
     runs: readonly HostAutomationRun[],
   ): { readonly value: WorkspaceEntity; readonly patches: EntityPatch[] } => {
-    const entity = ruleToEntity(rule, runs, metaOf(rule), resolveRunTitle, liveEngine()?.stats?.(rule.id))
+    const entity = ruleToEntity(rule, runs, metaOf(rule), resolveRunTitle, versionOf(rule, liveEngine()))
     return { value: entity, patches: [{ kind, id: entity.id, rev: entity.rev, op: 'put' }] }
   }
 
@@ -730,8 +786,8 @@ export function registerAutomations(
     name: spec.title,
     trigger: spec.trigger,
     ...(input.conditions === undefined ? {} : { conditions: input.conditions }),
-    actions: synthesizeActions(input.actions, input.instruction, input.owner, actor, spec.title),
-    enabled: spec.enabled,
+    actions: synthesizeActions(input.actions, input.instruction, input.owner, actor, spec.title, tokenBudget),
+    enabled: !agentWrite(actor) && spec.enabled,
     overlap: input.overlap ?? 'skip',
     ...(input.project === undefined ? {} : { project: input.project }),
     notify: input.notify ?? true,
@@ -764,7 +820,7 @@ export function registerAutomations(
       async apply() {
         let rule: HostAutomationRuleView
         try {
-          rule = await engine.create(wanted, editorOptions(actor, wanted.actions, input.approveExternal))
+          rule = await engine.create(wanted, automationEditor(actor, wanted.actions, input.approveExternal))
         } catch (error: unknown) {
           translateHostError(error)
         }
@@ -808,7 +864,7 @@ export function registerAutomations(
             overlap: source.overlap ?? 'skip',
             ...(source.project === undefined ? {} : { project: source.project }),
             ...(source.notify === undefined ? {} : { notify: source.notify }),
-          }, editorOptions(actor, source.actions, false))
+          }, automationEditor(actor, source.actions, false))
         } catch (error: unknown) {
           translateHostError(error)
         }
@@ -847,12 +903,14 @@ export function registerAutomations(
     const nextTrigger = patch.triggerSpec !== undefined || rewritten
       ? trigger.parse(trigger.input ?? ruleLabel(before, priorMeta), patch.triggerSpec)
       : canonicalJson(zoned) === canonicalJson(before.trigger) ? undefined : zoned
-    const instruction = patch.instruction ?? undefined
-    const actionOwner = patch.owner ?? priorMeta?.owner
+    const instruction = patch.instruction === undefined ? ruleInstructionOf(before, priorMeta?.instruction) : patch.instruction ?? undefined
+    const actionOwner = nextOwner
+    const previous = before.actions.find(action => action['kind'] === 'ask-resident')
+    const budget = typeof previous?.['budgetCap'] === 'number' ? previous['budgetCap'] : tokenBudget
     const nextActions = patch.actions !== undefined
-      ? synthesizeActions(patch.actions, instruction, actionOwner, actor, nextTitle)
+      ? synthesizeActions(patch.actions, instruction, actionOwner, actor, nextTitle, budget)
       : patch.instruction !== undefined || patch.owner !== undefined
-        ? synthesizeActions(undefined, instruction, actionOwner, actor, nextTitle)
+        ? synthesizeActions(undefined, instruction, actionOwner, actor, nextTitle, budget)
         : undefined
     const effectiveActions = nextActions ?? before.actions
     const external = hasExternalAction(effectiveActions)
@@ -881,7 +939,7 @@ export function registerAutomations(
             ...(patch.overlap === undefined || patch.overlap === null ? {} : { overlap: patch.overlap }),
             ...(patch.project === undefined ? {} : { project: patch.project }),
             ...(patch.notify === undefined ? {} : { notify: patch.notify }),
-          }, editorOptions(actor, nextActions ?? before.actions, patch.approveExternal), before.revision)
+          }, automationEditor(actor, nextActions ?? before.actions, patch.approveExternal), before.revision)
         } catch (error: unknown) {
           translateHostError(error)
         }
@@ -926,7 +984,7 @@ export function registerAutomations(
       async apply() {
         try {
           // A member who switches a rule on may approve its outside actions with the same step.
-          const editor = editorOptions(actor, before.actions, enabled ? approveExternal : undefined)
+          const editor = automationEditor(actor, before.actions, enabled ? approveExternal : undefined)
           const updated = await engine.update(before.id, { enabled }, editor, before.revision)
           return putOutcome(kind, updated, hostRuns(engine, updated))
         } catch (error: unknown) {
@@ -939,18 +997,18 @@ export function registerAutomations(
 
   const planEngineDelete = (kind: RuleKind, engine: AutomationsServicePort, actor: WorkspaceActor, ruleId: string) => {
     const before = engineRule(engine, kind, ruleId, actor)
-    const snapshot = ruleToEntity(before, hostRuns(engine, before), metaOf(before), resolveRunTitle, engine.stats?.(before.id))
+    const snapshot = ruleToEntity(before, hostRuns(engine, before), metaOf(before), resolveRunTitle, versionOf(before, engine))
     return {
       target: { kind, id: EntityId(before.id), label: before.name },
       text: { key: RULE_KEYS[kind].deleted, params: { title: before.name } },
       async apply() {
         try {
-          await engine.remove(before.id, { principal: actor.id }, before.revision)
+          await engine.remove(before.id, automationEditor(actor), before.revision)
         } catch (error: unknown) {
           translateHostError(error)
         }
         await forgetMeta(before)
-        const patches: EntityPatch[] = [{ kind, id: snapshot.id, rev: snapshot.rev + 1, op: 'drop' }]
+        const patches: EntityPatch[] = [{ kind, id: snapshot.id, rev: versionOf(before, engine).rev + 1, op: 'drop' }]
         return { value: snapshot, patches }
       },
     }
@@ -1271,7 +1329,7 @@ export function registerAutomations(
             const paused: { readonly rule: HostAutomationRuleView; readonly next: HostAutomationRuleView }[] = []
             try {
               for (const rule of enabled) {
-                const next = await engine.update(rule.id, { enabled: false }, { principal: actor.id }, rule.revision)
+                const next = await engine.update(rule.id, { enabled: false }, automationEditor(actor), rule.revision)
                 paused.push({ rule, next })
               }
             } catch (error: unknown) {
@@ -1288,7 +1346,7 @@ export function registerAutomations(
             }
             const patches: EntityPatch[] = paused.map(({ next }) => {
               const kind = next.trigger['kind'] === 'schedule' ? SCHEDULE_KIND : AUTOMATION_KIND
-              const entity = ruleToEntity(next, hostRuns(engine, next), metaOf(next), resolveRunTitle, engine.stats?.(next.id))
+              const entity = ruleToEntity(next, hostRuns(engine, next), metaOf(next), resolveRunTitle, versionOf(next, engine))
               return { kind, id: entity.id, rev: entity.rev, op: 'put' }
             })
             return { value: { pausedIds: paused.map(entry => entry.next.id), count: paused.length }, patches }
@@ -1321,7 +1379,7 @@ export function registerAutomations(
           async apply() {
             try {
               const preview = engine.previewRunNow(rule.id)
-              await engine.runNow(rule.id, { principal: actor.id }, preview.revision)
+              await engine.runNow(rule.id, automationEditor(actor), preview.revision)
               const refreshed = engine.get(rule.id) ?? rule
               return putOutcome(input.kind, refreshed, hostRuns(engine, rule))
             } catch (error: unknown) {
@@ -1373,7 +1431,7 @@ export function registerAutomations(
       plan(input, actor) {
         const engine = requireEngine()
         // The answer carries the secret, which must reach neither a model nor a Session log.
-        if (actor.kind !== 'human') throw new WorkspaceActionInvalid({ key: 'automation.secret-people-only' })
+        if (agentWrite(actor)) throw new WorkspaceActionInvalid({ key: 'automation.secret-people-only' })
         const renew = input.renew === true
         return {
           target: { kind: AUTOMATION_KIND, id: EntityId('webhook-secret'), label: 'Webhook' },
@@ -1436,6 +1494,7 @@ export function registerAutomations(
   ]
   return () => {
     runUnsubscribe?.()
+    draftUnsubscribe?.()
     for (const dispose of disposers.toReversed()) dispose()
   }
 }

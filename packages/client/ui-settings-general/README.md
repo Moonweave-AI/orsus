@@ -9,6 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
+The credentials address opens the registered credential references section.
+
 Open Settings from the sidebar, the account menu, or the keyboard. In General, change shared preferences such as Coding Tools. Use the connection control to retry when offline, and follow first-run steps from installed features. If a local Host offers its configuration file, open it in your native text editor.
 
 ## Table of Contents

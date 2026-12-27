@@ -154,17 +154,32 @@ export function GoalSideRail({
             <span>{t(goal.krs.length === 1 ? 'countedBy.one' : 'countedBy.count', { count: goal.krs.length })}</span>
           </span>
         </kit.PropertyRow>
-        {creatorId !== undefined && (
-          <kit.PropertyRow label={t('createdBy')}>
-            <span className={css.propInlineFact}>
-              <kit.PersonAvatar
-                id={creatorId} kind={personOf(creatorId)?.kind ?? 'human'}
-                name={personOf(creatorId)?.name ?? nameOf(creatorId)} avatar={personOf(creatorId)?.avatar} size={20}
-              />
-              <span>{personOf(creatorId)?.name ?? nameOf(creatorId)}</span>
-            </span>
-          </kit.PropertyRow>
-        )}
+        {(creatorId !== undefined || goal.agentAuthored === true) && (() => {
+          const creatorPerson = creatorId === undefined ? undefined : personOf(creatorId)
+          const isAgentCreator = goal.agentAuthored === true || creatorPerson?.kind === 'agent'
+          const creatorName = goal.agentAuthored === true && creatorPerson?.kind !== 'agent'
+            ? t('agent')
+            : creatorId === undefined ? t('agent') : (creatorPerson?.name ?? nameOf(creatorId))
+          const forId = goal.forMember
+          const forName = isAgentCreator && forId !== undefined && forId !== ''
+            ? (personOf(forId)?.name ?? nameOf(forId))
+            : undefined
+          return (
+            <kit.PropertyRow label={t('createdBy')}>
+              <span className={css.propInlineFact}>
+                <kit.PersonAvatar
+                  id={goal.agentAuthored === true && creatorPerson?.kind !== 'agent' ? undefined : creatorId}
+                  kind={isAgentCreator ? 'agent' : (creatorPerson?.kind ?? 'human')}
+                  name={creatorName}
+                  avatar={goal.agentAuthored === true && creatorPerson?.kind !== 'agent' ? undefined : creatorPerson?.avatar}
+                  size={20}
+                />
+                <span>{creatorName}</span>
+                {forName !== undefined && <span className={css.metaMuted}>{t('forMember', { name: forName })}</span>}
+              </span>
+            </kit.PropertyRow>
+          )
+        })()}
         {goal.updatedAt !== undefined && (
           <kit.PropertyRow label={t('updatedAt')}>
             <span className={`${css.metaMuted} ${css.tnum}`}>{agoText(t, goal.updatedAt, now)}</span>
@@ -195,14 +210,14 @@ export function GoalSideRail({
                   {freeProjects.map(project => (
                     <button key={project.id} type="button" className={css.menuItem} role="menuitem"
                       onClick={() => { ops.linkProject(project.id, project.name); close() }}>
-                      <ProjectGlyph state={project.state} />
+                      <span className={css.menuLead} aria-hidden="true"><ProjectGlyph state={project.state} /></span>
                       <span className={`${css.grow} ${css.trunc}`}>{project.name}</span>
                     </button>
                   ))}
                   {projectQuery.trim() !== '' && !exactProject && (
                     <button type="button" className={css.menuItem} role="menuitem"
                       onClick={() => { ops.createAndLinkProject(projectQuery.trim()); setProjectQuery(''); close() }}>
-                      <IconPlusOutlineRegular size={14} />
+                      <span className={css.menuLead} aria-hidden="true"><IconPlusOutlineRegular size={14} /></span>
                       <span className={`${css.grow} ${css.trunc}`}>{t('projects.createAndLink', { name: projectQuery.trim() })}</span>
                     </button>
                   )}

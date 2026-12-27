@@ -44,3 +44,12 @@ it('ignores an in-flight result after closing authorization', async () => {
   expect(onConnected).not.toHaveBeenCalled()
   expect(finish).toHaveBeenCalledTimes(1)
 })
+
+it('renders a dismissible error bar when the authorization link uses an unsafe protocol', () => {
+  render(<FeedAuthorizationLink t={makeTranslate(en)} url="javascript:alert(1)" expiresAt={new Date(Date.now() + 60_000).toISOString()}
+    finish={vi.fn()} onConnected={vi.fn()} onFailure={vi.fn()} onClose={vi.fn()} />)
+  const alert = screen.getByRole('alert')
+  expect(alert.textContent).toBe(en.accountProtocol)
+  fireEvent.click(alert.querySelector('button')!)
+  expect(screen.queryByRole('alert')).toBeNull()
+})

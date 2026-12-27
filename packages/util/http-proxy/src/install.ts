@@ -8,6 +8,7 @@
  */
 
 import type { Dispatcher, Pool } from 'undici'
+import { createFollowingDispatcher, SystemRoute, type SystemRouteOptions } from './follow.ts'
 import {
   isSupportedProxyUrl,
   POLICY_ENV_NAMES,
@@ -50,6 +51,9 @@ export type ProxyRoute =
   | { readonly proxied: true; readonly proxy: string; readonly dispatcher: Dispatcher }
   | { readonly proxied: false }
 
+/** The followed system proxy, while one is installed; it takes the place of {@link active}. */
+let following: SystemRoute | undefined
+
 /** A route that sends nothing through a proxy, shared because it carries no per-request state. */
 const DIRECT_ROUTE: ProxyRoute = { proxied: false }
 
@@ -60,11 +64,38 @@ const DIRECT_ROUTE: ProxyRoute = { proxied: false }
  * @returns the proxied route with its proxy URL and dispatcher, or the direct route.
  */
 export function proxyRouteFor(url: URL): ProxyRoute {
+  if (following !== undefined && installed !== undefined) {
+    if (!following.fresh()) void following.refresh()
+    const followed = following.proxyFor(url)
+    return followed === undefined ? DIRECT_ROUTE : { proxied: true, proxy: followed, dispatcher: installed }
+  }
   const policy = active
   const dispatcher = installed
   if (policy === undefined || dispatcher === undefined) return DIRECT_ROUTE
   const proxy = proxyForUrl(policy, url)
   return proxy === undefined ? DIRECT_ROUTE : { proxied: true, proxy, dispatcher }
+}
+
+/** Read a followed system proxy again when the last reading is old, before asking {@link proxyRouteFor}. */
+export async function refreshProxyRoute(): Promise<void> {
+  if (following !== undefined && !following.fresh()) await following.refresh()
+}
+
+/** Route this process by the system proxy of each moment. */
+async function installSystemRoute(system: SystemRoute): Promise<() => Promise<void>> {
+  const { getGlobalDispatcher, setGlobalDispatcher } = await import('undici')
+  await system.refresh()
+  const { dispatcher, close } = await createFollowingDispatcher(system)
+  const previous = { dispatcher: getGlobalDispatcher(), installed, following, active }
+  setGlobalDispatcher(dispatcher)
+  installed = dispatcher
+  following = system
+  active = undefined
+  return async () => {
+    setGlobalDispatcher(previous.dispatcher)
+    ;({ installed, following, active } = previous)
+    await close()
+  }
 }
 
 /**
@@ -172,6 +203,17 @@ async function createPolicyDispatcher(policy: ProxyPolicy): Promise<Dispatcher> 
  * @returns a disposer restoring the previous dispatcher, policy, and environment, then closing the agent.
  */
 async function installGlobalProxy(policy: ProxyPolicy): Promise<() => Promise<void>> {
+  // A policy installed over a followed system proxy takes its place until it is disposed.
+  const followed = following
+  following = undefined
+  const dispose = await installPolicy(policy)
+  return async () => {
+    await dispose()
+    following = followed
+  }
+}
+
+async function installPolicy(policy: ProxyPolicy): Promise<() => Promise<void>> {
   const previousPolicy = active
   if (policy.source === 'none') {
     // A direct policy mounted over an installed one must actually stop proxying. Recording the policy
@@ -260,6 +302,7 @@ async function installGlobalProxy(policy: ProxyPolicy): Promise<() => Promise<vo
  *   object when no proxy is active.
  */
 export function proxyEnvironmentForChild(): Readonly<Record<string, string | undefined>> {
+  if (following !== undefined) return following.childEnvironment()
   const policy = active
   const inherited = inheritedProxyEnv
   if (policy === undefined || policy.source === 'none' || inherited === undefined) return {}
@@ -291,12 +334,23 @@ export function proxyEnvironmentForChild(): Readonly<Record<string, string | und
  *
  * @param env - the launch environment, whose own layering already prefers real variables over `.env` files.
  * @param report - receives one message per rejected value, in the order the values were considered.
+ * When the launcher marked the environment `systemProxy` (no variable names a proxy), the operating system's proxy
+ * is followed instead: it is read again as requests are made.
+ *
+ * @param env - the launch environment, whose own layering already prefers real variables over `.env` files.
+ * @param report - receives one message per rejected value, in the order the values were considered.
+ * @param system - test substitutes for the operating system.
  * @returns a disposer restoring the previous dispatcher, policy, and environment.
  */
 export async function installProxyFromEnvironment(
   env: EnvLookup,
   report: (message: string) => void,
+  system: SystemRouteOptions = {},
 ): Promise<() => Promise<void>> {
+  const platform = system.platform ?? process.platform
+  if (env.systemProxy === true && (platform === 'darwin' || platform === 'win32' || platform === 'linux')) {
+    return await installSystemRoute(new SystemRoute(platform, report, system))
+  }
   const { policy, diagnostics } = resolveProxyPolicy(env)
   for (const diagnostic of diagnostics) report(diagnostic.message)
   return await installGlobalProxy(policy)

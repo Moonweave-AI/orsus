@@ -311,6 +311,32 @@ describe('P1-17A: domain-inbox-feed auto-settles stale task review/blocked propo
 })
 
 describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {
+  it('groups work-session steps and tool names under one timed turn without copying arguments or results', async () => {
+    const ctx = new Context()
+    extraCtxs.push(ctx)
+    await mountMemoryStorageDomain(ctx)
+    const store = new SwarmHistoryStore(await ctx.storageDomain.open(swarmHistoryDomainSpec))
+    const work = { spaceId: 'space-n', sessionId: 's', agentId: 'a', agentName: 'Atlas', title: 'Build' }
+    const record = (time: number, type: string, data: object): void => {
+      store.recordSessionActivity(work, { type, time, data: { turn: 1, ...data } } as never)
+    }
+    record(1000, 'turn/start', {})
+    record(1010, 'step/start', { step: 1 })
+    record(1020, 'tool/call', { step: 1, callId: 'c', name: 'Read', arguments: 'private payload' })
+    record(1030, 'tool/result', { step: 1, message: { toolCallId: 'c', isError: true, content: 'private payload' } })
+    record(1040, 'step/end', { step: 1 })
+    record(1050, 'turn/end', { reason: { kind: 'completed' } })
+    const { spans } = store.querySwarmTimeline({ spaceId: work.spaceId })
+    expect(spans).toHaveLength(3)
+    expect(spans.find(span => span.kind === 'run')).toMatchObject({ durationMs: 50, status: 'ok' })
+    expect(spans.find(span => span.kind === 'tool')).toMatchObject({
+      durationMs: 10, label: 'Read', status: 'error', parentSpanId: 'turn:s:1:step:1',
+    })
+    expect(JSON.stringify(spans)).not.toContain('private payload')
+    expect(store.querySwarmTimeline({ spaceId: 'another' }).spans).toHaveLength(0)
+    await store.close()
+  })
+
   it('pages from the newest records back to the oldest when asked, each table at its own pace', async () => {
     const ctx = new Context()
     extraCtxs.push(ctx)

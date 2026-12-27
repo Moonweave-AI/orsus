@@ -1,6 +1,6 @@
 /** Connectors tab: MCP servers with connection state, reconnect, OAuth sign-in, and adding a local server. */
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, Checkbox, EmptyState, ErrorState, Input, kit, Modal, Skeleton, StateDot, Tag, type StateDotState, type TagTone } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Checkbox, EmptyState, ErrorState, Input, kit, Modal, Skeleton, StateDot, Tag, type StateDotState, type TagTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { McpServerView } from '@moonweaveai/orsus-api-remotes/client'
 import {
@@ -79,8 +79,12 @@ function ServerRow({ server, face, state, t, confirm, awaiting, onSignIn }: {
             onClick={() => { confirm('remove', name) }}>{t('remove')}</Button>
         )}
       </div>
-      {notice === undefined ? null : (
-        <p className={notice.tone === 'error' ? css.error : css.ok} role={notice.tone === 'error' ? 'alert' : 'status'}>
+      {notice === undefined ? null : notice.tone === 'error' ? (
+        <ErrorBar onDismiss={() => { face.dismissNotice(name) }}>
+          {fill(t(notice.key), { error: notice.detail ?? '', detail: notice.detail ?? '' })}
+        </ErrorBar>
+      ) : (
+        <p className={css.ok} role="status">
           {fill(t(notice.key), { error: notice.detail ?? '', detail: notice.detail ?? '' })}
         </p>
       )}
@@ -111,7 +115,7 @@ function CallbackStep({ name, face, t, url, onDone }: {
             void face.completeSignIn(name, text).then((done) => {
               setWorking(false)
               if (done) onDone()
-            })
+            }, () => { setWorking(false) })
           }}>{t('callbackFinish')}</Button>
         <SignInPageButtons t={t} url={url} onDone={onDone} />
       </div>
@@ -166,12 +170,12 @@ function AddDialog({ face, t, onClose }: { readonly face: Actions; readonly t: T
   }
   const busy = testing || adding
   let testLine: ReactNode = null
-  if (test?.kind === 'refused') testLine = <p className={css.error} role="alert">{fill(t('testRefused'), { error: test.message })}</p>
+  if (test?.kind === 'refused') testLine = <ErrorBar onDismiss={() => { setTest(undefined) }}>{fill(t('testRefused'), { error: test.message })}</ErrorBar>
   else if (test?.result.ok === true) {
     testLine = <p className={css.ok} role="status">{fill(t('testPassed'), { count: test.result.tools.length, ms: test.result.durationMs })}</p>
   } else if (test !== undefined) {
     const { error } = test.result as { error: string }
-    testLine = <p className={css.error} role="alert">{fill(t('testFailed'), { error })}</p>
+    testLine = <ErrorBar onDismiss={() => { setTest(undefined) }}>{fill(t('testFailed'), { error })}</ErrorBar>
   }
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} title={t('addTitle')} closeLabel={t('close')} description={t('addDescription')}
@@ -181,16 +185,27 @@ function AddDialog({ face, t, onClose }: { readonly face: Actions; readonly t: T
           <Button variant="secondary" disabled={busy || issue !== undefined}
             onClick={() => {
               setTesting(true)
-              void face.test(draftConfig(draft)).then((outcome) => { setTest(outcome); setTesting(false) })
+              setTest(undefined)
+              void face.test(draftConfig(draft)).then(
+                (outcome) => { setTest(outcome); setTesting(false) },
+                (error: unknown) => { setTest({ kind: 'refused', message: error instanceof Error ? error.message : String(error) }); setTesting(false) },
+              )
             }}>{testing ? t('testing') : t('testConnection')}</Button>
           <Button variant="primary" disabled={busy || issue !== undefined}
             onClick={() => {
               setAdding(true)
-              void face.add(draftConfig(draft)).then((outcome) => {
-                setAdding(false)
-                if (outcome.kind === 'added') onClose()
-                else setFailure(outcome.message)
-              })
+              setFailure(undefined)
+              void face.add(draftConfig(draft)).then(
+                (outcome) => {
+                  setAdding(false)
+                  if (outcome.kind === 'added') onClose()
+                  else setFailure(outcome.message)
+                },
+                (error: unknown) => {
+                  setAdding(false)
+                  setFailure(error instanceof Error ? error.message : String(error))
+                },
+              )
             }}>{adding ? t('adding') : t('addConfirm')}</Button>
         </>
       )}>
@@ -265,7 +280,7 @@ function AddDialog({ face, t, onClose }: { readonly face: Actions; readonly t: T
         <p className={css.meta}>{t('headersNote')}</p>
         {issue === undefined || issue === 'name' ? null : <p className={css.error}>{t(ISSUE_KEYS[issue])}</p>}
         {testLine}
-        {failure === undefined ? null : <p className={css.error} role="alert">{fill(t('addFailed'), { error: failure })}</p>}
+        {failure === undefined ? null : <ErrorBar onDismiss={() => { setFailure(undefined) }}>{fill(t('addFailed'), { error: failure })}</ErrorBar>}
       </div>
     </Modal>
   )

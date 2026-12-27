@@ -39,7 +39,9 @@ const patchSchema = yaml.JSON_SCHEMA.extend(JsExpr)
  * @returns Settings YAML text written to the writable desktop data directory.
  */
 export function renderSearxngSettings(port: number): string {
-  return `use_default_settings: true
+  return `use_default_settings:
+  engines:
+    remove: [ahmia, torch]
 general:
   instance_name: Orsus
 server:
@@ -66,10 +68,6 @@ engines:
   - name: google cse
     disabled: true
   - name: wikidata
-    disabled: true
-  - name: ahmia
-    disabled: true
-  - name: torch
     disabled: true
 `
 }

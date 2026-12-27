@@ -18,6 +18,7 @@ import type {} from '@moonweaveai/orsus-tools'
 import type { WorkspaceId } from '@moonweaveai/orsus-workspace'
 import z from '@moonweaveai/schemastery'
 import { brandString } from '@moonweaveai/orsus-brand'
+import { ReviewDrafts } from './drafts.ts'
 import { sessionStarter } from './ask.ts'
 import { CodeReviewController } from './controller.ts'
 import { CodeReviewError } from './errors.ts'
@@ -229,9 +230,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   })
 
   ctx.inject(['verifiedSpaceMember'], (scope) => {
-    const start = sessionStarter(ctx, service, local, repositories)
+    const drafts = new ReviewDrafts(scope, service, config.maxBodyChars)
+    const start = sessionStarter(ctx, service, local, repositories, drafts)
     void new CodeReviewController(scope, {
       service,
+      reviewDraft: (actor, request, signal) => drafts.read(actor, request, signal),
       // Read at each call: the Session controller may start after this plugin.
       get askAgent() { return ctx.get('sessionController') === undefined || ctx.get('agents') === undefined ? undefined : start },
     })

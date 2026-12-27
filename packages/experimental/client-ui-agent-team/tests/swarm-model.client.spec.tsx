@@ -724,7 +724,7 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
   it('says that the chosen status hides the agents, and shows all of them again', () => {
     const { props } = makePageProps({})
     render(<SwarmPage {...props} />)
-    fireEvent.click(screen.getByRole('button', { name: '0 free' }))
+    fireEvent.click(screen.getByRole('button', { name: '0 working' }))
     expect(screen.getByText(en['cluster.noneInStatusTitle'])).toBeTruthy()
     expect(screen.queryByText(en['cluster.liveEmptyTitle'])).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en['cluster.showAll'] }))
@@ -1075,6 +1075,10 @@ describe('recorded history healing and plugin registration', () => {
     ctx.provide('sessions', {
       binding: () => undefined,
       create: createSession,
+      list: createSnapshotStore({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }),
+      forWork: async (request: { readonly workspaceId?: string }) => ({
+        sessionId: await createSession(request.workspaceId === undefined ? {} : { workspaceId: request.workspaceId }) as SessionId,
+      }),
       retainInfo: () => ({
         getSnapshot: () => ({ referenceCount: 1, retainedBy: { mainView: 1 } }),
         subscribe: () => () => {},
@@ -1212,7 +1216,13 @@ describe('recorded history healing and plugin registration', () => {
     })
 
     ctx.provide('layout' as never, { selectPanel } as never)
-    ctx.provide('sessions', { list: sessionsList, binding: () => undefined, create: createSession } as never)
+    ctx.provide('sessions', {
+      list: sessionsList, binding: () => undefined,
+      forWork: async (request: { readonly ref: string; readonly workspaceId?: string }) => {
+        expect(request.ref).toMatch(/^mission:space-personal:/)
+        return { sessionId: await createSession({ workspaceId: request.workspaceId }) as SessionId }
+      },
+    } as never)
     ctx.provide('workspaces' as never, { list: workspacesList } as never)
     ctx.provide('uiSpaceMembers' as never, spaceMembers as never)
     ctx.provide('uiSpaceMemberAccess' as never, spaceAccess as never)

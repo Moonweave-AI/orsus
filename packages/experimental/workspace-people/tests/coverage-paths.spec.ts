@@ -243,6 +243,19 @@ describe('lookups that people and agents rely on', () => {
     expect(approver(['owner'], 'human')).toBe('actor')
   })
 
+  it('records an agent change under the member its Session works for, never the owner in their place', () => {
+    const approver = (forMember: string) => approverPrincipalFor({ ctx: { spaceRegistry: {
+      listMembers: () => [
+        { principalId: 'the-owner', role: 'owner', status: 'active' },
+        { principalId: 'the-member', role: 'member', status: 'active' },
+        { principalId: 'the-guest', role: 'guest', status: 'active' },
+      ],
+    } } } as never, { kind: 'agent', id: 'actor', spaceId: 'space', forMember })
+    expect(approver('the-owner')).toBe('the-owner')
+    expect(approver('the-member')).toBe('the-member')
+    expect(approver('the-guest')).toBe('the-guest')
+  })
+
   it('lists a configured connector under its server name, else the name in its entry id, and skips one with neither', async () => {
     const mcp = (id: string, config?: Record<string, unknown>) => ({
       options: { id, name: '@moonweaveai/orsus-mcp-client', ...config === undefined ? {} : { config } },

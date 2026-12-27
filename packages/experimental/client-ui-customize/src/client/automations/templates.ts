@@ -3,6 +3,7 @@ import {
   Bell, Bug, CalendarDays, ChartColumn, Clock, Code, FileText, GitPullRequest, Hash, ListChecks, Megaphone,
   MessageSquare, Package, ShieldCheck, Tags, AtSign, CircleDot, type LucideIcon,
 } from 'lucide-react'
+import { REPLY_DRAFT_CHANNEL } from '@moonweaveai/orsus-experimental-automations/types'
 import type { CustomizeKey, CustomizeT } from '../locales.ts'
 import type { AutomationConnection } from './apps.ts'
 import { blankAction, emptyForm, type RuleForm, type TriggerForm } from './model.ts'
@@ -32,7 +33,7 @@ const weekly = (day: number, time: string): Partial<TriggerForm> => ({ type: 'sc
 /** The examples, in the order the cards show. */
 export const TEMPLATES: readonly (Template & { readonly id: Ex })[] = [
   { id: 'bugs', categories: ['forYou', 'engineering'], icon: Bug, hue: 'teal', fromIcon: CircleDot, toIcon: Code, trigger: { type: 'integration', trigger: 'issue.opened' } },
-  { id: 'answers', categories: ['forYou', 'support'], icon: MessageSquare, hue: 'indigo', fromIcon: Hash, toIcon: MessageSquare, trigger: { type: 'chat' } },
+  { id: 'answers', categories: ['forYou', 'support'], icon: MessageSquare, hue: 'indigo', fromIcon: Hash, toIcon: MessageSquare, trigger: { type: 'chat', channel: REPLY_DRAFT_CHANNEL } },
   { id: 'wrapup', categories: ['forYou', 'reports'], icon: CalendarDays, hue: 'slate', fromIcon: CalendarDays, toIcon: Megaphone, trigger: weekly(5, '16:00') },
   { id: 'requests', categories: ['forYou', 'reports'], icon: FileText, hue: 'sky', fromIcon: CalendarDays, toIcon: FileText, trigger: weekly(1, '10:00') },
   { id: 'priority', categories: ['forYou', 'triage'], icon: ChartColumn, hue: 'orange', fromIcon: Clock, toIcon: ListChecks, trigger: { type: 'schedule', frequency: 'daily', days: [0, 1, 2, 3, 4, 5, 6], time: '09:00' } },

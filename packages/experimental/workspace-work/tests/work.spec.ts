@@ -358,6 +358,19 @@ describe('tasks', () => {
   })
 })
 
+describe('who signs a task', () => {
+  it('signs an agent write as itself and drops the agent mark on a person\'s later edit', async () => {
+    const { act, get, project, host, actor } = await withProject()
+    const agent = { ...actor, agentAuthored: true as const }
+    ok(await act('createTask', { title: 'By a tool', project, by: 'bo' }, agent))
+    expect(get('task', 'CAN-1')).toMatchObject({ by: host.owner, byAgent: true, lastByAgent: true })
+    expect(get('task', 'CAN-1')).not.toHaveProperty('forMember')
+    ok(await act('archiveTask', { id: 'CAN-1' }))
+    expect(get('task', 'CAN-1')).toMatchObject({ lastBy: host.owner })
+    expect(get('task', 'CAN-1')).not.toHaveProperty('lastByAgent')
+  })
+})
+
 describe('milestones, views, and blocks', () => {
   it('creates, updates, and deletes a milestone, and clears it from tasks with an undo', async () => {
     const { act, get, project, host, actor } = await withProject()

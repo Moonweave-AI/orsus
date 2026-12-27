@@ -855,7 +855,7 @@ describe('MemoryExplorer', () => {
     fireEvent.click(screen.getByRole('tab', { name: en['memory.tab.all'] }))
 
     // Create memory dialog
-    fireEvent.click(screen.getByRole('button', { name: en['memory.toolbar.new'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['memory.header.add'] }))
     const stmtBox = await screen.findByLabelText(en['memory.create.statement'])
     fireEvent.change(stmtBox, { target: { value: 'Atlas uses Redis for caching.' } })
     fireEvent.click(screen.getByRole('button', { name: en['memory.create.submit'] }))
@@ -1454,7 +1454,6 @@ describe('MemoryExplorer', () => {
     // 1. Summaries view (all 5 Mental Model kinds + plain filter pills + clusterCount badge)
     fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
     expect(await screen.findByText('Atlas Space Profile')).toBeTruthy()
-    expect(screen.getByText(/each with its sources/u)).toBeTruthy()
     for (const [kind, label] of [
       ['profile', en['memory.models.kind.profile']],
       ['timeline', en['memory.models.kind.timeline']],
@@ -1467,8 +1466,8 @@ describe('MemoryExplorer', () => {
     expect(screen.getByText('Space Chronological Timeline')).toBeTruthy()
     expect(screen.getByText('Local-First Storage MemScene')).toBeTruthy()
     expect(screen.getByText('Orsus Desktop UI Playbook')).toBeTruthy()
-    expect(screen.getByText('6 memories · 14 sources')).toBeTruthy()
-    expect(screen.getByText('4 grouped')).toBeTruthy()
+    // A card says how many memories it stands for; how the engine grouped its sources is not shown.
+    expect(document.querySelector('[data-topic-card]')!.parentElement!.textContent).toContain('6 memories')
     expect(document.querySelector('[data-models-llm-required]')).toBeTruthy()
     // Filter by Topic -> shows only topic card; filter by Entity (0 items) -> shows filtered empty state
     fireEvent.click(document.querySelector('[data-filter-kind="topic"]')!)
@@ -1766,5 +1765,42 @@ describe('MemoryExplorer list controls', () => {
     const detail = screen.getByLabelText(en['memory.aria.detail'])
     expect(within(detail).getByText(en['memory.inspector.prop.invalidAt'])).toBeTruthy()
     expect(within(detail).getByText(en['memory.inspector.status.archived'])).toBeTruthy()
+  })
+
+  it('ignores Windows AltGr+K and Chinese IME keyCode 229 on the palette shortcut, and retries detailsErrorBanner', async () => {
+    let failDetails = true
+    const port = makePort({
+      listMemories: vi.fn(async (request: MemoryExplorerListRequest) => {
+        if (request.lite === false && failDetails) {
+          return { ok: false as const, error: { code: 'knowledge/unavailable', message: 'busy' } }
+        }
+        return { ok: true as const, value: sampleSnapshot }
+      }),
+    })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    expect(await screen.findByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
+
+    // Windows AltGr+K (ctrlKey + altKey) and Chinese IME composition (keyCode 229) must not open the palette.
+    expect(fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true, altKey: true })).toBe(true)
+    expect(screen.queryByRole('textbox', { name: en['memory.palette.title'] })).toBeNull()
+    expect(fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true, keyCode: 229 })).toBe(true)
+    expect(screen.queryByRole('textbox', { name: en['memory.palette.title'] })).toBeNull()
+
+    // Plain Ctrl+K opens and closes the palette on Windows/Linux.
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    expect(await screen.findByRole('textbox', { name: en['memory.palette.title'] })).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox', { name: en['memory.palette.title'] })).toBeNull()
+    })
+
+    // Background details read failure renders detailsErrorBanner with working Retry action.
+    const alert = await screen.findByRole('alert')
+    expect(alert.hasAttribute('data-details-error')).toBe(true)
+    failDetails = false
+    fireEvent.click(within(alert).getByRole('button', { name: en.retry }))
+    await waitFor(() => {
+      expect(document.querySelector('[data-details-error]')).toBeNull()
+    })
   })
 })

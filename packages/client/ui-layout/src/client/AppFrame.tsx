@@ -23,7 +23,7 @@ import type {
   PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, SnapshotSelectorHook,
 } from '@moonweaveai/orsus-client-ui-slots'
 import {
-  CENTER_MIN, computeColumns, DRAWER_GUTTER, DRAWER_WIDTH, RAIL_MIN, RIGHTBAR_DEFAULT, RIGHTBAR_MAX, RIGHTBAR_MIN, RIGHTBAR_WIDE_CENTER,
+  CENTER_MIN, computeColumns, DRAWER_GUTTER, DRAWER_WIDTH, RAIL_MIN, RIGHTBAR_DEFAULT, RIGHTBAR_MAX, RIGHTBAR_MIN,
   SESSION_INSET, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN,
 } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
@@ -368,7 +368,8 @@ export function AppFrame({
   const sidebarPreference = sidebarCollapsed
     ? 0
     : layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : layoutInfo.sidebar
-  const drawerOpen = drawer && !sidebarCollapsed
+  const wide = layoutInfo.rightbarShown && layoutInfo.rightbarWide
+  const drawerOpen = drawer && !sidebarCollapsed && !wide
   const collapsedWidth = rail ? SIDEBAR_COLLAPSED : 0
   // Windows keeps fixed caption controls inside the zero-width column.
   const sidebarHidden = !drawer && !rail && !windowsTitlebar && sidebarCollapsed
@@ -390,28 +391,31 @@ export function AppFrame({
     const column = sidebarColRef.current as HTMLDivElement
     const columnHadFocus = column.contains(document.activeElement)
     // An inert column refuses focus, so it opens before its toggle takes the focus.
-    column.inert = sidebarHidden || (drawer && !drawerOpen)
+    column.inert = wide || sidebarHidden || (drawer && !drawerOpen)
     // The toggle that had focus leaves view with its column or seat; focus follows to its counterpart.
     if (wasHidden.current !== sidebarHidden) {
       wasHidden.current = sidebarHidden
       if (sidebarHidden && columnHadFocus) leadingSeatRef.current?.querySelector('button')?.focus()
       else if (!sidebarHidden && leadingHadFocus) column.querySelector<HTMLElement>('[data-sidebar-toggle]')?.focus()
     }
-  }, [drawer, drawerOpen, sidebarHidden, leadingHadFocus])
+  }, [drawer, drawerOpen, sidebarHidden, leadingHadFocus, wide])
   useModalLayer(sidebarColRef, drawerOpen, closeDrawer)
   // Opening on a narrow frame collapses the left sidebar. Eligibility must
   // include that space before the occupant's first shown report arrives.
   const normalSidebar = drawer ? 0 : sidebarPreference
-  // Without a left track the Session column is inset on both sides (AppFrame.module.css).
-  const leadingInset = leftTrack === 0 ? SESSION_INSET : 0
-  const normal = computeColumns(viewport, normalSidebar, layoutInfo.rightbar ?? RIGHTBAR_DEFAULT, collapsedWidth, leadingInset)
+  const trailingInset = darwin ? 0 : SESSION_INSET
+  const leadingInset = leftTrack === 0 ? trailingInset : 0
+  const normal = computeColumns(
+    viewport, normalSidebar, layoutInfo.rightbar ?? RIGHTBAR_DEFAULT, collapsedWidth, leadingInset, trailingInset,
+  )
   // A panel that cannot fit beside the Conversation docks in a row under it.
   const below = normal.rightbar === 0
   const dockedBelow = below && layoutInfo.rightbarShown
   const dockedBeside = !below && layoutInfo.rightbarShown
-  const wide = dockedBeside && layoutInfo.rightbarWide
-  const cols = computeColumns(viewport, drawer ? 0 : sidebarPreference, dockedBeside ? normal.rightbar : 0, collapsedWidth, leadingInset)
-  const panelWidth = wide ? viewport - cols.sidebar - leadingInset - RIGHTBAR_WIDE_CENTER - SESSION_INSET : normal.rightbar
+  const cols = computeColumns(
+    viewport, drawer ? 0 : sidebarPreference, dockedBeside ? normal.rightbar : 0, collapsedWidth, leadingInset, trailingInset,
+  )
+  const panelWidth = wide ? viewport : normal.rightbar
   const colsRef = useRef(cols)
   colsRef.current = cols
   const rightbarWidth = useRef(normal.rightbar)
@@ -477,11 +481,10 @@ export function AppFrame({
   // it priced the squeeze itself, the centre column absorbed each width change
   // whole and was corrected two frames later — visible jitter. cols keeps only
   // the discrete decisions (track present, collapse state) and the drag base.
-  const panelTracks = wide
-    ? `${leadingInset + RIGHTBAR_WIDE_CENTER}px minmax(0px, 1fr)`
-    : dockedBeside
-      ? `minmax(${leadingInset + CENTER_MIN}px, 1fr) minmax(0px, ${(layoutInfo.rightbar ?? RIGHTBAR_DEFAULT) + SESSION_INSET}px)`
-      : 'minmax(0px, 1fr) minmax(0px, 0px)'
+  // Keep the covered conversation at its normal size so scroll anchors survive restoration.
+  const panelTracks = dockedBeside
+    ? `minmax(${leadingInset + CENTER_MIN}px, 1fr) minmax(0px, ${(layoutInfo.rightbar ?? RIGHTBAR_DEFAULT) + trailingInset}px)`
+    : 'minmax(0px, 1fr) minmax(0px, 0px)'
   const sidebarWidth = drawer ? Math.min(DRAWER_WIDTH, viewport - DRAWER_GUTTER) : cols.sidebar
   const sidebar = useMemo(() => renderSlot('sidebar', {
     collapsed: !drawer && sidebarCollapsed,
@@ -498,7 +501,19 @@ export function AppFrame({
   // keeps its controls in the caption row (ui-sidebar). AppFrame.module.css publishes the matching
   // --dsw-frame-leading-clearance under the same conditions.
   const leading = useMemo(() => renderSlot('shell.leading', {}), [renderSlot])
-  const leadingMounted = drawer ? !drawerOpen : sidebarHidden
+  const leadingMounted = !wide && (drawer ? !drawerOpen : sidebarHidden)
+  useLayoutEffect(() => {
+    const frame = frameRef.current
+    if (frame === null) return
+    const panel = frame.querySelector<HTMLElement>('[data-rightbar-col]')
+    if (wide && panel !== null && !panel.contains(document.activeElement) &&
+      (document.activeElement === document.body || frame.contains(document.activeElement))) {
+      panel.querySelector<HTMLElement>('[data-sidebar-right-open] [data-sidebar-right-mode="push"]')?.focus({ preventScroll: true })
+    }
+    for (const region of frame.querySelectorAll<HTMLElement>(':scope > main, :scope > [data-shell-bottom]')) {
+      region.inert = wide
+    }
+  }, [wide])
   const dialogTrail = useMemo<DialogTrail>(() => ({
     ...dialogCommands,
     renderTrail: (id, heading) => <DialogContextTrail dialogId={id} heading={heading} useTrail={useTrail} useDialogTrail={useDialogTrail}
@@ -516,10 +531,10 @@ export function AppFrame({
       data-drawer={drawer || undefined}
       data-drawer-open={drawerOpen || undefined}
       data-sidebar-hidden={sidebarHidden || undefined}
-      data-rightbar-collapsed={cols.rightbar === 0 || undefined}
+      data-rightbar-collapsed={(!wide && cols.rightbar === 0) || undefined}
       data-rightbar-beside={dockedBeside || undefined}
       data-rightbar-below={dockedBelow || undefined}
-      data-rightbar-tall={(dockedBelow && layoutInfo.rightbarWide) || undefined}
+      data-rightbar-fullscreen={wide || undefined}
       data-side-peek-open={sidePeekOpen || undefined}
       data-dragging={dragging || undefined}
       data-animating={animating > 0 || undefined}
@@ -559,7 +574,7 @@ export function AppFrame({
         <div className={css.ambientSeat} data-shell-ambient>{ambient}</div>
       </CenterColumn>
       <RightbarColumn>
-        {renderSlot('rightbar', { width: panelWidth, below })}
+        {renderSlot('rightbar', { width: panelWidth, below: below && !wide })}
       </RightbarColumn>
       <div className={css.bottomRow} data-shell-bottom>
         {renderSlot('shell.bottom', {})}
@@ -573,11 +588,11 @@ export function AppFrame({
         </div>
       )}
       {/* The collapsed rail is fixed-width: no resize handle while closed. */}
-      {!drawer && !sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd}
+      {!wide && !drawer && !sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd}
         keyboard={{ label: trailText('column.resize'), value: cols.sidebar, min: SIDEBAR_MIN, max: SIDEBAR_MAX,
           resize: (px) => { actions.setSidebar(px ?? SIDEBAR_DEFAULT) } }} />}
       {dockedBeside && !wide && (
-        <DragHandle side="rightbar" left={viewport - normal.rightbar - SESSION_INSET} onStart={onRightbarStart} onDrag={onRightbarDrag} onEnd={onDragEnd}
+        <DragHandle side="rightbar" left={viewport - normal.rightbar - trailingInset} onStart={onRightbarStart} onDrag={onRightbarDrag} onEnd={onDragEnd}
           keyboard={{ label: trailText('rightbar.resize'), value: normal.rightbar, min: RIGHTBAR_MIN,
             max: RIGHTBAR_MAX, resize: actions.setRightbar }} />
       )}

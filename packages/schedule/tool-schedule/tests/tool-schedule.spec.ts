@@ -79,7 +79,7 @@ describe('Schedule model tools', () => {
         callId: ToolCallId('child-call'), signal: new AbortController().signal, name, arguments: args, agent: child,
       })
       expect(result.isError).toBe(false)
-      expect(result.value).toEqual({ code: 'subagent_session', message: 'A delegated subagent cannot use reminders.' })
+      expect(result.value).toEqual({ code: 'subagent_session', message: 'A delegated subagent cannot use scheduled tasks.' })
     }
   })
 
@@ -408,12 +408,12 @@ describe('Schedule model tools', () => {
     const test = await setup()
     const cases = [
       ['schedule_create', { prompt: 'Check', after_seconds: 60, title: 'Check' },
-        { card: 'generic', title: 'Create reminder', kind: 'other', rawInput: 'Check' }],
-      ['schedule_list', {}, { card: 'generic', title: 'List reminders', kind: 'read' }],
+        { card: 'generic', title: 'Create scheduled task', kind: 'other', rawInput: 'Check' }],
+      ['schedule_list', {}, { card: 'generic', title: 'List scheduled tasks', kind: 'read' }],
       ['schedule_delete', { id: 'missing' },
-        { card: 'generic', title: 'Delete reminder', kind: 'other', rawInput: 'missing' }],
+        { card: 'generic', title: 'Delete scheduled task', kind: 'other', rawInput: 'missing' }],
       ['schedule_update', { id: 'missing', title: 'Check' },
-        { card: 'generic', title: 'Update reminder', kind: 'other', rawInput: 'missing' }],
+        { card: 'generic', title: 'Update scheduled task', kind: 'other', rawInput: 'missing' }],
     ] as const
     for (const [name, args, presentation] of cases) {
       const definition = test.ctx.tools.get(name, test.agent)

@@ -24,6 +24,9 @@ export interface ProjectEntity extends EntityBase {
   readonly kr?: string
   readonly taskCount?: number
   readonly doneTaskCount?: number
+  readonly by?: string
+  readonly byAgent?: boolean
+  readonly forMember?: string
   readonly createdAt?: number
 }
 
@@ -53,7 +56,11 @@ export interface TaskEntity extends EntityBase {
   readonly trashed?: boolean
   readonly archived?: boolean
   readonly by?: string
+  readonly byAgent?: boolean
+  readonly forMember?: string
   readonly lastBy?: string
+  readonly lastByAgent?: boolean
+  readonly lastForMember?: string
   readonly canceledReason?: string
   readonly sessionId?: string
   readonly sessionTurnSeq?: number
@@ -92,6 +99,8 @@ export interface BlockEntity extends EntityBase {
   readonly task?: string
   readonly project?: string
   readonly by?: string
+  readonly byAgent?: boolean
+  readonly forMember?: string
   readonly run?: string
   readonly session?: string
   readonly sessionTitle?: string

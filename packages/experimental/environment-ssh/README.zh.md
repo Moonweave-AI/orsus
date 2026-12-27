@@ -27,7 +27,9 @@ kind: "package-reference"
 
 ### 何时选择
 
-当智能体或工作会话需要一台可达的 POSIX 主机（例如 GPU 服务器或构建机）作为其持久计算机，并通过与容器提供方相同的 `ctx.environments` 租约使用它时，选择本包。主机需要 `@moonweaveai/orsus-ssh` 已部署的版本匹配辅助程序制品，且 SSH 别名需要在本地 OpenSSH 配置中具备可用的非交互认证与 known-host 条目。
+当智能体或工作会话需要一台可达的 POSIX 主机（例如 GPU 服务器或构建机）作为其持久计算机，并通过与容器提供方相同的 `ctx.environments` 租约使用它时，选择本包。静态别名需要预装辅助程序。使用 `aliases: []` 时，可导入具体的 OpenSSH 别名或保存配置。测试前请向服务器管理员核对主机密钥并将其写入 OpenSSH 的 known_hosts。认证可用 SSH 代理、本地私钥路径及所需口令，或密码。修改主机、端口、用户或认证方式会清除继承的凭据。先测试连接，浏览并选定远端工作区绝对路径，再绑定会话。首次租用时会在安装了 Node 的主机上部署辅助程序。运行命令还需要 SSH 流转发，探测成功并不能确认命令可执行。
+
+挂载存储时，Host 会从 `$ORSUS_HOME/ssh-profiles.json` 导入缺失的配置，保留数据库中已有的同 ID 记录，写入成功后归档 JSON 文件。设置 `profilesJsonPath` 可单独使用指定 JSON 文件。过期的探测结果不会恢复已删除的配置或将已修改的配置标为健康。
 
 ### 最小配置
 
@@ -45,7 +47,9 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `aliases` | 必填 | OpenSSH 主机别名到其辅助程序坐标的映射。至少一个别名；名称以字母或数字开头，仅含字母、数字、`_`、`.` 与 `-`。 |
+| `aliases` | 可选 | 静态 OpenSSH 主机别名，使用动态配置时可为空列表。设备选择器仅在没有已保存配置时通过 `importSshConfig({ alias })` 导入所选别名。名称以字母或数字开头，仅含字母、数字、`_`、`.` 与 `-`。 |
+| `knownHostsFile` | OpenSSH 默认值 | 部署方指定的 known_hosts 文件绝对路径。仅允许直连并严格校验，忽略本地 SSH 配置，禁用 ProxyJump。`knownHostFingerprint` 仅供展示。 |
+| `sshConfigPath` | `~/.ssh/config` | 导入别名时读取的文件。 |
 | `aliases.<alias>.launch` | 必填 | `{ kind: executable }` 或 `{ kind: node-script, node, bootstrapPath?, bootstrapHash? }`，使用远端绝对路径，且引导路径与哈希成对出现。 |
 | `aliases.<alias>.helper` | 必填 | 已安装辅助程序入口的远端绝对路径。 |
 | `aliases.<alias>.helperHash` | 必填 | 该辅助程序的小写 SHA-256；摘要不同则拒绝连接。 |
@@ -53,7 +57,7 @@ kind: "package-reference"
 | `aliases.<alias>.requestTimeoutMs`、`maxFrameBytes`、`maxPending`、`leaseMs` | `@moonweaveai/orsus-ssh` 默认值 | 原样传给 SSH 连接。 |
 | `aliases.<alias>.gpus` | `0` | 主机向绑定到该别名的环境提供的 GPU 数量，0 到 1024 的整数。环境在 `resources.gpus` 中至多请求这么多；`create()` 与 `reconfigure()` 对更多的请求以 `ENVIRONMENT_INPUT_INVALID` 拒绝。主机的 GPU 由绑定到该别名的所有环境共享。 |
 
-本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/orsus-experimental-environment`。未知键（包括别名及其 `launch` 内部）、空别名映射、无效别名、相对路径、格式错误的哈希、越界的超时与帧限制以及未成对的引导字段在加载时失败。将 `ssh` 加入环境插件的 `providers` 列表，`resolve()` 才会选择它。
+本插件需要 `environments` 服务，因此请先挂载 `@moonweaveai/orsus-experimental-environment`。未知键（包括别名及其 `launch` 内部）、重复或无效的别名、相对路径、格式错误的哈希、越界的超时与帧限制以及未成对的引导字段在加载时失败。会话绑定需在 `sessionProviders` 中加入 `ssh`，通用环境配置则使用 `providers`。
 
 ### 绑定别名
 
@@ -76,6 +80,8 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 `connection.connection.request(method, params, zodResult, signal?)` 发送一次辅助程序 RPC，并返回按调用方 `zod` schema 解析后的响应；辅助程序失败以 `@moonweaveai/orsus-remote-helper` 抛出的 `RemoteOperationError` 到达调用方。`provision()` 对未指向任何已配置别名的镜像返回 `ENVIRONMENT_INPUT_INVALID`。
 
 **GPU 主机与集群。** 指向 GPU 服务器的别名声明其 `gpus` 供给，其上的环境请求不超过该值的数量；该数量是工作的上限，不是预留也不是设备过滤，设备由智能体所运行的命令自行选择（`CUDA_VISIBLE_DEVICES`）。指向集群调度器（Ray、Nomad、Slurm）头节点的别名把 `gpus` 保持为 0 或节点自身持有的数量，并用调度器自己的命令提交集群工作，例如 `ray job submit --no-wait`；GPU 工作由调度器安排。在环境中以后台任务启动的命令，在智能体的环境租约持续期间保持运行，智能体的绑定在其整个生命周期内持有租约，因此之后的轮次可用 `job_output` 收取其输出。释放最后一个租约后，环境在 `idleSuspendMinutes` 之后挂起，并结束其在主机上仍在运行的任务。
+
+配置档案服务的 `listConfigHosts()` 返回用户 SSH 配置中的主机名。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -117,9 +123,9 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 <a id="known-limitations-and-deferred-work"></a>
 
 - **别名由镜像引用携带。** `EnvironmentSpec` 没有提供方专属字段，因此 `ssh/<alias>@sha256:0…0` 引用即绑定本身。增加专用规格字段需要修改 `environment` 包。
-- **重连绝不重放不可逆操作。** 动态配置默认启用控制链路 `autoReconnect: true`，但传输断开时的在途请求直接失败，绝不自动重放。每次重新握手都会重新校验 `helperHash`。
+- **重连绝不重放不可逆操作。** 动态配置默认启用控制链路 `autoReconnect: true`，但传输断开时的在途请求直接失败，绝不自动重放。每次重新握手都会重新校验 `helperHash`。重试耗尽后，下次调用 `connect()` 会建立新链路。
 - **无快照、卷或隔离。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败，`keepVolumes` 无意义，出站 `network` 姿态仅被记录，不在远端主机上强制执行。
-- **动态配置默认严格校验主机密钥。** `upsertProfile`、`importSshConfig`、`testConnection` 与 `listRemoteDirectories` 默认 `strictHostKeyChecking: 'yes'`；删除或重命名配置会立即释放旧别名的活跃辅助程序链路。`testConnection` 与 `listRemoteDirectories` 还接受未保存的连接字段，以及仅用于该次请求、从不存储的 `secret`。
+- **动态配置默认严格校验主机密钥。** `upsertProfile`、`importSshConfig`、`testConnection` 与 `listRemoteDirectories` 默认 `strictHostKeyChecking: 'yes'`；修改连接设置或删除配置会释放原有的辅助程序链路。`testConnection` 与 `listRemoteDirectories` 还接受未保存的连接字段，以及仅用于该次请求、从不存储的 `secret`。
 - **每个环境一个辅助程序会话。** 绑定到同一别名的两个环境会打开两个 SSH 会话。
 - **动态配置要求主机安装 Node。** 连接时会把辅助程序和 PTC worker 上传到 `~/.cache/orsus`。既没有 Node 也没有已安装辅助程序的主机仍可连接，但仅支持文件操作；命令、终端和 PTC 会失败。
 
