@@ -154,7 +154,7 @@
   width: 72px;
   height: 72px;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: var(--dsw-radius-16);
   background: color-mix(in srgb, var(--dsw-accent) 14%, transparent);
 }
 

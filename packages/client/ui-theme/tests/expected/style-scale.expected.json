@@ -1,4 +1,20 @@
 {
+  "client/ui-primitives/src/CharacterScene.module.css": [
+    ".scene: --sky-top: #efe6ff",
+    ".scene: --sky-bottom: #fdeef6",
+    ".scene: --ring: #e2d3ff",
+    ".scene: --line: #c9b2f5",
+    ".scene: --star: #8a5fd6",
+    ".scene: --speech: #ffffff",
+    ".scene: --speech-text: #4b3480",
+    ".scene[data-theme='dark']: --sky-top: #382c5c",
+    ".scene[data-theme='dark']: --sky-bottom: #4a3357",
+    ".scene[data-theme='dark']: --ring: #55438a",
+    ".scene[data-theme='dark']: --line: #8068bd",
+    ".scene[data-theme='dark']: --star: #cdb5ff",
+    ".scene[data-theme='dark']: --speech: #6a55a8",
+    ".scene[data-theme='dark']: --speech-text: #f4edff"
+  ],
   "client/ui-primitives/src/ds/Avatar.module.css": [
     ".human: background: oklch(0.93 0.04 var(--dsw-av-hue))",
     ".human: color: oklch(0.42 0.09 var(--dsw-av-hue))",

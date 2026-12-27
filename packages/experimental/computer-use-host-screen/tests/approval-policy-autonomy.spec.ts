@@ -21,10 +21,11 @@ const WINDOW = { ...APP, windowId: 2 }
 const call = (id: string, method: string, params: object = {}) => toolCallResponse(id, 'cua', { method, params })
 const click = (id: string, x: number) => call(id, 'click', { ...WINDOW, x, y: x })
 
-/** The sequence of one tainted turn: screenshot, two clicks, typed text, bash, and an invalid pressKey. */
+/** The sequence of one tainted turn: screenshot, two clicks, typed text, a deleting command, and an invalid pressKey. */
 const TURN = [
   call('c1', 'screenshot', WINDOW), click('c2', 5), click('c3', 9), call('c4', 'typeText', { ...APP, text: 'hi' }),
-  toolCallResponse('c5', 'bash', { command: 'ls' }), call('c6', 'pressKey', { ...WINDOW, key: 'a' }), textResponse('Done.'),
+  toolCallResponse('c5', 'bash', { command: 'rm -rf ~/Documents' }), call('c6', 'pressKey', { ...WINDOW, key: 'a' }),
+  textResponse('Done.'),
 ]
 
 /** An ordinary Work Session host in auto mode with an isolated `cua` desktop and the CUA approval policy. */
@@ -72,12 +73,21 @@ async function boot(script: NonNullable<Parameters<typeof bootHost>[0]['script']
 }
 
 describe('"Approve for me" with the CUA approval policy', () => {
-  it('asks once for repeated cua input after taint, still asks for bash, and denies an invalid call before any approval', async () => {
+  it('asks once for repeated cua input after taint, still asks for a deleting command, and denies an invalid call before any approval', async () => {
     const { host, agent, executed } = await boot(TURN)
     await prompt(agent, 'Operate.')
     expect(host.asked.map(entry => entry.tool)).toEqual(['cua', 'bash'])
     expect(executed).toEqual(['cua:screenshot', 'cua:click', 'cua:click', 'cua:typeText', 'bash'])
     expect(resultTexts(agent.session).at(-1)).toContain('windowId is not accepted')
+  })
+
+  it('runs a plain command after taint without a question', async () => {
+    const { host, agent, executed } = await boot([
+      call('c1', 'screenshot', WINDOW), toolCallResponse('c2', 'bash', { command: 'ls' }), textResponse('Done.'),
+    ])
+    await prompt(agent, 'Look.')
+    expect(host.asked).toEqual([])
+    expect(executed).toEqual(['cua:screenshot', 'bash'])
   })
 
   it('asks again for the first click of the next turn', async () => {

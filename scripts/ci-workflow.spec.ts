@@ -51,6 +51,7 @@ describe('CI workflow', () => {
     expect(ci.env.NODE_OPTIONS).toBeUndefined()
     const typecheckStep = ci.jobs.static!.steps.find(step => step.run === 'pnpm run typecheck')
     expect(typecheckStep?.env?.NODE_OPTIONS).toContain('--max-old-space-size=8192')
+    expect(ci.jobs.static!.steps.find(step => step.run === 'pnpm run lint')?.env?.GOMEMLIMIT).toBe('10GiB')
   })
 
   it('uses only standard GitHub-hosted runners and requires no repository secrets', () => {

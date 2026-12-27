@@ -6,6 +6,9 @@ on:
       - 'packages/experimental/environment-images/images/**'
       - 'packages/experimental/environment-images/src/**'
       - 'packages/experimental/computer-use-env/**'
+      - 'packages/ssh/**'
+      - 'scripts/build-exe-for-ssh-helper.ts'
+      - 'scripts/ssh-helper/**'
       - '.github/workflows/environment-images.yml'
   push:
     branches:
@@ -14,6 +17,9 @@ on:
       - 'packages/experimental/environment-images/images/**'
       - 'packages/experimental/environment-images/src/**'
       - 'packages/experimental/computer-use-env/**'
+      - 'packages/ssh/**'
+      - 'scripts/build-exe-for-ssh-helper.ts'
+      - 'scripts/ssh-helper/**'
       - '.github/workflows/environment-images.yml'
   workflow_dispatch:
     inputs:

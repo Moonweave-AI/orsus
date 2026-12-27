@@ -16,11 +16,25 @@ it('discovers supported container and versioned accounts without opening databas
     }
     await mkdir(join(home, 'Documents/xwechat_files/incomplete/db_storage'), { recursive: true })
     await mkdir(join(home, 'Library/Application Support/com.tencent.xinWeChat/2.0b4.0.9/legacy/Message'), { recursive: true })
-    const result = await discoverLocalWechatAccounts(home, new AbortController().signal)
+    const result = await discoverLocalWechatAccounts(home, new AbortController().signal, 'darwin')
     expect(result.denied).toBe(false)
     expect(result.accounts.map(row => row.account)).toEqual(['wxid_first', 'wxid_second'])
     expect(result.accounts.every(row => /^[a-f0-9]{64}$/.test(row.id))).toBe(true)
-    expect((await discoverLocalWechatAccounts(home, new AbortController().signal)).accounts).toEqual(result.accounts)
+    expect((await discoverLocalWechatAccounts(home, new AbortController().signal, 'darwin')).accounts).toEqual(result.accounts)
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+it('searches the folders of the Windows and Linux clients on those systems', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'canti-wechat-systems-'))
+  try {
+    for (const root of ['Documents/xwechat_files/wxid_documents', 'xwechat_files/wxid_profile', '.xwechat/xwechat_files/wxid_hidden']) {
+      await mkdir(join(home, root, 'db_storage/message'), { recursive: true })
+    }
+    const found = async (platform: NodeJS.Platform) =>
+      (await discoverLocalWechatAccounts(home, new AbortController().signal, platform)).accounts.map(row => row.account)
+    expect(await found('win32')).toEqual(['wxid_documents', 'wxid_profile'])
+    expect(await found('linux')).toEqual(['wxid_documents', 'wxid_profile', 'wxid_hidden'])
+    expect(await found('darwin')).toEqual(['wxid_documents'])
   } finally { await rm(home, { recursive: true, force: true }) }
 })
 

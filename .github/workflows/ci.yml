@@ -55,6 +55,8 @@ jobs:
       - name: Lint
         env:
           ORSUS_OXLINT_THREADS: '2'
+          # Without a limit the type-aware linter grows past 12 GB, and a runner with 16 GB stops the job.
+          GOMEMLIMIT: 10GiB
         run: pnpm run lint
 
       - name: Documentation checks

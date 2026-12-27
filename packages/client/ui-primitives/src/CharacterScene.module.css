@@ -103,7 +103,7 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-12);
   background: var(--speech);
   color: var(--speech-text);
   transform: translateX(calc(-50% + var(--x) * var(--spread)));

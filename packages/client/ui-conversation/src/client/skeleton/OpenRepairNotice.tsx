@@ -1,6 +1,6 @@
 /** The one line above a stored conversation that lacks something, with the action that repairs it. */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionOpenIssue } from '@moonweaveai/orsus-api-session-controller/types'
 import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
@@ -70,7 +70,8 @@ export function OpenRepairNotice({
   }, [sessionId, opened, model, readIssue])
 
   const kind = issue?.kind
-  useEffect(() => {
+  // Before the notice is painted, so that no message can be sent while it already shows.
+  useLayoutEffect(() => {
     const reason = unopenable ? t('open.cannotContinue')
       : kind === undefined || kind === 'shortened' ? undefined : t(`open.${kind}Composer`)
     if (reason === undefined) return
