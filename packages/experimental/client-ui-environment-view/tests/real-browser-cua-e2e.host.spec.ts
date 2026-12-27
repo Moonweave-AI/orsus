@@ -31,18 +31,22 @@ async function pickFreePort(): Promise<number> {
   })
 }
 
-async function waitForCdpEndpoint(endpoint: string, timeoutMs = 15_000): Promise<void> {
+/** Wait for the DevTools listener; a loaded CI host can take well over ten seconds to start Chromium. */
+async function waitForCdpEndpoint(endpoint: string, child: ChildProcess, output: () => string, timeoutMs = 45_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`Chromium exited with ${String(child.exitCode ?? child.signalCode)} before its CDP endpoint was ready: ${output()}`)
+    }
     try {
-      const res = await fetch(`${endpoint}/json/version`)
+      const res = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(2000) })
       if (res.ok) return
     } catch {
       // Browser is still starting its DevTools listener.
     }
     await new Promise(resolve => setTimeout(resolve, 100))
   }
-  throw new Error(`Chromium CDP endpoint ${endpoint} did not become ready within ${timeoutMs}ms`)
+  throw new Error(`Chromium CDP endpoint ${endpoint} did not become ready within ${timeoutMs}ms: ${output()}`)
 }
 
 const resolvedHostBrowser = resolveChromiumCommand({ chromiumCommand: 'chromium' }, true)
@@ -131,7 +135,9 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
       resolvedHostBrowser,
     )
     if (command === undefined) throw new Error('Resolved Chromium argv was empty')
-    const child: ChildProcess = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child: ChildProcess = spawn(command, args, { stdio: ['ignore', 'ignore', 'pipe'] })
+    let browserOutput = ''
+    child.stderr?.setEncoding('utf8').on('data', (chunk: string) => { browserOutput = (browserOutput + chunk).slice(-2000) })
     cleanups.push(async () => {
       if (child.exitCode === null && !child.killed) {
         try { child.kill('SIGKILL') } catch (_alreadyExited) { /* process already exited */ }
@@ -144,7 +150,7 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
     })
 
     const endpoint = `http://127.0.0.1:${cdpPort}`
-    await waitForCdpEndpoint(endpoint)
+    await waitForCdpEndpoint(endpoint, child, () => browserOutput)
 
     const frames: Array<{ readonly data: string; readonly width: number; readonly height: number }> = []
     const metas: BrowserMetaState[] = []
@@ -264,5 +270,5 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
       const latest = metas.at(-1)
       expect((latest?.tabs.length ?? 0)).toBeGreaterThanOrEqual(2)
     }, { timeout: 10_000 })
-  }, 45_000)
+  }, 90_000)
 })
