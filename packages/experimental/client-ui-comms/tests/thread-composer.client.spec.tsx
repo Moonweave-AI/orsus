@@ -563,6 +563,37 @@ describe('the CLI agents group of the @ list', () => {
     expect(screen.queryByText('CLI agents')).toBeNull()
   })
 
+  it('keeps picked names when a quote is appended, and accepts the same program twice', () => {
+    const { rerender, props, box, onSend } = mount({ cliAgents })
+    type(box, 'ask ')
+    mention(box, 'Codex')
+    box.appendChild(document.createTextNode('to plan, then '))
+    mention(box, 'Codex')
+    expect(chips(box)).toEqual(['cli:codex', 'cli:codex'])
+    rerender(<Composer {...props} draftPrompt={{ text: '> quoted', nonce: 1, append: true }} />)
+    expect(box.querySelectorAll('[data-mark="codex"]')).toHaveLength(2)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledWith('g1', expect.stringMatching(/^ask @Codex +to plan, then @Codex +\n> quoted$/), undefined)
+  })
+
+  it('does not take a picked program for a member whose name begins the same', () => {
+    const people = createDirectory([...dir.all, person('a9', 'Claude')])
+    const { box } = mount({ cliAgents, dir: people, onInvite: vi.fn() })
+    type(box, '@claude c')
+    fireEvent.click(screen.getByRole('option', { name: /Claude Code/ }))
+    expect(screen.queryByRole('button', { name: en.inviteAndMention })).toBeNull()
+    type(box, '@Claude hello')
+    expect(screen.getByRole('button', { name: en.inviteAndMention })).toBeTruthy()
+  })
+
+  it('draws no program for a path, an address or a longer word', () => {
+    const { container } = render(<>{renderTextWithMentions('see @Codex.md, @Codex-like, /@Codex and @Codex/a', createDirectory([], cliAgents))}</>)
+    expect(container.querySelector('[data-mark]')).toBeNull()
+    cleanup()
+    render(<>{renderTextWithMentions('ask @Codex.', createDirectory([], cliAgents))}</>)
+    expect(document.querySelectorAll('[data-mark="codex"]')).toHaveLength(1)
+  })
+
   it('draws the mark beside the name in a sent message, and a member of the same name keeps their face', () => {
     const { container, rerender } = render(<>{renderTextWithMentions('@Claude Code compare', createDirectory([], cliAgents))}</>)
     expect(container.querySelector('[data-mark="claude-code"]')).not.toBeNull()

@@ -1,6 +1,14 @@
 /** Semantic draft snapshots shared by storage, programmatic input, and editor restoration. */
 import { z } from 'zod'
-import type { DraftInput, DraftReference, DraftSnapshot, Occurrence } from './contract/draft-editor.ts'
+import type { DraftInput, DraftReference, DraftSnapshot, Occurrence, ReferenceInsert } from './contract/draft-editor.ts'
+
+type Appearance = NonNullable<ReferenceInsert['appearance']>
+
+// A missing kind would make a saved draft unreadable, so the record type requires every one.
+const APPEARANCES: Readonly<Record<Exclude<Appearance, `cli-${string}`>, true>> = {
+  session: true, file: true, folder: true, doc: true, db: true, task: true, project: true, milestone: true, goal: true, run: true,
+  person: true, agent: true, team: true, role: true, group: true, message: true, block: true, entity: true,
+}
 
 const referenceSchema = z.object({
   source: z.string(),
@@ -8,7 +16,8 @@ const referenceSchema = z.object({
   offset: z.number().int().nonnegative(),
   length: z.number().int().positive(),
   label: z.string(),
-  appearance: z.enum(['session', 'file', 'folder']).optional(),
+  appearance: z.custom<Appearance>(value => typeof value === 'string' && (Object.hasOwn(APPEARANCES, value) || /^cli-./u.test(value)))
+    .optional(),
   clipboardText: z.string(),
   invalid: z.boolean().optional(),
 })

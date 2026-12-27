@@ -13,7 +13,16 @@ describe('CLI mentions', () => {
     expect(found.named.map(item => item.id)).toEqual(['claude-code', 'codex'])
     expect(found.rest).toBe('整理税率规则')
     expect(cliMentions('@claude fix it', agents).named).toHaveLength(1)
-    expect(cliMentions('see @codex/config.toml and a@codex.dev', agents).named).toHaveLength(0)
+    expect(cliMentions('see @codex/config.toml, @codex.md, @codex-based and a@codex.dev', agents).named).toHaveLength(0)
+  })
+
+  it('reads a name that ends a sentence', () => {
+    expect(cliMentions('Please ask @Codex. Then wait.', agents).named.map(item => item.id)).toEqual(['codex'])
+    expect(cliMentions('ask @Claude Code.', agents).named.map(item => item.id)).toEqual(['claude-code'])
+  })
+
+  it('reads the name of a command whose id every object inherits', () => {
+    expect(cliMentions('@Builder go', [agent('constructor', 'Builder')]).named).toHaveLength(1)
   })
 
   it('takes the words of a person only, including a verified chat message', () => {

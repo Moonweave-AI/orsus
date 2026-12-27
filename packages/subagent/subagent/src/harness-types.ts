@@ -665,13 +665,15 @@ const MENTION_ALIASES: Readonly<Record<string, readonly string[]>> = {
 
 /**
  * Match the ways a message names one CLI agent with `@`: its name, its id or a usual short form.
- * A following path or word character means the text names a file or another word, not the agent.
+ * A following path or word character means the text names a file or another word, not the agent; a full stop may end the sentence.
  * @param agent - a CLI agent.
  * @returns a new global pattern, so its search position belongs to the caller.
  */
 export function harnessMentionPattern(agent: Pick<HarnessDescriptor, 'id' | 'displayName'>): RegExp {
-  const spellings = [agent.displayName, agent.id, ...MENTION_ALIASES[agent.id] ?? []]
+  // A person may give a command an id such as `constructor`, which every object inherits.
+  const aliases = Object.hasOwn(MENTION_ALIASES, agent.id) ? MENTION_ALIASES[agent.id] ?? [] : []
+  const spellings = [agent.displayName, agent.id, ...aliases]
     .toSorted((left, right) => right.length - left.length)
     .map(text => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
-  return new RegExp(`(?<![\\w@/\\\\.])@(?:${spellings.join('|')})(?![\\w\\-./\\\\])`, 'giu')
+  return new RegExp(`(?<![\\w@/\\\\.])@(?:${spellings.join('|')})(?![\\w\\-/\\\\]|\\.\\w)`, 'giu')
 }

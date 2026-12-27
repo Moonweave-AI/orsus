@@ -32,12 +32,12 @@ function escapeRegExp(value: string): string {
  */
 export function renderTextWithMentions(text: string, dir: Directory): ReactNode {
   if (text === '' || !text.includes('@')) return text
-  const byName = new Map<string, { readonly id: string; readonly icon: ReactNode }>()
+  const byName = new Map<string, { readonly id: string; readonly icon: ReactNode; readonly cli?: true }>()
   for (const { id, name } of dir.all) {
     if (name.trim() !== '' && !byName.has(name)) byName.set(name, { id, icon: <PersonAvatar dir={dir} id={id} size={16} live={false} /> })
   }
   // A member keeps the name when a program is called the same.
-  for (const { id, name, icon: Icon } of dir.cli) if (!byName.has(name)) byName.set(name, { id, icon: <Icon /> })
+  for (const { id, name, icon: Icon } of dir.cli) if (!byName.has(name)) byName.set(name, { id, icon: <Icon />, cli: true })
   if (byName.size === 0) return text
   const names = [...byName.keys()].toSorted((a, b) => b.length - a.length).map(escapeRegExp).join('|')
   const re = new RegExp(`@(${names})(?![A-Za-z0-9_])`, 'g')
@@ -48,7 +48,9 @@ export function renderTextWithMentions(text: string, dir: Directory): ReactNode 
     const start = match.index
     if (start > 0 && /[A-Za-z0-9_]/.test(text.charAt(start - 1))) continue
     const name = match[1] as string // The pattern's one group always takes part.
-    const { id, icon } = byName.get(name) as { readonly id: string; readonly icon: ReactNode }
+    const { id, icon, cli } = byName.get(name) as { readonly id: string; readonly icon: ReactNode; readonly cli?: true }
+    // The Host starts no program for a path or a longer word such as `@Codex.md`, so none is drawn.
+    if (cli === true && (/[@/\\.]/u.test(text.charAt(start - 1)) || /^(?:[-/\\]|\.\w)/u.test(text.slice(start + match[0].length)))) continue
     matched = true
     if (start > lastIndex) nodes.push(text.slice(lastIndex, start))
     nodes.push(

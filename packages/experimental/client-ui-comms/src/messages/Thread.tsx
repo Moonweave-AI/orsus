@@ -1018,9 +1018,12 @@ export function ThreadComposer({
   const composedText = serialized.text
   const hasText = composedText.trim() !== ''
   const isEmpty = !serialized.hasChips && serialized.text === ''
+  // A picked program is no member, even when a member's name is the start of its name.
+  const addressedText = mountedChips.filter(chip => chip.id.startsWith(CLI_CHIP))
+    .reduce((text, chip) => text.replaceAll(`@${chip.name}`, ''), composedText)
   const outsider = isGroup
     ? dir.all.find(person => person.status === 'active' && !group.members.includes(person.id)
-      && (serialized.mentionedIds.includes(person.id) || composedText.includes(`@${person.name}`)))
+      && (serialized.mentionedIds.includes(person.id) || addressedText.includes(`@${person.name}`)))
     : undefined
   const activeHandoffs = (group.handoffs ?? []).filter(isOpenHandoff)
   const locked = group.readOnly || viewer
@@ -1086,7 +1089,9 @@ export function ThreadComposer({
     const editor = editorRef.current
     if (editor === null || locked) return
     const activeMatch = findMentionMatch(editor) ?? mentionMatch
-    const alreadyPresent = mountedChips.some(chip => chip.id === named.id && chip.host.isConnected && editor.contains(chip.host))
+    // A member is addressed once; a sentence may name a program again.
+    const alreadyPresent = !named.id.startsWith(CLI_CHIP)
+      && mountedChips.some(chip => chip.id === named.id && chip.host.isConnected && editor.contains(chip.host))
     if (alreadyPresent) {
       if (activeMatch !== null && activeMatch.node.isConnected) {
         const before = activeMatch.node.data.slice(0, activeMatch.atOffset)
@@ -1178,12 +1183,12 @@ export function ThreadComposer({
     if (editor === null) return
     const trimmed = draftPrompt.text.trim()
     if (trimmed === '') return
+    // syncFromDom below drops the chips that this removes; an appended text keeps the others.
     if (draftPrompt.append !== true) editor.innerHTML = ''
     else if (editor.textContent !== '') editor.appendChild(document.createTextNode('\n'))
     const textNode = document.createTextNode(trimmed)
     editor.appendChild(textNode)
     placeCaret(editor, textNode, textNode.data.length)
-    setMountedChips([])
     syncFromDom({ resetDismiss: true })
     onDraftInserted?.()
   }, [draftPrompt, locked, syncFromDom])

@@ -194,6 +194,12 @@ describe('draft document values', () => {
     expect(parsed?.references[0]).not.toHaveProperty('nodeKey')
   })
 
+  it.each(['cli-claude-code', 'person', 'doc', 'task'] as const)('restores a stored draft with a %s chip', (appearance) => {
+    const chip = { source: 'mention', ref: '@Name', label: 'Name', appearance, clipboardText: '@Name' }
+    const stored: unknown = JSON.parse(JSON.stringify({ text: 'ask @Name now', references: [{ ...chip, offset: 4, length: 5 }] }))
+    expect(parseStoredDraft(stored)).toEqual({ text: 'ask @Name now', references: [{ ...chip, offset: 4, length: 5 }] })
+  })
+
   it('carries a leading command token through copy, export, and storage', () => {
     const input = { text: `/goal ${file.clipboardText}`, references: [{ ...file, offset: 6, length: file.clipboardText.length }], command: { token: '/goal ' } }
     const resolved = resolveDraftInput(input)
@@ -244,6 +250,7 @@ describe('draft document values', () => {
       { ...reference, offset: valid.text.length + 1 }, reference,
     ] } },
     { name: 'unsupported appearance', value: { ...valid, references: [{ ...reference, appearance: 'image' }] } },
+    { name: 'CLI appearance without an agent', value: { ...valid, references: [{ ...reference, appearance: 'cli-' }] } },
     { name: 'non-boolean invalid flag', value: { ...valid, references: [{ ...reference, invalid: 'true' }] } },
     { name: 'non-string source', value: { ...valid, references: [{ ...reference, source: 1 }] } },
   ])('rejects stored $name', ({ value }) => {
