@@ -14,7 +14,7 @@ import { finished } from 'node:stream'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { PendingOperations, RemoteHelperTransportError, STREAM_BRIDGE_COMMAND, awaitConnected } from '@moonweaveai/orsus-remote-helper'
 import type { HelperChannel, HelperLaunch, HelperTransport, SshStreamEndpoint } from '@moonweaveai/orsus-remote-helper'
-import { createAskpassSession, type SshAskpassSession, type SshSecretResolver } from './askpass.ts'
+import { createAskpassSession, localPath, type SshAskpassSession, type SshSecretResolver } from './askpass.ts'
 import { classifySshFailure } from './ssh-problem.ts'
 import { StartMarkerFilter } from './start-marker.ts'
 
@@ -223,7 +223,7 @@ export function buildSshArgs(options: SshArgOptions): string[] {
       '-o', 'UpdateHostKeys=no',
     )
   } else {
-    if (options.sshConfigFile !== undefined) args.push('-F', options.sshConfigFile)
+    if (options.sshConfigFile !== undefined) args.push('-F', localPath(options.sshConfigFile, isWindows))
     // A `RemoteCommand` of the person's host entry would refuse the command given here.
     args.push('-o', 'RemoteCommand=none')
   }
@@ -256,7 +256,7 @@ export function buildSshArgs(options: SshArgOptions): string[] {
     args.push('-p', String(options.port))
   }
   if (options.identityFile !== undefined) {
-    args.push('-i', options.identityFile, '-o', 'IdentitiesOnly=yes')
+    args.push('-i', localPath(options.identityFile, isWindows), '-o', 'IdentitiesOnly=yes')
   }
   if (options.authentication === 'password') {
     args.push(
@@ -357,11 +357,10 @@ export class SshTransport implements HelperTransport {
       useAskpass: this.askpass !== undefined,
       remoteCommand: command,
     })
-    const spawnEnv = this.askpass === undefined ? undefined : { ...process.env, ...this.askpass.env }
     const child = spawn(this.sshBinary, [...this.askpass?.args ?? [], ...args], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
-      ...(spawnEnv === undefined ? {} : { env: spawnEnv }),
+      ...this.askpass?.processOptions(),
     })
     this.childProcess = child
     this.childClosed = new Promise((resolve) => { child.once('close', () => { resolve() }) })
@@ -445,7 +444,8 @@ export class SshTransport implements HelperTransport {
       await this.operations.drain()
       await this.askpass?.close().catch(() => {})
       this.askpass = undefined
-      if (this.directory !== undefined) await rm(this.directory, { recursive: true, force: true })
+      // Windows keeps the working directory of a client that is just ending.
+      if (this.directory !== undefined) await rm(this.directory, { recursive: true, force: true, maxRetries: 5 })
     }
   }
 
@@ -493,11 +493,10 @@ export class SshTransport implements HelperTransport {
       useAskpass: this.askpass !== undefined,
       remoteCommand: command,
     })
-    const spawnEnv = this.askpass === undefined ? undefined : { ...process.env, ...this.askpass.env }
     const bridge = spawn(this.sshBinary, [...this.askpass?.args ?? [], ...args], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
-      ...(spawnEnv === undefined ? {} : { env: spawnEnv }),
+      ...this.askpass?.processOptions(),
     })
     // A bridge that cannot start or loses a pipe also closes, and its close ends the stream.
     const awaitClose = (): void => {}

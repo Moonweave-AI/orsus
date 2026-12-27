@@ -8388,7 +8388,7 @@ export interface Config {
 ## `@moonweaveai/orsus-ssh`
 
 - `refs`: [`HelperLaunch`](subsystems/ssh.md)
-- `source`: [`packages/ssh/ssh/src/index.ts:92`](../packages/ssh/ssh/src/index.ts)
+- `source`: [`packages/ssh/ssh/src/index.ts:93`](../packages/ssh/ssh/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned SSH identity and installed helper; no model argument selects these values. */

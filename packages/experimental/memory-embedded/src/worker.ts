@@ -17,6 +17,14 @@ import {
 /** A callback of the running call failed on the Host, which holds the thrown value. */
 class CallbackFailed extends Error {}
 
+function isCallbackReply(value: unknown): value is CallbackReply {
+  return typeof value === 'object' && value !== null && 'ok' in value
+}
+
+function isStorageThreadData(value: unknown): value is StorageThreadData {
+  return typeof value === 'object' && value !== null && 'options' in value && 'replies' in value && 'flag' in value
+}
+
 function serve(port: NonNullable<typeof parentPort>, data: StorageThreadData): void {
   const post = (message: StorageThreadMessage): void => { port.postMessage(message) }
   const flag = new Int32Array(data.flag)
@@ -33,9 +41,8 @@ function serve(port: NonNullable<typeof parentPort>, data: StorageThreadData): v
     Atomics.store(flag, 0, 0)
     post({ type: 'callback', slot, args })
     Atomics.wait(flag, 0, 0)
-    const received = receiveMessageOnPort(data.replies)
-    const reply = received?.message as CallbackReply | undefined
-    if (reply?.ok !== true) throw new CallbackFailed('A memory storage callback failed on the Host.')
+    const reply: unknown = receiveMessageOnPort(data.replies)?.message
+    if (!isCallbackReply(reply) || !reply.ok) throw new CallbackFailed('A memory storage callback failed on the Host.')
     return reply.value
   }
 
@@ -45,21 +52,19 @@ function serve(port: NonNullable<typeof parentPort>, data: StorageThreadData): v
       const stub = (...callbackArgs: unknown[]): unknown => callHost(index, callbackArgs)
       args[slot.argument] = slot.property === undefined
         ? stub
-        : { ...args[slot.argument] as Record<string, unknown>, [slot.property]: stub }
+        : Object.assign({}, args[slot.argument], { [slot.property]: stub })
     })
     return args
   }
 
+  /** The operations that are not methods of the store. */
+  const own = new Map<string, (...args: never[]) => unknown>([
+    ['$close', () => { storage.close() }],
+    ['$migrate', (sourcePath: string, options: LegacyMigrationOptions) => migrateLegacyMemorySqlite(sourcePath, storage, options)],
+  ])
+
   const run = async (request: StorageRequest): Promise<unknown> => {
-    if (request.method === '$close') {
-      storage.close()
-      return undefined
-    }
-    if (request.method === '$migrate') {
-      const [sourcePath, options] = request.args as [string, LegacyMigrationOptions]
-      return migrateLegacyMemorySqlite(sourcePath, storage, options)
-    }
-    const method: unknown = Reflect.get(storage, request.method)
+    const method: unknown = own.get(request.method) ?? Reflect.get(storage, request.method)
     if (typeof method !== 'function') throw new TypeError(`Unknown memory storage operation: ${request.method}`)
     return await Reflect.apply(method, storage, restoreArguments(request))
   }
@@ -79,4 +84,8 @@ function serve(port: NonNullable<typeof parentPort>, data: StorageThreadData): v
   post({ type: 'opened' })
 }
 
-if (parentPort !== null) serve(parentPort, workerData as StorageThreadData)
+if (parentPort !== null) {
+  const data: unknown = workerData
+  if (!isStorageThreadData(data)) throw new TypeError('The memory storage thread was started without its data.')
+  serve(parentPort, data)
+}

@@ -19,6 +19,8 @@ const sshKeygen = windows ? win32.join(openssh, 'ssh-keygen.exe') : 'ssh-keygen'
 const TIMEOUT = { timeout: 90_000 }
 const PASSWORD = 'made-up "quoted" %PATH% & | ^ 密码'
 const run = promisify(execFile)
+/** The temporary folder of the runner, whose name is plain ASCII there; `setup` puts another in its place. */
+const ORIGINAL_TEMP = tmpdir()
 
 async function setup(signIn: TinySshSignIn) {
   const root = await mkdtemp(join(tmpdir(), 'orsus ssh 测试 '))
@@ -95,22 +97,28 @@ describe.skipIf(!windows)('OpenSSH sign-in on real Windows (skipped: needs ssh.e
     expect(server.answers).not.toContain(PASSWORD)
   })
 
-  it('starts an askpass program from a folder with spaces and Chinese, for an ssh.exe without a console', TIMEOUT, async () => {
+  it.each([
+    'Program Files',
+    'Program Files 测试',
+  ])('starts an askpass program from the folder "%s", for an ssh.exe without a console', TIMEOUT, async (installed) => {
     const { root, server, profile, trust } = await setup({ methods: ['password'], password: PASSWORD })
     await trust()
     // As the installed application: its program lies below a folder with spaces.
-    const folder = join(root, 'Program Files 测试')
+    const base = await mkdtemp(join(ORIGINAL_TEMP, 'orsus-installed-'))
+    onTestFinished(() => rm(base, { recursive: true, force: true, maxRetries: 5 }))
+    const folder = join(base, installed)
     const directory = join(root, 'askpass & %TEMP% 目录')
     await mkdir(folder)
     await mkdir(directory)
-    const node = join(folder, windows ? 'node.exe' : 'node')
+    // No other folder has a program of this name, so only the copy can answer.
+    const node = join(folder, 'orsus-askpass-test.exe')
     await copyFile(process.execPath, node)
     const connection = { ...profile, authentication: 'password' as const }
     const askpass = await createAskpassSession(() => Promise.resolve(PASSWORD), { connection, directory, nodeExecutable: node })
     onTestFinished(() => askpass.close())
     const args = [...askpass.args, ...buildSshArgs({ ...connection, useAskpass: true, remoteCommand: 'true' })]
     // `detached` leaves the client without any console on Windows.
-    const child = spawn(ssh, args, { env: { ...process.env, ...askpass.env }, detached: true, windowsHide: true })
+    const child = spawn(ssh, args, { ...askpass.processOptions(), detached: true, windowsHide: true })
     onTestFinished(() => { child.kill() })
     let said = ''
     child.stderr.on('data', (chunk: Buffer) => { said += chunk.toString() })

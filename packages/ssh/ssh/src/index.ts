@@ -36,6 +36,7 @@ export {
 export {
   createAskpassSession,
   type SshAskpassOptions,
+  type SshAskpassProcessOptions,
   type SshAskpassSession,
   type SshAskpassConnection,
   type SshHostKeyQuestion,

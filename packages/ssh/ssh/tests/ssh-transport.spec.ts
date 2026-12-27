@@ -143,7 +143,7 @@ describe.skipIf(process.platform === 'win32')('SshTransport as HelperTransport',
 
     await client.dispose()
     expect(child.signals).toContain('SIGTERM')
-    expect(mocks.rm).toHaveBeenCalledWith('/virtual/ssh-transport-test', { recursive: true, force: true })
+    expect(mocks.rm).toHaveBeenCalledWith('/virtual/ssh-transport-test', { recursive: true, force: true, maxRetries: 5 })
   })
 
   it('keeps the askpass files of a Windows client under the system temporary directory and removes them on close', async () => {
@@ -160,7 +160,7 @@ describe.skipIf(process.platform === 'win32')('SshTransport as HelperTransport',
     await expect(transport.open(AbortSignal.abort(new Error('cancelled')))).rejects.toThrow('SSH connection closed before startup')
     expect(mocks.mkdtemp).toHaveBeenCalledExactlyOnceWith(join(tmpdir(), 'orsus-ssh-'))
     await transport.close()
-    expect(mocks.rm).toHaveBeenCalledExactlyOnceWith('/virtual/ssh-transport-windows', { recursive: true, force: true })
+    expect(mocks.rm).toHaveBeenCalledExactlyOnceWith('/virtual/ssh-transport-windows', { recursive: true, force: true, maxRetries: 5 })
     expect(mocks.spawn).not.toHaveBeenCalled()
     expect(resolveSecret).not.toHaveBeenCalled()
   })

@@ -35,10 +35,17 @@ const LOCAL = new Set(['constructor', 'getDatabasePath', 'getResolvedSpec', 'clo
 /** A thread that fails this often within a minute is not started again until the minute has passed. */
 const FAILURES_PER_MINUTE = 3
 
+/** What the operations that the Host calls by their name settle with. */
+interface NamedResults {
+  readonly $migrate: LegacyMigrationReport
+  readonly closeForRestore: ReturnType<EmbeddedMemoryStorage['closeForRestore']>
+}
+type ResultOf<Method extends string> = Method extends keyof NamedResults ? NamedResults[Method] : unknown
+
 interface Call {
   readonly request: StorageRequest
   readonly callbacks: readonly ((...args: never[]) => unknown)[]
-  readonly resolve: (value: unknown) => void
+  resolve(value: unknown): void
   readonly reject: (error: unknown) => void
   timer?: NodeJS.Timeout | undefined
   callbackError?: unknown
@@ -165,7 +172,7 @@ export class WorkerEmbeddedStorage {
    * @returns the import report.
    */
   migrateLegacy(sourcePath: string, options: LegacyMigrationOptions): Promise<LegacyMigrationReport> {
-    return this.call('$migrate', [sourcePath, options]) as Promise<LegacyMigrationReport>
+    return this.call('$migrate', [sourcePath, options])
   }
 
   /** Rebuild every search index of the database. */
@@ -178,7 +185,7 @@ export class WorkerEmbeddedStorage {
    * @returns what the store's own `closeForRestore` returns.
    */
   async closeForRestore(): Promise<ReturnType<EmbeddedMemoryStorage['closeForRestore']>> {
-    const latest = await this.call('closeForRestore', []) as ReturnType<EmbeddedMemoryStorage['closeForRestore']>
+    const latest = await this.call('closeForRestore', [])
     await this.close()
     return latest
   }
@@ -189,7 +196,7 @@ export class WorkerEmbeddedStorage {
    */
   close(): Promise<void> {
     this.#closing ??= this.#enqueue('$close', [])
-      .catch((error: unknown) => { this.#limits.onFailure?.(error as Error) })
+      .catch((error: unknown) => { if (error instanceof Error) this.#limits.onFailure?.(error) })
       .then(() => this.#stop())
     return this.#closing
   }
@@ -202,7 +209,7 @@ export class WorkerEmbeddedStorage {
    * @throws EmbeddedMemoryError `STORAGE_UNAVAILABLE` when the store is closed, the queue is full, the
    * deadline passed or the thread failed; otherwise what the operation threw.
    */
-  call(method: string, args: readonly unknown[]): Promise<unknown> {
+  call<Method extends string>(method: Method, args: readonly unknown[]): Promise<ResultOf<Method>> {
     if (this.#closing !== undefined) return Promise.reject(unavailable('Memory storage is closed.'))
     if (this.#queue.length >= this.#limits.queueLimit) {
       return Promise.reject(unavailable(
@@ -212,8 +219,8 @@ export class WorkerEmbeddedStorage {
     return this.#enqueue(method, args)
   }
 
-  #enqueue(method: string, args: readonly unknown[]): Promise<unknown> {
-    const { promise, resolve, reject } = Promise.withResolvers<unknown>()
+  #enqueue<Method extends string>(method: Method, args: readonly unknown[]): Promise<ResultOf<Method>> {
+    const { promise, resolve, reject } = Promise.withResolvers<ResultOf<Method>>()
     const { args: plain, functions, callbacks } = detachFunctions(args)
     this.#nextId += 1
     const call: Call = { request: { id: this.#nextId, method, args: plain, functions }, callbacks, resolve, reject }

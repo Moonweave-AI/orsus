@@ -113,7 +113,7 @@ The [space-chat package](../packages/experimental/space-chat/README.md) delivers
 | `space/group-message` | `emit` | [`packages/workspace/space/src/index.ts:468`](../packages/workspace/space/src/index.ts) | `space-chat` (`emit`) | `automations` |
 | `space/member-removed` | `emit` | [`packages/workspace/space/src/index.ts:474`](../packages/workspace/space/src/index.ts) | [`space`](../packages/workspace/space) (`parallel`) | `space-peer-auth` |
 | `space/record-event` | `emit` | [`packages/workspace/space/src/index.ts:462`](../packages/workspace/space/src/index.ts) | [`space`](../packages/workspace/space) (`emit`) | `automations` |
-| `ssh/state-changed` | `emit` | [`packages/ssh/ssh/src/index.ts:160`](../packages/ssh/ssh/src/index.ts) | [`ssh`](../packages/ssh/ssh) (`emit`) | - |
+| `ssh/state-changed` | `emit` | [`packages/ssh/ssh/src/index.ts:161`](../packages/ssh/ssh/src/index.ts) | [`ssh`](../packages/ssh/ssh) (`emit`) | - |
 | `subagent/end` | `emit` | [`packages/subagent/subagent/src/index.ts:223`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`events.dispatch`) | [`hooks-claude-code`](../packages/experimental/hooks-claude-code), `server`, `space-controller` |
 | `subagent/provider-added` | `emit` | [`packages/subagent/subagent/src/index.ts:199`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`emit`) | [`tool-subagent`](../packages/subagent/tool-subagent) |
 | `subagent/provider-removed` | `emit` | [`packages/subagent/subagent/src/index.ts:205`](../packages/subagent/subagent/src/index.ts) | [`subagent`](../packages/subagent/subagent) (`events.dispatch`) | [`tool-subagent`](../packages/subagent/tool-subagent) |

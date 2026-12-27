@@ -37,13 +37,31 @@ async function run(command: string, args: string[]): Promise<void> {
 
 async function pnpm(...args: string[]): Promise<void> { const [command, argv] = pnpmInvocation(args); await run(command, argv) }
 
-async function compileRuntime(dependencies: Readonly<Record<string, string>>): Promise<void> {
+/**
+ * Folders of the workspace packages the helper loads: the runtime package and, step by step, their dependencies.
+ * Each one is compiled, because a package that only another one names is deployed too.
+ * @param repository - repository root.
+ * @returns package folders below the root, in alphabetical order.
+ */
+export async function runtimePackageFolders(repository: string): Promise<readonly string[]> {
+  const known = new Map<string, { readonly folder: string; readonly dependencies: readonly string[] }>()
+  for (const path of globSync(['packages/*/*/package.json', 'vendor/*/package.json'], { cwd: repository })) {
+    const { name, dependencies = {} } = await manifest(join(repository, path))
+    known.set(name, { folder: dirname(path), dependencies: Object.keys(dependencies) })
+  }
+  const reached = new Set([closureName])
+  // A set also visits the names added while it is being read.
+  for (const name of reached) {
+    for (const dependency of known.get(name)?.dependencies ?? []) reached.add(dependency)
+  }
+  return [...reached].flatMap(name => known.get(name)?.folder ?? []).sort()
+}
+
+async function compileRuntime(): Promise<void> {
   await pnpm('exec', 'tsx', 'native/system/scripts/build.ts')
   await pnpm('exec', 'tsc', '-b', closureDirectory, 'native/system/packages/entry')
-  const names = new Set([closureName, ...Object.keys(dependencies)])
-  for (const path of globSync(['packages/*/*/package.json', 'vendor/*/package.json'], { cwd: root }).sort()) {
-    if (!names.has((await manifest(join(root, path))).name)) continue
-    const cwd = dirname(join(root, path))
+  for (const folder of await runtimePackageFolders(root)) {
+    const cwd = join(root, folder)
     const config = join(cwd, 'tsdown.config.ts')
     if (existsSync(config)) await build({ cwd, config })
     else await build({ cwd, config: false, entry: ['lib/types/{index,invariant,startup}.js'], outDir: 'lib', format: ['esm'], platform: 'node', target: 'es2024', fixedExtension: false, dts: false, clean: false })
@@ -137,7 +155,7 @@ export async function buildSshHelper(argv: string[]): Promise<void> {
     console.log(`SSH helper ${target}: ${values['skip-build'] ? 'reuse built modules' : 'compile runtime'} -> deploy ${closureName} -> pkg --sea -> handshake -> ${output}`)
     return
   }
-  if (!values['skip-build']) await compileRuntime(definition.dependencies ?? {})
+  if (!values['skip-build']) await compileRuntime()
   await mkdir(join(root, '.orsus-build'), { recursive: true })
   const temporary = await mkdtemp(join(root, '.orsus-build/ssh-helper-'))
   try {

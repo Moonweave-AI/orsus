@@ -18,9 +18,11 @@ interface WorkflowJob {
   name?: string
   if?: string
   'runs-on': string | string[]
+  strategy?: { 'fail-fast'?: boolean; matrix: Record<string, unknown> }
   steps: WorkflowStep[]
 }
 
+const UNIT_TESTS = 'pnpm run test --shard=${{ matrix.part }}/4'
 const root = resolve(import.meta.dirname, '..')
 const ci = yaml.load(readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8')) as {
   name: string
@@ -84,15 +86,22 @@ describe('CI workflow', () => {
     expect(buildRuns.some(run => run.includes('pnpm run verify-package-dependencies'))).toBe(true)
     expect(buildRuns.some(run => run.includes('pnpm run verify-cordis-config'))).toBe(true)
 
-    const unitRuns = ci.jobs['unit-linux']!.steps.map(step => step.run ?? '')
-    expect(unitRuns).toContain('pnpm run test')
+  })
+
+  it('divides the unit tests into parts that together run every file', () => {
+    const unit = ci.jobs['unit-linux']!
+    const parts = unit.strategy?.matrix.part as number[]
+    expect(parts).toEqual(parts.map((_, index) => index + 1))
+    expect(unit.strategy?.['fail-fast']).toBe(false)
+    expect(unit.steps.map(step => step.run ?? '')).toContain(UNIT_TESTS)
+    expect(UNIT_TESTS.endsWith(`/${parts.length}`)).toBe(true)
   })
 
   it('gives the unit job a disposable memory PostgreSQL server before the tests, never a default database', () => {
     const unitRuns = ci.jobs['unit-linux']!.steps.map(step => step.run ?? '')
     const server = unitRuns.indexOf('pnpm run memory-pg:test-server start --github-env')
     expect(server).toBeGreaterThan(unitRuns.indexOf('pnpm install --frozen-lockfile'))
-    expect(server).toBeLessThan(unitRuns.indexOf('pnpm run test'))
+    expect(server).toBeLessThan(unitRuns.indexOf(UNIT_TESTS))
     expect(JSON.stringify(ci)).not.toContain('MEMORY_PG_PORT')
   })
 

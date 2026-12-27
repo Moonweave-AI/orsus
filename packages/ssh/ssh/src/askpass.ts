@@ -13,7 +13,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import type { SshConnectionOptions } from './transport.ts'
 
 /** Lazy callback resolving a passphrase or password when OpenSSH invokes `SSH_ASKPASS`. */
@@ -50,13 +50,24 @@ export interface SshHostKeyQuestion {
   readonly fingerprint: string
 }
 
+/** How one `ssh` process that uses an {@link SshAskpassSession} is started. */
+export interface SshAskpassProcessOptions {
+  /** The caller's own environment with the variables of the session. */
+  readonly env: NodeJS.ProcessEnv
+  /** Private folder to start in; set when `ssh` finds the askpass program by its name. */
+  readonly cwd?: string
+}
+
 /** Active ephemeral `SSH_ASKPASS` broker and its preload file. */
 export interface SshAskpassSession {
-  /**
-   * Environment variables merged into the spawned `ssh` process; contains no secret value. Read it once for
-   * each process started: every read names a new process to the broker.
-   */
+  /** Environment variables this session adds for one `ssh` process; contains no secret value. */
   readonly env: Readonly<Record<string, string>>
+  /**
+   * Complete environment, and the working directory when it matters, for one `ssh` process. Call it once for
+   * each process started: every call names a new process to the broker.
+   * @returns the options to start that process with.
+   */
+  processOptions(): SshAskpassProcessOptions
   /** Options put before the ordinary `ssh` arguments, which OpenSSH lets win. */
   readonly args: readonly string[]
   /** Set when the client is older than OpenSSH 8.4, which limits what it may ask. */
@@ -126,11 +137,34 @@ if (require('node:worker_threads').isMainThread && endpoint && token) {
 }
 `
 
+/**
+ * OpenSSH for Windows reads `SSH_ASKPASS` in the system's ANSI code page but takes it for UTF-8, so a path with
+ * any other character than ASCII is not found. Such a program is named alone, and found through `PATH`, which
+ * Windows hands on unchanged. Windows looks in the working directory first, hence the private one.
+ */
+function foundByName(program: string): { readonly name: string; readonly folder: string } | undefined {
+  const { dir: folder, base: name } = win32.parse(program)
+  const ascii = /^[\x20-\x7e]+$/u
+  // `PATH` cannot hold a folder whose name has its separator.
+  return ascii.test(folder) || !ascii.test(name) || folder.includes(win32.delimiter) ? undefined : { name, folder }
+}
+
 function tokensMatch(expected: string, actual: string): boolean {
   const left = Buffer.from(expected, 'utf8')
   const right = Buffer.from(actual, 'utf8')
   if (left.length !== right.length) return false
   return timingSafeEqual(left, right)
+}
+
+/**
+ * A configured path as the caller's own folder gives it, since a Windows client can start in another folder.
+ * Paths that OpenSSH itself expands, and its word `none`, stay as they are.
+ * @param path - configured path.
+ * @param isWindows - whether the client is the one of Windows.
+ * @returns the path handed to OpenSSH.
+ */
+export function localPath(path: string, isWindows: boolean): string {
+  return !isWindows || win32.isAbsolute(path) || /^(?:[~%$]|none$)/iu.test(path) ? path : win32.resolve(path)
 }
 
 function sameKeyPath(asked: string, configured: string, windows: boolean): boolean {
@@ -139,7 +173,7 @@ function sameKeyPath(asked: string, configured: string, windows: boolean): boole
     return windows ? expanded.toLowerCase() : expanded
   }
   const left = normal(asked)
-  const right = normal(configured)
+  const right = normal(localPath(configured, windows))
   return left === right || (Buffer.byteLength(asked) >= KEY_PATH_CUT && right.startsWith(left.replace(/\uFFFD+$/u, '')))
 }
 
@@ -227,6 +261,7 @@ export async function createAskpassSession(
     }
     return {
       scriptPath: '', env: {}, args: ['-o', 'BatchMode=yes'], olderClient,
+      processOptions: () => ({ env: { ...process.env } }),
       hostKeyQuestion: () => undefined, close: () => Promise.resolve(),
     }
   }
@@ -339,7 +374,8 @@ export async function createAskpassSession(
         // The server waits for every connection, and any local program can open one and say nothing.
         for (const socket of sockets) socket.destroy()
       })
-      if (ownsDirectory) await rm(directory, { recursive: true, force: true })
+      // Windows keeps the working directory of a client that is just ending.
+      if (ownsDirectory) await rm(directory, { recursive: true, force: true, maxRetries: 5 })
       else await Promise.allSettled([rm(hookPath, { force: true }), rm(socketPath, { force: true })])
     })()
     return closing
@@ -360,9 +396,11 @@ export async function createAskpassSession(
     // NODE_OPTIONS reads a quoted value with backslash escapes; the environment carries any characters.
     const quoted = `"${hookPath.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
     const inherited = process.env.NODE_OPTIONS
+    const program = options.nodeExecutable ?? process.execPath
+    const byName = windows ? foundByName(program) : undefined
 
-    const env = {
-      SSH_ASKPASS: options.nodeExecutable ?? process.execPath,
+    const variables = {
+      SSH_ASKPASS: byName?.name ?? program,
       SSH_ASKPASS_REQUIRE: 'force',
       DISPLAY: 'orsus:0',
       ELECTRON_RUN_AS_NODE: '1',
@@ -371,10 +409,18 @@ export async function createAskpassSession(
       ORSUS_SSH_ASKPASS_TOKEN: token,
     }
 
-    return {
+    const session: SshAskpassSession = {
       scriptPath: hookPath,
       get env() {
-        return Object.freeze({ ...env, ORSUS_SSH_ASKPASS_RUN: randomUUID() })
+        return Object.freeze({ ...variables, ORSUS_SSH_ASKPASS_RUN: randomUUID() })
+      },
+      processOptions: () => {
+        const env: NodeJS.ProcessEnv = { ...process.env, ...session.env }
+        if (byName === undefined) return { env }
+        // Windows spells it `Path`; two spellings in one environment would leave one of them out.
+        const path = Object.keys(env).find(key => key.toUpperCase() === 'PATH') ?? 'PATH'
+        env[path] = [byName.folder, ...env[path] === undefined ? [] : [env[path]]].join(win32.delimiter)
+        return { env, cwd: directory }
       },
       // Every keyboard-interactive question is the server's, which an older client would hand on unmarked.
       args: olderClient ? ['-o', 'KbdInteractiveAuthentication=no'] : [],
@@ -382,6 +428,7 @@ export async function createAskpassSession(
       hostKeyQuestion: () => hostKey,
       close,
     }
+    return session
   } catch (error) {
     await close().catch(() => {})
     throw error

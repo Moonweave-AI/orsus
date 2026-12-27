@@ -5,6 +5,7 @@ import { create as createTar } from 'tar'
 import { expect, it, onTestFinished } from 'vitest'
 import { artifactManifestSchema, fileDigest, payloadFiles, SSH_HELPER_TARGETS, verifyPayload } from './artifact.ts'
 import { macosDeploymentVersions } from './native.ts'
+import { runtimePackageFolders } from '../build-exe-for-ssh-helper.ts'
 import { extractHelper } from '../verify-ssh-helper-artifact.ts'
 import { prepareSshRelease } from './release.ts'
 
@@ -114,4 +115,23 @@ it('publishes only a complete clean-source matrix with native and no-Node eviden
   await expect(prepareSshRelease(archives, '1.0.0', test.metadata.commit)).rejects.toThrow('lacks target-has-no-node')
   await rm(report)
   await expect(prepareSshRelease(archives, '1.0.0', test.metadata.commit)).rejects.toThrow('ENOENT')
+})
+
+it('compiles every workspace package the helper loads, also one that only another package names', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orsus-helper-packages-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const packages: Readonly<Record<string, readonly [name: string, dependencies?: Record<string, string>]>> = {
+    'packages/ssh/runtime': ['@moonweaveai/orsus-ssh-helper-runtime', { files: 'workspace:*', published: '1.0.0' }],
+    'packages/fs/files': ['files', { 'safe-write': 'workspace:*' }],
+    'packages/util/safe-write': ['safe-write', { files: 'workspace:*', base: 'workspace:~' }],
+    'vendor/base': ['base'],
+    'packages/util/unrelated': ['unrelated', { base: 'workspace:~' }],
+  }
+  for (const [folder, [name, dependencies]] of Object.entries(packages)) {
+    await mkdir(join(root, folder), { recursive: true })
+    await writeFile(join(root, folder, 'package.json'), JSON.stringify({ name, version: '1.0.0', dependencies }))
+  }
+  expect(await runtimePackageFolders(root)).toEqual([
+    'packages/fs/files', 'packages/ssh/runtime', 'packages/util/safe-write', 'vendor/base',
+  ])
 })

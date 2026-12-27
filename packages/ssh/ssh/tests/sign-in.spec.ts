@@ -1,10 +1,10 @@
 /** Sign-in by password or key file: what OpenSSH asks, what gets answered, and first contact with a server. */
 
 import { execFile as execFileCallback, spawn, type ChildProcess } from 'node:child_process'
-import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { createConnection, createServer, type AddressInfo } from 'node:net'
 import { tmpdir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { promisify } from 'node:util'
 import { existsSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -181,6 +181,49 @@ describe('askpass answers', PROCESS_TEST, () => {
     onTestFinished(() => session.close())
     expect((await ask(session, "ann@sys01's password: ")).answer).toBe(secret)
     expect(JSON.stringify(session.env)).not.toContain('密码')
+  })
+
+  it('finds a relative key and settings file from the folder of Orsus, wherever the Windows client starts', async () => {
+    const connection = { host: 'h', authentication: 'key' as const, identityFile: 'keys\\id', sshConfigFile: 'my config' }
+    const key = win32.resolve('keys\\id')
+    expect(buildSshArgs({ ...connection, platform: 'win32' })).toEqual(expect.arrayContaining([key, win32.resolve('my config')]))
+    expect(buildSshArgs({ ...connection, platform: 'linux' })).toEqual(expect.arrayContaining(['keys\\id', 'my config']))
+    for (const own of ['~/.ssh/id', '%d/id', 'none']) {
+      expect(buildSshArgs({ host: 'h', identityFile: own, platform: 'win32' })).toContain(own)
+    }
+    expect((await answerTo(`Enter passphrase for key '${key}': `, { platform: 'win32', connection })).answer).toBe('made-up-secret')
+  })
+
+  it('names a Windows program below a folder with Chinese alone, and lets only its own folders find it', async () => {
+    const node = 'C:\\Users\\张三\\Programs\\Orsus & Co\\Orsus.exe'
+    vi.stubEnv('PATH', 'C:\\Windows')
+    onTestFinished(() => { vi.unstubAllEnvs() })
+    const session = await createAskpassSession(() => Promise.resolve('made-up-secret'), { platform: 'win32', nodeExecutable: node, ...password })
+    onTestFinished(() => session.close())
+    const { env, cwd } = session.processOptions()
+    expect(env).toMatchObject({ SSH_ASKPASS: 'Orsus.exe', PATH: 'C:\\Users\\张三\\Programs\\Orsus & Co;C:\\Windows' })
+    expect(await readdir(cwd ?? '')).toEqual(['askpass-hook.cjs'])
+    expect(session.processOptions().env['ORSUS_SSH_ASKPASS_RUN']).not.toBe(env['ORSUS_SSH_ASKPASS_RUN'])
+
+    const paths = () => Object.entries(session.processOptions().env).filter(([key]) => key.toUpperCase() === 'PATH')
+    vi.stubEnv('PATH', undefined)
+    expect(paths()).toEqual([['PATH', 'C:\\Users\\张三\\Programs\\Orsus & Co']])
+    // The spelling of Windows; a second one would hide it.
+    vi.stubEnv('Path', 'C:\\Tools')
+    expect(paths()).toEqual([['Path', 'C:\\Users\\张三\\Programs\\Orsus & Co;C:\\Tools']])
+  })
+
+  it.each([
+    ['win32', 'C:\\Program Files\\Orsus\\Orsus.exe'],
+    ['win32', 'C:\\程序\\节点.exe'],
+    ['win32', 'C:\\程序;旧\\node.exe'],
+    ['linux', '/home/张三/orsus/node'],
+  ] as const)('starts a program on %s by its whole path: %s', async (platform, nodeExecutable) => {
+    const session = await createAskpassSession(() => Promise.resolve('made-up-secret'), { platform, nodeExecutable, ...password })
+    onTestFinished(() => session.close())
+    const { env, cwd } = session.processOptions()
+    expect(env['SSH_ASKPASS']).toBe(nodeExecutable)
+    expect(cwd).toBeUndefined()
   })
 
   it('closes although a local program keeps a silent connection to it', async () => {

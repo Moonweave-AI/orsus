@@ -217,7 +217,7 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     const disposal = test.service.dispose()
     await Promise.all([rejected, disposal])
     expect(transport.spawn).not.toHaveBeenCalled()
-    expect(transport.remove).toHaveBeenCalledWith('/virtual/ssh-startup', { recursive: true, force: true })
+    expect(transport.remove).toHaveBeenCalledWith('/virtual/ssh-startup', { recursive: true, force: true, maxRetries: 5 })
   })
 
   it('preserves the first SSH process error and closes later requests', async () => {
@@ -385,6 +385,6 @@ describe.skipIf(process.platform === 'win32')('SSH connection startup', () => {
     socket.destroy()
     await expect.poll(() => transport.remove.mock.calls.length).toBe(1)
     await test.service.dispose()
-    expect(transport.remove).toHaveBeenLastCalledWith('/virtual/ssh-startup', { recursive: true, force: true })
+    expect(transport.remove).toHaveBeenLastCalledWith('/virtual/ssh-startup', { recursive: true, force: true, maxRetries: 5 })
   })
 })

@@ -720,8 +720,7 @@ export class SshProfilesService extends TypertRemoteService {
         connectTimeoutSeconds,
         remoteCommand: buildBrowseDirectoriesCommand(input.path),
       })
-      const env = askpass === undefined ? undefined : { ...process.env, ...askpass.env }
-      const output = await this.executor(binary, [...askpass?.args ?? [], ...args], { timeoutMs, signal, env })
+      const output = await this.executor(binary, [...askpass?.args ?? [], ...args], { timeoutMs, signal, ...askpass?.processOptions() })
       const lines = output.stdout.split(/\r?\n/u)
       const startIndex = lines.indexOf(BROWSE_START_MARKER)
       const listIndex = startIndex === -1 ? -1 : lines.indexOf(BROWSE_LIST_MARKER, startIndex + 1)

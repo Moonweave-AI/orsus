@@ -939,12 +939,11 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
         useAskpass: askpass !== undefined,
         remoteCommand: command,
       })
-      const env = askpass === undefined ? undefined : { ...process.env, ...askpass.env }
       const output = await this.executor(binary, [...askpass?.args ?? [], ...args], {
         stdin,
         timeoutMs: this.target.timeoutMs ?? 30_000,
         signal,
-        env,
+        ...askpass?.processOptions(),
       })
       if (output.exitCode !== 0) {
         throw new RemoteOperationError(output.stderr.trim() || `Remote POSIX command failed (${String(output.exitCode)})`, 'FS_IO_ERROR')
@@ -1190,13 +1189,12 @@ export async function bootstrapRemoteHelper(
         useAskpass: askpass !== undefined,
         remoteCommand,
       })
-      const env = askpass === undefined ? undefined : { ...process.env, ...askpass.env }
       const output = await executor(binary, [...askpass?.args ?? [], ...args], {
         stdin,
         // A large transfer on a slow line has no total deadline; keepalives end a dead connection.
         ...(stdin instanceof Uint8Array ? {} : { timeoutMs: target.timeoutMs ?? 20_000 }),
         signal: stop,
-        env,
+        ...askpass?.processOptions(),
         ...(onStdinProgress === undefined ? {} : { onStdinProgress }),
       })
       if (output.exitCode !== 0) {

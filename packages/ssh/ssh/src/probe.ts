@@ -81,6 +81,8 @@ export interface SshCommandOptions {
   readonly signal?: AbortSignal | undefined
   /** Environment of the SSH client. */
   readonly env?: NodeJS.ProcessEnv | undefined
+  /** Working directory of the SSH client; the caller's own when absent. */
+  readonly cwd?: string | undefined
   /** Called as parts of `stdin` are taken by the SSH client. */
   readonly onStdinProgress?: ((sent: number, total: number) => void) | undefined
 }
@@ -161,6 +163,7 @@ export async function execSshCommand(
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
       ...(options.env === undefined ? {} : { env: options.env }),
+      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     })
     const stdoutChunks: Buffer[] = []
     const stderrChunks: Buffer[] = []
@@ -310,9 +313,8 @@ export async function probeHost(
       connectTimeoutSeconds,
       remoteCommand: PROBE_SHELL,
     })
-    const env = askpass === undefined ? undefined : { ...process.env, ...askpass.env }
     const stdin = buildProbeCommand(profile.helperPath, profile.systemNodePaths)
-    const output = await executor(binary, [...askpass?.args ?? [], ...args], { stdin, timeoutMs, signal, env })
+    const output = await executor(binary, [...askpass?.args ?? [], ...args], { stdin, timeoutMs, signal, ...askpass?.processOptions() })
     const checkedAt = Date.now()
     const latencyMs = Math.max(0, checkedAt - startedAt)
     const lines = output.stdout

@@ -45,10 +45,12 @@ export async function readHostKey(
   try {
     const args = buildSshArgs({ ...connection, platform, useAskpass: true, remoteCommand: 'exit 0' })
     await executor(sshBinaryForPlatform(platform, connection.sshBinary), [...askpass.args, ...FIRST_CONTACT_ONLY, ...args], {
-      timeoutMs: DEFAULT_HOST_KEY_TIMEOUT_MS, signal, env: { ...process.env, ...askpass.env },
+      timeoutMs: DEFAULT_HOST_KEY_TIMEOUT_MS, signal, ...askpass.processOptions(),
     })
     return askpass.hostKeyQuestion()
   } finally {
-    await askpass.close()
+    await askpass.close().catch(() => {
+      // The answer stands although the temporary askpass files could not be deleted.
+    })
   }
 }

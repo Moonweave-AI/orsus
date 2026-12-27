@@ -109,8 +109,13 @@ jobs:
           pnpm run verify-u0-ownership
 
   unit-linux:
-    name: Unit Tests (Linux)
+    name: Unit Tests (Linux ${{ matrix.part }}/4)
     runs-on: ubuntu-24.04
+    strategy:
+      # Every part reports its own failures, so one run shows all of them.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -141,7 +146,7 @@ jobs:
         env:
           # A hosted runner shares four CPUs between the forks; vitest.config.ts reads this lane budget.
           ORSUS_COVERAGE_TEST_TIMEOUT_MS: '90000'
-        run: pnpm run test
+        run: pnpm run test --shard=${{ matrix.part }}/4
 
   python-and-services:
     name: Python SDK, Services & Policy
