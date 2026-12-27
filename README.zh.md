@@ -9,12 +9,12 @@
 [English](README.md) | 中文
 
 <p>
-<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-arm64.dmg" title="macOS · Apple Silicon · v0.2.0-beta.5"><img src="docs/assets/readme/team/get-macos.png" alt="下载 macOS · Apple Silicon" width="164"></a>
-<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-x64.exe" title="Windows · x64 · v0.2.0-beta.5"><img src="docs/assets/readme/team/get-windows.png" alt="下载 Windows · x64" width="164"></a>
-<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.AppImage" title="Linux · x64 · AppImage · v0.2.0-beta.5"><img src="docs/assets/readme/team/get-linux.png" alt="下载 Linux · x64 · AppImage" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-macos-arm64.dmg" title="macOS · Apple Silicon · v0.2.0-beta.6"><img src="docs/assets/readme/team/get-macos.png" alt="下载 macOS · Apple Silicon" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-windows-x64.exe" title="Windows · x64 · v0.2.0-beta.6"><img src="docs/assets/readme/team/get-windows.png" alt="下载 Windows · x64" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-x64.AppImage" title="Linux · x64 · AppImage · v0.2.0-beta.6"><img src="docs/assets/readme/team/get-linux.png" alt="下载 Linux · x64 · AppImage" width="164"></a>
 </p>
 
-<p><sub><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5">桌面预览版 v0.2.0-beta.5</a>　·　<a href="#download">其他架构</a>　·　<a href="#run-from-source">启动网页版</a></sub></p>
+<p><sub><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6">桌面预览版 v0.2.0-beta.6</a>　·　<a href="#download">其他架构</a>　·　<a href="#run-from-source">启动网页版</a></sub></p>
 
 **在 Orsus，AI 也有自己的工位。**
 
@@ -143,7 +143,7 @@
 <thead>
 <tr>
 <th width="13%">对比项</th>
-<th width="22%"><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/orsus-dark.svg"><img src="docs/assets/readme/team/orsus.svg" alt="" width="21" valign="middle"></picture> Orsus</a></th>
+<th width="22%"><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/orsus-dark.svg"><img src="docs/assets/readme/team/orsus.svg" alt="" width="21" valign="middle"></picture> Orsus</a></th>
 <th width="13%"><a href="https://github.com/anthropics/claude-code">Claude Code</a></th>
 <th width="13%"><a href="https://github.com/openai/codex">Codex</a></th>
 <th width="13%"><a href="https://github.com/openclaw/openclaw">OpenClaw</a></th>
@@ -154,7 +154,7 @@
 <tbody>
 <tr>
 <th align="left"><strong>协作方式</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/cli-agents.webp" title="查看演示 · 多款 CLI 协作"><b>同一群聊，18 款 CLI 可选</b> ▸</a><br><sub>用 @ 指定谁来接手</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/cli-agents.webp" title="查看演示 · 多款 CLI 协作"><b>同一群聊，18 款 CLI 可选</b> ▸</a><br><sub>用 @ 指定谁来接手</sub></td>
 <td align="center">组长分派¹</td>
 <td align="center">并行子智能体</td>
 <td align="center">按渠道分派</td>
@@ -163,7 +163,7 @@
 </tr>
 <tr>
 <th align="left"><strong>执行环境</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/devices.webp" title="查看演示 · 添加智能体电脑"><b>每位搭档可配独立桌面</b> ▸</a><br><sub>也能用本机或 SSH 主机</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/devices.webp" title="查看演示 · 添加智能体电脑"><b>每位搭档可配独立桌面</b> ▸</a><br><sub>也能用本机或 SSH 主机</sub></td>
 <td align="center">本机、云端</td>
 <td align="center">本机、云端</td>
 <td align="center">主机、沙箱</td>
@@ -172,7 +172,7 @@
 </tr>
 <tr>
 <th align="left"><strong>进度跟踪</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/sessions.webp" title="查看演示 · 会话步骤与工具调用"><b>一张图看全队进度</b> ▸</a><br><sub>展开就能查每次工具调用</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/sessions.webp" title="查看演示 · 会话步骤与工具调用"><b>一张图看全队进度</b> ▸</a><br><sub>展开就能查每次工具调用</sub></td>
 <td align="center">共享任务清单</td>
 <td align="center">子智能体线程</td>
 <td align="center">子智能体面板</td>
@@ -181,7 +181,7 @@
 </tr>
 <tr>
 <th align="left"><strong>长期记忆</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/memory-map.webp" title="查看演示 · 浏览记忆图谱"><b>从记忆图谱追到原话</b> ▸</a><br><sub>记错了能改，过时了能忘</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/memory-map.webp" title="查看演示 · 浏览记忆图谱"><b>从记忆图谱追到原话</b> ▸</a><br><sub>记错了能改，过时了能忘</sub></td>
 <td align="center">自动记忆</td>
 <td align="center">可选本地记忆</td>
 <td align="center">Markdown 文件</td>
@@ -190,7 +190,7 @@
 </tr>
 <tr>
 <th align="left"><strong>自动化</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/automations.webp" title="查看演示 · 自动化规则和运行记录"><b>完成任务后通知负责人</b> ▸</a><br><sub>也能按时间或应用事件触发</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/automations.webp" title="查看演示 · 自动化规则和运行记录"><b>完成任务后通知负责人</b> ▸</a><br><sub>也能按时间或应用事件触发</sub></td>
 <td align="center">循环与定时</td>
 <td align="center">定时任务</td>
 <td align="center">定时与回调</td>
@@ -199,7 +199,7 @@
 </tr>
 <tr>
 <th align="left"><strong>工具扩展</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/plugins.webp" title="查看演示 · 应用与插件"><b>应用、技能和 MCP</b> ▸</a><br><sub>从 GitHub 议题到 Zotero 文献</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/plugins.webp" title="查看演示 · 应用与插件"><b>应用、技能和 MCP</b> ▸</a><br><sub>从 GitHub 议题到 Zotero 文献</sub></td>
 <td align="center">技能、MCP</td>
 <td align="center">插件、MCP</td>
 <td align="center">插件、技能</td>
@@ -208,7 +208,7 @@
 </tr>
 <tr>
 <th align="left"><strong>常用入口</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/pages.webp" title="查看演示 · 页面与看板"><b>桌面端和网页版</b> ▸</a><br><sub>群聊、看板和文档放在一起</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/pages.webp" title="查看演示 · 页面与看板"><b>桌面端和网页版</b> ▸</a><br><sub>群聊、看板和文档放在一起</sub></td>
 <td align="center">终端、IDE</td>
 <td align="center">桌面、CLI</td>
 <td align="center">聊天应用</td>
@@ -345,9 +345,9 @@
 <details>
 <summary><b>各项目的功能文档</b></summary>
 
-表中列出各工具的代表性用法。Orsus 对应 [v0.2.0-beta.5](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5)，CLI 需在本机安装并登录。其余项目参考 2026 年 12 月 27 日查阅的官方资料。
+表中列出各工具的代表性用法。Orsus 对应 [v0.2.0-beta.6](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6)，CLI 需在本机安装并登录。其余项目参考 2026 年 12 月 27 日查阅的官方资料。
 
-- **Orsus**　[CLI 目录](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/client-ui-agent-team/README.zh.md">智能体集群</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/computer-use-env/README.zh.md">独立桌面</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/subsystems/memory.zh.md">记忆</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/automations/README.zh.md">自动化</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/user/guide/providers.zh.md">模型</a>
+- **Orsus**　[CLI 目录](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/client-ui-agent-team/README.zh.md">智能体集群</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/computer-use-env/README.zh.md">独立桌面</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/subsystems/memory.zh.md">记忆</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/automations/README.zh.md">自动化</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/providers.zh.md">模型</a>
 - **Claude Code**　[实验性团队](https://code.claude.com/docs/en/agent-teams) · [自动记忆](https://code.claude.com/docs/en/memory) · [定时任务](https://code.claude.com/docs/en/scheduled-tasks) · [模型](https://code.claude.com/docs/en/model-config)
 - **Codex**　[子智能体](https://developers.openai.com/codex/subagents/) · [本地记忆](https://developers.openai.com/codex/memories/) · [定时任务](https://developers.openai.com/codex/app/automations/) · [模型配置](https://developers.openai.com/codex/config-reference/)
 - **OpenClaw**　[消息分流](https://docs.openclaw.ai/concepts/multi-agent) · [记忆文件](https://docs.openclaw.ai/concepts/memory) · [自动化](https://docs.openclaw.ai/automation/cron-jobs) · [沙箱](https://docs.openclaw.ai/gateway/sandboxing) · [子智能体](https://docs.openclaw.ai/tools/subagents)
@@ -366,7 +366,7 @@
 
 <p align="center"><a href="#cli-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-cli-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-cli.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-cli-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-cli-phone.webp"><img src="docs/assets/readme/team/cards-cli.webp" alt="Claude Code、Codex、Gemini CLI、Antigravity、OpenCode、Cursor、Grok、GitHub Copilot、Qwen Code、Kimi、Goose、Amp、Cline、Auggie、Crush、Droid、Pi、Aider" width="780"></picture></a></p>
 
-每个程序沿用自己的账号和额度。无法在执行前征求同意的程序，默认关闭。 [CLI 接入清单](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/user/guide/providers.zh.md">模型服务</a>
+每个程序沿用自己的账号和额度。无法在执行前征求同意的程序，默认关闭。 [CLI 接入清单](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/providers.zh.md">模型服务</a>
 
 <a id="cli-list"></a>
 
@@ -404,7 +404,7 @@
 
 <p align="center"><a href="#apps-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-apps-zh-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-apps-zh.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-apps-zh-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-apps-zh-phone.webp"><img src="docs/assets/readme/team/cards-apps-zh.webp" alt="GitHub、GitLab、PostgreSQL、Grafana、Prometheus、Ollama、Hugging Face、Kaggle、Zotero、Notion、Obsidian、Joplin、QQ、WeChat、飞书、Slack、Telegram、Discord、Gmail、Google 日历、Google Docs、Nextcloud、Paperless-ngx、Pinterest" width="780"></picture></a></p>
 
-QQ 通过机器人接入，微信支持公众号。在 macOS 上，对 Orsus 已有访问权的微信账号，还能实时只读查看聊天、群和好友。应用连接目前只用模拟服务测试过，实际可用的操作取决于账号和授权。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md">全部应用</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/.github/release-notes/v0.2.0-beta.5.md">已知限制</a>
+QQ 通过机器人接入，微信支持公众号。在 macOS 上，对 Orsus 已有访问权的微信账号，还能实时只读查看聊天、群和好友。应用连接目前只用模拟服务测试过，实际可用的操作取决于账号和授权。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md">全部应用</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/.github/release-notes/v0.2.0-beta.6.md">已知限制</a>
 
 <a id="apps-list"></a>
 
@@ -417,45 +417,45 @@ QQ 通过机器人接入，微信支持公众号。在 macOS 上，对 Orsus 已
 
 | 应用 | 连接方式 | 能做什么 | 说明 |
 | --- | --- | --- | --- |
-| **GitHub** | 仓库令牌 | 搜索仓库、查看改动，或在授权后处理议题与合并请求。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **GitLab** | 访问令牌 | 查找项目、读取文件，评论议题或合并请求。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **PostgreSQL** | 数据库凭据 | 浏览表结构、抽样数据，执行只读 SELECT 查询。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **Grafana** | 访问令牌 | 搜索仪表盘，查看告警，获准后添加批注。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **Prometheus** | 按服务器配置 | 用 PromQL 查即时指标或时间区间，检查告警和采集目标。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **Ollama** | 本地服务或令牌 | 列出已安装的模型，调用对话和向量嵌入。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **GitHub** | 仓库令牌 | 搜索仓库、查看改动，或在授权后处理议题与合并请求。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **GitLab** | 访问令牌 | 查找项目、读取文件，评论议题或合并请求。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **PostgreSQL** | 数据库凭据 | 浏览表结构、抽样数据，执行只读 SELECT 查询。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Grafana** | 访问令牌 | 搜索仪表盘，查看告警，获准后添加批注。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Prometheus** | 按服务器配置 | 用 PromQL 查即时指标或时间区间，检查告警和采集目标。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Ollama** | 本地服务或令牌 | 列出已安装的模型，调用对话和向量嵌入。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
 
 **研究与知识**
 
 | 应用 | 连接方式 | 能做什么 | 说明 |
 | --- | --- | --- | --- |
-| **Hugging Face** | 匿名访问 | 检索模型、数据集与 Spaces 的元数据和链接。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/ai.zh.md">连接说明</a> |
-| **Kaggle** | 匿名访问 | 按关键词查找公开数据集，只返回目录信息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/ai.zh.md">连接说明</a> |
-| **Zotero** | 本地文献库 | 只读浏览文献条目、分类、标签与已保存的搜索。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **Notion** | 集成令牌 | 读取已共享的页面，预览并追加一段文字。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/knowledge.zh.md">连接说明</a> |
-| **Obsidian** | 本地 REST API | 读取笔记，核对所选笔记之间的链接。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#connect-by-task">连接说明</a> |
-| **Joplin** | 桌面端授权令牌 | 查找笔记本和标签，搜索、阅读或更新笔记。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Hugging Face** | 匿名访问 | 检索模型、数据集与 Spaces 的元数据和链接。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/ai.zh.md">连接说明</a> |
+| **Kaggle** | 匿名访问 | 按关键词查找公开数据集，只返回目录信息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/ai.zh.md">连接说明</a> |
+| **Zotero** | 本地文献库 | 只读浏览文献条目、分类、标签与已保存的搜索。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Notion** | 集成令牌 | 读取已共享的页面，预览并追加一段文字。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/knowledge.zh.md">连接说明</a> |
+| **Obsidian** | 本地 REST API | 读取笔记，核对所选笔记之间的链接。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#connect-by-task">连接说明</a> |
+| **Joplin** | 桌面端授权令牌 | 查找笔记本和标签，搜索、阅读或更新笔记。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
 
 **通讯**
 
 | 应用 | 连接方式 | 能做什么 | 说明 |
 | --- | --- | --- | --- |
-| **QQ** | 机器人 AppID 和 AppSecret | 用近期消息 ID 和对应的 openid 回复一次私聊或群聊。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **WeChat** | 公众号令牌 | 在有效互动期内向指定 openid 发送客服文本。仅限公众号。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **飞书** | 访问令牌 | 列出会话，按会话 ID 读近期消息或发送消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **Slack** | 机器人令牌 | 列出会话，读取近期消息或向指定会话发消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **Telegram** | BotFather 令牌 | 按聊天 ID 向已有私聊、群组或频道发消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **Discord** | 机器人令牌 | 按频道 ID 读近期消息或发送消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **QQ** | 机器人 AppID 和 AppSecret | 用近期消息 ID 和对应的 openid 回复一次私聊或群聊。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **WeChat** | 公众号令牌 | 在有效互动期内向指定 openid 发送客服文本。仅限公众号。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **飞书** | 访问令牌 | 列出会话，按会话 ID 读近期消息或发送消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Slack** | 机器人令牌 | 列出会话，读取近期消息或向指定会话发消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Telegram** | BotFather 令牌 | 按聊天 ID 向已有私聊、群组或频道发消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Discord** | 机器人令牌 | 按频道 ID 读近期消息或发送消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
 
 **办公与内容**
 
 | 应用 | 连接方式 | 能做什么 | 说明 |
 | --- | --- | --- | --- |
-| **Gmail** | Google OAuth | 读取收件箱邮件头和摘要，向一个地址发送纯文本邮件。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/office.zh.md">连接说明</a> |
-| **Google 日历** | Google OAuth | 查看 Google 主日历的近期活动，创建不含受邀人的活动。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/office.zh.md">连接说明</a> |
-| **Google Docs** | Google OAuth | 读取首个标签页中的段落，在末尾追加文本。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/office.zh.md">连接说明</a> |
-| **Nextcloud** | WebDAV 凭据 | 浏览目录、读取和写入文件，查看共享。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **Paperless-ngx** | 访问令牌 | 搜索 OCR 文档，查看标签与往来方，给文档添加备注。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
-| **Pinterest** | OAuth 访问令牌 | 浏览已授权账号的画板与收藏的 Pin，按关键词搜索账号内容。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#connect-by-task">连接说明</a> |
+| **Gmail** | Google OAuth | 读取收件箱邮件头和摘要，向一个地址发送纯文本邮件。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/office.zh.md">连接说明</a> |
+| **Google 日历** | Google OAuth | 查看 Google 主日历的近期活动，创建不含受邀人的活动。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/office.zh.md">连接说明</a> |
+| **Google Docs** | Google OAuth | 读取首个标签页中的段落，在末尾追加文本。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/office.zh.md">连接说明</a> |
+| **Nextcloud** | WebDAV 凭据 | 浏览目录、读取和写入文件，查看共享。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Paperless-ngx** | 访问令牌 | 搜索 OCR 文档，查看标签与往来方，给文档添加备注。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Pinterest** | OAuth 访问令牌 | 浏览已授权账号的画板与收藏的 Pin，按关键词搜索账号内容。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.zh.md#connect-by-task">连接说明</a> |
 
 </details>
 
@@ -465,15 +465,15 @@ QQ 通过机器人接入，微信支持公众号。在 macOS 上，对 Orsus 已
 
 ### 下载桌面版
 
-按系统和芯片选择安装包。预览版可能没有代码签名。首次打开被拦截时，macOS 在**系统设置 → 隐私与安全性**里选**仍要打开**，Windows 选**更多信息 → 仍要运行**。请在打开前核对[发行页上的校验值](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5)。
+按系统和芯片选择安装包。预览版可能没有代码签名。首次打开被拦截时，macOS 在**系统设置 → 隐私与安全性**里选**仍要打开**，Windows 选**更多信息 → 仍要运行**。请在打开前核对[发行页上的校验值](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6)。
 
 | 系统 | Apple Silicon / ARM64 | Intel / AMD x64 |
 | --- | --- | --- |
-| **macOS** | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-arm64.dmg) | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-x64.dmg) |
-| **Windows** | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-arm64.exe) | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-x64.exe) |
-| **Linux** | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-arm64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-arm64.deb) | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.deb) |
+| **macOS** | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-macos-arm64.dmg) | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-macos-x64.dmg) |
+| **Windows** | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-windows-arm64.exe) | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-windows-x64.exe) |
+| **Linux** | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-arm64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-arm64.deb) | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-x64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-x64.deb) |
 
-[更多安装包](https://github.com/Moonweave-AI/orsus/releases) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/SAFETY.zh.md">安全说明</a>
+[更多安装包](https://github.com/Moonweave-AI/orsus/releases) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/SAFETY.zh.md">安全说明</a>
 
 ### 第一次打开 Orsus <a id="run"></a>
 
@@ -490,14 +490,14 @@ QQ 通过机器人接入，微信支持公众号。在 macOS 上，对 Orsus 已
 准备好 Node.js `^22.19.0 || >=24.0.0` 和 pnpm 11。
 
 ```sh
-git clone --branch v0.2.0-beta.5 https://github.com/Moonweave-AI/orsus.git
+git clone --branch v0.2.0-beta.6 https://github.com/Moonweave-AI/orsus.git
 cd orsus
 pnpm install
 pnpm run build
 pnpm orsus web
 ```
 
-打开终端打印的地址，默认是 `http://127.0.0.1:3080`。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/user/guide/index.zh.md">网页版指南</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/development.zh.md">开发指南</a>
+打开终端打印的地址，默认是 `http://127.0.0.1:3080`。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/index.zh.md">网页版指南</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/development.zh.md">开发指南</a>
 
 **从 beta.4 升级**　先退出 Orsus，备份 `~/.orsus` 或 `ORSUS_HOME` 指定的目录。旧版读不了部分新数据，回退时需要这份备份。
 
@@ -565,7 +565,7 @@ pnpm orsus web
 </tr>
 </table>
 
-<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/client-ui-space-views/README.zh.md">空间视图</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/agent-team/README.zh.md">智能体团队</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/architecture.zh.md">架构</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/README.zh.md">实验组件</a>
+<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/client-ui-space-views/README.zh.md">空间视图</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/agent-team/README.zh.md">智能体团队</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/architecture.zh.md">架构</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/README.zh.md">实验组件</a>
 
 <p align="center"><img src="docs/assets/readme/team/section-5.webp" alt="" width="100%"></p>
 
@@ -611,7 +611,7 @@ pnpm orsus web
 
 - 来 [GitHub Discussions](https://github.com/Moonweave-AI/orsus/discussions) 聊聊你的用法。哪一步最顺手，哪一步总得自己来？发截图前，记得遮住密钥和私人信息。
 - 写了插件？给仓库加上 [`orsus-plugin`](https://github.com/topics/orsus-plugin) 话题，放一段能跑起来的例子，方便大家找到它。
-- 也欢迎写篇小教程，或帮初来乍到的朋友解答一个问题。目前暂不接受外部 PR，详情见<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/CONTRIBUTING.zh.md">贡献指南</a>。
+- 也欢迎写篇小教程，或帮初来乍到的朋友解答一个问题。目前暂不接受外部 PR，详情见<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/CONTRIBUTING.zh.md">贡献指南</a>。
 
 <details>
 <summary><b>开发者入口 · 架构与扩展</b></summary>
@@ -620,7 +620,7 @@ pnpm orsus web
 
 桌面端、网页端、命令行和 SDK 共用 Host。配置决定加载哪些 Cordis 插件，会话日志按顺序追加，便于检查模型看到的上下文。
 
-<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/architecture.zh.md">架构</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/cordis-primer.zh.md">Cordis 入门</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/user/guide/python-sdk.zh.md">Python SDK</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/README.zh.md">扩展包</a>
+<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/architecture.zh.md">架构</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/cordis-primer.zh.md">Cordis 入门</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/python-sdk.zh.md">Python SDK</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/README.zh.md">扩展包</a>
 
 </details>
 
@@ -633,7 +633,7 @@ Orsus 由 Moonweave AI 独立开发和维护，最初基于开源项目 **DeepSe
 
 插件框架采用 [Cordis](https://github.com/cordiverse/cordis)，设计见 [*A Programming Paradigm for Spatiotemporal Composability*](https://arxiv.org/abs/2608.25512)。
 
-代码按 [MIT 许可证](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/LICENSE) 发布。角色名称和设计归各自权利人，分发插画前请检查权利。品牌标记归各自所有者。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/BRAND_GUIDELINES.zh.md">品牌指南</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/client/ui-primitives/src/avatar/AVATAR-LICENSE.md">头像素材说明</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/THIRD_PARTY_NOTICES.md">第三方声明</a> · [展板图标来源](docs/assets/readme/team/CREDITS.txt)
+代码按 [MIT 许可证](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/LICENSE) 发布。角色名称和设计归各自权利人，分发插画前请检查权利。品牌标记归各自所有者。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/BRAND_GUIDELINES.zh.md">品牌指南</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/client/ui-primitives/src/avatar/AVATAR-LICENSE.md">头像素材说明</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/THIRD_PARTY_NOTICES.md">第三方声明</a> · [展板图标来源](docs/assets/readme/team/CREDITS.txt)
 
 </details>
 

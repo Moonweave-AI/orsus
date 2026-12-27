@@ -6,8 +6,8 @@
   en: afdc0496015964c7
   zh: afdc0496015964c7
 /orsus:
-  en: 5736e91960ce4fe5
-  zh: ca7f6ff9bea51e34
+  en: 91db16b4aa693650
+  zh: 0a36ee407c13d138
 /orsus/features:
   en: f0580dc0ffc289e6
   zh: 4588ebbca7133225
@@ -21,32 +21,32 @@
   en: b412469ebd956983
   zh: 3f259ca76a5a49ef
 /orsus/why-orsus:
-  en: a311d594e8a36d76
-  zh: 6d8195bd6a162aff
+  en: 7fa79addbe541b46
+  zh: 44f05d3b224f0ab7
 /orsus/integrations:
   en: e161f7b5606b0a33
   zh: 255ca8e1e4052770
 /orsus/integrations/cli-agents:
-  en: 60ad75c85328298b
-  zh: bec10362b214da97
+  en: 5051c20047b70ba6
+  zh: 33499df27f796877
 /orsus/integrations/plugins:
-  en: 6580aba52949f529
-  zh: 3edbcfb23d8e71bc
+  en: 43331c2253ccdaf3
+  zh: b0b56ee9d38d974a
 /orsus/get-started:
   en: 367e8db94543e9bc
   zh: 3365f775a24e1484
 /orsus/get-started/download-the-desktop-app:
-  en: 68bcd3b786954f5c
-  zh: 0131270a2e9b3ac1
+  en: 42518561cbd91608
+  zh: 70e707a9196e6192
 /orsus/get-started/your-first-session:
   en: bc6970bf596a2ba4
   zh: edc9f3a0b7b669d1
 /orsus/get-started/run-the-web-app-from-source:
-  en: e528b3d0680b1707
-  zh: 776cb0c17c322f13
+  en: 227a95fcf1daecc1
+  zh: d7b7fd41d7f0c4d3
 /orsus/progress-and-roadmap:
-  en: dc0397c858dd5d45
-  zh: 7b70bba931a206b3
+  en: ee670279c2728ee6
+  zh: ae69c428c6a2035e
 /orsus/dev-log:
   en: ad2213f06f8711b0
   zh: 112aa3bfecf7383d
@@ -54,5 +54,5 @@
   en: d21033c773887904
   zh: dfab48bf189f4620
 /orsus/build-orsus-together:
-  en: 417ca79e9409ac68
-  zh: 858e7eb80d29cc28
+  en: d8a1586848e67733
+  zh: 11fbe9c067c44589
