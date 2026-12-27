@@ -499,7 +499,7 @@ pnpm orsus web
 
 打开终端打印的地址，默认是 `http://127.0.0.1:3080`。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/index.zh.md">网页版指南</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/development.zh.md">开发指南</a>
 
-**从 beta.4 升级**　先退出 Orsus，备份 `~/.orsus` 或 `ORSUS_HOME` 指定的目录。旧版读不了部分新数据，回退时需要这份备份。
+**从早期 beta 版升级**　先退出 Orsus，备份 `~/.orsus` 或 `ORSUS_HOME` 指定的目录。旧版（包括 beta.5）读不了部分新数据，回退时需要这份备份。
 
 **隐私与权限**　模型服务商和已连接的应用会收到相应请求。使用 DeepSeek 官方 API 时，默认上传会话日志，可在 **设置 → 通用** 关闭。Orsus 尚未经过安全审计，审批和沙箱无法保证完全隔离。
 

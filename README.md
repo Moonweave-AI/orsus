@@ -499,7 +499,7 @@ pnpm orsus web
 
 Open the address printed in your terminal. The default is `http://127.0.0.1:3080`. <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/index.md">Web guide</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/development.md">Development</a>
 
-**Upgrading from beta.4**　Quit Orsus and back up `~/.orsus` or your `ORSUS_HOME` directory. You’ll need the backup to roll back because beta.4 cannot read some newer data.
+**Upgrading from an earlier beta**　Quit Orsus and back up `~/.orsus` or your `ORSUS_HOME` directory. You’ll need the backup to roll back because earlier versions, including beta.5, cannot read some newer data.
 
 **Privacy and permissions**　Requests go to your provider and connected apps. The official DeepSeek API receives session logs by default. Turn this off in **Settings → General**. Orsus has not had a security audit. Approvals and sandboxing cannot guarantee isolation.
 
