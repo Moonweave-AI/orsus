@@ -2,42 +2,57 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
+/:
+  en: afdc0496015964c7
+  zh: afdc0496015964c7
 /orsus:
-  en: 41f23d88f3d7d433
-  zh: d6780cb0cb08e118
-/orsus/what-orsus-does:
-  en: 65278827ea75acd6
-  zh: e81e4a8513e07596
-/orsus/works-with:
-  en: c38ff38be29c721c
-  zh: 441e0ab8409b7695
-/orsus/models-and-command-line-agents:
-  en: b74ca42a9010e3cb
-  zh: 42ba2c5458354543
-/orsus/download:
-  en: f4ca44a4bbcfac48
-  zh: 82cd39395fd369cb
-/orsus/quick-start:
-  en: df0286f6231358d7
-  zh: 9029026bf82af896
-/orsus/how-orsus-works:
-  en: 52c104108b15b4b6
-  zh: 8cc2de20d6950b72
-/orsus/build-from-source:
-  en: 8ead59356f947463
-  zh: 402d266b819c7593
-/orsus/packages:
-  en: f57b1c4060598f4b
-  zh: aae9827832f591dd
-/orsus/privacy-and-safety:
-  en: 5229304ab9c5eefd
-  zh: 4b066e6fd745f353
-/orsus/contributing-and-community:
-  en: 0f69ac4c6793b75a
-  zh: 1cff72423108cf84
-/orsus/references-and-upstream-attribution:
-  en: b8df437d75d26079
-  zh: d771017685dc3e3b
-/orsus/license:
-  en: 27ce690c9c61b374
-  zh: c1c07c727f6870be
+  en: 5736e91960ce4fe5
+  zh: ca7f6ff9bea51e34
+/orsus/features:
+  en: f0580dc0ffc289e6
+  zh: 4588ebbca7133225
+/orsus/features/meet-your-team:
+  en: 7fd3bc3f652d9865
+  zh: 4288c0a175414694
+/orsus/features/tools-and-workspaces:
+  en: 9ddb4fd4fa59bc1f
+  zh: fb938d82457b6f06
+/orsus/features/pick-up-where-you-left-off:
+  en: b412469ebd956983
+  zh: 3f259ca76a5a49ef
+/orsus/why-orsus:
+  en: 30e9484171d09a5f
+  zh: 082c39ebeb1baa12
+/orsus/integrations:
+  en: e161f7b5606b0a33
+  zh: 255ca8e1e4052770
+/orsus/integrations/cli-agents:
+  en: 86dda14d02c0c3f7
+  zh: 59fb75dbceb28124
+/orsus/integrations/plugins:
+  en: 1a6c6781ed2d4122
+  zh: bc8f67d8292fbb1b
+/orsus/get-started:
+  en: 367e8db94543e9bc
+  zh: 3365f775a24e1484
+/orsus/get-started/download-the-desktop-app:
+  en: 68bcd3b786954f5c
+  zh: 0131270a2e9b3ac1
+/orsus/get-started/your-first-session:
+  en: bc6970bf596a2ba4
+  zh: edc9f3a0b7b669d1
+/orsus/get-started/run-the-web-app-from-source:
+  en: e528b3d0680b1707
+  zh: 776cb0c17c322f13
+/orsus/progress-and-roadmap:
+  en: 313a48b42a2bc203
+  zh: f6ece23065d87772
+/orsus/dev-log:
+  en: a3b667782c9e4253
+  zh: c11c4c6639254d8a
+/orsus/more-from-moonweave-ai:
+  en: d21033c773887904
+  zh: dfab48bf189f4620
+/orsus/build-orsus-together:
+  en: 417ca79e9409ac68
+  zh: 858e7eb80d29cc28
