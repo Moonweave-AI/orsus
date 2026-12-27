@@ -635,11 +635,11 @@ sock.on('error', (err) => { clearTimeout(timer); process.stderr.write(String(err
       const probed = await provider.probe()
       expect(probed.available, probed.available ? undefined : probed.reason).toBe(true)
 
-      // Digest-pinned reference automatically resolves to local `orsus/env-gui:local` via DockerEnvironmentProvider.
+      // A pinned reference names exactly one image: here the id of the one under test.
       const envSpec: EnvironmentSpec = {
         provider: 'docker',
         isolation: 'container',
-        image: ImageRef(`orsus/env-gui@sha256:${'0'.repeat(64)}`),
+        image: ImageRef(`orsus/env-gui@${dockerCli('image', 'inspect', '--format', '{{.Id}}', IMAGE).trim()}`),
         network: { posture: 'disabled' },
         resources: { cpus: 2, memoryMiB: 1024, gpus: 0 },
         volumes: [{ name: 'workspace', mountPath: '/workspace', readOnly: false }],
