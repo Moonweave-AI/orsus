@@ -20,10 +20,19 @@ interface Stored {
   readonly model?: string
   readonly events?: readonly { type: string }[]
   readonly running?: boolean
+  /** Last event the saved summary has folded, and the last one the log holds. */
+  readonly recorded?: number
+  readonly cursor?: number
+  readonly live?: boolean
+  /** Whether the running Session came back with fewer events than its summary had folded. */
+  readonly resumedShort?: boolean
 }
 
 function host(stored: Stored): Context {
   const services: Record<string, unknown> = {
+    ...stored.recorded === undefined ? {} : {
+      sessionProjectionCache: { recordedThrough: () => stored.recorded, resumedShort: () => stored.resumedShort === true },
+    },
     agents: { get: () => stored.running === true ? {} : undefined },
     agentPresets: {
       resolve: async (id: string) => {
@@ -37,6 +46,8 @@ function host(stored: Stored): Context {
     llm: { listProviders: () => [{ id: 'p' }], listModels: async () => [{ id: 'm' }] },
     sessionQuery: {
       observeSession: async () => ({
+        source: stored.live === true ? 'live' : 'prepared',
+        cursor: stored.cursor ?? -1,
         header: { cwd: stored.cwd },
         events: stored.events ?? [],
         projections: { values: {
@@ -68,6 +79,20 @@ describe('a stored conversation that cannot continue as it is', () => {
   it('reports a removed agent before anything else, then a model no provider offers', async () => {
     await expect(read({ cwd: join(folder, 'gone'), preset: 'removed' })).resolves.toEqual({ kind: 'agent' })
     await expect(read({ cwd: folder, model: 'retired' })).resolves.toEqual({ kind: 'model', name: 'retired' })
+  })
+})
+
+describe('a stored conversation whose end is gone', () => {
+  it('is reported when events were stored after the last one the log holds', async () => {
+    await expect(read({ cwd: folder, recorded: 9, cursor: 4 })).resolves.toEqual({ kind: 'shortened' })
+    await expect(read({ cwd: folder, recorded: 4, cursor: 4 })).resolves.toBeNull()
+    await expect(read({ cwd: folder, recorded: 2, cursor: 4 })).resolves.toBeNull()
+  })
+
+  it('is judged from its return while the conversation runs, and comes after what blocks it', async () => {
+    await expect(read({ cwd: folder, recorded: 9, cursor: 4, live: true })).resolves.toBeNull()
+    await expect(read({ cwd: folder, recorded: 4, cursor: 4, live: true, resumedShort: true })).resolves.toEqual({ kind: 'shortened' })
+    await expect(read({ cwd: folder, recorded: 9, cursor: 4, model: 'retired' })).resolves.toEqual({ kind: 'model', name: 'retired' })
   })
 })
 

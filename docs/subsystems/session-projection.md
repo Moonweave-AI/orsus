@@ -121,6 +121,23 @@ The persisted projection cache service. Opens the `session_projcache` domain at 
 
 ```ts cordis-catalog
 /**
+ * The last event any stored row of this lifecycle has folded. A row is written after its events are durable, so
+ * a log that ends earlier has lost stored events.
+ * @param meta - the stored session header (identity witness).
+ * @param inheritedEventCount - exact inherited prefix length of the log read.
+ * @returns the highest folded sequence, or -1 when no matching record exists or it folded nothing.
+ */
+recordedThrough(meta: SessionHeader, inheritedEventCount: SessionLogOffset): SessionSeqCursor
+
+/**
+ * Whether a Session came back since this service started with fewer events than its record had folded. The first
+ * write of the resumed Session replaces that record, so the fact is kept here until the service stops.
+ * @param id - the Session to ask about.
+ * @returns true when stored events were missing at that moment.
+ */
+resumedShort(id: SessionId): boolean
+
+/**
  * The zero-I/O listing read: whole values viewed straight from the stored
  * rows (version-matching keys only) of the record bound to the caller's
  * lifecycle. The header is the only identity witness a listing holds, so
@@ -196,7 +213,7 @@ async write(session: Session): Promise<void>
 coldSnapshot( meta: SessionHeader, inheritedEventCount: SessionLogOffset, events: readonly SessionEvent[], ): ProjectionSnapshot
 ```
 
-Types: [Session](session.md) · [SessionEvent](session.md) · [SessionHeader](persistence.md) · [SessionLogOffset](session.md)
+Types: [Session](session.md) · [SessionEvent](session.md) · [SessionHeader](persistence.md) · [SessionId](core.md) · [SessionLogOffset](session.md) · [SessionSeqCursor](session.md)
 
 Source: [`packages/session/session-projection-cache/src/index.ts`](../../packages/session/session-projection-cache/src/index.ts)
 

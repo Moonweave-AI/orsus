@@ -20,7 +20,8 @@ export function OpenFailure({ error, empty, t }: {
 } & PropsLocale<typeof NS>) {
   const readable = error.code === 'session/unreadable' ? error.details : undefined
   const body = readable === undefined ? t('chat.loadError')
-    : t(readable.reason === 'unsupported' ? 'chat.unreadableNewer' : 'chat.unreadableDamaged')
+    : readable.reason === 'unsupported' ? t('chat.unreadableNewer')
+      : t(readable.messages.length === 0 ? 'chat.unreadableEmpty' : 'chat.unreadableDamaged')
   if (!empty) return <div className={css.openError} role="alert">{body}</div>
   return (
     <div role="alert">

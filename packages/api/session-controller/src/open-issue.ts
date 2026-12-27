@@ -6,13 +6,14 @@ import type {} from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-agent-preset-registry'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import { SessionQueryError, type SessionObservation } from '@moonweaveai/orsus-session-query'
+import type {} from '@moonweaveai/orsus-session-projection-cache'
 import type {} from '@moonweaveai/orsus-working-directory'
 import { remoteErrorOf } from '@moonweaveai/orsus-typert-protocol'
 import { modelAvailable } from './catalog.ts'
 import type { SessionOpenIssue } from './types.ts'
 
 /**
- * Report the first missing thing of one stored Session: its agent, then its folder, then its model.
+ * Report the first missing thing of one stored Session: its agent, its folder, its model, then the end of its log.
  * A log that cannot be read reports nothing; opening it explains that failure.
  * @param ctx - Host context carrying Session query, presets, and the model registry.
  * @param sessionId - ordinary Session identity.
@@ -39,15 +40,24 @@ export async function sessionOpenIssue(ctx: Context, sessionId: SessionId): Prom
     // A vanished current directory falls back to the original one by itself.
     if (!await isDirectory(current) && !await isDirectory(original)) return { kind: 'folder', name: folderName(current) }
   }
+  const shortened = lostItsEnd(ctx, source) ? { kind: 'shortened' } as const : null
   const selection = values?.modelSelection?.next
-  if (selection === null || selection === undefined) return null
+  if (selection === null || selection === undefined) return shortened
   try {
-    return await modelAvailable(ctx, selection) ? null : { kind: 'model', name: selection.model }
+    return await modelAvailable(ctx, selection) ? shortened : { kind: 'model', name: selection.model }
   } catch (error: unknown) {
     // A provider that cannot list its models right now does not show that the model is gone.
     if (remoteErrorOf(error)?.code !== 'session/model-unavailable') throw error
-    return null
+    return shortened
   }
+}
+
+/** Whether events were stored after the last one the log still holds, or held when its Session resumed. */
+function lostItsEnd(ctx: Context, source: SessionObservation): boolean {
+  const cache = ctx.get('sessionProjectionCache')
+  if (cache === undefined) return false
+  if (source.source === 'live') return cache.resumedShort(source.header.id)
+  return cache.recordedThrough(source.header, source.inheritedEventCount) > source.cursor
 }
 
 /**

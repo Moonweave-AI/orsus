@@ -11180,6 +11180,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'The persisted projection cache service. Opens the `session_projcache` domain at init, checkpoints live sessions on a throttled write-behind (count/interval triggers from Config) plus three mandatory points — session creation, `turn/end`, and session disposal (the live-to-cold moment) — and serves the cached rows for a session header. Every durable write is fail-soft: failures log a warning and the cache self-heals on the next write.',
     methods: [
       {
+        signature: 'recordedThrough(meta: SessionHeader, inheritedEventCount: SessionLogOffset): SessionSeqCursor',
+        description: 'The last event any stored row of this lifecycle has folded. A row is written after its events are durable, so a log that ends earlier has lost stored events.',
+        parameters: [{ name: 'meta', description: 'the stored session header (identity witness).' }, { name: 'inheritedEventCount', description: 'exact inherited prefix length of the log read.' }],
+        returns: 'the highest folded sequence, or -1 when no matching record exists or it folded nothing.',
+      },
+      {
+        signature: 'resumedShort(id: SessionId): boolean',
+        description: 'Whether a Session came back since this service started with fewer events than its record had folded. The first write of the resumed Session replaces that record, so the fact is kept here until the service stops.',
+        parameters: [{ name: 'id', description: 'the Session to ask about.' }],
+        returns: 'true when stored events were missing at that moment.',
+      },
+      {
         signature: 'cachedSnapshot( meta: SessionHeader, keys?: readonly Extract<keyof SessionProjectionMap, string>[], ): ProjectionSnapshot | undefined',
         description: 'The zero-I/O listing read: whole values viewed straight from the stored rows (version-matching keys only) of the record bound to the caller\'s lifecycle. The header is the only identity witness a listing holds, so this face matches the lifecycle identity (`formatVersion`, `createdAt`, `cwd`, `isSeeded`) and not the inherited cut: within one format generation the cut is fixed at fork time, so it distinguishes no lifecycle the other fields do not, and a viewed value never seeds a fold. The view is as stale as the last durable checkpoint but never wrong and never from an unrelated log. Its `asOfSeq` is the lowest watermark among the served rows: the stored record\'s own position, which the header cannot relate to the log the caller later opens. The Session list therefore labels the block as cached, and the client lets every value the connected Session produces supersede it whatever this number says.',
         parameters: [{ name: 'meta', description: 'the listed session\'s header (identity witness; no log read).' }, { name: 'keys', description: 'optional projection keys required by the caller\'s audience.' }],
@@ -29322,7 +29334,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionOpenIssue',
-    declaration: 'export type SessionOpenIssue = {\n    readonly kind: \'folder\';\n    readonly name: string;\n} | {\n    readonly kind: \'agent\';\n} | {\n    readonly kind: \'model\';\n    readonly name: string;\n};',
+    declaration: 'export type SessionOpenIssue = {\n    readonly kind: \'folder\';\n    readonly name: string;\n} | {\n    readonly kind: \'agent\';\n} | {\n    readonly kind: \'model\';\n    readonly name: string;\n} | {\n    readonly kind: \'shortened\';\n};',
   },
   {
     name: 'SessionOpenIssueRequest',

@@ -3,6 +3,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import { SessionLogOffset, SessionSeq } from '@moonweaveai/orsus-session'
 import type { Session, SessionEvent, SessionHeader, SessionId , SessionLogOffset as SessionLogOffsetType , SessionSeqCursor } from '@moonweaveai/orsus-session'
+import { SessionPersistenceCorruptionError } from '@moonweaveai/orsus-session-persistence'
 import type SessionPersistence from '@moonweaveai/orsus-session-persistence'
 import type {
   SessionPersistenceRevision,
@@ -116,6 +117,7 @@ export class SessionObservationReader {
         throwIfObservationAborted(signal)
         const attached = this.ctx.sessions.get(sessionId)
         if (attached !== undefined) return this.live(attached, projectionMode)
+        this.rejectEmptiedLog(sessionId, loaded)
         // The handle marks persisted events as adoptable; synthetic closers
         // are owned by this read, so the combined seed needs no copy.
         const seed = loaded.events
@@ -198,6 +200,17 @@ export class SessionObservationReader {
       throwIfObservationAborted(signal)
       throw mapPersistenceFailure(sessionId, error)
     }
+  }
+
+  /** Refuse a log cut back to its header: alone, that file reads like a conversation nobody has written in. */
+  private rejectEmptiedLog(sessionId: SessionId, loaded: ColdSessionLog): void {
+    if (loaded.events.length > 0) return
+    const recorded = this.ctx.get('sessionProjectionCache')?.recordedThrough(loaded.header, loaded.inheritedEventCount) ?? -1
+    if (recorded < 0) return
+    const message = `the log holds no events, but events through seq ${String(recorded)} were stored`
+    throw new SessionQueryError(`stored session "${sessionId}" is corrupt: ${message}`, 'SESSION_QUERY_CORRUPT_SESSION', {
+      cause: new SessionPersistenceCorruptionError(message, {}),
+    })
   }
 
   /** Return a still-valid cached entry and mark it most recently used. */

@@ -458,7 +458,7 @@ export interface SessionAllowFolderValue {
   readonly path: string
 }
 
-/** The one thing an opened Session needs before it can take another message. */
+/** The one thing to say about an opened Session; every kind but `shortened` is needed before its next message. */
 export type SessionOpenIssue =
   /** The folder the Session works in is not there; `name` is its last path segment. */
   | { readonly kind: 'folder'; readonly name: string }
@@ -466,13 +466,15 @@ export type SessionOpenIssue =
   | { readonly kind: 'agent' }
   /** The model the Session used is not offered by any configured provider; `name` is the model. */
   | { readonly kind: 'model'; readonly name: string }
+  /** The end of the stored log is gone. The Session can continue from what is left. */
+  | { readonly kind: 'shortened' }
 
 /** Ask what a stored Session is missing. */
 export interface SessionOpenIssueRequest {
   readonly sessionId: SessionId
 }
 
-/** What is missing, or null when the Session can continue. */
+/** What is missing, or null when nothing is. */
 export interface SessionOpenIssueValue {
   readonly issue: SessionOpenIssue | null
 }

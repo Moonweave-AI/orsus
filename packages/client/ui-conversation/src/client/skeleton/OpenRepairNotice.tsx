@@ -1,4 +1,4 @@
-/** The one line above a stored conversation that cannot continue as it is, with the action that repairs it. */
+/** The one line above a stored conversation that lacks something, with the action that repairs it. */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
@@ -72,7 +72,7 @@ export function OpenRepairNotice({
   const kind = issue?.kind
   useEffect(() => {
     const reason = unopenable ? t('open.cannotContinue')
-      : kind === undefined ? undefined : t(`open.${kind}Composer`)
+      : kind === undefined || kind === 'shortened' ? undefined : t(`open.${kind}Composer`)
     if (reason === undefined) return
     // The model seat stays usable when a model is what is missing.
     block(sessionId, { reason, ...kind === 'model' ? {} : { lockModel: true } })
@@ -80,6 +80,9 @@ export function OpenRepairNotice({
   }, [sessionId, kind, unopenable, block, t])
 
   if (issue === null) return null
+  if (issue.kind === 'shortened') {
+    return <div className={css.openIssue} role="status" data-open-issue="shortened"><span>{t('open.shortened')}</span></div>
+  }
   const targetSessionId = sessionId
   const settle = (work: Promise<SessionOpenIssue | null | undefined>): void => {
     setFailureState(undefined)

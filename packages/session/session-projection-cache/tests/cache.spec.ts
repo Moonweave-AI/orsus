@@ -244,6 +244,24 @@ describe('SessionProjectionCache write policy', () => {
       .toEqual({ marks: ['seed'] })
   })
 
+  it('keeps in mind that a session came back with fewer events than its record had folded', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orsus-projcache-'))
+    const events = [{ type: 'cache-test/mark', seq: 0, time: 1, data: { marks: ['left'] } }] as SessionEvent[]
+    await seedRecord(root, 'short', { 'cache-test/marks': { ver: 1, seq: SessionSeq(4), val: null } })
+    await seedRecord(root, 'whole', { 'cache-test/marks': { ver: 1, seq: SessionSeq(0), val: null } })
+    const { ctx, cache } = await harness({ root })
+    for (const name of ['short', 'whole']) {
+      const id = SessionId(name)
+      const created = whenWritten(ctx, id)
+      const session = ctx.sessions.create(id, { seed: events, meta: headerOf(id) })
+      await created
+      // The first write replaced the old record, so the fact can no longer be read from it.
+      expect(cache.recordedThrough(session.header, SessionLogOffset(0))).toBeLessThan(session.seq)
+    }
+    expect(cache.resumedShort(SessionId('short'))).toBe(true)
+    expect(cache.resumedShort(SessionId('whole'))).toBe(false)
+  })
+
   it('writes at session disposal (detach, the live-to-cold moment)', async () => {
     const { ctx, root } = await harness()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -697,6 +715,24 @@ describe('SessionProjectionCache cold-read seeding', () => {
     })
     return events
   }
+
+  it('names the last folded event of a matching record, and none for an unrelated or untouched one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orsus-projcache-'))
+    roots.push(root)
+    await seedRecord(root, 'recorded', {
+      'cache-test/marks': { ver: 1, seq: SessionSeq(7), val: null },
+      'cache-test/marks3': { ver: 1, seq: SessionSeq(3), val: null },
+    })
+    await seedRecord(root, 'untouched', { 'cache-test/marks': { ver: 1, seq: -1, val: null } })
+    const { cache } = await harness({ root })
+    const through = (id: string, other: Partial<SessionHeader> = {}) =>
+      cache.recordedThrough({ ...headerOf(SessionId(id)), ...other }, SessionLogOffset(0))
+
+    expect(through('recorded')).toBe(7)
+    expect(through('recorded', { createdAt: 1 })).toBe(-1)
+    expect(through('untouched')).toBe(-1)
+    expect(through('absent')).toBe(-1)
+  })
 
   it('hydratePrepared seeds from a matching row and retries from the exact log on a malformed one', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orsus-projcache-'))

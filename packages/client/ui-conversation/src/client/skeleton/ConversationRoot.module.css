@@ -774,6 +774,11 @@ button.sessionState {
 
 /* One line naming what an opened conversation is missing, with its repair. */
 .openIssue {
+  /* A conversation opens at its newest message; the notice stays in view above it and above pinned code headers. */
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--dsw-bg-surface);
   display: flex;
   align-items: center;
   flex-wrap: wrap;

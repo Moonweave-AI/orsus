@@ -25,6 +25,7 @@ import type {
   SessionEvent,
   SessionHeader,
   SessionId,
+  SessionSeqCursor,
 } from '@moonweaveai/orsus-session'
 import type {
   ProjectionCheckpoint,
@@ -108,6 +109,7 @@ export class SessionProjectionCache extends Service {
 
   private table?: KvTable<SessionId, CheckpointRecord>
   private readonly dirty = new Map<Session, DirtyState>()
+  private readonly cameBackShort = new Set<SessionId>()
 
   constructor(ctx: Context, public config: Config) {
     super(ctx, 'sessionProjectionCache')
@@ -137,6 +139,30 @@ export class SessionProjectionCache extends Service {
     const record = this.requireTable().get(id)
     if (record === undefined) return undefined
     return identityMatches(record.identity, expected) ? record : undefined
+  }
+
+  /**
+   * The last event any stored row of this lifecycle has folded. A row is written after its events are durable, so
+   * a log that ends earlier has lost stored events.
+   * @param meta - the stored session header (identity witness).
+   * @param inheritedEventCount - exact inherited prefix length of the log read.
+   * @returns the highest folded sequence, or -1 when no matching record exists or it folded nothing.
+   */
+  recordedThrough(meta: SessionHeader, inheritedEventCount: SessionLogOffset): SessionSeqCursor {
+    const record = this.recordFor(meta.id, identityOf(meta, inheritedEventCount))
+    let through: SessionSeqCursor = -1
+    for (const row of Object.values(record?.rows ?? {})) if (row.seq > through) through = row.seq
+    return through
+  }
+
+  /**
+   * Whether a Session came back since this service started with fewer events than its record had folded. The first
+   * write of the resumed Session replaces that record, so the fact is kept here until the service stops.
+   * @param id - the Session to ask about.
+   * @returns true when stored events were missing at that moment.
+   */
+  resumedShort(id: SessionId): boolean {
+    return this.cameBackShort.has(id)
   }
 
   /**
@@ -335,6 +361,7 @@ export class SessionProjectionCache extends Service {
     // the store, would leave the seed-derived values (the title) unreadable
     // on the cold list. The creation write captures the seed-derived cut.
     this.ctx.on('session/created', (session: Session) => {
+      if (this.recordedThrough(session.header, session.inheritedEventCount) >= session.seq) this.cameBackShort.add(session.id)
       void this.flushSoft(session, 'create')
     })
 

@@ -56,6 +56,13 @@ it('offers the models and keeps the model control usable', async () => {
   await waitFor(() => { expect(apply).toHaveBeenCalledOnce() })
 })
 
+it('says that the end is missing and leaves the composer usable', async () => {
+  const block = mount({ openState: 'open' }, { readIssue: async () => ({ kind: 'shortened' }) })
+  await screen.findByText(en['open.shortened'])
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(block).not.toHaveBeenCalled()
+})
+
 it('takes the composer from a conversation that cannot be read, without asking the Host again', () => {
   const readIssue = vi.fn()
   const block = mount({ openState: 'error', openError: { code: 'session/unreadable' } }, { readIssue })

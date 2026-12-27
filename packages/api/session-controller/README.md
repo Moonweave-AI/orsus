@@ -94,7 +94,7 @@ The Host-only `openAuthorizedWorkspacePath` method also accepts an asynchronous 
 
 Host plugins that manage their own Agent lifetimes can call `createOwnedSession(owner, signal)`. It creates a fresh Session with the controller's default directory and Agent setup. The returned handle disposes that exact Agent, and the signal cancels creation.
 
-`session.forWork` returns the one Session of a task, goal, automation, computer job, side chat or CLI worker, creating it on first use. `session.openIssue` says which folder, agent preset or model a stored Session lacks, and `session.repair` replaces the missing folder or preset.
+`session.forWork` returns the one Session of a task, goal, automation, computer job, side chat or CLI worker, creating it on first use. `session.openIssue` says which folder, agent preset or model a stored Session lacks, or that the end of its log is gone (`shortened`, which does not stop it from continuing), and `session.repair` replaces the missing folder or preset.
 
 <a id="client-references"></a>
 ## Client references

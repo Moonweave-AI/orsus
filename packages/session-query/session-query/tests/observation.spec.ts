@@ -254,6 +254,24 @@ describe('SessionObservationReader cold path', () => {
     await ctx.fiber.dispose()
   })
 
+  it('refuses a log cut back to its header when a saved summary shows stored events', async () => {
+    const ctx = await readerContext()
+    const meta = header('emptied-cold')
+    const store = new Map([[meta.id, { header: meta, events: [] as SessionEvent[], revision: 'r1' }]])
+    ctx.provide('sessionPersistence', stubPersistence(store, { stat: 0, open: 0, read: 0 }))
+    let recorded = 12
+    ctx.provide('sessionProjectionCache', { recordedThrough: () => recorded } as never)
+    const reader = new SessionObservationReader(ctx)
+
+    await expect(reader.read(meta.id, { projectionMode: 'none' })).rejects.toMatchObject({
+      code: 'SESSION_QUERY_CORRUPT_SESSION', cause: { name: 'SessionPersistenceCorruptionError' },
+    })
+    recorded = -1
+    using observed = await reader.read(meta.id, { projectionMode: 'none' })
+    expect(observed.cursor).toBe(-1)
+    await ctx.fiber.dispose()
+  })
+
   it('reference-counts prepared leases and rejects retention after disposal', async () => {
     const ctx = await readerContext()
     const meta = header('prepared-leases')

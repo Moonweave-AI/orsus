@@ -94,7 +94,7 @@ Client 的首次 `follow`、重连首屏与 `loadOlder()` 至少请求 50 条以
 
 管理自身 Agent 生命周期的 Host 插件可调用 `createOwnedSession(owner, signal)`。它使用控制器的默认工作目录及 Agent 设置创建新的 Session。返回的句柄释放该 Agent，信号可取消创建。
 
-`session.forWork` 返回任务、目标、自动化、电脑任务、旁聊或 CLI 工作代理的唯一会话，首次使用时创建。`session.openIssue` 说明已存会话缺少的文件夹、代理预设或模型，`session.repair` 替换缺少的文件夹或预设。
+`session.forWork` 返回任务、目标、自动化、电脑任务、旁聊或 CLI 工作代理的唯一会话，首次使用时创建。`session.openIssue` 说明已存会话缺少的文件夹、代理预设或模型，或其日志末尾已丢失（`shortened`，不妨碍继续会话），`session.repair` 替换缺少的文件夹或预设。
 
 <a id="client-references"></a>
 ## Client 引用

@@ -4367,6 +4367,11 @@ describe('ChatView', () => {
     })
     const readable = render(<damaged.ChatView {...damaged.props} />)
     expect(readable.getByText('能读出的问题')).toBeTruthy()
+    const emptied = makeHarness({}, {
+      openState: 'error',
+      openError: { code: 'session/unreadable', message: 'x', details: { reason: 'damaged', messages: [], unreadableRecords: 1 } } as never,
+    })
+    expect(render(<emptied.ChatView {...emptied.props} />).getByText(/已经读不出任何内容/)).toBeTruthy()
     const loading = makeHarness({}, { openState: 'loading' })
     const lv = render(<loading.ChatView {...loading.props} />)
     expect(lv.getByText('载入历史…')).toBeTruthy()

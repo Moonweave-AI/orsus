@@ -33857,7 +33857,7 @@
         "packages/workflow/workflow/src/types.ts#WorkflowRunId"
       ],
       "sources": [
-        "packages/api/session-controller/src/types.ts:678",
+        "packages/api/session-controller/src/types.ts:680",
         "packages/attachment/attachment/src/brand.ts:6",
         "packages/compaction/compaction/src/brand.ts:4",
         "packages/core/session/src/types.ts:21",
@@ -36165,7 +36165,7 @@
       "digest": "b66d9cc7affd96b5eb77f2922131e008d66d46ce15dda6f9bbc7af8e56ff4227",
       "names": [],
       "sources": [
-        "packages/api/session-controller/src/types.ts:689"
+        "packages/api/session-controller/src/types.ts:691"
       ]
     },
     {
