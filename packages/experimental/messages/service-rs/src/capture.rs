@@ -1,7 +1,9 @@
 //! Persistent capture intent and owned, cancellable source workers. Network and source reads hold no store lock.
 use crate::{
     read_frame,
+    source_snapshot::{database_stamp, Stamp},
     wechat::{ScanConfig, ScanFrame},
+    wechat_contacts::{conversation, MAX_CONTACT_ROWS},
     Store,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -13,7 +15,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     fs,
     io::{Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{Arc, Condvar, Mutex},
     thread::{self, JoinHandle},
@@ -28,7 +30,11 @@ pub struct SourceSpec {
     pub scan: ScanConfig,
     pub reader: PathBuf,
     pub reader_sha256: String,
+    /// Longest delay between complete sweeps.
     pub interval_ms: u64,
+    /// Delay between checks for changed source files; absent sources only sweep at interval_ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_interval_ms: Option<u64>,
     pub timeout_ms: u64,
     pub check_interval_ms: u64,
 }
@@ -126,6 +132,9 @@ impl CaptureManager {
             || spec.reader_sha256.len() != 64
             || !spec.reader_sha256.bytes().all(|b| b.is_ascii_hexdigit())
             || spec.interval_ms == 0
+            || spec
+                .watch_interval_ms
+                .is_some_and(|interval| interval == 0 || interval > u32::MAX as u64)
             || spec.check_interval_ms == 0
             || spec.check_interval_ms > spec.timeout_ms
             || spec.timeout_ms > u32::MAX as u64
@@ -577,7 +586,44 @@ fn pending(store: &Arc<Mutex<Store>>, id: &str) -> Result<bool, String> {
     let (_, requested, completed) = schedule(store, id)?;
     Ok(requested > completed)
 }
+type SourceStamps = BTreeMap<String, [Option<Stamp>; 2]>;
+const CONTACT_DATABASE: &str = "contact/contact.db";
+
+/// Observes every database one sweep reads. None means that the source cannot be observed now.
+fn source_stamps(root: &Path) -> Option<SourceStamps> {
+    let mut stamps = BTreeMap::new();
+    for entry in fs::read_dir(root.join("message")).ok()? {
+        let name = entry.ok()?.file_name().into_string().ok();
+        if let Some(name) = name.filter(|name| crate::wechat::is_source_database(name)) {
+            let stamp = database_stamp(&root.join("message").join(&name)).ok()?;
+            stamps.insert(name, stamp);
+        }
+    }
+    stamps.insert(
+        CONTACT_DATABASE.into(),
+        database_stamp(&root.join(CONTACT_DATABASE)).ok()?,
+    );
+    Some(stamps)
+}
+
+/// Names message databases that match the last complete sweep. New labels require every database.
+fn unchanged_databases(clean: &SourceStamps, current: &SourceStamps) -> Vec<String> {
+    if clean.get(CONTACT_DATABASE) != current.get(CONTACT_DATABASE) {
+        return Vec::new();
+    }
+    current
+        .iter()
+        .filter(|(name, stamp)| {
+            name.as_str() != CONTACT_DATABASE && clean.get(name.as_str()) == Some(stamp)
+        })
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
 fn worker_loop(store: Arc<Mutex<Store>>, spec: SourceSpec, control: Arc<Control>) {
+    let watch = spec.watch_interval_ms.map(Duration::from_millis);
+    let mut clean = None::<SourceStamps>;
+    let mut partial = false;
     while !stopped(&control) {
         let target = match schedule(&store, &spec.id) {
             Ok((_, requested, _)) => requested,
@@ -587,9 +633,19 @@ fn worker_loop(store: Arc<Mutex<Store>>, spec: SourceSpec, control: Arc<Control>
             eprintln!("capture_status_failed");
             break;
         }
-        let result = scan_once(&store, &spec, &control);
+        // Observed before the sweep, so a write during the sweep still counts as a change.
+        let observed = watch.and_then(|_| source_stamps(&spec.scan.root));
+        let unchanged = match (&clean, &observed) {
+            (Some(clean), Some(observed)) if partial => unchanged_databases(clean, observed),
+            _ => Vec::new(),
+        };
+        let complete = unchanged.is_empty();
+        let result = scan_once(&store, &spec, &control, unchanged);
         if stopped(&control) {
             break;
+        }
+        if result.is_ok() {
+            clean.clone_from(&observed);
         }
         if result.is_err() {
             if let (Ok(root), Ok(mut locked)) = (spec.scan.root.canonicalize(), store.lock()) {
@@ -621,12 +677,17 @@ fn worker_loop(store: Arc<Mutex<Store>>, spec: SourceSpec, control: Arc<Control>
         };
         let again = automatic || requested > completed;
         let status = match result {
-            Ok((databases, observations)) => {
+            Ok((databases, observations, locked)) => {
                 let now = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|d| d.as_millis().to_string())
                     .unwrap_or_default();
-                json!({"state":if again {"waiting"} else {"paused"},"error":null,"last_success_ms":now,"databases":databases,"observations":observations})
+                let mut status = json!({"state":if again {"waiting"} else {"paused"},"error":null,"last_success_ms":now,"databases":databases,"observations":observations});
+                // A partial sweep does not visit every database without access.
+                if complete {
+                    status["locked_databases"] = json!(locked);
+                }
+                status
             }
             Err(error) => {
                 json!({"state":if error == "source_access_denied" || error == "source_credential_required" { "blocked" } else { "error" },"error":error})
@@ -640,17 +701,37 @@ fn worker_loop(store: Arc<Mutex<Store>>, spec: SourceSpec, control: Arc<Control>
             state.finished = true;
             break;
         }
-        let waited =
-            control
+        let deadline = Instant::now() + Duration::from_millis(spec.interval_ms);
+        partial = loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break false;
+            }
+            let pause = watch.map_or(left, |watch| watch.min(left));
+            let Ok((mut next, _)) = control
                 .wake
-                .wait_timeout_while(state, Duration::from_millis(spec.interval_ms), |s| {
-                    !s.stop && !s.force
-                });
-        if let Ok((mut state, _)) = waited {
-            state.force = false;
-        } else {
-            break;
-        }
+                .wait_timeout_while(state, pause, |s| !s.stop && !s.force)
+            else {
+                return;
+            };
+            if next.stop || next.force {
+                next.force = false;
+                break false;
+            }
+            if observed.is_some() {
+                // File observation never holds the signal, so stopping stays immediate.
+                drop(next);
+                if source_stamps(&spec.scan.root).is_some_and(|now| Some(&now) != observed.as_ref())
+                {
+                    break true;
+                }
+                let Ok(resumed) = control.signal.lock() else {
+                    return;
+                };
+                next = resumed;
+            }
+            state = next;
+        };
     }
     if let Ok(mut state) = control.signal.lock() {
         state.finished = true;
@@ -661,7 +742,8 @@ fn scan_once(
     store: &Arc<Mutex<Store>>,
     spec: &SourceSpec,
     control: &Arc<Control>,
-) -> Result<(usize, usize), String> {
+    unchanged: Vec<String>,
+) -> Result<(usize, usize, usize), String> {
     let mut executable = fs::File::open(&spec.reader).map_err(|_| "reader_unavailable")?;
     let mut digest = Sha256::new();
     let mut buffer = [0; 65536];
@@ -705,6 +787,12 @@ fn scan_once(
             break;
         }
     }
+    scan.unchanged = unchanged;
+    scan.contacts_version = store
+        .lock()
+        .map_err(|_| "store_unavailable")?
+        .contacts_version(&spec.scan.account)
+        .map_err(|_| "store_read_failed")?;
     let article_root = spec.scan.root.canonicalize().ok();
     let article_source = article_root
         .as_ref()
@@ -815,6 +903,9 @@ fn scan_once(
     let mut observed = 0;
     let mut article_observed = 0;
     let mut article_failed = false;
+    let mut locked_databases = 0;
+    let mut contact_rows = Vec::new();
+    let mut member_rows = Vec::new();
     let result = (|| {
         while let Some(bytes) =
             read_frame(&mut output, 1048576).map_err(|_| "invalid_reader_frame")?
@@ -968,6 +1059,43 @@ fn scan_once(
                         .upsert_directory(&spec.scan.account, &spec.scan.conversations, &entries)
                         .map_err(|_| "store_write_failed")?;
                 }
+                ScanFrame::Contacts { contacts, members } => {
+                    if contacts.len() + members.len() > spec.scan.batch_rows
+                        || contact_rows.len() + member_rows.len() > 2 * MAX_CONTACT_ROWS
+                    {
+                        return Err("invalid_reader_frame".into());
+                    }
+                    let granted = |id: &str| {
+                        spec.scan.conversations.is_empty()
+                            || spec.scan.conversations.contains(&conversation(id))
+                    };
+                    if contacts.iter().any(|contact| !granted(&contact.id))
+                        || members.iter().any(|member| !granted(&member.group))
+                    {
+                        return Err("scope_denied".into());
+                    }
+                    contact_rows.extend(contacts);
+                    member_rows.extend(members);
+                }
+                ScanFrame::ContactsComplete {
+                    version,
+                    contacts,
+                    members,
+                } => {
+                    if contacts != contact_rows.len() || members != member_rows.len() {
+                        return Err("invalid_reader_frame".into());
+                    }
+                    store
+                        .lock()
+                        .map_err(|_| "store_unavailable")?
+                        .replace_contacts(
+                            &spec.scan.account,
+                            &version,
+                            &std::mem::take(&mut contact_rows),
+                            &std::mem::take(&mut member_rows),
+                        )
+                        .map_err(|_| "store_write_failed")?;
+                }
                 ScanFrame::Failed { code } => return Err(code.code().into()),
                 ScanFrame::Batch {
                     checkpoint,
@@ -1053,7 +1181,9 @@ fn scan_once(
                     article_databases,
                     article_failures,
                     article_observations,
+                    locked,
                 } => {
+                    locked_databases = locked;
                     if databases == 0 || observations != observed {
                         return Err("invalid_reader_frame".into());
                     }
@@ -1096,5 +1226,41 @@ fn scan_once(
             db.set_ready(&source, result.as_ref().is_ok_and(|(_, _, ready)| *ready));
         }
     }
-    result.map(|(databases, observations, _)| (databases, observations))
+    result.map(|(databases, observations, _)| (databases, observations, locked_databases))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sweep_skips_only_databases_without_changes_and_none_after_new_labels() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        assert!(source_stamps(root).is_none());
+        fs::create_dir_all(root.join("message")).unwrap();
+        fs::create_dir_all(root.join("contact")).unwrap();
+        for name in [
+            "message/message_0.db",
+            "message/message_1.db",
+            "message/message_fts.db",
+            CONTACT_DATABASE,
+        ] {
+            fs::write(root.join(name), "a").unwrap();
+        }
+        let clean = source_stamps(root).unwrap();
+        assert_eq!(
+            unchanged_databases(&clean, &source_stamps(root).unwrap()),
+            ["message_0.db", "message_1.db"]
+        );
+        fs::write(root.join("message/message_fts.db"), "longer").unwrap();
+        assert!(source_stamps(root).unwrap() == clean);
+        fs::write(root.join("message/message_1.db-wal"), "b").unwrap();
+        assert_eq!(
+            unchanged_databases(&clean, &source_stamps(root).unwrap()),
+            ["message_0.db"]
+        );
+        fs::write(root.join(CONTACT_DATABASE), "longer").unwrap();
+        assert!(unchanged_databases(&clean, &source_stamps(root).unwrap()).is_empty());
+    }
 }

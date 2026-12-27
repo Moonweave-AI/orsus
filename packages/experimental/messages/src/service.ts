@@ -11,7 +11,7 @@ import { MessageStore } from './store.ts'
 import { messageId, PROTOCOL_VERSION, type EventKind, type Observation, type Platform, type Scope } from './types.ts'
 
 const READ_LIMIT_MAX = 500
-const QUERY_METHODS = new Set(['handshake', 'get_capabilities', 'get_source_status', 'list_conversations', 'get_messages', 'search_messages', 'get_context', 'get_media'])
+const QUERY_METHODS = new Set(['handshake', 'get_capabilities', 'get_source_status', 'list_conversations', 'list_contacts', 'get_group', 'get_messages', 'search_messages', 'get_context', 'get_media'])
 
 export interface ServiceCall {
   readonly method: string
@@ -54,6 +54,8 @@ export class MessageService {
       case 'get_capabilities': return { capabilities: captureCapabilities(this.os, this.arch), protocolVersion: PROTOCOL_VERSION }
       case 'get_source_status': return { sources: this.store.status().filter(source => this.scope.accountIds.includes(source.accountId)) }
       case 'list_conversations': return { items: this.store.listConversations(this.narrow(call.params), this.limit(call.params)) }
+      case 'list_contacts': return { items: [], nextCursor: null }
+      case 'get_group': return { group: null, members: [], nextCursor: null }
       case 'get_messages': return this.store.getMessages(this.narrow(call.params), {
         conversationId: optionalString(call.params.conversationId),
         ...queryOptions(call.params),

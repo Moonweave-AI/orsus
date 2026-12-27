@@ -57,8 +57,8 @@ it('registers discovery through the settings child and withdraws it with caller 
     expect(options.osHome).toMatch(/^(?:\/|[A-Za-z]:\\)/)
     expect(options.settings).toBe(settings)
     expect(options.assets).toBeUndefined()
-    expect(options.sourceDefaults()).toEqual({ intervalMs: 5000, timeoutMs: 180000, checkIntervalMs: 100,
-      maxTextBytes: 65536, batchRows: 100, batchBytes: 131072 })
+    expect(options.sourceDefaults()).toEqual({ intervalMs: 30000, watchIntervalMs: 500, timeoutMs: 180000, checkIntervalMs: 100,
+      maxTextBytes: 65536, batchRows: 100, batchBytes: 131072, media: { max_bytes: 33554432, max_pixels: 40000000 } })
     expect(options.lifetime.aborted).toBe(false)
     expect(ctx.get('wechatFeedOnboarding')).toBeDefined()
     await entry.update({ config: { runtimeEnabled: true, home: ':memory:', accountIds: ['fixture-account'],

@@ -306,6 +306,18 @@ describe('group management', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('opens WeChat from the details and names only QQ on the settings button', () => {
+    const onConfigureSources = vi.fn()
+    const onOpenWeChat = vi.fn()
+    mount({ onConfigureSources, onOpenWeChat })
+    openDetails()
+    expect(screen.queryByRole('button', { name: en.configureWeChatQQ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.openWeChat }))
+    fireEvent.click(screen.getByRole('button', { name: en.configureQQ }))
+    expect(onOpenWeChat).toHaveBeenCalledOnce()
+    expect(onConfigureSources).toHaveBeenCalledOnce()
+  })
+
   it('makes another agent the lead, mutes, hides and links the message sources', async () => {
     const onConfigureSources = vi.fn()
     const { run } = mount({ onConfigureSources })

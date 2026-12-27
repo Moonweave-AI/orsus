@@ -16,6 +16,17 @@ pub struct DirectoryEntry {
     pub member_name: Option<String>,
     pub conversation_name: Option<String>,
 }
+/// Whether a native user name owns a WeChat account directory, named after the user plus a short suffix.
+fn own_identity(account: &str, identity: &str) -> bool {
+    account == identity
+        || account
+            .strip_prefix(identity)
+            .and_then(|rest| rest.strip_prefix('_'))
+            .is_some_and(|suffix| {
+                suffix.len() == 4 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+}
+
 impl Store {
     /// Atomically replaces observed labels without changing message bodies or revisions.
     pub fn upsert_directory(
@@ -84,8 +95,14 @@ impl Store {
                 .or_else(|| e.nickname.as_ref().map(|n| (n.clone(), "nickname")))
         });
         let has_sender = sender.is_some();
+        let from_self = item["platform"] == "wechat"
+            && participant
+                .as_ref()
+                .and_then(|entry| entry.identity.as_deref())
+                .is_some_and(|identity| own_identity(account, identity));
         item["conversationName"] = json!(conversation_name);
         if has_sender {
+            item["fromSelf"] = json!(from_self);
             item["senderIdentity"] = json!(participant.as_ref().and_then(|e| e.identity.clone()));
             item["senderName"] = json!(resolved.as_ref().map(|(n, _)| n));
             item["senderNameSource"] = json!(resolved.as_ref().map(|(_, s)| s));

@@ -4,8 +4,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-#[derive(PartialEq)]
-struct Stamp {
+/// Identity, length and modification time of one regular file.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Stamp {
     length: u64,
     modified: SystemTime,
     #[cfg(unix)]
@@ -35,6 +36,21 @@ fn stamp(path: &Path) -> io::Result<Option<Stamp>> {
     }))
 }
 
+/// Observes a database and its WAL without opening either file.
+pub(crate) fn database_stamp(source: &Path) -> io::Result<[Option<Stamp>; 2]> {
+    Ok([stamp(source)?, stamp(&wal_path(source))?])
+}
+
+fn wal_path(source: &Path) -> PathBuf {
+    let mut name = source.as_os_str().to_os_string();
+    name.push("-wal");
+    PathBuf::from(name)
+}
+
+/// Attempts for a source that the running client changes during the copy.
+const COPY_ATTEMPTS: usize = 5;
+const COPY_RETRY: std::time::Duration = std::time::Duration::from_millis(40);
+
 /// Removes private encrypted copies when the last source query finishes.
 pub struct SourceSnapshot {
     directory: tempfile::TempDir,
@@ -42,25 +58,36 @@ pub struct SourceSnapshot {
 }
 
 impl SourceSnapshot {
-    /// Copies the database and optional WAL, refusing sources that change during the copy.
+    /// Copies the database and optional WAL, refusing sources that keep changing during every bounded attempt.
     /// The source shared-memory file is neither copied nor opened.
     pub fn capture(source: &Path) -> io::Result<Self> {
-        let mut wal_name = source.as_os_str().to_os_string();
-        wal_name.push("-wal");
-        let wal = PathBuf::from(wal_name);
-        let before = (stamp(source)?, stamp(&wal)?);
-        if before.0.is_none() {
+        let mut attempt = 1;
+        loop {
+            match Self::copy(source) {
+                Err(error)
+                    if error.kind() == io::ErrorKind::WouldBlock && attempt < COPY_ATTEMPTS =>
+                {
+                    attempt += 1;
+                    std::thread::sleep(COPY_RETRY);
+                }
+                result => return result,
+            }
+        }
+    }
+
+    fn copy(source: &Path) -> io::Result<Self> {
+        let wal = wal_path(source);
+        let before = database_stamp(source)?;
+        if before[0].is_none() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "source_missing"));
         }
-        let directory = tempfile::Builder::new()
-            .prefix("orsus-source-")
-            .tempdir()?;
+        let directory = tempfile::Builder::new().prefix("orsus-source-").tempdir()?;
         let database = directory.path().join("source.db");
         fs::copy(source, &database)?;
-        if before.1.is_some() {
+        if before[1].is_some() {
             fs::copy(&wal, directory.path().join("source.db-wal"))?;
         }
-        if before != (stamp(source)?, stamp(&wal)?) {
+        if before != database_stamp(source)? {
             return Err(io::Error::new(io::ErrorKind::WouldBlock, "source_changed"));
         }
         Ok(Self {

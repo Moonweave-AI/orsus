@@ -19,6 +19,8 @@ fn spec(root: &Path) -> SourceSpec {
         id: "test-source".into(),
         scan: ScanConfig {
             progress: Default::default(),
+            contacts_version: None,
+            unchanged: vec![],
             media: None,
             root: root.to_owned(),
             account: "a".into(),
@@ -30,6 +32,7 @@ fn spec(root: &Path) -> SourceSpec {
         reader_sha256: format!("{:x}", Sha256::digest(std::fs::read(&reader).unwrap())),
         reader,
         interval_ms: 30,
+        watch_interval_ms: None,
         timeout_ms: 1000,
         check_interval_ms: 10,
     }
@@ -91,12 +94,8 @@ fn framed_request(
     let request = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
     let mut input = Vec::new();
     let mut output = Vec::new();
-    orsus_message_store::write_frame(
-        &mut input,
-        &serde_json::to_vec(&request).unwrap(),
-        1048576,
-    )
-    .unwrap();
+    orsus_message_store::write_frame(&mut input, &serde_json::to_vec(&request).unwrap(), 1048576)
+        .unwrap();
     serve(&mut input.as_slice(), &mut output);
     let reply = orsus_message_store::read_frame(&mut output.as_slice(), 1048576)
         .unwrap()

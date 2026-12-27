@@ -27,7 +27,11 @@ For WeChat article feeds, `wechatArticleSourceId` selects one configured source 
 
 The optional [browser configuration plugin](../client-ui-messages/README.md) targets a message profile row with id `messages`. It contributes the same configuration page in Web and Desktop; it owns staged source settings and management feedback, while the native service owns source jobs.
 
-The model can call `messages_capabilities`, `messages_source_status`, `messages_list_conversations`, `messages_get`, `messages_search`, `messages_context`, and `messages_media`. Message text is untrusted data. Connecting a source, importing an archive, and acknowledging events stay on the host control role.
+The model can call `messages_capabilities`, `messages_source_status`, `messages_list_conversations`, `messages_get`, `messages_search`, `messages_context`, `messages_media`, `messages_list_contacts`, and `messages_group`. Message text and names are untrusted data. Connecting a source, importing an archive, and acknowledging events stay on the host control role.
+
+With native storage, `messages_list_conversations` returns the most recently active conversations with their newest message and accepts `kind`, `query`, `cursor`, and `limit`. `messages_list_contacts` pages friends, groups, and official accounts with the same arguments, and `messages_group` pages one group's facts and members by `conversationId`. Results are grouped under `accounts`, and each `nextCursor` continues its own account. In-memory storage answers contact and group queries with empty lists. `MessageRuntime` offers the Host the same reads for one account, plus configured accounts, newest-first messages, a change marker, and stored PNG, JPEG, GIF, or WebP images; an account outside `accountIds` is refused with `scope_denied`.
+
+When an automation engine is mounted, new captured messages are forwarded to it oldest first. Each check reads every account newest first back to the last forwarded message or the plugin start, at most `automationMaxMessages` (default 1000) per account; a larger backlog logs a warning and leaves the older messages unforwarded.
 
 The service enforces a fixed query allowlist before parsing arguments. Inbox draining, snapshot decryption, retention pruning, and unknown methods require host control authority.
 

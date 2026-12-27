@@ -13,7 +13,12 @@ import { discoverLocalWechatAccounts, type LocalWechatAccount } from './wechat-l
 
 /** Deployment-owned limits for a newly selected source; the plugin schema supplies defaults. */
 export type WechatOnboardingSourceDefaults = Pick<WeChatSourceConfig,
-  'intervalMs' | 'timeoutMs' | 'checkIntervalMs' | 'maxTextBytes' | 'batchRows' | 'batchBytes'>
+  'intervalMs' | 'timeoutMs' | 'checkIntervalMs' | 'maxTextBytes' | 'batchRows' | 'batchBytes'> & {
+  /** Delay between checks for changed WeChat files on a newly connected source; a change starts a sweep at once. */
+    readonly watchIntervalMs: number
+    /** Decoded-media limits applied to a newly connected source so cached pictures, voice and files are read too. */
+    readonly media: NonNullable<WeChatSourceConfig['media']>
+  }
 
 /** Host-owned inputs; browser and model callers supply only opaque discovered candidate identifiers. */
 export interface WechatOnboardingOptions {
@@ -135,9 +140,10 @@ class LocalWechatOnboarding implements WechatFeedOnboarding {
   }
 
   private async accounts(signal: AbortSignal): Promise<LocalWechatAccount[] | { state: WechatSetupState }> {
-    if (this.options.platform !== 'darwin') return { state: unavailable('unsupported-host') }
+    if (!['darwin', 'win32', 'linux'].includes(this.options.platform)) return { state: unavailable('unsupported-host') }
+    // Only macOS Desktop bundles a verified reader; Windows and Linux report the same missing-runtime state until one is configured.
     if (!this.options.assets) return { state: unavailable('native-runtime-missing') }
-    const result = await discoverLocalWechatAccounts(this.options.osHome, signal)
+    const result = await discoverLocalWechatAccounts(this.options.osHome, signal, this.options.platform)
     if (!result.accounts.length) return { state: unavailable(result.denied ? 'permission-required' : 'no-local-account') }
     return [...result.accounts]
   }

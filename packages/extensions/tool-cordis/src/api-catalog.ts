@@ -7947,6 +7947,60 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'after native credential storage confirms the write; provider validation is reported by login status.',
       },
       {
+        signature: '@Remote wechatAccounts(): Promise<WechatAccount[]>',
+        description: 'List the configured WeChat accounts.',
+        parameters: [],
+        returns: 'each authorized WeChat source with its capture health.',
+      },
+      {
+        signature: '@Remote wechatConversations( account: string, options: { kind?: WechatContactKind; search?: string; cursor?: string; limit: number }, ): Promise<WechatConversationPage>',
+        description: 'Read the recently active conversations of one account.',
+        parameters: [{ name: 'account', description: 'account already granted by the message runtime.' }, { name: 'options', description: 'kind and text filter, continuation, and page size from 1 to 1000.' }],
+        returns: 'conversations with their newest message; names and text are untrusted.',
+      },
+      {
+        signature: '@Remote wechatMessages(account: string, conversationId: string, options: { cursor?: string; limit: number }): Promise<WechatMessagePage>',
+        description: 'Read one conversation newest first.',
+        parameters: [{ name: 'account', description: 'account already granted by the message runtime.' }, { name: 'conversationId', description: 'conversation inside the grants.' }, { name: 'options', description: 'continuation and page size from 1 to 1000.' }],
+        returns: 'messages; names and text are untrusted.',
+      },
+      {
+        signature: '@Remote wechatContacts( account: string, options: { kind?: WechatContactKind; search?: string; cursor?: string; limit: number }, ): Promise<WechatContactPage>',
+        description: 'Read the contact list of one account.',
+        parameters: [{ name: 'account', description: 'account already granted by the message runtime.' }, { name: 'options', description: 'kind and text filter, continuation, and page size from 1 to 1000.' }],
+        returns: 'one contact page with totals by kind.',
+      },
+      {
+        signature: '@Remote wechatGroup(account: string, conversationId: string, options: { cursor?: string; limit: number }): Promise<WechatGroupPage>',
+        description: 'Read the facts and members of one group.',
+        parameters: [{ name: 'account', description: 'account already granted by the message runtime.' }, { name: 'conversationId', description: 'group conversation inside the grants.' }, { name: 'options', description: 'continuation and page size from 1 to 1000.' }],
+        returns: 'the group, or a null group when none is stored, with one member page.',
+      },
+      {
+        signature: '@Remote wechatImage(account: string, mediaId: string): Promise<{ mediaType: string; base64: string } | null>',
+        description: 'Read a stored image attachment.',
+        parameters: [{ name: 'account', description: 'account already granted by the message runtime.' }, { name: 'mediaId', description: 'attachment id from a message.' }],
+        returns: 'a PNG, JPEG, GIF or WebP image within imageMaxBytes, else null.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *wechatFollow(account: string, signal: AbortSignal): AsyncIterable<WechatChangeMarker>',
+        description: 'Follow one account\'s stored changes. A read that fails before the first marker, or a withdrawn account grant, ends the stream with an error; other later failures are retried at the next check.',
+        parameters: [{ name: 'account', description: 'account already granted by the message runtime.' }, { name: 'signal', description: 'browser observation or Remote withdrawal lifetime.' }],
+        returns: 'the current marker, then each changed marker until cancelled.',
+      },
+      {
+        signature: '@Remote async wechatDiscover(signal: AbortSignal): Promise<WechatSetupState>',
+        description: 'Discover local WeChat accounts through the optional onboarding provider.',
+        parameters: [{ name: 'signal', description: 'client cancellation.' }],
+        returns: 'candidates, or an unavailable state with its reason.',
+      },
+      {
+        signature: '@Remote async wechatConnect(candidate: WechatSetupCandidateId, signal: AbortSignal): Promise<WechatSetupState>',
+        description: 'Connect one discovered account.',
+        parameters: [{ name: 'candidate', description: 'opaque candidate from discovery.' }, { name: 'signal', description: 'client cancellation before the provider commits its configuration.' }],
+        returns: 'the connection state, or an unavailable state with its reason.',
+      },
+      {
         signature: '@Remote async beginImport(account: string, records: number, epoch: NativeMessageEpoch): Promise<MessageImportJobId>',
         description: 'Begin a bounded native text import for an already authorized account.',
         parameters: [{ name: 'account', description: 'target account, also required in the archive header.' }, { name: 'records', description: 'exact archive row count.' }, { name: 'epoch', description: 'accepted native connection.' }],
@@ -29926,7 +29980,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SourceHealth',
-    declaration: 'export interface SourceHealth {\n    readonly id: string;\n    readonly enabled: boolean;\n    readonly state: CaptureState;\n    readonly observations: number | null;\n    readonly lastSuccessMs: string | null;\n    readonly error: string | null;\n    readonly syncPending?: boolean;\n    readonly mediaDownloads?: QQDownloadHealth | undefined;\n}',
+    declaration: 'export interface SourceHealth {\n    readonly id: string;\n    readonly enabled: boolean;\n    readonly state: CaptureState;\n    readonly observations: number | null;\n    readonly lastSuccessMs: string | null;\n    readonly error: string | null;\n    readonly syncPending?: boolean;\n    readonly lockedDatabases?: number;\n    readonly mediaDownloads?: QQDownloadHealth | undefined;\n}',
   },
   {
     name: 'SourceId',
@@ -32575,6 +32629,54 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WebUpgradeRoute',
     declaration: 'export interface WebUpgradeRoute {\n    path: string;\n    handler: (req: IncomingMessage, socket: Duplex, head: Buffer) => void | Promise<void>;\n}',
+  },
+  {
+    name: 'WechatAccount',
+    declaration: 'export interface WechatAccount {\n    readonly accountId: string;\n    readonly sourceId: string;\n    readonly health: SourceHealth;\n}',
+  },
+  {
+    name: 'WechatAttachment',
+    declaration: 'export interface WechatAttachment {\n    readonly mediaId: string;\n    readonly kind: string;\n    readonly name: string | null;\n    readonly state: string;\n}',
+  },
+  {
+    name: 'WechatChangeMarker',
+    declaration: 'export interface WechatChangeMarker {\n    readonly messages: string;\n    readonly contacts: string | null;\n}',
+  },
+  {
+    name: 'WechatContact',
+    declaration: 'export interface WechatContact {\n    readonly contactId: string;\n    readonly conversationId: string;\n    readonly kind: WechatContactKind;\n    readonly name: string;\n    readonly nickname: string | null;\n    readonly remark: string | null;\n    readonly alias: string | null;\n    readonly memberCount: number | null;\n}',
+  },
+  {
+    name: 'WechatContactKind',
+    declaration: 'export type WechatContactKind = \'friend\' | \'group\' | \'official\' | \'other\';',
+  },
+  {
+    name: 'WechatContactPage',
+    declaration: 'export interface WechatContactPage {\n    readonly items: readonly WechatContact[];\n    readonly nextCursor: string | null;\n    readonly counts: Readonly<Record<WechatContactKind, number>>;\n    readonly version: string | null;\n}',
+  },
+  {
+    name: 'WechatConversation',
+    declaration: 'export interface WechatConversation {\n    readonly conversationId: string;\n    readonly name: string | null;\n    readonly kind: WechatContactKind | null;\n    readonly memberCount: number | null;\n    readonly lastMessage: WechatMessage;\n}',
+  },
+  {
+    name: 'WechatConversationPage',
+    declaration: 'export interface WechatConversationPage {\n    readonly items: readonly WechatConversation[];\n    readonly nextCursor: string | null;\n}',
+  },
+  {
+    name: 'WechatGroupMember',
+    declaration: 'export interface WechatGroupMember {\n    readonly contactId: string;\n    readonly name: string;\n    readonly memberName: string | null;\n    readonly nickname: string | null;\n    readonly remark: string | null;\n    readonly friend: boolean;\n    readonly owner: boolean;\n}',
+  },
+  {
+    name: 'WechatGroupPage',
+    declaration: 'export interface WechatGroupPage {\n    readonly group: (WechatContact & {\n        readonly ownerId: string | null;\n        readonly ownerName: string | null;\n        readonly announcement: string | null;\n    }) | null;\n    readonly members: readonly WechatGroupMember[];\n    readonly nextCursor: string | null;\n}',
+  },
+  {
+    name: 'WechatMessage',
+    declaration: 'export interface WechatMessage {\n    readonly messageId: string;\n    readonly conversationId: string;\n    readonly senderId: string;\n    readonly senderName: string | null;\n    readonly fromSelf: boolean;\n    readonly text: string;\n    readonly occurredAt: string;\n    readonly attachments: readonly WechatAttachment[];\n}',
+  },
+  {
+    name: 'WechatMessagePage',
+    declaration: 'export interface WechatMessagePage {\n    readonly items: readonly WechatMessage[];\n    readonly nextCursor: string | null;\n}',
   },
   {
     name: 'WechatPublisherId',

@@ -668,7 +668,7 @@ mod tests {
     }
 
     #[test]
-    fn delivered_articles_use_an_independent_encrypted_database_and_leave_main_v6() {
+    fn delivered_articles_use_an_independent_encrypted_database_and_leave_the_main_schema() {
         let home = tempfile::tempdir().unwrap();
         let main = home.path().join("messages.sqlite3");
         let sidecar = main.with_extension("wechat-articles.sqlite3");
@@ -710,7 +710,7 @@ mod tests {
         let version: i64 = main_db
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 6);
+        assert_eq!(version, crate::SCHEMA_VERSION);
         let table_exists: bool = main_db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name IN ('wechat_articles','articles','scope_versions'))", [], |row| row.get(0)).unwrap();
         assert!(!table_exists);
         let count: i64 = main_db

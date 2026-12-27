@@ -5,9 +5,11 @@ import { setTimeout as delay } from 'node:timers/promises'
 import z from '@moonweaveai/schemastery'
 import { Remote, TypertRemoteService, RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import type {} from '@moonweaveai/orsus-experimental-messages'
-import type { CaptureSnapshot, NativeMessageEpoch, MessageImportJobId } from '@moonweaveai/orsus-experimental-messages/capture-types'
+import type { CaptureSnapshot, NativeMessageEpoch, MessageImportJobId, WechatAccount, WechatChangeMarker, WechatContactKind,
+  WechatContactPage, WechatConversationPage, WechatGroupPage, WechatMessagePage } from '@moonweaveai/orsus-experimental-messages/capture-types'
+import type { WechatFeedOnboarding, WechatSetupCandidateId, WechatSetupState } from '@moonweaveai/orsus-feed-collector/types'
 
-/** Content-free management observation timing. */
+/** Management observation timing, archive limits, and WeChat reading limits. */
 export interface Config {
   /** Delay between source health snapshots; updates apply to the next wait. */
   statusIntervalMs: Volatile<number>
@@ -17,11 +19,15 @@ export interface Config {
   exportMaxJobs: Volatile<number>
   /** Maximum raw JSONL bytes returned by one native export page. */
   exportPageBytes: Volatile<number>
+  /** Delay between change checks of one followed WeChat account. */
+  changeIntervalMs: Volatile<number>
+  /** Largest stored image returned to the browser. */
+  imageMaxBytes: Volatile<number>
 }
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Content-free message source management for authenticated browser clients. */
+    /** Message source management and WeChat reading for authenticated browser clients. */
     messageController: MessageController
   }
 }
@@ -34,6 +40,8 @@ export default class MessageController extends TypertRemoteService {
     exportMaxBytes: z.number().min(1).max(1073741824).step(1).default(268435456).volatile(),
     exportMaxJobs: z.number().min(1).max(16).step(1).default(2).volatile(),
     exportPageBytes: z.number().min(1024).max(262144).step(1).default(262144).volatile(),
+    changeIntervalMs: z.number().min(1).max(60000).step(1).default(500).volatile(),
+    imageMaxBytes: z.number().min(1).max(67108864).step(1).default(8388608).volatile(),
   })
 
   constructor(ctx: Context, private readonly config: Config) { super(ctx, 'messageController', { namespace: 'messages' }) }
@@ -135,6 +143,133 @@ export default class MessageController extends TypertRemoteService {
     }
     try { await this.ctx.messageRuntime.provider('authorize', token, { account, epoch }) }
     catch { throw new RemoteError('gateway/internal', 'QQ provider credential could not be stored', {}) }
+  }
+
+  /**
+   * List the configured WeChat accounts.
+   * @returns each authorized WeChat source with its capture health.
+   */
+  @Remote
+  wechatAccounts(): Promise<WechatAccount[]> { return reading(() => this.ctx.messageRuntime.wechatAccounts()) }
+
+  /**
+   * Read the recently active conversations of one account.
+   * @param account - account already granted by the message runtime.
+   * @param options - kind and text filter, continuation, and page size from 1 to 1000.
+   * @returns conversations with their newest message; names and text are untrusted.
+   */
+  @Remote
+  wechatConversations(
+    account: string, options: { kind?: WechatContactKind; search?: string; cursor?: string; limit: number },
+  ): Promise<WechatConversationPage> {
+    return reading(() => this.ctx.messageRuntime.wechatConversations(account, options))
+  }
+
+  /**
+   * Read one conversation newest first.
+   * @param account - account already granted by the message runtime.
+   * @param conversationId - conversation inside the grants.
+   * @param options - continuation and page size from 1 to 1000.
+   * @returns messages; names and text are untrusted.
+   */
+  @Remote
+  wechatMessages(account: string, conversationId: string, options: { cursor?: string; limit: number }): Promise<WechatMessagePage> {
+    return reading(() => this.ctx.messageRuntime.wechatMessages(account, conversationId, options))
+  }
+
+  /**
+   * Read the contact list of one account.
+   * @param account - account already granted by the message runtime.
+   * @param options - kind and text filter, continuation, and page size from 1 to 1000.
+   * @returns one contact page with totals by kind.
+   */
+  @Remote
+  wechatContacts(
+    account: string, options: { kind?: WechatContactKind; search?: string; cursor?: string; limit: number },
+  ): Promise<WechatContactPage> {
+    return reading(() => this.ctx.messageRuntime.wechatContacts(account, options))
+  }
+
+  /**
+   * Read the facts and members of one group.
+   * @param account - account already granted by the message runtime.
+   * @param conversationId - group conversation inside the grants.
+   * @param options - continuation and page size from 1 to 1000.
+   * @returns the group, or a null group when none is stored, with one member page.
+   */
+  @Remote
+  wechatGroup(account: string, conversationId: string, options: { cursor?: string; limit: number }): Promise<WechatGroupPage> {
+    return reading(() => this.ctx.messageRuntime.wechatGroup(account, conversationId, options))
+  }
+
+  /**
+   * Read a stored image attachment.
+   * @param account - account already granted by the message runtime.
+   * @param mediaId - attachment id from a message.
+   * @returns a PNG, JPEG, GIF or WebP image within imageMaxBytes, else null.
+   */
+  @Remote
+  wechatImage(account: string, mediaId: string): Promise<{ mediaType: string; base64: string } | null> {
+    return reading(() => this.ctx.messageRuntime.wechatImage(account, mediaId, this.config.imageMaxBytes.get()))
+  }
+
+  /**
+   * Follow one account's stored changes. A read that fails before the first marker, or a withdrawn account grant,
+   * ends the stream with an error; other later failures are retried at the next check.
+   * @param account - account already granted by the message runtime.
+   * @param signal - browser observation or Remote withdrawal lifetime.
+   * @returns the current marker, then each changed marker until cancelled.
+   */
+  @Remote({ mode: 'stream' })
+  async *wechatFollow(account: string, signal: AbortSignal): AsyncIterable<WechatChangeMarker> {
+    let previous: WechatChangeMarker | undefined
+    while (!signal.aborted) {
+      let marker: WechatChangeMarker | undefined
+      try { marker = await this.ctx.messageRuntime.wechatChangeMarker(account) }
+      catch (error) {
+        // After a first marker, a failed check is expected while the runtime restarts.
+        if (previous === undefined || messageCode(error) === 'scope_denied') throw readFailure(error)
+      }
+      if (aborted(signal)) return
+      if (marker !== undefined && (marker.messages !== previous?.messages || marker.contacts !== previous.contacts)) {
+        previous = marker
+        yield marker
+      }
+      try { await delay(this.config.changeIntervalMs.get(), undefined, { signal }) }
+      catch (error) { if (aborted(signal)) return; throw error }
+    }
+  }
+
+  /**
+   * Discover local WeChat accounts through the optional onboarding provider.
+   * @param signal - client cancellation.
+   * @returns candidates, or an unavailable state with its reason.
+   */
+  @Remote
+  async wechatDiscover(signal: AbortSignal): Promise<WechatSetupState> {
+    const provider = this.onboarding()
+    if (provider === undefined) return { status: 'unavailable', reason: 'provider-disabled' }
+    try { return await provider.discover(signal) }
+    catch { return { status: 'unavailable', reason: 'setup-failed' } }
+  }
+
+  /**
+   * Connect one discovered account.
+   * @param candidate - opaque candidate from discovery.
+   * @param signal - client cancellation before the provider commits its configuration.
+   * @returns the connection state, or an unavailable state with its reason.
+   */
+  @Remote
+  async wechatConnect(candidate: WechatSetupCandidateId, signal: AbortSignal): Promise<WechatSetupState> {
+    const provider = this.onboarding()
+    if (provider === undefined) return { status: 'unavailable', reason: 'provider-disabled' }
+    try { return await provider.connect(candidate, signal) }
+    catch { return { status: 'unavailable', reason: 'setup-failed' } }
+  }
+
+  private onboarding(): WechatFeedOnboarding | undefined {
+    // The provider plugin declares no Context member this package can see; its registration type is the service definition.
+    return this.ctx.get('wechatFeedOnboarding') as WechatFeedOnboarding | undefined
   }
 
   /** Begin a bounded native text import for an already authorized account.
@@ -245,6 +380,22 @@ export default class MessageController extends TypertRemoteService {
 }
 
 function aborted(signal: AbortSignal): boolean { return signal.aborted }
+function messageCode(error: unknown): string | undefined {
+  return error instanceof Error && error.name === 'MessageError' && 'code' in error && typeof error.code === 'string'
+    ? error.code : undefined
+}
+// Only the stable code reaches the browser; native details can name private data.
+function readFailure(error: unknown): RemoteError<'gateway/bad-request' | 'gateway/internal'> {
+  const code = messageCode(error)
+  const message = `WeChat messages could not be read (${code ?? 'unavailable'})`
+  return code === 'scope_denied' || code === 'invalid_argument'
+    ? new RemoteError<'gateway/bad-request' | 'gateway/internal'>('gateway/bad-request', message, {})
+    : new RemoteError<'gateway/bad-request' | 'gateway/internal'>('gateway/internal', message, {})
+}
+async function reading<T>(read: () => Promise<T>): Promise<T> {
+  try { return await read() }
+  catch (error) { throw readFailure(error) }
+}
 function object(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('invalid_native_response')
   return value as Record<string, unknown>

@@ -76,7 +76,7 @@ it.skipIf(binary === undefined || process.platform === 'win32')('runs the native
     await expect(service.control('ingest', { account: 'a', source: 'synthetic', cursor: '2', messages: [{ platform: 'import', account: 'a', conversation: 'hidden', native_id: 'hidden', sender: 's', text: 'private', occurred_at: '2026-11-03T00:00:00Z' }] })).rejects.toThrow('request_failed')
     await expect(service.call({ role: 'query', method: 'get_messages', params: {} })).resolves.toMatchObject({ accounts: [{ items: [{ conversationId: 'visible' }] }, { items: [] }] })
     await expect(service.call({ role: 'query', method: 'search_messages', params: { query: '中文' } })).resolves.toMatchObject({ accounts: [{ items: [{ content: '中文消息' }] }, { items: [] }] })
-    await expect(service.call({ role: 'query', method: 'list_conversations', params: {} })).resolves.toMatchObject({ accounts: [{ items: [{ conversationId: 'visible', messageCount: 1 }] }, { items: [] }] })
+    await expect(service.call({ role: 'query', method: 'list_conversations', params: {} })).resolves.toMatchObject({ accounts: [{ items: [{ conversationId: 'visible', lastMessage: { text: '中文消息' } }] }, { items: [] }] })
     await expect(service.call({ role: 'query', method: 'get_messages', params: { conversationId: 'hidden' } })).rejects.toThrow('outside the authorized scope')
     await expect(service.call({ role: 'query', method: 'get_messages', params: { accountId: 'a' } })).rejects.toThrow('belongs to the host')
     for (const account of ['a', 'b']) {

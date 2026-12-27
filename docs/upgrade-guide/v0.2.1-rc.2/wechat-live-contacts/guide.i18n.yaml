@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/wechat-live-contacts/guide.md
+/:
+  en: 2de11365e4359ada
+  zh: 2530821a12ce111e
+/read-wechat-conversations-friends-and-groups-live:
+  en: 526ff925dc6ba9d2
+  zh: c35be497e5007d1d
+/read-wechat-conversations-friends-and-groups-live/change:
+  en: 771ed5fa1be883f1
+  zh: 54b95a2160348f85
+/read-wechat-conversations-friends-and-groups-live/migration:
+  en: f043f867039a88f7
+  zh: 1b46405138940a73

@@ -27,10 +27,13 @@ function code(error: unknown): string | undefined {
  * Enumerate only known WCDB4 account locations without opening a database or credential.
  * @param home - OS-owned user home, supplied by the Host rather than tool or browser input.
  * @param signal - Cancels directory enumeration between filesystem operations.
+ * @param platform - Operating system whose fixed WeChat locations are searched; defaults to the current one.
  * @returns Canonical accounts and whether any known directory refused metadata access.
  * @throws Unexpected filesystem errors; inaccessible and absent locations remain distinct.
  */
-export async function discoverLocalWechatAccounts(home: string, signal: AbortSignal): Promise<LocalWechatDiscovery> {
+export async function discoverLocalWechatAccounts(
+  home: string, signal: AbortSignal, platform: NodeJS.Platform = process.platform,
+): Promise<LocalWechatDiscovery> {
   if (!isAbsolute(home)) throw new Error('wechat_discovery_absolute_home_required')
   signal.throwIfAborted()
   const anchor = await realpath(home)
@@ -82,14 +85,21 @@ export async function discoverLocalWechatAccounts(home: string, signal: AbortSig
       accounts.set(root, { id, account, root })
     }
   }
-  const container = ['Library', 'Containers', 'com.tencent.xinWeChat', 'Data']
-  await collect([...container, 'Documents', 'xwechat_files'])
-  await collect(['Documents', 'xwechat_files'])
-  for (const support of [[...container, 'Library', 'Application Support', 'com.tencent.xinWeChat'],
-    ['Library', 'Application Support', 'com.tencent.xinWeChat']]) {
-    for (const version of await children(support)) {
-      if (versionName.test(version)) await collect([...support, version])
+  if (platform === 'darwin') {
+    const container = ['Library', 'Containers', 'com.tencent.xinWeChat', 'Data']
+    await collect([...container, 'Documents', 'xwechat_files'])
+    await collect(['Documents', 'xwechat_files'])
+    for (const support of [[...container, 'Library', 'Application Support', 'com.tencent.xinWeChat'],
+      ['Library', 'Application Support', 'com.tencent.xinWeChat']]) {
+      for (const version of await children(support)) {
+        if (versionName.test(version)) await collect([...support, version])
+      }
     }
+  } else {
+    // The Windows and Linux WeChat 4 clients keep xwechat_files under the user profile.
+    await collect(['Documents', 'xwechat_files'])
+    await collect(['xwechat_files'])
+    if (platform === 'linux') await collect(['.xwechat', 'xwechat_files'])
   }
   signal.throwIfAborted()
   return { accounts: [...accounts.values()], denied }

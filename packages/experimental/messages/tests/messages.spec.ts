@@ -449,8 +449,8 @@ describe('plugin tools', () => {
     const automations = {
       async ingest(event: Record<string, unknown>) { ingested.push(event) },
     }
-    const first = await pollMessagesToAutomations(svc, automations, seen, 0)
-    const second = await pollMessagesToAutomations(svc, automations, seen, 0)
+    const first = await pollMessagesToAutomations(svc, automations, seen, 0, 1000)
+    const second = await pollMessagesToAutomations(svc, automations, seen, 0, 1000)
     expect(first).toBe(1)
     expect(second).toBe(0)
     expect(ingested).toHaveLength(1)

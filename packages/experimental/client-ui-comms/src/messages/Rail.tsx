@@ -65,6 +65,8 @@ export interface RailProps {
   readonly onDelete?: ((group: GroupEntity) => void) | undefined
   /** Marks of one conversation, shown beside its name. */
   readonly badge?: ((channelId: string) => ReactNode) | undefined
+  /** Entries drawn below the conversation list. */
+  readonly footer?: ReactNode | undefined
   readonly query: string
   readonly onQuery: (query: string) => void
 }
@@ -77,7 +79,7 @@ export interface RailProps {
 export function Rail(props: RailProps) {
   const {
     t, dir, self, groups, lastByConv, needTitles, selected, onSelect, onNew, onTogglePin, onClear, onDelete,
-    pinError, onDismissPinError, query, onQuery, badge,
+    pinError, onDismissPinError, query, onQuery, badge, footer,
   } = props
   const [open, setOpen] = useState<Record<GroupSection, boolean>>({ needs: true, pinned: true, groups: true, direct: true, hidden: false })
   const needle = query.trim().toLowerCase()
@@ -154,6 +156,7 @@ export function Rail(props: RailProps) {
           </div>
         )}
       </div>
+      {footer}
     </aside>
   )
 }

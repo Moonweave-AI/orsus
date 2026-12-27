@@ -21,8 +21,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         let config: orsus_message_store::wechat::ScanConfig =
             serde_json::from_str(&stream_args[1])?;
-        orsus_message_store::wechat::scan(&config, |_| Ok(()))
-            .map_err(std::io::Error::other)?;
+        orsus_message_store::wechat::scan(&config, |_| Ok(())).map_err(std::io::Error::other)?;
         return Ok(());
     }
     if stream_args.first().map(String::as_str) == Some("--stream") {
@@ -84,14 +83,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let mut salt = [0; 16];
         std::fs::File::open(path)?.read_exact(&mut salt)?;
         let salt_hex: String = salt.iter().map(|b| format!("{b:02x}")).collect();
-        let key = Zeroizing::new(
-            credentials::named_entry(
-                "Orsus.Messages.WeChat",
-                &format!("{identity}:{salt_hex}"),
-            )?
-            .get_secret()
-            .map_err(|_| "source_credential_read_failed")?,
-        );
+        let key =
+            credentials::saved_secret("Orsus.Messages.WeChat", &format!("{identity}:{salt_hex}"))
+                .map_err(|_| "source_credential_read_failed")?;
         if key.len() != 32 {
             return Err("invalid_key".into());
         }

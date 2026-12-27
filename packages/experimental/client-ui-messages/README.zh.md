@@ -1,6 +1,6 @@
 ---
 kind: package-reference
-description: Web 和 Desktop 共用的消息插件配置控件。
+description: Web 和 Desktop 共用的消息插件配置控件与只读微信页面。
 ---
 
 # @moonweaveai/orsus-experimental-client-ui-messages
@@ -9,12 +9,13 @@ description: Web 和 Desktop 共用的消息插件配置控件。
 
 ## 概述
 
-此可选浏览器插件向 Plugins 中消息插件的组件页面提供配置控件。Web 和 Desktop 加载相同的 client 导出。它通过现有带版本校验的宿主配置表单编辑原生运行时设置及账号/会话授权范围。
+此可选浏览器插件向 Plugins 中消息插件的组件页面提供配置控件。Web 和 Desktop 加载相同的 client 导出。它通过现有带版本校验的宿主配置表单编辑原生运行时设置及账号/会话授权范围，并为已采集的聊天添加只读的微信页面。
 
 ## 目录
 
 - [组合](#composition)
 - [编辑](#editing)
+- [微信页面](#wechat-page)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
 
@@ -32,6 +33,15 @@ description: Web 和 Desktop 共用的消息插件配置控件。
 
 来源报告 `source_access_denied` 时，页面单独显示操作系统目录权限的修复提示，与一般采集失败区分。在 macOS 上准备本地 QQ 副本时，会暂存应用启动模式；保存后，停止采集仍保留客户端登录。启动归属见[消息插件](../messages/README.zh.md)。
 
+<a id="wechat-page"></a>
+## 微信页面
+
+`wechat` 主面板按最新消息列出聊天、带成员数列出群聊、按名称列出好友，支持搜索和分页。`#/wechat`、`#/wechat/chat/<conversationId>`、`#/wechat/groups` 和 `#/wechat/friends` 指向该页面。会话在读者上方加载更早的分页，显示已采集的图片，并为其他附件标明名称和保存状态。详情面板显示群的群主、公告和成员，或好友的已记录资料。无法从此页面用 Orsus 发送微信消息，消息正文只作为文本渲染。
+
+页面打开期间跟随所示账号的一条变更流。账号有变化时重新读取并按消息 id 合并；已向上滚动的读者会看到新消息按钮，不会被移动位置。变更流中断后按翻倍直至上限的延迟重连，状态行会说明。没有可读账号时，页面提供查找和连接，为每种拒绝给出原因和下一步，并链接到消息设置。无访问权限的来源数据库会在提示中说明。
+
+页面通过 `messages.sidebar.footer` 在消息侧边栏的会话列表下方添加一行，并向其他页面提供 `ctx.uiWechat.open()`。插件的 `config` 设置 `listPageSize`（50）、`messagePageSize`（50）、`memberPageSize`（100）、`catchUpPages`（4）、`reconnectInitialMs`（1000）、`reconnectMaxMs`（30000）、`searchDebounceMs`（250）和 `imageCacheEntries`（100）。分页大小上限为 1000，首次重连延迟大于上限时加载失败。
+
 <a id="model-experience"></a>
 ## 模型体验
 
@@ -39,11 +49,11 @@ description: Web 和 Desktop 共用的消息插件配置控件。
 
 #### 模型可见内容
 
-此页面不贡献提示词或工具。已接受的账号和会话授权范围限制宿主消息插件后续的 `messages_get` 查询结果。
+这些页面不贡献提示词或工具。已接受的账号和会话授权范围限制宿主消息插件后续的 `messages_get` 查询结果。
 
 #### Token 影响
 
-没有直接 token 影响。配置控件和草稿不会进入模型请求。
+没有直接 token 影响。配置控件、草稿和微信页面显示的消息不会进入模型请求。
 
 #### KV Cache 影响
 
@@ -59,6 +69,6 @@ description: Web 和 Desktop 共用的消息插件配置控件。
 
 ### 开发备注
 
-页面使用共享设置控件和语言字典。测试覆盖原子保存、版本冲突、校验、不可用/只读表单及 fiber 清理。真实 Web profile 测试加载 bundle、保存设置、刷新浏览器，并检查 390px 窗口。
+页面使用共享控件和语言字典。微信页面测试用虚构账号覆盖实时变更、分页、详情、连接拒绝和两种语言。测试覆盖原子保存、版本冲突、校验、不可用/只读表单及 fiber 清理。真实 Web profile 测试加载 bundle、保存设置、刷新浏览器，并检查 390px 窗口。
 
 暂停本地 QQ 桥接后，可通过宿主准备配置提供 Python、原版 QQ 应用和目标位置的绝对路径，以及准备和停止超时。本地 QQ 采集暂停时可以在设置页编辑应用路径和超时。宿主默认使用已安装的 Apple 命令行工具 Python，也可通过宿主配置指定解释器。设置页操作会准备独立副本，并暂存启动配置，保存后生效。采集通过单独的开关启用。

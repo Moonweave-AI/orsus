@@ -306,6 +306,11 @@ interface UiSessionStatusFace {
   }
 }
 
+/** Optional WeChat page offered by the messages settings plugin. */
+interface WechatPageOpener {
+  open(): void
+}
+
 /** Optional plugin navigation service for opening the external messages profile bundle. */
 interface PluginNavigationFace {
   openBundle(packageName: string): void
@@ -364,6 +369,11 @@ export function apply(ctx: ClientContext): void {
     const nav = ctx.get('pluginNavigation') as PluginNavigationFace | undefined
     if (nav !== undefined) nav.openBundle(MESSAGES_PROFILE_BUNDLE)
     else ctx.get('layout')?.selectPanel('customize' as MainPanelId)
+  }
+  // Read at render, so the button follows whether the WeChat page is installed.
+  const openWeChatPage = (): (() => void) | undefined => {
+    const page = ctx.get('uiWechat') as WechatPageOpener | undefined
+    return page === undefined ? undefined : () => { page.open() }
   }
   const channelFocusListeners = new Set<(channelId: string, options?: OpenChannelOptions) => void>()
   let pendingChannelFocus: { readonly channelId: string; readonly options?: OpenChannelOptions | undefined } | undefined
@@ -543,6 +553,7 @@ export function apply(ctx: ClientContext): void {
         closePanel: () => { (ctx.get('layout') as { selectPanel(id: null): void } | undefined)?.selectPanel(null) },
       }, request),
       onConfigureSources: configureSources,
+      ...(openWeChatPage() === undefined ? {} : { onOpenWeChat: openWeChatPage() }),
       ...(tabOfAgentComputers() === undefined ? {} : { openComputer: tabOfAgentComputers() }),
       cards,
     }),
@@ -593,7 +604,7 @@ export function apply(ctx: ClientContext): void {
   }, MessagesBadge))
   ctx.slots.inject('sidebar.panel.view', () => ctx.slots.register({
     name: 'sidebar.panel.view', id: MESSAGES_PANEL, locale: MESSAGES_NS,
-    children: { 'messages.row.badge': { kind: 'list', scope: 'root' } },
+    children: { 'messages.row.badge': { kind: 'list', scope: 'root' }, 'messages.sidebar.footer': { kind: 'list', scope: 'root' } },
     inject: () => ({
       hooks: {
         groups: messages.hooks.groups,

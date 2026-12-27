@@ -26,6 +26,8 @@ description: 为浏览器客户端提供已认证的来源管理和授权范围�
 
 导入接受第一版文本 JSONL 导出格式，目标必须是已暂停且授权的账号。控制器将暂存绑定到当前原生运行时 epoch；`exportMaxBytes` 和 `exportMaxJobs` 同样限制导入。原生存储验证每一行并核对记录数，最后在单次事务中提交完整归档。相同消息身份更新现有记录；重复导入未变化的记录不会增加修订。取消暂存或进程退出会丢弃未提交行。导入已采集记录不代表原始来源历史完整。
 
+微信读取方法以已授权账号为参数：`wechatAccounts`、`wechatConversations`、`wechatMessages`（由新到旧）、`wechatContacts`、`wechatGroup`、`wechatImage` 和 `wechatFollow` 流。未授权的账号视为错误请求，运行时停用或不可用时返回稳定的消息错误码。`wechatFollow` 每隔 `changeIntervalMs`（默认 500）检查一次，先发出首个标记，之后只发出变化；首个标记之后，运行时重启等读取失败时继续检查，账号失去授权时结束。`wechatImage` 返回不超过 `imageMaxBytes`（默认 8 MiB）的 PNG、JPEG、GIF 或 WebP 图片，否则返回 null。`wechatDiscover` 和 `wechatConnect` 使用可选的本地接入 provider，未挂载时报告 `provider-disabled`。名称和消息正文是不可信数据。
+
 <a id="model-experience"></a>
 ## 模型体验
 

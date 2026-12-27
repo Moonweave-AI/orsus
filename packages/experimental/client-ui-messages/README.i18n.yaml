@@ -3,23 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-messages/README.md
 /:
-  en: 52cdd25c66ec8254
-  zh: 8618fb7b420c02a6
+  en: 1eb88f0e12fa3c8c
+  zh: adaf824c3e6cb6a4
 /moonweaveai-orsus-experimental-client-ui-messages:
   en: bf1808fb02ae56a3
   zh: c550247dfa415094
 /moonweaveai-orsus-experimental-client-ui-messages/summary:
-  en: 66a4643b4e0b5aa8
-  zh: dc89c0d69b0bac2d
+  en: 19e600753c57564e
+  zh: d16f183cff96cdee
 /moonweaveai-orsus-experimental-client-ui-messages/table-of-contents:
-  en: c02c6542b9b5326f
-  zh: f27099309b7f53b2
+  en: b09753ed247bef2f
+  zh: 7df954a2a69a7cd7
 /moonweaveai-orsus-experimental-client-ui-messages/composition:
   en: f6230b7b91cfc859
   zh: 3e9ca237a1f2f47a
 /moonweaveai-orsus-experimental-client-ui-messages/editing:
-  en: 31c63a0eb61079a1
-  zh: 285fee8ab059d35e
+  en: 2136adb01741c3b0
+  zh: bfcf33a02c82f986
+/moonweaveai-orsus-experimental-client-ui-messages/wechat-page:
+  en: 242d85ca9df6f7b0
+  zh: 709bb6b0d2e836ba
 /moonweaveai-orsus-experimental-client-ui-messages/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -27,11 +30,11 @@
   en: 1da98e3fe3c248ff
   zh: 5540fbdddaa53778
 /moonweaveai-orsus-experimental-client-ui-messages/model-experience/authorization-settings/what-the-model-sees:
-  en: 8f18e63259ed8953
-  zh: 0f3afb6b0eb8ae25
+  en: fe1444f9a9829eef
+  zh: 94c8c9f501505883
 /moonweaveai-orsus-experimental-client-ui-messages/model-experience/authorization-settings/token-effect:
-  en: dace9c83bedf943f
-  zh: 9f15a5ec15d067ce
+  en: 842bc7450d71e8ca
+  zh: b97e4fe6b42e39c9
 /moonweaveai-orsus-experimental-client-ui-messages/model-experience/authorization-settings/kv-cache-effect:
   en: e32f69dbe8fb7744
   zh: 3683bd3f47576a3e
@@ -39,5 +42,5 @@
   en: 971a69c246dd1749
   zh: b9f1afc69992fa7b
 /moonweaveai-orsus-experimental-client-ui-messages/known-limitations-and-deferred-work/dev-note:
-  en: aada9aef5366d3e4
-  zh: b4be9f2b7725ec3e
+  en: a926eae62f326c61
+  zh: 28f162cc989d7630

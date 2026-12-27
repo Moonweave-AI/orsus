@@ -26,6 +26,8 @@ Exports stream an immutable, account-scoped JSONL snapshot with an expected reco
 
 Imports accept the version-one text JSONL export format for one paused authorized account. The controller binds staging to the current native runtime epoch; `exportMaxBytes` and `exportMaxJobs` also bound imports. Native storage validates every row and commits the complete archive in one transaction after checking its record count. Matching message identities update their records; unchanged repeats do not add revisions. Cancelled staging and process exit discard uncommitted rows. Importing captured records does not establish complete original-source history.
 
+WeChat reading methods take an authorized account: `wechatAccounts`, `wechatConversations`, `wechatMessages` (newest first), `wechatContacts`, `wechatGroup`, `wechatImage`, and the `wechatFollow` stream. An account without a grant is a bad request, and a disabled or unavailable runtime fails with the stable message code. `wechatFollow` checks every `changeIntervalMs` (default 500) and emits the first marker and then each change; after the first marker it keeps checking through failed reads such as a runtime restart, and ends if the account loses its grant. `wechatImage` returns PNG, JPEG, GIF, or WebP images up to `imageMaxBytes` (default 8 MiB), else null. `wechatDiscover` and `wechatConnect` use the optional local onboarding provider and report `provider-disabled` when it is not mounted. Names and message text are untrusted data.
+
 <a id="model-experience"></a>
 ## Model Experience
 

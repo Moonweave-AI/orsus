@@ -161,6 +161,18 @@ impl Management {
             "UPDATE consumers SET enabled=0,epoch=?1 WHERE account=?2",
             params![deletion_epoch, account],
         )?;
+        tx.execute(
+            "DELETE FROM wechat_contacts WHERE account=?1 AND (?2='[]' OR conversation IN (SELECT value FROM json_each(?2)))",
+            params![account, grants],
+        )?;
+        tx.execute(
+            "DELETE FROM wechat_group_members WHERE account=?1 AND (?2='[]' OR conversation IN (SELECT value FROM json_each(?2)))",
+            params![account, grants],
+        )?;
+        tx.execute(
+            "DELETE FROM wechat_contact_versions WHERE account=?1",
+            [account],
+        )?;
         tx.execute("DELETE FROM directory WHERE account=?1 AND (?2='[]' OR conversation IN (SELECT value FROM json_each(?2)))",params![account,grants])?;
         tx.execute("INSERT OR IGNORE INTO deleted_message_ids SELECT id FROM messages WHERE json_extract(payload,'$.account')=?1 AND (?2='[]' OR json_extract(payload,'$.conversation') IN (SELECT value FROM json_each(?2)))",params![account,grants])?;
         let removed = tx.execute("DELETE FROM messages WHERE json_extract(payload,'$.account')=?1 AND (?2='[]' OR json_extract(payload,'$.conversation') IN (SELECT value FROM json_each(?2)))",params![account,grants])?;

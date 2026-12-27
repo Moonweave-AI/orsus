@@ -73,7 +73,7 @@ async function fixture() {
     assets: { service: { executable: '/synthetic-bundle/message-service', sha256: 'a'.repeat(64) },
       reader: { executable: '/synthetic-bundle/wechat-scan', sha256: 'b'.repeat(64) } },
     sourceDefaults: () => ({ intervalMs: 5000, timeoutMs: 5000, checkIntervalMs: 1,
-      maxTextBytes: 1024, batchRows: 10, batchBytes: 2048 }) }
+      maxTextBytes: 1024, batchRows: 10, batchBytes: 2048, watchIntervalMs: 500, media: { max_bytes: 1024, max_pixels: 1000 } }) }
   const provider = createWechatFeedOnboarding(options)
   async function candidate() {
     const state = await provider.discover(new AbortController().signal)

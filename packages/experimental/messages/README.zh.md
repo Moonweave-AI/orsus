@@ -27,7 +27,11 @@ kind: "package-reference"
 
 可选的[浏览器配置插件](../client-ui-messages/README.zh.md) 针对 id 为 `messages` 的消息 profile 组件，在 Web 和 Desktop 提供相同配置页；页面负责暂存来源设置和操作反馈，原生服务负责来源任务。
 
-模型可以调用 `messages_capabilities`、`messages_source_status`、`messages_list_conversations`、`messages_get`、`messages_search`、`messages_context` 和 `messages_media`。消息正文是不可信数据。连接来源、导入归档和确认事件留在宿主控制角色。
+模型可以调用 `messages_capabilities`、`messages_source_status`、`messages_list_conversations`、`messages_get`、`messages_search`、`messages_context`、`messages_media`、`messages_list_contacts` 和 `messages_group`。消息正文和名称是不可信数据。连接来源、导入归档和确认事件留在宿主控制角色。
+
+使用原生存储时，`messages_list_conversations` 按最近活跃顺序返回会话及其最新消息，接受 `kind`、`query`、`cursor` 和 `limit`。`messages_list_contacts` 用同样的参数分页返回好友、群和公众号，`messages_group` 按 `conversationId` 分页返回一个群的资料和成员。结果按 `accounts` 分组，每个 `nextCursor` 只延续所属账号。内存存储对联系人和群查询返回空列表。`MessageRuntime` 向宿主提供针对单个账号的相同读取，以及已配置账号、由新到旧的消息、变更标记和已存储的 PNG、JPEG、GIF 或 WebP 图片；不在 `accountIds` 中的账号以 `scope_denied` 拒绝。
+
+挂载自动化引擎时，新采集的消息按由旧到新的顺序转发给它。每次检查由新到旧读取各账号，直到上次已转发的消息或插件启动时间，每个账号最多 `automationMaxMessages` 条（默认 1000）；积压超出时记录警告，更早的消息不再转发。
 
 服务在解析参数前执行固定查询白名单检查。inbox 消费、快照解密、保留期清理及未知方法均需要宿主控制权限。
 

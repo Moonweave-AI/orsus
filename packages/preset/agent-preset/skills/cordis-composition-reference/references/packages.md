@@ -216,7 +216,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-client-ui-goals-dashboards` | yes | Web Goals page and the shared work metrics service |
 | `@moonweaveai/orsus-experimental-client-ui-home-inbox` | yes | Web Home page and getting-started onboarding pill: what needs you, today's agenda, and away summary |
 | `@moonweaveai/orsus-experimental-client-ui-knowledge` | yes | Command-palette knowledge questions with citations the asker can read |
-| `@moonweaveai/orsus-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
+| `@moonweaveai/orsus-experimental-client-ui-messages` | no | Message plugin configuration and the read-only WeChat page for Web and Desktop |
 | `@moonweaveai/orsus-experimental-client-ui-people` | no | Web People area: organization, Customize, and Settings pages over the workspace store |
 | `@moonweaveai/orsus-experimental-client-ui-session-workbench` | yes | Session right-sidebar workbench: Start launcher, Git Review, Workspace Files editor, and parallel Side Question chat |
 | `@moonweaveai/orsus-experimental-client-ui-space-views` | yes | Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders |

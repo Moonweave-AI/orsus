@@ -18,6 +18,9 @@
       "path": "../messages"
     },
     {
+      "path": "../../workspace/feed-collector"
+    },
+    {
       "path": "../../typert/protocol"
     },
     {

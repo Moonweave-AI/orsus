@@ -21,8 +21,7 @@ fn native_v2_matches_independently_decoded_real_cache_without_resaving() {
     let root = PathBuf::from(
         std::env::var_os("ORSUS_WECHAT_ACCOUNT_ROOT").expect("account root required"),
     );
-    let evidence =
-        std::env::var_os("ORSUS_WECHAT_MEDIA_EVIDENCE").expect("evidence path required");
+    let evidence = std::env::var_os("ORSUS_WECHAT_MEDIA_EVIDENCE").expect("evidence path required");
     let expected: Vec<serde_json::Value> =
         serde_json::from_slice(&std::fs::read(evidence).unwrap()).unwrap();
     assert!(!expected.is_empty());

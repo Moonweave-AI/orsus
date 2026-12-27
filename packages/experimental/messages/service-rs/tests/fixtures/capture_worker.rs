@@ -90,6 +90,7 @@ fn main() {
             article_failures: articles.then_some(0),
             article_observations: articles.then_some(1),
             observations: count,
+            locked: 0,
         })
         .unwrap(),
         1048576,

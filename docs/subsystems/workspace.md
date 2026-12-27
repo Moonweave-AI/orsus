@@ -1055,6 +1055,78 @@ The runtime owns authorization, storage, and source jobs; this service owns the 
  */
 @Remote async qqAuthorize(account: string, epoch: NativeMessageEpoch, token: string): Promise<void>
 
+/**
+ * List the configured WeChat accounts.
+ * @returns each authorized WeChat source with its capture health.
+ */
+@Remote wechatAccounts(): Promise<WechatAccount[]>
+
+/**
+ * Read the recently active conversations of one account.
+ * @param account - account already granted by the message runtime.
+ * @param options - kind and text filter, continuation, and page size from 1 to 1000.
+ * @returns conversations with their newest message; names and text are untrusted.
+ */
+@Remote wechatConversations( account: string, options: { kind?: WechatContactKind; search?: string; cursor?: string; limit: number }, ): Promise<WechatConversationPage>
+
+/**
+ * Read one conversation newest first.
+ * @param account - account already granted by the message runtime.
+ * @param conversationId - conversation inside the grants.
+ * @param options - continuation and page size from 1 to 1000.
+ * @returns messages; names and text are untrusted.
+ */
+@Remote wechatMessages(account: string, conversationId: string, options: { cursor?: string; limit: number }): Promise<WechatMessagePage>
+
+/**
+ * Read the contact list of one account.
+ * @param account - account already granted by the message runtime.
+ * @param options - kind and text filter, continuation, and page size from 1 to 1000.
+ * @returns one contact page with totals by kind.
+ */
+@Remote wechatContacts( account: string, options: { kind?: WechatContactKind; search?: string; cursor?: string; limit: number }, ): Promise<WechatContactPage>
+
+/**
+ * Read the facts and members of one group.
+ * @param account - account already granted by the message runtime.
+ * @param conversationId - group conversation inside the grants.
+ * @param options - continuation and page size from 1 to 1000.
+ * @returns the group, or a null group when none is stored, with one member page.
+ */
+@Remote wechatGroup(account: string, conversationId: string, options: { cursor?: string; limit: number }): Promise<WechatGroupPage>
+
+/**
+ * Read a stored image attachment.
+ * @param account - account already granted by the message runtime.
+ * @param mediaId - attachment id from a message.
+ * @returns a PNG, JPEG, GIF or WebP image within imageMaxBytes, else null.
+ */
+@Remote wechatImage(account: string, mediaId: string): Promise<{ mediaType: string; base64: string } | null>
+
+/**
+ * Follow one account's stored changes. A read that fails before the first marker, or a withdrawn account grant,
+ * ends the stream with an error; other later failures are retried at the next check.
+ * @param account - account already granted by the message runtime.
+ * @param signal - browser observation or Remote withdrawal lifetime.
+ * @returns the current marker, then each changed marker until cancelled.
+ */
+@Remote({ mode: 'stream' }) async *wechatFollow(account: string, signal: AbortSignal): AsyncIterable<WechatChangeMarker>
+
+/**
+ * Discover local WeChat accounts through the optional onboarding provider.
+ * @param signal - client cancellation.
+ * @returns candidates, or an unavailable state with its reason.
+ */
+@Remote async wechatDiscover(signal: AbortSignal): Promise<WechatSetupState>
+
+/**
+ * Connect one discovered account.
+ * @param candidate - opaque candidate from discovery.
+ * @param signal - client cancellation before the provider commits its configuration.
+ * @returns the connection state, or an unavailable state with its reason.
+ */
+@Remote async wechatConnect(candidate: WechatSetupCandidateId, signal: AbortSignal): Promise<WechatSetupState>
+
 /** Begin a bounded native text import for an already authorized account.
  * @param account - target account, also required in the archive header.
  * @param records - exact archive row count.
@@ -1102,7 +1174,7 @@ The runtime owns authorization, storage, and source jobs; this service owns the 
 @Remote async deleteMessages(account: string, confirmation: string, epoch: NativeMessageEpoch): Promise<void>
 ```
 
-Types: [CaptureSnapshot](../../packages/experimental/messages/README.md#use-this-package) · [MessageImportJobId](../../packages/experimental/messages/README.md#use-this-package) · [NativeMessageEpoch](../../packages/experimental/messages/README.md#use-this-package)
+Types: [CaptureSnapshot](../../packages/experimental/messages/README.md#use-this-package) · [MessageImportJobId](../../packages/experimental/messages/README.md#use-this-package) · [NativeMessageEpoch](../../packages/experimental/messages/README.md#use-this-package) · [WechatAccount](../../packages/experimental/messages/README.md#use-this-package) · [WechatChangeMarker](../../packages/experimental/messages/README.md#use-this-package) · [WechatContactKind](../../packages/experimental/messages/README.md#use-this-package) · [WechatContactPage](../../packages/experimental/messages/README.md#use-this-package) · [WechatConversationPage](../../packages/experimental/messages/README.md#use-this-package) · [WechatGroupPage](../../packages/experimental/messages/README.md#use-this-package) · [WechatMessagePage](../../packages/experimental/messages/README.md#use-this-package) · [WechatSetupCandidateId](workspace.md#native-feed-authorization) · [WechatSetupState](workspace.md#native-feed-authorization)
 
 Source: [`packages/experimental/api-messages/src/index.ts`](../../packages/experimental/api-messages/src/index.ts)
 

@@ -1,10 +1,13 @@
 import { QQBridgeCapture, type QQBridgeConfig } from './qq-bridge.ts'
 /** Model queries over the Host-owned native journal; authorization is never taken from tool JSON. */
-import { RustClient, type RustClientOptions } from './rust-client.ts'
+import { NativeRequestError, RustClient, type RustClientOptions } from './rust-client.ts'
 import { queryOptions, type QueryOptions } from './query-options.ts'
-import { MessageError } from './errors.ts'
+import { MESSAGE_ERROR_CODES, MessageError } from './errors.ts'
 import { captureCapabilities } from './capabilities.ts'
-import type { NativeMessageEpoch, QQProviderConfig, WeChatSourceConfig } from './capture-types.ts'
+import type { NativeMessageEpoch, QQProviderConfig, WeChatSourceConfig, WechatChangeMarker, WechatContactKind, WechatContactPage,
+  WechatConversationPage, WechatGroupPage, WechatMessagePage } from './capture-types.ts'
+import { readWechatChangeMarker, readWechatContactPage, readWechatConversationPage, readWechatGroupPage, readWechatImageChunks,
+  readWechatMessagePage, wechatParams, type WechatImage, type WechatListRequest, type WechatPageRequest } from './wechat-read.ts'
 import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import type { ServiceCall } from './service.ts'
 import { createHash } from 'node:crypto'
@@ -60,6 +63,7 @@ export class NativeMessageService {
         enabled: source.enabled,
         source: { id: source.id, reader: source.readerExecutable, reader_sha256: source.readerSha256,
           interval_ms: source.intervalMs, timeout_ms: source.timeoutMs, check_interval_ms: source.checkIntervalMs,
+          ...source.watchIntervalMs === undefined ? {} : { watch_interval_ms: source.watchIntervalMs },
           scan: { root: source.root, account: source.accountId, conversations,
             media: source.media, max_text_bytes: source.maxTextBytes, batch_rows: source.batchRows, batch_bytes: source.batchBytes },
         },
@@ -138,6 +142,132 @@ export class NativeMessageService {
   }
 
   /**
+   * Read one page of the contact list.
+   * @param account - authorized account.
+   * @param request - filter and page.
+   * @returns the validated page.
+   */
+  async wechatContacts(account: string, request: WechatListRequest): Promise<WechatContactPage> {
+    return readWechatContactPage(await this.wechatQuery('list_contacts', account, wechatParams(request)), request.limit)
+  }
+
+  /**
+   * Read group facts and one member page.
+   * @param account - authorized account.
+   * @param conversationId - group conversation inside the grants.
+   * @param request - member page.
+   * @returns the validated page.
+   */
+  async wechatGroup(account: string, conversationId: string, request: WechatPageRequest): Promise<WechatGroupPage> {
+    this.assertConversation(conversationId)
+    const params = { ...wechatParams(request), conversationId }
+    return readWechatGroupPage(await this.wechatQuery('get_group', account, params), request.limit)
+  }
+
+  /**
+   * Read the most recently active conversations with their newest message.
+   * @param account - authorized account.
+   * @param request - filter and page.
+   * @returns the validated page.
+   */
+  async wechatConversations(account: string, request: WechatListRequest): Promise<WechatConversationPage> {
+    return readWechatConversationPage(await this.wechatQuery('recent_conversations', account, wechatParams(request)), request.limit)
+  }
+
+  /**
+   * Read one conversation newest first.
+   * @param account - authorized account.
+   * @param conversationId - conversation inside the grants.
+   * @param request - message page.
+   * @returns the validated page.
+   */
+  async wechatMessages(account: string, conversationId: string, request: WechatPageRequest): Promise<WechatMessagePage> {
+    this.assertConversation(conversationId)
+    if (!this.client.queryPaging) throw new MessageError('unsupported_client', 'Update the native message service to use chronological pagination.')
+    const params = { ...wechatParams(request), conversationId, order: 'desc' }
+    return readWechatMessagePage(await this.wechatQuery('get_messages', account, params), conversationId, request.limit)
+  }
+
+  /**
+   * Read the account's change marker.
+   * @param account - authorized account.
+   * @returns the validated marker.
+   */
+  async wechatChangeMarker(account: string): Promise<WechatChangeMarker> {
+    return readWechatChangeMarker(await this.wechatQuery('get_change_marker', account, {}))
+  }
+
+  /**
+   * Read a stored image of one account.
+   * @param account - authorized account.
+   * @param mediaId - media record id.
+   * @param maxBytes - largest image returned.
+   * @returns the image, or null when this account has no readable image within the limit.
+   */
+  async wechatImage(account: string, mediaId: string, maxBytes: number): Promise<WechatImage | null> {
+    this.assertAccount(account)
+    if (!this.client.mediaChunks) return null
+    return readWechatImageChunks(async (offset) => {
+      try { return await this.client.query('query', { method: 'get_media', account, mediaId, offset }) }
+      catch (error) {
+        // A refusal means this account has no readable record under the id.
+        if (error instanceof NativeRequestError) return null
+        throw error
+      }
+    }, mediaId, maxBytes)
+  }
+
+  private assertAccount(account: string): void {
+    if (!this.accounts.includes(account)) throw new MessageError('scope_denied', 'That account is outside the authorized scope.')
+  }
+
+  private assertConversation(conversationId: string): void {
+    if (conversationId === '' || (this.conversations.length > 0 && !this.conversations.includes(conversationId))) {
+      throw new MessageError('scope_denied', 'That conversation is outside the authorized scope.')
+    }
+  }
+
+  private async wechatQuery(method: string, account: string, params: Readonly<Record<string, unknown>>): Promise<unknown> {
+    this.assertAccount(account)
+    try {
+      return await this.client.query('query', { ...params, method, account })
+    } catch (error) {
+      if (!(error instanceof NativeRequestError)) throw error
+      const code = MESSAGE_ERROR_CODES.find(item => item === error.code) ?? 'invalid_argument'
+      throw new MessageError(code, 'The native message service refused the WeChat query.')
+    }
+  }
+
+  private async modelListing(method: string, p: Readonly<Record<string, unknown>>, limit: number): Promise<unknown> {
+    let accounts = this.accounts
+    let cursor: string | undefined
+    if (p.cursor !== undefined) {
+      let parsed: unknown
+      try { parsed = JSON.parse(typeof p.cursor === 'string' ? p.cursor : '') }
+      catch { throw new MessageError('invalid_argument', 'cursor must be the returned nextCursor.') }
+      if (typeof parsed !== 'object' || parsed === null || !('account' in parsed) || typeof parsed.account !== 'string'
+        || !('cursor' in parsed) || typeof parsed.cursor !== 'string') throw new MessageError('invalid_argument', 'cursor must be the returned nextCursor.')
+      this.assertAccount(parsed.account)
+      accounts = [parsed.account]
+      cursor = parsed.cursor
+    }
+    const result: unknown[] = []
+    for (const account of accounts) {
+      let page: WechatContactPage | WechatGroupPage | WechatConversationPage
+      if (method === 'get_group') {
+        if (typeof p.conversationId !== 'string') throw new MessageError('invalid_argument', 'conversationId is required.')
+        page = await this.wechatGroup(account, p.conversationId, { cursor, limit })
+      } else {
+        const request = { kind: p.kind as WechatContactKind | undefined, search: p.query as string | undefined, cursor, limit }
+        page = method === 'list_contacts' ? await this.wechatContacts(account, request) : await this.wechatConversations(account, request)
+      }
+      result.push({ accountId: account, ...page,
+        nextCursor: page.nextCursor === null ? null : JSON.stringify({ account, cursor: page.nextCursor }) })
+    }
+    return { accounts: result }
+  }
+
+  /**
    * Read the native journal through the query role.
    * @param call - method and model parameters; control calls use the Host client directly.
    * @returns account-scoped records; context lookup succeeds in the owning authorized account and fails if no account resolves the ID.
@@ -158,7 +288,7 @@ export class NativeMessageService {
             : row)
       return { capabilities, storage: 'sqlcipher' }
     }
-    const allowed = ['get_messages', 'search_messages', 'list_conversations', 'get_context', 'get_media', 'get_source_status']
+    const allowed = ['get_messages', 'search_messages', 'list_conversations', 'list_contacts', 'get_group', 'get_context', 'get_media', 'get_source_status']
     if (!allowed.includes(call.method)) throw new MessageError('permission_required', 'That operation is not available to the model.')
     if (call.method === 'get_media' && !this.client.mediaChunks) throw new MessageError('media_unavailable', 'This native runtime does not support media storage.')
     const p = call.params
@@ -168,6 +298,9 @@ export class NativeMessageService {
     const limit = p.limit ?? 100
     if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 1000) throw new MessageError('invalid_argument', 'limit must be an integer between 1 and 1000.')
     if (call.method === 'search_messages' && (typeof p.query !== 'string' || p.query.length === 0)) throw new MessageError('invalid_argument', 'query is required.')
+    if (call.method === 'list_conversations' || call.method === 'list_contacts' || call.method === 'get_group') {
+      return this.modelListing(call.method, p, limit)
+    }
     if (call.method === 'get_context' || call.method === 'get_media') {
       const failures: unknown[] = []
       for (const account of this.accounts) {

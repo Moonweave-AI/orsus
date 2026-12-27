@@ -560,6 +560,18 @@ describe('services the Session seats read', () => {
     expect(plain.selectPanel).toHaveBeenLastCalledWith('customize')
   })
 
+  it('offers the WeChat page only while it is installed', () => {
+    const face = (env: ReturnType<typeof createMockContext>) => {
+      applyClient(env.ctx)
+      const main = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)!
+      return main.meta.inject!() as { onOpenWeChat?: () => void }
+    }
+    const open = vi.fn()
+    face(createMockContext({ services: { uiWechat: { open } } })).onOpenWeChat?.()
+    expect(open).toHaveBeenCalledOnce()
+    expect(face(createMockContext()).onOpenWeChat).toBeUndefined()
+  })
+
   it('words a stored request with the name of the person it mentions', () => {
     const agent = { id: 'a1', rev: 1, kind: 'agent', name: 'Atlas', status: 'active' } as PersonEntity
     const env = createMockContext({ people: [agent] })

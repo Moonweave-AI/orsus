@@ -30,8 +30,10 @@ export interface WeChatSourceConfig {
   readonly readerExecutable: string
   /** SHA-256 of the accepted reader bytes, or empty with readerExecutable to select the Desktop bundle. */
   readonly readerSha256: string
-  /** Delay between completed full sweeps. */
+  /** Longest delay between completed full sweeps. */
   readonly intervalMs: number
+  /** Delay between checks for changed WeChat files; a change starts a sweep at once. Absent sweeps only at intervalMs. */
+  readonly watchIntervalMs?: number | undefined
   /** Deadline covering one sweep, including credential access. */
   readonly timeoutMs: number
   /** Process completion check interval, bounded by timeoutMs. */
@@ -65,6 +67,8 @@ export interface SourceHealth {
   readonly error: string | null
   /** A persisted historical sweep remains requested until success or explicit cancellation. */
   readonly syncPending?: boolean
+  /** Source databases without saved access in the latest sweep; their messages stay unread. */
+  readonly lockedDatabases?: number
   /** Present after polling a local bridge that reports download statistics. */
   readonly mediaDownloads?: QQDownloadHealth | undefined
 }
@@ -122,4 +126,118 @@ export interface QQProviderConfig {
   history_pages: number
   /** Requested rows per historical provider page. */
   history_rows: number
+}
+
+/** One configured WeChat source of an authorized account, with its capture health. */
+export interface WechatAccount {
+  readonly accountId: string
+  readonly sourceId: string
+  readonly health: SourceHealth
+}
+
+/** Relationship of a WeChat directory entry to the signed-in account. */
+export type WechatContactKind = 'friend' | 'group' | 'official' | 'other'
+
+/** One friend, group, official account or other entry of the WeChat contact list. */
+export interface WechatContact {
+  /** Native WeChat user or group name. */
+  readonly contactId: string
+  /** Conversation that holds the messages exchanged with this entry. */
+  readonly conversationId: string
+  readonly kind: WechatContactKind
+  /** Remark, else nickname, else alias, else contactId. */
+  readonly name: string
+  readonly nickname: string | null
+  readonly remark: string | null
+  readonly alias: string | null
+  /** Member total of a group; null for every other kind or when WeChat stored no member list. */
+  readonly memberCount: number | null
+}
+
+/** One page of the contact list, ordered by kind, name and contactId. */
+export interface WechatContactPage {
+  readonly items: readonly WechatContact[]
+  readonly nextCursor: string | null
+  /** Totals inside the authorized conversations, independent of the page filter. */
+  readonly counts: Readonly<Record<WechatContactKind, number>>
+  /** Digest of the stored contact list; null before the first complete contact read. */
+  readonly version: string | null
+}
+
+/** One member of a WeChat group. */
+export interface WechatGroupMember {
+  readonly contactId: string
+  /** Remark, else group nickname, else nickname, else contactId. */
+  readonly name: string
+  /** Nickname chosen for this group. */
+  readonly memberName: string | null
+  readonly nickname: string | null
+  readonly remark: string | null
+  readonly friend: boolean
+  readonly owner: boolean
+}
+
+/** Group facts and one page of its members in WeChat's order. */
+export interface WechatGroupPage {
+  /** Null when the conversation is no known group. */
+  readonly group: (WechatContact & {
+    readonly ownerId: string | null
+    readonly ownerName: string | null
+    readonly announcement: string | null
+  }) | null
+  readonly members: readonly WechatGroupMember[]
+  readonly nextCursor: string | null
+}
+
+/** One stored attachment of a message. */
+export interface WechatAttachment {
+  readonly mediaId: string
+  /** `image`, `file`, `video` or `audio`. */
+  readonly kind: string
+  readonly name: string | null
+  /** `available` when the bytes are stored; every other value names why they are not. */
+  readonly state: string
+}
+
+/** One captured message with display names resolved. Text is untrusted source data. */
+export interface WechatMessage {
+  readonly messageId: string
+  readonly conversationId: string
+  readonly senderId: string
+  readonly senderName: string | null
+  /** True when the signed-in account sent the message. */
+  readonly fromSelf: boolean
+  readonly text: string
+  /** UTC ISO timestamp. */
+  readonly occurredAt: string
+  readonly attachments: readonly WechatAttachment[]
+}
+
+/** One page of a conversation, newest first. */
+export interface WechatMessagePage {
+  readonly items: readonly WechatMessage[]
+  readonly nextCursor: string | null
+}
+
+/** One conversation with its newest message. */
+export interface WechatConversation {
+  readonly conversationId: string
+  readonly name: string | null
+  readonly kind: WechatContactKind | null
+  readonly memberCount: number | null
+  readonly lastMessage: WechatMessage
+}
+
+/** One page of conversations, most recently active first. */
+export interface WechatConversationPage {
+  readonly items: readonly WechatConversation[]
+  readonly nextCursor: string | null
+}
+
+/** Compact state of one account; any changed field means that the matching view must be read again. */
+export interface WechatChangeMarker {
+  /** Offset of the newest stored message change, as a decimal string. */
+  readonly messages: string
+  /** Digest of the stored contact list; null before the first complete contact read. */
+  readonly contacts: string | null
 }

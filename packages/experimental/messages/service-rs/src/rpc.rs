@@ -66,7 +66,7 @@ pub fn serve_shared(
                 .articles
                 .is_some();
             return Ok(
-                json!({"protocol_version":1,"storage":"sqlcipher","query_paging":1,"archive_import":1,"deletion_suppression":1,"directory_metadata":1,"source_checkpoint_paging":1,"media_chunks":1,"wechat_articles":u8::from(article_support),"wechat_article_publisher":u8::from(article_support),"epoch":epoch,"methods":["query","get_messages","capture_list","provider_status","data_export_begin"]}),
+                json!({"protocol_version":1,"storage":"sqlcipher","query_paging":1,"archive_import":1,"deletion_suppression":1,"directory_metadata":1,"source_checkpoint_paging":1,"media_chunks":1,"wechat_articles":u8::from(article_support),"wechat_article_publisher":u8::from(article_support),"wechat_contacts":1,"epoch":epoch,"methods":["query","get_messages","capture_list","provider_status","data_export_begin"]}),
             );
         }
         #[cfg(feature = "native-test-fixtures")]
@@ -177,7 +177,7 @@ fn dispatch(
             return Err(Error::Schema);
         }
         return Ok(
-            json!({"protocol_version":1,"storage":"sqlcipher","query_paging":1,"archive_import":1,"deletion_suppression":1,"directory_metadata":1,"source_checkpoint_paging":1,"media_chunks":1,"wechat_articles":u8::from(store.articles.is_some()),"wechat_article_publisher":u8::from(store.articles.is_some()),"methods":["query","get_messages","ingest","open_consumer","read_events","ack_events","revoke_consumer"]}),
+            json!({"protocol_version":1,"storage":"sqlcipher","query_paging":1,"archive_import":1,"deletion_suppression":1,"directory_metadata":1,"source_checkpoint_paging":1,"media_chunks":1,"wechat_articles":u8::from(store.articles.is_some()),"wechat_article_publisher":u8::from(store.articles.is_some()),"wechat_contacts":1,"methods":["query","get_messages","ingest","open_consumer","read_events","ack_events","revoke_consumer"]}),
         );
     }
     let account = text(&p, "account")?;
@@ -253,6 +253,10 @@ fn dispatch(
                     Ok(page)
                 }
                 "list_conversations" => store.conversations(account, grants, limit()?),
+                "recent_conversations" => store.recent_conversations(account, grants, &p, limit()?),
+                "list_contacts" => store.list_contacts(account, grants, &p, limit()?),
+                "get_group" => store.group(account, grants, &p, limit()?),
+                "get_change_marker" => store.change_marker(account),
                 "get_context" => store.context(account, grants, text(&p, "messageId")?, limit()?),
                 "get_source_status" => store.source_status(account),
                 "get_media" => store.media_read(

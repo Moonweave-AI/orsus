@@ -101,6 +101,22 @@ describe('U06 MessagesSidebarView', () => {
     expect(screen.getByRole('button', { name: 'Release squad' }).getAttribute('aria-current')).toBe('false')
   })
 
+  it('draws entries of other places below the list and hands them the drawer dismissal', () => {
+    const railState = createMessagesRailState()
+    const dismissDrawer = vi.fn()
+    const renderSlot = vi.fn((key: string, owner: { dismissDrawer?: () => void }) => key === 'messages.sidebar.footer'
+      ? <button type="button" onClick={owner.dismissDrawer}>Further place</button> : null)
+    render(
+      <MessagesSidebarView
+        t={t} self={SELF} activePanelId={HOME_PANEL} panelId={MESSAGES_PANEL} dismissDrawer={dismissDrawer} railState={railState}
+        act={vi.fn(() => Promise.resolve({ ok: true as const, value: null }))} onOpenChannel={vi.fn()}
+        renderSlot={renderSlot as never} {...makeHooks(railState)}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Further place' }))
+    expect(dismissDrawer).toHaveBeenCalledOnce()
+  })
+
   it('marks a muted conversation with a bell and in its accessible name', () => {
     const railState = createMessagesRailState()
     render(

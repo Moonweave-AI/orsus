@@ -58,7 +58,7 @@ it('preserves omitted account grants when candidate authorization fails', async 
     assets: { service: { executable: '/synthetic/service', sha256: 'a'.repeat(64) },
       reader: { executable: '/synthetic/reader', sha256: 'b'.repeat(64) } }, lifetime: new AbortController().signal,
     sourceDefaults: () => ({ intervalMs: 5000, timeoutMs: 5000, checkIntervalMs: 1,
-      maxTextBytes: 1024, batchRows: 10, batchBytes: 2048 }),
+      maxTextBytes: 1024, batchRows: 10, batchBytes: 2048, watchIntervalMs: 500, media: { max_bytes: 1024, max_pixels: 1000 } }),
   })
   const discovered = await provider.discover(new AbortController().signal)
   if (discovered.status !== 'ready' || !discovered.candidates[0]) throw new Error('Missing synthetic account')

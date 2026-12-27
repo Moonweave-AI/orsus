@@ -24,12 +24,13 @@ pub mod source_checkpoints;
 pub mod source_snapshot;
 pub mod wechat;
 pub mod wechat_articles;
+pub mod wechat_contacts;
 #[cfg(all(target_os = "macos", feature = "wechat-hosted-reader"))]
 mod wechat_hosted;
 pub mod wechat_media;
 
 /// Monotonic native storage generation; newer stores are never opened by an older reader.
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 /// Errors contain codes, never message bodies or database diagnostics.
 #[derive(Debug, thiserror::Error)]
@@ -276,6 +277,14 @@ impl Store {
           CREATE TABLE IF NOT EXISTS checkpoints(source TEXT PRIMARY KEY, cursor TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY, account TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS consumers(id TEXT PRIMARY KEY, account TEXT NOT NULL, epoch TEXT NOT NULL, ack INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1, conversations TEXT NOT NULL DEFAULT '[]');
+          CREATE TABLE IF NOT EXISTS wechat_contacts(account TEXT NOT NULL,id TEXT NOT NULL,conversation TEXT NOT NULL,kind TEXT NOT NULL,sort TEXT NOT NULL,search TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(account,id));
+          CREATE INDEX IF NOT EXISTS wechat_contact_conversation ON wechat_contacts(account,conversation);
+          CREATE INDEX IF NOT EXISTS wechat_contact_order ON wechat_contacts(account,kind,sort,id);
+          CREATE TABLE IF NOT EXISTS wechat_group_members(account TEXT NOT NULL,conversation TEXT NOT NULL,position INTEGER NOT NULL,member TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(account,conversation,position));
+          CREATE TABLE IF NOT EXISTS wechat_contact_versions(account TEXT PRIMARY KEY,version TEXT NOT NULL);
+          CREATE INDEX IF NOT EXISTS message_conversation_time ON messages(json_extract(payload,'$.account'),json_extract(payload,'$.conversation'),julianday(json_extract(payload,'$.occurred_at')),id);
+          CREATE INDEX IF NOT EXISTS message_account_time ON messages(json_extract(payload,'$.account'),julianday(json_extract(payload,'$.occurred_at')),id);
+          CREATE INDEX IF NOT EXISTS media_account_state ON media(account,state);
           CREATE TABLE IF NOT EXISTS receipts(token TEXT PRIMARY KEY, consumer TEXT NOT NULL REFERENCES consumers(id), epoch TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL);
 ")?;
         if version == 1 {

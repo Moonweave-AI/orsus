@@ -5,9 +5,37 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 use zeroize::Zeroizing;
 
+const STORE_SERVICE: &str = "Orsus.Messages.Database";
+
 /// Builds an entry in the explicitly selected native persistent credential store.
 pub fn native_entry(identity: &str) -> Result<Entry, Error> {
-    named_entry("Orsus.Messages.Database", identity)
+    named_entry(STORE_SERVICE, identity)
+}
+
+/// Services whose entries keep the product's earlier name. They are read only when the current name has no entry.
+const EARLIER_SERVICES: [(&str, &str); 2] = [
+    ("Orsus.Messages.Database", "Cantilune.Messages.Database"),
+    ("Orsus.Messages.WeChat", "Cantilune.Messages.WeChat"),
+];
+
+/// Reads an existing secret under the current or the earlier service name, without creating or copying an entry.
+/// A refused or locked current entry is an error; it never falls through to the earlier name.
+pub fn saved_secret(service: &str, identity: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
+    match named_entry(service, identity)?.get_secret() {
+        Ok(secret) => Ok(Zeroizing::new(secret)),
+        Err(keyring_core::Error::NoEntry) => {
+            let earlier = EARLIER_SERVICES
+                .iter()
+                .find(|(current, _)| *current == service)
+                .ok_or(Error::Credential)?
+                .1;
+            named_entry(earlier, identity)?
+                .get_secret()
+                .map(Zeroizing::new)
+                .map_err(|_| Error::Credential)
+        }
+        Err(_) => Err(Error::Credential),
+    }
 }
 
 /// Opens a named native credential without creating or replacing its secret.
@@ -54,7 +82,11 @@ pub fn open_store(home: &Path) -> Result<crate::Store, Error> {
     let lease = crate::Store::lease(home)?;
     let canonical = home.canonicalize()?;
     let path = canonical.join("messages.sqlcipher");
-    let key = load_key(&store_entry(&canonical)?, path.exists())?;
+    let key = if path.exists() {
+        existing_store_key(&canonical)?
+    } else {
+        load_key(&native_entry(&store_identity(&canonical))?, false)?
+    };
     crate::Store::open_encrypted(&path, &key, lease)
 }
 
@@ -68,15 +100,23 @@ pub fn check_existing_store_credential(home: &Path) -> Result<(), Error> {
     if !std::fs::symlink_metadata(path)?.is_file() {
         return Err(Error::Cipher);
     }
-    load_key(&store_entry(&canonical)?, true).map(drop)
+    existing_store_key(&canonical).map(drop)
 }
 
-fn store_entry(canonical: &Path) -> Result<Entry, Error> {
-    let identity = format!(
+fn existing_store_key(canonical: &Path) -> Result<Zeroizing<Vec<u8>>, Error> {
+    let key = saved_secret(STORE_SERVICE, &store_identity(canonical))?;
+    if key.len() == 32 {
+        Ok(key)
+    } else {
+        Err(Error::Credential)
+    }
+}
+
+fn store_identity(canonical: &Path) -> String {
+    format!(
         "{:x}",
         Sha256::digest(canonical.to_string_lossy().as_bytes())
-    );
-    native_entry(&identity)
+    )
 }
 
 /// Suppresses macOS credential dialogs for the lifetime of a background executable.

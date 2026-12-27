@@ -5,14 +5,17 @@ import { Context } from '@moonweaveai/cordis'
 import { expect, it, vi } from 'vitest'
 import { MessageRuntime } from '../../messages/src/runtime.ts'
 import { openService } from '../../messages/src/index.ts'
+import { MessageError } from '../../messages/src/errors.ts'
 import MessageController from '../src/index.ts'
+import type { WechatSetupCandidateId } from '@moonweaveai/orsus-feed-collector/types'
 const epoch = brandString<NativeMessageEpoch>('00000000-0000-4000-8000-000000000002')
 function setup() {
   const ctx = new Context()
   const runtime = new MessageRuntime(() => ({ runtimeEnabled: false, home: ':memory:', accountIds: ['a'], conversationIds: [] }), openService)
   ctx.provide('messageRuntime', runtime)
   const controller = new MessageController(ctx, { statusIntervalMs: { get: () => 1 }, exportMaxBytes: { get: () => 4096 },
-    exportMaxJobs: { get: () => 1 }, exportPageBytes: { get: () => 1024 } })
+    exportMaxJobs: { get: () => 1 }, exportPageBytes: { get: () => 1024 },
+    changeIntervalMs: { get: () => 1 }, imageMaxBytes: { get: () => 16 } })
   return { ctx, runtime, controller, async close() { await runtime.close(); await ctx.fiber.dispose() } }
 }
 it('streams every snapshot record and closes its native job even when a stream is cancelled', async () => {
@@ -78,5 +81,85 @@ it('binds archive staging and commit to the accepted epoch and configured memory
     await expect(fixture.controller.appendImport(job, 'x'.repeat(262145), epoch)).rejects.toThrow('exceeds')
     control.mockRejectedValue(new Error('private upstream detail'))
     await expect(fixture.controller.finishImport('a', job, epoch)).rejects.toThrow('not confirmed')
+  } finally { await fixture.close() }
+})
+
+it('answers in-memory WeChat reads with empty pages and refuses an unlisted account or disabled runtime', async () => {
+  const ctx = new Context()
+  const config = { runtimeEnabled: true, home: ':memory:', accountIds: ['a'], conversationIds: [] }
+  const runtime = new MessageRuntime(() => config, openService)
+  ctx.provide('messageRuntime', runtime)
+  const controller = new MessageController(ctx, { statusIntervalMs: { get: () => 1 }, exportMaxBytes: { get: () => 4096 },
+    exportMaxJobs: { get: () => 1 }, exportPageBytes: { get: () => 1024 },
+    changeIntervalMs: { get: () => 1 }, imageMaxBytes: { get: () => 16 } })
+  try {
+    await expect(controller.wechatAccounts()).resolves.toEqual([])
+    await expect(controller.wechatContacts('a', { limit: 10 })).resolves.toMatchObject({ items: [], version: null })
+    await expect(controller.wechatConversations('a', { limit: 10 })).resolves.toEqual({ items: [], nextCursor: null })
+    await expect(controller.wechatMessages('a', 'c', { limit: 10 })).resolves.toEqual({ items: [], nextCursor: null })
+    await expect(controller.wechatGroup('a', 'g', { limit: 10 })).resolves.toEqual({ group: null, members: [], nextCursor: null })
+    await expect(controller.wechatImage('a', 'm')).resolves.toBeNull()
+    const denied = await controller.wechatContacts('other', { limit: 10 }).catch((error: unknown) => error)
+    expect(denied).toMatchObject({ code: 'gateway/bad-request' })
+    expect(denied).toHaveProperty('message', expect.stringContaining('scope_denied'))
+    config.runtimeEnabled = false
+    await runtime.prepare()
+    await expect(controller.wechatContacts('a', { limit: 10 })).rejects.toThrow('permission_required')
+    await expect(controller.wechatFollow('a', new AbortController().signal)[Symbol.asyncIterator]().next()).rejects.toThrow('permission_required')
+  } finally { await runtime.close(); await ctx.fiber.dispose() }
+})
+
+it('yields the first marker and then only changes, continuing across a failed check until aborted', async () => {
+  const fixture = setup()
+  const answers = [
+    { messages: '1', contacts: null }, { messages: '1', contacts: null }, new Error('message_service_closed'),
+    { messages: '2', contacts: null }, { messages: '2', contacts: 'd' },
+  ]
+  const read = vi.spyOn(fixture.runtime, 'wechatChangeMarker').mockImplementation(async () => {
+    const next = answers.shift() ?? { messages: '2', contacts: 'd' }
+    if (next instanceof Error) throw next
+    return next
+  })
+  try {
+    const signal = new AbortController()
+    const stream = fixture.controller.wechatFollow('a', signal.signal)[Symbol.asyncIterator]()
+    expect((await stream.next()).value).toEqual({ messages: '1', contacts: null })
+    expect((await stream.next()).value).toEqual({ messages: '2', contacts: null })
+    expect((await stream.next()).value).toEqual({ messages: '2', contacts: 'd' })
+    const pending = stream.next()
+    signal.abort()
+    expect((await pending).done).toBe(true)
+    read.mockResolvedValueOnce({ messages: '3', contacts: null })
+    read.mockRejectedValueOnce(new MessageError('scope_denied', 'withdrawn'))
+    const next = fixture.controller.wechatFollow('a', new AbortController().signal)[Symbol.asyncIterator]()
+    await next.next()
+    await expect(next.next()).rejects.toThrow('scope_denied')
+  } finally { await fixture.close() }
+})
+
+it('passes the configured image limit and hides native failure details', async () => {
+  const fixture = setup()
+  const image = vi.spyOn(fixture.runtime, 'wechatImage').mockResolvedValue({ mediaType: 'image/png', base64: 'AA==' })
+  try {
+    await expect(fixture.controller.wechatImage('a', 'm')).resolves.toEqual({ mediaType: 'image/png', base64: 'AA==' })
+    expect(image).toHaveBeenCalledWith('a', 'm', 16)
+    image.mockRejectedValue(new Error('private upstream detail'))
+    await expect(fixture.controller.wechatImage('a', 'm')).rejects.toThrow('WeChat messages could not be read (unavailable)')
+  } finally { await fixture.close() }
+})
+
+it('reports a disabled provider without onboarding and forwards to a mounted one', async () => {
+  const fixture = setup()
+  const signal = new AbortController().signal
+  const candidate = brandString<WechatSetupCandidateId>('candidate')
+  try {
+    await expect(fixture.controller.wechatDiscover(signal)).resolves.toEqual({ status: 'unavailable', reason: 'provider-disabled' })
+    await expect(fixture.controller.wechatConnect(candidate, signal)).resolves.toEqual({ status: 'unavailable', reason: 'provider-disabled' })
+    const state = { status: 'ready' as const, candidates: [{ id: candidate, label: 'Synthetic' }] }
+    const connect = vi.fn(async () => { throw new Error('private detail') })
+    fixture.ctx.provide('wechatFeedOnboarding', { discover: async () => state, connect })
+    await expect(fixture.controller.wechatDiscover(signal)).resolves.toEqual(state)
+    await expect(fixture.controller.wechatConnect(candidate, signal)).resolves.toEqual({ status: 'unavailable', reason: 'setup-failed' })
+    expect(connect).toHaveBeenCalledWith(candidate, signal)
   } finally { await fixture.close() }
 })

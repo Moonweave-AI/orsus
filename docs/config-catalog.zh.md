@@ -1181,10 +1181,10 @@ export interface Config {
 
 - `inject`: `messageRuntime` · `typert`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/api-messages/src/index.ts:11`](../packages/experimental/api-messages/src/index.ts)
+- `source`: [`packages/experimental/api-messages/src/index.ts:13`](../packages/experimental/api-messages/src/index.ts)
 
 ```ts config-catalog
-/** Content-free management observation timing. */
+/** Management observation timing, archive limits, and WeChat reading limits. */
 export interface Config {
   /** Delay between source health snapshots; updates apply to the next wait. */
   statusIntervalMs: Volatile<number>
@@ -1194,6 +1194,10 @@ export interface Config {
   exportMaxJobs: Volatile<number>
   /** Maximum raw JSONL bytes returned by one native export page. */
   exportPageBytes: Volatile<number>
+  /** Delay between change checks of one followed WeChat account. */
+  changeIntervalMs: Volatile<number>
+  /** Largest stored image returned to the browser. */
+  imageMaxBytes: Volatile<number>
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-api-messages -->
@@ -4072,6 +4076,8 @@ export interface Config {
   qqProvider?: QQProviderConfig | undefined
   /** Native supervision timing; resolved by the plugin schema before activation. */
   supervision?: SupervisionConfig | undefined
+  /** Most messages per account that one automation bridge tick reads back to the last forwarded one; the schema defaults it. */
+  automationMaxMessages?: number | undefined
   /** Accounts the host has authorized. */
   accountIds: string[]
   /** Conversations the host has authorized. An empty list allows every conversation in those accounts. */
@@ -4164,8 +4170,10 @@ export interface WeChatSourceConfig {
   readonly readerExecutable: string
   /** SHA-256 of the accepted reader bytes, or empty with readerExecutable to select the Desktop bundle. */
   readonly readerSha256: string
-  /** Delay between completed full sweeps. */
+  /** Longest delay between completed full sweeps. */
   readonly intervalMs: number
+  /** Delay between checks for changed WeChat files; a change starts a sweep at once. Absent sweeps only at intervalMs. */
+  readonly watchIntervalMs?: number | undefined
   /** Deadline covering one sweep, including credential access. */
   readonly timeoutMs: number
   /** Process completion check interval, bounded by timeoutMs. */
@@ -4180,7 +4188,12 @@ export interface WeChatSourceConfig {
 
 /** Deployment-owned limits for a newly selected source; the plugin schema supplies defaults. */
 export type WechatOnboardingSourceDefaults = Pick<WeChatSourceConfig,
-  'intervalMs' | 'timeoutMs' | 'checkIntervalMs' | 'maxTextBytes' | 'batchRows' | 'batchBytes'>
+  'intervalMs' | 'timeoutMs' | 'checkIntervalMs' | 'maxTextBytes' | 'batchRows' | 'batchBytes'> & {
+  /** Delay between checks for changed WeChat files on a newly connected source; a change starts a sweep at once. */
+    readonly watchIntervalMs: number
+    /** Decoded-media limits applied to a newly connected source so cached pictures, voice and files are read too. */
+    readonly media: NonNullable<WeChatSourceConfig['media']>
+  }
 
 /** Native provider configuration. Tokens are stored through native authorization, never in this object. */
 export interface QQProviderConfig {

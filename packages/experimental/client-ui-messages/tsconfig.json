@@ -47,6 +47,18 @@
     },
     {
       "path": "../../typert/protocol"
+    },
+    {
+      "path": "../../client/ui-layout"
+    },
+    {
+      "path": "../client-ui-comms"
+    },
+    {
+      "path": "../../workspace/feed-collector"
+    },
+    {
+      "path": "../../../vendor/schemastery"
     }
   ]
 }

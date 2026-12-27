@@ -45,12 +45,14 @@ export function captureHealth(value: unknown): CaptureSnapshot {
     const row = record(item), source = record(row.source), status = record(row.status)
     if (typeof source.id !== 'string' || typeof row.enabled !== 'boolean'
       || (status.sync_pending !== undefined && typeof status.sync_pending !== 'boolean')
+      || (status.locked_databases !== undefined && (typeof status.locked_databases !== 'number' || !Number.isSafeInteger(status.locked_databases) || status.locked_databases < 0))
       || (status.observations !== undefined && (typeof status.observations !== 'number' || !Number.isSafeInteger(status.observations) || status.observations < 0))
       || (status.last_success_ms !== undefined && (typeof status.last_success_ms !== 'string' || !/^\d+$/.test(status.last_success_ms)))
       || (status.error !== undefined && status.error !== null && (typeof status.error !== 'string' || !/^[a-z_]{1,64}$/.test(status.error)))) throw new MessageError('decode_failed', 'The capture status could not be read.')
     return { id: source.id, enabled: row.enabled, state: state(status.state), observations: status.observations ?? null,
       lastSuccessMs: status.last_success_ms ?? null, error: status.error ?? null,
       ...status.sync_pending === true ? { syncPending: true } : {},
+      ...status.locked_databases === undefined ? {} : { lockedDatabases: status.locked_databases },
     }
   })
   return { runtime: 'ready', sources }

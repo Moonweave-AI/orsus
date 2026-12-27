@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
+import type {} from './sidebar-slot.ts'
 import { isComposingKey, kit, popupSelector } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { ActFn, ActInput, ActOutcome, MessagesT, UndoHandle, UseKindView } from './types.ts'
@@ -18,7 +19,7 @@ import { NewSheet } from './NewSheet.tsx'
 import type { MessagesRailSnapshot, MessagesRailState } from './rail-state.ts'
 
 /** Props of {@link MessagesSidebarView}. */
-export interface MessagesSidebarViewProps extends Partial<PropsRenderSlots<'messages.row.badge'>> {
+export interface MessagesSidebarViewProps extends Partial<PropsRenderSlots<'messages.row.badge' | 'messages.sidebar.footer'>> {
   readonly t: MessagesT
   readonly self: string
   readonly activePanelId: MainPanelId | null
@@ -112,6 +113,7 @@ export function MessagesSidebarView({
     <Rail
       t={t}
       badge={renderSlot === undefined ? undefined : channelId => renderSlot('messages.row.badge', { channelId })}
+      footer={renderSlot?.('messages.sidebar.footer', { dismissDrawer })}
       dir={dir}
       self={effectiveSelf}
       groups={listed}

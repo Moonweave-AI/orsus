@@ -8463,6 +8463,9 @@ importers:
       '@moonweaveai/orsus-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/orsus-feed-collector':
+        specifier: workspace:*
+        version: link:../../workspace/feed-collector
       '@moonweaveai/schemastery':
         specifier: workspace:~
         version: link:../../../vendor/schemastery
@@ -10678,6 +10681,12 @@ importers:
       '@moonweaveai/orsus-client-store':
         specifier: workspace:*
         version: link:../../client/store
+      '@moonweaveai/orsus-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@moonweaveai/orsus-client-ui-layout':
+        specifier: workspace:*
+        version: link:../../client/ui-layout
       '@moonweaveai/orsus-client-ui-plugin-manager':
         specifier: workspace:*
         version: link:../../client/ui-plugin-manager
@@ -10696,15 +10705,24 @@ importers:
       '@moonweaveai/orsus-experimental-api-messages':
         specifier: workspace:*
         version: link:../api-messages
+      '@moonweaveai/orsus-experimental-client-ui-comms':
+        specifier: workspace:*
+        version: link:../client-ui-comms
       '@moonweaveai/orsus-experimental-messages':
         specifier: workspace:*
         version: link:../messages
+      '@moonweaveai/orsus-feed-collector':
+        specifier: workspace:*
+        version: link:../../workspace/feed-collector
       '@moonweaveai/orsus-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
       '@moonweaveai/orsus-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
+      '@moonweaveai/schemastery':
+        specifier: workspace:~
+        version: link:../../../vendor/schemastery
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)

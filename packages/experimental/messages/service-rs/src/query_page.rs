@@ -23,6 +23,14 @@ fn optional<'a>(p: &'a Value, key: &str) -> Result<Option<&'a str>, Error> {
     }
 }
 
+/// Projects one stored message row to the public query fields, without names or attachments.
+pub(crate) fn message_view(id: &str, payload: &str, revision: i64) -> Result<Value, Error> {
+    let m: crate::Message = serde_json::from_str(payload).map_err(|_| Error::Record)?;
+    Ok(
+        json!({"messageId":id,"platform":m.platform,"accountId":m.account,"conversationId":m.conversation,"nativeId":m.native_id,"senderId":m.sender,"content":m.text,"contentType":"text","revision":revision,"status":"active","occurredAt":m.occurred_at}),
+    )
+}
+
 impl Store {
     /// Reads chronological pages with exclusive tuple cursors and inclusive time bounds.
     /// Cursors cannot change account, grants, conversation, search, direction, or time bounds.
@@ -100,7 +108,18 @@ impl Store {
         }
         let direction = if order == "desc" { "DESC" } else { "ASC" };
         let comparison = if order == "desc" { "<" } else { ">" };
-        let sql = format!("SELECT id,payload,revision FROM messages WHERE json_extract(payload,'$.account')=?1 AND (?2='[]' OR json_extract(payload,'$.conversation') IN (SELECT value FROM json_each(?2))) AND (?3 IS NULL OR json_extract(payload,'$.conversation')=?3) AND (?4 IS NULL OR instr(json_extract(payload,'$.text'),?4)>0) AND (?5 IS NULL OR julianday(json_extract(payload,'$.occurred_at'))>=julianday(?5)) AND (?6 IS NULL OR julianday(json_extract(payload,'$.occurred_at'))<=julianday(?6)) AND (?7 IS NULL OR (julianday(json_extract(payload,'$.occurred_at')),id) {comparison} (julianday(?7),?8)) ORDER BY julianday(json_extract(payload,'$.occurred_at')) {direction},id {direction} LIMIT ?9");
+        // Unconditional equality and tuple bounds let the conversation index serve the page.
+        let conversation_filter = if conversation.is_some() {
+            "json_extract(payload,'$.conversation')=?3"
+        } else {
+            "?3 IS NULL"
+        };
+        let cursor_filter = if cursor.is_some() {
+            format!("(julianday(json_extract(payload,'$.occurred_at')),id) {comparison} (julianday(?7),?8)")
+        } else {
+            "?7 IS NULL AND ?8 IS NULL".into()
+        };
+        let sql = format!("SELECT id,payload,revision FROM messages WHERE json_extract(payload,'$.account')=?1 AND (?2='[]' OR json_extract(payload,'$.conversation') IN (SELECT value FROM json_each(?2))) AND {conversation_filter} AND (?4 IS NULL OR instr(json_extract(payload,'$.text'),?4)>0) AND (?5 IS NULL OR julianday(json_extract(payload,'$.occurred_at'))>=julianday(?5)) AND (?6 IS NULL OR julianday(json_extract(payload,'$.occurred_at'))<=julianday(?6)) AND {cursor_filter} ORDER BY julianday(json_extract(payload,'$.occurred_at')) {direction},id {direction} LIMIT ?9");
         let mut stmt = self.db.prepare(&sql)?;
         let mut rows = stmt.query(params![
             account,
@@ -121,9 +140,11 @@ impl Store {
                 more = true;
                 break;
             }
-            let payload: String = row.get(1)?;
-            let m: crate::Message = serde_json::from_str(&payload).map_err(|_| Error::Record)?;
-            let mut item = json!({"messageId":row.get::<_,String>(0)?,"platform":m.platform,"accountId":m.account,"conversationId":m.conversation,"nativeId":m.native_id,"senderId":m.sender,"content":m.text,"contentType":"text","revision":row.get::<_,i64>(2)?,"status":"active","occurredAt":m.occurred_at});
+            let mut item = message_view(
+                &row.get::<_, String>(0)?,
+                &row.get::<_, String>(1)?,
+                row.get(2)?,
+            )?;
             self.enrich_names(&mut item)?;
             self.enrich_media(&mut item)?;
             let size = serde_json::to_vec(&item).map_err(|_| Error::Record)?.len() + 1;

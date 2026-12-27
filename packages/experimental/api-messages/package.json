@@ -42,7 +42,8 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/orsus-brand": "workspace:*"
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-feed-collector": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",

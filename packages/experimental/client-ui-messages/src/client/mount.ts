@@ -15,6 +15,8 @@ import type { DataActions } from './DataSection.tsx'
 import { importArchive } from './import.ts'
 import { downloads } from './download.ts'
 import { en, zh, type Key } from './locales.ts'
+import { registerWechat, wechatInject, wechatRemote } from './wechat/mount.ts'
+import type { WechatLimits } from './wechat/controller.ts'
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap { 'settings.messages': Key }
@@ -41,9 +43,12 @@ export function registerPage(
  * Mounts the optional message Remote namespace and joins both stream and page cleanup.
  * @param ctx - browser contribution owner.
  * @param contribution - generated Remote methods.
+ * @param limits - WeChat page sizes and timing.
  * @returns disposer awaiting stream, UI, and Remote withdrawal.
  */
-export async function mountMessages(ctx: Context, contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
+export async function mountMessages(
+  ctx: Context, contribution: TypertRemoteContribution, limits: WechatLimits,
+): Promise<() => Promise<void>> {
   const disposeRemote = await ctx.remote.$mount(contribution)
   const ui = ctx.inject(['remote.messages', 'slots', 'locale'], (child) => {
     const state = createSnapshotStore<CaptureView>({ snapshot: null, connected: false })
@@ -136,6 +141,8 @@ export async function mountMessages(ctx: Context, contribution: TypertRemoteCont
       },
     })
   })
-  try { await ui } catch (error) { await ui.dispose(); await disposeRemote(); throw error }
-  return async () => { await ui.dispose(); await disposeRemote() }
+  const wechat = ctx.inject(wechatInject, (child) => { registerWechat(child, wechatRemote(child), limits) })
+  const dispose = async (): Promise<void> => { await wechat.dispose(); await ui.dispose(); await disposeRemote() }
+  try { await ui; await wechat } catch (error) { await dispose(); throw error }
+  return dispose
 }

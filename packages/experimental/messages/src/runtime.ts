@@ -1,7 +1,9 @@
 /** Serializes native runtime replacement and reads against one accepted configuration snapshot. */
 import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { captureHealth, qqHealth } from './capture-health.ts'
-import type { CaptureSnapshot, NativeMessageEpoch, WeChatSourceConfig } from './capture-types.ts'
+import type { CaptureSnapshot, NativeMessageEpoch, WeChatSourceConfig, WechatAccount, WechatChangeMarker, WechatContactPage,
+  WechatConversationPage, WechatGroupPage, WechatMessagePage } from './capture-types.ts'
+import type { WechatImage, WechatListRequest, WechatPageRequest } from './wechat-read.ts'
 import { MessageError } from './errors.ts'
 import { authorizeWeChat } from './wechat-authorization.ts'
 import { NativeRequestError, RustClient, type RustClientOptions } from './rust-client.ts'
@@ -42,6 +44,102 @@ export class MessageRuntime {
       await this.replace()
       if (this.service === undefined) throw new MessageError('permission_required', 'Message queries are disabled in plugin settings.')
       return this.service.call(call)
+    })
+  }
+
+  /**
+   * List the configured WeChat sources of authorized accounts with their capture health.
+   * @returns one entry per source the native runtime reports; empty for in-memory storage.
+   */
+  wechatAccounts(): Promise<WechatAccount[]> {
+    return this.enqueue(async () => {
+      await this.replace()
+      const service = this.service
+      if (service === undefined) throw new MessageError('permission_required', 'Message queries are disabled in plugin settings.')
+      if (!(service instanceof NativeMessageService)) return []
+      const health = captureHealth(await service.control('capture_list', {}))
+      const config = this.snapshot()
+      return (config.wechatSources ?? []).flatMap((source) => {
+        const row = health.sources.find(item => item.id === source.id)
+        return row === undefined || !config.accountIds.includes(source.accountId)
+          ? [] : [{ accountId: source.accountId, sourceId: source.id, health: row }]
+      })
+    })
+  }
+
+  /**
+   * Read one contact page of an authorized account.
+   * @param account - account listed in the accepted settings.
+   * @param request - filter and page.
+   * @returns the page; empty for in-memory storage.
+   */
+  wechatContacts(account: string, request: WechatListRequest): Promise<WechatContactPage> {
+    return this.wechat<WechatContactPage>(account,
+      { items: [], nextCursor: null, version: null, counts: { friend: 0, group: 0, official: 0, other: 0 } },
+      service => service.wechatContacts(account, request))
+  }
+
+  /**
+   * Read group facts and members of an authorized account.
+   * @param account - account listed in the accepted settings.
+   * @param conversationId - group conversation inside the grants.
+   * @param request - member page.
+   * @returns the page; no group for in-memory storage.
+   */
+  wechatGroup(account: string, conversationId: string, request: WechatPageRequest): Promise<WechatGroupPage> {
+    return this.wechat<WechatGroupPage>(account, { group: null, members: [], nextCursor: null },
+      service => service.wechatGroup(account, conversationId, request))
+  }
+
+  /**
+   * Read the recently active conversations of an authorized account.
+   * @param account - account listed in the accepted settings.
+   * @param request - filter and page.
+   * @returns the page; empty for in-memory storage.
+   */
+  wechatConversations(account: string, request: WechatListRequest): Promise<WechatConversationPage> {
+    return this.wechat<WechatConversationPage>(account, { items: [], nextCursor: null },
+      service => service.wechatConversations(account, request))
+  }
+
+  /**
+   * Read one conversation of an authorized account newest first.
+   * @param account - account listed in the accepted settings.
+   * @param conversationId - conversation inside the grants.
+   * @param request - message page.
+   * @returns the page; empty for in-memory storage.
+   */
+  wechatMessages(account: string, conversationId: string, request: WechatPageRequest): Promise<WechatMessagePage> {
+    return this.wechat<WechatMessagePage>(account, { items: [], nextCursor: null },
+      service => service.wechatMessages(account, conversationId, request))
+  }
+
+  /**
+   * Read the change marker of an authorized account.
+   * @param account - account listed in the accepted settings.
+   * @returns the marker; a fixed empty marker for in-memory storage.
+   */
+  wechatChangeMarker(account: string): Promise<WechatChangeMarker> {
+    return this.wechat<WechatChangeMarker>(account, { messages: '0', contacts: null }, service => service.wechatChangeMarker(account))
+  }
+
+  /**
+   * Read a stored image of an authorized account.
+   * @param account - account listed in the accepted settings.
+   * @param mediaId - media record id.
+   * @param maxBytes - largest image returned.
+   * @returns the image or null.
+   */
+  wechatImage(account: string, mediaId: string, maxBytes: number): Promise<WechatImage | null> {
+    return this.wechat<WechatImage | null>(account, null, service => service.wechatImage(account, mediaId, maxBytes))
+  }
+
+  private wechat<T>(account: string, memory: T, read: (service: NativeMessageService) => Promise<T>): Promise<T> {
+    return this.enqueue(async () => {
+      await this.replace()
+      if (this.service === undefined) throw new MessageError('permission_required', 'Message queries are disabled in plugin settings.')
+      if (!this.snapshot().accountIds.includes(account)) throw new MessageError('scope_denied', 'That account is outside the authorized scope.')
+      return this.service instanceof NativeMessageService ? read(this.service) : memory
     })
   }
 

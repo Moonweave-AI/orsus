@@ -1,5 +1,10 @@
 //! Read-only WCDB4 text observations. Callers persist batches before accepting scan completion.
-use crate::{credentials, directory::DirectoryEntry, Message};
+use crate::{
+    credentials,
+    directory::DirectoryEntry,
+    wechat_contacts::{self, Contact, ContactBook, GroupMember},
+    Message,
+};
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -26,6 +31,12 @@ pub struct ScanConfig {
     pub media: Option<crate::wechat_attachments::MediaLimits>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub progress: HashMap<String, ScanProgress>,
+    /// Digest of the stored contact list; an unchanged source list is not sent again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contacts_version: Option<String>,
+    /// Message database file names without changes since the last complete sweep.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unchanged: Vec<String>,
     pub root: PathBuf,
     pub account: String,
     pub conversations: Vec<String>,
@@ -60,6 +71,17 @@ pub enum ScanFrame {
     Directory {
         entries: Vec<DirectoryEntry>,
     },
+    /// Part of the complete contact list, buffered until ContactsComplete.
+    Contacts {
+        contacts: Vec<Contact>,
+        members: Vec<GroupMember>,
+    },
+    /// Ends the contact list and admits its atomic replacement.
+    ContactsComplete {
+        version: String,
+        contacts: usize,
+        members: usize,
+    },
     Batch {
         checkpoint: String,
         messages: Vec<Message>,
@@ -84,6 +106,9 @@ pub enum ScanFrame {
         article_failures: Option<usize>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         article_observations: Option<usize>,
+        /// Databases without saved access in this sweep.
+        #[serde(default)]
+        locked: usize,
     },
     Failed {
         code: ReaderFailure,
@@ -187,6 +212,19 @@ pub fn is_message_shard(name: &str) -> bool {
         .is_some_and(|index| !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
+/// Matches the databases of the message directory that one sweep reads.
+pub(crate) fn is_source_database(name: &str) -> bool {
+    is_message_shard(name)
+        || is_biz_shard(name)
+        || name == "message_resource.db"
+        || name
+            .strip_prefix("media_")
+            .and_then(|suffix| suffix.strip_suffix(".db"))
+            .is_some_and(|index| {
+                !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())
+            })
+}
+
 fn is_biz_shard(name: &str) -> bool {
     name.strip_prefix("biz_").is_some_and(is_message_shard)
 }
@@ -273,10 +311,26 @@ fn scan_with_articles(
         .collect::<Result<_, _>>()
         .map_err(source_io_error)?;
     paths.sort();
-    let labels = load_contacts(&root, &identity, keys)?;
-    let media = if config.media.is_some() {
-        let (snapshot, db, _) =
-            open_source_database(&root.join("message/message_resource.db"), &identity, keys)?;
+    let mut locked = 0;
+    let contacts = load_contacts(config, &root, &identity, keys)?;
+    let labelled = contacts.is_some();
+    if !labelled {
+        locked += 1;
+    }
+    let contacts = contacts.unwrap_or_default();
+    let resources = if config.media.is_some() {
+        match open_source_database(&root.join("message/message_resource.db"), &identity, keys) {
+            Ok(opened) => Some(opened),
+            Err(error) if error == LOCKED => {
+                locked += 1;
+                None
+            }
+            Err(error) => return Err(error),
+        }
+    } else {
+        None
+    };
+    let media = if let Some((snapshot, db, _)) = resources {
         let mut media = crate::wechat_attachments::SourceMedia::new(
             snapshot,
             db,
@@ -294,7 +348,7 @@ fn scan_with_articles(
             if is_voice {
                 match open_source_database(path, &identity, keys) {
                     Ok((snapshot, db, _)) => media.add_voice_database(snapshot, db),
-                    Err(error) if error == "source_credential_unavailable" => {}
+                    Err(error) if error == LOCKED => locked += 1,
                     Err(error) => return Err(error),
                 }
             }
@@ -305,6 +359,7 @@ fn scan_with_articles(
     };
     let mut databases = 0;
     let mut observations = 0;
+    let mut contacts_sent = false;
     for path in &paths {
         let name = path
             .file_name()
@@ -313,12 +368,27 @@ fn scan_with_articles(
         if !is_message_shard(name) {
             continue;
         }
-        let (_snapshot, db, salt_hex) = open_source_database(path, &identity, keys)?;
+        if config.unchanged.iter().any(|unchanged| unchanged == name) {
+            databases += 1;
+            continue;
+        }
+        let (_snapshot, db, salt_hex) = match open_source_database(path, &identity, keys) {
+            Ok(opened) => opened,
+            Err(error) if error == LOCKED => {
+                locked += 1;
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        // The list precedes the messages that name its members.
+        if !std::mem::replace(&mut contacts_sent, true) {
+            emit_contacts(&contacts, config, &mut emit)?;
+        }
         scan_database(
             &db,
             config,
             &salt_hex,
-            &labels,
+            (&contacts, labelled),
             media.as_ref(),
             &mut observations,
             &mut emit,
@@ -328,7 +398,15 @@ fn scan_with_articles(
         databases += 1;
     }
     if databases == 0 {
-        return Err("unsupported_source_schema".into());
+        return Err(if locked > 0 {
+            LOCKED
+        } else {
+            "unsupported_source_schema"
+        }
+        .into());
+    }
+    if !contacts_sent {
+        emit_contacts(&contacts, config, &mut emit)?;
     }
     let mut article_databases = 0;
     let mut article_failures = 0;
@@ -343,13 +421,21 @@ fn scan_with_articles(
                 .and_then(|name| name.to_str())
                 .is_some_and(is_biz_shard)
         }) {
+            if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| config.unchanged.iter().any(|unchanged| unchanged == name))
+            {
+                article_databases += 1;
+                continue;
+            }
             let result =
                 open_source_database(path, &identity, keys).and_then(|(_snapshot, db, salt)| {
                     scan_article_database(
                         &db,
                         config,
                         &salt,
-                        &labels,
+                        &contacts.labels,
                         &resume.progress,
                         &mut article_observations,
                         &mut emit,
@@ -371,6 +457,7 @@ fn scan_with_articles(
         article_databases: articles.then_some(article_databases),
         article_failures: articles.then_some(article_failures),
         article_observations: articles.then_some(article_observations),
+        locked,
     })
 }
 
@@ -420,72 +507,62 @@ fn open_source_database(
     Ok((snapshot, db, salt_hex))
 }
 
+const LOCKED: &str = "source_credential_unavailable";
+
 fn source_key(identity: &str, salt_hex: &str) -> Result<Zeroizing<Vec<u8>>, String> {
-    credentials::named_entry(
-        "Orsus.Messages.WeChat",
-        &format!("{identity}:{salt_hex}"),
-    )
-    .and_then(|entry| entry.get_secret().map_err(|_| crate::Error::Credential))
-    .map(Zeroizing::new)
-    .map_err(|_| "source_credential_unavailable".into())
+    credentials::saved_secret("Orsus.Messages.WeChat", &format!("{identity}:{salt_hex}"))
+        .map_err(|_| LOCKED.into())
 }
 
-type ContactLabels = HashMap<String, (Option<String>, Option<String>)>;
+/// Reads the contact database, or None when no access was saved for it.
 fn load_contacts(
+    config: &ScanConfig,
     root: &std::path::Path,
     identity: &str,
     keys: SourceKey,
-) -> Result<ContactLabels, String> {
+) -> Result<Option<ContactBook>, String> {
     let path = root.join("contact/contact.db");
     if !path.try_exists().map_err(source_io_error)? {
-        return Ok(HashMap::new());
+        return Ok(Some(ContactBook::default()));
     }
-    let (_snapshot, db, _) = open_source_database(&path, identity, keys)?;
-    let mut columns = db
-        .prepare("PRAGMA table_info(contact)")
-        .map_err(|_| "unsupported_source_schema")?;
-    let columns: HashSet<String> = columns
-        .query_map([], |r| r.get(1))
-        .map_err(|_| "unsupported_source_schema")?
-        .collect::<Result<_, _>>()
-        .map_err(|_| "unsupported_source_schema")?;
-    let username = if columns.contains("username") {
-        "username"
-    } else if columns.contains("user_name") {
-        "user_name"
-    } else {
-        return Err("unsupported_source_schema".into());
-    };
-    let nickname = if columns.contains("nick_name") {
-        "nick_name"
-    } else if columns.contains("nickname") {
-        "nickname"
-    } else {
-        "NULL"
-    };
-    let remark = if columns.contains("remark") {
-        "remark"
-    } else {
-        "NULL"
-    };
-    let mut statement = db
-        .prepare(&format!(
-            "SELECT {username},NULLIF({nickname},''),NULLIF({remark},'') FROM contact"
-        ))
-        .map_err(|_| "unsupported_source_schema")?;
-    let rows = statement
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                (
-                    r.get::<_, Option<String>>(1)?,
-                    r.get::<_, Option<String>>(2)?,
-                ),
-            ))
-        })
-        .map_err(|_| "source_content_failed")?;
-    rows.collect::<Result<_, _>>()
-        .map_err(|_| "source_content_failed".into())
+    match open_source_database(&path, identity, keys) {
+        Ok((_snapshot, db, _)) => {
+            wechat_contacts::load(&db, &config.conversations, config.max_text_bytes).map(Some)
+        }
+        Err(error) if error == LOCKED => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Sends the contact list in bounded frames when it differs from the stored one.
+fn emit_contacts(
+    book: &ContactBook,
+    config: &ScanConfig,
+    emit: &mut impl FnMut(ScanFrame) -> Result<(), String>,
+) -> Result<(), String> {
+    let version = book.version()?;
+    if book.contacts.is_empty() || config.contacts_version.as_ref() == Some(&version) {
+        return Ok(());
+    }
+    // Contacts and members carry at most a few bounded labels, so the row limit also bounds the frame.
+    let rows = config.batch_rows.min(20);
+    for contacts in book.contacts.chunks(rows) {
+        emit(ScanFrame::Contacts {
+            contacts: contacts.to_vec(),
+            members: Vec::new(),
+        })?;
+    }
+    for members in book.members.chunks(rows) {
+        emit(ScanFrame::Contacts {
+            contacts: Vec::new(),
+            members: members.to_vec(),
+        })?;
+    }
+    emit(ScanFrame::ContactsComplete {
+        version,
+        contacts: book.contacts.len(),
+        members: book.members.len(),
+    })
 }
 
 fn message_tables(db: &Connection) -> Result<Vec<String>, String> {
@@ -531,7 +608,7 @@ fn scan_article_database(
     db: &Connection,
     config: &ScanConfig,
     salt: &str,
-    labels: &ContactLabels,
+    labels: &wechat_contacts::Labels,
     checkpoints: &HashMap<String, ScanProgress>,
     observations: &mut usize,
     emit: &mut impl FnMut(ScanFrame) -> Result<(), String>,
@@ -633,11 +710,12 @@ fn scan_database(
     db: &Connection,
     config: &ScanConfig,
     salt: &str,
-    labels: &ContactLabels,
+    (contacts, labelled): (&ContactBook, bool),
     media: Option<&crate::wechat_attachments::SourceMedia>,
     observations: &mut usize,
     emit: &mut impl FnMut(ScanFrame) -> Result<(), String>,
 ) -> Result<(), String> {
+    let labels = &contacts.labels;
     let tables = message_tables(db)?;
     let identities = message_identities(db)?;
     let names_by_table: HashMap<String, &String> = identities
@@ -654,7 +732,7 @@ fn scan_database(
                 .map_err(|_| "source_content_failed")?,
         );
     }
-    let directory_version = format!("{:x}", directory_digest.finalize());
+    let shard_version = format!("{:x}", directory_digest.finalize());
     let mut recent = Vec::new();
     let mut history = Vec::new();
     for table in tables {
@@ -697,6 +775,20 @@ fn scan_database(
             return Err("invalid_source_config".into());
         }
         let retry = serde_json::to_string(&saved.retry).map_err(|_| "invalid_source_config")?;
+        let username = names_by_table.get(&table).copied();
+        let group_names = username.and_then(|name| contacts.member_names.get(name));
+        // Without the contact database, labels read earlier stay as they are.
+        let directory_version = match (labelled, &saved.directory_version, group_names) {
+            (false, Some(version), _) => version.clone(),
+            (_, _, None) => shard_version.clone(),
+            (_, _, Some(names)) => format!(
+                "{:x}",
+                Sha256::digest(
+                    serde_json::to_vec(&(&shard_version, names))
+                        .map_err(|_| "source_content_failed")?
+                )
+            ),
+        };
         let progress = positions
             .entry(key.clone())
             .or_insert_with(|| ScanProgress {
@@ -705,7 +797,7 @@ fn scan_database(
                 directory_version: Some(directory_version.clone()),
             });
         let has_media = i32::from(media.is_some());
-        let sql=format!("SELECT CAST(server_id AS TEXT),CAST(real_sender_id AS TEXT),message_content,strftime('%Y-%m-%dT%H:%M:%SZ',create_time,'unixepoch'),local_id,(local_type & 4294967295),create_time FROM \"{table}\" WHERE ((local_type & 4294967295)=1 OR ((local_type & 4294967295) IN (3,34,43,49) AND {has_media})) AND (local_id > ?1 OR local_id IN (SELECT value FROM json_each(?2))) AND local_id {comparison} ?3 ORDER BY local_id");
+        let sql=format!("SELECT CAST(server_id AS TEXT),CAST(real_sender_id AS TEXT),message_content,strftime('%Y-%m-%dT%H:%M:%SZ',create_time,'unixepoch'),local_id,(local_type & 4294967295),create_time FROM \"{table}\" WHERE ((local_type & 4294967295) IN (1,49) OR ((local_type & 4294967295) IN (3,34,43) AND {has_media})) AND (local_id > ?1 OR local_id IN (SELECT value FROM json_each(?2))) AND local_id {comparison} ?3 ORDER BY local_id");
         let mut statement = db.prepare(&sql).map_err(|_| "unsupported_source_schema")?;
         let mut rows = statement
             .query(rusqlite::params![saved.after, retry, boundary])
@@ -727,28 +819,54 @@ fn scan_database(
                 continue;
             }
             let local_type: i64 = row.get(5).map_err(|_| "source_content_failed")?;
-            let text = if local_type == 1 {
-                decode_text(
+            let sender: String = row.get(1).map_err(|_| "source_content_failed")?;
+            let sender_name = username
+                .filter(|name| name.ends_with("@chatroom"))
+                .and_then(|_| identities.get(&sender));
+            let mut text = String::new();
+            let mut attachment = None;
+            if local_type == 1 {
+                let content = decode_text(
                     row.get_ref(2)
                         .map_err(|_| "source_content_failed")?
                         .as_bytes()
                         .map_err(|_| "source_content_failed")?,
                     config.max_text_bytes,
-                )?
-            } else {
-                String::new()
-            };
-            let message = Message {
+                )?;
+                text = group_body(&content, sender_name).to_owned();
+            }
+            let mut message = Message {
                 platform: "wechat".into(),
                 account: config.account.clone(),
                 conversation: table.clone(),
                 native_id: row.get(0).map_err(|_| "source_content_failed")?,
-                sender: row.get(1).map_err(|_| "source_content_failed")?,
+                sender,
                 text,
                 occurred_at: row.get(3).map_err(|_| "source_content_failed")?,
             };
+            if local_type == 49 {
+                let Some(content) = row
+                    .get_ref(2)
+                    .ok()
+                    .and_then(|value| value.as_bytes().ok())
+                    .and_then(|value| decode_text(value, config.max_text_bytes).ok())
+                else {
+                    continue;
+                };
+                attachment = media
+                    .zip(config.media.as_ref())
+                    .and_then(|(source, limits)| {
+                        source.cached_attachment(&message, local_type, &content, limits)
+                    });
+                if attachment.is_none() {
+                    let Some(text) = app_text(group_body(&content, sender_name)) else {
+                        continue;
+                    };
+                    message.text = text;
+                }
+            }
             participants.insert(message.sender.clone());
-            if local_type != 1 {
+            if local_type != 1 && message.text.is_empty() {
                 let source = media.ok_or("invalid_source_config")?;
                 let limits = config.media.as_ref().ok_or("invalid_source_config")?;
                 let mut audio = None;
@@ -763,7 +881,6 @@ fn scan_database(
                     audio = data;
                     (descriptor, state)
                 } else if local_type == 3 {
-                    let username = names_by_table.get(&table).copied();
                     if image_refs.is_none() {
                         image_refs = Some(
                             username
@@ -782,6 +899,8 @@ fn scan_database(
                         limits,
                         image_refs.as_ref().and_then(Option::as_ref),
                     )?
+                } else if let Some(attachment) = attachment {
+                    attachment
                 } else {
                     let Some(attachment) = row
                         .get_ref(2)
@@ -876,6 +995,7 @@ fn scan_database(
                     identity: Some(username.clone()),
                     nickname,
                     remark,
+                    member_name: group_names.and_then(|names| names.get(username).cloned()),
                     ..Default::default()
                 });
             }
@@ -920,6 +1040,52 @@ fn scan_database(
     Ok(())
 }
 
+/// Removes the native sender line that WeChat stores before a received group message.
+fn group_body<'a>(content: &'a str, sender: Option<&String>) -> &'a str {
+    sender
+        .and_then(|name| content.strip_prefix(name.as_str()))
+        .and_then(|rest| rest.strip_prefix(":\n"))
+        .unwrap_or(content)
+}
+
+/// Extracts the visible text of an application message: a quoted reply, a link, or another titled card.
+fn app_text(xml: &str) -> Option<String> {
+    let document = roxmltree::Document::parse(xml.trim()).ok()?;
+    let message = document
+        .descendants()
+        .find(|node| node.has_tag_name("appmsg"))?;
+    let child = |node: roxmltree::Node<'_, '_>, name: &str| {
+        node.children()
+            .find(|child| child.has_tag_name(name))
+            .map(|child| {
+                child
+                    .descendants()
+                    .filter_map(|text| text.is_text().then(|| text.text()).flatten())
+                    .collect::<String>()
+                    .trim()
+                    .to_owned()
+            })
+            .filter(|text| !text.is_empty())
+    };
+    let title = child(message, "title")?;
+    if let Some(quoted) = message
+        .children()
+        .find(|node| node.has_tag_name("refermsg"))
+        .filter(|quoted| child(*quoted, "type").as_deref() == Some("1"))
+    {
+        if let Some(content) = child(quoted, "content") {
+            let name = child(quoted, "displayname").unwrap_or_default();
+            return Some(format!("{title}\n「{name}：{content}」"));
+        }
+    }
+    match child(message, "url")
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+    {
+        Some(url) => Some(format!("{title}\n{url}")),
+        None => Some(title),
+    }
+}
+
 fn decode_text(input: &[u8], limit: usize) -> Result<String, String> {
     let output = if input.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
         let mut out = Vec::new();
@@ -944,6 +1110,27 @@ fn decode_text(input: &[u8], limit: usize) -> Result<String, String> {
 #[cfg(test)]
 mod directory_tests {
     use super::*;
+
+    #[test]
+    fn group_messages_lose_the_sender_line_and_cards_keep_their_visible_text() {
+        let sender = "wxid_a".to_owned();
+        assert_eq!(group_body("wxid_a:\n你好", Some(&sender)), "你好");
+        assert_eq!(group_body("wxid_b:\n你好", Some(&sender)), "wxid_b:\n你好");
+        assert_eq!(group_body("wxid_a:\n你好", None), "wxid_a:\n你好");
+        assert_eq!(
+            app_text("<msg><appmsg><title>好的</title><type>57</type><refermsg><type>1</type><displayname>小林</displayname><content>周五？</content></refermsg></appmsg></msg>").unwrap(),
+            "好的\n「小林：周五？」"
+        );
+        assert_eq!(
+            app_text("<msg><appmsg><title>文章</title><type>5</type><url>https://example.org/a?b=1&amp;c=2</url></appmsg></msg>").unwrap(),
+            "文章\nhttps://example.org/a?b=1&c=2"
+        );
+        assert_eq!(
+            app_text("<msg><appmsg><title> </title></appmsg></msg>"),
+            None
+        );
+        assert_eq!(app_text("<msg><appmsg>"), None);
+    }
 
     #[test]
     fn reports_permission_denial_separately_from_a_missing_source() {
@@ -985,6 +1172,8 @@ mod directory_tests {
         let mut config = ScanConfig {
             media: None,
             progress: HashMap::new(),
+            contacts_version: None,
+            unchanged: vec![],
             root: PathBuf::from("/synthetic"),
             account: "account".into(),
             conversations: vec![table.clone()],
@@ -1006,7 +1195,7 @@ mod directory_tests {
             &db,
             &config,
             &salt,
-            &ContactLabels::new(),
+            &HashMap::new(),
             &checkpoints,
             &mut observations,
             &mut |frame| {
@@ -1037,7 +1226,7 @@ mod directory_tests {
             &db,
             &config,
             &salt,
-            &ContactLabels::new(),
+            &HashMap::new(),
             &checkpoints,
             &mut observations,
             &mut |frame| {
@@ -1056,7 +1245,7 @@ mod directory_tests {
                 &db,
                 &config,
                 &salt,
-                &ContactLabels::new(),
+                &HashMap::new(),
                 &checkpoints,
                 &mut observations,
                 &mut |_| Ok(())
@@ -1068,7 +1257,7 @@ mod directory_tests {
             &db,
             &config,
             &salt,
-            &ContactLabels::new(),
+            &HashMap::new(),
             &checkpoints,
             &mut observations,
             &mut |_| panic!("out-of-grant article frame"),
@@ -1096,6 +1285,8 @@ mod directory_tests {
         }
         let config = ScanConfig {
             progress: Default::default(),
+            contacts_version: None,
+            unchanged: vec![],
             media: Some(crate::wechat_attachments::MediaLimits {
                 max_bytes: 1024,
                 max_pixels: 1024,
@@ -1114,7 +1305,7 @@ mod directory_tests {
             &db,
             &config,
             "salt",
-            &HashMap::new(),
+            (&ContactBook::default(), true),
             Some(&media),
             &mut observations,
             &mut |frame| {
@@ -1136,6 +1327,8 @@ mod directory_tests {
             INSERT INTO Msg_a VALUES(10,7,x'61',1793664000,1,1),(0,7,x'62',1793664100,2,1);").unwrap();
         let mut config = ScanConfig {
             progress: Default::default(),
+            contacts_version: None,
+            unchanged: vec![],
             media: None,
             root: PathBuf::from("/unused"),
             account: "a".into(),
@@ -1151,7 +1344,7 @@ mod directory_tests {
                 &db,
                 config,
                 "salt",
-                &HashMap::new(),
+                (&ContactBook::default(), true),
                 None,
                 &mut 0,
                 &mut |frame| {
@@ -1196,6 +1389,8 @@ mod directory_tests {
             INSERT INTO {unnamed} VALUES(456,9,x'6869',1793664000,1,1);")).unwrap();
         let config = ScanConfig {
             progress: Default::default(),
+            contacts_version: None,
+            unchanged: vec![],
             media: None,
             root: PathBuf::from("/unused"),
             account: "a".into(),
@@ -1204,13 +1399,16 @@ mod directory_tests {
             batch_rows: 100,
             batch_bytes: 131072,
         };
-        let labels = HashMap::from([
-            (
-                "wxid_fixture".into(),
-                (Some("昵称".into()), Some("备注".into())),
-            ),
-            ("room@chatroom".into(), (Some("群名".into()), None)),
-        ]);
+        let book = ContactBook {
+            labels: HashMap::from([
+                (
+                    "wxid_fixture".into(),
+                    (Some("昵称".into()), Some("备注".into())),
+                ),
+                ("room@chatroom".into(), (Some("群名".into()), None)),
+            ]),
+            ..Default::default()
+        };
         let mut directory = Vec::new();
         let mut messages = Vec::new();
         let mut observations = 0;
@@ -1218,7 +1416,7 @@ mod directory_tests {
             &db,
             &config,
             "salt",
-            &labels,
+            (&book, true),
             None,
             &mut observations,
             &mut |frame| {

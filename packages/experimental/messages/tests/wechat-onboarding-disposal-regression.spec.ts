@@ -47,7 +47,7 @@ it('preserves the prior durable profile when the provider unloads during candida
         assets: { service: { executable: '/synthetic/service', sha256: 'a'.repeat(64) },
           reader: { executable: '/synthetic/reader', sha256: 'b'.repeat(64) } },
         sourceDefaults: () => ({ intervalMs: 5000, timeoutMs: 5000, checkIntervalMs: 1,
-          maxTextBytes: 1024, batchRows: 10, batchBytes: 2048 }),
+          maxTextBytes: 1024, batchRows: 10, batchBytes: 2048, watchIntervalMs: 500, media: { max_bytes: 1024, max_pixels: 1000 } }),
       })
       child.provide('wechatFeedOnboarding', holder.provider)
     })
