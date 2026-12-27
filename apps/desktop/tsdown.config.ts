@@ -29,10 +29,10 @@ const clientEnvironment = resolveClientBuildEnvironment(process.env.ORSUS_CLIENT
 const clientVersion = clientEnvironment.ORSUS_CLIENT_VERSION
 if (clientVersion === undefined) throw new Error('desktop build: the client environment carries no ORSUS_CLIENT_VERSION')
 
-/** This build runs before the Client packages have a `lib/`, so the shared controls come from their source. */
+/** This build runs before the Client packages have a `lib/`; see `src/client/shared-controls.ts`. */
 const clientSourceAlias = [{
   find: /^@moonweaveai\/orsus-client-ui-primitives$/u,
-  replacement: fileURLToPath(new URL('../../packages/client/ui-primitives/src/index.ts', import.meta.url)),
+  replacement: fileURLToPath(new URL('./src/client/shared-controls.ts', import.meta.url)),
 }]
 
 /** Inline the one public build value the Node entry reads; every other variable stays a runtime lookup. */
