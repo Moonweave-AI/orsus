@@ -59,6 +59,17 @@ describe('verify-readme-images', () => {
     expect(await reasons(readme)).toEqual(['docs/assets/readme/absent.png file does not exist'])
   })
 
+  it('checks a published picture through its source file', async () => {
+    const release = 'https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/'
+    const published = picture().replace(LIGHT, `${release}demo.png`).replace(DARK, `${release}demo-dark.png`)
+    const button = 'docs/assets/readme/team/get-macos.png'
+    expect(await reasons(`${published}<img src="${release}get-macos.png">\n`, { [button]: { color: '#6040c0' } })).toEqual([])
+    expect(await reasons(published, { [DARK]: { color: '#f0f0f0' } })).toEqual([expect.stringContaining(`${DARK} is not dark`)])
+    expect(await reasons(published.replace('demo-dark', 'absent'))).toEqual(['docs/assets/readme/absent.png file does not exist'])
+    expect(await reasons(`<img src="${release}demo.png">\n`)).toEqual([expect.stringContaining('has no dark version')])
+    expect(await reasons(`<img src="${release}logo.svg">\n`)).toContain(`${release}logo.svg is an SVG, which a release file cannot show`)
+  })
+
   it('rejects files of different pixel sizes', async () => {
     expect(await reasons(picture(), { [DARK]: { color: '#101013', width: 41 } })).toEqual([`${DARK} is 41x30, its light version is 40x30`])
   })

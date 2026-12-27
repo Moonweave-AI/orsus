@@ -3,35 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /:
-  en: afdc0496015964c7
-  zh: afdc0496015964c7
+  en: 3e22dde1e946dddf
+  zh: 3e22dde1e946dddf
 /orsus:
-  en: 91db16b4aa693650
-  zh: 0a36ee407c13d138
+  en: 9fda80d075afbf4c
+  zh: eab032c907ba84b9
 /orsus/features:
   en: f0580dc0ffc289e6
   zh: 4588ebbca7133225
 /orsus/features/meet-your-team:
-  en: 7fd3bc3f652d9865
-  zh: 4288c0a175414694
+  en: 5ac61d216b6b1e84
+  zh: 2e26f7c0e4218622
 /orsus/features/tools-and-workspaces:
-  en: 9ddb4fd4fa59bc1f
-  zh: fb938d82457b6f06
+  en: d9cfeebeaf51ef8b
+  zh: 4d1e241aa0680fe7
 /orsus/features/pick-up-where-you-left-off:
-  en: b412469ebd956983
-  zh: 3f259ca76a5a49ef
+  en: 36fcab734bd4a03b
+  zh: 64a3aa0a020b8736
 /orsus/why-orsus:
-  en: 7fa79addbe541b46
-  zh: 44f05d3b224f0ab7
+  en: 2ade22bf488eca6c
+  zh: 6aa308301bc388dc
 /orsus/integrations:
   en: e161f7b5606b0a33
   zh: 255ca8e1e4052770
 /orsus/integrations/cli-agents:
-  en: 5051c20047b70ba6
-  zh: 33499df27f796877
+  en: e4375cdcd72a40cb
+  zh: 26436e083d7d7d1d
 /orsus/integrations/plugins:
-  en: 43331c2253ccdaf3
-  zh: b0b56ee9d38d974a
+  en: 94bc1628a20bb0bb
+  zh: a3726aa5a44f7ae2
 /orsus/get-started:
   en: 367e8db94543e9bc
   zh: 3365f775a24e1484
@@ -42,17 +42,17 @@
   en: bc6970bf596a2ba4
   zh: edc9f3a0b7b669d1
 /orsus/get-started/run-the-web-app-from-source:
-  en: 227a95fcf1daecc1
-  zh: d7b7fd41d7f0c4d3
+  en: afcfd6db61a2c7f0
+  zh: f1eec9df5dcf24dd
 /orsus/progress-and-roadmap:
-  en: ee670279c2728ee6
-  zh: ae69c428c6a2035e
+  en: 038cd6f61b1cdd3d
+  zh: 8c2197261f74cf3c
 /orsus/dev-log:
-  en: ad2213f06f8711b0
-  zh: 112aa3bfecf7383d
+  en: bf7ae005572c2bbd
+  zh: 57c244533f63d0f6
 /orsus/more-from-moonweave-ai:
-  en: d21033c773887904
-  zh: dfab48bf189f4620
+  en: f574eeb9bcf8b825
+  zh: d00322bdc9b87a3c
 /orsus/build-orsus-together:
-  en: d8a1586848e67733
-  zh: 11fbe9c067c44589
+  en: 8b48351cc205dbf8
+  zh: f7916dad1495d12b

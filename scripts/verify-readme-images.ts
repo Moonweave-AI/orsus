@@ -4,12 +4,15 @@
  * in {@link BOTH_BACKGROUNDS}. Screen recordings and stills that sit directly in
  * `docs/assets/readme` must also be dark in the dark file and light in the light one.
  *
+ * A picture loaded from the `readme-pictures` release entry is checked through its source file of the same name
+ * below `docs/assets/readme` (`.github/workflows/readme-pictures.yml` publishes every one of them).
+ *
  * GitHub applies a reader's chosen theme by rewriting each `<source>` whose
  * `media` contains `prefers-color-scheme: light` or `prefers-color-scheme: dark`
  * to match always or never, so every source names a scheme in exactly that form.
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { posix, resolve } from 'node:path'
 
@@ -37,6 +40,10 @@ export const BOTH_BACKGROUNDS: ReadonlyArray<{ path: RegExp; reason: string }> =
 /** Highest mean luminance (0 to 255) of a dark file, and lowest of a light file. */
 const DARK_CEILING = 100
 const LIGHT_FLOOR = 160
+
+/** Where the pictures below {@link PICTURES} are published under their bare file names. */
+const RELEASE = 'https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/'
+const PICTURES = 'docs/assets/readme'
 
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
 const SCHEME = /prefers-color-scheme: (light|dark)/
@@ -100,6 +107,14 @@ function collect(source: string): { pairs: Pair[]; violations: Violation[] } {
   return { pairs, violations }
 }
 
+/** Name the source file of every published picture; a name without one points at a file that does not exist. */
+function withSourceFiles(root: string, source: string): string {
+  if (!source.includes(RELEASE)) return source
+  const files = readdirSync(resolve(root, PICTURES), { recursive: true, encoding: 'utf8' }).map(file => file.replaceAll('\\', '/'))
+  return source.replaceAll(new RegExp(`${RELEASE.replaceAll('.', '\\.')}([^"\\s)]+)`, 'g'), (_url, name: string) =>
+    `${PICTURES}/${files.find(file => posix.basename(file) === name) ?? name}`)
+}
+
 /** Mean luminance of the whole picture and of its outer two percent, over the first, middle and last frame. */
 async function brightness(sharp: Sharp, file: string): Promise<{ whole: number; edge: number }[]> {
   const pages = (await sharp(file).metadata()).pages ?? 1
@@ -134,7 +149,12 @@ async function brightness(sharp: Sharp, file: string): Promise<{ whole: number; 
 export async function findViolations(root: string, readme: string): Promise<Violation[]> {
   const load = createRequire(resolve(repositoryRoot, 'packages/attachment/attachment-local/package.json'))
   const sharp = load('sharp') as Sharp
-  const { pairs, violations } = collect(readFileSync(resolve(root, readme), 'utf8'))
+  const text = readFileSync(resolve(root, readme), 'utf8')
+  const { pairs, violations } = collect(withSourceFiles(root, text))
+  for (const [index, line] of text.split('\n').entries()) {
+    // Release files are sent as plain downloads; browsers still recognise pixel pictures in them, but not SVG.
+    for (const [path] of line.matchAll(/https:\S+\/readme-pictures\/[^"\s)]+\.svg/g)) violations.push({ line: index + 1, path, reason: 'is an SVG, which a release file cannot show' })
+  }
   for (const { line, light, dark } of pairs) {
     const missing = [light, dark].filter(path => !existsSync(resolve(root, path)))
     if (missing.length > 0) {
@@ -164,7 +184,7 @@ async function main(): Promise<void> {
   const found = (await Promise.all(readmes.map(async readme =>
     (await findViolations(repositoryRoot, readme)).map(violation => ({ readme, ...violation }))))).flat()
   if (found.length === 0) {
-    console.log(`verify-readme-images: ${readmes.length} file(s) checked, every local picture suits both themes.`)
+    console.log(`verify-readme-images: ${readmes.length} file(s) checked, every picture of this repository suits both themes.`)
     return
   }
   console.error('verify-readme-images: pictures that do not suit both themes:')

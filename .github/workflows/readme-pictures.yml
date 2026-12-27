@@ -1,0 +1,62 @@
+# Keeps the pictures of the root READMEs as files of the `readme-pictures` release entry.
+# GitHub's raw file server, which serves relative README pictures, answers uncached files with 503 on some
+# connections, and its cache lasts five minutes. Release files are not affected.
+name: README Pictures
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/assets/readme/**'
+      - '.github/workflows/readme-pictures.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readme-pictures
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish README pictures
+    if: github.repository == 'Moonweave-AI/orsus' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/assets/readme
+
+      - name: Create the entry, or replace the pictures that changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: readme-pictures
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/pictures"
+          find docs/assets/readme -type f \( -name '*.webp' -o -name '*.png' \) > "$RUNNER_TEMP/files.txt"
+          repeated="$(sed 's#.*/##' "$RUNNER_TEMP/files.txt" | sort | uniq -d)"
+          if [ -n "$repeated" ]; then
+            echo "::error::Release files have no folders, so picture names must be unique: $repeated"
+            exit 1
+          fi
+          while IFS= read -r file; do cp "$file" "$RUNNER_TEMP/pictures/"; done < "$RUNNER_TEMP/files.txt"
+          cd "$RUNNER_TEMP/pictures"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # A prerelease whose tag is no version: neither GitHub's "Latest" nor the app's update check picks it.
+            gh release create "$TAG" ./* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title 'README pictures' \
+              --notes 'The pictures shown in the README. This is not a version of Orsus; for downloads, open the newest version in the list of releases.'
+            exit 0
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | "\((.digest // "") | sub("sha256:"; ""))  \(.name)"' | sort > "$RUNNER_TEMP/published.txt"
+          sha256sum -- * | sort > "$RUNNER_TEMP/wanted.txt"
+          comm -13 "$RUNNER_TEMP/published.txt" "$RUNNER_TEMP/wanted.txt" | sed 's/^[0-9a-f]*  //' > "$RUNNER_TEMP/changed.txt"
+          while IFS= read -r name; do gh release upload "$TAG" "$name" --repo "$GITHUB_REPOSITORY" --clobber; done < "$RUNNER_TEMP/changed.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/changed.txt") of $(wc -l < "$RUNNER_TEMP/wanted.txt") pictures uploaded"
