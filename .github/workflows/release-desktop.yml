@@ -543,7 +543,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/desktop/.desktop-build/messages-cargo
-          key: orsus-macos-rust-${{ matrix.id }}-${{ hashFiles('**/Cargo.lock') }}
+          key: orsus-macos-rust-${{ matrix.id }}-${{ hashFiles('packages/experimental/messages/service-rs/Cargo.lock') }}
           restore-keys: |
             orsus-macos-rust-${{ matrix.id }}-
 

@@ -338,8 +338,11 @@ jobs:
       - name: Regenerate catalog and run environment-images unit & placeholder-digest tests
         run: |
           set -euo pipefail
+          # service.spec.ts names the digests of the shipped catalog, so it runs before the rebuilt catalog replaces that file.
+          ./node_modules/.bin/vitest run packages/experimental/environment-images/tests/service.spec.ts --maxWorkers=1
           ORSUS_IMAGES_WRITE=1 ./node_modules/.bin/vitest run packages/experimental/environment-images/tests/reproducible-build.spec.ts -t 'keeps images.json equal' --maxWorkers=1
-          ./node_modules/.bin/vitest run packages/experimental/environment-images --maxWorkers=1
+          mapfile -t specs < <(find packages/experimental/environment-images/tests -name '*.spec.ts' ! -name service.spec.ts | sort)
+          ./node_modules/.bin/vitest run "${specs[@]}" --maxWorkers=1
 
       - name: Pull built multi-arch env-gui image and run real-container workstation E2E
         env:
