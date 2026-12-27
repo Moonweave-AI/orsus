@@ -27,6 +27,7 @@ describe('V04 avatar matrix and 40-seat static render budget', () => {
   it('renders 40 static avatars cleanly across 16..96px and simulated 1x..3x DPRs', () => {
     const originalDpr = window.devicePixelRatio
     const timingsMs = new Map<number, number[]>(SIZES.map(size => [size, []]))
+    const drawings = new Set<SVGSVGElement>()
     try {
       for (const dpr of DPRS) {
         Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: dpr })
@@ -56,12 +57,16 @@ describe('V04 avatar matrix and 40-seat static render budget', () => {
             const face = node.querySelector('img')
             expect(face?.getAttribute('width')).toBe(String(Math.round(size * 0.86)))
             expect(face?.getAttribute('height')).toBe(String(Math.round(size * 0.86)))
-            const drawing = drawingOf(node)
-            expect(drawing.children.length).toBeGreaterThan(0)
-            expect(drawing.innerHTML).not.toContain('NaN')
+            drawings.add(drawingOf(node))
           }
           unmount()
         }
+      }
+      // Sizes and pixel ratios share drawings, and writing one out takes longer than drawing it.
+      expect(drawings.size).toBeGreaterThanOrEqual(kit.BOT_PRESETS.length)
+      for (const drawing of drawings) {
+        expect(drawing.children.length).toBeGreaterThan(0)
+        expect(drawing.innerHTML).not.toContain('NaN')
       }
       for (const [size, timings] of timingsMs) {
         expect(timings).toHaveLength(DPRS.length)

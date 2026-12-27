@@ -6,6 +6,7 @@ import { defineConfig } from 'vitest/config'
 import { sourcePlanePlugin, standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './scripts/coverage-exempt.ts'
 import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
+import { GithubRunErrors } from './scripts/github-run-errors.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism } from './scripts/parallelism.ts'
 
 // Resolution facade shared by every plugin instance below: tsconfig.base.json
@@ -176,6 +177,8 @@ export default defineConfig({
   resolve: { alias: unitTestAliases },
   test: {
     ...localWorkerBudget,
+    // Ahead of Vitest's own annotations, because GitHub keeps only the first ten of a step.
+    ...process.env.GITHUB_ACTIONS === 'true' ? { reporters: ['default', new GithubRunErrors(), 'github-actions'] } : {},
     setupFiles: ['./scripts/test-proxy-environment.ts', './scripts/test-dom-environment.ts'],
     // .tsx: client component specs (jsdom via per-file @vitest-environment pragma).
     include: testIncludes,

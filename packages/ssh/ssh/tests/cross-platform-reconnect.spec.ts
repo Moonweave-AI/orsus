@@ -53,6 +53,16 @@ import {
 
 const execFileAsync = promisify(execFile)
 
+/** Waits until a program is gone; one that is left running is stopped here, so that it does not outlive the test. */
+const programGone = async (pid: number): Promise<void> => {
+  try {
+    await vi.waitFor(() => { expect(() => process.kill(pid, 0)).toThrow('ESRCH') }, 3000)
+  } catch (stillRuns: unknown) {
+    process.kill(pid, 'SIGKILL')
+    throw stillRuns
+  }
+}
+
 describe('cross-platform OpenSSH argument construction', () => {
   it('builds POSIX argv with ControlMaster, -J, -i, -p, -l, StrictHostKeyChecking, ForwardAgent, and keepalive', () => {
     expect(sshBinaryForPlatform('linux')).toBe('ssh')
@@ -550,7 +560,7 @@ describe.skipIf(process.platform === 'win32')('processes of the uploaded helper'
     const background = Number(/pid=(\d+)\./u.exec(await shows('.'))![1])
     expect(process.kill(background, 0)).toBe(true)
     await peer.request('process.terminate', { id }, z.null())
-    await vi.waitFor(() => { expect(() => process.kill(background, 0)).toThrow('ESRCH') })
+    await programGone(background)
     expect(await done()).toMatchObject({ outcome: { exitCode: null, signal: 'SIGKILL' } })
   })
 
@@ -558,12 +568,13 @@ describe.skipIf(process.platform === 'win32')('processes of the uploaded helper'
     const { child, shows } = await inTerminal('trap "" HUP TERM; echo "pid=$$."; while :; do sleep 0.05; done', 300)
     const program = Number(/pid=(\d+)\./u.exec(await shows('.'))![1])
     child.kill('SIGKILL')
-    await vi.waitFor(() => { expect(() => process.kill(program, 0)).toThrow('ESRCH') }, 10_000)
+    await programGone(program)
   })
 
   it.each([
     ['is silent', '/bin/sleep 30'],
     ['keeps writing', 'while :; do echo line; done'],
+    ['writes a little all the time', 'while :; do echo line; /bin/sleep 0.01; done'],
   ])('ends a terminal without Python although a program that it left running %s', async (_case, program) => {
     const { peer, id, shows, done, ended } = await inTerminal(
       `(${program}) & echo "pid=$!."; exit 4`, 200, { ...process.env, PATH: '/nonexistent' })
@@ -572,7 +583,7 @@ describe.skipIf(process.platform === 'win32')('processes of the uploaded helper'
     await ended
     expect(process.kill(left, 0)).toBe(true)
     await peer.request('process.terminate', { id }, z.null())
-    await vi.waitFor(() => { expect(() => process.kill(left, 0)).toThrow('ESRCH') })
+    await programGone(left)
   })
 
   it('delivers a signal to a program that has closed its terminal', async () => {
@@ -587,14 +598,14 @@ describe.skipIf(process.platform === 'win32')('processes of the uploaded helper'
   it.skipIf(process.platform === 'linux')('stops every program of a terminal although listing the programs takes long', async () => {
     const bin = await mkdtemp(join(tmpdir(), 'orsus-slow-ps-'))
     onTestFinished(() => rm(bin, { recursive: true, force: true }))
-    await writeFile(join(bin, 'ps'), '#!/bin/sh\n/bin/sleep 0.4\nexec /bin/ps "$@"\n', { mode: 0o755 })
+    await writeFile(join(bin, 'ps'), '#!/bin/sh\n/bin/sleep 1.2\nexec /bin/ps "$@"\n', { mode: 0o755 })
     const ignoring = 'trap "" HUP TERM; while :; do /bin/sleep 0.05; done'
     const { peer, id, shows } = await inTerminal(
       `set -m; (${ignoring}) & echo "pid=$!."; ${ignoring}`, 300, { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` })
     const background = Number(/pid=(\d+)\./u.exec(await shows('.'))![1])
     await peer.request('process.terminate', { id }, z.null())
-    await vi.waitFor(() => { expect(() => process.kill(background, 0)).toThrow('ESRCH') })
-  })
+    await programGone(background)
+  }, 20_000)
 
   it('delivers all output of a terminal program that ended before a slow reader has read it', async () => {
     const { dir, peer, prepare, connect } = await started()
@@ -654,7 +665,7 @@ describe.skipIf(process.platform === 'win32')('processes of the uploaded helper'
     expect(ended).toBe(false)
     await peer.request('process.terminate', { id }, z.null())
     expect(await waiting).toBe(true)
-    await vi.waitFor(() => { expect(() => process.kill(left, 0)).toThrow('ESRCH') })
+    await programGone(left)
     for (const socket of Object.values(sockets)) socket.destroy()
   })
 
@@ -692,7 +703,7 @@ describe.skipIf(process.platform === 'win32')('processes of the uploaded helper'
     const left = Number(String((await pid)[0]))
     expect(process.kill(left, 0)).toBe(true)
     await peer.request('process.terminate', { id }, z.null())
-    await vi.waitFor(() => { expect(() => process.kill(left, 0)).toThrow('ESRCH') })
+    await programGone(left)
     expect(await peer.request('process.wait', { id }, z.boolean())).toBe(true)
     for (const socket of Object.values(sockets)) socket.destroy()
   })

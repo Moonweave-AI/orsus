@@ -263,8 +263,9 @@ export async function reachFromWsl(proxy: string, inside: WslShell, windows: Wsl
   }
   const answers = async (at: number): Promise<boolean> => {
     // A line that is no request to either kind of relay: each answers it, so a byte back shows both directions work.
-    // The 32 bytes after its second character, a space, are the ones a SOCKS relay waits for.
-    const script = `exec 3<>/dev/tcp/127.0.0.1/${String(at)} && echo 'x ${'0'.repeat(40)}' >&3 && echo >&3 && head -c 1 <&3 | grep -q .`
+    // The 32 bytes after its second character, a space, are the ones a SOCKS relay waits for. It is one write: the relay
+    // closes after its answer, and Windows drops an answer nobody has read yet when more bytes arrive after that.
+    const script = `exec 3<>/dev/tcp/127.0.0.1/${String(at)} && echo 'x ${'0'.repeat(40)}' >&3 && head -c 1 <&3 | grep -q .`
     return (await inside(['timeout', CONNECT_SECONDS, 'bash', '-c', script])).code === 0
   }
   const tunnelled = async (): Promise<WslProxy | undefined> => {

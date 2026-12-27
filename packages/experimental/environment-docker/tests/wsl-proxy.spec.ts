@@ -30,13 +30,16 @@ const bash = (script: string): Promise<number> => new Promise((resolve) => {
   spawn('bash', ['-c', script], { stdio: 'ignore' }).on('close', (code) => { resolve(code ?? 1) })
 })
 
-function shell(machine: Machine, calls: string[] = []): WslShell {
+/** Runs a check with a pause before each of its commands, so that every answer is there before the next one starts. */
+const slowly = (script: string): Promise<number> => bash(script.replaceAll(' && ', ' && sleep 0.3 && '))
+
+function shell(machine: Machine, calls: string[] = [], check = bash): WslShell {
   return async (argv) => {
     calls.push(argv.join(' '))
     const say = (code: number, stdout: string) => ({ code, stdout, output: NOTICE + stdout })
     if (argv[0] === 'wslinfo') return say(0, machine.mode === undefined ? '' : `${machine.mode}\n`)
     if (argv[0] === 'timeout') {
-      if (argv.at(-1)?.startsWith('exec 3<>') === true) return say(await bash(argv.at(-1) ?? ''), '')
+      if (argv.at(-1)?.startsWith('exec 3<>') === true) return say(await check(argv.at(-1) ?? ''), '')
       const address = /\/dev\/tcp\/(.+)\/\d+$/u.exec(argv.at(-1) ?? '')?.[1] ?? ''
       return say(machine.reachable?.includes(address) === true ? 0 : 124, '')
     }
@@ -52,6 +55,33 @@ const noTunnel = () => spawn(process.execPath, ['-e', 'process.stdout.write("pyt
 const crashing = () => spawn(process.execPath, ['-e', `process.stderr.write('wsl: notice\\nTraceback (most recent call last):\\n'
   + 'proxy http://ann:s3cret@127.0.0.1:9\\nOSError: [Errno 98] Address already in use\\n'); process.exitCode = 1`],
 { stdio: ['pipe', 'pipe', 'pipe'] })
+/**
+ * A listener that ends a connection as Windows does when bytes arrive after the relay closed its side: the answer that
+ * is on its way is lost. It holds each answer back for a moment, so that later bytes always cross it.
+ */
+const resetting = () => spawn(process.execPath, ['-e', `
+  let peer, pending = Buffer.alloc(0), received = 0
+  const frame = (kind, data = Buffer.alloc(0)) => {
+    const head = Buffer.alloc(9)
+    head[0] = kind
+    head.writeUInt32BE(1, 1)
+    head.writeUInt32BE(data.length, 5)
+    process.stdout.write(Buffer.concat([head, data]))
+  }
+  const server = require('node:net').createServer((socket) => {
+    peer = socket.on('error', () => {})
+    frame(1)
+    socket.on('data', (data) => { if (received++ === 0) frame(2, data); else socket.destroy() })
+  })
+  server.listen(0, '127.0.0.1', () => process.stdout.write('ORSUS-TUNNEL ' + server.address().port + '\\n'))
+  process.stdin.on('end', () => process.exit()).on('data', (chunk) => {
+    pending = Buffer.concat([pending, chunk])
+    while (pending.length >= 9 && pending.length >= 9 + pending.readUInt32BE(5)) {
+      const data = pending.subarray(9, 9 + pending.readUInt32BE(5))
+      if (pending[0] === 2) setTimeout(() => { if (!peer.destroyed) peer.write(data) }, 900)
+      pending = pending.subarray(9 + data.length)
+    }
+  })`], { stdio: ['pipe', 'pipe', 'ignore'] })
 const none = () => ({})
 
 it('passes a proxy on another computer and a mirrored loopback as they are', async () => {
@@ -135,6 +165,12 @@ it('reads the gateway and the adapter of the eth0 network from the reported outp
   expect(detail).toContain('tunnel: The tunnel process ended with code 127. python3: not found')
   expect(calls).toContain('ip -4 route show default')
   expect(calls.join()).not.toContain('$')
+})
+
+it.each(['http', 'socks5h'])('finds the tunnel of a %s proxy with a single write, since Windows drops an answer that later bytes cross', async (protocol) => {
+  const reached = await reachFromWsl(`${protocol}://127.0.0.1:9`, shell({ mode: 'nat' }, [], slowly), { start: resetting, interfaces: none })
+  expect(new URL(reached.env['http_proxy'] ?? '').protocol).toBe(`${protocol}:`)
+  await reached.close()
 })
 
 it('takes the adapter of the eth0 network when there is no default route', async () => {

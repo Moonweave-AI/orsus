@@ -11,12 +11,14 @@ export function drawingOf(face: Element): SVGSVGElement {
   const shown = face.matches('img, svg') ? face : face.querySelector('img[src^="data:image/svg"], svg')
   if (shown === null) throw new Error('no face')
   if (!(shown instanceof HTMLImageElement)) return shown as SVGSVGElement
-  const known = read.get(shown.src)
+  // The attribute as written: the `src` property parses the whole address again on every read.
+  const source = shown.getAttribute('src') ?? ''
+  const known = read.get(source)
   if (known !== undefined) return known
   const host = document.createElement('div')
-  host.innerHTML = decodeURIComponent(shown.src.slice(shown.src.indexOf(',') + 1))
+  host.innerHTML = decodeURIComponent(source.slice(source.indexOf(',') + 1))
   const drawing = host.querySelector('svg')
   if (drawing === null) throw new Error('the image holds no drawing')
-  read.set(shown.src, drawing)
+  read.set(source, drawing)
   return drawing
 }
