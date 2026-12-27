@@ -2,16 +2,16 @@
 
 <div align="center">
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/hero-dark.webp"><img src="docs/assets/readme/team/hero.webp" alt="Orsus · One Orsus. All your work." width="100%"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/hero-dark.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/hero.webp" alt="Orsus · One Orsus. All your work." width="100%"></picture></p>
 
-# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/orsus-dark.svg"><img src="docs/assets/readme/team/orsus.svg" alt="" valign="middle" width="44"></picture> Orsus
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-dark.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus.webp" alt="" valign="middle" width="44"></picture> Orsus
 
 [English](README.md) | 中文
 
 <p>
-<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-arm64.dmg" title="macOS · Apple Silicon · v0.2.0-beta.5"><img src="docs/assets/readme/team/get-macos.png" alt="下载 macOS · Apple Silicon" width="164"></a>
-<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-x64.exe" title="Windows · x64 · v0.2.0-beta.5"><img src="docs/assets/readme/team/get-windows.png" alt="下载 Windows · x64" width="164"></a>
-<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.AppImage" title="Linux · x64 · AppImage · v0.2.0-beta.5"><img src="docs/assets/readme/team/get-linux.png" alt="下载 Linux · x64 · AppImage" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-arm64.dmg" title="macOS · Apple Silicon · v0.2.0-beta.5"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/get-macos.png" alt="下载 macOS · Apple Silicon" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-x64.exe" title="Windows · x64 · v0.2.0-beta.5"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/get-windows.png" alt="下载 Windows · x64" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.AppImage" title="Linux · x64 · AppImage · v0.2.0-beta.5"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/get-linux.png" alt="下载 Linux · x64 · AppImage" width="164"></a>
 </p>
 
 <p><sub><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5">桌面预览版 v0.2.0-beta.5</a>　·　<a href="#download">其他架构</a>　·　<a href="#run-from-source">启动网页版</a></sub></p>
@@ -26,13 +26,13 @@
 
 <!-- orsus-film:begin -->
 
-<p align="center"><a href="docs/assets/readme/team/poster.webp" title="放大首页"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/poster-dark.webp"><img src="docs/assets/readme/team/poster.webp" alt="Orsus 首页，正在进行的工作、需要确认的请求和空闲的智能体。" width="100%"></picture></a></p>
+<p align="center"><a href="docs/assets/readme/team/poster.webp" title="放大首页"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/poster-dark.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/poster.webp" alt="Orsus 首页，正在进行的工作、需要确认的请求和空闲的智能体。" width="100%"></picture></a></p>
 
 <!-- orsus-film:end -->
 
 <p align="center"><a href="#what-orsus-does">功能</a> · <a href="#compare">工具对比</a> · <a href="#support">支持体系</a> · <a href="#download">安装</a> · <a href="#progress">当前进展</a> · <a href="#dev-log">Dev Log</a> · <a href="#moonweave">更多项目</a> · <a href="#together">一起做 Orsus</a></p>
 
-<p align="center"><img src="docs/assets/readme/team/section-1.webp" alt="" width="100%"></p>
+<p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/section-1.webp" alt="" width="100%"></p>
 
 ## Features · 功能 <a id="what-orsus-does"></a>
 
@@ -45,7 +45,7 @@
 <h4>把会话带进群聊</h4>
 <p>想听听另一位搭档的意见？在群里 @ 它，附上刚才的工作会话。原文就在手边，省得从头再讲一遍。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/messages.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/messages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/messages-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/messages.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/messages.png"><img src="docs/assets/readme/messages.webp" alt="消息 · 把会话带进群聊" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/messages.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/messages.webp" alt="消息 · 把会话带进群聊" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -53,7 +53,7 @@
 <h4>一个问题，两种解法</h4>
 <p>Claude Code 和 Codex 可以各试一条路。在集群里并排看进度，点进任何一次工具调用，就知道它试过什么。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/cli-agents.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/cli-agents-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/cli-agents-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/cli-agents.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/cli-agents.png"><img src="docs/assets/readme/cli-agents.webp" alt="智能体集群 · CLI · 一个问题，两种解法" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/cli-agents.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cli-agents.webp" alt="智能体集群 · CLI · 一个问题，两种解法" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -61,7 +61,7 @@
 <h4>这周还来得及吗？</h4>
 <p>在看板上找出还没开工的任务，切到时间线看看离截止日期还有几天。再翻翻日历，给它们留个下午。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/work.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/work-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/work-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/work.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/work.png"><img src="docs/assets/readme/work.webp" alt="项目 · 目标 · 日历 · 这周还来得及吗？" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/work.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/work.webp" alt="项目 · 目标 · 日历 · 这周还来得及吗？" width="100%"></picture></a></td>
 </tr>
 </table>
 
@@ -74,7 +74,7 @@
 <h4>资料留在熟悉的地方</h4>
 <p>代码在 GitHub，笔记在 Joplin。接好账号，搭档就能在你允许的范围里查阅。自己的工具也可以通过 MCP 接进来。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/plugins.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/plugins-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugins-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/plugins.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugins.png"><img src="docs/assets/readme/plugins.webp" alt="应用 · 技能 · MCP · 资料留在熟悉的地方" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/plugins.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/plugins.webp" alt="应用 · 技能 · MCP · 资料留在熟悉的地方" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -82,7 +82,7 @@
 <h4>给它一台自己的电脑</h4>
 <p>你在本机写稿，它在独立的容器桌面上忙自己的事。要用服务器，给这次会话选一台 SSH 主机就好。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/devices.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/devices-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/devices-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/devices.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/devices.png"><img src="docs/assets/readme/devices.webp" alt="设备 · 给它一台自己的电脑" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/devices.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/devices.webp" alt="设备 · 给它一台自己的电脑" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -90,7 +90,7 @@
 <h4>就着这一行聊</h4>
 <p>看代码时有个疑问，随手开一段侧聊。改动前后的差别、执行过的命令和输出，都留在原来的会话里。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/sessions.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/sessions-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/sessions-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/sessions.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/sessions.png"><img src="docs/assets/readme/sessions.webp" alt="工作会话 · 就着这一行聊" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/sessions.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/sessions.webp" alt="工作会话 · 就着这一行聊" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -98,7 +98,7 @@
 <h4>随时接过鼠标</h4>
 <p>填到需要你核对的那一栏，直接接管它正在用的标签页。你也可以看它一步步操作桌面，随时叫停。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/computer-use.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/computer-use-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/computer-use-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/computer-use.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/computer-use.png"><img src="docs/assets/readme/computer-use.webp" alt="电脑操作 · 随时接过鼠标" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/computer-use.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/computer-use.webp" alt="电脑操作 · 随时接过鼠标" width="100%"></picture></a></td>
 </tr>
 </table>
 
@@ -111,7 +111,7 @@
 <h4>一份清单，几种看法</h4>
 <p>在项目页写下思路，把要做的事列成表。换成看板按进度排，换成日历按日期看，改的都是同一份资料。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/pages.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/pages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/pages-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/pages.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/pages.png"><img src="docs/assets/readme/pages.webp" alt="页面 · 数据库 · 一份清单，几种看法" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/pages.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/pages.webp" alt="页面 · 数据库 · 一份清单，几种看法" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -119,7 +119,7 @@
 <h4>当时为什么这么定？</h4>
 <p>从项目顺着连线找到相关的人和话题，翻看一条记忆的出处。过时的内容，你可以改掉，也可以让它忘掉。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/memory-map.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/memory-map-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/memory-map-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/memory-map.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/memory-map.png"><img src="docs/assets/readme/memory-map.webp" alt="记忆图谱 · 当时为什么这么定？" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/memory-map.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/memory-map.webp" alt="记忆图谱 · 当时为什么这么定？" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td width="39%" valign="middle">
@@ -127,11 +127,11 @@
 <h4>把早报交给它</h4>
 <p>定好时间，每天开工前让它整理一份消息摘要。也可以等应用有了新动态，或任务状态变化时再叫醒它。</p>
 </td>
-<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/automations.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/automations-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/automations-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/automations.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/automations.png"><img src="docs/assets/readme/automations.webp" alt="自动化 · 把早报交给它" width="100%"></picture></a></td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/automations.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.webp"><source media="(prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.png"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/automations.webp" alt="自动化 · 把早报交给它" width="100%"></picture></a></td>
 </tr>
 </table>
 
-<p align="center"><img src="docs/assets/readme/team/section-8.webp" alt="" width="100%"></p>
+<p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/section-8.webp" alt="" width="100%"></p>
 
 ## 为什么选 Orsus？ <a id="compare"></a>
 
@@ -143,7 +143,7 @@
 <thead>
 <tr>
 <th width="13%">对比项</th>
-<th width="22%"><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/orsus-dark.svg"><img src="docs/assets/readme/team/orsus.svg" alt="" width="21" valign="middle"></picture> Orsus</a></th>
+<th width="22%"><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-dark.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus.webp" alt="" width="21" valign="middle"></picture> Orsus</a></th>
 <th width="13%"><a href="https://github.com/anthropics/claude-code">Claude Code</a></th>
 <th width="13%"><a href="https://github.com/openai/codex">Codex</a></th>
 <th width="13%"><a href="https://github.com/openclaw/openclaw">OpenClaw</a></th>
@@ -356,7 +356,7 @@
 
 </details>
 
-<p align="center"><img src="docs/assets/readme/team/section-2.webp" alt="" width="100%"></p>
+<p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/section-2.webp" alt="" width="100%"></p>
 
 ## 支持体系 <a id="support"></a>
 
@@ -364,7 +364,7 @@
 
 在电脑上装好常用的 CLI 并登录，打开 **设置 → CLI 智能体**。回到群聊或工作会话，敲一个 `@` 就能叫它加入。
 
-<p align="center"><a href="#cli-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-cli-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-cli.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-cli-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-cli-phone.webp"><img src="docs/assets/readme/team/cards-cli.webp" alt="Claude Code、Codex、Gemini CLI、Antigravity、OpenCode、Cursor、Grok、GitHub Copilot、Qwen Code、Kimi、Goose、Amp、Cline、Auggie、Crush、Droid、Pi、Aider" width="780"></picture></a></p>
+<p align="center"><a href="#cli-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli-phone.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli.webp" alt="Claude Code、Codex、Gemini CLI、Antigravity、OpenCode、Cursor、Grok、GitHub Copilot、Qwen Code、Kimi、Goose、Amp、Cline、Auggie、Crush、Droid、Pi、Aider" width="780"></picture></a></p>
 
 每个程序沿用自己的账号和额度。无法在执行前征求同意的程序，默认关闭。 [CLI 接入清单](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/user/guide/providers.zh.md">模型服务</a>
 
@@ -402,7 +402,7 @@
 
 连上 Zotero 查文献，用 GitHub 跟进讨论，去日历里找一段空闲时间。这里选了 24 个常用应用，连接方式见下方列表。
 
-<p align="center"><a href="#apps-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-apps-zh-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-apps-zh.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-apps-zh-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-apps-zh-phone.webp"><img src="docs/assets/readme/team/cards-apps-zh.webp" alt="GitHub、GitLab、PostgreSQL、Grafana、Prometheus、Ollama、Hugging Face、Kaggle、Zotero、Notion、Obsidian、Joplin、QQ、WeChat、飞书、Slack、Telegram、Discord、Gmail、Google 日历、Google Docs、Nextcloud、Paperless-ngx、Pinterest" width="780"></picture></a></p>
+<p align="center"><a href="#apps-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-zh-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-zh.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-zh-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-zh-phone.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-zh.webp" alt="GitHub、GitLab、PostgreSQL、Grafana、Prometheus、Ollama、Hugging Face、Kaggle、Zotero、Notion、Obsidian、Joplin、QQ、WeChat、飞书、Slack、Telegram、Discord、Gmail、Google 日历、Google Docs、Nextcloud、Paperless-ngx、Pinterest" width="780"></picture></a></p>
 
 QQ 通过机器人接入，微信支持公众号。应用连接目前只用模拟服务测试过，实际可用的操作取决于账号和授权。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md">全部应用</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/.github/release-notes/v0.2.0-beta.5.md">已知限制</a>
 
@@ -459,7 +459,7 @@ QQ 通过机器人接入，微信支持公众号。应用连接目前只用模�
 
 </details>
 
-<p align="center"><img src="docs/assets/readme/team/section-3.webp" alt="" width="100%"></p>
+<p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/section-3.webp" alt="" width="100%"></p>
 
 ## 安装与上手 <a id="download"></a>
 
@@ -512,7 +512,7 @@ pnpm orsus web
 
 </details>
 
-<p align="center"><img src="docs/assets/readme/team/section-4.webp" alt="" width="100%"></p>
+<p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/section-4.webp" alt="" width="100%"></p>
 
 ## 当前进展与规划 <a id="progress"></a>
 
@@ -567,7 +567,7 @@ pnpm orsus web
 
 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/client-ui-space-views/README.zh.md">空间视图</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/agent-team/README.zh.md">智能体团队</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/architecture.zh.md">架构</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/README.zh.md">实验组件</a>
 
-<p align="center"><img src="docs/assets/readme/team/section-5.webp" alt="" width="100%"></p>
+<p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/section-5.webp" alt="" width="100%"></p>
 
 ## Dev Log · 迭代日志 <a id="dev-log"></a>
 
@@ -583,7 +583,7 @@ pnpm orsus web
 <tr><td nowrap>2026.07–08</td><td nowrap><b>最初的实验</b></td><td>从几位智能体共同完成一个任务开始，尝试记录各自的分工和工具调用。</td></tr>
 </table>
 
-<p align="center"><img src="docs/assets/readme/team/section-6.webp" alt="" width="100%"></p>
+<p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/section-6.webp" alt="" width="100%"></p>
 
 ## Moonweave AI 的其他项目 <a id="moonweave"></a>
 
@@ -602,7 +602,7 @@ pnpm orsus web
 
 <p align="center"><a href="https://github.com/orgs/Moonweave-AI/repositories">浏览 Moonweave AI 的公开仓库</a></p>
 
-<p align="center"><img src="docs/assets/readme/team/section-7.webp" alt="" width="100%"></p>
+<p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/section-7.webp" alt="" width="100%"></p>
 
 ## 一起做 Orsus <a id="together"></a>
 
@@ -615,7 +615,7 @@ pnpm orsus web
 <details>
 <summary><b>开发者入口 · 架构与扩展</b></summary>
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/architecture-dark.svg"><img src="docs/assets/readme/architecture-light.svg" alt="多个客户端连接使用 Cordis 插件的 Host，模型、工具、记忆和审批围绕会话运行。" width="100%"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/architecture-dark.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/architecture-light.webp" alt="多个客户端连接使用 Cordis 插件的 Host，模型、工具、记忆和审批围绕会话运行。" width="100%"></picture></p>
 
 桌面端、网页端、命令行和 SDK 共用 Host。配置决定加载哪些 Cordis 插件，会话日志按顺序追加，便于检查模型看到的上下文。
 
@@ -638,4 +638,4 @@ Orsus 由 Moonweave AI 独立开发和维护，最初基于开源项目 **DeepSe
 
 <p align="center"><b>给你也留了个位置。</b><br><a href="https://github.com/Moonweave-AI/orsus/discussions">加入讨论</a> · <a href="#top-orsus">回到顶部</a></p>
 
-<p align="center"><img src="docs/assets/readme/team/everyone.webp" alt="队友们从页脚探出头。" width="100%"></p>
+<p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/everyone.webp" alt="队友们从页脚探出头。" width="100%"></p>
