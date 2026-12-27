@@ -163,6 +163,58 @@ describe('registerBrowserTools', () => {
     ])
   })
 
+  it('stays on the Agent’s tab when another one opens beside it, follows a link into a new tab, and leaves a closed tab', async () => {
+    const attached: unknown[] = []
+    let tabs: Record<string, unknown>[] = [{ targetId: 'work', type: 'page', url: 'https://work.test' }]
+    const server: Server = createServer()
+    const wss = new WebSocketServer({ server })
+    wss.on('connection', (ws) => {
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(Buffer.from(raw as Buffer).toString('utf8')) as { id: number; method: string; params: Record<string, unknown> }
+        if (msg.method === 'Target.attachToTarget') attached.push(msg.params['targetId'])
+        const result = msg.method === 'Target.getTargets' ? { targetInfos: tabs }
+          : msg.method === 'Target.attachToTarget' ? { sessionId: 's1' }
+            : msg.method === 'Runtime.evaluate' ? { result: { value: JSON.stringify({ url: 'u', title: 't', text: 'x' }) } } : {}
+        ws.send(JSON.stringify({ id: msg.id, result }))
+      })
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as AddressInfo
+    server.on('request', (_req, res) => { res.end(JSON.stringify({ webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/tok` })) })
+    cleanups.push(async () => {
+      wss.close()
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    })
+    const ctx = new Context()
+    cleanups.push(async () => { await ctx.fiber.dispose() })
+    const endpoint = {
+      endpoint: `http://127.0.0.1:${port}`,
+      ready: async () => ({ environmentId: brandString<EnvironmentId>('env-tabs'), contextId: 'ctx-t' }),
+    }
+    registerBrowserTools(ctx, { open: async () => endpoint, run: async (_agent, signal, operation) => operation(endpoint, signal) })
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
+      getSectionOrder: () => 50, section: () => () => {}, tools: () => () => {},
+    }))
+    await ctx.plugin(ToolRuntime)
+    const snapshot = ctx.tools.get('browser_snapshot')
+    if (snapshot === undefined) throw new Error('expected browser_snapshot to be registered')
+    const agent = { id: brandString<SessionId>('s-browser-tabs') } as Agent
+    const read = async (next: Record<string, unknown>[]): Promise<unknown> => {
+      tabs = next
+      await snapshot.execute({}, { callId: 'c', signal: new AbortController().signal, agent } as Parameters<typeof snapshot.execute>[1])
+      return attached.at(-1)
+    }
+    const work = { targetId: 'work', type: 'page', url: 'https://work.test' }
+    const blank = { targetId: 'blank', type: 'page', url: 'about:blank' }
+    const opened = { targetId: 'opened', type: 'page', url: 'https://more.test', openerId: 'work' }
+    expect(await read([{ targetId: 'sw', type: 'service_worker' }, blank, work])).toBe('work')
+    expect(await read([{ targetId: 'other', type: 'page', url: 'https://other.test' }, blank, work])).toBe('work')
+    expect(await read([blank, opened, work])).toBe('opened')
+    expect(await read([blank, work])).toBe('work')
+    expect(await read([blank])).toBe('blank')
+  })
+
   it('surfaces JSON error payload details from non-2xx /json/version responses and retries once on crashed browser recovery', async () => {
     let versionCalls = 0
     let failMode: 'recoverable-once' | 'permanent-502' | 'auth-401' = 'recoverable-once'

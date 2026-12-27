@@ -186,14 +186,26 @@ async function sendCdpRequest(
   })
 }
 
-async function attachPage(browserCall: CdpCallFn): Promise<string> {
+/** The tab each Agent worked in last. The browser lists tabs in no fixed order, and a live view can open its own. */
+const workingTabs = new WeakMap<Agent, string>()
+
+/** Attach to the Agent's tab, or to the tab its last link opened. */
+async function attachPage(browserCall: CdpCallFn, agent: Agent): Promise<string> {
   const targetsResult = await browserCall('Target.getTargets')
   const targetInfos = Array.isArray(targetsResult['targetInfos'])
-    ? targetsResult['targetInfos'] as readonly { readonly targetId?: unknown; readonly type?: unknown }[]
+    ? targetsResult['targetInfos'] as readonly {
+      readonly targetId?: unknown
+      readonly type?: unknown
+      readonly url?: unknown
+      readonly openerId?: unknown
+    }[]
     : []
-  let targetId = targetInfos.find(
-    t => t.type === 'page' && typeof t.targetId === 'string' && t.targetId !== '',
-  )?.targetId as string | undefined
+  const tabs = targetInfos.flatMap(({ targetId: id, type, url, openerId }) =>
+    type === 'page' && typeof id === 'string' && id !== '' ? [{ id, url, openerId }] : [])
+  let targetId = workingTabs.get(agent)
+  if (!tabs.some(tab => tab.id === targetId)) targetId = (tabs.find(tab => tab.url !== 'about:blank') ?? tabs[0])?.id
+  // Each round follows one opened tab, so tabs that opened further tabs end at the newest one.
+  for (const _round of tabs) targetId = tabs.find(tab => tab.openerId === targetId)?.id ?? targetId
   if (targetId === undefined) {
     const created = await browserCall('Target.createTarget', { url: 'about:blank' })
     if (typeof created['targetId'] === 'string' && created['targetId'] !== '') {
@@ -201,6 +213,7 @@ async function attachPage(browserCall: CdpCallFn): Promise<string> {
     }
   }
   if (targetId === undefined) throw new Error('No attachable browser page target found.')
+  workingTabs.set(agent, targetId)
   const attached = await browserCall('Target.attachToTarget', { targetId, flatten: true })
   const sessionId = typeof attached['sessionId'] === 'string' ? attached['sessionId'] : undefined
   if (sessionId === undefined || sessionId === '') {
@@ -290,7 +303,7 @@ async function withPageCdp<R>(
           endpoint.assertControl?.()
           return result
         }
-        const sessionId = endpoint.wsEndpoint === undefined ? await attachPage(browserCall) : undefined
+        const sessionId = endpoint.wsEndpoint === undefined ? await attachPage(browserCall, agent) : undefined
         const pageCall = (method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
           browserCall(method, params, sessionId)
         await pageCall('Page.enable')

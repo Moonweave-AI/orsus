@@ -24,6 +24,7 @@ beforeEach(() => {
   home = realpathSync.native(mkdtempSync(join(process.cwd(), '.tmp-context-')))
   for (const name of ['ws', 'backup']) mkdirSync(join(home, name))
   vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
 })
 afterEach(() => {
   vi.unstubAllEnvs()

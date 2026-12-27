@@ -55,7 +55,7 @@ kind: "package-reference"
 
 ### 加入工作区之外的文件夹
 
-`allowWritableFolder(session, path)` 应用户请求调用；没有任何工具能触达它。它记录一个 `sandbox/writable-folder` 事件，此后该会话的 `workspace-write` 策略带上这个文件夹。以下路径会被拒绝：不是已存在的目录、包含主目录、位于 `~/Library` 或主目录下的点文件夹中、与某个 `PATH` 目录或受保护路径重叠、已经可写，或会话所在环境不是 Host 的文件系统。记录的文件夹之后若缺失或被链接替换，则不授予任何权限。
+`allowWritableFolder(session, path)` 应用户请求调用；没有任何工具能触达它。它记录一个 `sandbox/writable-folder` 事件，此后该会话的 `workspace-write` 策略带上这个文件夹。以下路径会被拒绝：不是已存在的目录、包含主目录、位于 `~/Library`、`~/AppData` 或主目录下的点文件夹中、与某个 `PATH` 目录或受保护路径重叠、已经可写，或会话所在环境不是 Host 的文件系统。记录的文件夹之后若缺失或被链接替换，则不授予任何权限。
 
 当会话中启动另一项任务时（`endsSessionGrants`，包括 `session/grants-ended`），已添加的文件夹会被撤销。
 

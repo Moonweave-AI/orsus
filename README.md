@@ -38,14 +38,14 @@ English | [中文](README.zh.md)
 
 ## What Orsus does <a id="what-orsus-does"></a>
 
-Every recording below is silent and comes from the running app. Select one to open a still image.
+Every recording below is silent and comes from the running app with demo data. A scripted model and stand-in command-line agents give the answers, so the pace of a real model differs. Select a recording to open a still image.
 
 <table>
 <tr>
 <td width="50%" valign="top">
 <h3>Work sessions</h3>
 <p>Ask at Home and follow every step, tool call and result in one session. Side chats sit next to it.</p>
-<a href="docs/assets/readme/sessions.png"><img src="docs/assets/readme/sessions.webp" alt="A work session showing the agent's steps, a tool result and the right panel" width="100%" /></a>
+<a href="docs/assets/readme/sessions.png"><img src="docs/assets/readme/sessions.webp" alt="A work session showing the agent's steps, its answer and the changed lines of a file" width="100%" /></a>
 </td>
 <td width="50%" valign="top">
 <h3>Messages</h3>
@@ -57,7 +57,7 @@ Every recording below is silent and comes from the running app. Select one to op
 <td width="50%" valign="top">
 <h3>Agent cluster and CLI agents</h3>
 <p>Call Claude Code, Codex and other command-line agents from a session with <code>@</code>, watch each worker and read its result.</p>
-<a href="docs/assets/readme/cli-agents.png"><img src="docs/assets/readme/cli-agents.webp" alt="A session with two command-line agent workers and one worker opened in the right panel" width="100%" /></a>
+<a href="docs/assets/readme/cli-agents.png"><img src="docs/assets/readme/cli-agents.webp" alt="A session with two command-line agent workers and the list that shows how far each one is" width="100%" /></a>
 </td>
 <td width="50%" valign="top">
 <h3>Automations</h3>
@@ -74,7 +74,7 @@ Every recording below is silent and comes from the running app. Select one to op
 <td width="50%" valign="top">
 <h3>Pages and databases</h3>
 <p>Write block pages. Databases have typed columns and table, board, gallery, calendar, timeline and chart views.</p>
-<a href="docs/assets/readme/pages.png"><img src="docs/assets/readme/pages.webp" alt="Editing a page and switching a database from table to board view" width="100%" /></a>
+<a href="docs/assets/readme/pages.png"><img src="docs/assets/readme/pages.webp" alt="Opening a database page and switching it from table to board and calendar view" width="100%" /></a>
 </td>
 </tr>
 <tr>
@@ -98,7 +98,7 @@ Every recording below is silent and comes from the running app. Select one to op
 <td width="50%" valign="top">
 <h3>Devices</h3>
 <p>Choose where a session runs: this computer, an agent computer in a container, or a host over SSH.</p>
-<a href="docs/assets/readme/devices.png"><img src="docs/assets/readme/devices.webp" alt="Choosing the device for a new session and browsing a folder on an SSH host" width="100%" /></a>
+<a href="docs/assets/readme/devices.png"><img src="docs/assets/readme/devices.webp" alt="Giving a new session an agent computer in the device menu" width="100%" /></a>
 </td>
 </tr>
 </table>

@@ -256,10 +256,12 @@ export function EnvironmentTargetPill({
     () => operatesBrowserTab?.getSnapshot() === true)
   const inBrowserTab = activeKind === 'host' && (state.browserMeta?.agentTab !== undefined || operatedTab)
     && !(state.previewOnly === true && state.activeDeskId === 'mine')
-  // The label names the bound Agent computer, which only the desk list carries.
+  const containerTargets = targets.filter(target => target.kind === 'container' && target.id !== 'container:own')
+  const listsComputers = menuOpen && containerTargets.length > 0
+  // Only the desk list names the Agent a computer belongs to.
   useEffect(() => {
-    if (activeKind === 'container' || inBrowserTab) void model.refreshDesks()
-  }, [model, activeKind, activeTarget?.id, inBrowserTab])
+    if (activeKind === 'container' || inBrowserTab || listsComputers) void model.refreshDesks()
+  }, [model, activeKind, activeTarget?.id, inBrowserTab, listsComputers])
   const desks = state.desks
   const agentLabel = t('targetPill.container')
   const sshLabel = t('targetPill.section.ssh')
@@ -272,15 +274,19 @@ export function EnvironmentTargetPill({
         ? activeKind === 'container' ? agentLabel : activeKind === 'ssh' ? sshLabel : localLabel
         : targetDisplayLabel(activeTarget, t)
   const hostTarget = targets.find(target => target.kind === 'host')
-  const containerTargets = targets.filter(target => target.kind === 'container' && target.id !== 'container:own')
   const sshTargets = targets.filter(target => target.kind === 'ssh')
-  const nameless = containerTargets.filter(target => target.label === '')
-  /** Several computers without a name are numbered. */
-  const computerName = (target: (typeof targets)[number]): string => target.label
-    || (target.active && boundAgent !== undefined ? t('targetPill.agentComputerOf', { agent: boundAgent }) : undefined)
-    || (nameless.length > 1 ? `${agentLabel} ${String(nameless.indexOf(target) + 1)}` : agentLabel)
+  const ownerOf = (target: ExecutionTargetSummary): string | undefined => target.active && boundAgent !== undefined ? boundAgent
+    : desks?.desks.find(desk => desk.place === 'own' && desk.environmentId === target.id)?.agentName
+  const nameless = containerTargets.filter(target => target.label === '' && ownerOf(target) === undefined)
+  /** A computer without its own label carries its Agent's name; several without either are numbered. */
+  const computerName = (target: ExecutionTargetSummary): string => {
+    const owner = ownerOf(target)
+    if (target.label !== '') return target.label
+    if (owner !== undefined) return t('targetPill.agentComputerOf', { agent: owner })
+    return nameless.length > 1 ? `${agentLabel} ${String(nameless.indexOf(target) + 1)}` : agentLabel
+  }
   const query = searchQuery.trim()
-  const filteredContainers = containerTargets.filter(target => matchesSearch(query, target.label, agentLabel))
+  const filteredContainers = containerTargets.filter(target => matchesSearch(query, computerName(target), agentLabel))
   const filteredSsh = sshTargets.filter(target => matchesSearch(query, target.label, target.os, sshLabel))
   const showLocal = matchesSearch(query, t('targetPill.local'), localLabel, 'local', 'host')
 

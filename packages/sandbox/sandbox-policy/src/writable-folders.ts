@@ -45,11 +45,11 @@ const within = (path: string, root: string): boolean =>
 
 /**
  * Folders that start programs outside the sandbox or hold account secrets: the
- * macOS user Library, every dot-folder of the home directory, and every
- * directory on the Host's `PATH` together with its ancestors and descendants.
+ * macOS user Library, the Windows AppData folder, every dot-folder of the home
+ * directory, and every directory on the Host's `PATH` together with its ancestors and descendants.
  */
 function runsOutside(path: string, home: string): boolean {
-  if (within(path, join(home, 'Library'))) return true
+  if (['Library', 'AppData'].some(name => within(path, join(home, name)))) return true
   if (within(path, home) && relative(home, path).startsWith('.')) return true
   return (process.env['PATH'] ?? '').split(delimiter).filter(entry => isAbsolute(entry))
     .map(canonicalPath)
@@ -60,7 +60,7 @@ function runsOutside(path: string, home: string): boolean {
  * Resolve and check one folder a person asks to add. The path usually comes from
  * a command the agent chose, so a folder that would open the account, the
  * Harness's own files, or code that runs unconfined is refused.
- * @param requested - absolute path, or a `~/` path under the home directory.
+ * @param requested - absolute path, or a `~/` or `~\` path under the home directory.
  * @param deny - the paths the session must not read.
  * @param writable - canonical roots the session can write already.
  * @returns the canonical folder.
@@ -69,7 +69,7 @@ function runsOutside(path: string, home: string): boolean {
 export async function resolveWritableFolder(
   requested: string, deny: SandboxReadDeny, writable: readonly string[],
 ): Promise<string> {
-  const expanded = requested === '~' || requested.startsWith('~/') ? join(homedir(), requested.slice(1)) : requested
+  const expanded = /^~(?:$|[/\\])/u.test(requested) ? join(homedir(), requested.slice(1)) : requested
   if (!isAbsolute(expanded)) throw new WritableFolderError('not-a-directory', expanded)
   const path = canonicalPath(expanded)
   const info = await stat(path).catch(() => undefined)

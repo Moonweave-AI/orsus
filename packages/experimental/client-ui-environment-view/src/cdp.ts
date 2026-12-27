@@ -187,6 +187,8 @@ export class CdpScreencast {
   private nextId = 0
   private page: { readonly targetId: string; readonly sessionId: string } | undefined
   private preferredTargetId: string | undefined
+  /** The page this view opened because the browser had none, with the addresses it shows while unused. */
+  private standby: { readonly targetId: string; readonly urls: readonly string[] } | undefined
   private canGoBack = false
   private canGoForward = false
   private selecting: Promise<void> = Promise.resolve()
@@ -240,6 +242,8 @@ export class CdpScreencast {
             client.pages.push(createdId)
             client.follow()
           }
+          client.standby = createdId === undefined ? undefined : { targetId: createdId, urls: ['', 'about:blank', initialUrl] }
+          client.dropStandby()
         } catch (_createUnavailable) {
           // Endpoints that refuse Target.createTarget remain in waiting until the Agent opens a page.
         }
@@ -312,6 +316,7 @@ export class CdpScreencast {
       case 'browser-nav': {
         if (input.action === 'new-tab') {
           const initialUrl = this.options.startUrl ?? 'about:blank'
+          this.standby = undefined
           const created = await this.call('Target.createTarget', { url: initialUrl })
           const createdId = typeof created['targetId'] === 'string' ? created['targetId'] : undefined
           if (createdId !== undefined) {
@@ -430,6 +435,16 @@ export class CdpScreencast {
     this.event(message.method ?? '', message.params ?? {}, message.sessionId)
   }
 
+  /** Close the unused standby page once the Agent has opened a page of its own at the same moment. */
+  private dropStandby(): void {
+    const standby = this.standby
+    if (standby === undefined || !this.pages.some(targetId => targetId !== standby.targetId)) return
+    this.standby = undefined
+    if (!standby.urls.includes(this.targetUrls.get(standby.targetId) ?? '')) return
+    // A page that is gone already needs no closing.
+    this.call('Target.closeTarget', { targetId: standby.targetId }).catch((_gone: unknown) => {})
+  }
+
   private event(method: string, params: Record<string, unknown>, sessionId: string | undefined): void {
     if (sessionId !== undefined && sessionId === this.page?.sessionId) this.options.sink.pageEvent?.(method, params)
     switch (method) {
@@ -442,6 +457,7 @@ export class CdpScreencast {
           if (!this.pages.includes(targetId)) this.pages.push(targetId)
           this.preferredTargetId = undefined
           this.follow()
+          this.dropStandby()
         }
         return
       }

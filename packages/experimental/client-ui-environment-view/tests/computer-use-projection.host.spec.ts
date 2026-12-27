@@ -7,7 +7,8 @@ import {
 } from '../src/computer-use-projection.ts'
 
 const event = (type: string, data: object): SessionEvent => ({ type, data }) as SessionEvent
-const call = (name: string) => event('tool/call', { name })
+const call = (name: string, callId = 'c') => event('tool/call', { name, callId })
+const result = (isError: boolean, callId = 'c') => event('tool/result', { message: { isError, source: { callId } } })
 const bound = (isolation: string) => event('environment/bound', { isolation })
 const fold = (...events: SessionEvent[]): ComputerUseState =>
   events.reduce<ComputerUseState>((state, next) => computerUseProjection.apply(state, next), computerUseProjection.init())
@@ -101,10 +102,19 @@ describe('computer ending projection', () => {
     ).doneTurns).toEqual([1, 4])
   })
 
+  it('does not call a turn done when its latest computer operation failed', () => {
+    const ptc = (type: string, data: object) => event(type, { name: 'cua', subCallId: 's', ...data })
+    expect(read(call('browser_click'), result(true), end('completed'))).toEqual({ ending: null, doneTurns: [] })
+    expect(read(call('browser_click', 'a'), result(true, 'a'), call('browser_click', 'b'), result(false, 'b'), end('completed')))
+      .toEqual({ ending: 'done', doneTurns: [1] })
+    expect(read(call('browser_click'), result(false), call('read', 'r'), result(true, 'r'), end('completed')).ending).toBe('done')
+    expect(read(ptc('tool/ptc-dispatch-start', {}), ptc('tool/ptc-dispatch', { isError: true }), end('completed')).ending).toBeNull()
+  })
+
   it('reopens on a later turn and keeps the state for events that change nothing', () => {
     expect(view(call('cua'), end('completed'), event('turn/start', {}))).toBeNull()
     const state = computerEndingProjection.apply(computerEndingProjection.init(), call('cua'))
-    expect(computerEndingProjection.apply(state, call('cua'))).toBe(state)
+    expect(computerEndingProjection.apply(state, result(false))).toBe(state)
     expect(computerEndingProjection.stateSchema.parse(state)).toEqual(state)
   })
 })

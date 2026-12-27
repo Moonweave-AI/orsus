@@ -55,7 +55,7 @@ A session's mode can be switched at runtime through a UI policy control or an ex
 
 ### Adding a folder outside the workspace
 
-`allowWritableFolder(session, path)` is called on a person's request; no tool reaches it. It records one `sandbox/writable-folder` event, and later `workspace-write` policies of that Session carry the folder. It refuses a path that is not an existing directory, contains the home directory, lies under `~/Library` or a dot-folder of the home directory, overlaps a `PATH` directory or a protected path, is writable already, or belongs to a Session whose environment is not the Host's file system. A recorded folder that is later missing or replaced by a link grants nothing.
+`allowWritableFolder(session, path)` is called on a person's request; no tool reaches it. It records one `sandbox/writable-folder` event, and later `workspace-write` policies of that Session carry the folder. It refuses a path that is not an existing directory, contains the home directory, lies under `~/Library`, `~/AppData` or a dot-folder of the home directory, overlaps a `PATH` directory or a protected path, is writable already, or belongs to a Session whose environment is not the Host's file system. A recorded folder that is later missing or replaced by a link grants nothing.
 
 Added folders are dropped when another job starts in the Session (`endsSessionGrants`, including `session/grants-ended`).
 

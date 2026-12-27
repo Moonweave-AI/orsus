@@ -116,11 +116,15 @@ export interface ComputerEndingState {
   readonly ending: ComputerEnding
   /** Whether the open turn has operated a computer. */
   readonly turnUsed: boolean
-  /** Completed turns that operated a computer, oldest first. */
+  /** Call id of the latest computer operation. */
+  readonly latest: string
+  /** Whether the latest computer operation failed. */
+  readonly failed: boolean
+  /** Completed turns whose latest computer operation succeeded, oldest first. */
   readonly doneTurns: number[]
 }
 
-/** What the Client reads: how the latest turn ended, and which completed turns operated a computer. */
+/** What the Client reads: how the latest turn ended, and which completed turns finished a computer task. */
 export type ComputerEndingView = Pick<ComputerEndingState, 'ending' | 'doneTurns'>
 
 const endingSchema = z.enum(['done', 'stopped']).nullable()
@@ -128,13 +132,16 @@ const doneTurnsSchema = z.array(z.number().int().nonnegative())
 
 /**
  * Ending of the Session's computer task. A later turn reopens it; a completed turn is `done`, a cancelled or
- * interrupted one `stopped`, and any other ending states neither.
+ * interrupted one `stopped`, and any other ending states neither. A completed turn whose latest computer operation
+ * failed states neither, because its answer alone does not show that the task was finished.
  */
 export const computerEndingProjection = {
   key: 'computerEnding',
-  stateVersion: 2,
-  stateSchema: z.object({ used: z.boolean(), ending: endingSchema, turnUsed: z.boolean(), doneTurns: doneTurnsSchema }),
-  init: (): ComputerEndingState => ({ used: false, ending: null, turnUsed: false, doneTurns: [] }),
+  stateVersion: 3,
+  stateSchema: z.object({
+    used: z.boolean(), ending: endingSchema, turnUsed: z.boolean(), latest: z.string(), failed: z.boolean(), doneTurns: doneTurnsSchema,
+  }),
+  init: (): ComputerEndingState => ({ used: false, ending: null, turnUsed: false, latest: '', failed: false, doneTurns: [] }),
   apply: (state, event): ComputerEndingState => {
     if (event.type === 'turn/start') {
       return state.ending === null && !state.turnUsed ? state : { ...state, ending: null, turnUsed: false }
@@ -142,14 +149,20 @@ export const computerEndingProjection = {
     if (event.type === 'turn/end') {
       const { kind } = event.data.reason
       const ending = !state.used ? null
-        : kind === 'completed' ? 'done'
+        : kind === 'completed' ? state.failed ? null : 'done'
           : kind === 'aborted' || kind === 'interrupted' ? 'stopped' : null
-      const doneTurns = kind === 'completed' && state.turnUsed ? [...state.doneTurns, event.data.turn] : state.doneTurns
+      const doneTurns = kind === 'completed' && state.turnUsed && !state.failed ? [...state.doneTurns, event.data.turn] : state.doneTurns
       return ending === state.ending && doneTurns === state.doneTurns ? state : { ...state, ending, doneTurns }
     }
-    if ((event.type === 'tool/call' || event.type === 'tool/ptc-dispatch-start')
-      && !state.turnUsed && placeOfTool(event.data.name, false) !== undefined) return { ...state, used: true, turnUsed: true }
-    return state
+    if (event.type === 'tool/call' || event.type === 'tool/ptc-dispatch-start') {
+      if (placeOfTool(event.data.name, false) === undefined) return state
+      return { ...state, used: true, turnUsed: true, latest: event.type === 'tool/call' ? event.data.callId : event.data.subCallId, failed: false }
+    }
+    if (event.type !== 'tool/result' && event.type !== 'tool/ptc-dispatch') return state
+    const [callId, failed] = event.type === 'tool/result'
+      ? [event.data.message.source.callId, event.data.message.isError === true]
+      : [event.data.subCallId, event.data.isError]
+    return callId !== state.latest || failed === state.failed ? state : { ...state, failed }
   },
   wire: {
     viewSchema: z.object({ ending: endingSchema, doneTurns: doneTurnsSchema }),

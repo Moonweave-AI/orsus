@@ -19,12 +19,13 @@ let folder: string
 beforeEach(() => {
   // The home directory must lie outside the temp areas, which are writable already.
   home = realpathSync.native(mkdtempSync(join(process.cwd(), '.tmp-writable-')))
-  for (const name of ['ws', 'backup', '.config/app', 'Library/x', 'tools/bin/inner']) {
+  for (const name of ['ws', 'backup', '.config/app', 'Library/x', 'AppData/Roaming', 'tools/bin/inner']) {
     mkdirSync(join(home, name), { recursive: true })
   }
   writeFileSync(join(home, 'file'), '')
   folder = join(home, 'backup')
   vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
   vi.stubEnv('PATH', join(home, 'tools', 'bin'))
 })
 afterEach(() => {
@@ -74,6 +75,8 @@ describe('adding a folder', () => {
     ['~/.config/app', 'protected'],
     ['~/Library', 'protected'],
     ['~/Library/x', 'protected'],
+    ['~/AppData', 'protected'],
+    ['~/AppData/Roaming', 'protected'],
     ['~/tools', 'protected'],
     ['~/tools/bin/inner', 'protected'],
     ['~/ws', 'already-writable'],

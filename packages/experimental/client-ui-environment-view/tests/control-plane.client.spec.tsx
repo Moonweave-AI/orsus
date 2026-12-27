@@ -15,7 +15,7 @@ import {
   type SshProfilesRemote,
 } from '../src/client/ssh-profiles.ts'
 import { Context } from '@moonweaveai/cordis'
-import type { ContainerActionKind, EnvironmentControlPlane } from '../src/types.ts'
+import type { ContainerActionKind, DeskListSnapshot, EnvironmentControlPlane } from '../src/types.ts'
 import { BOTH, FakeRemote, ok, SESSION, VIEW } from './support/client-fakes.client.ts'
 
 afterEach(cleanup)
@@ -507,6 +507,37 @@ describe('EnvironmentTab unified control plane', () => {
     expect(within(group).getByRole('menuitem', { name: /Agent computer 1/ })).toBeTruthy()
     expect(within(group).getByRole('menuitem', { name: /Agent computer 2/ })).toBeTruthy()
     expect(group.textContent).not.toContain('env_')
+  })
+
+  it('names a computer after its Agent in the menu, also when another place is active', async () => {
+    const snapshot: DeskListSnapshot = {
+      desks: [{ id: 'vm:scout', place: 'own', label: '', agentName: 'Scout', environmentId: 'env_a', status: 'running', runState: 'idle' }],
+      activeDeskId: 'mine',
+      agentsWithoutComputer: [],
+      newComputer: { sizePreset: 'medium', source: 'local-docker', registryMirror: '' },
+      containerRuntime: {
+        available: true, platform: 'macos', message: '', installOptions: [], canProvisionLocalContainer: true,
+        hasAlternativeIsolatedProvider: false, otherProviders: [], defaultSizePreset: 'medium',
+      },
+      thumbnailIntervalMs: 2000,
+      thumbnailWidth: 152,
+      thumbnailHeight: 95,
+    }
+    const remote = Object.assign(new ControlPlaneFakeRemote(), { listDesks: async () => ok(snapshot) })
+    const container = (id: string) => ({ id, kind: 'container' as const, label: '', provider: 'docker', active: false, state: 'running', health: 'healthy' as const })
+    remote.plane = { ...remote.plane, targets: [container('env_a'), container('env_b')] }
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    onTestFinished(() => { model.dispose() })
+    model.start()
+    await waitFor(() => { expect(model.state.getSnapshot().controlPlane).toBeDefined() })
+    const pill = render(<EnvironmentTargetPill sessionId={SESSION} model={model}
+      onOpenWorkstation={vi.fn()} useView={bindSnapshotSelector(model.state)} t={makeTranslate(en)} />)
+    fireEvent.keyDown(pill.getByRole('button', { name: /^Work in/ }), { key: 'ArrowDown' })
+    fireEvent.click(pill.getByRole('menuitem', { name: 'Agent computer' }))
+    const group = pill.getByRole('menu', { name: 'Agent computer' })
+    expect(await within(group).findByRole('menuitem', { name: /Scout’s computer/ })).toBeTruthy()
+    // The other computer is the only one without an owner, so it needs no number.
+    expect(within(group).queryByRole('menuitem', { name: /Agent computer \d/ })).toBeNull()
   })
 
   it('offers exactly three device kinds and keeps setup actions inside Agent computer and SSH', async () => {

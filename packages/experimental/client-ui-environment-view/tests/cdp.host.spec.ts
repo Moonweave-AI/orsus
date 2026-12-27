@@ -62,9 +62,11 @@ describe('CdpScreencast', () => {
   it('announces waiting again when the followed page goes away, and falls back to the previous page', async () => {
     browser.pages.push('p1', 'p2')
     await connect()
-    await waitFor(() => { expect(browser.sent('Target.attachToTarget').map(call => call.params.targetId)).toEqual(['p2']) })
+    // The two announcements can arrive apart, so the view may follow the first page before the second.
+    await waitFor(() => { expect(browser.sent('Page.startScreencast').at(-1)?.sessionId).toBe('S-p2') })
     browser.destroyPage('p2')
-    await waitFor(() => { expect(browser.sent('Target.attachToTarget').map(call => call.params.targetId)).toEqual(['p2', 'p1']) })
+    await waitFor(() => { expect(browser.sent('Page.startScreencast').at(-1)?.sessionId).toBe('S-p1') })
+    sink.waiting.mockClear()
     browser.destroyPage('p1')
     await waitFor(() => { expect(sink.waiting).toHaveBeenCalled() })
     browser.destroyPage('unknown')
@@ -88,6 +90,7 @@ describe('CdpScreencast', () => {
     expect(pageLeft).not.toHaveBeenCalled()
     browser.createPage('p2')
     await waitFor(() => { expect(pageLeft).toHaveBeenCalledOnce() })
+    sink.waiting.mockClear()
     browser.destroyPage('p2')
     browser.destroyPage('p1')
     await waitFor(() => { expect(sink.waiting).toHaveBeenCalled() })
@@ -319,6 +322,21 @@ describe('CdpScreencast', () => {
     await connect({ ensureStandbyPage: true })
     expect(browser.sent('Target.createTarget')).toHaveLength(1)
     expect(browser.sent('Target.createTarget')[0]?.params).toEqual({ url: 'about:blank' })
+  })
+
+  it('closes its unused standby page once the Agent opened its own, and keeps one that is in use', async () => {
+    browser.results.set('Target.createTarget', { targetId: 'standby' })
+    await connect({ ensureStandbyPage: true })
+    browser.createPage('p1')
+    await waitFor(() => { expect(browser.sent('Target.closeTarget').map(call => call.params)).toEqual([{ targetId: 'standby' }]) })
+    browser.createPage('p2')
+    await settle()
+    expect(browser.sent('Target.closeTarget')).toHaveLength(1)
+    await connect({ ensureStandbyPage: true })
+    browser.emit('Target.targetInfoChanged', { targetInfo: { targetId: 'standby', type: 'page', url: 'https://work.test' } })
+    browser.createPage('p3')
+    await settle()
+    expect(browser.sent('Target.closeTarget')).toHaveLength(1)
   })
 
   it('forwards bearerSecret in Authorization headers for both /json/version and WebSocket upgrade', async () => {

@@ -38,14 +38,14 @@
 
 ## Orsus 能做什么 <a id="what-orsus-does"></a>
 
-下面的录屏均无声音，录自实际运行的应用。点击可查看静态图。
+下面的录屏均无声音，录自使用演示数据实际运行的应用。回复来自预设脚本的模型和代替真实程序的命令行智能体，因此速度与真实模型不同。点击可查看静态图。
 
 <table>
 <tr>
 <td width="50%" valign="top">
 <h3>工作会话</h3>
 <p>在首页提问，在一个会话里查看每一步、每次工具调用和结果，侧边对话就在旁边。</p>
-<a href="docs/assets/readme/sessions.png"><img src="docs/assets/readme/sessions.webp" alt="工作会话中显示智能体的步骤、工具结果和右侧面板" width="100%" /></a>
+<a href="docs/assets/readme/sessions.png"><img src="docs/assets/readme/sessions.webp" alt="工作会话中显示智能体的步骤、回答和文件中改动的行" width="100%" /></a>
 </td>
 <td width="50%" valign="top">
 <h3>消息</h3>
@@ -57,7 +57,7 @@
 <td width="50%" valign="top">
 <h3>智能体集群与命令行智能体</h3>
 <p>在会话中用 <code>@</code> 调用 Claude Code、Codex 等命令行智能体，查看每个执行者及其结果。</p>
-<a href="docs/assets/readme/cli-agents.png"><img src="docs/assets/readme/cli-agents.webp" alt="会话中有两个命令行智能体执行者，其中一个在右侧面板打开" width="100%" /></a>
+<a href="docs/assets/readme/cli-agents.png"><img src="docs/assets/readme/cli-agents.webp" alt="会话中有两个命令行智能体执行者，列表显示各自的进度" width="100%" /></a>
 </td>
 <td width="50%" valign="top">
 <h3>自动化</h3>
@@ -74,7 +74,7 @@
 <td width="50%" valign="top">
 <h3>页面与数据库</h3>
 <p>用内容块写页面。数据库的列有类型，可用表格、看板、画廊、日历、时间线和图表视图。</p>
-<a href="docs/assets/readme/pages.png"><img src="docs/assets/readme/pages.webp" alt="编辑页面，并将数据库从表格视图切换到看板视图" width="100%" /></a>
+<a href="docs/assets/readme/pages.png"><img src="docs/assets/readme/pages.webp" alt="打开数据库页面，从表格视图切换到看板和日历视图" width="100%" /></a>
 </td>
 </tr>
 <tr>
@@ -98,7 +98,7 @@
 <td width="50%" valign="top">
 <h3>设备</h3>
 <p>选择会话在哪里运行：这台电脑、容器中的智能体电脑，或通过 SSH 连接的主机。</p>
-<a href="docs/assets/readme/devices.png"><img src="docs/assets/readme/devices.webp" alt="为新会话选择设备，并浏览 SSH 主机上的目录" width="100%" /></a>
+<a href="docs/assets/readme/devices.png"><img src="docs/assets/readme/devices.webp" alt="在设备菜单中为新会话添加智能体电脑" width="100%" /></a>
 </td>
 </tr>
 </table>
