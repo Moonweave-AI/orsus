@@ -48,7 +48,8 @@ The package has no config fields.
 | `channels(actor)` | Lists the channels `actor` belongs to. |
 | `openDirect(caller, peer)` | Returns the direct message of the unordered pair, creating one when none exists. Calls for one pair run one at a time. A pair of the same member is rejected with `members-invalid`. |
 | `directs(actor)` | Lists `actor`'s current direct message per peer. |
-| `postMessage(author, { channelId, content, refs? })` | Stores a message, then delivers to mentioned or duty-covered residents. Returns one delivery result per resident and never throws after the message is stored. |
+| `postMessage(author, { channelId, content, refs? })` | Stores a message, then delivers to mentioned or duty-covered residents. Returns one delivery result per resident and never throws after the message is stored. With `requestId`, a repeated call by the same author in the same channel returns the stored message with `repeated`. With `deliver: false` it delivers nothing and lists the residents the message is for in `pending`. |
+| `deliverFloorTurn({ channelId, messageId, resident, floorState?, mentioned?, signal?, turnKey? })` | Delivers one stored message to one resident as a round turn. An aborted `signal` queues nothing; `turnKey` makes a repeated delivery of the same message its own delivery. |
 | `messages(channelId, actor)` | Lists messages in a channel, oldest first. `actor` must be a member. |
 | `message(messageId, actor)` | Reads one message, redacted when deleted; `undefined` when the actor may not read its channel. |
 | `unreadCounts(actor)` | Counts other authors’ messages after the verified member’s saved read position. |
@@ -111,6 +112,8 @@ channel: <channel id>
 references_json: []
 content_json: "<content>"
 ```
+
+A turn that shares a round with teammates also carries `<floor_control>`: the resident's place in the round, who already replied, who works at the same time, who is queued, and who gets its result. The turn that brings results back to the resident that handed work over instead lists each teammate with `replied`, `ended without a reply`, or `was stopped by a person`.
 
 #### Token effect
 

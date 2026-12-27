@@ -1,4 +1,4 @@
-:global([data-placement='palette']):has(.dialog) > :first-child {
+.mask {
   backdrop-filter: blur(4px);
 }
 

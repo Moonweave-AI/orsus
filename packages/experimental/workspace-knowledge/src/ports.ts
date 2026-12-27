@@ -18,6 +18,11 @@ export interface KnowledgeLimits {
   readonly maxInlineBytes: number
   /** Most entries one disk reconciliation adopts per Space. */
   readonly fileScanLimit: number
+  /**
+   * Names of dependency and build folders. A reconciliation lists such a folder but reads its contents only when
+   * `syncFiles` names it.
+   */
+  readonly unwalkedFolders: string[]
   /** Directory under the mounted directory that holds deleted files until they are restored or purged. */
   readonly trashDirectory: string
 }

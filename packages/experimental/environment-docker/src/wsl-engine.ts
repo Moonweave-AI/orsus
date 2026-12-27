@@ -10,9 +10,9 @@ import type { Readable, Writable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import { EnvironmentError } from '@moonweaveai/orsus-experimental-environment'
 import type { ComputerEngine, SetupMarker } from './computer-engine.ts'
-import { finished } from './process-output.ts'
-import type { ContainerRuntimeSetup, ContainerRuntimeSetupStage } from './types.ts'
-import { reachFromWsl } from './wsl-proxy.ts'
+import { finished, type FinishedProgram } from './process-output.ts'
+import type { ContainerRuntimeSetup, ContainerRuntimeSetupProblem, ContainerRuntimeSetupStage } from './types.ts'
+import { reachFromWsl, WslProxyError } from './wsl-proxy.ts'
 
 /** Start of the named pipe on which the relayed Engine API answers; the Host user's own suffix follows. */
 export const WSL_ENGINE_PIPE = '\\\\.\\pipe\\orsus-engine'
@@ -23,21 +23,25 @@ export interface WslEngineSpec {
   readonly distribution: string
   /** Distribution that Windows downloads under that name (`wsl --list --online`). */
   readonly source: string
-  /** Time allowed for one whole setup, downloads included. */
+  /**
+   * Longest time one step of the setup may stay without a sign of progress. A step that downloads has no limit of
+   * its own while the program it runs keeps printing.
+   */
   readonly setupTimeoutMs: number
   /** Pipe or socket path the relay listens on. */
   readonly pipePath: string
 }
 
 /** A piped child process: the part of `ChildProcess` the relay and keep-alive use. */
-export type WslChild = ChildProcessByStdio<Writable, Readable, null>
+export type WslChild = ChildProcessByStdio<Writable, Readable, Readable | null>
 
 /** Process seam; tests substitute the two functions. */
 export interface WslProcesses {
   /** Run a program to completion; `variables` also reach programs inside the distribution. */
   run(
     file: string, args: readonly string[], signal: AbortSignal, variables?: Readonly<Record<string, string>>,
-  ): Promise<{ readonly code: number; readonly output: string }>
+    heard?: (text: string) => void,
+  ): Promise<FinishedProgram>
   /** Start a program with piped input and output. */
   start(file: string, args: readonly string[]): WslChild
 }
@@ -50,16 +54,60 @@ const RESTART_OUTPUT =
   /ERROR_SUCCESS_REBOOT_REQUIRED|reboot|restart(?: your| the)? (?:computer|machine|system)|changes will not be effective|重新启动|重启/iu
 const VIRTUALIZATION_OUTPUT = /0x80370102|HCS_E_HYPERV_NOT_INSTALLED|virtuali[sz]ation|Virtual Machine Platform|虚拟化|虚拟机平台/iu
 
-/** Variables reach the distribution only when `WSLENV` names them; a proxy password stays off the command line. */
-const environment = (variables: Readonly<Record<string, string>> = {}): NodeJS.ProcessEnv => ({
-  ...process.env, ...variables, WSL_UTF8: '1',
-  ...Object.keys(variables).length === 0 ? {} : { WSLENV: [process.env['WSLENV'], ...Object.keys(variables)].filter(Boolean).join(':') },
-})
+/**
+ * Faults of `wsl.exe` that mean the distribution's disk is gone, so nothing in it can be lost. A file fault counts
+ * only where the disk is mounted: the virtual machine reports the same codes for files `.wslconfig` names.
+ */
+const LOST_DISTRIBUTION =
+  /WSL_E_DISTRO_NOT_FOUND|CreateInstance\/Mount(?:Disk|Vhd)\/(?:HCS\/)?ERROR_(?:FILE_NOT_FOUND|PATH_NOT_FOUND|FILE_CORRUPT)/u
+/** Text `wsl.exe` itself printed, as opposed to a program inside the distribution. */
+const WSL_FAULT = /Wsl\/|HCS_E_|0x8037/u
+/** `wsl.exe` notices, such as the localhost proxy warning, start every command in some setups. */
+const NOTICE = /^\s*wsl:/u
+/** Most lines of a failed program's output that an error carries. */
+const DETAIL_LINES = 4
+/** A share of a download or installation as `wsl.exe` prints it. */
+const PERCENT = /(\d{1,3})(?:[.,]\d+)?\s*%/gu
+
+/** The lines of a failed program that say why: its errors and warnings, else its last lines. */
+function detailOf(output: string): string {
+  const lines = output.replaceAll('\0', '').split(/\r?\n/u).map(line => line.trim()).filter(line => line !== '' && !NOTICE.test(line))
+  const errors = lines.filter(line => /^[EW]: /u.test(line))
+  return (errors.length > 0 ? errors : lines).slice(-DETAIL_LINES).join(' ')
+}
+
+/** A failed setup step that the settings page can explain in the person's language. */
+class SetupError extends EnvironmentError {
+  readonly detail: string
+
+  constructor(readonly problem: ContainerRuntimeSetupProblem, message: string, output = '', read = '') {
+    const detail = [read, detailOf(output)].filter(Boolean).join(' | ')
+    super(detail ? `${message} ${detail}` : message, 'ENVIRONMENT_PROVIDER_UNAVAILABLE', { provider: 'docker' })
+    this.detail = detail
+  }
+}
+
+/**
+ * Variables reach the distribution only when `WSLENV` names them; a proxy password stays off the command line.
+ * Windows names are case-insensitive and Node passes one spelling of each, so the Host's other spellings leave first.
+ */
+const environment = (variables: Readonly<Record<string, string>> = {}): NodeJS.ProcessEnv => {
+  const added: Record<string, string> = { ...variables, WSL_UTF8: '1' }
+  if (Object.keys(variables).length > 0) added['WSLENV'] = [process.env['WSLENV'], ...Object.keys(variables)].filter(Boolean).join(':')
+  const taken = new Set(Object.keys(added).map(name => name.toUpperCase()))
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !taken.has(name.toUpperCase()))), ...added }
+}
 
 /** The real processes of a Windows Host. */
 export const wslProcesses: WslProcesses = {
-  run: (file, args, signal, variables) => finished(spawn(file, args, { signal, env: environment(variables), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })),
-  start: (file, args) => spawn(file, args, { env: environment(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }),
+  run: (file, args, signal, variables, heard) => finished(
+    spawn(file, args, { signal, env: environment(variables), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }), heard),
+  start: (file, args) => {
+    const child = spawn(file, args, { env: environment(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    // Errors are read by the tunnel; elsewhere they are dropped, and an unread pipe would stop the program.
+    child.stderr.resume()
+    return child
+  },
 }
 
 /**
@@ -72,6 +120,8 @@ export class WslEngine implements ComputerEngine {
   private running: Promise<string> | undefined
   private server: Server | undefined
   private keepAlive: WslChild | undefined
+  /** Starts the wait for a sign of progress again. */
+  private progressed: () => void = () => {}
   private readonly clients = new Set<Socket>()
 
   constructor(
@@ -111,8 +161,8 @@ export class WslEngine implements ComputerEngine {
           "try { $p = Start-Process -FilePath wsl.exe -ArgumentList '--install','--no-distribution' -Verb RunAs -Wait -PassThru -ErrorAction Stop }"
           + ` catch { exit ${CANCELLED} }; exit $p.ExitCode`],
         signal)
-        if (result.code === CANCELLED) throw this.failure('WSL2 was not installed because Windows’ question was answered with no.')
-        if (result.code !== 0 && result.code !== RESTART_CODE) throw this.failure('Windows did not install WSL2.', result.output)
+        if (result.code === CANCELLED) throw new SetupError('wsl-declined', 'WSL2 was not installed because Windows’ question was answered with no.')
+        if (result.code !== 0 && result.code !== RESTART_CODE) throw new SetupError('wsl-install', 'Windows did not install WSL2.', result.output)
         if (result.code === RESTART_CODE) this.restartNeeded()
       })
       if (!await this.hasWsl(signal)) this.restartNeeded()
@@ -127,13 +177,7 @@ export class WslEngine implements ComputerEngine {
    * @throws EnvironmentError when WSL2 is missing or a step fails.
    */
   async ensure(signal: AbortSignal = new AbortController().signal): Promise<string> {
-    this.running ??= this.prepare(AbortSignal.any([signal, AbortSignal.timeout(this.spec.setupTimeoutMs)]))
-      .catch((error: unknown) => {
-        // The first check runs outside `step`; a failure there must not be shown as still running.
-        if (this.stage !== undefined && this.stage.failed !== true) this.stage = { ...this.stage, failed: true }
-        throw error
-      })
-      .finally(() => { this.running = undefined })
+    this.running ??= this.watched(signal).finally(() => { this.running = undefined })
     return await this.running
   }
 
@@ -158,32 +202,66 @@ export class WslEngine implements ComputerEngine {
     if (server !== undefined) await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
   }
 
+  /** {@link prepare}, ended when a step makes no progress for the allowed time. */
+  private async watched(signal: AbortSignal): Promise<string> {
+    const stalled = new AbortController()
+    let timer: NodeJS.Timeout | undefined
+    this.progressed = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => { stalled.abort() }, this.spec.setupTimeoutMs)
+    }
+    this.progressed()
+    try {
+      return await this.prepare(AbortSignal.any([signal, stalled.signal]))
+    } catch (error) {
+      // A step's own report says more than the wait that ended it.
+      const failure = stalled.signal.aborted && !(error instanceof SetupError)
+        ? new SetupError('setup-stalled', `The setup made no progress for ${Math.ceil(this.spec.setupTimeoutMs / 60_000)} minutes. Check the network or proxy, then set up again.`)
+        : error
+      if (failure !== error && this.stage !== undefined) this.stage = { stage: this.stage.stage }
+      // The first check runs outside `step`; a failure there must not be shown as still running.
+      if (this.stage !== undefined) this.failed(this.stage.stage, failure)
+      throw failure
+    } finally {
+      clearTimeout(timer)
+      this.progressed = () => {}
+    }
+  }
+
+  /** Output of a program that downloads or installs: a sign of progress, with a share when it names one. */
+  private readonly heard = (text: string): void => {
+    this.progressed()
+    const percent = [...text.matchAll(PERCENT)].at(-1)?.[1]
+    if (percent !== undefined && this.stage !== undefined && this.stage.failed !== true) {
+      this.stage = { stage: this.stage.stage, percent: Math.min(100, Number(percent)) }
+    }
+  }
+
   private async prepare(signal: AbortSignal): Promise<string> {
     this.stage = { stage: 'check' }
     if (!await this.hasWsl(signal)) {
       this.stage = { stage: 'install-wsl', failed: true }
-      throw this.failure('Agent computers on Windows need WSL2. Choose “Set up” to install it.')
+      throw new SetupError('wsl-missing', 'Agent computers on Windows need WSL2. Choose “Set up” to install it.')
     }
     const { distribution, source } = this.spec
     const listed = await this.processes.run('wsl.exe', ['--list', '--quiet'], signal)
     // `--list` fails when no distribution exists yet.
     // An older `wsl.exe` ignores `WSL_UTF8` and writes UTF-16.
-    if (listed.code !== 0 || !listed.output.replaceAll('\0', '').split(/\r?\n/u).some(line => line.trim() === distribution)) {
+    const exists = listed.code === 0 && listed.stdout.replaceAll('\0', '').split(/\r?\n/u)
+      .some(line => line.trim().toLowerCase() === distribution.toLowerCase())
+    if (!exists || !await this.takeOver(signal)) {
       await this.step('create-distribution', async () => {
         const install = ['--install', '--distribution', source, '--name', distribution, '--no-launch']
-        let result = await this.processes.run('wsl.exe', install, signal)
+        let result = await this.processes.run('wsl.exe', install, signal, undefined, this.heard)
         if (result.code !== 0) {
           // `--name` needs a current WSL; update it once.
-          await this.processes.run('wsl.exe', ['--update'], signal)
-          result = await this.processes.run('wsl.exe', install, signal)
+          await this.processes.run('wsl.exe', ['--update'], signal, undefined, this.heard)
+          result = await this.processes.run('wsl.exe', install, signal, undefined, this.heard)
         }
-        this.assertStarted(result, 'Windows could not create the Orsus distribution.')
+        this.assertStarted(result, 'distribution-create', 'Windows could not create the Orsus distribution.')
       })
     }
-    await this.step('install-engine', async () => {
-      const result = await this.installEngine(signal)
-      this.assertStarted(result, 'The container engine could not be installed. Check the network and try again.')
-    })
+    await this.step('install-engine', async () => { await this.installEngine(signal) })
     await this.step('start-engine', async () => {
       try {
         if (this.keepAlive === undefined) {
@@ -192,11 +270,7 @@ export class WslEngine implements ComputerEngine {
           const ended = (): void => { if (this.keepAlive === keepAlive) this.keepAlive = undefined }
           keepAlive.on('error', ended).on('exit', ended)
         }
-        const result = await this.inside('docker info >/dev/null 2>&1 || service docker start', signal)
-        while (result.code === 0 && (await this.inside('docker info >/dev/null 2>&1', signal)).code !== 0) {
-          await delay(this.pollMs, undefined, { signal })
-        }
-        if (result.code !== 0) throw this.failure('The container engine did not start.', result.output)
+        await this.startDocker(signal)
         await this.listen()
       } catch (error) {
         await this.stop()
@@ -206,6 +280,56 @@ export class WslEngine implements ComputerEngine {
     this.marker.write('ready')
     this.stage = undefined
     return this.spec.pipePath
+  }
+
+  /**
+   * Use an existing distribution, also one an earlier setup left half done. A WSL1 distribution is converted, and one
+   * whose disk is gone is removed so that it is created again.
+   * @returns whether the distribution is usable as it is.
+   */
+  private async takeOver(signal: AbortSignal): Promise<boolean> {
+    const { distribution } = this.spec
+    const table = await this.processes.run('wsl.exe', ['--list', '--verbose'], signal)
+    const row = table.stdout.replaceAll('\0', '').split(/\r?\n/u)
+      .map(line => line.replace('*', ' ').trim().split(/\s+/u))
+      .find(cells => cells[0]?.toLowerCase() === distribution.toLowerCase())
+    let usable = true
+    await this.step('create-distribution', async () => {
+      if (row?.at(-1) === '1') {
+        const converted = await this.processes.run('wsl.exe', ['--set-version', distribution, '2'], signal)
+        this.assertStarted(converted, 'distribution-broken', `Windows could not change “${distribution}” to WSL2.`)
+      }
+      const probe = await this.inside('true', signal)
+      if (probe.code === 0) return
+      const output = probe.output.replaceAll('\0', '')
+      // A setup that once finished may hold computers of the person, so it is never removed here.
+      if (this.marker.read() !== 'ready' && LOST_DISTRIBUTION.test(output)) {
+        const removed = await this.processes.run('wsl.exe', ['--unregister', distribution], signal)
+        this.assertStarted(removed, 'distribution-broken', `The broken distribution “${distribution}” could not be removed.`)
+        usable = false
+        return
+      }
+      this.assertStarted(probe, 'distribution-broken',
+        `The distribution “${distribution}” does not start. Run “wsl --shutdown” and try again; if it still fails, remove it with “wsl --unregister ${distribution}” and set up again.`)
+    })
+    return usable
+  }
+
+  private async startDocker(signal: AbortSignal): Promise<void> {
+    const started = await this.inside('docker info >/dev/null 2>&1 || service docker start', signal)
+    if (started.code !== 0) throw new SetupError('engine-start', 'The container engine did not start.', started.output)
+    let last = ''
+    try {
+      for (;;) {
+        const info = await this.inside('docker info >/dev/null', signal)
+        if (info.code === 0) return
+        last = info.output
+        await delay(this.pollMs, undefined, { signal })
+      }
+    } catch (error) {
+      if (!signal.aborted || last === '') throw error
+      throw new SetupError('engine-start', 'The container engine started but never answered.', last)
+    }
   }
 
   private async hasWsl(signal: AbortSignal): Promise<boolean> {
@@ -222,21 +346,40 @@ export class WslEngine implements ComputerEngine {
     return ['--distribution', this.spec.distribution, '--user', 'root', '--exec', ...argv]
   }
 
-  private inside(script: string, signal: AbortSignal): Promise<{ readonly code: number; readonly output: string }> {
-    return this.processes.run('wsl.exe', this.command('sh', '-c', script), signal)
+  private inside(script: string, signal: AbortSignal, heard?: (text: string) => void): Promise<FinishedProgram> {
+    return this.processes.run('wsl.exe', this.command('sh', '-c', script), signal, undefined, heard)
   }
 
-  /** Install the engine package when it is missing, through the proxy of this PC when it uses one. */
-  private async installEngine(signal: AbortSignal): Promise<{ readonly code: number; readonly output: string }> {
-    const present = 'command -v dockerd >/dev/null 2>&1'
-    const install = `${present} || (apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io)`
+  /**
+   * Install the engine package when it is missing or half installed, through the proxy of this PC when it uses one.
+   * When the proxy cannot be brought into WSL, the download is still tried directly (a VPN may carry it).
+   */
+  private async installEngine(signal: AbortSignal): Promise<void> {
+    const present = 'command -v dockerd >/dev/null 2>&1 && ! dpkg --audit 2>/dev/null | grep -q .'
+    const install = `${present} || { export DEBIAN_FRONTEND=noninteractive; dpkg --configure -a && apt-get update && apt-get install -y docker.io -o DPkg::Lock::Timeout=300; }`
+    const failed = 'The container engine could not be installed. Check the network and try again.'
     const proxy = await this.hostProxy()
-    if (proxy === undefined) return await this.inside(install, signal)
-    const installed = await this.inside(present, signal)
-    if (installed.code === 0) return installed
-    const reached = await reachFromWsl(proxy, argv => this.processes.run('wsl.exe', this.command(...argv), signal))
+    if (proxy === undefined) {
+      this.assertStarted(await this.inside(install, signal, this.heard), 'engine-install', failed)
+      return
+    }
+    if ((await this.inside(present, signal)).code === 0) return
+    let reached: Awaited<ReturnType<typeof reachFromWsl>>
     try {
-      return await this.processes.run('wsl.exe', this.command('sh', '-c', install), signal, reached.env)
+      reached = await reachFromWsl(proxy, argv => this.processes.run('wsl.exe', this.command(...argv), signal), {
+        start: argv => this.processes.start('wsl.exe', this.command(...argv)), signal,
+      })
+    } catch (error) {
+      if (!(error instanceof WslProxyError)) throw error
+      const direct = await this.inside(install, signal, this.heard)
+      if (direct.code === 0) return
+      throw new SetupError('proxy-unreachable',
+        'The proxy of this PC cannot be reached from WSL and the download without it failed. Turn on TUN mode in the proxy program, or set networkingMode=mirrored in %USERPROFILE%\\.wslconfig and run “wsl --shutdown”, then set up again.',
+        direct.output, error.detail)
+    }
+    try {
+      const result = await this.processes.run('wsl.exe', this.command('sh', '-c', install), signal, reached.env, this.heard)
+      this.assertStarted(result, 'engine-install', failed)
     } finally {
       await reached.close()
     }
@@ -244,36 +387,43 @@ export class WslEngine implements ComputerEngine {
 
   private async step(stage: ContainerRuntimeSetupStage, work: () => Promise<void>): Promise<void> {
     this.stage = { stage }
+    this.progressed()
     try {
       await work()
     } catch (error) {
-      // `restartNeeded` and the virtualisation check name their own step.
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- The work above may have named its own failed step.
-      if (this.stage?.failed !== true) this.stage = { stage, failed: true }
+      this.failed(stage, error)
       throw error
+    }
+  }
+
+  /** Record the failed step; `restartNeeded` and the virtualisation check name their own. */
+  private failed(stage: ContainerRuntimeSetupStage, error: unknown): void {
+    const current = this.stage
+    this.stage = {
+      ...current?.failed === true ? current : { stage, failed: true },
+      ...error instanceof SetupError ? { problem: error.problem, detail: error.detail } : {},
     }
   }
 
   private restartNeeded(): never {
     this.marker.write('restart')
     this.stage = { stage: 'restart-required', failed: true }
-    throw this.failure('Restart Windows to finish installing WSL2. Orsus continues by itself afterwards.')
+    throw new EnvironmentError('Restart Windows to finish installing WSL2. Orsus continues by itself afterwards.',
+      'ENVIRONMENT_PROVIDER_UNAVAILABLE', { provider: 'docker' })
   }
 
-  private assertStarted(result: { readonly code: number; readonly output: string }, message: string): void {
+  private assertStarted(result: FinishedProgram, problem: ContainerRuntimeSetupProblem, message: string): void {
     if (result.code === 0) return
     const output = result.output.replaceAll('\0', '')
-    if (VIRTUALIZATION_OUTPUT.test(output)) {
-      this.stage = { stage: 'enable-virtualization', failed: true }
-      throw this.failure('Virtualisation is off. Turn on virtualisation in this PC’s BIOS/UEFI settings, then choose Set up again.', output)
+    // Output of programs inside the distribution may name restarts and virtualisation of its own.
+    if (problem === 'distribution-create' || WSL_FAULT.test(output)) {
+      if (VIRTUALIZATION_OUTPUT.test(output)) {
+        this.stage = { stage: 'enable-virtualization', failed: true }
+        throw new SetupError('virtualization', 'Virtualisation is off. Turn on virtualisation in this PC’s BIOS/UEFI settings, then choose Set up again.', output)
+      }
+      if (RESTART_OUTPUT.test(output)) this.restartNeeded()
     }
-    if (RESTART_OUTPUT.test(output)) this.restartNeeded()
-    throw this.failure(message, output)
-  }
-
-  private failure(message: string, output = ''): EnvironmentError {
-    const detail = output.trim().split(/\r?\n/u).at(-1)
-    return new EnvironmentError(detail ? `${message} ${detail}` : message, 'ENVIRONMENT_PROVIDER_UNAVAILABLE', { provider: 'docker' })
+    throw new SetupError(problem, message, output)
   }
 
   /** One `docker system dial-stdio` per connection carries the Engine API to the pipe. */

@@ -154,6 +154,41 @@ async function setupHarness(options: {
   return { ctx, clock, driver, agent: handle.agent, execute, orsusCuaCalls }
 }
 
+describe('causes other than a missing permission', () => {
+  it('tells the model the cause in getCapabilities', async () => {
+    const problem = { code: 'DISPLAY_UNAVAILABLE' as const, message: 'Connect a monitor.', stopsCapture: true }
+    const driver = Object.assign(new FakeHostScreenDriver({}), {
+      checkPermissions: async () => ({ screenRecording: false, accessibility: true, listenEvent: true, sessionLocked: false, problem }),
+    })
+    const h = await setupHarness({ driver })
+    expect(JSON.stringify((await h.execute('getCapabilities')).content)).toContain('Connect a monitor.')
+  })
+
+  it('reports a silent macOS helper as too slow', async () => {
+    const driver = await createMacosHostScreenDriver({
+      subprocess: { spawn: () => { throw new Error('unused in channel test') } },
+      config: resolveConfig({ helperPath: '/fixture/orsus-cua-native', requestTimeoutMs: 100, graceMs: 1000 }),
+      createChannel: () => createFakeJsonlChannel(msg => msg.method === undefined ? { cancelled: true } : undefined),
+    })
+    onTestFinished(() => driver.dispose())
+    await expect(driver.listDisplays()).rejects.toMatchObject({ code: 'HELPER_TIMEOUT' })
+  })
+})
+
+describe('a platform that cannot capture', () => {
+  it('still answers why through ctx.hostScreen', async () => {
+    const problem = { code: 'CAPTURE_UNSUPPORTED' as const, message: 'Update Windows.', stopsCapture: true }
+    const fake = new FakeHostScreenDriver({})
+    const driver = Object.assign(fake, {
+      capabilities: { ...fake.capabilities, fullDisplay: false },
+      checkPermissions: async () => ({ screenRecording: false, accessibility: false, listenEvent: false, sessionLocked: null, problem }),
+    })
+    const h = await setupHarness({ driver })
+    expect((await h.ctx.hostScreen.checkPermissions()).problem).toEqual(problem)
+    await expect(h.ctx.hostScreen.listDisplays()).rejects.toMatchObject({ code: 'CAPTURE_UNSUPPORTED' })
+  })
+})
+
 describe('CU-3 host-screen capture exclusion', () => {
   it('excludes Orsus Electron PID tree windows so 0 Orsus pixels appear in captured frames', async () => {
     const displayId = DisplayId('display-1')
@@ -665,6 +700,30 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
     await expect(driver.listDisplays()).resolves.toEqual([])
     expect(resolveExecutable).toHaveBeenCalledTimes(2)
     expect(createChannel).toHaveBeenCalledTimes(1)
+  })
+
+  it('re-reads a missing macOS permission from a new helper connection', async () => {
+    let granted = false
+    const createChannel = vi.fn<NativeChannelFactory>(() => {
+      // A helper process keeps the answer it started with.
+      const answer = granted
+      return createFakeJsonlChannel(msg => msg.method === 'checkScreenPermissions'
+        ? { screenRecording: answer, accessibility: true, listenEvent: true, sessionLocked: false }
+        : undefined)
+    })
+    const clock = createFakeClock(new Date(1000))
+    const driver = await createMacosHostScreenDriver({
+      subprocess: { spawn: () => { throw new Error('unused in channel test') } },
+      config: resolveConfig({ helperPath: '/fixture/orsus-cua-native', displayPollIntervalMs: 100 }),
+      createChannel,
+      clock,
+    })
+    onTestFinished(() => driver.dispose())
+    expect((await driver.checkPermissions()).screenRecording).toBe(false)
+    granted = true
+    await clock.advance(100)
+    expect((await driver.checkPermissions()).screenRecording).toBe(true)
+    expect(createChannel).toHaveBeenCalledTimes(2)
   })
 
   it('drives macOS Swift helper RPCs over NativeChannel including excludedPids, syntheticEventTag, and monitor polling', async () => {

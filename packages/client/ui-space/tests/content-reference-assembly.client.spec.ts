@@ -88,6 +88,7 @@ test('opens a newly created page directly after the Host authorizes its identity
   const space = await host.space.createSpace('Signal projects')
   mock.load({ unary: {
     'space/listSpaces': ok({ spaces: [space] }), 'space/watchMount': ok({ changed: 0 }), 'space/snapshot': host.api.snapshot,
+    'space/snapshotChanges': host.api.snapshotChanges, 'space/pageRevision': host.api.pageRevision,
     'space/readBody': host.api.readBody, 'space/visitPage': host.api.visitPage, 'space/cite': host.api.cite, 'space/setCursor': host.api.setCursor,
     'space/resolveContentReference': async (request: SpaceResolveContentReferenceRequest) =>
       ok(await host.ctx.spaceController.resolveContentReference(request)),

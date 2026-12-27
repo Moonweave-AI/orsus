@@ -114,3 +114,12 @@ it('reports a failed spawn and drains its readiness probe without sending proces
   expect(child.kill).not.toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('announces the origin before the instance accepts connections', async () => {
+  fixture.probes = [true]
+  const onOrigin = vi.fn()
+  await startDesktopSearxng({
+    home: '/synthetic/home', dataDirectory: '/synthetic/data', primaryRuntime: '/synthetic/runtime', onOrigin,
+  })
+  expect(onOrigin).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:8080')
+})

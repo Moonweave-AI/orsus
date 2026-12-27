@@ -196,7 +196,8 @@ button.attachmentCard:disabled { cursor: progress; }
 .strip > button:first-child { margin-inline-start: -8px; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--dsw-space-3) 24px 24px; box-sizing: border-box; }
 .chat {
-  display: flex; flex-direction: column; gap: 16px; width: 100%; min-height: 100%;
+  --ms-row-gap: 16px;
+  display: flex; flex-direction: column; gap: var(--ms-row-gap); width: 100%; min-height: 100%;
   max-width: var(--ms-chat-max); margin-inline: auto; box-sizing: border-box;
 }
 .day {
@@ -205,6 +206,8 @@ button.attachmentCard:disabled { cursor: progress; }
 }
 .day::before, .day::after { content: ''; flex: 1; height: 1px; background: var(--dsw-border-subtle); }
 .emptyThread { width: 100%; margin: auto; }
+/* A long thread is drawn in parts; the parts keep the spacing of the whole one. */
+.windowList, .windowRow { display: flex; flex-direction: column; flex: none; gap: var(--ms-row-gap); min-width: 0; }
 .msg { position: relative; display: flex; align-items: flex-start; gap: 12px; min-width: 0; border-radius: var(--dsw-radius-8); }
 .msg:focus-visible { outline: 2px solid var(--dsw-focus-ring-color); outline-offset: 2px; }
 .msg[data-highlighted='true'] {
@@ -638,7 +641,7 @@ button.attachmentCard:disabled { cursor: progress; }
 }
 
 :global(body[data-message-display='compact']) .chat {
-  gap: var(--dsw-space-2);
+  --ms-row-gap: var(--dsw-space-2);
 }
 
 :global(body[data-message-display='compact']) .msg {

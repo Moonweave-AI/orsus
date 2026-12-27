@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-subagent/harness-detect
  */
 
-import { accessSync, constants, readdirSync, readFileSync, statSync } from 'node:fs'
+import { accessSync, constants, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 
@@ -28,8 +28,17 @@ function executableOnDisk(platform: NodeJS.Platform): (path: string) => boolean 
       accessSync(path, platform === 'win32' ? constants.F_OK : constants.X_OK)
       return true
     } catch (_missingOrNotExecutable) {
-      return false
+      // A Windows app execution alias (Microsoft Store) cannot be followed by `stat` and still starts.
+      return platform === 'win32' && isLink(path)
     }
+  }
+}
+
+function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink()
+  } catch (_missing) {
+    return false
   }
 }
 
@@ -51,6 +60,22 @@ function nvmFolders(at: HarnessPlatform): readonly string[] {
   })
   return list(root).toSorted((left, right) => right.localeCompare(left, undefined, { numeric: true }))
     .map(version => posix.join(root, version, 'bin'))
+}
+
+/** The global folder `npm config set prefix` chose; a desktop application may not have it on `PATH`. */
+function npmPrefix(at: HarnessPlatform): string | undefined {
+  const read = at.readText ?? readTextFile
+  const own = environment(at, 'npm_config_prefix')
+  const configured = own ?? /^\s*prefix\s*=\s*"?([^"\r\n]+?)"?\s*$/mu.exec(read(win32.join(at.home, '.npmrc')) ?? '')?.[1]
+  return configured?.replaceAll(/\$\{(\w+)\}/gu, (whole, name: string) => environment(at, name) ?? whole)
+}
+
+function readTextFile(file: string): string | undefined {
+  try {
+    return readFileSync(file, 'utf8')
+  } catch (_unreadable) {
+    return undefined
+  }
 }
 
 /**
@@ -75,8 +100,12 @@ export function installFolders(at: HarnessPlatform, homeDirs: readonly string[] 
   const localAppData = environment(at, 'LOCALAPPDATA') ?? path.join(at.home, 'AppData', 'Local')
   const programFiles = environment(at, 'ProgramFiles') ?? 'C:\\Program Files'
   const nvmSymlink = environment(at, 'NVM_SYMLINK')
+  const prefix = npmPrefix(at)
   return [
-    ...own, ...pnpm, ...(nvmSymlink === undefined ? [] : [nvmSymlink]),
+    ...own, ...pnpm, ...(nvmSymlink === undefined ? [] : [nvmSymlink]), ...(prefix === undefined ? [] : [prefix]),
+    path.join(appData, 'fnm', 'aliases', 'default'),
+    // Node from a conda base environment keeps npm's global programs beside `node.exe`.
+    path.join(at.home, 'miniconda3'), path.join(at.home, 'anaconda3'),
     path.join(appData, 'npm'), path.join(localAppData, 'pnpm'), path.join(localAppData, 'Yarn', 'bin'),
     path.join(localAppData, 'Programs'), path.join(localAppData, 'Programs', 'Antigravity', 'bin'),
     path.join(localAppData, 'Programs', 'cursor', 'resources', 'app', 'bin'), path.join(localAppData, 'cursor-agent'),
@@ -142,13 +171,7 @@ export function findExecutable(binaries: readonly string[], at: HarnessPlatform,
  */
 export function launchArgv(executable: string, args: readonly string[], at: HarnessPlatform): string[] {
   if (at.platform !== 'win32' || !/\.(?:cmd|bat)$/iu.test(executable)) return [executable, ...args]
-  const read = at.readText ?? ((file: string): string | undefined => {
-    try {
-      return readFileSync(file, 'utf8')
-    } catch (_unreadableShim) {
-      return undefined
-    }
-  })
+  const read = at.readText ?? readTextFile
   // A shim names `node.exe` first, to find its interpreter; the last other program or script is its target.
   const text = read(executable) ?? ''
   const nodeScript = [...text.matchAll(

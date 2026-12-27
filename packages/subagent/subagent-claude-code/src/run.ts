@@ -19,7 +19,11 @@ import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import {
+  classifyStartFailure,
+  createOutputTail,
   settleRunResult,
+  withErrorOutput,
+  type StartFailureCategory,
   subprocessRunHandle,
   type HarnessApprovalForwardResult,
   type HarnessRunEvent,
@@ -74,12 +78,17 @@ type ClaudeCodeFailureCategory =
   | 'product-error'
   | 'invalid-result'
   | 'process'
-  | 'unknown'
+  | 'configuration'
+  | StartFailureCategory
 
 interface ClaudeCodeFailureFacts {
   readonly stage: ClaudeCodeFailureStage
   readonly category: ClaudeCodeFailureCategory
   readonly outcome?: SubprocessOutcome | undefined
+  /** Operating-system code of a failed launch. */
+  readonly code?: string | undefined
+  /** Last lines of the program's error output, without secrets. */
+  readonly output?: string | undefined
 }
 
 function failureDiagnostic(facts: ClaudeCodeFailureFacts): string {
@@ -96,7 +105,8 @@ function failureDiagnostic(facts: ClaudeCodeFailureFacts): string {
   if (signal !== null && signal !== undefined) {
     fields.push(`signal: ${signal}`)
   }
-  return `Product subagent failure (${fields.join('; ')})`
+  if (facts.code !== undefined) fields.push(`code: ${facts.code}`)
+  return withErrorOutput(`Product subagent failure (${fields.join('; ')})`, facts.output)
 }
 
 class ClaudeCodeFailure extends Error {
@@ -135,7 +145,7 @@ function sdkFailureCategory(
 export function claudeCodeStartupFailure(cause: unknown): Error {
   return new ClaudeCodeFailure({
     stage: 'query-start',
-    category: 'unknown',
+    category: 'configuration',
   }, cause)
 }
 
@@ -251,9 +261,10 @@ export function successfulResult(message: SDKResultMessage): string {
     )
   }
   if (message.is_error || message.result.trim().length === 0) {
+    const signedOut = message.is_error && classifyStartFailure({ error: new Error(message.result) }).category === 'sign-in'
     throw new ClaudeCodeFailure({
       stage: 'query-run',
-      category: 'invalid-result',
+      category: signedOut ? 'sign-in' : 'invalid-result',
     })
   }
   return message.result
@@ -591,6 +602,7 @@ export async function startClaudeCodeRun(
     }
   }
 
+  const stderrTail = createOutputTail()
   let child: SubprocessHandle | undefined
   let childFailure: Error | undefined
   let childProcessFailure: Promise<never> | undefined
@@ -612,6 +624,13 @@ export async function startClaudeCodeRun(
   ): void => {
     child = captured
     managedProcess = process
+    captured.stderr?.on('data', (chunk: Buffer | string) => {
+      stderrTail.push(chunk)
+      globalThis.process.stderr.write(chunk)
+    })
+    captured.stderr?.on('error', () => {
+      // The error stream is an observation; the SDK and exit status decide the run.
+    })
     childProcessFailure = captured.done.then(
       () => new Promise<never>(() => {}),
       (error: unknown) => {
@@ -645,10 +664,12 @@ export async function startClaudeCodeRun(
     // Let child.done publish a concurrently observed exit before classification.
     await Promise.resolve()
     const startupOutcome = managedProcess?.outcome
+    const output = stderrTail.text()
     const startupFacts = {
       stage: 'query-start',
-      category: 'unknown',
+      ...classifyStartFailure({ error: childFailure ?? error, outcome: startupOutcome, output }),
       outcome: startupOutcome,
+      output,
     } as const
     const startupFailure = (cause: unknown = childFailure ?? error): ClaudeCodeFailure => new ClaudeCodeFailure(
       startupFacts,
@@ -731,17 +752,19 @@ export async function startClaudeCodeRun(
         let facts: ClaudeCodeFailureFacts
         if (error instanceof ClaudeCodeFailure) {
           facts = { ...error.facts, outcome: processOutcome }
-        } else if (processOutcome !== undefined && !receivedResult) {
-          facts = {
-            stage: 'process',
-            category: 'process',
-            outcome: processOutcome,
-          }
         } else {
+          const output = stderrTail.text()
+          const exited = processOutcome !== undefined && !receivedResult
+          const named = classifyStartFailure({
+            error: childFailure ?? error, outcome: exited ? processOutcome : undefined, output,
+          })
           facts = {
-            stage: 'query-run',
-            category: 'unknown',
+            stage: exited ? 'process' : 'query-run',
+            ...named,
+            // A plain exit keeps the `process` category that readers of the log know.
+            category: exited && named.category === 'process-exit' ? 'process' : named.category,
             outcome: processOutcome,
+            output,
           }
         }
         prependFailureDiagnostic(facts)

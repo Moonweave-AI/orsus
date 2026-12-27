@@ -18,6 +18,7 @@ import {
   type HostToDesktopAgentTabMessage,
   type HostToDesktopScreenMessage,
 } from './host-protocol.ts'
+import { parseStartupProblem, type StartupProblem } from '@moonweaveai/orsus-app-boot'
 
 interface ReadyEvent {
   readonly type: 'ready'
@@ -31,6 +32,8 @@ interface FatalEvent {
   readonly message: string
   /** The Host's complete inspected error: stack, enumerable properties, cause chain. */
   readonly diagnostic?: string
+  /** What the person can act on, when the Host could name it. */
+  readonly problem?: unknown
 }
 
 interface PlatformSessionEvent {
@@ -218,8 +221,9 @@ export class DesktopHostFatalError extends Error {
   /**
    * @param message - The Host's failure message.
    * @param diagnostic - The Host's inspected error, when the Host supplied one.
+   * @param startupProblem - What the person can act on, when the Host named it.
    */
-  constructor(message: string, diagnostic: string | undefined) {
+  constructor(message: string, diagnostic: string | undefined, readonly startupProblem?: StartupProblem) {
     super(message)
     this.#diagnostic = diagnostic
   }
@@ -355,7 +359,9 @@ export class DesktopHostProcess {
         if (this.stopping) this.shutdownCompleted = true
         else this.fail(new Error('orsus desktop host acknowledged an unrequested shutdown'))
       }
-      else if (message.type === 'fatal') this.fail(new DesktopHostFatalError(message.message, message.diagnostic))
+      else if (message.type === 'fatal') {
+        this.fail(new DesktopHostFatalError(message.message, message.diagnostic, parseStartupProblem(message.problem)))
+      }
       else {
         const request = this.controlRequests.get(message.requestId)
         if (message.error === undefined) request?.resolve(message)

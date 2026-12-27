@@ -67,6 +67,8 @@ Quick capture files a task with an optional project, owner (the member, another 
 
 Since you left lists the runs that finished or failed after the member's last visit, read from the member preferences `home` field; Mark as seen stores the visit. Customize Home reorders or hides Waiting on you, Today, and Since you left per member. Hiding deletes nothing, and every layout change offers Undo. Below it, each agent that works on its own and found something in the last day has one line with Open, or Needs you, which opens its work session.
 
+Home refreshes when a stored run, task, block, or Inbox item changes and when a running Session starts or ends. While it is shown it also reads again every five minutes and on returning to the window, for what no push announces: the day turning over and what a connected app or an agent working on its own left without a task or run. The page reports the member's presence only when it changes, and repeats an unchanged active state every 90 seconds.
+
 The sidebar starts with a compact Getting started button. Open it to see the checklist, then choose Start guided tour for the Space welcome and walkthrough. The checklist hides while the tour is open. The Host's model catalog marks ready models complete, including models configured through the environment. The tour shows model setup instructions only when the catalog confirms there are no models and the checklist has no completed model step. Checklist dismissal is saved per Space member. A Guided tour button remains available after dismissal. Home refreshes every 20 seconds and when the Inbox announces a change, because tasks, blocks, and runs change outside the workspace domain. A refused dismissal or a refused Undo of it shows the reason.
 
 ### Where Home decisions go

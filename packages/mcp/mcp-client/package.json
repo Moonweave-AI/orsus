@@ -51,7 +51,8 @@
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/orsus-brand": "workspace:*",
     "zod": "4.6.7",
-    "@moonweaveai/orsus-credentials": "workspace:*"
+    "@moonweaveai/orsus-credentials": "workspace:*",
+    "@moonweaveai/orsus-atomic-write": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/orsus-agent": "workspace:*",

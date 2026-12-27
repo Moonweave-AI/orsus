@@ -29,7 +29,7 @@ export const sshProfileHealthSchema: z.ZodType<SshProfileHealth> = z.object({
   hasNode: z.boolean().optional(),
   hasHelper: z.boolean().optional(),
   problem: z.enum(['unknown-host-key', 'changed-host-key', 'auth', 'key-file', 'unknown-host', 'refused', 'timeout', 'no-route',
-    'no-client', 'other']).optional(),
+    'no-client', 'old-node', 'other']).optional(),
   error: z.string().optional(),
 }).strict()
 

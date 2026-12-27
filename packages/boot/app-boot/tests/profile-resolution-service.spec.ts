@@ -176,6 +176,28 @@ describe('profile package metadata service', () => {
     expect(() => { require.resolve('metadata-lib') }).toThrow(/Cannot find module/u)
   })
 
+  it('keeps plugin display metadata until a profile reload', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orsus-plugin-meta-cache-'))
+    roots.push(root)
+    const packageDir = join(root, 'node_modules', 'described')
+    const manifest = (title: string): void => {
+      file(join(packageDir, 'package.json'), JSON.stringify({ name: 'described', version: '1.0.0', description: title }))
+    }
+    manifest('first')
+    file(join(packageDir, 'index.js'), '')
+    const parentURL = pathToFileURL(join(root, 'entry.mjs')).href
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(PluginPackages)
+
+    const first = ctx.pluginPackages.metaOf('described', parentURL)
+    expect(JSON.stringify(first)).toContain('first')
+    manifest('second')
+    expect(ctx.pluginPackages.metaOf('described', parentURL)).toBe(first)
+    ctx.emit('app-boot/config-reload')
+    expect(JSON.stringify(ctx.pluginPackages.metaOf('described', parentURL))).toContain('second')
+  })
+
   it('uses native package lookup without a registration and caches parsed metadata', async () => {
     const root = mkdtempSync(join(tmpdir(), 'orsus-native-package-service-'))
     roots.push(root)

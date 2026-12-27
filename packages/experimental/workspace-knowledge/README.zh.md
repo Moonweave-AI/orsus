@@ -32,10 +32,13 @@ kind: "package-reference"
   config:
     maxInlineBytes: 1500000
     fileScanLimit: 5000
+    unwalkedFolders: [node_modules, .venv, venv, dist, build, target, out, .next, __pycache__]
     trashDirectory: .orsus-trash
 ```
 
-`maxInlineBytes` 是 `get` 提供、`writeFile` 和 `createFile` 接受的最大文本文件。`fileScanLimit` 是一次 `syncFiles` 最多纳入的条目数。`trashDirectory` 是挂载目录内存放已删除文件的隐藏目录；它必须是以点开头的单个名称。
+`maxInlineBytes` 是 `get` 提供、`writeFile` 和 `createFile` 接受的最大文本文件。`fileScanLimit` 是一次 `syncFiles` 最多纳入的条目数。`trashDirectory` 是挂载目录内存放已删除文件的隐藏目录；它必须是以点开头的单个名称。 `unwalkedFolders` 列出依赖与构建目录（默认还包含 `.nuxt`、`.output`、`.turbo`、`.cache`、`.gradle`、工具缓存、`Pods` 与 `DerivedData`）。`syncFiles` 会列出这类目录并标记 `unwalked`，只有以该目录的 id 调用时才读取其内容，且每次只读一层；其下已存储的行保持不变。
+
+无法读取的条目（被拒绝访问、被其他程序占用、读取期间消失、名称不是有效 Unicode、路径过长）只影响它自己：已存储的行保留，目录其余部分照常对账，动作返回值在 `problems` 中列出该条目及 `reason`。每个 Space 有独立队列，慢速磁盘只拖慢自己的 Space。
 
 ### 类型
 
@@ -48,7 +51,7 @@ kind: "package-reference"
 | `comment` | `on`（`doc`、`task` 或 `goal`）、`by`、`text`、`at`、`edited`、`resolved`、`anchor`、`detached`、`parent` | 可读页面上的空间评论；目标评论存于 `goal_comment` 表 |
 | `attachment` | `on`（`doc`、`task` 或 `goal`）、`name`、`size`、`by`、`at` | `attachment` 表 |
 
-`list` 不含 `body`；`get` 和变更流的补丁含 `body`。标题是普通字符串。
+`list` 不含 `body`；`get` 和变更流的补丁含 `body`。标题是普通字符串。空间变更只播报修订或内容与上次播报不同的文档、评论和文件访问条目；成员、授权或页面受众发生变化时，会重新播报全部条目。
 
 ### 动作
 

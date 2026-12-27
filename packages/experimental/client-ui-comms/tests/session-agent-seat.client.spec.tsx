@@ -14,7 +14,7 @@ import { en } from '../src/session/locales.ts'
 import {
   BUILTIN_SESSION_AGENT_ID, createSessionAgentSelectionStore, resolveSessionAgent,
   runWithActionErrorToast, SessionAssistantIdentity, SessionSystemMark, SessionHeaderAgent,
-  SessionHeroHeading, WorkspaceAgentChip,
+  SessionHeroHeading, withConversationAgents, WorkspaceAgentChip,
 } from '../src/session/SessionAgentSeat.tsx'
 import { SessionChrome, type SessionChromeProps } from '../src/session/SessionChrome.tsx'
 import type { SessionTranslate } from '../src/session/translate.ts'
@@ -35,6 +35,36 @@ const people: readonly PersonEntity[] = [
   { id: EntityId('scout'), rev: 1, kind: 'agent', name: 'Scout', status: 'active', self: false },
   { id: EntityId('gone'), rev: 1, kind: 'agent', name: 'Gone', status: 'retired', self: false },
 ]
+
+describe('withConversationAgents', () => {
+  it('shows the agent of a conversation in the Session it answers in, and keeps a choice made by the person', async () => {
+    const groups = (agentSessions?: Record<string, string>) => [{ id: EntityId('room'), agentSessions }]
+    let current = groups({ scout: 'resident-1' })
+    const listeners = new Set<() => void>()
+    const store = {
+      act: vi.fn(async () => ({ ok: true as const, value: 'ses_1' })),
+      all: () => current,
+      subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    } as never as WorkspaceStore
+    const selection = withConversationAgents(createSessionAgentSelectionStore(store), store)
+    const seen = vi.fn()
+    const stop = selection.subscribe(seen)
+    const first = selection.getSnapshot()
+    expect(resolveSessionAgent(first, 'resident-1', [], people)?.name).toBe('Scout')
+    expect(selection.resolveAgentId('resident-1', [], people)).toBe('scout')
+
+    current = groups({ scout: 'resident-1' })
+    for (const listener of listeners) listener()
+    expect(seen).toHaveBeenCalledTimes(1)
+    // A changed conversation with the same agents gives readers the same snapshot.
+    expect(selection.getSnapshot()).toBe(first)
+
+    await selection.select('resident-1', 'atlas')
+    expect(selection.resolveAgentId('resident-1', [], people)).toBe('atlas')
+    stop()
+    expect(listeners.size).toBe(0)
+  })
+})
 
 describe('SessionAgentSeat', () => {
   it('switches workspace agents reactively across hero chip, heading, and header and persists bindSessionAgent', () => {

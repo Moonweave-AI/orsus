@@ -20,6 +20,7 @@ import {
 import { CuaStepFrameCard } from '../src/client/tool/components/CuaStepFrameCard.tsx'
 import { CuaToolGroupSummary, formatCuaGroupSummary } from '../src/client/tool/components/CuaToolGroupSummary.tsx'
 import { CuaStepRow } from '../src/client/tool/toolviews/cua-row.tsx'
+import { CUA_REFUSAL_CODES, cuaRefusalCode } from '../src/client/tool/models/cua-refusal.ts'
 
 afterEach(() => { cleanup() })
 
@@ -328,5 +329,34 @@ describe('groupComputerToolSteps & CuaToolGroupSummary', () => {
     view.unmount()
     expect(render(<CuaStepRow {...props} />).container.querySelector('[data-cua-step-frame]')).toBeNull()
     window.localStorage.clear()
+  })
+})
+
+describe('refused computer steps', () => {
+  const refused = (text: string): ToolResultNode => ({ ...makeCuaResult('cua', { method: 'typeText' }, { isError: true }), content: [{ type: 'text', text }] })
+
+  it.each([
+    ['TARGET_ELEVATED: UIPI_ELEVATED_TARGET: the window is elevated', 'TARGET_ELEVATED'],
+    ['Error: FOCUS_MOVED: Keyboard focus moved.', 'FOCUS_MOVED'],
+    ['NATIVE_ERROR: STALE_APP', 'STALE_APP'],
+  ] as const)('says what to do next for %s', (line, code) => {
+    for (const [tc, dictionary] of [[tcEn, cuaToolEn], [tcZh, cuaToolZh]] as const) {
+      const props = { toolName: 'cua', callId: 'refused', block: refused(line), sessionId: 's1' as never, t, tc } as never as Parameters<typeof CuaStepRow>[0]
+      const view = render(<CuaStepRow {...props} />)
+      expect(view.container.textContent).toContain(dictionary[`step.refused.${code}`])
+      // The recorded error stays readable in the opened row.
+      expect(view.container.textContent).toContain(line)
+      view.unmount()
+    }
+  })
+
+  it('has copy for every code and leaves other errors as they are', () => {
+    for (const code of CUA_REFUSAL_CODES) {
+      expect(cuaToolEn[`step.refused.${code}`]).toBeTruthy()
+      expect(cuaToolZh[`step.refused.${code}`]).toBeTruthy()
+    }
+    expect(cuaRefusalCode('NATIVE_TIMEOUT: Operation exceeded 5ms')).toBeUndefined()
+    expect(cuaRefusalCode('MY_STALE_APP_NAME')).toBeUndefined()
+    expect(cuaRefusalCode(null)).toBeUndefined()
   })
 })

@@ -3,7 +3,7 @@
  * authorization, and entry boundaries contain registrant failures.
  */
 import {
-  Component, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  Component, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type FC, type ReactNode,
 } from 'react'
 import {
@@ -1066,12 +1066,30 @@ function StrictSessionEntry({ slotKey, anchor, entry, ownerProps, slotInjected, 
  */
 const ANCHOR_STYLE = { display: 'contents' } as const
 
-function SlotOutlet({ slotKey, ownerProps, opts, declaredInline }: {
+interface SlotOutletProps {
   slotKey: string
   ownerProps: object
   opts?: (RenderOpts & ChainRenderOpts) | undefined
   declaredInline: boolean
-}) {
+}
+
+/** Whether two render-call objects carry the same values; callers pass a new literal on every render. */
+function sameFields(left: object | undefined, right: object | undefined): boolean {
+  if (left === right) return true
+  if (left === undefined || right === undefined) return false
+  const keys = Object.keys(left)
+  return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key)
+    && Object.is((left as InjectedProps)[key], (right as InjectedProps)[key]))
+}
+
+// An owner that renders again with the same owner props does not render the entries again: registrations,
+// locale, scope binding, and each entry's own sources update the outlet through their subscriptions.
+const SlotOutlet = memo(SlotOutletBody, (previous: Readonly<SlotOutletProps>, next: Readonly<SlotOutletProps>) => (
+  previous.slotKey === next.slotKey && previous.declaredInline === next.declaredInline
+  && sameFields(previous.ownerProps, next.ownerProps) && sameFields(previous.opts, next.opts)
+))
+
+function SlotOutletBody({ slotKey, ownerProps, opts, declaredInline }: SlotOutletProps) {
   const host = useHost()
   // Version tick drives entries() re-read; the host batches per microtask.
   useSyncExternalStore(

@@ -76,3 +76,30 @@ describe('CLI detection', () => {
     expect(findExecutable(['codex'], at)).toBe('/home/li/.nvm/versions/node/v22.1.0/bin/codex')
   })
 })
+
+describe('a CLI agent on a Windows desktop', () => {
+  const home = 'C:\\Users\\Li Lei'
+  const at = (files: Readonly<Record<string, string>>): HarnessPlatform => ({
+    platform: 'win32',
+    home,
+    env: { Path: 'C:\\Windows\\system32', USERPROFILE: home },
+    isExecutable: path => Object.hasOwn(files, path),
+    readText: path => files[path],
+  })
+
+  it('is found in the npm prefix that PATH does not list, and its shim starts without a shell', () => {
+    const shim = `${home}\\tools dir\\codex.cmd`
+    const platform = at({
+      [`${home}\\.npmrc`]: 'registry=https://registry.npmmirror.com\nprefix="${USERPROFILE}\\tools dir"\n',
+      [shim]: '@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe"  "%~dp0\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n)',
+    })
+    expect(findExecutable(['codex'], platform)).toBe(shim)
+    expect(launchArgv(shim, ['app-server', '--stdio'], platform))
+      .toEqual([process.execPath, `${home}\\tools dir\\node_modules\\@openai\\codex\\bin\\codex.js`, 'app-server', '--stdio'])
+  })
+
+  it('is found beside a conda base Node', () => {
+    const shim = `${home}\\miniconda3\\codex.cmd`
+    expect(findExecutable(['codex'], at({ [shim]: '' }))).toBe(shim)
+  })
+})

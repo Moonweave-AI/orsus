@@ -36,6 +36,12 @@ export interface CommsLimits {
   readonly sessionExcerptChars: number
   /** Most Inbox items `query` lists for a member. */
   readonly inboxWindow: number
+  /** Most Agents of one conversation that work at the same time. */
+  readonly agentsAtOnce: number
+  /** Time a turn may log and stream nothing, while it waits for nobody, before it is cancelled. */
+  readonly turnSilenceMs: number
+  /** The same limit while one of the turn's tool calls is running. */
+  readonly toolSilenceMs: number
 }
 
 /** Services and settings the communication kinds are built on. */
@@ -258,15 +264,14 @@ export async function guard<T>(call: () => Promise<T>): Promise<T> {
  * @param kind - entity kind.
  * @param id - entity id.
  * @param fields - the kind's fields.
- * @param spaceId - optional owning Space id for revision lookup.
  * @returns the entity with its current revision.
  */
 export function entityOf(
-  c: CommsContext, kind: string, id: string, fields: Readonly<Record<string, JsonValue | undefined>>, spaceId?: string,
+  c: CommsContext, kind: string, id: string, fields: Readonly<Record<string, JsonValue | undefined>>,
 ): WorkspaceEntity {
   const clean: Record<string, JsonValue> = {}
   for (const [name, value] of Object.entries(fields)) if (value !== undefined) clean[name] = value
-  return { ...clean, id: EntityId(id), rev: c.revs.current(kind, id, spaceId) }
+  return { ...clean, id: EntityId(id), rev: c.revs.current(kind, id) }
 }
 
 /**
@@ -274,11 +279,10 @@ export function entityOf(
  * @param c - communication context.
  * @param kind - entity kind.
  * @param id - entity id.
- * @param spaceId - optional owning Space id for revision lookup.
  * @returns a `put` patch.
  */
-export function putPatch(c: CommsContext, kind: string, id: string, spaceId?: string): EntityPatch {
-  return { kind, id: EntityId(id), rev: c.revs.current(kind, id, spaceId), op: 'put' }
+export function putPatch(c: CommsContext, kind: string, id: string): EntityPatch {
+  return { kind, id: EntityId(id), rev: c.revs.current(kind, id), op: 'put' }
 }
 
 /**
@@ -310,13 +314,12 @@ export function whereText(filter: EntityFilter, name: string): string | undefine
  * @param kind - entity kind.
  * @param id - entity id.
  * @param op - `put` for a new or changed entity, `drop` for a removed one.
- * @param spaceId - optional owning Space id to scope the bumped revision.
  * @returns the patch with the new revision.
  */
 export function bumpPatch(
-  c: CommsContext, kind: string, id: string, op: 'put' | 'drop' = 'put', spaceId?: string,
+  c: CommsContext, kind: string, id: string, op: 'put' | 'drop' = 'put',
 ): EntityPatch {
-  return { kind, id: EntityId(id), rev: c.revs.bump(kind, id, spaceId), op }
+  return { kind, id: EntityId(id), rev: c.revs.bump(kind, id), op }
 }
 
 /**

@@ -85,7 +85,7 @@
       "path": "../remote-mock"
     },
     {
-      "path": "../../client/hmr"
+      "path": "../../client/hmr/tsconfig.client.json"
     }
   ]
 }

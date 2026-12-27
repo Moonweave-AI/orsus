@@ -11,6 +11,7 @@ const behavior = process.env.ORSUS_TEST_DESKTOP_SHUTDOWN
 const record = event => appendFileSync(join(root, 'shutdown.log'), `${event}\n`)
 const substitutes = new Set([
   '@moonweaveai/orsus-app-boot',
+  '@moonweaveai/orsus/compile-cache',
   '@moonweaveai/orsus/profile-boot',
   '@moonweaveai/orsus-home-paths',
   '@moonweaveai/orsus-feed-collector/desktop-provider',
@@ -31,8 +32,10 @@ export const parseDesktopFeedReply = undefined
 export const parseDoubanNativeCallback = undefined
 export const loadProfileDirectory = () => ({})
 export const reportSkippedBundles = () => {}
+export const enableOrsusCompileCache = () => record('compile cache')
 export const resolveOrsusHome = () => root
 export class DotenvBootstrapError extends Error {}
+export const startupProblemOf = () => undefined
 
 export async function loadProfileEnvironment() {
   if (behavior === 'refused-env') throw new DotenvBootstrapError('orsus: /project/.env sets "BROWSER"')

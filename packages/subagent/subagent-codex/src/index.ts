@@ -15,6 +15,7 @@ import {
   forwardHarnessApproval,
   NO_START_CAPABILITIES,
   assertUsableCwd,
+  DEFAULT_START_TIMEOUT_MS,
   type HarnessExecutionAdapter,
   type HarnessExecutionHandle,
   type HarnessExecutionRequest,
@@ -56,6 +57,8 @@ export interface Config {
   permissionMode?: CodexPermissionMode
   /** Grace in milliseconds between app-server managed-range termination tiers. */
   disposeGraceMs?: number
+  /** Time in milliseconds allowed for the app-server to start (default 120000). */
+  startTimeoutMs?: number
   /** Forward Codex command/file approval requests through Orsus `ctx.approval`. */
   forwardApprovals?: boolean
 }
@@ -68,6 +71,7 @@ export const Config: z<Config> = z.object({
     .default(DEFAULT_CODEX_PERMISSION_MODE),
   disposeGraceMs: z.number().default(DEFAULT_DISPOSE_GRACE_MS),
   forwardApprovals: z.boolean().default(false),
+  startTimeoutMs: z.number().default(DEFAULT_START_TIMEOUT_MS),
 })
 
 type ResolvedConfig = Omit<Required<Config>, 'model'> & Pick<Config, 'model'>
@@ -100,6 +104,10 @@ class CodexProvider implements SubagentProvider {
       permissionMode: this.config.permissionMode,
       env: this.config.env,
       disposeGraceMs: this.config.disposeGraceMs,
+      startTimeoutMs: this.config.startTimeoutMs,
+      // The path the person set for Codex in Settings applies to delegation too.
+      ...this.ctx.get('harnessRegistry')?.executableOf('codex') === undefined
+        ? {} : { executable: this.ctx.get('harnessRegistry')?.executableOf('codex') },
       harnessId: 'codex',
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
       ...this.config.forwardApprovals
@@ -138,6 +146,11 @@ export function apply(ctx: Context, config: Config): void {
     permissionMode: config.permissionMode ?? DEFAULT_CODEX_PERMISSION_MODE,
     disposeGraceMs: config.disposeGraceMs as number,
     forwardApprovals: config.forwardApprovals ?? false,
+    startTimeoutMs: config.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS,
+  }
+  assertPositiveFinite('subagent-codex', 'startTimeoutMs', resolved.startTimeoutMs)
+  if (resolved.startTimeoutMs > MAX_TIMER_DELAY_MS) {
+    throw new Error(`subagent-codex: startTimeoutMs must be no greater than ${MAX_TIMER_DELAY_MS}`)
   }
   assertPositiveFinite(
     'subagent-codex',
@@ -191,6 +204,7 @@ export function apply(ctx: Context, config: Config): void {
             ? {} : { executable: scope.get('harnessRegistry')?.executableOf('codex') },
           env: { ...resolved.env, ...(request.env ?? {}) },
           disposeGraceMs: resolved.disposeGraceMs,
+          startTimeoutMs: resolved.startTimeoutMs,
           harnessId: request.descriptor.id,
           runId: request.runId,
           spawn: spawnSpec => scope.subprocess.spawn(spawnSpec),

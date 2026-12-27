@@ -29,6 +29,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
+import type { CSSProperties } from 'react'
 import type { SimpleIcon } from 'simple-icons'
 import * as bundledMarks from './app-marks.ts'
 import css from './AppMark.module.css'
@@ -66,10 +67,18 @@ const BY_SLUG: ReadonlyMap<string, SimpleIcon> = new Map(
 /** Brand colours darker or lighter than this luminance follow the text colour, so they read on both themes. */
 const DARK_LIMIT = 0.16
 const LIGHT_LIMIT = 0.86
+/** Luminance a brand colour reaches on the dark theme; darker ones are mixed with white up to it. */
+const DARK_THEME_LUMINANCE = 0.42
 
 function luminance(hex: string): number {
   const channel = (from: number): number => Number.parseInt(hex.slice(from, from + 2), 16) / 255
   return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+}
+
+/** Custom properties for the brand colour and the share of white it takes on the dark theme. */
+function brandFill(hex: string, light: number): CSSProperties {
+  const lift = Math.max(0, (DARK_THEME_LUMINANCE - light) / (1 - light))
+  return { '--app-mark-fill': `#${hex}`, '--app-mark-lift': `${Math.round(lift * 100)}%` } as CSSProperties
 }
 
 /** Rendered size in pixels: 36 in directory rows and dialogs, 56 on an app page, 20 in text, 16 in menus. */
@@ -104,7 +113,7 @@ export function AppMark({ name, mark, size = 36, className }: AppMarkProps) {
           ? <span className={css.letter}>{(name.trim()[0] ?? '?').toUpperCase()}</span>
           : <Glyph />
         : (
-          <svg viewBox="0 0 24 24" fill={neutral ? 'currentColor' : `#${icon.hex}`} focusable="false">
+          <svg className={css.brand} viewBox="0 0 24 24" focusable="false" style={neutral || light === undefined ? undefined : brandFill(icon.hex, light)}>
             <path d={icon.path} />
           </svg>
         )}

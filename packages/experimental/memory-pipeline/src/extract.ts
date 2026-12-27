@@ -16,6 +16,7 @@ import { EXTRACT_WINDOW_V9_SCHEMA } from './adapters/structured-task.ts'
 import { partitionDiscourseUnits } from './discourse.ts'
 import { embedInSelectedSpace, type EmbeddingDependencies } from './embedding-selection.ts'
 import { isRecoverableStructuredOutputError, MemoryPipelineError } from './errors.ts'
+import { InvalidAnswerBudget } from './model-budget.ts'
 import { awaitTaskStorage, runRetainModelTask } from './model-task.ts'
 import type { CompleteMemoryStoragePort } from './ports.ts'
 import { buildExtractWindowPrompt, PROMPT_VERSIONS } from './prompts.ts'
@@ -566,6 +567,7 @@ async function extractUnitsRecursive(
   recentContext: readonly ExtractionDiscourseUnit[],
   units: readonly ExtractionDiscourseUnit[],
   depth: number,
+  budget: InvalidAnswerBudget,
 ): Promise<ExtractedUnits> {
   if (units.length === 0) {
     return { episodes: [], assertions: [], modelRunIds: [], rejectedRows: 0 }
@@ -593,6 +595,7 @@ async function extractUnitsRecursive(
         slice.sliceContext,
         slice.sliceUnits,
         depth + 1,
+        budget,
       ),
     )
     return {
@@ -626,8 +629,8 @@ async function extractUnitsRecursive(
     const rightUnits = units.slice(mid)
     const rightContext = [...activeContext, ...leftUnits].slice(-deps.config.retain.recent_context_units)
     const [left, right] = await Promise.all([
-      extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, activeContext, leftUnits, depth + 1),
-      extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, rightContext, rightUnits, depth + 1),
+      extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, activeContext, leftUnits, depth + 1, budget),
+      extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, rightContext, rightUnits, depth + 1, budget),
     ])
     return {
       episodes: [...left.episodes, ...right.episodes],
@@ -659,6 +662,7 @@ async function extractUnitsRecursive(
   }
 
   try {
+    budget.assertOpen()
     const generated = await runRetainModelTask(deps, tenantId, inputSourceIds, async () => {
       const cancelledBeforeInference = await awaitTaskStorage(
         deps.storage.listCancelledRetainObservationIds(tenantId, namespace, inputSourceIds),
@@ -700,9 +704,22 @@ async function extractUnitsRecursive(
       rejectedRows: parsed.diagnostics.length,
     }
   } catch (error: unknown) {
-    if (isRecoverableStructuredOutputError(error) && units.length > 1 && depth < 12) return extractHalves()
+    if (isRecoverableStructuredOutputError(error) && units.length > 1 && depth < 12) {
+      await budget.rejected(error)
+      return extractHalves()
+    }
+    budget.stop(error)
     throw error
   }
+}
+
+/** Each slice beyond the first adds one try, so a long window is not given up for one cut-off answer per slice. */
+function windowBudget(deps: ExtractDeps, unitCount: number): InvalidAnswerBudget {
+  const maxSpans = deps.config.retain.window_max_spans
+  const slices = maxSpans > 0 ? Math.max(1, Math.ceil(unitCount / maxSpans)) : 1
+  return new InvalidAnswerBudget(
+    deps.config.runtime.invalid_answer_limit + slices - 1, deps.config.runtime.transient_retry_base_ms,
+  )
 }
 
 /**
@@ -800,6 +817,7 @@ export async function runParallelWindowExtraction(
           window.recent_context,
           window.units,
           0,
+          windowBudget(deps, window.units.length),
         )
         return {
           status: 'ok',

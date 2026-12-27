@@ -30,6 +30,10 @@ interface ModalBaseProps {
   container?: HTMLElement | null | undefined
   /** Whether a headless modal renders the enclosing dialog trail above its children (default false). */
   showTrail?: boolean | undefined
+  /** Extra class on the backdrop, for a dialog that draws it differently. */
+  maskClassName?: string | undefined
+  /** Extra class on the outer element of the overlay form. */
+  rootClassName?: string | undefined
 }
 
 type ModalProps = ModalBaseProps & (
@@ -68,12 +72,14 @@ type ModalProps = ModalBaseProps & (
  * header/close/body chrome); mask, card, Escape, and aria-label remain.
  * @param props.container - positioned element to cover instead of the window; the rest of the window stays usable.
  * @param props.showTrail - render the dialog trail bar in headless mode (default false).
+ * @param props.maskClassName - extra class on the backdrop of the overlay form.
+ * @param props.rootClassName - extra class on the overlay's outer element, which holds the backdrop and the card.
  * @param props.onKeyDownCapture - handle a nested dialog's keys before the document Escape listeners.
  * @returns null when closed; otherwise the overlay tree.
  */
 export function Modal({
   open, onClose, title, closeLabel, description, children, footer, className, contentClassName, style,
-  onKeyDownCapture, headless = false, shortcutModal, placement = 'center', showTrail = false, container,
+  onKeyDownCapture, headless = false, shortcutModal, placement = 'center', showTrail = false, container, maskClassName, rootClassName,
 }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null)
   const rightPanel = useContext(RightPanelContext)
@@ -170,8 +176,8 @@ export function Modal({
   }
 
   const overlay = (
-    <div className={css.root} data-placement={placement} data-contained={container != null || undefined} role="presentation" onKeyDownCapture={onKeyDownCapture}>
-      <div className={css.mask} aria-hidden="true" onClick={onClose} />
+    <div className={clsx(css.root, rootClassName)} data-placement={placement} data-contained={container != null || undefined} role="presentation" onKeyDownCapture={onKeyDownCapture}>
+      <div className={clsx(css.mask, maskClassName)} aria-hidden="true" onClick={onClose} />
       <div
         ref={dialog}
         tabIndex={-1}

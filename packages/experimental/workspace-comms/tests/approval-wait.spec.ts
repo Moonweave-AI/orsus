@@ -14,9 +14,8 @@ interface Item {
   from: { kind: string; resident?: string }
 }
 
-function comms(items: Item[], waiting: { agentId: string; phase: string }[] = [], members = [{ kind: 'human', principal: 'ada' }]): CommsContext {
+function comms(items: Item[], members = [{ kind: 'human', principal: 'ada' }]): CommsContext {
   return {
-    liveActivities: () => waiting,
     chat: {
       channel: () => ({ members: [{ kind: 'agent', resident: 'scout' }, ...members] }),
       postMessage: () => Promise.resolve({
@@ -29,7 +28,7 @@ function comms(items: Item[], waiting: { agentId: string; phase: string }[] = []
     registry: { getPrincipal: () => undefined, listMembers: () => [], listSpaces: () => [] },
     revs: { bump: () => 1 },
     workspace: { announce: () => {}, registerAction: () => () => {} },
-    limits: { inboxWindow: 10 },
+    limits: { inboxWindow: 10, agentsAtOnce: 3, turnSilenceMs: 180_000, toolSilenceMs: 1_800_000 },
     now: () => 1,
   } as never
 }
@@ -37,9 +36,9 @@ function comms(items: Item[], waiting: { agentId: string; phase: string }[] = []
 const asks = (context: Context, c: CommsContext, sessionId = 'sess') => isAwaitingApproval(context, c, 'ch', 'scout', sessionId)
 
 describe('whether a turn waits for a person', () => {
-  it('is true while the channel shows the agent waiting for approval', () => {
-    expect(isAwaitingApproval(new Context(), comms([], [{ agentId: 'scout', phase: 'waiting-approval' }]), 'ch', 'scout', undefined)).toBe(true)
-    expect(isAwaitingApproval(new Context(), comms([], [{ agentId: 'maker', phase: 'waiting-approval' }]), 'ch', 'scout', undefined)).toBe(false)
+  it('is false for a turn that has no Session yet', () => {
+    const c = comms([{ state: 'open', kind: 'approval', toolCall: { sessionId: 'sess' }, from: { kind: 'human' } }])
+    expect(isAwaitingApproval(new Context(), c, 'ch', 'scout', undefined)).toBe(false)
   })
 
   it('is true while the approval service holds a request of the session', () => {
@@ -51,12 +50,12 @@ describe('whether a turn waits for a person', () => {
 
   it.each([
     ['an approval of this session', { state: 'open', kind: 'approval', toolCall: { sessionId: 'sess' }, from: { kind: 'human' } }, true],
-    ['a draft from the agent', { state: 'open', kind: 'draft', from: { kind: 'agent', resident: 'scout' } }, true],
-    ['a proposal from the agent', { state: 'open', kind: 'proposal', from: { kind: 'agent', resident: 'scout' } }, true],
-    ['a requisition from the agent', { state: 'open', kind: 'requisition', from: { kind: 'agent', resident: 'scout' } }, true],
-    ['another agent\'s approval', { state: 'open', kind: 'approval', from: { kind: 'agent', resident: 'maker' } }, false],
-    ['a question that needs no decision', { state: 'open', kind: 'mention', from: { kind: 'agent', resident: 'scout' } }, false],
-    ['a decided approval', { state: 'approved', kind: 'approval', from: { kind: 'agent', resident: 'scout' } }, false],
+    ['a draft of this session', { state: 'open', kind: 'draft', toolCall: { sessionId: 'sess' }, from: { kind: 'agent', resident: 'scout' } }, true],
+    ['a requisition of this session', { state: 'open', kind: 'requisition', toolCall: { sessionId: 'sess' }, from: { kind: 'agent', resident: 'scout' } }, true],
+    ['the same agent\'s approval in another session', { state: 'open', kind: 'approval', toolCall: { sessionId: 'elsewhere' }, from: { kind: 'agent', resident: 'scout' } }, false],
+    ['a proposal of the agent that holds no tool call', { state: 'open', kind: 'proposal', from: { kind: 'agent', resident: 'scout' } }, false],
+    ['a mention, which needs no decision', { state: 'open', kind: 'mention', toolCall: { sessionId: 'sess' }, from: { kind: 'agent', resident: 'scout' } }, false],
+    ['a decided approval', { state: 'approved', kind: 'approval', toolCall: { sessionId: 'sess' }, from: { kind: 'agent', resident: 'scout' } }, false],
   ] as const)('reads a member\'s inbox: %s', (_label, item, waiting) => {
     expect(asks(new Context(), comms([item]))).toBe(waiting)
   })
@@ -67,19 +66,29 @@ describe('whether a turn waits for a person', () => {
     expect(asks(new Context(), c)).toBe(false)
   })
 
+  it('counts a request raised by a subagent of the turn', () => {
+    const ctx = new Context()
+    ctx.provide('sessions', { get: (id: string) => id === 'child' ? { header: { parentSession: 'sess' } } : undefined } as never)
+    const open = { state: 'open', kind: 'approval', toolCall: { sessionId: 'child' }, from: { kind: 'agent', resident: 'scout' } }
+    expect(asks(ctx, comms([open]))).toBe(true)
+  })
+
   it('looks only at the inboxes of people in the channel', () => {
-    const open = { state: 'open', kind: 'approval', from: { kind: 'agent', resident: 'scout' } }
-    expect(asks(new Context(), comms([open], [], []))).toBe(false)
+    const open = { state: 'open', kind: 'approval', toolCall: { sessionId: 'sess' }, from: { kind: 'agent', resident: 'scout' } }
+    expect(asks(new Context(), comms([open], []))).toBe(false)
   })
 })
 
 describe('the mission turn watchdog', () => {
   afterEach(() => { vi.useRealTimers() })
 
-  it('keeps waiting while a person has not answered, and times the turn out otherwise', async () => {
+  it('keeps waiting while a person has not answered, and otherwise cancels the silent turn', async () => {
     vi.useFakeTimers()
-    const waiting = [{ agentId: 'scout', phase: 'waiting-approval' }]
-    const scheduler = createMissionScheduler(new Context(), comms([], waiting))
+    const items: Item[] = [{ state: 'open', kind: 'approval', toolCall: { sessionId: 'sess' }, from: { kind: 'human' } }]
+    const cancel = vi.fn()
+    const ctx = new Context()
+    ctx.provide('agents', { get: () => ({ status: 'running', cancel }) } as never)
+    const scheduler = createMissionScheduler(ctx, comms(items))
     await scheduler.startMission({
       channelId: ChannelId('ch'),
       spaceId: 'sp',
@@ -91,9 +100,11 @@ describe('the mission turn watchdog', () => {
     })
     await vi.advanceTimersByTimeAsync(180_000)
     expect(scheduler.blackboard('ch')?.findings).toEqual([])
-    waiting.length = 0
-    await vi.advanceTimersByTimeAsync(180_000)
+    expect(cancel).not.toHaveBeenCalled()
+    items.length = 0
+    await vi.advanceTimersByTimeAsync(360_000)
     expect(scheduler.blackboard('ch')?.findings[0]?.summary).toBe('(turn timed out)')
+    expect(cancel).toHaveBeenCalledWith({ kind: 'user' })
     scheduler.dispose()
   })
 })

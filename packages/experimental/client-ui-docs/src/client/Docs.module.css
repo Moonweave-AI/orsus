@@ -185,7 +185,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .sideIcon { display: flex; flex: none; color: var(--dsw-text-3); }
 .sideLabel { flex: 1; min-width: 0; }
 .sideRename { flex: 1; min-width: 0; height: 22px; padding: 0 6px; border: 1px solid var(--dsw-accent); border-radius: var(--dsw-radius-4); background: var(--dsw-bg-canvas); color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); outline: 0; }
-.sideActs:not(.sideRow:hover *, .sideRow:focus-visible *, .sideRow:has(:focus-visible) *, :has([aria-expanded='true'])) { display: none; }
+.sideActs:not(.sideRow:hover *, .sideRow:focus-visible *, .sideRow:has(:focus-visible) :where(.sideActs), [data-menu-open]) { display: none; }
 .sideActs { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; opacity: 0; pointer-events: none; background: linear-gradient(90deg, transparent 0%, var(--dsw-bg-canvas) 24%); transition: opacity var(--dsw-dur-color); }
 .sideRow:hover .sideActs, .sideRow:focus-visible .sideActs, .sideRow:has(:focus-visible) .sideActs { opacity: 1; pointer-events: auto; background: linear-gradient(90deg, transparent 0%, var(--dsw-state-hover) 24%); }
 .sideRow[data-sel='true']:hover .sideActs, .sideRow[data-sel='true']:focus-within .sideActs { background: linear-gradient(90deg, transparent 0%, var(--dsw-state-selected) 24%); }
@@ -719,9 +719,9 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 /* The editor row is the callout's box. */
 .main [data-be-row][data-type='rich_callout'] { margin: 4px 0; padding: 10px 12px; border-radius: var(--dsw-radius-8); background: var(--dsw-state-hover); }
 .nbCallout { position: relative; display: flex; align-items: flex-start; gap: 6px; width: 100%; }
-.main [data-be-row][data-type='rich_callout']:has([data-callout-tone='tip']) { background: var(--dsw-success-bg); color: var(--dsw-success-fg); }
-.main [data-be-row][data-type='rich_callout']:has([data-callout-tone='warning']) { background: var(--dsw-warn-bg); color: var(--dsw-warn-fg); }
-.main [data-be-row][data-type='rich_callout']:has([data-callout-tone='danger']) { background: var(--dsw-danger-bg); color: var(--dsw-danger-fg); }
+.main [data-be-row][data-type='rich_callout'][data-callout-row-tone='tip'] { background: var(--dsw-success-bg); color: var(--dsw-success-fg); }
+.main [data-be-row][data-type='rich_callout'][data-callout-row-tone='warning'] { background: var(--dsw-warn-bg); color: var(--dsw-warn-fg); }
+.main [data-be-row][data-type='rich_callout'][data-callout-row-tone='danger'] { background: var(--dsw-danger-bg); color: var(--dsw-danger-fg); }
 .table .mention { white-space: nowrap; gap: 8px; height: auto; padding: 0; vertical-align: top; background: transparent; font-weight: var(--dsw-font-weight-regular); }
 /* A phone's columns are narrower than most names, which wrap instead of covering the next cell. */
 @media (max-width: 480px) {

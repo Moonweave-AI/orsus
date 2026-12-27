@@ -1,8 +1,8 @@
 /**
  * Automatic remote helper bootstrap for fresh Linux/macOS SSH servers:
- * uses a pre-installed helper when present, uploads a lightweight zero-dependency
- * Node ESM helper over SSH stdin when Node is available, or falls back to a direct
- * POSIX `ssh` command adapter when Node is absent.
+ * uses a pre-installed helper when present, otherwise uploads a lightweight zero-dependency
+ * Node ESM helper over SSH stdin, bringing the pinned Node.js to a server that has none, and serves
+ * files only through a direct POSIX `ssh` command adapter when the server cannot run it.
  * @module @moonweaveai/orsus-ssh/bootstrap
  */
 
@@ -13,7 +13,6 @@ import { z } from 'zod'
 import {
   RemoteOperationError,
   SSH_PROTOCOL_VERSION,
-  type HelperHello,
   type HelperLaunch,
   type RemoteHelperConnection,
   type RemoteHelperPtcLaunch,
@@ -21,6 +20,15 @@ import {
 } from '@moonweaveai/orsus-remote-helper'
 import { createAskpassSession, type SshAskpassSession } from './askpass.ts'
 import { execSshCommand, probeHost, type SshCommandExecutor, type SshHostProbeResult, type SshHostProbeTarget } from './probe.ts'
+import {
+  describeRuntimeLimit,
+  installRemoteRuntime,
+  runtimeSystemOf,
+  shellCommand,
+  type RemoteRuntimeSource,
+  type SshRuntimeLimit,
+  type SshSetupProgress,
+} from './node-runtime.ts'
 import { buildSshArgs, quotePosixShellArg, sshBinaryForPlatform } from './transport.ts'
 
 /**
@@ -806,6 +814,10 @@ export interface SshBootstrapTarget extends SshHostProbeTarget {
   readonly ptcBootstrap?: string | undefined
   /** Pre-computed probe result to avoid a redundant round-trip when the caller already probed. */
   readonly probe?: SshHostProbeResult | undefined
+  /** Brings the pinned Node.js to a server that has none; without it such a server serves files only. */
+  readonly runtime?: RemoteRuntimeSource | undefined
+  /** Observes the steps of preparing the server. */
+  readonly onProgress?: ((progress: SshSetupProgress) => void) | undefined
 }
 
 /** Result of bootstrapping or locating a helper on an SSH host. */
@@ -828,7 +840,12 @@ export type SshBootstrapResult =
     readonly mode: 'posix-fallback'
     readonly connection: RemoteHelperConnection
     readonly workspace: string
+    /** Why the server cannot run the helper. */
+    readonly limit: SshRuntimeLimit
   }
+
+/** The line that separates the account's own shell output from the output of a command. */
+const OUTPUT_START = 'orsus-output-begins'
 
 /**
  * Direct POSIX `ssh` command adapter implementing {@link RemoteHelperConnection} when a remote
@@ -836,7 +853,7 @@ export type SshBootstrapResult =
  */
 export class PosixSshFallbackConnection implements RemoteHelperConnection {
   /** Synthetic handshake coordinates matching {@link SSH_PROTOCOL_VERSION}. */
-  readonly ready: Promise<HelperHello>
+  readonly ready: RemoteHelperConnection['ready']
   private disposed = false
   private readonly textStreams = new Map<string, { readonly text: string; sent: boolean }>()
   private streamSeq = 0
@@ -852,6 +869,8 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
     private readonly workspace: string,
     platform: 'linux' | 'darwin' = 'linux',
     private readonly executor: SshCommandExecutor = execSshCommand,
+    /** Why the server cannot run the helper, named when a command or terminal is refused. */
+    readonly limit: SshRuntimeLimit = { reason: 'no-node' },
   ) {
     this.ready = Promise.resolve({
       protocol: SSH_PROTOCOL_VERSION,
@@ -862,12 +881,14 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
       executable: '/bin/sh',
       root: '/tmp/orsus-posix-fallback',
       workspace,
+      // Without the detail, which is the server's own words.
+      notice: describeRuntimeLimit(target.host, { reason: limit.reason }),
     })
   }
 
   /** PTC execution requires a Node runtime or embedded helper on the remote host. */
   get ptcLaunch(): RemoteHelperPtcLaunch {
-    throw new Error('POSIX SSH fallback connection has no remote Node runtime for PTC execution')
+    throw new Error(describeRuntimeLimit(this.target.host, this.limit))
   }
 
   /**
@@ -887,7 +908,7 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
 
   /** Raw stream forwarding is unsupported in the node-less POSIX fallback adapter. */
   connectStream(_endpoint: SshStreamEndpoint, _signal?: AbortSignal): Promise<Socket> {
-    return Promise.reject(new Error('Stream forwarding requires a Node or executable helper on the remote SSH host'))
+    return Promise.reject(new Error(describeRuntimeLimit(this.target.host, this.limit)))
   }
 
   /** Mark the fallback adapter closed; idempotent. */
@@ -896,13 +917,21 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
     return Promise.resolve()
   }
 
+  /** Run a command whose standard output is data, without what the account's shell scripts print before it. */
+  private async readRemote(command: string, signal?: AbortSignal): Promise<string> {
+    const output = await this.runRemote(`echo ${OUTPUT_START}; ${command}`, signal)
+    const start = output.indexOf(`${OUTPUT_START}\n`)
+    if (start < 0) throw new RemoteOperationError('The SSH host did not return the output of the command', 'FS_IO_ERROR')
+    return output.slice(start + OUTPUT_START.length + 1)
+  }
+
   private async runRemote(command: string, signal?: AbortSignal, stdin?: string): Promise<string> {
     const platform = this.target.platform ?? process.platform
     const binary = sshBinaryForPlatform(platform, this.target.sshBinary)
     let askpass: SshAskpassSession | undefined
     try {
       if (this.target.resolveSecret !== undefined) {
-        askpass = await createAskpassSession(this.target.resolveSecret, { platform })
+        askpass = await createAskpassSession(this.target.resolveSecret, { platform, connection: this.target })
       }
       const args = buildSshArgs({
         ...this.target,
@@ -911,7 +940,7 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
         remoteCommand: command,
       })
       const env = askpass === undefined ? undefined : { ...process.env, ...askpass.env }
-      const output = await this.executor(binary, args, {
+      const output = await this.executor(binary, [...askpass?.args ?? [], ...args], {
         stdin,
         timeoutMs: this.target.timeoutMs ?? 30_000,
         signal,
@@ -949,6 +978,9 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
   private async dispatch(method: string, raw: unknown, signal?: AbortSignal): Promise<unknown> {
     if (method === 'heartbeat' || method === 'close') return null
     if (method === 'terminal.environment') return { platform: 'posix', defaultShell: '/bin/sh' }
+    if (method.startsWith('process.') || method.startsWith('terminal.')) {
+      throw new RemoteOperationError(describeRuntimeLimit(this.target.host, this.limit), 'SUBPROCESS_UNAVAILABLE')
+    }
     if (method === 'fs.resolve') {
       const input = z.object({ path: z.string(), cwd: z.string().optional() }).parse(raw)
       const base = input.cwd ?? this.workspace
@@ -971,7 +1003,7 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
         `elif test -e ${q}; then echo "other:0";`,
         'else echo "absent:0"; fi',
       ].join(' ')
-      const line = (await this.runRemote(script, signal)).trim()
+      const line = (await this.readRemote(shellCommand(script), signal)).trim()
       const [type = 'absent', sizeRaw = '0'] = line.split(':')
       if (type === 'absent') return null
       return { version: `posix:${sizeRaw}`, type, size: Number(sizeRaw) || 0 }
@@ -980,7 +1012,7 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
       const { target } = z.object({ target: z.object({ targetKey: z.string() }) }).parse(raw)
       const q = quotePosixShellArg(target.targetKey)
       const script = `ls -1A ${q} | while IFS= read -r n; do p=${q}/"$n"; if test -d "$p"; then t=directory; elif test -f "$p"; then t=file; else t=other; fi; printf '%s\\t%s\\n' "$t" "$n"; done`
-      const out = await this.runRemote(script, signal)
+      const out = await this.readRemote(shellCommand(script), signal)
       return out
         .split(/\r?\n/u)
         .filter(line => line.length > 0)
@@ -1003,11 +1035,11 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
     }
     if (method === 'fs.readText') {
       const { target } = z.object({ target: z.object({ targetKey: z.string() }) }).parse(raw)
-      return this.runRemote(`cat -- ${quotePosixShellArg(target.targetKey)}`, signal)
+      return this.readRemote(`cat -- ${quotePosixShellArg(target.targetKey)}`, signal)
     }
     if (method === 'fs.stream') {
       const { target } = z.object({ target: z.object({ targetKey: z.string() }) }).parse(raw)
-      const text = await this.runRemote(`cat -- ${quotePosixShellArg(target.targetKey)}`, signal)
+      const text = await this.readRemote(`cat -- ${quotePosixShellArg(target.targetKey)}`, signal)
       const id = `posix-stream-${++this.streamSeq}`
       this.textStreams.set(id, { text, sent: false })
       return id
@@ -1036,7 +1068,7 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
       }).parse(raw)
       this.enforcePolicy(input.target.targetKey, input.policy)
       const q = quotePosixShellArg(input.target.targetKey)
-      const before = await this.runRemote(`cat -- ${q}`, signal)
+      const before = await this.readRemote(`cat -- ${q}`, signal)
       if (!before.includes(input.edit.oldString)) {
         throw new RemoteOperationError('Edit target not found', 'FS_EDIT_NOT_FOUND')
       }
@@ -1048,7 +1080,7 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
     }
     if (method === 'fs.readBytes') {
       const { target } = z.object({ target: z.object({ targetKey: z.string() }) }).parse(raw)
-      const encoded = await this.runRemote(`base64 < ${quotePosixShellArg(target.targetKey)} | tr -d '\\n'`, signal)
+      const encoded = await this.readRemote(`base64 < ${quotePosixShellArg(target.targetKey)} | tr -d '\\n'`, signal)
       return encoded.trim()
     }
     if (method === 'fs.write') {
@@ -1108,7 +1140,7 @@ export class PosixSshFallbackConnection implements RemoteHelperConnection {
     }
     if (method === 'executable') {
       const { command } = z.object({ command: z.string() }).parse(raw)
-      const resolved = (await this.runRemote(`command -v -- ${quotePosixShellArg(command)}`, signal)).trim()
+      const resolved = (await this.readRemote(`command -v -- ${quotePosixShellArg(command)}`, signal)).trim()
       if (!resolved.startsWith('/')) {
         throw new RemoteOperationError(`Executable not found: ${command}`, 'SUBPROCESS_EXECUTABLE_NOT_FOUND')
       }
@@ -1133,6 +1165,7 @@ export async function bootstrapRemoteHelper(
   executor: SshCommandExecutor = execSshCommand,
 ): Promise<SshBootstrapResult> {
   signal?.throwIfAborted()
+  target.onProgress?.({ stage: 'examine' })
   const probe = target.probe ?? await probeHost(target, signal, executor)
   if (!probe.ok) {
     throw new Error(`SSH host "${target.host}" is unreachable: ${probe.error ?? 'probe failed'}`)
@@ -1140,11 +1173,16 @@ export async function bootstrapRemoteHelper(
 
   const platform = target.platform ?? process.platform
   const binary = sshBinaryForPlatform(platform, target.sshBinary)
-  const runCommand = async (remoteCommand: string, stdin?: string): Promise<string> => {
+  const runCommand = async (
+    remoteCommand: string,
+    stdin?: string | Uint8Array,
+    onStdinProgress?: (sent: number, total: number) => void,
+    stop: AbortSignal | undefined = signal,
+  ): Promise<string> => {
     let askpass: SshAskpassSession | undefined
     try {
       if (target.resolveSecret !== undefined) {
-        askpass = await createAskpassSession(target.resolveSecret, { platform })
+        askpass = await createAskpassSession(target.resolveSecret, { platform, connection: target })
       }
       const args = buildSshArgs({
         ...target,
@@ -1153,11 +1191,13 @@ export async function bootstrapRemoteHelper(
         remoteCommand,
       })
       const env = askpass === undefined ? undefined : { ...process.env, ...askpass.env }
-      const output = await executor(binary, args, {
+      const output = await executor(binary, [...askpass?.args ?? [], ...args], {
         stdin,
-        timeoutMs: target.timeoutMs ?? 20_000,
-        signal,
+        // A large transfer on a slow line has no total deadline; keepalives end a dead connection.
+        ...(stdin instanceof Uint8Array ? {} : { timeoutMs: target.timeoutMs ?? 20_000 }),
+        signal: stop,
         env,
+        ...(onStdinProgress === undefined ? {} : { onStdinProgress }),
       })
       if (output.exitCode !== 0) {
         throw new Error(output.stderr.trim() || `SSH bootstrap command failed with code ${String(output.exitCode)}`)
@@ -1170,7 +1210,7 @@ export async function bootstrapRemoteHelper(
 
   const resolvedWorkspace = target.remoteWorkdir !== undefined && target.remoteWorkdir.startsWith('/')
     ? target.remoteWorkdir
-    : (await runCommand('pwd')).trim() || '/tmp'
+    : probe.workdir ?? ((await runCommand('echo; pwd')).trim().replace(/^[\s\S]*\n/u, '') || '/tmp')
 
   const upload = async (name: string, source: string, hash: string): Promise<string> => {
     const installScript = [
@@ -1179,10 +1219,10 @@ export async function bootstrapRemoteHelper(
       `target="$dir/${name}-${hash.slice(0, 16)}.mjs"`,
       'tmp="$target.$$.tmp"',
       'cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$target"',
-      'printf "%s\\n" "$target"',
+      'printf "\\n%s\\n" "$target"',
     ].join(' && ')
     // A login script may print before the last line, which is the path.
-    const uploadedPath = (await runCommand(installScript, source)).trim().replace(/^[\s\S]*\n/u, '')
+    const uploadedPath = (await runCommand(shellCommand(installScript), source)).trim().replace(/^[\s\S]*\n/u, '')
     if (!uploadedPath.startsWith('/')) {
       throw new Error('SSH helper bootstrap did not return an absolute remote script path')
     }
@@ -1194,23 +1234,39 @@ export async function bootstrapRemoteHelper(
     return { kind: 'node-script', node, bootstrapPath: await upload('ptc-worker', target.ptcBootstrap, bootstrapHash), bootstrapHash }
   }
 
-  if (target.helperPath !== undefined && target.helperHash !== undefined && probe.hasHelper) {
-    const launch: HelperLaunch = target.helperPath.endsWith('.js') || target.helperPath.endsWith('.mjs')
-      ? await nodeLaunch(probe.nodePath ?? '/usr/bin/node')
-      : { kind: 'executable' }
-    return {
-      mode: 'installed',
-      launch,
-      helper: target.helperPath,
-      helperHash: target.helperHash,
-      workspace: resolvedWorkspace,
+  const installed = target.helperPath !== undefined && target.helperHash !== undefined && probe.hasHelper
+    ? { path: target.helperPath, hash: target.helperHash }
+    : undefined
+  const script = installed === undefined || installed.path.endsWith('.js') || installed.path.endsWith('.mjs')
+  let node = probe.nodePath
+  let limit: SshRuntimeLimit = { reason: 'no-node' }
+  if (script && node === undefined) {
+    if (target.runtime === undefined) {
+      const system = runtimeSystemOf(probe)
+      if (typeof system !== 'string') limit = system
+    } else {
+      const brought = await installRemoteRuntime({
+        server: JSON.stringify([target.username, target.host, target.port, target.proxyJump]),
+        facts: probe,
+        source: target.runtime,
+        run: runCommand,
+        signal,
+        onProgress: target.onProgress,
+      })
+      if ('node' in brought) node = brought.node
+      else limit = brought.limit
     }
   }
 
-  if (probe.hasNode && probe.nodePath !== undefined) {
+  if (installed !== undefined) {
+    const launch: HelperLaunch = script ? await nodeLaunch(node ?? '/usr/bin/node') : { kind: 'executable' }
+    return { mode: 'installed', launch, helper: installed.path, helperHash: installed.hash, workspace: resolvedWorkspace }
+  }
+
+  if (node !== undefined) {
     const [helper, launch] = await Promise.all([
       upload('ssh-helper', REMOTE_NODE_HELPER_SOURCE, REMOTE_NODE_HELPER_HASH),
-      nodeLaunch(probe.nodePath),
+      nodeLaunch(node),
     ])
     return {
       mode: 'bootstrapped-node',
@@ -1224,7 +1280,8 @@ export async function bootstrapRemoteHelper(
   const remotePlatform = probe.remoteOs?.toLowerCase().includes('darwin') ? 'darwin' : 'linux'
   return {
     mode: 'posix-fallback',
-    connection: new PosixSshFallbackConnection(target, resolvedWorkspace, remotePlatform, executor),
+    connection: new PosixSshFallbackConnection(target, resolvedWorkspace, remotePlatform, executor, limit),
     workspace: resolvedWorkspace,
+    limit,
   }
 }

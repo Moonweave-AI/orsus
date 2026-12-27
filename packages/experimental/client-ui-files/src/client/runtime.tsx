@@ -131,7 +131,8 @@ export interface FilesRuntime {
   readonly linkedDirectories?: () => Promise<LinkedDirectory[]>
   /** Direct children authorized by the Host. */
   readonly browseLinked?: (mountId: string, relativePath: string) => Promise<{
-    entries: readonly { name: string; relativePath: string; kind: string }[]
+    /** `problem` names why the Host could not read an entry's details. */
+    entries: readonly { name: string; relativePath: string; kind: string; problem?: string }[]
     truncated: boolean
   }>
   /** Read the authorized source for an in-app preview. */

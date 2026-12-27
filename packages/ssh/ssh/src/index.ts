@@ -37,8 +37,11 @@ export {
   createAskpassSession,
   type SshAskpassOptions,
   type SshAskpassSession,
+  type SshAskpassConnection,
+  type SshHostKeyQuestion,
   type SshSecretResolver,
 } from './askpass.ts'
+export { readHostKey } from './host-key.ts'
 export {
   buildProbeCommand,
   execSshCommand,
@@ -50,6 +53,20 @@ export {
   type SshHostProbeResult,
   type SshHostProbeTarget,
 } from './probe.ts'
+export {
+  HELPER_NODE_REQUIREMENT,
+  REMOTE_NODE_PIN,
+  describeRuntimeLimit,
+  helperRunsOn,
+  runtimeSystemOf,
+  type RemoteRuntimePin,
+  type RemoteRuntimeSource,
+  type RemoteRuntimeSystem,
+  type RemoteSystemFacts,
+  type SshRuntimeLimit,
+  type SshRuntimeLimitReason,
+  type SshSetupProgress,
+} from './node-runtime.ts'
 export {
   PosixSshFallbackConnection,
   REMOTE_NODE_HELPER_HASH,
@@ -85,6 +102,10 @@ export interface Config {
   knownHostsFile?: string
   /** Optional ProxyJump bastion specification (`-J`). */
   proxyJump?: string
+  /** OpenSSH client config file (`-F`); defaults to the person's own configuration. */
+  sshConfigFile?: string
+  /** Sign-in the person chose; without it OpenSSH and its configuration decide. */
+  authentication?: 'password' | 'key'
   /** Host key verification policy (`'yes'` or `'accept-new'`); defaults to `'yes'`. */
   strictHostKeyChecking?: SshStrictHostKeyChecking
   /** Whether to forward the local SSH agent; defaults to `false`. */
@@ -147,6 +168,8 @@ const configValidationSchema = z.object({
   identityFile: z.string().min(1).refine(v => !v.startsWith('-') && !/[\r\n\0]/u.test(v)).optional(),
   knownHostsFile: z.string().min(1).optional(),
   proxyJump: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.:@,-]*$/).optional(),
+  sshConfigFile: z.string().min(1).optional(),
+  authentication: z.enum(['password', 'key']).optional(),
   strictHostKeyChecking: z.enum(['yes', 'accept-new']).optional(),
   forwardAgent: z.boolean().optional(),
   keepaliveSeconds: z.number().int().min(1).max(3600).optional(),
@@ -242,6 +265,8 @@ export class SshConnection extends Service implements RemoteHelperConnection {
         identityFile: validated.identityFile,
         knownHostsFile: validated.knownHostsFile,
         proxyJump: validated.proxyJump,
+        sshConfigFile: validated.sshConfigFile,
+        authentication: validated.authentication,
         strictHostKeyChecking: validated.strictHostKeyChecking,
         forwardAgent: validated.forwardAgent,
         keepaliveSeconds: validated.keepaliveSeconds,

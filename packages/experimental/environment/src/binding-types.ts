@@ -71,6 +71,8 @@ export interface EnvironmentFacts {
   readonly display: EnvironmentDisplay
   /** Egress policy summary. */
   readonly egress: EnvironmentEgressSummary
+  /** A limit of the environment that the Agent must know before its first command. */
+  readonly notice?: string | undefined
 }
 
 /** Structured reason an isolated binding degraded gracefully to the Host world. */

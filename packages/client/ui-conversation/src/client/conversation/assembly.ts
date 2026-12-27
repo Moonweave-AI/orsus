@@ -143,13 +143,12 @@ class BoundConversation implements ConversationBinding {
     if (publication === 'none') return
     if (publication === 'animation-frame' && typeof requestAnimationFrame === 'function') {
       if (this.cancelPending !== undefined) return
-      // Cross three paint opportunities before publishing high-frequency stream updates.
+      // Cross two paint opportunities before publishing high-frequency stream updates; the Session
+      // already delivers live chunks once per frame, so materialization runs every third frame.
       this.cancelPending = requestNextFrame(() => {
         this.cancelPending = requestNextFrame(() => {
-          this.cancelPending = requestNextFrame(() => {
-            this.cancelPending = undefined
-            this.flush()
-          })
+          this.cancelPending = undefined
+          this.flush()
         })
       })
       return

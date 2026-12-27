@@ -423,3 +423,61 @@ describe('direct-message route', () => {
     await expect(h.ctx.duties.ledger(ada)).resolves.toHaveLength(1)
   })
 })
+
+describe('a delivery that must not wait or must not start', () => {
+  it('starts the turn without memory when recall exceeds its budget, says so, and aborts the recall', async () => {
+    let seen: AbortSignal | undefined
+    let deadline: number | undefined
+    const h = await boot({ memoryRecallBudgetMs: 100 }, {
+      recall: (query) => {
+        seen = query.signal
+        deadline = query.deadlineMs
+        return new Promise<readonly MemoryItem[]>(() => {})
+      },
+    })
+    const decision = await h.ctx.duties.deliverDirectMessage(direct('m1'))
+    expect(decision).toMatchObject({ decision: 'activated', withoutMemory: true })
+    expect(deadline).toBe(100)
+    expect(seen?.aborted).toBe(true)
+    expect(h.injected.map(message => message.content)).toEqual([[{
+      type: 'text', text: '[resident:memory] Memory did not answer within 0.1 s. This turn starts without recalled memory.',
+    }]])
+    expect(h.queued).toHaveLength(1)
+    const [row] = await h.ctx.duties.ledger(ada, { directMessages: true })
+    expect(row?.decision).not.toHaveProperty('withoutMemory')
+  })
+
+  it('queues nothing when the caller cancels while memory is being recalled', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    const h = await boot({}, {
+      recall: () => {
+        entered.resolve(undefined)
+        return new Promise<readonly MemoryItem[]>(() => {})
+      },
+    })
+    const abort = new AbortController()
+    const delivery = h.ctx.duties.deliverDirectMessage({ ...direct('m1'), signal: abort.signal })
+    await entered.promise
+    abort.abort()
+    await expect(delivery).resolves.toMatchObject({
+      decision: 'dropped', reason: 'lifecycle', message: 'The delivery was cancelled before the turn started.',
+    })
+    expect(h.queued).toEqual([])
+    expect(h.injected).toEqual([])
+  })
+
+  it('queues nothing for a cancelled event delivery and still retries deferred events that carry only a signal', async () => {
+    const h = await boot()
+    h.setResident({ chatDuty: true })
+    h.ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: true,
+    }))))
+    const abort = new AbortController()
+    abort.abort()
+    await expect(h.ctx.duties.deliver({
+      id: TriggerEventId('chat:g1'), kind: 'chat', origin: { source: 'space-chat', ref: 'group-1' }, trust: 'verified',
+      dedupeKey: 'g1', occurredAt: h.clock.now(), payload: [], targets: [ada],
+    }, { signal: abort.signal })).resolves.toMatchObject({ decision: 'dropped', reason: 'lifecycle' })
+    expect(h.queued).toEqual([])
+  })
+})

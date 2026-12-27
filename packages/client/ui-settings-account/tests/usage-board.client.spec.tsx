@@ -72,6 +72,27 @@ describe('UsageBoard', () => {
     expect(models.getAllByRole('term').map(row => row.textContent)).toEqual(['a', 'b', 'c', en.usageOthers])
   })
 
+  it('shows the first numbers while older sessions are still read', async () => {
+    const rest = Promise.withResolvers<UsageReport>()
+    const load = vi.fn<() => Promise<UsageReport>>()
+      .mockResolvedValueOnce({ points: [], calls: [], messages: [], pending: 3 })
+      .mockResolvedValueOnce({ points: [point(at(1), { model: 'a', output: 5 })], calls: [], messages: [], pending: 2 })
+      .mockReturnValueOnce(rest.promise)
+    render(<UsageBoard loadUsage={load} t={makeT(en)} />)
+    expect(await screen.findByText(en.usageReading)).toBeTruthy()
+    expect(screen.queryByText(en.usageEmpty)).toBeNull()
+    rest.resolve({ points: [point(at(1), { model: 'a', output: 9 })], calls: [], messages: [] })
+    await waitFor(() => { expect(screen.queryByText(en.usageReading)).toBeNull() })
+    expect(load).toHaveBeenCalledTimes(3)
+  })
+
+  it('stops asking when no further session could be read', async () => {
+    const load = vi.fn(() => Promise.resolve({ points: [], calls: [], messages: [], pending: 1 }))
+    render(<UsageBoard loadUsage={load} t={makeT(en)} />)
+    expect(await screen.findByText(en.usageEmpty)).toBeTruthy()
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
   it('says when usage cannot be read and tries again', async () => {
     const load = vi.fn<() => Promise<UsageReport>>().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ points: [], calls: [], messages: [] })
     render(<UsageBoard loadUsage={load} t={makeT(en)} />)

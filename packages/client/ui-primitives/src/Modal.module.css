@@ -21,7 +21,7 @@
 .mask {
   position: absolute;
   inset: var(--dsw-frame-chrome-top, 0px) 0 0;
-  /* A dialog that needs another backdrop sets --dsw-modal-scrim on this overlay. */
+  /* A dialog that needs another backdrop sets --dsw-modal-scrim through maskClassName. */
   background: var(--dsw-modal-scrim, var(--dsw-alias-bg-mask-1));
   animation: maskIn var(--dsw-dur-md) var(--dsw-ease-standard);
   /* A layer of its own, also at rest: the shadow of the dialog blends over the finished backdrop. */

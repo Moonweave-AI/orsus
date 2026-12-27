@@ -1620,3 +1620,17 @@ describe('running facts without UI reminders', () => {
     expect(manager.getListSnapshot()).not.toHaveProperty('current')
   })
 })
+
+describe('unreadable stored Sessions', () => {
+  it('carries what the last list left out and drops it once everything is read again', async ({ mock, remote }) => {
+    const manager = makeManager(mock, remote)
+    onTestFinished(() => manager.dispose())
+    remote.session.list.mockResolvedValueOnce(ok({ items: [], problems: { count: 2 } }))
+    await manager.refreshList()
+    expect(manager.getListSnapshot().problems).toEqual({ count: 2 })
+
+    remote.session.list.mockResolvedValueOnce(ok({ items: [] }))
+    await manager.refreshList()
+    expect(manager.getListSnapshot()).not.toHaveProperty('problems')
+  })
+})

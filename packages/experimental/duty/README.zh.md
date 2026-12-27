@@ -56,6 +56,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `maxConcurrentThreads` | `2` | 每个常驻智能体同时处理的最大工作线程数，超过后针对其他线程的触发会被丢弃。智能体空闲的已打开线程不占名额。 |
 | `ledgerRetentionDays` | `90` | 准入账本条目在清理前保留的天数。 |
 | `memoryRecallLimit` | `10` | 空闲线程收到触发消息时召回的事实数上限。 |
+| `memoryRecallBudgetMs` | `15000` | 召回可使回合延迟的时长。超过后中止召回，回合在没有召回记忆的情况下开始。 |
 
 ### 使用服务
 
@@ -64,7 +65,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | 方法 | 用途 |
 |---|---|
 | `registerSource(source)` | 注册外部或基于定时器的 `TriggerSource`，返回用于停止它的清理函数。 |
-| `deliver(event, options?)` | 运行准入。省略选项时由 Duty 管理静默时段定时器；`{ deferredRedelivery: 'caller' }` 返回延期而不设定时器，由调用方负责重试与恢复。 |
+| `deliver(event, options?)` | 运行准入。省略选项时由 Duty 管理静默时段定时器；`{ deferredRedelivery: 'caller' }` 返回延期而不设定时器，由调用方负责重试与恢复。此处或私信上的 `signal` 已中止时不排入任何内容，事件以 `lifecycle` 丢弃。 |
 | `deliverDirectMessage(message)` | 通过[私信路由](#direct-message-route)准入并排入人发的消息。 |
 | `pause(target, reason, actor)` | 代表 `actor` 为 `'all'`、某个常驻智能体或某个 circle 存储暂停记录。覆盖某个常驻智能体的暂停还会让 `ctx.residents.openThread` 与每日分流以 `ResidentAdmissionDenied` 拒绝它，直到恢复；已打开的轮次继续运行。从 Duty 开始加载到读出已存暂停记录之前，这些调用拒绝所有常驻智能体。Duty 插件开始加载之前没有注册任何暂停检查。 |
 | `resume(target, actor)` | 删除该目标已存储的暂停记录。 |
@@ -163,7 +164,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 
 #### KV Cache 影响
 
-召回得到事实时，本包会另加一条以 `[resident:memory]` 开头并写入日志的消息。触发消息和召回的事实会计入请求 token，并可能影响缓存复用。该消息的来源为 `memory-recall`，信任为 `internal`，若任一召回事实为 `untrusted` 则为 `untrusted`，且从不算作所有者输入。
+召回得到事实时，本包会另加一条以 `[resident:memory]` 开头并写入日志的消息。触发消息和召回的事实会计入请求 token，并可能影响缓存复用。该消息的来源为 `memory-recall`，信任为 `internal`，若任一召回事实为 `untrusted` 则为 `untrusted`，且从不算作所有者输入。召回超过 `memoryRecallBudgetMs` 时，该消息改为写明 `Memory did not answer within <n> s. This turn starts without recalled memory.`，且决定带有 `withoutMemory`。
 
 ## 已知限制与延期工作
 

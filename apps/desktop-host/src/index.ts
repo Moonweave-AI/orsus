@@ -2,7 +2,8 @@
 
 import { delimiter, join } from 'node:path'
 import { inspect } from 'node:util'
-import { DotenvBootstrapError, loadProfileDirectory, reportSkippedBundles } from '@moonweaveai/orsus-app-boot'
+import { DotenvBootstrapError, loadProfileDirectory, reportSkippedBundles, startupProblemOf } from '@moonweaveai/orsus-app-boot'
+import { enableOrsusCompileCache } from '@moonweaveai/orsus/compile-cache'
 import { loadProfileEnvironment, runProfile } from '@moonweaveai/orsus/profile-boot'
 import type {} from '@moonweaveai/orsus-client-connection'
 import type {} from '@moonweaveai/orsus-host-webserver'
@@ -22,6 +23,8 @@ import { installOfficeEngineResolution } from './office-engine.ts'
 const PARENT_DISCONNECT_GRACE_MS = 5_000
 
 async function main(): Promise<void> {
+  // The plugins the profile loads below compile from the cache on a later start.
+  enableOrsusCompileCache()
   const feedChannel = process.argv.at(-1) === DESKTOP_FEED_IPC_ARGUMENT
   const args = process.argv.slice(2, feedChannel ? -1 : undefined)
   const runtimeDir = args[0] as string
@@ -204,9 +207,10 @@ async function reportFatal(error: unknown): Promise<void> {
   const report = error instanceof DotenvBootstrapError ? message : error
   const diagnostic = (typeof report === 'string' ? report : inspect(report, { depth: 4, maxArrayLength: 50 }))
     .slice(0, MAX_FATAL_DIAGNOSTIC_CHARS)
+  const problem = startupProblemOf(error)
   if (process.connected && process.send !== undefined) {
     await new Promise<void>((resolve) => {
-      process.send?.({ type: 'fatal', message, diagnostic }, (sendError) => {
+      process.send?.({ type: 'fatal', message, diagnostic, ...(problem === undefined ? {} : { problem }) }, (sendError) => {
         if (sendError !== null) console.error(sendError)
         resolve()
       })

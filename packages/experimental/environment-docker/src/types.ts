@@ -515,6 +515,11 @@ export type ContainerRuntimeSetupStage =
   'check' | 'install-wsl' | 'restart-required' | 'enable-virtualization' | 'create-distribution' | 'install-engine'
   | 'install-linux-engine' | 'start-engine' | 'download-image' | 'import-image' | 'no-image'
 
+/** A failure of the managed engine's setup that has its own explanation. */
+export type ContainerRuntimeSetupProblem =
+  'wsl-missing' | 'wsl-declined' | 'wsl-install' | 'virtualization' | 'distribution-create' | 'distribution-broken'
+  | 'proxy-unreachable' | 'engine-install' | 'engine-start' | 'image-download' | 'setup-stalled'
+
 /** The setup step in progress, or the one that failed. */
 export interface ContainerRuntimeSetup {
   /** Step. */
@@ -523,6 +528,10 @@ export interface ContainerRuntimeSetup {
   readonly failed?: boolean
   /** Share of a download done, 0 to 100. */
   readonly percent?: number
+  /** Why the step failed, for the settings page to explain. */
+  readonly problem?: ContainerRuntimeSetupProblem
+  /** What the failed program or check reported. */
+  readonly detail?: string
 }
 
 /** Output of a command run inside a container. */

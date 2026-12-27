@@ -480,7 +480,7 @@ it('restores a disable whose publication waits for a restart and reports other p
   const current = ctx.pluginPackages.resolution as ProfileRuntimeResolution
   const next = await current.computeLatestResolution()
   const relinked = vi.spyOn(ProfileRuntimeResolution.prototype, 'computeLatestResolution').mockResolvedValueOnce(new ProfileRuntimeResolution(
-    { installAnchor: '', home: '', profileDir: undefined },
+    { installAnchor: '', home: '', profileDir: undefined, cacheDir: undefined },
     { profilesDir: next.profilesDir, profileDir: next.profileDir, localPackageNames: next.localPackageNames, entries: next.entries,
       linkedRoots: [...next.linkedRoots, { name: 'other', realPath: '/elsewhere' }] },
   ))

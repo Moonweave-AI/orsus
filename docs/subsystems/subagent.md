@@ -636,15 +636,16 @@ getHarnessEnv(id: string): Readonly<Record<string, string>>
 /**
  * Probe all registered harnesses concurrently for binary availability, version,
  * redacted auth readiness, latency, and health state. Uses single-flight deduplication
- * and a 60s TTL cache unless `options.force` is true.
- * @param signal - Optional cancellation signal.
- * @param options - Optional cache bypass flags.
+ * and the TTL cache unless `options.force` is true.
+ * @param signal - Optional cancellation signal; it does not cancel a check that runs after a kept answer.
+ * @param options - Optional cache flags.
  * @returns Updated descriptors for all harnesses.
  */
 async probeAll( signal?: AbortSignal, options: HarnessProbeOptions = {}, ): Promise<readonly HarnessDescriptor[]>
 
 /**
- * Probe one specific harness by id with single-flight deduplication and 60s TTL caching.
+ * Probe one specific harness by id with single-flight deduplication. A kept answer is used within its TTL only
+ * while it says the harness is ready, so an installation or sign-in since then is seen before work is refused.
  * @param id - Harness identifier to probe.
  * @param signal - Optional cancellation signal.
  * @param options - Optional cache bypass flags.

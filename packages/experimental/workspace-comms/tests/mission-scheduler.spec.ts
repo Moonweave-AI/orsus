@@ -178,6 +178,7 @@ describe('mission-scheduler', () => {
       revs: { bump: () => 1 },
       inbox: { onChange: () => () => {} },
       workspace: { announce: vi.fn(), registerAction: () => () => {} },
+      limits: { inboxWindow: 500, agentsAtOnce: 3, turnSilenceMs: 180_000, toolSilenceMs: 1_800_000 },
       now: () => 1000,
     } as never as CommsContext
 

@@ -2004,6 +2004,35 @@ describe('UiWorkspaceService Conversation address', () => {
     expect(b.writes).toEqual(['replace #/session/open/alpha-session'])
   })
 
+  it('holds the notice of a requested Session against catalog updates until something else is opened', async () => {
+    const b = await saved('#/session')
+    b.panel.set({ activePanelId: 'projects' as MainPanelId })
+    const opening = b.uiWorkspace.beginSessionOpening()
+    expect(b.panel.getSnapshot().activePanelId).toBeNull()
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ opening: {} })
+    b.sessions.list.update(state => ({ ...state }))
+    await setImmediate()
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ opening: {} })
+    expect(opening.superseded).toBe(false)
+    const retry = vi.fn()
+    opening.failed('disk is full', retry)
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ opening: { failure: { detail: 'disk is full', retry } } })
+    b.uiWorkspace.openSession(beta)
+    expect(opening.superseded).toBe(true)
+    opening.unavailable()
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ sessionId: beta })
+  })
+
+  it('keeps a refused request on the page instead of restoring the previous Session', async () => {
+    const b = await saved('#/session')
+    const opening = b.uiWorkspace.beginSessionOpening()
+    opening.unavailable()
+    opening.failed(undefined, vi.fn())
+    b.sessions.list.update(state => ({ ...state }))
+    await setImmediate()
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ unavailable: true, opening: {} })
+  })
+
   it('adds a history entry per opened Session and follows the address back', async () => {
     const b = await saved('#/session')
     b.writes.length = 0

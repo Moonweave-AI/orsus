@@ -225,6 +225,8 @@ const ACTIVITY_KEYS = {
   'group.removed': 'act.removed',
   'group.preference-set': 'act.preference',
   'group.updated': 'act.updated',
+  'group.stoppedAgents': 'act.stoppedAgents',
+  'group.continuedAgents': 'act.continuedAgents',
 } as const
 
 type ActivityLoad = (groupId: string) => Promise<readonly ActivityEntry[] | undefined>
@@ -391,7 +393,7 @@ export function GroupSettings({ t, dir, self, group, takenNames, onSave, onLeave
                       art: <kit.AgentAvatar agentId={id} name={dir.name(id)} size={16} presence={false} /> }))} />
                 </span>
               )} />
-            <SettingRow label={t('whoReplies')} desc={t(replyMode === 'all' ? 'everyAgentReplies' : 'whoAnswersFirst')}
+            <SettingRow label={t('whoReplies')} desc={t(replyMode === 'all' ? 'everyAgentReplies' : replyMode === 'mention' ? 'mentionedReply' : 'lastOrLeadReplies')}
               control={(
                 <kit.Segmented<'lead' | 'mention' | 'all'> value={replyMode} onChange={setReplyMode} aria-label={t('whoReplies')}
                   items={[{ id: 'lead', label: t('replyLead') }, { id: 'mention', label: t('replyMentioned') }, { id: 'all', label: t('replyAll') }]} />

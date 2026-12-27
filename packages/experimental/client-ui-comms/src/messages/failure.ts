@@ -15,9 +15,19 @@ export function failureText(t: MessagesT, outcome: Extract<ActOutcome, { ok: fal
     : typeof reason.params?.['message'] === 'string' && reason.params['message'].trim() !== ''
       ? reason.params['message'].trim()
       : undefined
+  // The Host was reached and failed: say what failed, not that the connection is gone.
+  const hostError = outcome.status === 'unavailable' ? reason.params?.['hostError'] : undefined
+  if (typeof hostError === 'string') return t('err.hostFailed', { detail: hostError })
+  if (outcome.status === 'unavailable' && reason.params?.['resultUnknown'] !== undefined) return t('err.resultUnknown')
   switch (reason.key) {
     case 'chat.refs-invalid':
     case 'session.not-found': return t('referenceUnavailable')
+    case 'collab.too-many-agents': {
+      const max = reason.params?.['max']
+      return t('err.tooManyAgents', { max: typeof max === 'number' || typeof max === 'string' ? String(max) : '' })
+    }
+    case 'round.superseded': return t('err.roundSuperseded')
+    case 'round.nothing-to-continue': return t('err.nothingToContinue')
     case 'group.dm-self': return t('err.dmSelf')
     case 'group.not-a-group': return t('err.notAGroup')
     case 'group.inactive-person': return t('err.inactivePerson')

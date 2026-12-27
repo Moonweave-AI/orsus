@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.5/computer-use-error-codes/guide.md
+/:
+  en: 5d1d9dbfe0daa8f1
+  zh: 0048ea5dbf8d8234
+/handle-the-new-computer-use-error-codes:
+  en: bebced10aa8f87e7
+  zh: 2d28173d2d0f73d7
+/handle-the-new-computer-use-error-codes/change:
+  en: e26fffce2116ad51
+  zh: 92c784454e9dbfd0
+/handle-the-new-computer-use-error-codes/migration:
+  en: 3df0f0bb86a60172
+  zh: cfbb08be40290604

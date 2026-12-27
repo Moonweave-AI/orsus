@@ -51,6 +51,7 @@ Choose it when residents, their charters, and their lifecycle state must survive
 |---|---|---|
 | `maxResidents` | `24` | Most non-archived residents; provisioning one more fails with `ResidentLimitReached`. Archived residents do not count. |
 | `threadIdleCloseMinutes` | `120` | Minutes a work thread may stay idle before it closes. |
+| `memoryRecallBudgetMs` | `15000` | Longest a model request of a work thread waits for the memory lookup. When it runs out, the rest of that turn goes without memory. |
 | `requireBudgetAdmission` | `false` | Refuses residents while no loaded plugin has registered the `budget` admission precondition. |
 | `requireWorkforceAdmission` | `false` | The same for the `workforce` admission precondition. |
 

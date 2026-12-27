@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Deep coverage for Peek, PeekParts (Subtasks, RelationsEditor, TaskRunCard, TaskComments, TaskAttachments), and TimelineView. */
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { NewProjectDialog } from '../src/client/projects/Flows.tsx'
 import { Peek } from '../src/client/projects/Peek.tsx'
@@ -289,6 +289,8 @@ describe('Peek & PeekParts', () => {
       expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'stopRun' }), false)
     })
     // Comments: menu delete, empty Cmd+Enter, real Cmd+Enter
+    // The comment row is named; only named rows ask whether they hold focus or an open menu.
+    expect(screen.getAllByLabelText('Comment actions')[0]?.closest('li')?.className).toContain('pj-actitem')
     fireEvent.click(screen.getAllByLabelText('Comment actions')[0] as HTMLElement)
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete comment' }))
     const commentInput = screen.getByLabelText('Comment')
@@ -867,6 +869,16 @@ describe('run card states without a full run record', () => {
       expect(sent).not.toHaveProperty('session')
       cleanup()
     }
+  })
+
+  it('says that a run is starting until the Host has answered, so it cannot be started twice', async () => {
+    const answer = Promise.withResolvers<unknown>()
+    const { run } = card({ status: 'todo', assignee: 'atlas' }, [])
+    run.mockImplementationOnce(() => answer.promise as never)
+    fireEvent.click(screen.getByRole('button', { name: /Start run/ }))
+    expect(screen.getByRole('button', { name: /Starting…/ }).hasAttribute('disabled')).toBe(true)
+    await act(async () => { answer.resolve({ ok: false, status: 'refused', reason: { key: 'run.already-started' } }) })
+    expect(screen.getByRole('button', { name: /Start run/ }).hasAttribute('disabled')).toBe(false)
   })
 
   it('leaves the recorded acceptance when the task cannot go back to review', async () => {

@@ -1089,6 +1089,37 @@ describe('SQLite reconciliation and source lifecycle', () => {
     list.mockRestore()
   })
 
+  it('loses only the unreadable Session, says so, and reads it again only once it changes', async () => {
+    const good = header('readable')
+    const bad = header('damaged-body')
+    TestPersistence.reset([
+      { meta: good, events: messageEvents('readable needle') },
+      { meta: bad, events: messageEvents('damaged needle') },
+    ])
+    const ctx = await liveContext()
+    await ctx.plugin(TestPersistence)
+    let failing = true
+    const open = ctx.sessionPersistence.open.bind(ctx.sessionPersistence)
+    const opened = vi.spyOn(ctx.sessionPersistence, 'open').mockImplementation((id, access, options) =>
+      failing && id === bad.id ? Promise.reject(new Error('stored log is corrupt')) : open(id, access, options))
+    const badOpens = (): number => opened.mock.calls.filter(([id]) => id === bad.id).length
+
+    for (let search = 0; search < 2; search += 1) {
+      await expect(ctx.sessionQuery.searchSessions({ query: 'needle' })).resolves
+        .toMatchObject({ items: [{ header: { id: good.id } }], incomplete: true })
+    }
+    expect(badOpens()).toBe(1)
+    await expect(ctx.sessionQuery.searchEvents({ sessionId: bad.id, query: 'needle' }))
+      .rejects.toThrow(expectCode('SESSION_QUERY_PERSISTENCE_FAILED'))
+
+    failing = false
+    TestPersistence.set({ meta: bad, events: messageEvents('repaired needle') })
+    const repaired = await ctx.sessionQuery.searchSessions({ query: 'needle' })
+    expect(repaired.items).toHaveLength(2)
+    expect(repaired).not.toHaveProperty('incomplete')
+    expect(badOpens()).toBe(2)
+  })
+
   it('rejects malformed snapshots and preserves typed persistence failures', async () => {
     const durable = header('invalid-snapshot')
     TestPersistence.reset([{ meta: durable, events: messageEvents('durable needle') }])
@@ -1288,6 +1319,17 @@ describe('SQLite schema, cancellation, and real persistence integration', () => 
 
     expect((await stat(path)).mode & 0o777).toBe(0o600)
     expect((await stat(`${path}-journal`)).mode & 0o777).toBe(0o600)
+    await (ctx.sessionQuery as SqliteSessionQueryEngine).close()
+  })
+
+  it('waits for a lock on the index for the configured time', async () => {
+    const path = await temporaryPath()
+    const ctx = await liveContext({ path, journalMode: 'delete', busyTimeoutMs: 4_321, openAt: 'first-search' })
+    const exec = vi.spyOn(DatabaseSync.prototype, 'exec')
+    await ctx.sessionQuery.searchSessions({ query: 'needle' })
+
+    expect(exec.mock.calls[0]).toEqual(['PRAGMA busy_timeout = 4321'])
+    exec.mockRestore()
     await (ctx.sessionQuery as SqliteSessionQueryEngine).close()
   })
 

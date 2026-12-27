@@ -737,6 +737,18 @@ describe('what a listed request carries from the Inbox', () => {
     expect(needs.get('asked')?.request).toEqual({ action: '', text: { key: '' } })
   })
 
+  it('names the sandbox mode of a need only when its consequence is the note about that mode', async () => {
+    const h = await boot()
+    const entity = (id: string, consequence: string) => ({
+      ...item(id, h.owner, { kind: 'approval' }), entity: { consequence, risk: { level: 'low', sandboxMode: 'read-only', note: 'Read-only.' } },
+    }) as never
+    h.inbox.items.push(entity('noted', 'Read-only.'), entity('described', 'Merges review 7'))
+    const needs = h.home(h.human(h.owner))?.needs
+    expect(needs?.find(need => need.id === 'noted')).toMatchObject({ consequence: 'Read-only.', sandboxMode: 'read-only' })
+    expect(needs?.find(need => need.id === 'described')).not.toHaveProperty('sandboxMode')
+    await h.dispose()
+  })
+
   it('projects consequence, body, repeatable, structured questions, and connectedAppsCount onto Home', async () => {
     const h = await boot()
     const entity = (id: string, fields: Record<string, unknown>) => ({ ...item(id, h.owner, { kind: 'question' }), entity: fields }) as never

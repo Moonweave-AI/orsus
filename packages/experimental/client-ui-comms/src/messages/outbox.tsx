@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, FileTypeIcon } from '@moonweaveai/orsus-client-ui-primitives'
+import { randomRequestId } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { MessageEntity } from './entities.ts'
 import type { MessagesT } from './types.ts'
 import css from './Messages.module.css'
 
 /** Delay before an unanswered message says that it is still being sent. */
 const SENDING_NOTE_MS = 1000
+/** Longest a message waits for the Host to take it before it reads as not delivered. */
+const SEND_LIMIT_MS = 20_000
 
 /** A message the composer handed over, before the Host has answered for it. */
 export interface OutgoingMessage {
   readonly conv: string
+  /** Message whose thread it was written in; absent for the conversation itself. */
+  readonly replyTo?: string | undefined
   /** Members and reply settings the message was written for. */
   readonly scope: string
   readonly body: string
@@ -20,18 +25,24 @@ export interface OutgoingMessage {
 /** Why a message was not sent, in the reader's language. */
 export interface SendFailure {
   readonly reason: string
+  /** The Host was not reached, so the message is posted again after a reconnect. */
+  readonly lost?: boolean
 }
 
 /** One message of the outbox. */
 export interface OutboxItem {
   readonly id: number
+  /** Sent with every attempt, so the Host stores the message once. */
+  readonly requestId: string
   readonly message: OutgoingMessage
   /** Ids of the conversation's messages at the time of sending; a later one with the same text is this one, stored. */
   readonly known: ReadonlySet<string>
   readonly since: number
+  /** Why the last attempt failed; empty when the Host did not answer in time. */
   readonly failed?: string | undefined
+  readonly lost?: boolean | undefined
   /** Post the message; resolves with the failure, or `undefined` once the Host has stored it. */
-  readonly post: () => Promise<SendFailure | undefined>
+  readonly post: (requestId: string) => Promise<SendFailure | undefined>
   /** Put the draft back into the composer it came from. */
   readonly restore: () => void
 }
@@ -45,71 +56,98 @@ export interface Outbox {
 }
 
 /**
- * Keep sent messages on screen until the Host has them. Messages of one conversation are posted one after another, so
- * they arrive in the order they were written.
+ * Keep sent messages on screen until the Host has them. Each message is posted at once, so a slow one holds back
+ * nothing; one that the Host does not take in time reads as not delivered, and one that did not reach the Host is posted
+ * again, with the same request id, when the connection returns.
  * @param all - every cached message.
  * @param self - the signed-in member.
+ * @param offline - whether the connection is lost.
  * @returns the outbox; `items` leaves out messages that already arrived.
  */
-export function useOutbox(all: readonly MessageEntity[], self: string): Outbox {
+export function useOutbox(all: readonly MessageEntity[], self: string, offline = false): Outbox {
   const [held, setHeld] = useState<readonly OutboxItem[]>([])
   const cached = useRef(all)
   cached.current = all
   const nextId = useRef(0)
-  const queues = useRef(new Map<string, Promise<void>>())
-  // Lets the next message of a conversation go once the Host stored this one, while its delivery may still run.
-  const stored = useRef(new Map<number, () => void>())
-  const post = useCallback((item: OutboxItem): void => {
-    const settle = (failure: SendFailure | undefined): void => {
-      setHeld(items => failure === undefined
-        ? items.filter(other => other.id !== item.id)
-        : items.map(other => other.id === item.id ? { ...other, failed: failure.reason } : other))
-    }
-    const before = queues.current.get(item.message.conv)
-    const run = (): Promise<void> => Promise.race([
-      item.post().then(settle),
-      new Promise<void>((resolve) => { stored.current.set(item.id, resolve) }),
-    ]).finally(() => { stored.current.delete(item.id) })
-    // The first message of an idle conversation posts in the same task as the key press.
-    const next: Promise<void> = (before === undefined ? run() : before.then(run)).finally(() => {
-      if (queues.current.get(item.message.conv) === next) queues.current.delete(item.message.conv)
-    })
-    queues.current.set(item.message.conv, next)
+  const attempts = useRef(new Map<number, number>())
+  const limits = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+  /** Stored message each item turned out to be, so two equal messages never claim the same one. */
+  const claims = useRef(new Map<number, string>())
+  const settled = useCallback((id: number): void => {
+    clearTimeout(limits.current.get(id))
+    limits.current.delete(id)
   }, [])
+  const post = useCallback((item: OutboxItem): void => {
+    const attempt = (attempts.current.get(item.id) ?? 0) + 1
+    attempts.current.set(item.id, attempt)
+    const fail = (failure: SendFailure): void => {
+      setHeld(items => items.map(other => other.id === item.id
+        ? { ...other, failed: failure.reason, lost: failure.lost === true }
+        : other))
+    }
+    settled(item.id)
+    limits.current.set(item.id, setTimeout(() => { fail({ reason: '', lost: true }) }, SEND_LIMIT_MS))
+    void item.post(item.requestId).then((failure) => {
+      // Any attempt that got through settles the message; only the newest one may report a failure.
+      if (failure === undefined) {
+        settled(item.id)
+        setHeld(items => items.filter(other => other.id !== item.id))
+        return
+      }
+      if (attempts.current.get(item.id) !== attempt) return
+      settled(item.id)
+      fail(failure)
+    })
+  }, [settled])
   const add = useCallback<Outbox['add']>((message, send, restore) => {
     const item: OutboxItem = {
-      id: ++nextId.current, message, post: send, restore, since: Date.now(),
+      id: ++nextId.current, requestId: randomRequestId(), message, post: send, restore, since: Date.now(),
       known: new Set(cached.current.filter(entry => entry.conv === message.conv).map(entry => entry.id)),
     }
     setHeld(items => [...items, item])
     post(item)
   }, [post])
   const remove = useCallback((id: number): void => {
+    settled(id)
     setHeld(items => items.filter(item => item.id !== id))
-  }, [])
+  }, [settled])
+  const again = useCallback((item: OutboxItem): void => {
+    const next: OutboxItem = { ...item, failed: undefined, lost: false, since: Date.now() }
+    setHeld(items => items.map(other => other.id === item.id ? next : other))
+    post(next)
+  }, [post])
   const retry = useCallback((id: number): void => {
     const item = held.find(entry => entry.id === id)
-    if (item === undefined) return
-    const again: OutboxItem = { ...item, failed: undefined, since: Date.now() }
-    setHeld(items => [...items.filter(other => other.id !== id), again])
-    post(again)
-  }, [held, post])
-  const { items, arrived } = useMemo(() => {
-    const claimed = new Set<string>()
-    const arrived: number[] = []
-    const items = held.filter((item) => {
+    if (item !== undefined) again(item)
+  }, [held, again])
+  const items = useMemo(() => {
+    const claimed = new Set(claims.current.values())
+    return held.filter((item) => {
+      if (claims.current.has(item.id)) return false
       const match = all.find(entry => entry.conv === item.message.conv && entry.from === self
+        && entry.replyTo === item.message.replyTo
         && entry.text === item.message.body && !item.known.has(entry.id) && !claimed.has(entry.id))
       if (match === undefined) return true
       claimed.add(match.id)
-      arrived.push(item.id)
+      claims.current.set(item.id, match.id)
       return false
     })
-    return { items, arrived }
   }, [held, all, self])
   useEffect(() => {
-    for (const id of arrived) stored.current.get(id)?.()
-  }, [arrived])
+    for (const id of claims.current.keys()) settled(id)
+  }, [items, settled])
+  const waiting = useRef(items)
+  waiting.current = items
+  const wasOffline = useRef(offline)
+  useEffect(() => {
+    const returned = wasOffline.current && !offline
+    wasOffline.current = offline
+    if (!returned) return
+    for (const item of waiting.current) if (item.failed === undefined || item.lost === true) again(item)
+  }, [offline, again])
+  useEffect(() => () => {
+    for (const timer of limits.current.values()) clearTimeout(timer)
+  }, [])
   return useMemo(() => ({ items, add, retry, remove }), [items, add, retry, remove])
 }
 
@@ -118,6 +156,8 @@ export interface OutboxListProps {
   readonly t: MessagesT
   readonly outbox: Outbox
   readonly conv: string
+  /** Show the messages of this thread instead of the conversation's own. */
+  readonly replyTo?: string | undefined
   /** Members and reply settings now; a message written for others is not posted again. */
   readonly scope: string
   readonly disabled: boolean
@@ -128,8 +168,8 @@ export interface OutboxListProps {
  * @param props - outbox and conversation.
  * @returns the bubbles.
  */
-export function OutboxList({ t, outbox, conv, scope, disabled }: OutboxListProps) {
-  return outbox.items.filter(item => item.message.conv === conv).map(item => (
+export function OutboxList({ t, outbox, conv, replyTo, scope, disabled }: OutboxListProps) {
+  return outbox.items.filter(item => item.message.conv === conv && item.message.replyTo === replyTo).map(item => (
     <OutboxRow key={item.id} t={t} item={item} outbox={outbox} disabled={disabled} changed={item.message.scope !== scope} />
   ))
 }
@@ -161,11 +201,15 @@ function OutboxRow({ t, item, outbox, disabled, changed }: {
         {!failed && slow && <span className={`${css.caption} ${css.c3}`} role="status">{t('sending')}</span>}
         {failed && (
           <div className={css.outboxFailed} role="alert">
-            <span className={css.caption}>{changed ? t('retryChanged') : item.failed}</span>
+            <span className={css.caption}>{t('notDelivered')}</span>
+            {(changed || item.failed !== '') && <span className={css.caption}>{changed ? t('retryChanged') : item.failed}</span>}
             <Button size="xs" variant="ghost" disabled={disabled || changed}
               onClick={() => { outbox.retry(item.id) }}>{t('retry')}</Button>
-            <Button size="xs" variant="ghost" disabled={disabled}
-              onClick={() => { item.restore(); outbox.remove(item.id) }}>{t('putBack')}</Button>
+            {/* An unanswered message may still be stored; editing it again would send it twice. */}
+            {item.failed !== '' && (
+              <Button size="xs" variant="ghost" disabled={disabled}
+                onClick={() => { item.restore(); outbox.remove(item.id) }}>{t('putBack')}</Button>
+            )}
             <Button size="xs" variant="ghost" onClick={() => { outbox.remove(item.id) }}>{t('discardConfirm')}</Button>
           </div>
         )}

@@ -6,7 +6,7 @@ import type {
 import { defineApp, operation } from '@moonweaveai/orsus-experimental-integrations/define'
 import { z } from 'zod'
 
-type Collection = Pick<AppDefinition, 'name' | 'family' | 'summary' | 'cost' | 'auth' | 'server' | 'tested'> & {
+type Collection = Pick<AppDefinition, 'name' | 'family' | 'summary' | 'cost' | 'auth' | 'server' | 'tested' | 'mark'> & {
   id: string
   accent: string
   example: LocalText

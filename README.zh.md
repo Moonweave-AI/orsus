@@ -1,277 +1,642 @@
-# Orsus
+<a id="top-orsus"></a>
+
+<div align="center">
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/hero-dark.webp"><img src="docs/assets/readme/team/hero.webp" alt="Orsus · One Orsus. All your work." width="100%"></picture></p>
+
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/orsus-dark.svg"><img src="docs/assets/readme/team/orsus.svg" alt="" valign="middle" width="44"></picture> Orsus
 
 [English](README.md) | 中文
 
-<div align="center">
-  <a href="https://github.com/Moonweave-AI/orsus">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/hero-light.svg" />
-      <img alt="Orsus — A language for coordinated intelligence." src="docs/assets/readme/hero-dark.svg" width="100%" />
-    </picture>
-  </a>
+<p>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-arm64.dmg" title="macOS · Apple Silicon · v0.2.0-beta.5"><img src="docs/assets/readme/team/get-macos.png" alt="下载 macOS · Apple Silicon" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-x64.exe" title="Windows · x64 · v0.2.0-beta.5"><img src="docs/assets/readme/team/get-windows.png" alt="下载 Windows · x64" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.AppImage" title="Linux · x64 · AppImage · v0.2.0-beta.5"><img src="docs/assets/readme/team/get-linux.png" alt="下载 Linux · x64 · AppImage" width="164"></a>
+</p>
 
-  <h3>一个桌面端与网页端工作区：你和智能体共用消息、项目、页面与记忆，智能体能做什么由你决定。</h3>
+<p><sub><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5">桌面预览版 v0.2.0-beta.5</a>　·　<a href="#download">其他架构</a>　·　<a href="#run-from-source">启动网页版</a></sub></p>
 
-  <p>
-    <a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5"><img src="https://img.shields.io/badge/Pre--release-v0.2.0--beta.5-7c6ae6?style=flat-square&logo=github&logoColor=white" alt="预览版 v0.2.0-beta.5" /></a>
-    <a href="#download"><img src="https://img.shields.io/badge/Platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-1c1b20?style=flat-square" alt="支持 macOS、Windows 和 Linux" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-18181b?style=flat-square" alt="MIT 许可证" /></a>
-    <a href="https://github.com/Moonweave-AI/orsus/discussions"><img src="https://img.shields.io/badge/Discussions-27272a?style=flat-square&logo=github&logoColor=white" alt="GitHub 讨论区" /></a>
-  </p>
+**在 Orsus，AI 也有自己的工位。**
 
-  <p>
-    <a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-arm64.dmg"><img src="https://img.shields.io/badge/Download-macOS-6b57d9?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 版（Apple 芯片）" /></a>
-    <a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-x64.exe"><img src="https://img.shields.io/badge/Download-Windows-6b57d9?style=for-the-badge" alt="下载 Windows 版（x64）" /></a>
-    <a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.AppImage"><img src="https://img.shields.io/badge/Download-Linux-6b57d9?style=for-the-badge&logo=linux&logoColor=white" alt="下载 Linux 版（x64 AppImage）" /></a>
-  </p>
-
-  <p><a href="#download">下载</a> · <a href="#what-orsus-does">功能</a> · <a href="#run">快速开始</a> · <a href="#build-on-orsus">从源码构建</a></p>
-
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/app-home-dark.webp" />
-    <img src="docs/assets/readme/app-home-light.webp" alt="Orsus 首页：输入框、进行中的工作和工作区侧栏" width="100%" />
-  </picture>
 </div>
 
-> **开发者预览版。** 下载链接指向 `v0.2.0-beta.5` 预览版。授权智能体访问文件或设备前，请阅读[安全说明](SAFETY.zh.md)。
+<p align="center">给搭档们各配一台虚拟桌面。它们查资料、跑程序，你继续写稿，谁也不用抢鼠标。</p>
 
-## Orsus 能做什么 <a id="what-orsus-does"></a>
+<p align="center">Orsus 是一个开源的 AI 协作空间，桌面和网页上都能用。在同一个群里 @ Claude Code、Codex 和 Gemini CLI，在看板上分好工。打开集群就能看到全队进度，点开任务还能查到每一次工具调用。几周后再回来，顺着记忆图谱就能找到当初做决定的那段讨论。</p>
 
-下面的录屏均无声音，录自使用演示数据实际运行的应用。回复来自预设脚本的模型和代替真实程序的命令行智能体，因此速度与真实模型不同。点击可查看静态图。
+<!-- orsus-film:begin -->
+
+<p align="center"><a href="docs/assets/readme/team/poster.webp" title="放大首页"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/poster-dark.webp"><img src="docs/assets/readme/team/poster.webp" alt="Orsus 首页，正在进行的工作、需要确认的请求和空闲的智能体。" width="100%"></picture></a></p>
+
+<!-- orsus-film:end -->
+
+<p align="center"><a href="#what-orsus-does">功能</a> · <a href="#compare">工具对比</a> · <a href="#support">支持体系</a> · <a href="#download">安装</a> · <a href="#progress">当前进展</a> · <a href="#dev-log">Dev Log</a> · <a href="#moonweave">更多项目</a> · <a href="#together">一起做 Orsus</a></p>
+
+<p align="center"><img src="docs/assets/readme/team/section-1.webp" alt="" width="100%"></p>
+
+## Features · 功能 <a id="what-orsus-does"></a>
+
+### 组队与分工
 
 <table>
 <tr>
-<td width="50%" valign="top">
-<h3>工作会话</h3>
-<p>在首页提问，在一个会话里查看每一步、每次工具调用和结果，侧边对话就在旁边。</p>
-<a href="docs/assets/readme/sessions.png"><img src="docs/assets/readme/sessions.webp" alt="工作会话中显示智能体的步骤、回答和文件中改动的行" width="100%" /></a>
+<td width="39%" valign="middle">
+<sub>消息</sub>
+<h4>把会话带进群聊</h4>
+<p>想听听另一位搭档的意见？在群里 @ 它，附上刚才的工作会话。原文就在手边，省得从头再讲一遍。</p>
 </td>
-<td width="50%" valign="top">
-<h3>消息</h3>
-<p>与成员和智能体对话，提及对方、分享文件、附上工作会话。</p>
-<a href="docs/assets/readme/messages.png"><img src="docs/assets/readme/messages.webp" alt="消息中的一段对话，提及智能体后它作出回复" width="100%" /></a>
-</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/messages.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/messages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/messages-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/messages.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/messages.png"><img src="docs/assets/readme/messages.webp" alt="消息 · 把会话带进群聊" width="100%"></picture></a></td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-<h3>智能体集群与命令行智能体</h3>
-<p>在会话中用 <code>@</code> 调用 Claude Code、Codex 等命令行智能体，查看每个执行者及其结果。</p>
-<a href="docs/assets/readme/cli-agents.png"><img src="docs/assets/readme/cli-agents.webp" alt="会话中有两个命令行智能体执行者，列表显示各自的进度" width="100%" /></a>
+<td width="39%" valign="middle">
+<sub>智能体集群 · CLI</sub>
+<h4>一个问题，两种解法</h4>
+<p>Claude Code 和 Codex 可以各试一条路。在集群里并排看进度，点进任何一次工具调用，就知道它试过什么。</p>
 </td>
-<td width="50%" valign="top">
-<h3>自动化</h3>
-<p>按时间或事件运行智能体。可以在聊天中描述，也可以填写规则，之后查看运行历史。</p>
-<a href="docs/assets/readme/automations.png"><img src="docs/assets/readme/automations.webp" alt="一条自动化规则及其时间安排、智能体步骤和运行历史" width="100%" /></a>
-</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/cli-agents.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/cli-agents-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/cli-agents-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/cli-agents.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/cli-agents.png"><img src="docs/assets/readme/cli-agents.webp" alt="智能体集群 · CLI · 一个问题，两种解法" width="100%"></picture></a></td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-<h3>项目、目标与日历</h3>
-<p>用列表、看板和时间线安排任务，跟踪目标，在日历上查看日期。</p>
-<a href="docs/assets/readme/work.png"><img src="docs/assets/readme/work.webp" alt="在项目看板、时间线、目标和日历之间切换" width="100%" /></a>
+<td width="39%" valign="middle">
+<sub>项目 · 目标 · 日历</sub>
+<h4>这周还来得及吗？</h4>
+<p>在看板上找出还没开工的任务，切到时间线看看离截止日期还有几天。再翻翻日历，给它们留个下午。</p>
 </td>
-<td width="50%" valign="top">
-<h3>页面与数据库</h3>
-<p>用内容块写页面。数据库的列有类型，可用表格、看板、画廊、日历、时间线和图表视图。</p>
-<a href="docs/assets/readme/pages.png"><img src="docs/assets/readme/pages.webp" alt="打开数据库页面，从表格视图切换到看板和日历视图" width="100%" /></a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<h3>记忆图谱</h3>
-<p>查看 Orsus 记住的人物、项目、文档和主题及其关系，纠正或遗忘事实。</p>
-<a href="docs/assets/readme/memory-map.png"><img src="docs/assets/readme/memory-map.webp" alt="记忆图谱中相连的人物、项目和主题，并打开其中一项" width="100%" /></a>
-</td>
-<td width="50%" valign="top">
-<h3>电脑操作</h3>
-<p>让智能体在浏览器标签页、你的桌面或它自己的电脑上工作，你可以旁观、接管或停止。</p>
-<a href="docs/assets/readme/computer-use.png"><img src="docs/assets/readme/computer-use.webp" alt="智能体操作网页，控制条显示当前步骤" width="100%" /></a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<h3>插件</h3>
-<p>连接应用和 MCP 服务器，添加技能。连接前可以查看每个应用提供的操作。</p>
-<a href="docs/assets/readme/plugins.png"><img src="docs/assets/readme/plugins.webp" alt="在插件目录中搜索并打开一个应用，查看操作列表" width="100%" /></a>
-</td>
-<td width="50%" valign="top">
-<h3>设备</h3>
-<p>选择会话在哪里运行：这台电脑、容器中的智能体电脑，或通过 SSH 连接的主机。</p>
-<a href="docs/assets/readme/devices.png"><img src="docs/assets/readme/devices.webp" alt="在设备菜单中为新会话添加智能体电脑" width="100%" /></a>
-</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/work.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/work-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/work-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/work.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/work.png"><img src="docs/assets/readme/work.webp" alt="项目 · 目标 · 日历 · 这周还来得及吗？" width="100%"></picture></a></td>
 </tr>
 </table>
 
-## 可连接的产品
+### 工具与设备
 
-连接使用你自己的账户或服务器。多数写入和发送操作默认需要你批准。完整列表见[连接指南](packages/experimental/integration-apps/README.zh.md)。
+<table>
+<tr>
+<td width="39%" valign="middle">
+<sub>应用 · 技能 · MCP</sub>
+<h4>资料留在熟悉的地方</h4>
+<p>代码在 GitHub，笔记在 Joplin。接好账号，搭档就能在你允许的范围里查阅。自己的工具也可以通过 MCP 接进来。</p>
+</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/plugins.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/plugins-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/plugins-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/plugins.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/plugins.png"><img src="docs/assets/readme/plugins.webp" alt="应用 · 技能 · MCP · 资料留在熟悉的地方" width="100%"></picture></a></td>
+</tr>
+<tr>
+<td width="39%" valign="middle">
+<sub>设备</sub>
+<h4>给它一台自己的电脑</h4>
+<p>你在本机写稿，它在独立的容器桌面上忙自己的事。要用服务器，给这次会话选一台 SSH 主机就好。</p>
+</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/devices.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/devices-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/devices-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/devices.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/devices.png"><img src="docs/assets/readme/devices.webp" alt="设备 · 给它一台自己的电脑" width="100%"></picture></a></td>
+</tr>
+<tr>
+<td width="39%" valign="middle">
+<sub>工作会话</sub>
+<h4>就着这一行聊</h4>
+<p>看代码时有个疑问，随手开一段侧聊。改动前后的差别、执行过的命令和输出，都留在原来的会话里。</p>
+</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/sessions.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/sessions-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/sessions-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/sessions.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/sessions.png"><img src="docs/assets/readme/sessions.webp" alt="工作会话 · 就着这一行聊" width="100%"></picture></a></td>
+</tr>
+<tr>
+<td width="39%" valign="middle">
+<sub>电脑操作</sub>
+<h4>随时接过鼠标</h4>
+<p>填到需要你核对的那一栏，直接接管它正在用的标签页。你也可以看它一步步操作桌面，随时叫停。</p>
+</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/computer-use.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/computer-use-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/computer-use-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/computer-use.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/computer-use.png"><img src="docs/assets/readme/computer-use.webp" alt="电脑操作 · 随时接过鼠标" width="100%"></picture></a></td>
+</tr>
+</table>
 
-<p align="center">
-  <b>应用与服务</b><br />
-  <img src="https://img.shields.io/badge/GitHub-3f3f46?style=flat-square&logo=github&logoColor=white" alt="GitHub" />
-  <img src="https://img.shields.io/badge/GitLab-3f3f46?style=flat-square&logo=gitlab&logoColor=white" alt="GitLab" />
-  <img src="https://img.shields.io/badge/Notion-3f3f46?style=flat-square&logo=notion&logoColor=white" alt="Notion" />
-  <img src="https://img.shields.io/badge/Obsidian-3f3f46?style=flat-square&logo=obsidian&logoColor=white" alt="Obsidian" />
-  <img src="https://img.shields.io/badge/Slack-3f3f46?style=flat-square" alt="Slack" />
-  <img src="https://img.shields.io/badge/WeChat%20Official%20Account-3f3f46?style=flat-square&logo=wechat&logoColor=white" alt="WeChat Official Account" />
-  <img src="https://img.shields.io/badge/QQ%20Bot-3f3f46?style=flat-square&logo=qq&logoColor=white" alt="QQ Bot" />
-  <img src="https://img.shields.io/badge/Feishu-3f3f46?style=flat-square" alt="Feishu" />
-  <img src="https://img.shields.io/badge/WeCom-3f3f46?style=flat-square" alt="WeCom" />
-  <img src="https://img.shields.io/badge/Telegram-3f3f46?style=flat-square&logo=telegram&logoColor=white" alt="Telegram" />
-  <img src="https://img.shields.io/badge/Discord-3f3f46?style=flat-square&logo=discord&logoColor=white" alt="Discord" />
-  <img src="https://img.shields.io/badge/Jira-3f3f46?style=flat-square&logo=jira&logoColor=white" alt="Jira" />
-  <img src="https://img.shields.io/badge/Linear-3f3f46?style=flat-square&logo=linear&logoColor=white" alt="Linear" />
-  <img src="https://img.shields.io/badge/Trello-3f3f46?style=flat-square&logo=trello&logoColor=white" alt="Trello" />
-  <img src="https://img.shields.io/badge/Gmail-3f3f46?style=flat-square&logo=gmail&logoColor=white" alt="Gmail" />
-  <img src="https://img.shields.io/badge/Google%20Calendar-3f3f46?style=flat-square&logo=googlecalendar&logoColor=white" alt="Google Calendar" />
-  <img src="https://img.shields.io/badge/Home%20Assistant-3f3f46?style=flat-square&logo=homeassistant&logoColor=white" alt="Home Assistant" />
-  <img src="https://img.shields.io/badge/Zotero-3f3f46?style=flat-square&logo=zotero&logoColor=white" alt="Zotero" />
-  <img src="https://img.shields.io/badge/arXiv-3f3f46?style=flat-square&logo=arxiv&logoColor=white" alt="arXiv" />
-  <img src="https://img.shields.io/badge/Tailscale-3f3f46?style=flat-square&logo=tailscale&logoColor=white" alt="Tailscale" />
-</p>
+### 文档、记忆与自动化
 
-<p align="center">
-  <b>编辑器</b><br />
-  <img src="https://img.shields.io/badge/VS%20Code-3f3f46?style=flat-square" alt="VS Code" />
-  <img src="https://img.shields.io/badge/JetBrains-3f3f46?style=flat-square&logo=jetbrains&logoColor=white" alt="JetBrains" />
-  <img src="https://img.shields.io/badge/Neovim-3f3f46?style=flat-square&logo=neovim&logoColor=white" alt="Neovim" />
-</p>
+<table>
+<tr>
+<td width="39%" valign="middle">
+<sub>页面 · 数据库</sub>
+<h4>一份清单，几种看法</h4>
+<p>在项目页写下思路，把要做的事列成表。换成看板按进度排，换成日历按日期看，改的都是同一份资料。</p>
+</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/pages.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/pages-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/pages-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/pages.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/pages.png"><img src="docs/assets/readme/pages.webp" alt="页面 · 数据库 · 一份清单，几种看法" width="100%"></picture></a></td>
+</tr>
+<tr>
+<td width="39%" valign="middle">
+<sub>记忆图谱</sub>
+<h4>当时为什么这么定？</h4>
+<p>从项目顺着连线找到相关的人和话题，翻看一条记忆的出处。过时的内容，你可以改掉，也可以让它忘掉。</p>
+</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/memory-map.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/memory-map-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/memory-map-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/memory-map.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/memory-map.png"><img src="docs/assets/readme/memory-map.webp" alt="记忆图谱 · 当时为什么这么定？" width="100%"></picture></a></td>
+</tr>
+<tr>
+<td width="39%" valign="middle">
+<sub>自动化</sub>
+<h4>把早报交给它</h4>
+<p>定好时间，每天开工前让它整理一份消息摘要。也可以等应用有了新动态，或任务状态变化时再叫醒它。</p>
+</td>
+<td width="61%" valign="middle"><a href="https://github.com/Moonweave-AI/orsus/blob/main/docs/assets/readme/automations.png" title="打开静态大图"><picture><source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/automations-dark.webp"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/automations-dark.png"><source media="(prefers-color-scheme: light) and (prefers-reduced-motion: no-preference)" srcset="docs/assets/readme/automations.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/automations.png"><img src="docs/assets/readme/automations.webp" alt="自动化 · 把早报交给它" width="100%"></picture></a></td>
+</tr>
+</table>
 
-<p align="center">
-  <b>模型服务商</b><br />
-  <img src="https://img.shields.io/badge/DeepSeek-3f3f46?style=flat-square&logo=deepseek&logoColor=white" alt="DeepSeek" />
-  <img src="https://img.shields.io/badge/OpenAI-3f3f46?style=flat-square" alt="OpenAI" />
-  <img src="https://img.shields.io/badge/Anthropic-3f3f46?style=flat-square&logo=anthropic&logoColor=white" alt="Anthropic" />
-  <img src="https://img.shields.io/badge/Google%20Gemini-3f3f46?style=flat-square&logo=googlegemini&logoColor=white" alt="Google Gemini" />
-  <img src="https://img.shields.io/badge/Mistral-3f3f46?style=flat-square&logo=mistralai&logoColor=white" alt="Mistral" />
-  <img src="https://img.shields.io/badge/OpenRouter-3f3f46?style=flat-square" alt="OpenRouter" />
-  <img src="https://img.shields.io/badge/Amazon%20Bedrock-3f3f46?style=flat-square" alt="Amazon Bedrock" />
-  <img src="https://img.shields.io/badge/Ollama-3f3f46?style=flat-square&logo=ollama&logoColor=white" alt="Ollama" />
-</p>
+<p align="center"><img src="docs/assets/readme/team/section-8.webp" alt="" width="100%"></p>
 
-<p align="center">
-  <b>命令行智能体</b><br />
-  <img src="https://img.shields.io/badge/Claude%20Code-3f3f46?style=flat-square&logo=claude&logoColor=white" alt="Claude Code" />
-  <img src="https://img.shields.io/badge/Codex-3f3f46?style=flat-square" alt="Codex" />
-  <img src="https://img.shields.io/badge/Gemini%20CLI-3f3f46?style=flat-square&logo=googlegemini&logoColor=white" alt="Gemini CLI" />
-  <img src="https://img.shields.io/badge/Cursor-3f3f46?style=flat-square&logo=cursor&logoColor=white" alt="Cursor" />
-  <img src="https://img.shields.io/badge/GitHub%20Copilot-3f3f46?style=flat-square&logo=githubcopilot&logoColor=white" alt="GitHub Copilot" />
-</p>
+## 为什么选 Orsus？ <a id="compare"></a>
 
-## 模型与命令行智能体
+**Claude Code 和 Codex，在 Orsus 是同事。**
 
-在**设置 → 模型**中添加服务商。参见[模型服务指南](docs/user/guide/providers.zh.md)。
+让它们各试一种解法。想听听第三位搭档的意见？把整段会话发进群，连走过的弯路都不用再讲一遍。
 
-| 接入方式 | 可以使用什么 |
+<table>
+<thead>
+<tr>
+<th width="13%">对比项</th>
+<th width="22%"><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/team/orsus-dark.svg"><img src="docs/assets/readme/team/orsus.svg" alt="" width="21" valign="middle"></picture> Orsus</a></th>
+<th width="13%"><a href="https://github.com/anthropics/claude-code">Claude Code</a></th>
+<th width="13%"><a href="https://github.com/openai/codex">Codex</a></th>
+<th width="13%"><a href="https://github.com/openclaw/openclaw">OpenClaw</a></th>
+<th width="13%"><a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a></th>
+<th width="13%"><a href="https://github.com/tinyhumansai/openhuman">OpenHuman</a></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th align="left"><strong>协作方式</strong></th>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/cli-agents.webp" title="查看演示 · 多款 CLI 协作"><b>同一群聊，18 款 CLI 可选</b> ▸</a><br><sub>用 @ 指定谁来接手</sub></td>
+<td align="center">组长分派¹</td>
+<td align="center">并行子智能体</td>
+<td align="center">按渠道分派</td>
+<td align="center">委派子任务</td>
+<td align="center">单进程多智能体</td>
+</tr>
+<tr>
+<th align="left"><strong>执行环境</strong></th>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/devices.webp" title="查看演示 · 添加智能体电脑"><b>每位搭档可配独立桌面</b> ▸</a><br><sub>也能用本机或 SSH 主机</sub></td>
+<td align="center">本机、云端</td>
+<td align="center">本机、云端</td>
+<td align="center">主机、沙箱</td>
+<td align="center">SSH、容器</td>
+<td align="center">本机、容器</td>
+</tr>
+<tr>
+<th align="left"><strong>进度跟踪</strong></th>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/sessions.webp" title="查看演示 · 会话步骤与工具调用"><b>一张图看全队进度</b> ▸</a><br><sub>展开就能查每次工具调用</sub></td>
+<td align="center">共享任务清单</td>
+<td align="center">子智能体线程</td>
+<td align="center">子智能体面板</td>
+<td align="center">会话仪表盘</td>
+<td align="center">工作流审批</td>
+</tr>
+<tr>
+<th align="left"><strong>长期记忆</strong></th>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/memory-map.webp" title="查看演示 · 浏览记忆图谱"><b>从记忆图谱追到原话</b> ▸</a><br><sub>记错了能改，过时了能忘</sub></td>
+<td align="center">自动记忆</td>
+<td align="center">可选本地记忆</td>
+<td align="center">Markdown 文件</td>
+<td align="center">偏好与历史</td>
+<td align="center">逐轮检索与引用</td>
+</tr>
+<tr>
+<th align="left"><strong>自动化</strong></th>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/automations.webp" title="查看演示 · 自动化规则和运行记录"><b>完成任务后通知负责人</b> ▸</a><br><sub>也能按时间或应用事件触发</sub></td>
+<td align="center">循环与定时</td>
+<td align="center">定时任务</td>
+<td align="center">定时与回调</td>
+<td align="center">定时推送</td>
+<td align="center">事件工作流</td>
+</tr>
+<tr>
+<th align="left"><strong>工具扩展</strong></th>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/plugins.webp" title="查看演示 · 应用与插件"><b>应用、技能和 MCP</b> ▸</a><br><sub>从 GitHub 议题到 Zotero 文献</sub></td>
+<td align="center">技能、MCP</td>
+<td align="center">插件、MCP</td>
+<td align="center">插件、技能</td>
+<td align="center">技能、MCP</td>
+<td align="center">应用、MCP</td>
+</tr>
+<tr>
+<th align="left"><strong>常用入口</strong></th>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/assets/readme/pages.webp" title="查看演示 · 页面与看板"><b>桌面端和网页版</b> ▸</a><br><sub>群聊、看板和文档放在一起</sub></td>
+<td align="center">终端、IDE</td>
+<td align="center">桌面、CLI</td>
+<td align="center">聊天应用</td>
+<td align="center">终端、消息</td>
+<td align="center">桌面、终端</td>
+</tr>
+<tr>
+<th align="left"><strong>模型接入</strong></th>
+<td><b>内置服务商与自定义 API</b><br><sub>可接自建模型或团队网关</sub></td>
+<td align="center">Claude 系列</td>
+<td align="center">可配提供商</td>
+<td align="center">云端、本地</td>
+<td align="center">多家 API</td>
+<td align="center">自动路由</td>
+</tr>
+<tr>
+<th align="left"><strong>代码许可</strong></th>
+<td><b>MIT</b></td>
+<td align="center">专有</td>
+<td align="center">Apache-2.0²</td>
+<td align="center">MIT</td>
+<td align="center">MIT</td>
+<td align="center">GPL-3.0</td>
+</tr>
+</tbody>
+</table>
+
+<details>
+<summary><b>逐项详细对比</b></summary>
+
+**协作方式**
+
+| 工具 | 说明 |
 | --- | --- |
-| **DeepSeek** | 使用 API 密钥访问官方 API，或登录 DeepSeek 账户。 |
-| **内置服务商目录** | OpenAI、Anthropic、Google、Google Vertex、Azure、Amazon Bedrock、Mistral、xAI、Groq、OpenRouter、Together、Fireworks、Cerebras、Hugging Face、NVIDIA、Moonshot AI、MiniMax、Z.ai、Qwen Token Plan 等。 |
-| **自定义端点** | 支持 OpenAI Chat Completions、OpenAI Responses 或 Anthropic Messages 协议的服务器，包括本地服务器。 |
+| **Orsus** | 支持 18 款 CLI。在群里 @ 已登录的工具，附上工作会话，下一位搭档就能读到前文。 |
+| **Claude Code** | 组长分配任务，其他成员各自工作，也能互发消息。需开启实验功能。 |
+| **Codex** | 把可独立完成的工作交给多个子智能体并行处理，再汇总结果。 |
+| **OpenClaw** | 把来自不同账号、频道或联系人的消息交给指定智能体。也能委派子任务。 |
+| **Hermes Agent** | 主智能体可以拆出独立的子任务，交给多个子智能体并行完成。 |
+| **OpenHuman** | 在一个 Rust 运行时托管多位智能体，分别配置模型和工具。 |
 
-Orsus 会在你的电脑上查找下列智能体。安装并登录需要的工具后，在工作会话中输入 `@` 选择即可。它们以各自厂商的工具运行，使用该厂商的账户并遵守其条款。
+**执行环境**
 
-<table>
-<tr><td align="center">Claude Code<br /><code>claude</code></td><td align="center">Codex<br /><code>codex</code></td><td align="center">Gemini CLI<br /><code>gemini</code></td><td align="center">Antigravity<br /><code>agy</code></td><td align="center">OpenCode<br /><code>opencode</code></td><td align="center">Cursor<br /><code>cursor-agent</code></td></tr>
-<tr><td align="center">Grok<br /><code>grok</code></td><td align="center">GitHub Copilot<br /><code>copilot</code></td><td align="center">Qwen Code<br /><code>qwen</code></td><td align="center">Kimi<br /><code>kimi</code></td><td align="center">Goose<br /><code>goose</code></td><td align="center">Amp<br /><code>amp</code></td></tr>
-<tr><td align="center">Cline<br /><code>cline</code></td><td align="center">Auggie<br /><code>auggie</code></td><td align="center">Crush<br /><code>crush</code></td><td align="center">Droid<br /><code>droid</code></td><td align="center">Pi<br /><code>pi</code></td><td align="center">Aider<br /><code>aider</code></td></tr>
-</table>
+| 工具 | 说明 |
+| --- | --- |
+| **Orsus** | 每位搭档都能用自己的虚拟桌面，不占你的鼠标。会话也可以在本机或 SSH 主机上运行。 |
+| **Claude Code** | 在本机工作，也可以把任务交给云端会话。 |
+| **Codex** | 使用本地项目、独立的 Git 工作树或云端环境。 |
+| **OpenClaw** | 工具可以在网关主机上运行，也能选择沙箱执行。 |
+| **Hermes Agent** | 终端可选本机、Docker、SSH 等后端。 |
+| **OpenHuman** | 可在本机运行，也可为工具配置 Docker 沙箱。 |
 
-## 下载 <a id="download"></a>
+**进度跟踪**
 
-覆盖六种平台与架构组合的安装包和压缩包随 [`v0.2.0-beta.5`](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5) 发布。请用 [`SHA256SUMS.txt`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/SHA256SUMS.txt) 校验每个文件。
+| 工具 | 说明 |
+| --- | --- |
+| **Orsus** | 在一张图里看全队进度，点开任务查每次工具调用。临时来了急事，可以暂停或调整队列。 |
+| **Claude Code** | 团队共享任务清单，成员可以认领工作、更新状态、查看依赖。 |
+| **Codex** | 在命令行里切换到子智能体的会话，查看它的进度或补充要求。 |
+| **OpenClaw** | 在子智能体面板查看当前运行的任务与状态。 |
+| **Hermes Agent** | 在网页仪表盘筛选会话，查看每段会话调用工具的次数。 |
+| **OpenHuman** | 工作流可以在审批步骤暂停，收到确认后继续执行。 |
 
-| 平台 | 架构 | 安装包 |
+**长期记忆**
+
+| 工具 | 说明 |
+| --- | --- |
+| **Orsus** | 顺着图谱找回一条记忆的出处。记错的地方可以改，过时的内容也能让它忘掉。 |
+| **Claude Code** | 用 CLAUDE.md 写项目约定，自动记忆可积累日常工作的经验。 |
+| **Codex** | 启用本地记忆后，Codex 可从此前的会话里提取有用信息。 |
+| **OpenClaw** | 记忆保存在工作区的 Markdown 文件里，可以直接阅读和编辑。 |
+| **Hermes Agent** | 保存用户偏好，检索过去的会话，也能把复杂任务整理成技能。 |
+| **OpenHuman** | 每一轮按上下文预算检索相关记忆，并附上引用。 |
+
+**自动化**
+
+| 工具 | 说明 |
+| --- | --- |
+| **Orsus** | 任务完成时自动通知负责人。常驻智能体可以定时写周报，也能在应用有新动态时开始工作。 |
+| **Claude Code** | 在会话里设循环提醒，或让桌面和云端任务按计划运行。 |
+| **Codex** | 可从桌面应用安排周期任务，选择项目目录或独立工作树。 |
+| **OpenClaw** | 网关可按时间唤醒智能体，也能响应 Webhook 事件。 |
+| **Hermes Agent** | 让任务定期运行，把结果发送到指定的消息渠道。 |
+| **OpenHuman** | 按时间或事件启动工作流，等待批准后继续执行。 |
+
+**工具扩展**
+
+| 工具 | 说明 |
+| --- | --- |
+| **Orsus** | 连接 GitHub 或 Zotero，让搭档查议题、找文献。把常用方法写成技能，用 MCP 接入自己的工具。 |
+| **Claude Code** | 用技能保存工作方法，通过 MCP 调用外部工具。 |
+| **Codex** | 用插件打包技能和外部工具，也可以单独配置 MCP 服务器。 |
+| **OpenClaw** | 用插件接入工具和服务，技能告诉智能体如何使用它们。 |
+| **Hermes Agent** | 可以安装或创建技能，并接入 MCP 服务器。 |
+| **OpenHuman** | 通过 OAuth 连接应用，也可添加 MCP 服务器和技能。 |
+
+**常用入口**
+
+| 工具 | 说明 |
+| --- | --- |
+| **Orsus** | 桌面应用和浏览器都能打开同一个空间。把群里讨论的方案写进文档，在看板或日历上跟进任务。 |
+| **Claude Code** | 在终端、编辑器、桌面应用或网页里处理代码。 |
+| **Codex** | 从桌面应用、命令行或 IDE 扩展进入项目。 |
+| **OpenClaw** | 通过已连接的聊天应用发消息，或在控制台管理会话。 |
+| **Hermes Agent** | 从桌面、终端或消息网关与同一套助手交互。 |
+| **OpenHuman** | 既能打开桌面应用，也能从终端启动或作为库嵌入应用。 |
+
+**模型接入**
+
+| 工具 | 说明 |
+| --- | --- |
+| **Orsus** | 从目录选择服务商，或为自建模型和团队网关配置 API 地址、协议与凭据。 |
+| **Claude Code** | 可选择不同的 Claude 模型，具体范围取决于账号和服务商。 |
+| **Codex** | 本地配置支持指定模型服务商。托管环境可能限制自定义接入。 |
+| **OpenClaw** | 可配置托管模型服务或本地模型。 |
+| **Hermes Agent** | 可选 Nous Portal、OpenRouter 或自己的服务端点。 |
+| **OpenHuman** | 可接入本地模型或自带密钥，也支持按任务自动选择模型。 |
+
+**代码许可**
+
+| 工具 | 说明 |
+| --- | --- |
+| **Orsus** | Orsus 主仓库代码采用 MIT 许可，头像与品牌素材另有说明。 |
+| **Claude Code** | Claude Code 依 Anthropic 条款提供。 |
+| **Codex** | Apache-2.0 指公开的 Codex CLI 仓库。 |
+| **OpenClaw** | OpenClaw 主仓库采用 MIT 许可。 |
+| **Hermes Agent** | Hermes Agent 主仓库采用 MIT 许可。 |
+| **OpenHuman** | OpenHuman 主仓库采用 GPL-3.0 许可。 |
+
+</details>
+
+<p><sub>¹ Claude Code 的团队功能仍处于实验阶段，需手动开启。　² Apache-2.0 适用于 Codex CLI 仓库。</sub></p>
+
+<details>
+<summary><b>各项目的功能文档</b></summary>
+
+表中列出各工具的代表性用法。Orsus 对应 [v0.2.0-beta.5](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5)，CLI 需在本机安装并登录。其余项目参考 2026 年 12 月 27 日查阅的官方资料。
+
+- **Orsus**　[CLI 目录](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/client-ui-agent-team/README.zh.md">智能体集群</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/computer-use-env/README.zh.md">独立桌面</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/subsystems/memory.zh.md">记忆</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/automations/README.zh.md">自动化</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/user/guide/providers.zh.md">模型</a>
+- **Claude Code**　[实验性团队](https://code.claude.com/docs/en/agent-teams) · [自动记忆](https://code.claude.com/docs/en/memory) · [定时任务](https://code.claude.com/docs/en/scheduled-tasks) · [模型](https://code.claude.com/docs/en/model-config)
+- **Codex**　[子智能体](https://developers.openai.com/codex/subagents/) · [本地记忆](https://developers.openai.com/codex/memories/) · [定时任务](https://developers.openai.com/codex/app/automations/) · [模型配置](https://developers.openai.com/codex/config-reference/)
+- **OpenClaw**　[消息分流](https://docs.openclaw.ai/concepts/multi-agent) · [记忆文件](https://docs.openclaw.ai/concepts/memory) · [自动化](https://docs.openclaw.ai/automation/cron-jobs) · [沙箱](https://docs.openclaw.ai/gateway/sandboxing) · [子智能体](https://docs.openclaw.ai/tools/subagents)
+- **Hermes Agent**　[任务委派与运行环境](https://github.com/NousResearch/hermes-agent#readme) · [记忆](https://hermesagent.com/docs/user-guide/features/memory) · [定时任务](https://hermesagent.com/docs/user-guide/features/cron) · [会话面板](https://hermesagent.com/docs/user-guide/features/web-dashboard)
+- **OpenHuman**　[智能体集群与模型](https://github.com/tinyhumansai/openhuman#readme) · [记忆](https://tinyhumans.gitbook.io/openhuman/features/memory) · [工作流](https://tinyhumans.gitbook.io/openhuman/features/workflows)
+
+</details>
+
+<p align="center"><img src="docs/assets/readme/team/section-2.webp" alt="" width="100%"></p>
+
+## 支持体系 <a id="support"></a>
+
+### CLI 支持
+
+在电脑上装好常用的 CLI 并登录，打开 **设置 → CLI 智能体**。回到群聊或工作会话，敲一个 `@` 就能叫它加入。
+
+<p align="center"><a href="#cli-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-cli-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-cli.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-cli-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-cli-phone.webp"><img src="docs/assets/readme/team/cards-cli.webp" alt="Claude Code、Codex、Gemini CLI、Antigravity、OpenCode、Cursor、Grok、GitHub Copilot、Qwen Code、Kimi、Goose、Amp、Cline、Auggie、Crush、Droid、Pi、Aider" width="780"></picture></a></p>
+
+每个程序沿用自己的账号和额度。无法在执行前征求同意的程序，默认关闭。 [CLI 接入清单](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/user/guide/providers.zh.md">模型服务</a>
+
+<a id="cli-list"></a>
+
+<details>
+<summary><b>每款 CLI 的程序名与登录命令</b></summary>
+
+先安装厂商的程序。在「设置 → CLI 智能体」确认已登录，再回到聊天或会话，输入 `@` 就能找到它。程序使用各自的账号、权限和额度。
+
+| CLI | 程序 | 协议 | 登录命令 | 文档 |
+| --- | --- | --- | --- | --- |
+| **Claude Code** | `claude` | `claude-sdk` | `claude auth login` | [程序文档](https://code.claude.com/docs/en/cli-reference) |
+| **Codex** | `codex` | `codex-app-server` | `codex login` | [程序文档](https://developers.openai.com/codex/cli) |
+| **Gemini CLI** | `gemini` | `acp` | `gemini` | [程序文档](https://github.com/google-gemini/gemini-cli) |
+| **Antigravity** | `agy` | `acp` | `agy login` | [程序文档](https://antigravity.google/docs) |
+| **OpenCode** | `opencode` | `acp` | `opencode auth login` | [程序文档](https://opencode.ai/docs) |
+| **Cursor** | `cursor-agent` | `acp` | `cursor-agent login` | [程序文档](https://cursor.com/docs/cli/overview) |
+| **Grok** | `grok` | `acp` | `grok login` | [程序文档](https://docs.x.ai/build) |
+| **GitHub Copilot** | `copilot` | `acp` | `copilot login` | [程序文档](https://docs.github.com/en/copilot/concepts/agents/about-copilot-cli) |
+| **Qwen Code** | `qwen` | `acp` | `qwen` | [程序文档](https://github.com/QwenLM/qwen-code) |
+| **Kimi** | `kimi` | `acp` | `kimi login` | [程序文档](https://github.com/MoonshotAI/kimi-cli) |
+| **Goose** | `goose` | `acp` | `goose configure` | [程序文档](https://block.github.io/goose/docs) |
+| **Amp** | `amp` | `stream-json` | `amp login` | [程序文档](https://ampcode.com/docs/cli) |
+| **Cline** | `cline` | `acp` | `cline auth` | [程序文档](https://docs.cline.bot) |
+| **Auggie** | `auggie` | `acp` | `auggie login` | [程序文档](https://docs.augmentcode.com/cli) |
+| **Crush** | `crush` | `cli` | `crush login` | [程序文档](https://github.com/charmbracelet/crush) |
+| **Droid** | `droid` | `acp` | `droid` | [程序文档](https://docs.factory.ai) |
+| **Pi** | `pi` | `cli` | `pi` | [程序文档](https://docs.earendil.com/pi/latest/usage) |
+| **Aider** | `aider` | `cli` | `aider` | [程序文档](https://aider.chat/docs/scripting.html) |
+
+</details>
+
+### 插件支持
+
+连上 Zotero 查文献，用 GitHub 跟进讨论，去日历里找一段空闲时间。这里选了 24 个常用应用，连接方式见下方列表。
+
+<p align="center"><a href="#apps-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-apps-zh-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-apps-zh.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/team/cards-apps-zh-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="docs/assets/readme/team/cards-apps-zh-phone.webp"><img src="docs/assets/readme/team/cards-apps-zh.webp" alt="GitHub、GitLab、PostgreSQL、Grafana、Prometheus、Ollama、Hugging Face、Kaggle、Zotero、Notion、Obsidian、Joplin、QQ、WeChat、飞书、Slack、Telegram、Discord、Gmail、Google 日历、Google Docs、Nextcloud、Paperless-ngx、Pinterest" width="780"></picture></a></p>
+
+QQ 通过机器人接入，微信支持公众号。在 macOS 上，对 Orsus 已有访问权的微信账号，还能实时只读查看聊天、群和好友。应用连接目前只用模拟服务测试过，实际可用的操作取决于账号和授权。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md">全部应用</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/.github/release-notes/v0.2.0-beta.5.md">已知限制</a>
+
+<a id="apps-list"></a>
+
+<details>
+<summary><b>24 个应用的用途与连接方式</b></summary>
+
+这些连接只在模拟服务中测试过。使用时，请先核对账号权限。
+
+**工程**
+
+| 应用 | 连接方式 | 能做什么 | 说明 |
+| --- | --- | --- | --- |
+| **GitHub** | 仓库令牌 | 搜索仓库、查看改动，或在授权后处理议题与合并请求。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **GitLab** | 访问令牌 | 查找项目、读取文件，评论议题或合并请求。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **PostgreSQL** | 数据库凭据 | 浏览表结构、抽样数据，执行只读 SELECT 查询。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Grafana** | 访问令牌 | 搜索仪表盘，查看告警，获准后添加批注。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Prometheus** | 按服务器配置 | 用 PromQL 查即时指标或时间区间，检查告警和采集目标。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Ollama** | 本地服务或令牌 | 列出已安装的模型，调用对话和向量嵌入。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+
+**研究与知识**
+
+| 应用 | 连接方式 | 能做什么 | 说明 |
+| --- | --- | --- | --- |
+| **Hugging Face** | 匿名访问 | 检索模型、数据集与 Spaces 的元数据和链接。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/ai.zh.md">连接说明</a> |
+| **Kaggle** | 匿名访问 | 按关键词查找公开数据集，只返回目录信息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/ai.zh.md">连接说明</a> |
+| **Zotero** | 本地文献库 | 只读浏览文献条目、分类、标签与已保存的搜索。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Notion** | 集成令牌 | 读取已共享的页面，预览并追加一段文字。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/knowledge.zh.md">连接说明</a> |
+| **Obsidian** | 本地 REST API | 读取笔记，核对所选笔记之间的链接。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#connect-by-task">连接说明</a> |
+| **Joplin** | 桌面端授权令牌 | 查找笔记本和标签，搜索、阅读或更新笔记。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+
+**通讯**
+
+| 应用 | 连接方式 | 能做什么 | 说明 |
+| --- | --- | --- | --- |
+| **QQ** | 机器人 AppID 和 AppSecret | 用近期消息 ID 和对应的 openid 回复一次私聊或群聊。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **WeChat** | 公众号令牌 | 在有效互动期内向指定 openid 发送客服文本。仅限公众号。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **飞书** | 访问令牌 | 列出会话，按会话 ID 读近期消息或发送消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Slack** | 机器人令牌 | 列出会话，读取近期消息或向指定会话发消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Telegram** | BotFather 令牌 | 按聊天 ID 向已有私聊、群组或频道发消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Discord** | 机器人令牌 | 按频道 ID 读近期消息或发送消息。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+
+**办公与内容**
+
+| 应用 | 连接方式 | 能做什么 | 说明 |
+| --- | --- | --- | --- |
+| **Gmail** | Google OAuth | 读取收件箱邮件头和摘要，向一个地址发送纯文本邮件。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/office.zh.md">连接说明</a> |
+| **Google 日历** | Google OAuth | 查看 Google 主日历的近期活动，创建不含受邀人的活动。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/office.zh.md">连接说明</a> |
+| **Google Docs** | Google OAuth | 读取首个标签页中的段落，在末尾追加文本。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/office.zh.md">连接说明</a> |
+| **Nextcloud** | WebDAV 凭据 | 浏览目录、读取和写入文件，查看共享。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Paperless-ngx** | 访问令牌 | 搜索 OCR 文档，查看标签与往来方，给文档添加备注。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#use-this-package">连接说明</a> |
+| **Pinterest** | OAuth 访问令牌 | 浏览已授权账号的画板与收藏的 Pin，按关键词搜索账号内容。 | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/integration-apps/README.zh.md#connect-by-task">连接说明</a> |
+
+</details>
+
+<p align="center"><img src="docs/assets/readme/team/section-3.webp" alt="" width="100%"></p>
+
+## 安装与上手 <a id="download"></a>
+
+### 下载桌面版
+
+按系统和芯片选择安装包。预览版可能没有代码签名。首次打开被拦截时，macOS 在**系统设置 → 隐私与安全性**里选**仍要打开**，Windows 选**更多信息 → 仍要运行**。请在打开前核对[发行页上的校验值](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5)。
+
+| 系统 | Apple Silicon / ARM64 | Intel / AMD x64 |
 | --- | --- | --- |
-| **macOS** | Apple 芯片 (`arm64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-arm64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-arm64.zip) |
-| **macOS** | Intel (`x64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-x64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-x64.zip) |
-| **Windows** | `x64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-x64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-x64.zip) |
-| **Windows** | `arm64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-arm64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-arm64.zip) |
-| **Linux** | `x64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.tar.gz) |
-| **Linux** | `arm64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-arm64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-arm64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-arm64.tar.gz) |
+| **macOS** | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-arm64.dmg) | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-macos-x64.dmg) |
+| **Windows** | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-arm64.exe) | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-windows-x64.exe) |
+| **Linux** | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-arm64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-arm64.deb) | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.5/orsus-0.2.0-beta.5-linux-x64.deb) |
 
-> **注意：** 预览版可能没有代码签名。在 macOS 上，如果首次启动被拦截，请在**系统设置 → 隐私与安全性**中选择**仍要打开**。在 Windows 上，于 SmartScreen 中选择**更多信息 → 仍要运行**。在 macOS 上，电脑操作功能还需要屏幕录制与辅助功能权限，须由你本人授予。
+[更多安装包](https://github.com/Moonweave-AI/orsus/releases) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/SAFETY.zh.md">安全说明</a>
 
-## 快速开始 <a id="run"></a>
+### 第一次打开 Orsus <a id="run"></a>
 
-1. 从上表安装并打开 Orsus。
-2. 在**设置 → 模型**中添加模型服务商和密钥。
-3. 在**首页**输入问题并按<kbd>回车</kbd>。这项工作会作为一个会话打开，之后可以随时回来。
-4. 按需继续添加：在**更多 → 插件**中连接应用，在**更多 → 自动化**中设置定时任务，或为会话选择设备。
+1. 在 **设置 → 模型** 里选一个服务商，填好凭据。
+2. 选一个可以放心交给智能体阅读的项目文件夹。用浏览器的话，先点 **选择工作区**。
+3. 在首页发出第一条消息。想熟悉一个项目，可以从这个问题开始。
 
-不使用桌面应用时，可按[从源码构建](#run-from-source)运行网页版，它监听 `http://127.0.0.1:3080`。工作区设置见[网页版指南](docs/user/guide/index.zh.md)。
+> 帮我读读这个项目的 README。想在本机跑起来，要先装什么？先别改文件，也不用执行命令。
 
-## Orsus 如何工作
+**空间**里有成员、智能体和项目。**工作区**是这次会话要用的文件夹。
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/architecture-dark.svg" />
-    <img src="docs/assets/readme/architecture-light.svg" alt="桌面端、网页端、命令行和 SDK 连接到同一个插件化 Host，其中的智能体循环使用模型、工具、记忆和审批，并写入会话日志" width="100%" />
-  </picture>
-</p>
+### 从源码启动网页版 <a id="build-on-orsus"></a><a id="run-from-source"></a>
 
-每项能力都是一个 [Cordis](https://github.com/cordiverse/cordis) 插件，由配置档案决定运行哪些插件。会话日志只追加不改写，因此模型看到过的内容可以重建和回放。完整结构见[架构文档](docs/architecture.zh.md)。
-
-## 从源码构建 <a id="build-on-orsus"></a>
-
-<a id="run-from-source"></a>需要 Node.js `^22.19` 或 `>=24`，以及 pnpm 11。
+准备好 Node.js `^22.19.0 || >=24.0.0` 和 pnpm 11。
 
 ```sh
-git clone https://github.com/Moonweave-AI/orsus.git
+git clone --branch v0.2.0-beta.5 https://github.com/Moonweave-AI/orsus.git
 cd orsus
 pnpm install
 pnpm run build
 pnpm orsus web
 ```
 
-`pnpm run dev:web` 在你编辑时重新构建客户端，`pnpm run dev:desktop` 启动 Electron 应用，`make help` 列出快捷命令。
+打开终端打印的地址，默认是 `http://127.0.0.1:3080`。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/user/guide/index.zh.md">网页版指南</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/development.zh.md">开发指南</a>
 
-| 文档 | 内容 |
-| --- | --- |
-| [网页版指南](docs/user/guide/index.zh.md) | 日常使用、模型服务商和会话 |
-| [开发指南](docs/development.zh.md) | 仓库结构、构建与本地流程 |
-| [Cordis 入门](docs/cordis-primer.zh.md) | 插件、服务、副作用与配置叠加 |
-| [测试规范](docs/testing.zh.md) | 单元测试、会话录制与端到端测试 |
-| [智能体守则](AGENTS.md) | 本仓库中编码智能体须遵守的规则 |
+**从 beta.4 升级**　先退出 Orsus，备份 `~/.orsus` 或 `ORSUS_HOME` 指定的目录。旧版读不了部分新数据，回退时需要这份备份。
 
-## 软件包
+**隐私与权限**　模型服务商和已连接的应用会收到相应请求。使用 DeepSeek 官方 API 时，默认上传会话日志，可在 **设置 → 通用** 关闭。Orsus 尚未经过安全审计，审批和沙箱无法保证完全隔离。
 
-源码是一个 pnpm 工作区。全部分组见[软件包索引](packages/README.zh.md)。
+<details>
+<summary><b>本地数据、密钥与权限</b></summary>
 
-| 分组 | 内容 |
-| --- | --- |
-| [`core/`](packages/core/README.zh.md) | 智能体循环、会话和工具 |
-| [`llm/`](packages/llm/README.zh.md) | 模型服务商 |
-| [`subagent/`](packages/subagent/README.zh.md) | 委派智能体与命令行智能体 |
-| [`experimental/`](packages/experimental/README.zh.md) | 消息、项目、页面、记忆、自动化、应用连接和电脑操作 |
-| [`client/`](packages/client/README.zh.md) | 网页端与桌面端界面 |
-| [`shell/`](packages/shell/README.zh.md), [`fs/`](packages/fs/README.zh.md), [`terminal/`](packages/terminal/README.zh.md), [`ssh/`](packages/ssh/README.zh.md) | 命令、文件、终端和远程主机 |
-| [`sandbox/`](packages/sandbox/README.zh.md), [`interaction/`](packages/interaction/README.zh.md) | 进程限制与审批 |
-| [`sdk/`](packages/sdk/README.zh.md), [`acp/`](packages/acp/README.zh.md), [`mcp/`](packages/mcp/README.zh.md) | SDK 协议、Agent Client Protocol 和 Model Context Protocol |
+会话、设置和记忆默认保存在运行 Orsus 的主机上。删除消息不会同时清除长期记忆。已保存的密钥可写入私有文件，配置后也可存入系统钥匙串。以你的系统身份运行的工具可能读取密钥文件。
 
-## 隐私与安全
+使用 macOS 电脑操作时，需要手动授予屏幕录制和辅助功能权限。Windows 上搭建智能体电脑需要 WSL2。只有配置采集端后才会导出 OpenTelemetry 数据。使用 `ORSUS_TELEMETRY_MODE=DISABLED` 可关闭会话导出。
 
-- **数据在哪里。** 会话、设置和记忆保存在运行 Orsus 的电脑上的 Orsus 主目录（默认 `~/.orsus`，可用 `ORSUS_HOME` 指定其他位置）。
-- **密钥。** 保存的 API 密钥写入该目录中的私有文件；经过配置后也可存入操作系统钥匙串。智能体工具以你的系统用户身份运行，因此该文件无法对它们隐藏密钥。
-- **哪些内容会离开电脑。** 模型请求发送给你选择的服务商，已连接的应用收到你允许的请求。
-- **会话日志上传。** 使用 DeepSeek 官方 API 时，会话日志会随模型请求一并发送。此项默认开启，可在**设置 → 通用 → 在使用官方模型 API 时上传 Session Log** 中关闭。
-- **遥测。** 只有配置了采集端地址才会进行 OpenTelemetry 导出。`ORSUS_TELEMETRY_MODE=DISABLED` 关闭会话导出。
-- **局限。** 审批和沙箱能降低风险，但不保证隔离。Orsus 尚未经过安全审计。请阅读[安全说明](SAFETY.zh.md)。
+</details>
 
-## 参与贡献与社区
+<p align="center"><img src="docs/assets/readme/team/section-4.webp" alt="" width="100%"></p>
 
-- 在 [GitHub Discussions](https://github.com/Moonweave-AI/orsus/discussions) 提问和分享插件，在 [GitHub Issues](https://github.com/Moonweave-AI/orsus/issues) 报告缺陷和提出需求。
-- 提交拉取请求或发布社区插件时遵循 [CONTRIBUTING.md](CONTRIBUTING.zh.md)，使用名称或标识时遵循[品牌指南](BRAND_GUIDELINES.zh.md)。
+## 当前进展与规划 <a id="progress"></a>
 
-## 参考与上游归属
+已勾选的功能在 beta.6 中可用，实验组件按需启用。还没打勾的，是想和大家一起探索的方向。
 
-> **上游根项目声明（`DSH` / DeepSeek Harness）：** Orsus 由 **Moonweave AI**（`https://github.com/Moonweave-AI/orsus`）独立开发与维护。本项目最初基于并参考了 **DSH（DeepSeek Harness）** 这一开源根项目进行演进。上游及历史参考资料中出现的所有 `dsh` / `DeepSeek Harness` 相关资源——包括但不限于其官方文档、Discord 社区、入群问卷、企业微信群、微信公众号及各类二维码——均归 **DeepSeek Harness（DSH）** 所有，**并非** Moonweave AI 或 Orsus 的官方账号、社区或资源。
+<table>
+<tr>
+<td width="50%" valign="top">
 
-- **DeepSeek Harness（`DSH`）**：Orsus 架构演进过程中所基于并参考的上游开源智能体框架根项目。
-- **Cordis**：时空可组合插件框架（[cordiverse/cordis](https://github.com/cordiverse/cordis)）及其设计论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512)。
+**协作空间**
 
-## 许可证
+- [x] **消息与会话**　群聊里可以提及成员、引用文件、附上工作会话。
+- [x] **项目**　目标、看板、时间线和日历共用一组任务。
+- [x] **页面**　文档里能放链接预览和附件，数据库支持行模板和组合筛选。
+- [x] **任务依赖**　给任务设好前置项，在时间线上指向它，就能看到谁卡着谁。
 
-Orsus 以 [MIT 许可证](LICENSE)发布。第三方依赖及其许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+</td>
+<td width="50%" valign="top">
 
-MIT 许可证并不覆盖所有图片。40 个动漫角色头像参照的角色，其名称与设计归各自权利人所有，本项目不主张这些角色的任何许可。分发前请自行核查权利。详见[头像素材说明](packages/client/ui-primitives/src/avatar/AVATAR-LICENSE.md)。
+**智能体系统**
+
+- [x] **智能体集群**　共享任务板记录分工，工具调用可以逐次查看。
+- [x] **自主运行**　为每位智能体设置工作间隔和每日上限，待确认的事进收件箱。
+- [x] **长期记忆**　本地保存事实和来源，可以按时间回查、纠正和遗忘。
+- [ ] **交接时间线**　从一条答复往回看，谁接手过，又把什么交给了下一位。
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**开发框架**
+
+- [x] **Cordis**　用配置组合模型、工具、记忆和审批插件。
+- [x] **MCP 与 ACP**　接入外部工具，也让其他客户端调用 Orsus 智能体。
+- [x] **SDK**　可以用 TypeScript 和 Python 在自己的程序里启动会话。
+- [ ] **插件调试器**　在一个面板里对照调用参数、权限请求和返回值。
+
+</td>
+<td width="50%" valign="top">
+
+**实验组件**
+
+- [x] **语音输入**　语音转成文字后留在草稿里，改好再发。
+- [x] **空间知识**　从有权阅读的页面和会话里找答案，保留可查的引文。
+- [x] **科研工具包**　规划消融实验，用 TeX 或 Quarto 整理报告。
+- [ ] **虚拟形象**　让常驻智能体换上 Live2D 或 VRM 形象，说话时也有表情。
+
+</td>
+</tr>
+</table>
+
+<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/client-ui-space-views/README.zh.md">空间视图</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/agent-team/README.zh.md">智能体团队</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/architecture.zh.md">架构</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/README.zh.md">实验组件</a>
+
+<p align="center"><img src="docs/assets/readme/team/section-5.webp" alt="" width="100%"></p>
+
+## Dev Log · 迭代日志 <a id="dev-log"></a>
+
+<table>
+<tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6">v0.2.0-beta.6</a></td><td>一起点名的智能体可以同时开工。SSH 支持密码和密钥文件登录，macOS 上能实时查看微信。</td></tr>
+<tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5">v0.2.0-beta.5</a></td><td>群聊里也能叫来命令行智能体。每位搭档可以有自己的电脑、工作间隔和每日上限。</td></tr>
+<tr><td nowrap>2026.12.26</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.4">v0.2.0-beta.4</a></td><td>40 个团子头像和智能体集群一起亮相。记忆有了关系图，应用里的新动静也能触发自动化。</td></tr>
+<tr><td nowrap>2026.12.18</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.3">v0.2.0-beta.3</a></td><td>修好 macOS 电脑操作助手的构建，三个桌面平台都有了新安装包。</td></tr>
+<tr><td nowrap>2026.12.18</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/tree/v0.2.0-beta.2">v0.2.0-beta.2</a></td><td>处理 macOS 打包问题，修复 Windows 电脑操作测试。</td></tr>
+<tr><td nowrap>2026.12.18</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/tree/v0.2.0-beta.1">v0.2.0-beta.1</a></td><td>重新整理聊天和模型设置，补上消息与自主运行里的审批环节。</td></tr>
+<tr><td nowrap>2026.12.07</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.1.0-beta.1">v0.1.0-beta.1</a></td><td>Orsus 首次开放下载，同时支持 macOS、Windows 和 Linux。</td></tr>
+<tr><td nowrap>2026.11</td><td nowrap><b>初具雏形</b></td><td>消息、项目和页面搬进同一个空间，桌面端渐渐有了今天的样子。</td></tr>
+<tr><td nowrap>2026.10</td><td nowrap><b>搭起框架</b></td><td>引入 DeepSeek Harness，开始打磨 Orsus 的界面。</td></tr>
+<tr><td nowrap>2026.07–08</td><td nowrap><b>最初的实验</b></td><td>从几位智能体共同完成一个任务开始，尝试记录各自的分工和工具调用。</td></tr>
+</table>
+
+<p align="center"><img src="docs/assets/readme/team/section-6.webp" alt="" width="100%"></p>
+
+## Moonweave AI 的其他项目 <a id="moonweave"></a>
+
+<table>
+<tr>
+<td valign="top" width="33%"><p><strong><a href="https://github.com/Moonweave-AI/virea">VIREA</a></strong></p>为虚拟角色生成和验证骨骼动作。</td>
+<td valign="top" width="33%"><p><strong><a href="https://github.com/Moonweave-AI/cantilune-prelude">Cantilune Prelude</a></strong></p>用小模型研究多个智能体如何分工。</td>
+<td valign="top" width="33%"><p><strong><a href="https://github.com/Moonweave-AI/moonweave-ai-agent-schema">Agent Ontology</a></strong></p>一张可以点开探索的智能体概念关系图。</td>
+</tr>
+<tr>
+<td valign="top" width="33%"><p><strong><a href="https://github.com/Moonweave-AI/Ontotect">Ontotect</a></strong></p>为本体工程整理的一套智能体技能。</td>
+<td valign="top" width="33%"><p><strong><a href="https://github.com/Moonweave-AI/awesome-list">Awesome List</a></strong></p>OpenAI 和 Anthropic 的技术文章选集。</td>
+<td valign="top" width="33%"><p><strong><a href="https://github.com/Moonweave-AI/governance">Governance</a></strong></p>Moonweave 团队如何讨论提案、做决定和维护项目。</td>
+</tr>
+</table>
+
+<p align="center"><a href="https://github.com/orgs/Moonweave-AI/repositories">浏览 Moonweave AI 的公开仓库</a></p>
+
+<p align="center"><img src="docs/assets/readme/team/section-7.webp" alt="" width="100%"></p>
+
+## 一起做 Orsus <a id="together"></a>
+
+你最想把哪件小事交给 Orsus？也许是每周整理一次组会笔记，也许只是替你盯着一个等了很久的回复。
+
+- 来 [GitHub Discussions](https://github.com/Moonweave-AI/orsus/discussions) 聊聊你的用法。哪一步最顺手，哪一步总得自己来？发截图前，记得遮住密钥和私人信息。
+- 写了插件？给仓库加上 [`orsus-plugin`](https://github.com/topics/orsus-plugin) 话题，放一段能跑起来的例子，方便大家找到它。
+- 也欢迎写篇小教程，或帮初来乍到的朋友解答一个问题。目前暂不接受外部 PR，详情见<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/CONTRIBUTING.zh.md">贡献指南</a>。
+
+<details>
+<summary><b>开发者入口 · 架构与扩展</b></summary>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/architecture-dark.svg"><img src="docs/assets/readme/architecture-light.svg" alt="多个客户端连接使用 Cordis 插件的 Host，模型、工具、记忆和审批围绕会话运行。" width="100%"></picture></p>
+
+桌面端、网页端、命令行和 SDK 共用 Host。配置决定加载哪些 Cordis 插件，会话日志按顺序追加，便于检查模型看到的上下文。
+
+<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/architecture.zh.md">架构</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/cordis-primer.zh.md">Cordis 入门</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/docs/user/guide/python-sdk.zh.md">Python SDK</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/experimental/README.zh.md">扩展包</a>
+
+</details>
+
+<details>
+<summary><b>上游项目、品牌与许可</b></summary>
+
+Orsus 由 Moonweave AI 独立开发和维护，最初基于开源项目 **DeepSeek Harness（DSH）**。上游文档、社区渠道和问卷归原项目所有。Orsus 的官方信息以本仓库为准。
+
+功能录屏取自 Orsus，使用示例数据和预设的模型与 CLI 回复。
+
+插件框架采用 [Cordis](https://github.com/cordiverse/cordis)，设计见 [*A Programming Paradigm for Spatiotemporal Composability*](https://arxiv.org/abs/2608.25512)。
+
+代码按 [MIT 许可证](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/LICENSE) 发布。角色名称和设计归各自权利人，分发插画前请检查权利。品牌标记归各自所有者。 <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/BRAND_GUIDELINES.zh.md">品牌指南</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/packages/client/ui-primitives/src/avatar/AVATAR-LICENSE.md">头像素材说明</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.5/THIRD_PARTY_NOTICES.md">第三方声明</a> · [展板图标来源](docs/assets/readme/team/CREDITS.txt)
+
+</details>
+
+<p align="center"><b>给你也留了个位置。</b><br><a href="https://github.com/Moonweave-AI/orsus/discussions">加入讨论</a> · <a href="#top-orsus">回到顶部</a></p>
+
+<p align="center"><img src="docs/assets/readme/team/everyone.webp" alt="队友们从页脚探出头。" width="100%"></p>

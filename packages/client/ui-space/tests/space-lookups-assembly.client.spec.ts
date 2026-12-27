@@ -107,7 +107,8 @@ test('routes Teams reads and refuses an address owned by another person', async 
     ok(spaceController.taskOutputHistory(request)))
   mock.load({ unary: {
     'space/listSpaces': ok({ spaces: [space] }), 'space/watchMount': ok({ changed: 0 }),
-    'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody,
+    'space/snapshot': host.api.snapshot,
+    'space/snapshotChanges': host.api.snapshotChanges, 'space/pageRevision': host.api.pageRevision, 'space/readBody': host.api.readBody,
     'teams/overview': overview, 'teams/tasks': tasks, 'teams/task': exact, 'teams/history': history,
     'teams/activity': activity, 'space/referenceSources': references, 'space/taskOutputHistory': outputs,
   } })

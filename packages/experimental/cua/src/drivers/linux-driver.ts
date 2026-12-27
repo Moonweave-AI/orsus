@@ -61,9 +61,102 @@ export const LINUX_DRIVER_GUIDANCE = [
   '- On Wayland, focus the selected application and use AT-SPI element targets. The grim capture covers its visible screen region including overlapping content.',
 ].join('\n')
 
+/**
+ * Python that names the program behind a process for "Always allow": a Flatpak or Snap application id, otherwise the
+ * real executable path and its SHA-256. A file that cannot be read, or that other accounts can replace, gives an
+ * identity that lasts only as long as the process.
+ */
+export const LINUX_IDENTITY_SCRIPT = String.raw`
+import configparser, grp, hashlib, os, pwd, stat
+
+file_digests = {}
+
+def digest(*parts):
+    return hashlib.sha256('\n'.join(parts).encode('utf-8', 'surrogateescape')).hexdigest()
+
+def started_at(pid, proc_root='/proc'):
+    try:
+        with open(f'{proc_root}/{pid}/stat', 'rb') as handle:
+            return handle.read().rsplit(b')', 1)[1].split()[19].decode()
+    except (OSError, IndexError):
+        return None
+
+def private_group(gid):
+    try:
+        user = pwd.getpwuid(os.getuid()).pw_name
+        group = grp.getgrgid(gid)
+    except KeyError:
+        return False
+    return group.gr_name == user and all(member == user for member in group.gr_mem)
+
+def others_may_change(info, is_folder_above):
+    if info.st_uid not in (0, os.getuid()):
+        return True
+    shared = info.st_mode & stat.S_IWOTH or (info.st_mode & stat.S_IWGRP and not private_group(info.st_gid))
+    # A sticky folder further up lets others add entries but not replace ours.
+    return bool(shared) and not (is_folder_above and info.st_mode & stat.S_ISVTX)
+
+def shared_location(path):
+    folder = os.path.dirname(path)
+    if others_may_change(os.stat(path), False) or others_may_change(os.stat(folder), False):
+        return True
+    while os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+        if others_may_change(os.stat(folder), True):
+            return True
+    return False
+
+def content_digest(running):
+    with open(running, 'rb') as handle:
+        info = os.fstat(handle.fileno())
+        key = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        if key not in file_digests:
+            content = hashlib.sha256()
+            for block in iter(lambda: handle.read(1024 * 1024), b''):
+                content.update(block)
+            file_digests[key] = content.hexdigest()
+    return file_digests[key]
+
+def flatpak_id(pid, path, running, proc_root, flatpak_roots, app_mount):
+    info = configparser.ConfigParser(interpolation=None, strict=False)
+    if not info.read(f'{proc_root}/{pid}/root/.flatpak-info') or not path.startswith(app_mount + '/'):
+        return None
+    name = info.get('Application', 'name', fallback='')
+    installed = info.get('Instance', 'app-path', fallback='')
+    # The sandbox describes itself, so the running file must be the one Flatpak installed under that id.
+    if not name or not any(installed.startswith(os.path.join(root, name) + '/') for root in flatpak_roots):
+        return None
+    return name if os.path.samefile(running, installed + path[len(app_mount):]) else None
+
+def snap_name(path):
+    for mount in ('/snap/', '/var/lib/snapd/snap/'):
+        if path.startswith(mount):
+            name = path[len(mount):].split('/', 1)[0]
+            return None if name == 'bin' else name
+    return None
+
+def application_identity(pid, proc_root='/proc', flatpak_roots=None, app_mount='/app'):
+    running = f'{proc_root}/{pid}/exe'
+    path = os.path.realpath(running)
+    if flatpak_roots is None:
+        flatpak_roots = ('/var/lib/flatpak/app', os.path.expanduser('~/.local/share/flatpak/app'))
+    try:
+        application = flatpak_id(pid, path, running, proc_root, flatpak_roots, app_mount)
+        if application is not None:
+            return {'id': digest('flatpak', application), 'executablePath': path, 'persistable': True}
+        snap = snap_name(path)
+        if snap is not None and os.path.samefile(running, path):
+            return {'id': digest('snap', snap), 'executablePath': path, 'persistable': True}
+        if os.path.samefile(running, path) and not shared_location(path):
+            return {'id': digest('file', path, content_digest(running)), 'executablePath': path, 'persistable': True}
+    except (OSError, configparser.Error):
+        pass  # An unreadable file or folder leaves only the process identity below.
+    return {'id': digest('process', str(pid), str(started_at(pid, proc_root)), path), 'executablePath': path, 'persistable': False}
+`
+
 /** Persistent Python JSONL host helper combining AT-SPI2 with X11/Wayland targeted operations and click-through overlay support. */
-export const LINUX_HOST_HELPER_SCRIPT = String.raw`
-import base64, hashlib, json, os, re, struct, subprocess, sys
+export const LINUX_HOST_HELPER_SCRIPT = LINUX_IDENTITY_SCRIPT + String.raw`
+import base64, json, re, struct, subprocess, sys
 try:
     import gi
     gi.require_version('Atspi', '2.0')
@@ -205,7 +298,8 @@ for raw in sys.stdin:
     try:
         if 'appHandle' in params:
             app = apps_by_handle.get(params['appHandle'])
-            if app is None:
+            # A process id is reused after its program exits; access stays with the process that was selected.
+            if app is None or started_at(app['pid']) != app['started']:
                 raise RuntimeError('STALE_APP')
             if 'elementIndex' in params and (app.get('snapshotId') != params.get('snapshotId') or params.get('snapshotId') not in snapshots):
                 raise RuntimeError('STALE_SNAPSHOT')
@@ -256,12 +350,10 @@ for raw in sys.stdin:
                 raise RuntimeError(f'APP_UNAVAILABLE: No running Linux application matched {sel!r}')
             seq += 1
             handle = f'linux-app-{seq}'
-            apps_by_handle[handle] = match
-            path = os.path.realpath(f'/proc/{match["pid"]}/exe')
-            identity = hashlib.sha256(f'{match["pid"]}:{path}'.encode()).hexdigest()
+            apps_by_handle[handle] = {**match, 'started': started_at(match['pid'])}
             reply({'id': req_id, 'result': {
                 'appHandle': handle, 'pid': match['pid'], 'name': match['name'],
-                'authorization': {'id': identity, 'name': match['name'], 'executablePath': path, 'persistable': False},
+                'authorization': {**application_identity(match['pid']), 'name': match['name']},
             }})
         elif method == 'listWindows':
             app = apps_by_handle.get(params.get('appHandle'))

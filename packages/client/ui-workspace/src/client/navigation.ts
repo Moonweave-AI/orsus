@@ -60,6 +60,24 @@ export interface MainConversation {
   readonly label?: string
   /** Whether the address names a Session the active Space does not offer. */
   readonly unavailable?: true
+  /** A Session asked for and not shown yet; `failure` is present once it could not be opened. */
+  readonly opening?: {
+    readonly failure?: { readonly detail?: string; readonly retry: () => void }
+  }
+}
+
+/** The Conversation while a Session is being found or created for it. */
+export interface SessionOpening {
+  /**
+   * Say that the Session could not be opened; ignored once something else is shown.
+   * @param detail - what the Host reported, if anything.
+   * @param retry - asks for the Session again.
+   */
+  failed(detail: string | undefined, retry: () => void): void
+  /** Say that the active Space does not offer the Session; ignored once something else is shown. */
+  unavailable(): void
+  /** Whether the person has navigated elsewhere meanwhile. */
+  readonly superseded: boolean
 }
 
 /** Deep-link anchor targeting one turn or matching text fragment inside a Work Session. */
@@ -148,6 +166,12 @@ export interface UiWorkspace {
    * @param options - optional contextual return destination.
    */
   openSession(target: SessionTarget, options?: SessionNavigationOptions): void
+  /**
+   * Bring the Conversation to the front for a Session that still has to be found or created, so that the request shows
+   * an effect at once. Opening any Session replaces the notice.
+   * @returns the handle reporting how the request ended.
+   */
+  beginSessionOpening(): SessionOpening
   /**
    * Connect a Workspace and open its Session unless a later navigation supersedes it.
    * @param workspaceId - target Workspace.
@@ -477,6 +501,23 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     this.replaceMain(target, this.lifetime.signal, 'reveal', undefined, options)
   }
 
+  beginSessionOpening(): SessionOpening {
+    const notice: MainConversation = { opening: {} }
+    this.clearMain('reveal', notice)
+    const superseded = (): boolean => this.mainConversation.getSnapshot() !== notice
+    return {
+      failed: (detail, retry) => {
+        if (superseded()) return
+        this.mainConversation.set({ opening: { failure: { ...(detail === undefined ? {} : { detail }), retry } } })
+      },
+      unavailable: () => {
+        // The `opening` mark keeps the restored selection from replacing the notice.
+        if (!superseded()) this.mainConversation.set({ unavailable: true, opening: {} })
+      },
+      get superseded() { return superseded() },
+    }
+  }
+
   openWorkspace(
     workspaceId: WorkspaceId,
     beforeOpen?: (sessionId: SessionId) => void,
@@ -802,7 +843,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         ? sessions.ids.length > 0
         : sessions.ids.some(id => isSessionAdmittedInSpace(id, sessions, workspace.items, scope))
       if (released) initial = 'waiting'
-      else if (initial === 'done' && !clearedBySpaceSwitch && this.mainReference === undefined && sessions.phase === 'ready' && hasVisibleSessions) {
+      else if (initial === 'done' && !clearedBySpaceSwitch && this.mainReference === undefined && sessions.phase === 'ready' && hasVisibleSessions
+        // A requested Session owns the Conversation until the request ends and the person moves on.
+        && this.mainConversation.getSnapshot().opening === undefined) {
         initial = 'waiting'
       }
       if (initial === 'connecting') catalogChanged = true
@@ -995,8 +1038,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   /** Name the shown Conversation in the address; an unavailable Session and a pending route keep the address that named them. */
   private syncAddress(mode: 'push' | 'replace'): void {
     const { layout } = this.ctx
+    const { unavailable, opening } = this.mainConversation.getSnapshot()
     if (layout.hash === undefined || this.pendingRoute !== undefined || layout.panelInfo.getSnapshot().activePanelId !== null
-      || this.mainConversation.getSnapshot().unavailable === true) return
+      || unavailable === true || opening !== undefined) return
     const address = this.currentAddress()
     this.address = address
     if (layout.hash.getSnapshot() !== address) layout.setHash?.(address, mode)

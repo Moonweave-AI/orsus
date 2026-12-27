@@ -67,6 +67,8 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+流 `integrations/changes` 在打开时给出目录修订号，并在连接、已注册应用或设置每次变化后再给出一次，因此客户端可以一直保留 `directory` 的结果，直到修订号改变。
+
 HTTP 403 响应带有 `X-RateLimit-Remaining: 0` 或有效的 `Retry-After` 时报告限流，其他 403 响应报告拒绝访问。HTTP 客户端不会自动重试 403。
 
 主机与 `/errors` 和 `/http` 导出共用同一个 `IntegrationError` 构造函数。打包时该模块单独保留，以便主机识别应用错误的状态及操作结果。

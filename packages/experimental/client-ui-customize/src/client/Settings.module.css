@@ -67,7 +67,7 @@
 
 /* The Settings page already frames its groups: rows sit on the page, separated by hairlines. */
 .flat.flat { overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.flat.flat > div:has(> div > span:first-child) { padding: var(--dsw-space-3) 0; }
-:is(.sections section, section:has(> .flat)) h3 { font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); }
-:is(.sections section, section:has(> .flat)) h3 + p,
+.flat.flat > .flatRow { padding: var(--dsw-space-3) 0; }
+:is(.sections section, .flatSection) h3 { font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); }
+:is(.sections section, .flatSection) h3 + p,
 .flat.flat span + span { line-height: var(--dsw-leading-13); }

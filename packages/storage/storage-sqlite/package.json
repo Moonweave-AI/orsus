@@ -31,6 +31,7 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
+    "@moonweaveai/orsus-atomic-write": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "devDependencies": {

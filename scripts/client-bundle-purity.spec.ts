@@ -153,6 +153,29 @@ function dynamicImportFixture(prefix: string): string {
 }
 
 describe('client bundle dynamic imports', () => {
+  it('ships only licence comments and keeps the text the module system reads', async () => {
+    const root = dynamicImportFixture('orsus-client-comments-')
+    writeFileSync(join(root, 'lib/types/client/index.js'), [
+      '/*! a licence notice */',
+      '/**',
+      ' * Documentation of the loader.',
+      ' */',
+      '// an implementation note',
+      'export const load = () => import("./terminal.js")',
+      '',
+    ].join('\n'))
+    const built = await buildFixtureClient(root)
+    const chunks = built.flatMap(bundle => bundle.chunks).filter(chunk => chunk.type === 'chunk')
+    const entry = chunks.find(chunk => chunk.isEntry)?.code ?? ''
+    expect(entry).toContain('a licence notice')
+    expect(entry).not.toContain('Documentation of the loader')
+    expect(entry).not.toContain('an implementation note')
+    const lazy = chunks.find(chunk => !chunk.isEntry)?.fileName
+    expect(entry).toMatch(/^window\.__ModuleLoader__\.load\(\{\s*id: "[^"]+",/)
+    expect(entry).toContain(`require.async("./${lazy}")`)
+    for (const bundle of built) await bundle[Symbol.asyncDispose]()
+  })
+
   it.each(['browser', 'dual-browser', 'node'] as const)('keeps %s readers valid through failed and successful rebuilds', async (face) => {
     const root = dynamicImportFixture('orsus-client-publication-')
     const node = face === 'node'

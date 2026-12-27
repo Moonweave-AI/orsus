@@ -152,19 +152,19 @@ describe.skipIf(process.platform === 'win32')('Wayland portal worker', () => {
       'NotifyPointerButton', 'NotifyPointerButton', 'NotifyPointerAxisDiscrete', 'NotifyPointerAxisDiscrete',
       'NotifyKeyboardKeysym', 'NotifyKeyboardKeysym', 'Close',
     ])
-    await expect(backend.notifyKeyboardKeysym(id, 65, true)).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+    await expect(backend.notifyKeyboardKeysym(id, 65, true)).rejects.toMatchObject({ code: 'HELPER_UNAVAILABLE' })
   })
 
   it.each(['decline', 'partial'])('stops when the portal returns %s without injecting input', async (mode) => {
     const { backend, readTrace } = await fixture(mode)
-    await expect(backend.openRemoteDesktopSession({})).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    await expect(backend.openRemoteDesktopSession({})).rejects.toMatchObject({ code: 'SHARING_DECLINED' })
     expect(await readTrace()).not.toContain('Notify')
   })
 
   it('rejects input on a screen-only connection', async () => {
     const { backend, readTrace } = await fixture()
     const grant = await backend.openScreenCastSession({})
-    await expect(backend.notifyKeyboardKeysym(grant.sessionHandle, 65, true)).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+    await expect(backend.notifyKeyboardKeysym(grant.sessionHandle, 65, true)).rejects.toMatchObject({ code: 'HELPER_UNAVAILABLE' })
     await backend.dispose()
     expect(grant.closed?.aborted).toBe(true)
     expect(await readTrace()).toContain('Close')
@@ -222,7 +222,7 @@ describe.skipIf(process.platform === 'win32')('Wayland portal worker', () => {
   it('invalidates a revoked grant without retrying input or reopening the portal', async () => {
     const { backend, readTrace } = await fixture('revoke')
     const grant = await backend.openRemoteDesktopSession({})
-    await expect(backend.notifyKeyboardKeysym(grant.sessionHandle, 65, true)).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+    await expect(backend.notifyKeyboardKeysym(grant.sessionHandle, 65, true)).rejects.toMatchObject({ code: 'HELPER_UNAVAILABLE' })
     expect(grant.closed?.aborted).toBe(true)
     expect((await readTrace()).match(/CreateSession/g)).toHaveLength(1)
   })

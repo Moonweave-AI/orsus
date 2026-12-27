@@ -23,7 +23,8 @@ async function fixture(mock: ClientTestFixtures['mock']) {
   const other = await host.space.createSpace('Other')
   const member = await host.space.inviteMember(space.id, 'owner', 'Olive', 'owner', 'fixture-olive')
   mock.load({ unary: { 'space/listSpaces': host.api.listSpaces, 'space/watchMount': ok({ changed: 0 }),
-    'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/login': host.api.login } })
+    'space/snapshot': host.api.snapshot,
+    'space/snapshotChanges': host.api.snapshotChanges, 'space/pageRevision': host.api.pageRevision, 'space/readBody': host.api.readBody, 'space/login': host.api.login } })
   return { space, other, member }
 }
 

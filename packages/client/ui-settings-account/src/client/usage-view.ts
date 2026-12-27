@@ -7,7 +7,7 @@ export type { UsageCall, UsageDay, UsageMessage, UsagePoint }
 
 /** Recorded activity used by the account usage charts. */
 export type UsageReport = Pick<ScannedUsage, 'points' | 'calls' | 'messages'>
-  & Partial<Pick<ScannedUsage, 'longestTaskMs' | 'days'>>
+  & Partial<Pick<ScannedUsage, 'longestTaskMs' | 'days' | 'pending'>>
 
 /** Totals, the busiest day, and the longest and current runs of active days.
  * @param days - local midnights that have token totals.

@@ -29,7 +29,8 @@ test('protects a pending and refused document save until the Space plugin unload
   })
   mock.load({ unary: {
     'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
-    'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/setDirty': host.api.setDirty,
+    'space/snapshot': host.api.snapshot,
+    'space/snapshotChanges': host.api.snapshotChanges, 'space/pageRevision': host.api.pageRevision, 'space/readBody': host.api.readBody, 'space/setDirty': host.api.setDirty,
     'space/saveText': saveText,
   } })
   const client = await start()

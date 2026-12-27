@@ -55,6 +55,8 @@ export interface ResidentThreadsOptions {
   readonly humanDisplayName?: ResidentDisplayNameResolver | undefined
   /** Milliseconds a work thread may stay idle before it closes. */
   readonly idleCloseMs: number
+  /** Longest a model request waits for the resident's memory lookup before it goes without. */
+  readonly memoryRecallBudgetMs: number
   /** Reserve daily maintenance threads for episode extraction. */
   readonly extractionEnabled?: boolean
   /** Private factory owner of restricted Duty Agents. */
@@ -488,6 +490,7 @@ export class ResidentThreads {
       () => this.options.domain.table('residents').get(residentId)?.selfSummary ?? '',
       message => this.readIdentityMessage(message),
       id => this.roleTitles(id),
+      this.options.memoryRecallBudgetMs,
     ))
   }
 

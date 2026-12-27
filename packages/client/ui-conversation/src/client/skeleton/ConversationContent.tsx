@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
+import { useContentMark } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WorkspaceId } from '@moonweaveai/orsus-workspace/types'
 import { workspaceDisplayTitle } from '@moonweaveai/orsus-api-workspace-controller/default-workspace'
 import type { ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
@@ -8,6 +9,9 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { HeroActions, HeroShell, TaskSuggestions, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
 import { ReadOnlyBanner } from './ReadOnlyBanner.tsx'
 import css from './ConversationRoot.module.css'
+
+/** The composer seat is small, so its whole subtree is followed. */
+const SEAT_CONTENT = { subtree: true } as const
 
 function ConversationSessionView({ renderSlot }: ConversationViewsProps) {
   return renderSlot('conversation.session', {})
@@ -60,7 +64,7 @@ function EmbeddedTranscript({ sessionId, phase, chatOrigin, renderSlot }: Conver
 function FullConversationContent(props: ConversationContentProps) {
   const {
     sessionId, phase, hero, useSession, useSessions, useSessionStatus,
-    useWorkspaces, useInput, useComposerBlock, useSessionUnavailable,
+    useWorkspaces, useComposerBlock, useSessionUnavailable,
     renderSlot, renderSlotChain, useAccess, restoreSession,
     selectWorkspace, selectNoWorkspace, useUnfiledSession, openWorkspace, openRecent, inputActions, t, useFactorySlot,
   } = props
@@ -71,7 +75,6 @@ function FullConversationContent(props: ConversationContentProps) {
   const WidthControls = useFactorySlot('widthControls', NoConversationWidthControls)
   const [body, setBody] = useState<HTMLDivElement | null>(null)
   const pendingInteraction = useSessionStatus(snapshot => composerInteraction(snapshot, sessionId))
-  const inputState = useInput(s => s)
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
   const workspaces = useWorkspaces(s => s)
   const archived = sessionId !== undefined && workspaces.archivedSessionIds.includes(sessionId)
@@ -132,6 +135,10 @@ function FullConversationContent(props: ConversationContentProps) {
     }
   }, [sessionId, hero, pendingInteraction, phase, publishSeatMetrics])
 
+  // An approval card or an open trigger menu inside the seat changes how the seat lays out and stacks.
+  useContentMark(seatElement, 'data-approval-open', '[data-approval-key]', SEAT_CONTENT)
+  useContentMark(seatElement, 'data-trigger-open', '[data-trigger-menu]', SEAT_CONTENT)
+
   const sessionWorkspace = sessionId === undefined
     ? undefined
     : workspaces.items.find(workspace => workspace.sessionIds.includes(sessionId))
@@ -149,8 +156,8 @@ function FullConversationContent(props: ConversationContentProps) {
     }
   }, [pendingWorkspaceId, sessionWorkspace?.workspaceId, workspaces.phase, pendingWorkspace])
 
-  const zone: InputZone | undefined =
-    session === undefined || inputState === undefined ? undefined : { session, input: inputState }
+  // Dock entries read the draft through their own `useInput`, so typing renders the input alone.
+  const zone = useMemo<InputZone | undefined>(() => session === undefined ? undefined : { session }, [session])
 
   // The chip is a selector; label resolution walks the flow top-down:
   //   1. a just-picked workspace (pending) → its title;

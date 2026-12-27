@@ -5,6 +5,7 @@ import type {
   AppCost, AppFamily, CatalogueEntry, ConnectionView, LocalText,
 } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { McpConnectorTemplate } from '../mcp-templates.ts'
+import { resolveBrandMark } from '../BrandAppMark.tsx'
 import type { ExtensionDomainCategory, PluginEntity } from '../types.ts'
 import { directoryEn, directoryZh, type DirectoryKey } from './locales.ts'
 
@@ -156,8 +157,8 @@ const FAMILY_OF_BRAND: Readonly<Partial<Record<string, AppFamily>>> = {
 const MARK_OF_BRAND: Readonly<Record<string, string>> = {
   postgres: 'postgresql',
   'google-drive': 'googledrive',
-  playwright: 'generic:code',
-  slack: 'generic:chat',
+  playwright: 'playwright',
+  slack: 'slack',
 }
 
 /**
@@ -336,7 +337,7 @@ export function appRows(input: AppRowsInput): readonly AppRow[] {
       family: app.family,
       purpose,
       cost: app.cost,
-      mark: app.mark ?? entries.find(entry => entry.mark !== undefined)?.mark,
+      mark: resolveBrandMark(app.id, app.mark ?? entries.find(entry => entry.mark !== undefined)?.mark),
       state,
       group: groupOf(state, app.cost),
       app,
@@ -420,7 +421,7 @@ export function appRows(input: AppRowsInput): readonly AppRow[] {
       family: entry.family,
       purpose,
       cost: entry.cost,
-      mark: entry.mark,
+      mark: resolveBrandMark(entry.id, entry.mark),
       state: 'unconnectable',
       group: 'unconnectable',
       upstream: entry.upstream,

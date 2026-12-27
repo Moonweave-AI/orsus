@@ -42,11 +42,12 @@ import {
   type ArchiveSessionInjected, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
-  type SessionIdInjected, type UnavailableSessionInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
+  type SessionIdInjected, type SessionProblemActions, type UnavailableSessionInjected, type WorkspaceBrowserInjected,
+  type WorkspacePickerInjected,
 } from './contract/slots.ts'
 import { workSessionBreadcrumbs } from './breadcrumbs.ts'
 import { installWorkspaceShortcuts } from './shortcuts.ts'
-import { UiWorkspaceService } from './navigation.ts'
+import { UiWorkspaceService, type MainConversation } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
 import { SessionManager, type SessionManagerInjected } from './manager/SessionManager.tsx'
 import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
@@ -331,7 +332,22 @@ export function apply(ctx: Context): void {
     hooks: { toast: rowToast },
     dismissToast: () => { rowToast.set(null) },
   })
+  // Present only while the Session Remote is, so the list itself never waits for it.
+  let sessionRemote: Context['remote']['session'] | undefined
+  ctx.inject(['remote.session'], (remoteCtx) => {
+    sessionRemote = remoteCtx.remote.session
+    remoteCtx.effect(() => () => { sessionRemote = undefined }, 'ui-workspace: unreadable Session actions')
+  })
+  const sessionProblems: SessionProblemActions = {
+    retry: () => sessions.refresh(),
+    canReveal: async () => {
+      const result = await sessionRemote?.canOpenWorkspacePath()
+      return result?.ok === true && result.value
+    },
+    reveal: async path => (await sessionRemote?.openWorkspacePath({ path, action: 'reveal' }))?.ok === true,
+  }
   const browserInjected = (): WorkspaceBrowserInjected => ({
+    sessionProblems,
     // Explicit group actions keep their target; unscoped New Session inherits
     // the current Session Workspace before the recent-Workspace fallback.
     startSession: (workspaceId, options) => { uiWorkspace.startSession(workspaceId, options) },
@@ -480,17 +496,25 @@ export function apply(ctx: Context): void {
   ))
   ctx.slots.inject('conversation.unavailable', function* () {
     let dispose: (() => void) | undefined
+    let shown: MainConversation | undefined
     // Occupying the seat hides the hero, so the notice registers only while it applies.
     const sync = (): void => {
-      const unavailable = uiWorkspace.mainConversation.getSnapshot().unavailable === true
-      if (unavailable === (dispose !== undefined)) return
+      const conversation = uiWorkspace.mainConversation.getSnapshot()
+      const applies = conversation.unavailable === true || conversation.opening !== undefined
+      const next = applies ? conversation : undefined
+      if (next === shown) return
+      shown = next
       dispose?.()
-      dispose = unavailable
-        ? ctx.slots.register({
+      dispose = next === undefined
+        ? undefined
+        : ctx.slots.register({
           name: 'conversation.unavailable', locale: NS,
-          inject: (): UnavailableSessionInjected => ({ startSession: () => { uiWorkspace.startSession() } }),
+          inject: (): UnavailableSessionInjected => ({
+            startSession: () => { uiWorkspace.startSession() },
+            ...(next.unavailable === undefined ? {} : { unavailable: next.unavailable }),
+            ...(next.opening === undefined ? {} : { opening: next.opening }),
+          }),
         }, UnavailableSession)
-        : undefined
     }
     yield uiWorkspace.mainConversation.subscribe(sync)
     yield () => { dispose?.() }

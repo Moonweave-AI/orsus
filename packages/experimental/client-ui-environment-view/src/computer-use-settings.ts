@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { preferredEnvironmentRecord } from '@moonweaveai/orsus-experimental-environment'
+import { peerUnaryRestriction, principalOf, type RemoteInvocation } from '@moonweaveai/orsus-typert-protocol'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { ComputerUseChoices, Config } from './config.ts'
 import {
@@ -21,20 +22,25 @@ import {
   resolveScreenSessionService,
 } from './desks.ts'
 import { EnvironmentViewError } from './errors.ts'
-import { resolveHostScreenService } from './host-desktop.ts'
+import { classifyHostScreen, classifyHostScreenFailure, resolveHostScreenService } from './host-desktop.ts'
 import type {
+  AllowedApplication,
   BrowserModeSetting,
   BrowserSitePolicyModeSetting,
+  ComputerUseFullScreenSettings,
   ComputerUseSettingsPatch,
   ComputerUseSettingsSnapshot,
   DeskProviderSource,
   DeskSizePreset,
   IdleSleepTimeoutSetting,
+  ScreenGrantHolder,
   ScreenPermissionItem,
   VoiceStreamingModeSetting,
 } from './types.ts'
 
 const INITIAL_SETTINGS_PROBE_TIMEOUT_MS = 2_000
+
+type ScreenAccess = Pick<ComputerUseFullScreenSettings, 'permissions' | 'screenState' | 'grantHolder'>
 
 const UNKNOWN_PERMISSIONS: readonly ScreenPermissionItem[] = [
   { id: 'screen-recording', granted: false, status: 'unknown', required: true },
@@ -197,6 +203,33 @@ function normalizeOriginList(items: readonly string[]): string[] {
   return out
 }
 
+/** The settings calls that list and change a provider's saved application decisions. */
+interface GrantSettings {
+  describe?: () => readonly { readonly ns: string; readonly revision: number; readonly value?: unknown }[]
+  mutate: (ns: string, ops: readonly { op: 'set'; path: readonly string[]; value: unknown }[], revision: number) => Promise<unknown>
+}
+
+/** A saved application decision as the computer-use provider's profile entry holds it. */
+function isAllowedApplication(value: unknown): value is AllowedApplication {
+  return typeof value === 'object' && value !== null
+    && 'id' in value && typeof value.id === 'string'
+    && 'name' in value && typeof value.name === 'string'
+    && 'executablePath' in value && typeof value.executablePath === 'string'
+}
+
+/**
+ * Taking back an application decision changes what agents may do on this computer, which is the owner's call.
+ * @param patch - requested settings changes.
+ * @param invocation - the Remote call asking; `undefined` for Host code.
+ * @throws EnvironmentViewError `VIEW_UNSUPPORTED` for another principal or an owner Peer limited to listed endpoints.
+ */
+export function assertMayChangeAllowedApps(patch: ComputerUseSettingsPatch, invocation: RemoteInvocation | undefined): void {
+  if (patch.removeAllowedApp === undefined || invocation === undefined) return
+  if (principalOf(invocation) !== undefined || peerUnaryRestriction(invocation.peer) !== undefined) {
+    throw new EnvironmentViewError('Only the owner of this computer can change which apps agents may control.', 'VIEW_UNSUPPORTED')
+  }
+}
+
 /** Site rules in force for agent browsing. */
 export interface SitePolicyState {
   readonly mode: BrowserSitePolicyModeSetting
@@ -324,6 +357,34 @@ export class ComputerUseSettingsCoordinator {
     this.onBrowserModeChanged?.()
   }
 
+  /** Profile entries of computer-use providers, with the applications each may control without asking. */
+  private allowedAppEntries() {
+    const settings: GrantSettings | undefined = this.ctx.get('settings')
+    // A Host without a profile editor has no saved decisions to list.
+    if (typeof settings?.describe !== 'function') return []
+    return settings.describe().flatMap((descriptor) => {
+      const value = descriptor.value
+      if (typeof value !== 'object' || value === null || !('allowedApps' in value) || !Array.isArray(value.allowedApps)) return []
+      const saved: readonly unknown[] = value.allowedApps
+      return [{ ns: descriptor.ns, revision: descriptor.revision, apps: saved.filter(isAllowedApplication) }]
+    })
+  }
+
+  private allowedApps(): AllowedApplication[] {
+    const apps = this.allowedAppEntries().flatMap(entry => entry.apps)
+    return [...new Map(apps.map(app => [app.id, app])).values()].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  /** Take back "Always allow"; the provider stops running work that used it as soon as the profile changes. */
+  private async removeAllowedApp(id: string): Promise<void> {
+    const entries = this.allowedAppEntries().filter(entry => entry.apps.some(app => app.id === id))
+    const settings: GrantSettings | undefined = this.ctx.get('settings')
+    if (settings === undefined) throw new EnvironmentViewError('Computer use settings require the settings service.', 'VIEW_SURFACE_UNAVAILABLE')
+    for (const entry of entries) {
+      await settings.mutate(entry.ns, [{ op: 'set', path: ['allowedApps'], value: entry.apps.filter(app => app.id !== id) }], entry.revision)
+    }
+  }
+
   private applyShortcut(): void {
     const { shortcut: accelerator, fullScreenEnabled: enabled } = this.choices
     const emitter = this.ctx.root as Context & { emit(name: string, payload: unknown): void }
@@ -371,7 +432,7 @@ export class ComputerUseSettingsCoordinator {
    */
   async snapshot(agent: Agent, signal: AbortSignal): Promise<ComputerUseSettingsSnapshot> {
     signal.throwIfAborted()
-    const [containerRuntime, permissions, preferences] = await Promise.all([
+    const [containerRuntime, access, preferences] = await Promise.all([
       runBoundedProbe(
         signal,
         INITIAL_SETTINGS_PROBE_TIMEOUT_MS,
@@ -382,7 +443,7 @@ export class ComputerUseSettingsCoordinator {
         signal,
         INITIAL_SETTINGS_PROBE_TIMEOUT_MS,
         probeSignal => this.readPermissions(probeSignal),
-        () => [...UNKNOWN_PERMISSIONS],
+        (): ScreenAccess => ({ permissions: [...UNKNOWN_PERMISSIONS], screenState: 'HOST_SCREEN_HELPER_TIMEOUT' }),
       ),
       this.readPreferences(),
     ])
@@ -463,6 +524,7 @@ export class ComputerUseSettingsCoordinator {
     const downloadFolder = join(agent.session.header.cwd ?? process.cwd(), 'downloads')
 
     return {
+      allowedApps: this.allowedApps(),
       browser: {
         mode: this.browserMode,
         modes: [...this.ctx.get('browserEnvironment')?.hostBrowserModes?.() ?? []],
@@ -476,7 +538,7 @@ export class ComputerUseSettingsCoordinator {
         enabled: choices.fullScreenEnabled,
         shortcut: choices.shortcut,
         ...(this.shortcutConflict === undefined ? {} : { shortcutConflict: this.shortcutConflict }),
-        permissions,
+        ...access,
         speed: choices.speed,
         ...preferences,
         ...readVoiceModel(this.ctx),
@@ -501,6 +563,7 @@ export class ComputerUseSettingsCoordinator {
    */
   async update(agent: Agent, patch: ComputerUseSettingsPatch, signal: AbortSignal): Promise<ComputerUseSettingsSnapshot> {
     signal.throwIfAborted()
+    if (patch.removeAllowedApp !== undefined) await this.removeAllowedApp(patch.removeAllowedApp)
     if (patch.fullScreen?.voiceMode !== undefined) {
       await configureVoiceMode(this.ctx, patch.fullScreen.voiceMode)
       signal.throwIfAborted()
@@ -613,17 +676,51 @@ export class ComputerUseSettingsCoordinator {
     emitter.emit('screen/first-use-reset', {})
   }
 
-  private async readPermissions(signal: AbortSignal): Promise<readonly ScreenPermissionItem[]> {
+  private async readPermissions(signal: AbortSignal): Promise<ScreenAccess> {
     const hostScreen = resolveHostScreenService(this.ctx)
-    if (hostScreen === undefined) return [...UNKNOWN_PERMISSIONS]
+    if (hostScreen === undefined) return { permissions: [...UNKNOWN_PERMISSIONS], screenState: 'HOST_SCREEN_UNAVAILABLE' }
+    const platform = hostScreen.driverCapabilities?.platform
+    // Windows and Linux grant no screen or accessibility permission, so they have no rows to be missing.
+    const hasPermissions = platform !== 'windows' && platform !== 'linux'
     try {
       const perms = await hostScreen.checkPermissions(signal)
-      return [
-        { id: 'screen-recording', granted: perms.screenRecording, status: perms.screenRecording ? 'granted' : 'missing', required: true },
-        { id: 'accessibility', granted: perms.accessibility, status: perms.accessibility ? 'granted' : 'missing', required: true },
-      ]
-    } catch (_probeErr) {
-      return [...UNKNOWN_PERMISSIONS]
+      const rows: readonly ScreenPermissionItem[] = hasPermissions
+        ? [
+          { id: 'screen-recording', granted: perms.screenRecording, status: perms.screenRecording ? 'granted' : 'missing', required: true },
+          { id: 'accessibility', granted: perms.accessibility, status: perms.accessibility ? 'granted' : 'missing', required: true },
+        ]
+        : []
+      const missing = rows.some(row => !row.granted)
+      return {
+        permissions: rows,
+        screenState: classifyHostScreen(hostScreen, perms, false),
+        ...(missing && platform === 'macos' ? { grantHolder: macosGrantHolder(process.execPath, process.env.TERM_PROGRAM) } : {}),
+      }
+    } catch (error) {
+      return {
+        permissions: hasPermissions ? [...UNKNOWN_PERMISSIONS] : [],
+        screenState: classifyHostScreenFailure(hostScreen, error),
+      }
     }
   }
+}
+
+const TERMINAL_NAMES: ReadonlyMap<string, string> = new Map([
+  ['Apple_Terminal', 'Terminal'],
+  ['iTerm.app', 'iTerm'],
+  ['vscode', 'Visual Studio Code'],
+  ['WarpTerminal', 'Warp'],
+  ['ghostty', 'Ghostty'],
+])
+
+/**
+ * Name the program macOS asks about: the application bundle the Host runs from, else the one it was started from.
+ * @param execPath - Executable of the running Host process.
+ * @param termProgram - `TERM_PROGRAM` of its environment.
+ * @returns The bundle's path, or the starting program's name (its `TERM_PROGRAM` value when not a known terminal).
+ */
+export function macosGrantHolder(execPath: string, termProgram: string | undefined): ScreenGrantHolder {
+  const bundle = /^(.*?\.app)\//.exec(execPath)?.[1]
+  if (bundle !== undefined) return { kind: 'app', path: bundle }
+  return { kind: 'terminal', name: termProgram === undefined ? 'Terminal' : TERMINAL_NAMES.get(termProgram) ?? termProgram }
 }

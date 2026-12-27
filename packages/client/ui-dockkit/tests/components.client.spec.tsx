@@ -13,7 +13,7 @@ import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { DockIntents } from '../src/contract/adapter.ts'
-import type { LayoutState, PaneId, TabId } from '../src/contract/types.ts'
+import type { LayoutState, PaneId, TabId, TabRecord } from '../src/contract/types.ts'
 import { DockController } from '../src/engine/controller.ts'
 import { applyOp } from '../src/engine/operations.ts'
 import { FLOAT_DEFAULT_SIZE, FLOAT_MIN_SIZE } from '../src/engine/constraints.ts'
@@ -21,6 +21,7 @@ import { floatRectAt } from '../src/engine/geometry.ts'
 import { DockSurface, type DockSurfaceProps } from '../src/components/DockSurface.tsx'
 import type { TabMenuExtras } from '../src/contract/adapter.ts'
 import { FloatLayer } from '../src/components/FloatLayer.tsx'
+import { TabTitle } from '../src/components/TabTitle.tsx'
 import { dockPaneIds, getPane } from '../src/engine/tree.ts'
 import { TEST_LABELS, asPane, asTab, fileTab, seededController } from './fixtures.client.ts'
 
@@ -1504,6 +1505,18 @@ describe('FloatLayer', () => {
   })
 })
 
+describe('tab title marks', () => {
+  it('marks the spans that hold a glyph, as the embedder redraws them', async () => {
+    const tab = { id: 't' as TabId, kind: 'text', title: 'Notes' } as TabRecord
+    const view = render(<TabTitle tab={tab} render={() => <><span data-testid="glyph"><svg /></span><span data-testid="text">Notes</span></>} />)
+    const marked = () => ['glyph', 'text'].map(id => screen.getByTestId(id).hasAttribute('data-dockkit-title-glyph'))
+    expect(marked()).toEqual([true, false])
+    await act(async () => { screen.getByTestId('glyph').replaceChildren() })
+    expect(marked()).toEqual([false, false])
+    view.unmount()
+  })
+})
+
 describe('surface chrome', () => {
   it('renders the embedder\'s controls once, at the end of the one strip', () => {
     const controller = seededController()
@@ -1523,6 +1536,7 @@ describe('surface chrome', () => {
     expect(hosts).toHaveLength(1)
     const strip = hosts[0]?.closest('[data-dockkit-strip]')
     expect(strip?.lastElementChild?.hasAttribute('data-dockkit-strip-chrome')).toBe(true)
+    expect(strip?.hasAttribute('data-dockkit-strip-has-chrome')).toBe(true)
     expect(hosts[0]?.closest('[data-dockkit-pane]')).toBeNull()
   })
 
@@ -1547,6 +1561,7 @@ describe('surface chrome', () => {
     const controller = seededController()
     renderSurface(controller, spyIntents())
     expect(document.querySelector('[data-dockkit-strip-chrome]')).toBeNull()
+    expect(document.querySelector('[data-dockkit-strip-has-chrome]')).toBeNull()
   })
 
   // Layout itself is the stylesheet's; what the DOM promises is that every

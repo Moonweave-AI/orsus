@@ -202,6 +202,16 @@ async function allocateLoopbackPort(): Promise<number> {
   })
 }
 
+async function loopbackPortBindable(port: number): Promise<boolean> {
+  const { createServer } = await import('node:net')
+  return new Promise((resolve) => {
+    const server = createServer()
+    server.unref()
+    server.once('error', () => { resolve(false) })
+    server.listen(port, '127.0.0.1', () => { server.close(() => { resolve(true) }) })
+  })
+}
+
 /** Bundled interpreter next to a prepared primary runtime. */
 export function desktopPythonExecutable(primaryRuntime: string): string {
   return join(primaryRuntime, 'dependencies', 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
@@ -309,7 +319,9 @@ async function launchSearxngOnPort(options: {
 /**
  * Migrate saved search settings and run the bundled SearXNG instance.
  * Set `ORSUS_DESKTOP_SEARXNG=0` to skip, for tests that boot the shell without the runtime.
- * @param options - home, settings directory, primary runtime, and optional port override (`0` picks an ephemeral port).
+ * @param options - home, settings directory, primary runtime, optional port override (`0` picks an ephemeral port),
+ *   and `onOrigin`, which receives the origin as soon as it is decided so that a caller needing only the address
+ *   can start before the instance listens; a second call reports the replacement port after a bind failure.
  * @returns the listening local origin and a stop function.
  */
 export async function startDesktopSearxng(options: {
@@ -317,8 +329,13 @@ export async function startDesktopSearxng(options: {
   dataDirectory: string
   primaryRuntime: string
   port?: number
+  onOrigin?: (origin: string) => void
 }): Promise<DesktopSearxngProcess> {
-  if (process.env.ORSUS_DESKTOP_SEARXNG === '0') return { origin: DESKTOP_SEARXNG_ORIGIN, stop: async () => {} }
+  const announce = (port: number): void => { options.onOrigin?.(`http://127.0.0.1:${String(port)}`) }
+  if (process.env.ORSUS_DESKTOP_SEARXNG === '0') {
+    options.onOrigin?.(DESKTOP_SEARXNG_ORIGIN)
+    return { origin: DESKTOP_SEARXNG_ORIGIN, stop: async () => {} }
+  }
   const changed = await migrateDesktopWebSearchSettings(options.home)
   if (changed > 0) console.log(`desktop: migrated web search settings in ${String(changed)} profile(s)`)
   const requestedPort = options.port
@@ -328,6 +345,7 @@ export async function startDesktopSearxng(options: {
   if (requestedPort !== 0 && await desktopSearxngPortOpen(undefined, initialPort)) {
     const origin = `http://127.0.0.1:${String(initialPort)}`
     console.log(`desktop: SearXNG already listening at ${origin}`)
+    announce(initialPort)
     return { origin, stop: async () => {} }
   }
   const packages = desktopSearxngPackages(options.primaryRuntime)
@@ -339,13 +357,19 @@ export async function startDesktopSearxng(options: {
   const tempDirectory = join(settingsDirectory, 'tmp')
   await mkdir(tempDirectory, { recursive: true })
   const settingsPath = join(settingsDirectory, 'settings.yml')
+  // A caller that starts on the announced address needs a port this computer lets a server bind.
+  const port = options.onOrigin !== undefined && requestedPort === undefined && !await loopbackPortBindable(initialPort)
+    ? await allocateLoopbackPort()
+    : initialPort
+  announce(port)
   try {
-    return await launchSearxngOnPort({ python, packages, settingsPath, tempDirectory, port: initialPort })
+    return await launchSearxngOnPort({ python, packages, settingsPath, tempDirectory, port })
   } catch (error) {
     if (requestedPort === undefined
       && error instanceof Error
       && PORT_BIND_ERROR_PATTERN.test(error.message)) {
       const fallbackPort = await allocateLoopbackPort()
+      announce(fallbackPort)
       return launchSearxngOnPort({ python, packages, settingsPath, tempDirectory, port: fallbackPort })
     }
     throw error

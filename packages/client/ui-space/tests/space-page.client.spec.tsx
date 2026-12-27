@@ -1160,6 +1160,9 @@ it('manages one task across the Space task views while its document retains only
     fireEvent.click(screen.getAllByRole('button', { name: zh['database.filter'] })[0]!)
     fireEvent.click(screen.getByRole('tab', { name: zh['view.table'] }))
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: translate('db.renameRow', { title: record.title }) }).value).toBe(record.title)
+    // The title cell styles the first child of the title's row as the input's wrapper.
+    expect(screen.getByRole('textbox', { name: translate('db.renameRow', { title: record.title }) })
+      .matches('[class*="titleCell"] > div > span:first-child > input')).toBe(true)
     expect(store.getSnapshot().snapshot!.pages.filter(page => page.kind === 'task')).toHaveLength(2)
     expect(store.getSnapshot().snapshot!.runs).toHaveLength(0)
     view.unmount()

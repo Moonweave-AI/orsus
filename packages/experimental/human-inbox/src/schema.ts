@@ -30,11 +30,20 @@ const questionItem = z.object({
   header: z.string().optional(),
   options: z.array(z.object({ label: z.string(), description: z.string().optional() })).optional(),
   multiSelect: z.boolean().optional(),
-  intent: z.object({
-    kind: z.literal('plan-review'),
-    approve: z.string(),
-    callId: z.string().min(1).transform(value => ToolCallId(value)).optional(),
-  }).optional(),
+  intent: z.union([
+    z.object({
+      kind: z.literal('plan-review'),
+      approve: z.string(),
+      callId: z.string().min(1).transform(value => ToolCallId(value)).optional(),
+    }),
+    z.object({
+      kind: z.literal('app-access'),
+      app: z.string(),
+      path: z.string(),
+      allApps: z.boolean(),
+      delegate: z.string().optional(),
+    }),
+  ]).optional(),
 })
 
 const questionAnswer = z.object({

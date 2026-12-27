@@ -392,6 +392,7 @@ export type EngineDoctorRemediationAction =
   | 'start_runtime'
   | 'restart_runtime'
   | 'reindex_storage'
+  | 'retry_rejected_pieces'
   | 'stay_tier0_low_ram'
   | 'stay_tier0_low_disk'
   | 'stay_tier0_unsupported_platform'
@@ -489,6 +490,13 @@ export interface EngineDoctorReport {
   readonly indexes: EngineDoctorComponent
   readonly retainFlush?: EngineDoctorComponent | undefined
   readonly remediationAction?: EngineDoctorRemediationAction | undefined
+  /**
+   * Source intervals whose organising was given up and can be tried again with the `retry_rejected_pieces`
+   * action, counted up to the size of one retry. Absent when there are none.
+   */
+  readonly rejectedPieces?: number | undefined
+  /** Time until the hourly model limit lets organising continue. Absent while it is not used up. */
+  readonly modelLimitResumesInMs?: number | undefined
 }
 
 /** Optional legacy capability flags retained solely for transition compatibility. */

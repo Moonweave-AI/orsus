@@ -407,6 +407,35 @@ export interface AgentStateView {
   readonly task?: AgentActivityTask
 }
 
+/** What one live Session is doing, for every page that shows the same work. */
+export interface LiveSessionView {
+  readonly sessionId: string
+  /** Resident id, or the built-in agent's id for a plain Session. */
+  readonly agentId: string
+  readonly state: 'thinking' | 'tool' | 'waiting'
+  /** Name of the tool in use, while `state` is `tool`. */
+  readonly tool?: string
+  /** Epoch milliseconds at which the running turn was first seen. */
+  readonly since: number
+  /** Step of the running turn. */
+  readonly step?: number
+  /** Start of the newest text the model wrote in this turn, only for the Session's own person. */
+  readonly text?: string
+  readonly task?: AgentActivityTask
+}
+
+/** One complete answer of the followed live state; each replaces the one before. */
+export interface AgentStatesFrame {
+  /** Counts the changes the Host saw; every reader receives the same number for the same change. */
+  readonly revision: number
+  /** State of every agent the viewer may read, and of the built-in agent. */
+  readonly agents: readonly AgentStateView[]
+  /** The same state of the residents in the task vocabulary of `agentActivity`. */
+  readonly activities: readonly AgentActivity[]
+  /** Running Sessions of readable residents and the viewer's own plain Sessions. */
+  readonly sessions: readonly LiveSessionView[]
+}
+
 /** What an agent is doing now. `refused` covers an unfinished lifecycle operation and a freeze. */
 export type AgentActivityState = 'working' | 'idle' | 'paused' | 'refused' | 'archived'
 

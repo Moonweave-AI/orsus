@@ -1193,7 +1193,9 @@ it('searches a selected public website inside the single unified search form and
   fireEvent.click(submit)
   expect((await search.findByRole('alert')).textContent).toBe('The web index could not complete the search. Try again later.')
   fireEvent.click(submit)
-  await search.findByRole('heading', { name: 'Public article' })
+  const article = await search.findByRole('heading', { name: 'Public article' })
+  // The row rules (full width while a drawer is open, article padding) select the named row.
+  expect(article.closest('li')?.className).toContain('itemRow')
   fireEvent.click(search.getByRole('button', { name: 'Read item' }))
   await search.findByRole('heading', { name: 'Web index snippet' })
   expect(searchItems).toHaveBeenLastCalledWith({ mode: 'all', live: true, source: id, query: 'research', resource: 'https://example.org', limit: 50 })

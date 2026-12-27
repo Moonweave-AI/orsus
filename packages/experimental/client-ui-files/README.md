@@ -51,6 +51,8 @@ A viewer sees a view-only bar. With a file open it offers **Request edit access*
 -----
 
 <a id="understand-the-implementation"></a>
+A folder that cannot be read states why (refused, held by another program, gone, path too long) with a Retry button, and the last listing stays on screen. A sync that leaves entries unread names up to three of them with their reason; their stored records are kept. Dependency and build folders are marked On demand: opening one reads that level only.
+
 ## Understand the implementation
 
 <details>

@@ -7,8 +7,9 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ArrowRight, ListFilter, Ellipsis, Trash2, Zap } from 'lucide-react'
 import { ErrorBar,
-  AppMark, Button, ConfirmDialog, IconButton, Menu, TextShimmer,
+  Button, ConfirmDialog, IconButton, Menu, TextShimmer,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { BrandAppMark } from '../BrandAppMark.tsx'
 import type { ToolCallOwnerProps } from '@moonweaveai/orsus-client-ui-tool/client'
 import { openEditor } from '../automations/index.ts'
 import { HoldsNotice, aloneDraft } from '../automations/HoldsNotice.tsx'
@@ -34,7 +35,7 @@ export interface AutomationCreateCardViewProps {
 
 function FlowGlyph({ part }: { readonly part: FlowPart }): ReactNode {
   if (part.appMark !== undefined || part.appName !== undefined) {
-    return <AppMark name={part.appName ?? part.text} mark={part.appMark} size={16} />
+    return <BrandAppMark name={part.appName ?? part.text} mark={part.appMark} size={16} />
   }
   if (part.kind === 'trigger' && part.triggerType !== undefined) {
     const [Icon] = markOf(part.triggerType)

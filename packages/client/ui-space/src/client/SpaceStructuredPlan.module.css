@@ -52,7 +52,7 @@
 .entryToggle:focus-visible, .acceptanceToggle:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: -2px; border-radius: var(--dsw-radius-8); }
 @media (hover: hover) { .entryToggle:hover .entryText strong { color: var(--dsw-accent-text); } }
 @media (max-width: 480px) {
-  :global([role='presentation']):has(> .dialog) { padding-inline: 12px; }
+  .overlay.overlay { padding-inline: 12px; }
   .header { padding: 20px 18px 18px; }
   .header h2 { font-size: var(--dsw-font-size-16); }
   .body { padding-inline: 18px; gap: 20px; }

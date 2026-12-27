@@ -262,6 +262,8 @@ describe('lab OverlayPanel', () => {
     const view = render(at(true))
     const panel = () => screen.getByRole('complementary', { name: 'Reading' })
     expect(panel().getAttribute('data-compact')).toBe('true')
+    const parent = panel().parentElement as HTMLElement
+    expect(parent.hasAttribute('data-ovp-stacked')).toBe(true)
     expect(panel().style.width).toBe('100%')
     expect(screen.getByText('fixed')).toBeTruthy()
     fireEvent.pointerDown(screen.getByText('page'))
@@ -269,6 +271,7 @@ describe('lab OverlayPanel', () => {
     width = 1000
     act(() => { resized() })
     expect(panel().getAttribute('data-compact')).toBeNull()
+    expect(parent.hasAttribute('data-ovp-stacked')).toBe(false)
     expect(panel().getAttribute('data-docked')).toBe('true')
     expect(panel().style.width).toBe('560px')
     expect(screen.getByText('dockable')).toBeTruthy()
@@ -373,6 +376,9 @@ describe('lab Fields (TextField, NumberField, FieldGroup, nameError)', () => {
     )
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'hello' } })
     expect(onChange).toHaveBeenCalledWith('hello')
+    // Forms size a multiline box by its row count without asking about the textarea.
+    expect(screen.getByLabelText('Notes').parentElement?.getAttribute('data-rows')).toBe('3')
+    expect(screen.getByLabelText('Plain').parentElement?.hasAttribute('data-rows')).toBe(false)
   })
 
   it('validates, steps and clamps NumberField on blur, Enter, arrows and stepper clicks', () => {

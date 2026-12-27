@@ -24,6 +24,7 @@ import type {
   VoiceStreamingModeSetting,
 } from '../types.ts'
 import { canCreateComputer, ComputerSetup, deskSizeOptions, RuntimeOptions } from './DeskOptions.tsx'
+import { HOST_DESKTOP_NOTICES } from './host-desktop-notices.ts'
 import type { EnvironmentViewKey, NS } from './locales.ts'
 import type { EnvironmentViewRemote } from './model.ts'
 import css from './environment-view.module.css'
@@ -463,6 +464,10 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
     { id: 'microphone', required: false, granted: microphone === 'granted' },
   ]
   const runtime = agentsComputers.containerRuntime
+  const { screenState, grantHolder } = fullScreen
+  const screenProblem = screenState === undefined || screenState === 'HOST_SCREEN_READY' || screenState === 'HOST_SCREEN_PERMISSION_REQUIRED'
+    ? undefined
+    : t(HOST_DESKTOP_NOTICES[screenState])
   const missingScreenRecording = fullScreen.permissions.some(
     perm => perm.id === 'screen-recording' && resolvePermissionStatus(perm, microphone) === 'missing',
   )
@@ -498,10 +503,25 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
           )}
         </div>
       )}
+      {(grantHolder !== undefined || screenProblem !== undefined) && (
+        <div className={css.settingsPermBanner} role="status" data-cu-screen-state={screenState}>
+          <span className={css.settingsPermBannerCopy}>
+            {grantHolder === undefined
+              ? screenProblem
+              : grantHolder.kind === 'app'
+                ? t('settings.fullScreen.permStepsApp', { path: grantHolder.path })
+                : t('settings.fullScreen.permStepsTerminal', { name: grantHolder.name })}
+          </span>
+          <Button size="sm" variant="ghost" data-cu-check-again="" onClick={() => { void load() }}>
+            {t('settings.fullScreen.checkAgain')}
+          </Button>
+        </div>
+      )}
       {/* 1. Browser (BT-3) */}
       <SettingSection title={t('settings.browser.title')} description={t('settings.browser.desc')}>
         <SettingCard className={css.flat}>
           <SettingItem
+            className={css.flatRow}
             label={t('settings.browser.modeLabel')}
             description={t('settings.browser.modeDesc')}
             control={(
@@ -523,6 +543,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             )}
           />
           <SettingItem
+            className={css.flatRow}
             label={t('settings.browser.profileLabel')}
             description={t('settings.browser.profileDesc')}
             hint={alwaysOn === 'profile' ? <span role="status">{t('settings.browser.profileAlways')}</span> : undefined}
@@ -536,6 +557,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             )}
           />
           <SettingItem
+            className={css.flatRow}
             label={t('settings.browser.sitePolicyLabel')}
             description={t('settings.browser.sitePolicyDesc')}
             control={(
@@ -598,6 +620,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             </div>
           </div>
           <SettingItem
+            className={css.flatRow}
             label={t('settings.browser.downloadsLabel')}
             description={t('settings.browser.downloadsDesc')}
             control={<code className={css.settingsPath} data-cu-downloads-folder="">{browser.downloadFolder}</code>}
@@ -627,6 +650,37 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
         </SettingCard>
       </SettingSection>
 
+      {/* Saved application decisions */}
+      <SettingSection title={t('settings.apps.title')} description={t('settings.apps.desc')}>
+        {(snapshot.allowedApps ?? []).length === 0
+          ? <EmptyState illustration="computer" title={t('settings.apps.emptyTitle')} body={t('settings.apps.emptyBody')} />
+          : (
+            <SettingCard className={css.flat}>
+              {(snapshot.allowedApps ?? []).map(app => (
+                <SettingItem
+                  className={css.flatRow}
+                  key={app.id}
+                  label={app.name}
+                  description={<code className={css.settingsPath}>{app.executablePath}</code>}
+                  hint={app.grantedAt === undefined ? undefined : t('settings.apps.since', { date: new Date(app.grantedAt).toLocaleDateString() })}
+                  control={(
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={saving}
+                      aria-label={t('settings.apps.removeAria', { name: app.name })}
+                      data-cu-remove-app={app.id}
+                      onClick={() => { void patchSettings({ removeAllowedApp: app.id }, t('settings.apps.removed', { name: app.name })) }}
+                    >
+                      {t('settings.apps.remove')}
+                    </Button>
+                  )}
+                />
+              ))}
+            </SettingCard>
+          )}
+      </SettingSection>
+
       {/* 2. Full screen (CU-11) */}
       <SettingSection
         title={t('settings.fullScreen.title')}
@@ -645,6 +699,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
       >
         <SettingCard className={css.flat}>
           <SettingItem
+            className={css.flatRow}
             label={t('settings.fullScreen.enableLabel')}
             description={t('settings.fullScreen.enableDesc')}
             control={(
@@ -657,6 +712,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             )}
           />
           <SettingItem
+            className={css.flatRow}
             label={t('settings.fullScreen.shortcutLabel')}
             description={t('settings.fullScreen.shortcutDesc')}
             hint={fullScreen.shortcutConflict}
@@ -729,6 +785,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
           </div>
           {onTryFullScreen !== undefined && (
             <SettingItem
+              className={css.flatRow}
               label={t('settings.fullScreen.showAgainLabel')}
               description={t('settings.fullScreen.showAgainDesc')}
               control={(
@@ -745,6 +802,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             />
           )}
           <SettingItem
+            className={css.flatRow}
             label={t('settings.fullScreen.speedLabel')}
             description={t('settings.fullScreen.speedDesc')}
             control={(
@@ -766,7 +824,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
               </span>
             )}
           />
-          <div className={css.settingsStackedRow}>
+          <div className={`${css.settingsStackedRow} ${css.flatRow}`}>
             <div className={css.giveField} data-cu-preferences-editor="">
               <span className={css.giveFieldLabel}>{t('settings.fullScreen.prefsLabel')}</span>
               {snapshot.fullScreen.preferencesUnavailable ? (
@@ -800,6 +858,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             </div>
           </div>
           <SettingItem
+            className={css.flatRow}
             label={t('settings.fullScreen.voiceLabel')}
             description={t('settings.fullScreen.voiceDesc')}
             hint={fullScreen.voiceModelLabel === '' ? t('settings.fullScreen.voiceModelUnavailable') : t('settings.fullScreen.voiceModelStatus', {
@@ -834,6 +893,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
       <SettingSection title={t('settings.computers.title')} description={t('settings.computers.desc')}>
         <SettingCard className={css.flat}>
           <SettingItem
+            className={css.flatRow}
             label={t('settings.computers.runtimeLabel')}
             description={runtime.canProvisionLocalContainer ? t('network.local') : canCreateComputer(runtime) ? t('lifecycle.bootstrapReady') : t('lifecycle.runtimeMissingBody')}
             control={(
@@ -899,6 +959,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             )}
           </div>
           <SettingItem
+            className={css.flatRow}
             label={t('settings.computers.defaultSizeLabel')}
             description={t('settings.computers.defaultSizeDesc')}
             control={(
@@ -917,6 +978,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             )}
           />
           <SettingItem
+            className={css.flatRow}
             label={t('settings.computers.registryMirrorLabel')}
             description={t('settings.computers.registryMirrorDesc')}
             control={(
@@ -936,6 +998,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             )}
           />
           <SettingItem
+            className={css.flatRow}
             label={t('settings.computers.idleSleepLabel')}
             description={t('settings.computers.idleSleepDesc')}
             control={(
@@ -959,6 +1022,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
             )}
           />
           <SettingItem
+            className={css.flatRow}
             label={t('settings.computers.keepFilesLabel')}
             description={t('settings.computers.keepFilesDesc')}
             hint={alwaysOn === 'files' ? <span role="status">{t('settings.computers.keepFilesAlways')}</span> : undefined}

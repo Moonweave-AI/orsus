@@ -7,7 +7,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { SessionId, type SessionEvent } from '@moonweaveai/orsus-session/types'
 import { spaceOfProductSession } from './sessions.ts'
-import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { ResidentId, type MemberRef } from '@moonweaveai/orsus-experimental-resident/types'
 import { CHAT_REF_KINDS, ChannelId, ChatMessageId, SpaceChat, type ChatDelivery, type ChatMessage, type ChatRef } from '@moonweaveai/orsus-experimental-space-chat'
 import {
   EntityId, type ActorRef, type CollabCoordinatorService, type CollabDispatchRequest, type CollabHumanVerdict,
@@ -19,8 +19,11 @@ import {
   bumpPatch, entityHref, entityOf, guard, humanTitle, idOf, isRetired, isSharedGroupSession, looksLikeOpaqueId,
   mayMemberOwnProductSession, nameOf, pageOf, plain, putPatch, refOf, refuse, whereText, type CommsContext,
 } from './core.ts'
-import { addressesEveryone, isStopCommand, maskQuotedAndCode } from './floor-controller.ts'
-import { GROUP_KIND } from './groups.ts'
+import {
+  addressesEveryone, isStopCommand, maskQuotedAndCode, type FloorController, type RoundTarget,
+} from './floor-controller.ts'
+import { MAX_FANOUT_AGENTS } from './wave-planner.ts'
+import { GROUP_KIND, unaddressedRecipients } from './groups.ts'
 import { matchNamedRosterAgents } from './mission-scheduler.ts'
 import { roomAgentProfilesOf } from './turn-router.ts'
 
@@ -92,10 +95,10 @@ function forwardOf(c: CommsContext, message: ChatMessage): { from: string; text:
 }
 
 /** Result of a sent message: how its deliveries went, and the message and its conversation to refresh. */
-function postedOutcome(c: CommsContext, conv: string, actor: WorkspaceActor, id: ChatMessageId, deliveries: readonly ChatDelivery[]) {
+function postedOutcome(c: CommsContext, conv: string, id: ChatMessageId, deliveries: readonly ChatDelivery[]) {
   return {
     value: { id, deliveries: countDeliveries(c, deliveries) },
-    patches: [putPatch(c, MESSAGE_KIND, id, actor.spaceId), putPatch(c, GROUP_KIND, conv, actor.spaceId)],
+    patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
   }
 }
 
@@ -112,7 +115,7 @@ function visibilityPlan(
       await guard(() => change.apply(message.id))
       return {
         value: null,
-        patches: [putPatch(c, MESSAGE_KIND, message.id, actor.spaceId), ...copyPatches(c, message.id, actor.spaceId)],
+        patches: [putPatch(c, MESSAGE_KIND, message.id), ...copyPatches(c, message.id)],
       }
     },
     inverse: () => ({ action: change.inverse, input: { id: message.id } }),
@@ -120,10 +123,10 @@ function visibilityPlan(
 }
 
 /** Patches of every forwarded copy of one message, so their projected text follows it. */
-function copyPatches(c: CommsContext, id: string, spaceId: string): EntityPatch[] {
+function copyPatches(c: CommsContext, id: string): EntityPatch[] {
   return [...c.domain.table('forward').entries()]
     .filter(([, from]) => from === id)
-    .map(([copy]) => putPatch(c, MESSAGE_KIND, copy, spaceId))
+    .map(([copy]) => putPatch(c, MESSAGE_KIND, copy))
 }
 
 /** A channel may outlive a membership. Its stored excerpt is visible only in its original active Space. */
@@ -209,7 +212,7 @@ function messageEntity(c: CommsContext, message: ChatMessage, viewer: WorkspaceA
     }))),
     referenceUrls: message.referenceUrls === undefined ? undefined : plain([...message.referenceUrls]),
     card: message.envelopeId !== undefined,
-  }, viewer.spaceId)
+  })
 }
 
 function messageOf(c: CommsContext, id: string, actor: WorkspaceActor): ChatMessage {
@@ -428,6 +431,8 @@ interface SendExtra {
   readonly referenceUrls?: readonly string[] | undefined
   /** Original of a forwarded copy. */
   readonly forwardedFrom?: ChatMessageId | undefined
+  /** The sender's id of this send, the same on a retry. */
+  readonly requestId?: string | undefined
 }
 
 const routeField: SemanticField<string | string[]> = {
@@ -473,7 +478,7 @@ async function withdrawCopies(c: CommsContext, actor: WorkspaceActor, copies: re
     await c.chat.withdrawMessage(id, refOf(actor))
     await c.domain.table('forward').delete(id)
     await c.workspace.indexEntityRefs(actor.spaceId, { kind: MESSAGE_KIND, id }, [])
-    c.workspace.announce(actor.spaceId, [bumpPatch(c, MESSAGE_KIND, id, 'drop', actor.spaceId)])
+    c.workspace.announce(actor.spaceId, [bumpPatch(c, MESSAGE_KIND, id, 'drop')])
   }))
   const causes: unknown[] = [cause]
   for (const result of results) if (result.status === 'rejected') causes.push(result.reason)
@@ -646,6 +651,12 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       ...ref.excerptRoleOffsets === undefined ? {} : { excerptRoleOffsets: ref.excerptRoleOffsets },
     }
   }
+  /** Work the send does not wait for. Its failure is logged; the steps it started carry their own state. */
+  const inBackground = (conv: string, work: () => Promise<unknown>): void => {
+    void work().catch((error: unknown) => {
+      c.ctx?.logger.warn(`workspace-comms: collaboration started from ${conv} failed: ${String(error)}`)
+    })
+  }
   const posting = (actor: WorkspaceActor, conv: string, text: string, extra: SendExtra) => ({
     target: target(UNPOSTED, excerpt(text)),
     text: { key: 'message.sent', params: { excerpt: excerpt(text) } },
@@ -663,6 +674,9 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       const mentionedHumans = mentionedActors
         .filter((item): item is Extract<ActorRef, { kind: 'human' }> => item.kind === 'human')
       const combined = [...new Set([...mentionedAgents, ...explicitRoute])]
+      if (mentionedHumans.length > 0 && combined.length > MAX_FANOUT_AGENTS) {
+        refuse('collab.too-many-agents', { max: MAX_FANOUT_AGENTS })
+      }
       const route = combined.length > 0 ? combined : undefined
       const refs: ChatRef[] = []
       const linked = extra.refs ?? []
@@ -711,6 +725,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
             ...(attachments.length === 0 ? {} : { attachments }),
             ...(extra.referenceUrls === undefined ? {} : { referenceUrls: extra.referenceUrls }),
             ...(extra.forwardedFrom === undefined ? {} : { forwardedFrom: extra.forwardedFrom }),
+            ...(extra.requestId === undefined ? {} : { requestId: extra.requestId }),
           }
           return c.chat instanceof SpaceChat
             ? c.chat.postMessage(actorRef, {
@@ -730,6 +745,24 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           [text],
         )
         return posted
+      }
+
+      /** Start the round for a stored message; a repeated send that already reached an Agent starts nothing. */
+      const startRound = (
+        rounds: FloorController,
+        posted: Awaited<ReturnType<typeof postChat>>,
+        sponsorHuman: Extract<MemberRef, { kind: 'human' }>,
+        targets: readonly RoundTarget[],
+      ): void => {
+        if (posted.repeated === true && (posted.message.runs?.length ?? 0) > 0) return
+        rounds.startRound({
+          channelId: ChannelId(conv),
+          messageId: posted.message.id,
+          targets,
+          sponsorHuman,
+          ...(humanNames === undefined ? {} : { humanNames }),
+          beforeDeliver: (resident) => { c.syncChatPermissions?.(conv, [resident]) },
+        })
       }
 
       const notifyDelivered = (deliveries: readonly ChatDelivery[]): void => {
@@ -776,11 +809,13 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           sourceLabel: channel.group?.name ?? conv,
           ...(executionOrder === undefined ? {} : { executionOrder }),
         }
-        const wave = isCollabHandle(collab)
-          ? await collab.dispatch(dispatchReq, { sourceMessageId: posted.message.id })
-          : await collab.dispatch(dispatchReq)
-        const deliveries = isCollabHandle(collab) ? collab.deliveriesForWave(wave.waveId) : posted.deliveries
-        return postedOutcome(c, conv, actor, posted.message.id, deliveries)
+        // Planning and delivering call a model and every Agent's memory, so the send does not wait for them.
+        if (posted.repeated !== true) {
+          inBackground(conv, async () => isCollabHandle(collab)
+            ? collab.dispatch(dispatchReq, { sourceMessageId: posted.message.id })
+            : collab.dispatch(dispatchReq))
+        }
+        return postedOutcome(c, conv, posted.message.id, posted.deliveries)
       }
 
       // 1. Auto-resume an open human gate step when that human posts a plain reply in the channel.
@@ -792,14 +827,16 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         if (activeWave !== undefined && waitingStep !== undefined && !startsNewMultiRequest && explicitRoute.length === 0) {
           const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, { kind: 'human', principal: actor.id }))
-          await collab.resumeHumanStep({
-            waveId: activeWave.waveId,
-            stepId: waitingStep.stepId,
-            actor: { kind: 'human', id: actor.id, spaceId: actor.spaceId },
-            verdict: classifyHumanReplyVerdict(text),
-            note: text,
-          })
-          return postedOutcome(c, conv, actor, posted.message.id, posted.deliveries)
+          if (posted.repeated !== true) {
+            inBackground(conv, () => collab.resumeHumanStep({
+              waveId: activeWave.waveId,
+              stepId: waitingStep.stepId,
+              actor: { kind: 'human', id: actor.id, spaceId: actor.spaceId },
+              verdict: classifyHumanReplyVerdict(text),
+              note: text,
+            }))
+          }
+          return postedOutcome(c, conv, posted.message.id, posted.deliveries)
         }
       }
 
@@ -816,7 +853,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         if (isStopCommand(text)) {
           const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
-          await c.floorController?.stopChannel(ChannelId(conv), humanRef)
+          c.floorController?.stopChannel(ChannelId(conv))
           if (c.missionScheduler !== undefined) {
             await c.missionScheduler.stopChannel(ChannelId(conv))
           } else if (collab !== undefined && isCollabHandle(collab)) {
@@ -825,7 +862,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           const id = posted.message.id
           return {
             value: { id, deliveries: { delivered: 0, skipped: 0, failed: 0 } },
-            patches: [putPatch(c, MESSAGE_KIND, id, actor.spaceId), putPatch(c, GROUP_KIND, conv, actor.spaceId)],
+            patches: [putPatch(c, MESSAGE_KIND, id), putPatch(c, GROUP_KIND, conv)],
           }
         }
 
@@ -836,7 +873,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           c.floorController?.recordHumanTurn(conv)
           const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
-          return postedOutcome(c, conv, actor, posted.message.id, posted.deliveries)
+          return postedOutcome(c, conv, posted.message.id, posted.deliveries)
         }
 
         // 2c. Explicit mixed @Human + @Agent confirmation gates still use the human-gate coordinator.
@@ -857,7 +894,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
 
         // 2d. Direct group routing so agents coordinate visibly in Messages via @ExactName:
         // @everyone -> all active agents (lead first); explicit @mentions -> mentioned agents in order;
-        // otherwise single named roster agent -> sticky lastAddressedAgent -> Group Lead.
+        // otherwise single named roster agent -> author of the message replied to -> the group's reply rule.
         let targetAgents: string[] = []
         if (addressesEveryone(text)) {
           const lead = channel.group?.lead
@@ -867,66 +904,33 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         } else if (combined.length > 0) {
           targetAgents = combined
         } else {
-          const namedRosterIds = matchNamedRosterAgents(text, rosterAgents).map(hit => hit.id)
-          const sticky = c.floorController?.lastAddressedAgent(conv)
-          const stickyId = sticky === undefined ? undefined : ResidentId(sticky)
-          const lead = channel.group?.lead
-          const firstNamed = namedRosterIds[0]
-          if (firstNamed !== undefined) {
-            targetAgents = [firstNamed]
-          } else if (stickyId !== undefined && activeAgentIds.includes(stickyId)) {
-            targetAgents = [stickyId]
-          } else {
-            const recentMsgs = c.chat.messages(ChannelId(conv), humanRef)
-            let lastSpokenAgent: ResidentId | undefined
-            for (let idx = recentMsgs.length - 1; idx >= 0; idx -= 1) {
-              const msg = recentMsgs[idx]
-              if (msg === undefined || msg.deleted !== undefined) continue
-              if (msg.author.kind === 'agent' && activeAgentIds.includes(msg.author.resident)) {
-                lastSpokenAgent = msg.author.resident
-                break
-              }
-            }
-            if (lastSpokenAgent !== undefined) {
-              targetAgents = [lastSpokenAgent]
-            } else if (lead !== undefined && activeAgentIds.includes(lead)) {
-              targetAgents = [lead]
-            } else if (activeAgentIds[0] !== undefined) {
-              targetAgents = [activeAgentIds[0]]
-            }
-          }
+          const named = matchNamedRosterAgents(text, rosterAgents)[0]?.id
+          const answered = refs.find(ref => ref.kind === 'message')?.id
+          const author = answered === undefined ? undefined
+            : c.chat.messages(ChannelId(conv), humanRef).find(message => message.id === answered)?.author
+          const replied = author?.kind === 'agent' && activeAgentIds.includes(author.resident) ? author.resident : undefined
+          const next = named ?? replied
+          targetAgents = next === undefined ? unaddressedRecipients(c, channel, humanRef) : [next]
         }
-
-        // Multi-agent explicit addressing (@A @B or @everyone): run 1-at-a-time through the floor controller.
-        if (c.floorController !== undefined && targetAgents.length >= 2) {
-          const posted = await postChat({
-            routed: true,
-            deferDelivery: true,
-            routeOverride: targetAgents,
-          })
+        if (targetAgents.length === 0) {
+          c.floorController?.recordHumanTurn(conv)
+          const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
-          const deliveries = await c.floorController.enqueueSequence({
-            channelId: ChannelId(conv),
-            messageId: posted.message.id,
-            residents: targetAgents.map(id => ResidentId(id)),
-            sponsorHuman: humanRef,
-            humanNames: humanNamesMap(c, channel.members),
-            allowPass: true,
-            beforeDeliver: (resident) => { c.syncChatPermissions?.(conv, [resident]) },
-          })
-          return postedOutcome(c, conv, actor, posted.message.id, deliveries)
+          return postedOutcome(c, conv, posted.message.id, posted.deliveries)
         }
 
-        // Single-agent direct path (or fallback when floorController is not mounted).
-        c.floorController?.recordHumanTurn(conv, targetAgents.length === 1 ? targetAgents[0] : undefined)
-        const posted = await postChat({
-          routed: true,
-          deferDelivery: false,
-          routeOverride: targetAgents,
-        })
+        const rounds = c.floorController
+        if (rounds !== undefined) {
+          const posted = await postChat({ routed: true, deferDelivery: true, routeOverride: targetAgents })
+          await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
+          startRound(rounds, posted, humanRef, targetAgents.map(id => ({ resident: ResidentId(id), mentioned: true })))
+          return postedOutcome(c, conv, posted.message.id, posted.deliveries)
+        }
+
+        const posted = await postChat({ routed: true, deferDelivery: false, routeOverride: targetAgents })
         await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
         notifyDelivered(posted.deliveries)
-        return postedOutcome(c, conv, actor, posted.message.id, posted.deliveries)
+        return postedOutcome(c, conv, posted.message.id, posted.deliveries)
       }
 
       // 3. Multi-agent or mixed human-agent mentions in DMs or agent-authored sends.
@@ -943,15 +947,25 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
         return dispatchToCollab(combinedActors, combined)
       }
 
-      // 4. Direct fast path (DMs and plain agent-authored posts).
-      const posted = await postChat({ routed: true, deferDelivery: false })
+      // 4. Direct messages and plain agent-authored posts.
+      const rounds = c.floorController
+      const posted = await postChat({ routed: true, deferDelivery: rounds !== undefined })
       if (actorRef.kind === 'human') {
         await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, actorRef))
-      } else if (collab !== undefined && isCollabHandle(collab)) {
-        collab.observeAgentMessage(conv, actor.id, text)
+        if (rounds !== undefined) startRound(rounds, posted, actorRef, posted.pending ?? [])
+      } else {
+        if (collab !== undefined && isCollabHandle(collab)) collab.observeAgentMessage(conv, actor.id, text)
+        if (rounds !== undefined && posted.repeated !== true) {
+          rounds.handOver({
+            channelId: ChannelId(conv),
+            from: actorRef.resident,
+            messageId: posted.message.id,
+            targets: posted.pending ?? [],
+          })
+        }
       }
       notifyDelivered(posted.deliveries)
-      return postedOutcome(c, conv, actor, posted.message.id, posted.deliveries)
+      return postedOutcome(c, conv, posted.message.id, posted.deliveries)
     },
   })
   /** Posts one message; the activity row names the id it got, so the row's excerpt can follow a deletion. */
@@ -1040,11 +1054,13 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
     attachments: sk.optional(sk.array(attachmentField)),
     refs: sk.optional(sk.array(refField)),
     referenceUrls: sk.optional(sk.array(sk.string({ min: 1 }))),
+    requestId: sk.optional(sk.string({ min: 1, max: 128 })),
   })
   const replyInput = sk.object({
     id: sk.optional(sk.entityRef(MESSAGE_KIND)),
     to: sk.optional(sk.entityRef(MESSAGE_KIND, { aliases: ['messageId', 'replyTo'] })),
     text: sk.string({ trim: true, min: 1, aliases: ['content', 'body', 'message'] }),
+    requestId: sk.optional(sk.string({ min: 1, max: 128 })),
   }, {
     refine: value => (value['to'] ?? value['id']) !== undefined ? undefined : 'id or to is required',
   })
@@ -1149,7 +1165,10 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
       plan(input, actor) {
         const targetId = (input.to ?? input.id) as string
         const parent = messageOf(c, targetId, actor)
-        return send(actor, parent.channelId, input.text, { replyTo: parent.id })
+        return send(actor, parent.channelId, input.text, {
+          replyTo: parent.id,
+          ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+        })
       },
     }),
     workspace.registerAction('forwardMessage', {
@@ -1195,7 +1214,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
                 }).apply()
                 made.push(sent.value.id)
                 await c.domain.table('forward').put(sent.value.id, sourceId)
-                patches.push(...sent.patches, putPatch(c, MESSAGE_KIND, sent.value.id, actor.spaceId))
+                patches.push(...sent.patches, putPatch(c, MESSAGE_KIND, sent.value.id))
               } catch (error) {
                 // A send can fail after its copy was stored, so the failed conversation is searched too.
                 const stored = copiesIn(conv).filter(id => !held.has(id))
@@ -1234,7 +1253,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
             )
             return {
               value: null,
-              patches: [putPatch(c, MESSAGE_KIND, message.id, actor.spaceId), ...copyPatches(c, message.id, actor.spaceId)],
+              patches: [putPatch(c, MESSAGE_KIND, message.id), ...copyPatches(c, message.id)],
             }
           },
           inverse: () => ({ action: 'editMessage', input: { id: message.id, text: message.content } }),
@@ -1278,13 +1297,13 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
             const patches: EntityPatch[] = []
             for (const message of forAll) {
               await guard(() => c.chat.deleteMessage(message.id, ref))
-              patches.push(putPatch(c, MESSAGE_KIND, message.id, actor.spaceId), ...copyPatches(c, message.id, actor.spaceId))
+              patches.push(putPatch(c, MESSAGE_KIND, message.id), ...copyPatches(c, message.id))
             }
             for (const [conv, hidden] of Map.groupBy(own, message => message.channelId)) {
               const before = c.chat.preferences(ref).get(conv)?.removed ?? []
               const removed = [...new Set([...before, ...hidden.map(message => message.id)])]
               await guard(() => c.chat.setPreference(conv, { removed }, ref))
-              patches.push(putPatch(c, GROUP_KIND, conv, actor.spaceId))
+              patches.push(putPatch(c, GROUP_KIND, conv))
             }
             return { value: null, patches }
           },
@@ -1309,13 +1328,13 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
             const patches: EntityPatch[] = []
             for (const id of input.ids) {
               await guard(() => c.chat.restoreMessage(ChatMessageId(id), ref))
-              patches.push(putPatch(c, MESSAGE_KIND, id, actor.spaceId), ...copyPatches(c, ChatMessageId(id), actor.spaceId))
+              patches.push(putPatch(c, MESSAGE_KIND, id), ...copyPatches(c, ChatMessageId(id)))
             }
             for (const [conv, shown] of Map.groupBy(own, message => message.channelId)) {
               const ids = new Set<string>(shown.map(message => message.id))
               const removed = (c.chat.preferences(ref).get(conv)?.removed ?? []).filter(id => !ids.has(id))
               await guard(() => c.chat.setPreference(conv, { removed }, ref))
-              patches.push(putPatch(c, GROUP_KIND, conv, actor.spaceId))
+              patches.push(putPatch(c, GROUP_KIND, conv))
             }
             return { value: null, patches }
           },
@@ -1345,7 +1364,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           text: { key: 'message.reacted', params: { emoji: input.emoji } },
           async apply() {
             await guard(() => c.chat.toggleReaction(message.id, input.emoji, refOf(actor)))
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id)] }
           },
           inverse: () => ({ action: 'toggleReaction', input }),
         }
@@ -1365,7 +1384,7 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           text: { key: pinned ? 'message.pinned' : 'message.unpinned', params: { excerpt: excerpt(message.content) } },
           async apply() {
             await guard(() => c.chat.setPinned(message.id, pinned, refOf(actor)))
-            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, MESSAGE_KIND, message.id)] }
           },
           inverse: () => ({ action: 'pinMessage', input: { id: message.id, pinned: !pinned } }),
         }

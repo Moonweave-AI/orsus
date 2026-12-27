@@ -189,6 +189,10 @@ export interface RecallQuery {
   readonly recordUse?: boolean | undefined
   /** Optional harness/client attribution id logged on `RECALL` lifecycle events (defaults to `'orsus'`). */
   readonly clientId?: string | undefined
+  /** Aborted when the caller stops waiting. A provider should then stop working and may reject. */
+  readonly signal?: AbortSignal | undefined
+  /** Time in milliseconds after which the caller stops waiting, for a provider that can bound its own work. */
+  readonly deadlineMs?: number | undefined
 }
 
 /** A {@link RecallQuery} with every default applied; providers search with this value. */
@@ -373,6 +377,10 @@ export interface CompileQuery {
   readonly includeProcedures?: boolean | undefined
   /** Optional harness/client attribution id logged on `RECALL` lifecycle events. */
   readonly clientId?: string | undefined
+  /** Aborted when the caller stops waiting. A provider should then stop working and may reject. */
+  readonly signal?: AbortSignal | undefined
+  /** Time in milliseconds after which the caller stops waiting, for a provider that can bound its own work. */
+  readonly deadlineMs?: number | undefined
 }
 
 /** How {@link MemoryService.compile} evaluates and bounds a bundle. */

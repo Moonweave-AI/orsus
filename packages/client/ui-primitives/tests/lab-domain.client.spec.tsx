@@ -479,7 +479,7 @@ describe('lab Agent activity, presence and avatars', () => {
       </>,
     )
     expect(container.querySelectorAll('[data-bot-live="true"]')).toHaveLength(kit.MAX_HEAVY)
-    expect(container.querySelectorAll('svg')).toHaveLength(3)
+    expect(container.querySelectorAll('img')).toHaveLength(3)
     // Unmounting two active avatars releases their slots and wakes both queued waiters.
     rerender(
       <>
@@ -489,7 +489,7 @@ describe('lab Agent activity, presence and avatars', () => {
       </>,
     )
     expect(container.querySelectorAll('[data-bot-live="true"]')).toHaveLength(kit.MAX_HEAVY)
-    expect(container.querySelectorAll('svg')).toHaveLength(0)
+    expect(container.querySelectorAll('img')).toHaveLength(0)
   })
 })
 

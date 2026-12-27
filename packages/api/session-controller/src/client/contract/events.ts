@@ -165,7 +165,14 @@ export class MutableSessionEventSource implements SessionEventSource {
    * @param entry - live tail entry.
    */
   append(entry: SessionEventLikeEntry): void {
-    const entries = [entry]
+    this.appendAll([entry])
+  }
+
+  /**
+   * Append contiguous live entries as one publication.
+   * @param entries - live tail entries in order; must not be empty.
+   */
+  appendAll(entries: readonly SessionEventLikeEntry[]): void {
     this.window = concat(this.window, leaf(entries))
     this.publish(this.snapshot.hasMore, {
       kind: 'append',

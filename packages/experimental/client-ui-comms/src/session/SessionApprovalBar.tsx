@@ -178,7 +178,7 @@ function reviewOf(item: InboxEntity): { readonly why: string | undefined; readon
 }
 
 /** One stored request as an approval card. */
-function StoredApprovalCard({ sessionId, item, agentName, shortcuts, act, cards, viewer, lockReason }: {
+function StoredApprovalCard({ sessionId, item: stored, agentName, shortcuts, act, cards, viewer, lockReason }: {
   readonly viewer: boolean
   readonly lockReason: string | undefined
   readonly sessionId: SessionId
@@ -188,6 +188,7 @@ function StoredApprovalCard({ sessionId, item, agentName, shortcuts, act, cards,
   readonly act: SessionApprovalAct
   readonly cards: ApprovalCards
 }): ReactNode {
+  const item = useMemo(() => cards.worded(stored), [cards, stored])
   const request = useMemo(
     () => new StoredApproval(sessionId, item, agentName, act, cards.words, viewer ? lockReason : undefined),
     [sessionId, item, agentName, act, cards.words, viewer, lockReason],

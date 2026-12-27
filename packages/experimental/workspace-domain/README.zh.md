@@ -56,7 +56,7 @@ kind: "package-reference"
 
 ### Remote
 
-`workspace` 命名空间包含 `query`、`get`、`act`、`undo`、`activity` 和 `watch` 流。一元路由在 [space-peer-auth](../space-peer-auth/README.zh.md) 的成员白名单中。`watch` 流与 `inbox/watchApprovals` 一样不在凭证白名单上。Host 建立订阅后，`watch` 发出确认帧，其 `seq` 为 `0`，`epoch` 为空且不含补丁。随后客户端可查询初始状态，同时通过流接收并发变更。流中的 `put` 补丁携带当前查看成员可读的实体，成员不可读的实体补丁会被丢弃。
+`workspace` 命名空间包含 `query`、`get`、`act`、`undo`、`activity` 和 `watch` 流。一元路由在 [space-peer-auth](../space-peer-auth/README.zh.md) 的成员白名单中。`watch` 流与 `inbox/watchApprovals` 一样不在凭证白名单上。Host 建立订阅后，`watch` 发出确认帧，其 `seq` 为 `0`，`epoch` 为空且不含补丁。随后客户端可查询初始状态，同时通过流接收并发变更。流中的 `put` 补丁携带当前查看成员可读的实体，成员不可读的实体补丁会被丢弃。确认帧带有 `heartbeatMs`：没有变更时，流至少按这个间隔发送一个 `beat` 帧，使客户端能区分连接已断与空间没有动静。
 
 仅限管理者的操作（`managerDecides`）会让代理等待 owner 或 admin。若 Session 处于 Full 访问模式，且本轮提示由本 Space 的 owner 或 admin 在本机输入，则无需等待；活动记录以此人作为 `allowedBy`，并在文本参数中记录 `allowedReason: manager-full-session`。由其他成员、房间、定时任务或上级代理等任何其他来源发起的轮次、受限的代理以及 Session 之外的调用仍需等待。
 

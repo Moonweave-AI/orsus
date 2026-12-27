@@ -42,6 +42,7 @@ Choose this backend when the child must run with its own runtime, model, and too
 | `env` | `{}` | Explicit child environment layered over the credential-scrubbed parent environment |
 | `disposeEofGraceMs` | `6000` | Grace after stdin EOF before platform termination |
 | `disposeGraceMs` | `3000` | Bound for observing structured process facts after failure and, on POSIX, the SIGTERM-to-SIGKILL grace |
+| `startTimeoutMs` | `120000` | Time allowed for the program to start its thread or session before the run fails as `time-limit` |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-subagent-acp) is the exhaustive source for every accepted field and its JSDoc.
 
@@ -66,11 +67,11 @@ A successful run returns the child's final streamed assistant text as the result
 
 ### Failure and recovery
 
-A spawn, initialization, or new-session failure rejects before publication, ordinarily after the managed range is proven quiescent. If cleanup also fails, the rejection preserves ordered safe startup and teardown facts without claiming whole-range quiescence. Non-cancellation errors expose only fixed provider, stage, and category facts; the original failure stays on the internal cause chain and in Host diagnostics. After publication, a prompt, transport, or early-process failure resolves as `error` with a safe diagnostic, while local cancellation resolves as `aborted` without failure detail.
+A spawn, initialization, or new-session failure rejects before publication, ordinarily after the managed range is proven quiescent. If cleanup also fails, the rejection preserves ordered safe startup and teardown facts without claiming whole-range quiescence. Non-cancellation errors expose fixed provider, stage, and category facts and the redacted last lines of the child's error output; the original failure stays on the internal cause chain and in Host diagnostics. After publication, a prompt, transport, or early-process failure resolves as `error` with a safe diagnostic, while local cancellation resolves as `aborted` without failure detail.
 
 ### Safe diagnostics
 
-A generic diagnostic uses one fixed line: `Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`. Optional stop reason, exit code, and signal come only from closed protocol or managed-process facts. Stderr, exception text, task content, tool input, paths, environment values, credentials, and protocol payloads never enter the diagnostic; an agent that answers with the ACP code `-32000` (sign-in required) gets the category `sign-in`; the shared result boundary limits it to 4096 UTF-8 bytes. A non-completed run that requested permission can add one fixed policy, tool-kind, and decision line. Successful runs and local cancellation omit it.
+A generic diagnostic uses one fixed line: `Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`. Optional stop reason, exit code, and signal come only from closed protocol or managed-process facts. A failed start is categorized as `not-installed`, `too-old`, `sign-in`, `process-start` (with the operating system's `code`), `process-exit`, `protocol`, `time-limit` (no session within `startTimeoutMs`, default 120000 ms), or `transport`. A failed start or early exit appends at most eight lines of the child's error output with secrets replaced, and a refused request appends the agent's answer message. Exception text, task content, tool input, environment values, and protocol payloads never enter the diagnostic; an agent that answers with the ACP code `-32000` (sign-in required) gets the category `sign-in`; the shared result boundary limits it to 4096 UTF-8 bytes. A non-completed run that requested permission can add one fixed policy, tool-kind, and decision line. Successful runs and local cancellation omit it.
 
 -----
 
@@ -98,7 +99,7 @@ The run outcome maps the ACP terminal into the shared stop-reason vocabulary (`c
 
 ### Process boundary
 
-The child spawns through the subprocess seam: credential-shaped ambient variables are scrubbed, then explicit `config.env` values merge after the scrub. Stderr is inherited to the parent's stream, and disposal applies this provider's EOF window before the shared termination escalation.
+The child spawns through the subprocess seam: credential-shaped ambient variables are scrubbed, then explicit `config.env` values merge after the scrub. Stderr is forwarded to the parent's stream and its end is kept for failure reports, and disposal applies this provider's EOF window before the shared termination escalation.
 
 </details>
 

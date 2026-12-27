@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-React-free observable and snapshot-store primitives shared by Client controllers and renderer adapters. The package owns synchronous and animation-frame publication, Immer-backed updates, shallow equality, and optional browser persistence. `requestNextFrame` runs work on the next frame of any window registered with `addFrameWindow`, so content shown in a second window keeps updating while the application window is hidden; React hook construction remains in `@moonweaveai/orsus-client-ui-renderer`. Use it when Client state must publish stable snapshots without depending on React.
+React-free observable and snapshot-store primitives shared by Client controllers and renderer adapters. The package owns synchronous and animation-frame publication, Immer-backed updates, shallow equality, and optional browser persistence. `requestNextFrame` runs work on the next frame of any window registered with `addFrameWindow`, so content shown in a second window keeps updating while the application window is hidden; `requestPublication` does the same and also runs after a short wait when no window delivers a frame; React hook construction remains in `@moonweaveai/orsus-client-ui-renderer`. Use it when Client state must publish stable snapshots without depending on React.
 
 ## Table of Contents
 

@@ -6,7 +6,7 @@ import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { sshImageRef } from '@moonweaveai/orsus-experimental-environment-ssh'
 import { systemClock } from '@moonweaveai/orsus-util-time'
 import { describe, expect, it, vi } from 'vitest'
-import { ComputerUseSettingsCoordinator } from '../src/computer-use-settings.ts'
+import { assertMayChangeAllowedApps, ComputerUseSettingsCoordinator } from '../src/computer-use-settings.ts'
 import { Config, type ComputerUseChoices } from '../src/config.ts'
 import {
   DeskCoordinator,
@@ -404,6 +404,55 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
     expect(status.agentsComputers.agents[0]).toMatchObject({ environmentId: running.id, status: 'running' })
     expect(h.destroy).not.toHaveBeenCalled()
     coordinator.dispose()
+    await h.ctx.fiber.dispose()
+  })
+
+  it('lists the apps agents may control and takes one back from the provider entry', async () => {
+    const h = createHostHarness({})
+    const editor = { id: 'b'.repeat(64), name: 'Editor', executablePath: 'C:\\Program Files\\Editor\\editor.exe', grantedAt: 1000 }
+    const notes = { id: 'a'.repeat(64), name: 'Notes', executablePath: '/usr/bin/notes' }
+    let allowedApps = [notes, editor]
+    const mutate = vi.fn(async (_ns: string, ops: readonly { value: typeof allowedApps }[], _revision: number) => {
+      allowedApps = ops[0]!.value
+    })
+    const service = (h.ctx as { get: (name: string) => unknown }).get('settings') as object
+    Object.assign(service, {
+      describe: () => [{ ns: 'cua', revision: 4, value: { allowedApps } }, { ns: 'other', revision: 1, value: {} }],
+      mutate,
+    })
+    const settings = new ComputerUseSettingsCoordinator(h.ctx, h.config)
+    const signal = new AbortController().signal
+    expect((await settings.snapshot(h.agent, signal)).allowedApps).toEqual([editor, notes])
+    const after = await settings.update(h.agent, { removeAllowedApp: editor.id }, signal)
+    expect(mutate).toHaveBeenCalledWith('cua', [{ op: 'set', path: ['allowedApps'], value: [notes] }], 4)
+    expect(after.allowedApps).toEqual([notes])
+    await h.ctx.fiber.dispose()
+  })
+
+  it('lets only the owner of this computer take an application decision back', () => {
+    const caller = (kind: string): never => ({ peer: { principal: { kind } } }) as never
+    const patch = { removeAllowedApp: 'a'.repeat(64) }
+    expect(() => { assertMayChangeAllowedApps(patch, caller('member')) }).toThrow('Only the owner')
+    expect(() => { assertMayChangeAllowedApps(patch, caller('owner')) }).not.toThrow()
+    expect(() => { assertMayChangeAllowedApps(patch, undefined) }).not.toThrow()
+    expect(() => { assertMayChangeAllowedApps({}, caller('member')) }).not.toThrow()
+  })
+
+  it('shows no permission rows for a Windows screen and says why it is not usable', async () => {
+    const h = createHostHarness({})
+    h.ctx.provide('hostScreen' as never, {
+      driverCapabilities: { platform: 'windows' },
+      checkPermissions: async () => ({
+        screenRecording: false, accessibility: false, listenEvent: false, sessionLocked: true,
+        problem: { code: 'SCREEN_LOCKED', stopsCapture: true },
+      }),
+      listDisplays: async () => [],
+      cropLatestFrame: async () => { throw new Error('unused') },
+    } as never)
+    const settings = new ComputerUseSettingsCoordinator(h.ctx, h.config)
+    const { fullScreen } = await settings.snapshot(h.agent, new AbortController().signal)
+    expect(fullScreen).toMatchObject({ permissions: [], screenState: 'HOST_SCREEN_LOCKED' })
+    expect(fullScreen.grantHolder).toBeUndefined()
     await h.ctx.fiber.dispose()
   })
 

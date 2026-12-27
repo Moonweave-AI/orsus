@@ -1265,7 +1265,8 @@ Controller of the `workspace` namespace.
 
 /**
  * Stream the Space's changes while the call stays open. The first frame has `seq: 0` and confirms that the Host is
- * subscribed. A `put` carries the entity as this caller may read it. A patch for an unreadable entity is left out, unless
+ * subscribed. While nothing changes, a `beat` frame follows every `heartbeatMs`, so a Client notices a connection that
+ * died without an error. A `put` carries the entity as this caller may read it. A patch for an unreadable entity is left out, unless
  * the change also changed who may read it: then the caller receives a `drop`.
  * @param signal - ends the stream.
  * @returns the subscription confirmation followed by batches in commit order.

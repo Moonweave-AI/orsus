@@ -4,7 +4,7 @@
  */
 
 import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
-import type { InboxRequest, InboxText } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { InboxRequest, InboxRiskMode, InboxText } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import { zh, type CommsInboxKey } from './locales.ts'
 import type { InboxTranslate } from './model.ts'
 
@@ -108,6 +108,32 @@ export function wordedText(text: InboxText | undefined, t: InboxTranslate): stri
   if (text === undefined) return undefined
   return sentence(`wording.${text.key}`, Object.fromEntries(Object.entries(text.params ?? {}).map(([name, value]) =>
     [name, name === 'tool' ? toolDisplayName(String(value)) : String(value)])), t)
+}
+
+/**
+ * What the sandbox of a Session lets a call change.
+ * @param mode - sandbox mode of the Session.
+ * @param t - Inbox translate.
+ * @returns the sentence in the reader's language, or undefined for a mode without one.
+ */
+export function sandboxNote(mode: InboxRiskMode, t: InboxTranslate): string | undefined {
+  return sentence(`wording.sandbox.${mode}`, {}, t)
+}
+
+/**
+ * An approval with the sentence about its Session's sandbox in the reader's language.
+ * @param item - approval as stored; its `sandboxMode` is present only when Orsus wrote the note.
+ * @param t - Inbox translate.
+ * @returns the item with a worded note, and a worded consequence where the consequence repeats the note.
+ */
+export function withSandboxWords<T extends {
+  readonly consequence?: string | undefined
+  readonly risk?: { readonly note?: string; readonly sandboxMode?: InboxRiskMode } | undefined
+}>(item: T, t: InboxTranslate): T {
+  const { risk } = item
+  const note = risk?.sandboxMode === undefined ? undefined : sandboxNote(risk.sandboxMode, t)
+  if (note === undefined) return item
+  return { ...item, risk: { ...risk, note }, ...item.consequence === risk?.note ? { consequence: note } : {} }
 }
 
 /**

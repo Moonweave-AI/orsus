@@ -713,11 +713,8 @@ export class SpaceRootService {
         changed: (path) => {
           if (!this.disposed) this.scheduleTouch(spaceId, rootDir, path === '' ? [] : [path], 'watch')
         },
-        failed: () => {
-          if (this.watchers.get(spaceId)?.watcher === watcher) {
-            closeWatcherQuietly(watcher)
-            this.watchers.delete(spaceId)
-          }
+        failed: (error) => {
+          this.ctx.logger.warn('observation of the folder of Space %s was interrupted and is retried: %o', spaceId, error)
         },
       })
       this.watchers.set(spaceId, { rootDir, watcher })

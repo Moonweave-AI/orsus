@@ -5,9 +5,9 @@
  * @module @moonweaveai/orsus-experimental-environment-ssh/ssh-config-parser
  */
 
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { SSH_ALIAS_PATTERN } from './alias.ts'
 import type { ParsedSshCommand, ParsedSshConfigEntry, SshConfigWarning, SshHostKeyPolicy } from './types.ts'
 
@@ -353,8 +353,77 @@ export interface LocalSshConfigReadResult {
   readonly warnings?: readonly SshConfigWarning[] | undefined
 }
 
+const MAX_INCLUDE_DEPTH = 16
+
+function errorCodeOf(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+}
+
+/** Existing paths an `Include` pattern names, in the order OpenSSH reads them. */
+async function includedPaths(pattern: string): Promise<string[]> {
+  if (!/[*?]/u.test(pattern)) return [pattern]
+  const name = basename(pattern)
+  const paths: string[] = []
+  for (const directory of await includedPaths(dirname(pattern))) {
+    let entries: string[]
+    try {
+      entries = await readdir(directory)
+    } catch (_missingDirectory: unknown) {
+      // A pattern that names no directory includes nothing, as in OpenSSH.
+      continue
+    }
+    for (const entry of entries.sort()) {
+      if (matchesSshPattern(name, entry) && (name.startsWith('.') || !entry.startsWith('.'))) paths.push(join(directory, entry))
+    }
+  }
+  return paths
+}
+
 /**
- * Read and parse the local user's `~/.ssh/config` file.
+ * Put the text of every `Include` in its place. An included file continues the enclosing `Host` or `Match`
+ * block, and that block resumes after it.
+ */
+async function expandIncludes(
+  text: string,
+  homeDir: string,
+  outer: string,
+  depth: number,
+  warnings: SshConfigWarning[],
+): Promise<string[]> {
+  const lines: string[] = []
+  let block = outer
+  const source = text.split(/\r?\n/u)
+  for (let index = 0; index < source.length; index++) {
+    const line = source[index] ?? ''
+    const directive = splitDirective(line)
+    if (directive?.keyword !== 'include') {
+      if (directive?.keyword === 'host' || directive?.keyword === 'match') block = line
+      lines.push(line)
+      continue
+    }
+    for (const token of tokenizeValue(directive.value)) {
+      const expanded = expandTilde(token, homeDir)
+      // Relative paths of a user config are under `~/.ssh`.
+      const pattern = isAbsolute(expanded) ? expanded : join(homeDir, '.ssh', expanded)
+      for (const path of depth < MAX_INCLUDE_DEPTH ? await includedPaths(pattern) : []) {
+        let content: string
+        try {
+          content = await readFile(path, 'utf8')
+        } catch (error: unknown) {
+          if (errorCodeOf(error) !== 'ENOENT') {
+            warnings.push({ line: index + 1, directive: 'include', reason: `The included file could not be read (${String(errorCodeOf(error))}).` })
+          }
+          continue
+        }
+        lines.push(...await expandIncludes(content, homeDir, block, depth + 1, warnings), block)
+      }
+    }
+  }
+  return lines
+}
+
+/**
+ * Read and parse the local user's `~/.ssh/config` file and the files it includes.
  * Returns an empty list cleanly when `~/.ssh/config` does not exist.
  * @param options - optional config file path and home directory overrides.
  * @returns the resolved source path, parsed concrete host entries, and any warnings.
@@ -364,14 +433,18 @@ export async function importLocalSshConfig(options: LocalSshConfigOptions = {}):
   const sourcePath = options.configPath ?? join(homeDir, '.ssh', 'config')
   try {
     const content = await readFile(sourcePath, 'utf8')
-    const parsed = parseSshConfigWithWarnings(content, homeDir)
+    const includeWarnings: SshConfigWarning[] = []
+    // Directives outside any block belong to no listed host, which `Match none` keeps so after an include.
+    const lines = await expandIncludes(content, homeDir, 'Match none', 0, includeWarnings)
+    const parsed = parseSshConfigWithWarnings(lines.join('\n'), homeDir)
+    const warnings = [...includeWarnings, ...parsed.warnings]
     return {
       sourcePath,
       entries: parsed.entries,
-      ...(parsed.warnings.length === 0 ? {} : { warnings: parsed.warnings }),
+      ...(warnings.length === 0 ? {} : { warnings }),
     }
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+    if (errorCodeOf(error) === 'ENOENT') {
       return { sourcePath, entries: [] }
     }
     throw error

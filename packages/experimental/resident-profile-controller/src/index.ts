@@ -46,6 +46,7 @@ import {
 import type {
   AgentActivity,
   AgentAssignment,
+  AgentStatesFrame,
   AgentStateView,
   AgentPluginPermission,
   AgentRoster,
@@ -326,8 +327,12 @@ export class ResidentProfileController extends TypertRemoteService {
     signal?.throwIfAborted()
     const member = this.authenticate()
     this.assertHuman(member)
+    return this.activitiesOf(this.agentStateList(member))
+  }
+
+  private activitiesOf(states: readonly AgentStateView[]): AgentActivity[] {
     const lifecycle = this.agents()
-    const views = new Map(this.agentStateList(member).map(view => [view.agentId, view]))
+    const views = new Map(states.map(view => [view.agentId, view]))
     return this.ctx.residents.list().flatMap((resident) => {
       const view = views.get(resident.id)
       const frozen = this.ctx.get('residentControls')?.isResidentFrozen(resident.id) === true
@@ -336,13 +341,13 @@ export class ResidentProfileController extends TypertRemoteService {
   }
 
   /**
-   * Follow what every agent the viewer can see is doing now. The first value is the current state; every later value
-   * replaces it.
+   * Follow what every agent the viewer can see is doing now, and what each running Session does. This is the one
+   * pushed source every page reads. The first value is the current state; every later value replaces it.
    * @param signal - ends the stream.
-   * @returns complete lists, one per change.
+   * @returns complete frames, one per change.
    */
   @Remote({ mode: 'stream' })
-  async *followAgentStates(signal: AbortSignal): AsyncIterable<readonly AgentStateView[]> {
+  async *followAgentStates(signal: AbortSignal): AsyncIterable<AgentStatesFrame> {
     const member = this.authenticate()
     this.assertHuman(member)
     let wake = (): void => {}
@@ -356,11 +361,12 @@ export class ResidentProfileController extends TypertRemoteService {
         dirty = false
         // A member removed while the stream is open receives nothing more.
         this.assertHuman(member)
-        const views = this.agentStateList(member)
-        const next = JSON.stringify(views)
+        const { agents, sessions } = this.states.snapshot(member.spaceId, member.principalId)
+        const body = { agents, activities: this.activitiesOf(agents), sessions }
+        const next = JSON.stringify(body)
         if (next !== last) {
           last = next
-          yield views
+          yield { revision: this.states.revision, ...body }
         }
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- Both change while the reader handles the yielded list.
         if (dirty || signal.aborted) continue
@@ -765,6 +771,7 @@ export class ResidentProfileController extends TypertRemoteService {
     const actor = { kind: 'human' as const, principal: member.principalId }
     if (request.paused) await duties.pause(resident.id, 'Paused by the Space owner', actor)
     else await duties.resume(resident.id, actor)
+    this.states.changed()
     this.ctx.spaceRegistry.refreshAgentDirectory(resident.charter.personaPage.spaceId)
     return { paused: duties.isPaused(resident.id) }
   }

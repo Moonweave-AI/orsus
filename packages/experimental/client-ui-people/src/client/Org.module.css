@@ -233,8 +233,8 @@
 .agentForm textarea, .form textarea { min-height: 56px; }
 :is(.agentForm, .form) [data-multi] > textarea { line-height: 20px; }
 :is(.agentForm, .form) label:not([data-layout] *) { line-height: 18px; }
-:is(.agentForm, .form) div:has(> label) > span { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); }
-.agentForm [data-multi]:has(> textarea[rows='2']), .form [data-multi]:has(> textarea[rows='2']) { box-sizing: border-box; min-height: 60px; }
+:is(.agentForm, .form) div > label ~ span { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); }
+.agentForm div[data-multi][data-rows='2'], .form div[data-multi][data-rows='2'] { box-sizing: border-box; min-height: 60px; }
 @container agent-form (min-width: 450px) {
   .agentForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .agentForm > :not([data-layout='stacked']) { grid-column: 1 / -1; }

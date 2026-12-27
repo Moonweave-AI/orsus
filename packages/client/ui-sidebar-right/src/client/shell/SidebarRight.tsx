@@ -381,6 +381,17 @@ function SidebarPanel(panel: PanelProps & { width: number }): ReactNode {
   )
 }
 
+/** Count the panels standing beside the page on the body itself; several seats can stay mounted. */
+function holdBeside(body: HTMLElement): () => void {
+  const change = (by: number): void => {
+    const count = Number(body.getAttribute('data-sidebar-right-beside') ?? 0) + by
+    if (count > 0) body.setAttribute('data-sidebar-right-beside', String(count))
+    else body.removeAttribute('data-sidebar-right-beside')
+  }
+  change(1)
+  return () => { change(-1) }
+}
+
 /**
  * The right column's occupant: stable tab containers, docked or floating.
  * It is also where the frame learns the panel's presentation, because this is
@@ -399,6 +410,9 @@ export function RightbarSeat({
   const surface = useStore(state => state.bySession[sessionId])
   const shown = active && surface !== undefined && surface.layout.expanded
   const wide = surface?.layout.mode === 'fullscreen'
+  // The Conversation's side column steps aside while an expanded panel stands beside it.
+  const beside = surface !== undefined && surface.layout.expanded && !wide && !below
+  useLayoutEffect(() => beside ? holdBeside(document.body) : undefined, [beside])
   // A reading never re-renders anything: the service applies it when it splits.
   const reportRoom = useCallback((fits: ReadonlyMap<PaneId, HalvesFit>): void => {
     measureRoom(paneId => fits.get(paneId)?.row !== false)

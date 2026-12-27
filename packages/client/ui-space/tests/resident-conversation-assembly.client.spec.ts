@@ -109,7 +109,8 @@ test('follows resident evidence and preserves newer navigation over pending auth
     'skills/list': { ok: true, value: { skills: [] } },
     'schedule/list': { ok: true, value: [] }, 'schedule/catalog': { ok: true, value: [] },
     'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
-    'space/snapshot': whileOpen(host.api.snapshot), 'space/readBody': whileOpen(readBody), 'space/bindings': whileOpen(host.api.bindings),
+    'space/snapshot': whileOpen(host.api.snapshot),
+    'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/readBody': whileOpen(readBody), 'space/bindings': whileOpen(host.api.bindings),
     'space/taskSessions': whileOpen(catalog), 'space/visitPage': whileOpen(visit), 'space/cite': whileOpen(host.api.cite),
     'space/setCursor': whileOpen(host.api.setCursor), 'space/resolveContentReference': whileOpen(resolve),
   } })

@@ -7,6 +7,7 @@ import {
   Avatar, Card, EmptyState, FilterChips, ListRow, PageFrame, PageHeader, SearchField, Select, Skeleton,
   SkeletonRows, SKELETON_DELAY_MS, Tabs, TreeRow, useTreeKeys,
 } from '../src/index.ts'
+import { drawingOf } from './drawing.client.ts'
 
 // jsdom has no CSS.escape, which react-aria's selection and popover code calls.
 if (typeof CSS === 'undefined') vi.stubGlobal('CSS', { escape: (value: string) => value })
@@ -277,7 +278,7 @@ describe('Avatar agent state', () => {
     expect(container.querySelector('[data-bot-live="true"]')).not.toBeNull()
     expect(container.textContent).not.toBe('OP')
     rerender(<Avatar kind="agent" name="Ops" state="idle" live={false} />)
-    expect(container.querySelector('svg')).not.toBeNull()
+    expect(drawingOf(container).children.length).toBeGreaterThan(0)
     expect(container.textContent).not.toBe('OP')
   })
 

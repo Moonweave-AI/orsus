@@ -10,7 +10,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { isUtf8 } from 'node:buffer'
 import { chmod, link, lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
-import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, type Stats } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import { mayStopSession } from '@moonweaveai/orsus-space'
@@ -82,7 +82,48 @@ async function writeNewFileAtomic(path: string, body: string): Promise<void> {
   }
 }
 
-/** Serializes the file actions of one Host so a disk change and its rows never interleave. */
+/** Entries examined at once; a slow drive answers them together instead of one after another. */
+const STAT_BATCH = 32
+/** Most problem and closed-folder paths one report names. */
+const REPORT_LIMIT = 50
+
+/** Why a reconciliation could not read one entry of a Space directory. */
+export type FileSyncReason = 'denied' | 'busy' | 'missing' | 'loop' | 'too-long' | 'bad-name' | 'unreadable'
+
+/** One entry a reconciliation passed over. Its stored rows are kept. */
+export interface FileSyncProblem {
+  /** Path below the Space directory with `/` separators; empty for the directory itself. */
+  readonly path: string
+  readonly reason: FileSyncReason
+}
+
+/** What one `syncFiles` action could not include. */
+export interface FileSyncReport {
+  /** The first entries that could not be read, at most 50. */
+  readonly problems: readonly FileSyncProblem[]
+  /** Number of entries that could not be read. */
+  readonly problemCount: number
+  /** Whether the entry limit stopped the reconciliation before it saw everything. */
+  readonly truncated: boolean
+}
+
+interface Reconciled {
+  readonly patches: EntityPatch[]
+  readonly report: FileSyncReport
+}
+
+function syncReason(error: unknown): FileSyncReason {
+  switch (errorCode(error)) {
+    case 'EACCES': case 'EPERM': return 'denied'
+    case 'EBUSY': return 'busy'
+    case 'ENOENT': case 'ENOTDIR': return 'missing'
+    case 'ELOOP': return 'loop'
+    case 'ENAMETOOLONG': return 'too-long'
+    default: return 'unreadable'
+  }
+}
+
+/** Serializes the file actions of one Space so a disk change and its rows never interleave. */
 class Queue {
   private tail: Promise<unknown> = Promise.resolve()
 
@@ -128,7 +169,15 @@ export function registerFiles(workspace: WorkspaceDomainService, ports: Knowledg
  * @returns disposer and background `syncSpace` helper.
  */
 export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePorts, writes?: AgentWrites): FilesRegistration {
-  const queue = new Queue()
+  // One queue per Space, so a drive that answers slowly holds back its own Space only.
+  const queues = new Map<string, Queue>()
+  const queueOf = (spaceId: string): Queue => {
+    const queue = queues.get(spaceId) ?? new Queue()
+    queues.set(spaceId, queue)
+    return queue
+  }
+  /** Whether a folder, or one above it, holds dependencies or build output that is read only when opened. */
+  const isUnwalked = (name: string): boolean => ports.limits.unwalkedFolders.includes(name)
   let disposed = false
   const isDisposed = (): boolean => disposed
   const files = () => ports.domain.table('file')
@@ -235,6 +284,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       size: body === undefined ? row.size : bodyBytes(body),
       mod: row.mod,
       ...row.by === undefined ? {} : { by: row.by },
+      ...row.kind === 'folder' && row.trashed === undefined && chain(row).some(item => isUnwalked(item.name)) ? { unwalked: true } : {},
       // A tool write reaches the file without an action, so its finished write names the last writer.
       ...write === undefined || write.writing ? {} : { by: write.by },
       ...row.trashed === undefined ? {} : { trashed: true, trashedWith: row.trashed.with, trashedAt: row.trashed.at, trashedBy: row.trashed.by },
@@ -474,29 +524,91 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     }
   }
 
-  const reconcileDirectory = async (spaceId: string, directory: string): Promise<EntityPatch[]> => {
-    // A moved folder or an unplugged drive is not an emptied one: keep the rows until the directory is reachable.
-    if (!existsSync(directory)) return []
-    const skip = new Set(['.git', 'node_modules', ports.limits.trashDirectory, EARLIER_TRASH_DIRECTORY])
-    const rows = rowsOf(spaceId)
+  /**
+   * Bring the rows of a Space in line with its directory, or with one level of one folder. An entry that cannot be
+   * read costs only itself: its rows stay as they are and the report names it.
+   */
+  const reconcileDirectory = async (spaceId: string, directory: string, opened?: FileRecord): Promise<Reconciled> => {
+    const problems: FileSyncProblem[] = []
+    let problemCount = 0
+    let truncated = false
+    const passOver = (path: string, reason: FileSyncReason): void => {
+      problemCount += 1
+      if (problems.length < REPORT_LIMIT) problems.push({ path, reason })
+    }
+    const done = (patches: EntityPatch[]): Reconciled => ({ patches, report: { problems, problemCount, truncated } })
+    /** A moved folder or an unplugged drive is not an emptied one: keep the rows until the directory is reachable. */
+    const reachable = async (): Promise<boolean> => {
+      try {
+        await stat(directory)
+        return true
+      } catch (error) {
+        passOver('', syncReason(error))
+        return false
+      }
+    }
+    if (!await reachable()) return done([])
+
+    const hidden = new Set(['.git', ports.limits.trashDirectory, EARLIER_TRASH_DIRECTORY])
+    const rows = rowsOf(spaceId).filter(row => row.trashed === undefined)
+    const children = new Map<string | null, FileRecord[]>()
+    for (const row of rows) {
+      const siblings = children.get(row.parentId)
+      if (siblings === undefined) children.set(row.parentId, [row])
+      else siblings.push(row)
+    }
     const seen = new Set<string>()
     const upserts: FileRecord[] = []
     let scanned = 0
-    const walk = async (parentId: string | null, dir: string): Promise<void> => {
-      if (disposed) return
+    /** Keep every row below a folder that was not read. */
+    const keepBelow = (parentId: string): void => {
+      for (const row of children.get(parentId) ?? []) {
+        seen.add(row.id)
+        keepBelow(row.id)
+      }
+    }
+    const keep = (row: FileRecord): void => {
+      seen.add(row.id)
+      keepBelow(row.id)
+    }
+    /** @returns false when the folder could not be listed. */
+    const walk = async (parentId: string | null, dir: string, prefix: string): Promise<boolean> => {
+      if (disposed) return false
       let entries
       try { entries = await readdir(dir, { withFileTypes: true }) } catch (error) {
-        if (errorCode(error) === 'ENOENT') return
-        throw error
+        passOver(prefix.slice(0, -1), syncReason(error))
+        if (parentId !== null) keepBelow(parentId)
+        return false
       }
-      for (const entry of entries) {
-        if (isDisposed()) return
-        if (skip.has(entry.name) || entry.isSymbolicLink() || (!entry.isFile() && !entry.isDirectory()) || ILLEGAL_NAME.test(entry.name)) continue
-        if (scanned >= ports.limits.fileScanLimit) return
-        scanned += 1
-        const path = join(dir, entry.name)
-        const info = await stat(path)
-        const existing = rows.find(row => row.trashed === undefined && row.parentId === parentId && row.name === entry.name)
+      const known = new Map((children.get(parentId) ?? []).map(row => [row.name, row]))
+      const wanted = entries.filter((entry) => {
+        if (hidden.has(entry.name) || entry.isSymbolicLink() || (!entry.isFile() && !entry.isDirectory())) return false
+        if (!ILLEGAL_NAME.test(entry.name)) return true
+        passOver(prefix + entry.name, 'bad-name')
+        return false
+      })
+      const room = ports.limits.fileScanLimit - scanned
+      if (wanted.length > room) truncated = true
+      const examined = wanted.slice(0, room)
+      scanned += examined.length
+      const stats: PromiseSettledResult<Stats>[] = []
+      for (let start = 0; start < examined.length; start += STAT_BATCH) {
+        if (isDisposed()) return false
+        stats.push(...await Promise.allSettled(examined.slice(start, start + STAT_BATCH).map(entry => stat(join(dir, entry.name)))))
+      }
+      const folders: Array<{ readonly id: string; readonly name: string }> = []
+      for (const [index, entry] of examined.entries()) {
+        const existing = known.get(entry.name)
+        // One result per examined entry.
+        const result = stats[index]!
+        if (result.status === 'rejected') {
+          const reason = syncReason(result.reason)
+          // A name that is not valid Unicode is listed with a replacement character and then not found.
+          passOver(prefix + entry.name, reason === 'missing' && entry.name.includes('\uFFFD') ? 'bad-name' : reason)
+          if (existing !== undefined) keep(existing)
+          continue
+        }
+        const info = result.value
         const kind: FileKind = entry.isDirectory() ? 'folder' : kindOfName(entry.name)
         const size = entry.isDirectory() ? 0 : info.size
         const mod = Math.floor(info.mtimeMs)
@@ -505,28 +617,36 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           : { ...existing, kind, size, mod, rev: existing.rev + 1 }
         seen.add(row.id)
         if (existing === undefined || existing.kind !== kind || existing.size !== size || existing.mod !== mod) upserts.push(row)
-        if (entry.isDirectory()) await walk(row.id, path)
+        if (!entry.isDirectory()) continue
+        if (opened !== undefined || isUnwalked(entry.name)) keepBelow(row.id)
+        else folders.push({ id: row.id, name: entry.name })
       }
+      // Entries beyond the limit were not looked at, so nothing says they are gone.
+      if (wanted.length > examined.length && parentId !== null) keepBelow(parentId)
+      for (const folder of folders) await walk(folder.id, join(dir, folder.name), `${prefix}${folder.name}/`)
+      return true
     }
-    await walk(null, directory)
-    if (disposed) return []
-    const gone = scanned >= ports.limits.fileScanLimit ? [] : rows.filter(row => row.trashed === undefined && !seen.has(row.id))
-    const goneTabs = [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => gone.some(row => row.id === tab.fileId))
+    const top = opened === undefined ? '' : relativePathOf(opened)
+    const listed = await walk(opened?.id ?? null, top === '' ? directory : join(directory, top), top === '' ? '' : `${top}/`)
+    // A drive that disappears during the walk makes entries look deleted.
+    if (disposed || !listed || !await reachable()) return done([])
+    const inScope = opened === undefined ? rows : subtree(spaceId, opened.id).slice(1).filter(row => row.trashed === undefined)
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- The walk above sets it.
+    const gone = truncated ? [] : inScope.filter(row => !seen.has(row.id))
+    const goneIds = new Set(gone.map(row => row.id))
+    const goneTabs = [...ports.domain.table('tab').entries()].map(([, tab]) => tab).filter(tab => goneIds.has(tab.fileId))
     for (const row of gone) forgetWrite(row)
     await ports.domain.transaction((tx) => {
       for (const row of upserts) tx.table('file').put(row.id, row)
       for (const row of gone) tx.table('file').delete(row.id)
       for (const tab of goneTabs) tx.table('tab').delete(tab.id)
     })
-    return [
+    return done([
       ...upserts.map(putFile),
       ...gone.map((row): EntityPatch => ({ kind: FILE_KIND, id: EntityId(row.id), rev: row.rev + 1, op: 'drop' })),
       ...goneTabs.map((tab): EntityPatch => ({ kind: TAB_KIND, id: EntityId(tab.id), rev: tab.rev + 1, op: 'drop' })),
-    ]
+    ])
   }
-
-  const reconcile = async (actor: WorkspaceActor): Promise<EntityPatch[]> =>
-    reconcileDirectory(actor.spaceId, rootOf(actor))
 
   const clearDetached = async (spaceId: string): Promise<EntityPatch[]> => {
     const rows = rowsOf(spaceId)
@@ -545,17 +665,17 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
 
   const syncSpace = (spaceId: string): Promise<void> => workspace.withEntityLock(
     `space_files:${spaceId}`,
-    () => queue.run(async () => {
+    () => queueOf(spaceId).run(async () => {
       if (disposed) return
       const directory = ports.rootOf(spaceId)
-      const patches = directory === undefined ? await clearDetached(spaceId) : await reconcileDirectory(spaceId, directory)
+      const patches = directory === undefined ? await clearDetached(spaceId) : (await reconcileDirectory(spaceId, directory)).patches
       if (!isDisposed() && patches.length > 0) workspace.announce(spaceId, patches)
     }),
   )
 
   const touch = (spaceId: string, paths: readonly string[]): Promise<void> => workspace.withEntityLock(
     `space_files:${spaceId}`,
-    () => queue.run(async () => {
+    () => queueOf(spaceId).run(async () => {
       if (disposed) return
       const rows = rowsOf(spaceId).filter(row => row.trashed === undefined && paths.includes(relativePathOf(row)))
       if (rows.length === 0) return
@@ -715,9 +835,11 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
   const fileIdInput = sk.object(tabFileIdFields, { description: 'Identify a tab by its file id.' })
   type FileIdInput = InferObject<typeof tabFileIdFields>
 
-  const emptyFields = {}
-  const emptyInput = sk.object(emptyFields, { description: 'No input parameters required.' })
-  type EmptyInput = InferObject<typeof emptyFields>
+  const syncFields = {
+    folder: sk.optional(sk.entityRef(FILE_KIND, { aliases: ['folderId'], description: 'Read only the direct entries of this folder, such as a dependency or build folder.' })),
+  }
+  const syncInput = sk.object(syncFields, { description: 'Read the mounted directory, or one folder of it.' })
+  type SyncInput = InferObject<typeof syncFields>
 
   const disposers = [
     workspace.registerKind(FILE_KIND, fileAdapter),
@@ -786,7 +908,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         return {
           target: { kind: FILE_KIND, id: EntityId(leafName), label: leafName },
           text: { key: input.folder === true ? 'file.created-folder' : 'file.created', params: { name: leafName } },
-          apply: () => queue.run(async () => {
+          apply: () => queueOf(actor.spaceId).run(async () => {
             writableRootOf(actor)
             const startParent = input.parent == null ? undefined : live(input.parent, actor)
             let curParentId: string | null = startParent?.id ?? null
@@ -939,7 +1061,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         return {
           target: { kind: FILE_KIND, id: EntityId(before.id), label: input.name },
           text: { key: 'file.renamed', params: { from: before.name, to: input.name } },
-          apply: () => queue.run(async () => {
+          apply: () => queueOf(actor.spaceId).run(async () => {
             writableRootOf(actor)
             const current = live(input.id, actor)
             if (siblingTaken(actor.spaceId, current.parentId, input.name, current.id)) throw invalid('file.exists')
@@ -978,7 +1100,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         return {
           target: target(before),
           text: { key: 'file.moved', params: { name: before.name } },
-          apply: () => queue.run(async () => {
+          apply: () => queueOf(actor.spaceId).run(async () => {
             writableRootOf(actor)
             const current = live(input.id, actor)
             assertParent(actor.spaceId, input.parent, actor)
@@ -1020,7 +1142,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'file.written', params: { name: before.name } },
           // Only a viewer's plan reads this: an approved edit request covers this one file.
           viewerGrant: actor.kind === 'human' && ports.space.hasAccessGrant(actor.spaceId, 'file', before.id, actor.id),
-          apply: () => queue.run(async () => {
+          apply: () => queueOf(actor.spaceId).run(async () => {
             writableRootOf(actor)
             const current = live(input.id, actor)
             if (input.expectedRev !== undefined && current.rev !== input.expectedRev) throw invalid('file.version-conflict')
@@ -1056,7 +1178,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'file.deleted', params: { name: before.name } },
           ask: { key: 'file.delete-ask', params: { name: before.name } },
           bindings: bindingsOf(actor.spaceId, before.id),
-          apply: () => queue.run(async () => {
+          apply: () => queueOf(actor.spaceId).run(async () => {
             writableRootOf(actor)
             return { value: null, ...await trashTree(actor, live(input.id, actor), true) }
           }),
@@ -1077,7 +1199,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         return {
           target: target(before),
           text: { key: 'file.uncreated', params: { name: before.name } },
-          apply: () => queue.run(async () => {
+          apply: () => queueOf(actor.spaceId).run(async () => {
             writableRootOf(actor)
             const current = live(input.id, actor)
             if (input.expectedBody !== undefined || input.expectedEmpty === true) {
@@ -1108,7 +1230,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
         return {
           target: target(root),
           text: { key: 'file.restored', params: { name: root.name } },
-          apply: () => queue.run(async () => {
+          apply: () => queueOf(actor.spaceId).run(async () => {
             writableRootOf(actor)
             const current = byId(input.id, actor)
             const rows = subtree(actor.spaceId, current.id).filter(row => row.trashed?.with === current.id)
@@ -1149,7 +1271,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           target: target(root),
           text: { key: 'file.purged', params: { name: root.name } },
           ask: { key: 'file.purge-ask', params: { name: root.name } },
-          apply: () => queue.run(async () => {
+          apply: () => queueOf(actor.spaceId).run(async () => {
             writableRootOf(actor)
             const current = byId(input.id, actor)
             const rows = subtree(actor.spaceId, current.id).filter(row => row.trashed?.with === current.id)
@@ -1164,19 +1286,25 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       authority: 'routine',
       area: 'knowledge',
       kind: FILE_KIND,
-      summary: 'Reconcile tracked file rows against the mounted directory on disk.',
+      summary: 'Reconcile tracked file rows against the mounted directory on disk; reports the entries it could not read.',
       lockKeys: spaceFilesLockKey,
-      input: emptyInput,
-      plan(_input, actor) {
+      input: syncInput,
+      plan(input, actor) {
         rootOf(actor)
+        const folder = input.folder === undefined ? undefined : live(input.folder, actor)
+        if (folder !== undefined && folder.kind !== 'folder') throw invalid('file.not-a-folder')
         return {
-          target: { kind: FILE_KIND, id: EntityId('directory') },
+          target: { kind: FILE_KIND, id: EntityId(folder?.id ?? 'directory') },
           text: { key: 'file.synced' },
           silent: true,
-          apply: () => queue.run(async () => ({ value: null, patches: await reconcile(actor) })),
+          apply: () => queueOf(actor.spaceId).run(async () => {
+            const opened = folder === undefined ? undefined : live(folder.id, actor)
+            const { patches, report } = await reconcileDirectory(actor.spaceId, rootOf(actor), opened)
+            return { value: report, patches }
+          }),
         }
       },
-    } satisfies ActionDefinition<EmptyInput, null>),
+    } satisfies ActionDefinition<SyncInput, FileSyncReport>),
     workspace.registerAction('openTab', {
       authority: 'routine',
       area: 'knowledge',

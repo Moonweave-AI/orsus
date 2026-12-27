@@ -13,7 +13,7 @@ import type {} from '@moonweaveai/orsus-client-ui-approval/client'
 import type { IConversation } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import { viewerSessionGrants, type KindName } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
-import { INBOX_LOCALE_NAMESPACE, requestValues, requestWords } from '@moonweaveai/orsus-experimental-client-ui-home-inbox/client'
+import { INBOX_LOCALE_NAMESPACE, requestValues, requestWords, withSandboxWords } from '@moonweaveai/orsus-experimental-client-ui-home-inbox/client'
 import '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import type { GroupEntity, InboxEntity, PersonEntity } from '../kinds.ts'
@@ -32,7 +32,7 @@ import { openConversationSession, type ConversationSessionRequest, type ListedWo
 import { en as sessionEn, NS as SESSION_NS, zh as sessionZh } from '../session/locales.ts'
 import type { UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
 import {
-  createSessionAgentSelectionStore, resolveResidentModelSelection, resolveSessionAgent,
+  createSessionAgentSelectionStore, resolveResidentModelSelection, resolveSessionAgent, withConversationAgents,
   SessionAssistantIdentity, SessionSystemMark, SessionHeaderAgent, SessionHeroHeading, WorkspaceAgentChip,
   type ModelCatalogGroupFace, type ModelCatalogSource, type ResidentModelSpec, type SessionModelSelection, type SessionModelSync,
   type SessionModelSyncOptions,
@@ -342,7 +342,7 @@ export function apply(ctx: ClientContext): void {
   const inboxItems = store.project('inbox', item => item)
   ctx.effect(() => ctx.locale.register(SESSION_NS, { zh: sessionZh, en: sessionEn }), 'client-ui-comms: session dictionary')
   const session = createSessionContainer(store)
-  const selection = createSessionAgentSelectionStore(store)
+  const selection = withConversationAgents(createSessionAgentSelectionStore(store), store)
   const tSession = ctx.locale.bind(SESSION_NS)
   const tMessages = ctx.locale.bind(MESSAGES_NS)
   // The cards of sensitive calls read the copy of the approval namespace that ui-approval registers.
@@ -350,6 +350,7 @@ export function apply(ctx: ClientContext): void {
   const cards: ApprovalCards = {
     t: ctx.locale.bind('approval'),
     values: requestValues,
+    worded: item => withSandboxWords(item, ctx.locale.bind(INBOX_LOCALE_NAMESPACE)),
     words: request => requestWords(request, ctx.locale.bind(INBOX_LOCALE_NAMESPACE),
       id => session.hooks.people.getSnapshot().find(person => person.id === id)?.name),
     get onOpenTakeover() {
@@ -615,6 +616,7 @@ export function apply(ctx: ClientContext): void {
       },
       railState,
       act: messages.act,
+      cards,
       panelId: MESSAGES_PANEL,
       self: self(),
       t: tMessages,

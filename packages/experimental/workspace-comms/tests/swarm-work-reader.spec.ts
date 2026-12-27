@@ -30,7 +30,10 @@ function fixture() {
   return { events, listeners, ctx, c }
 }
 
-const limits = { swarmWorkDays: 14, swarmWorkSessions: 500, swarmWorkRefreshMs: 4_000, swarmWorkReadBatch: 40, swarmSearchLimit: 50 }
+const limits = {
+  swarmWorkDays: 14, swarmWorkSessions: 500, swarmWorkRefreshMs: 4_000, swarmWorkReadBatch: 40, swarmWorkReadMs: 60_000,
+  swarmSearchLimit: 50,
+}
 const actor = { id: 'me', kind: 'human', spaceId: 'space' } as never
 
 describe('swarm work reader', () => {
@@ -135,9 +138,9 @@ function filled(entities: Record<string, readonly object[]> = {}) {
     limits: { inboxWindow: 10 },
     residents: { get: (id: string) => id === 'res-a' ? { name: 'Nova' } : undefined },
   }
-  return { rows, read, reader: (batch: number, search = 50) => new SwarmWorkReader(c as never, ctx as never, {
+  return { rows, read, reader: (batch: number, search = 50, readMs = 60_000) => new SwarmWorkReader(c as never, ctx as never, {
     // The fixture's logs are dated at the start of the epoch.
-    ...limits, swarmWorkDays: 100_000, swarmWorkReadBatch: batch, swarmSearchLimit: search,
+    ...limits, swarmWorkDays: 100_000, swarmWorkReadBatch: batch, swarmWorkReadMs: readMs, swarmSearchLimit: search,
   }) }
 }
 
@@ -152,6 +155,18 @@ describe('reading a set step by step', () => {
     const second = await reader.read(actor, 0, signal)
     expect(second.items).toHaveLength(3)
     expect(second.pending).toBe(false)
+    expect(host.read).toEqual(['s1', 's2', 's3'])
+  })
+
+  it('answers when its time is up although more logs would fit, one log at least', async () => {
+    const host = filled()
+    const reader = host.reader(40, 50, 0)
+    const signal = new AbortController().signal
+    const first = await reader.read(actor, 0, signal)
+    expect(first.items.map(item => item.id)).toEqual(['session:s1'])
+    expect(first.pending).toBe(true)
+    await reader.read(actor, 0, signal)
+    expect((await reader.read(actor, 0, signal)).pending).toBe(false)
     expect(host.read).toEqual(['s1', 's2', 's3'])
   })
 

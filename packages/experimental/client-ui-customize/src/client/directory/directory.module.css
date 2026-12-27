@@ -23,7 +23,8 @@
 .markTile { width: 36px; height: 36px; border: 0; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); color: var(--dsw-text-2); }
 .markTile svg { width: 20px; height: 20px; }
 .markTile:not(:has(svg)) { background: var(--dsw-bg-raised); color: var(--dsw-text-2); }
-.markTile:not(:has(svg)) > span { font-size: var(--dsw-font-size-14); line-height: 1; font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-2); letter-spacing: 0; }
+/* A tile's only child span is its letter; a glyph is an svg. */
+.markTile > span { font-size: var(--dsw-font-size-14); line-height: 1; font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-2); letter-spacing: 0; }
 .text { display: block; min-width: 0; flex: 1; }
 .name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
 .nameText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -73,7 +74,7 @@
 .form { display: grid; gap: 20px; }
 .field { display: grid; gap: 6px; }
 .label { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
-.help { font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-3); }
+.help { font-size: var(--dsw-font-size-12); line-height: 1.55; color: var(--dsw-text-3); white-space: pre-line; }
 .fieldError { font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-danger-fg); }
 .secret { display: flex; align-items: center; gap: 8px; }
 .secret > :first-child { flex: 1; }
@@ -117,3 +118,7 @@
 .fileSize { color: var(--dsw-text-3); font-weight: var(--dsw-font-weight-regular); }
 .markdownBody { padding: 16px 20px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); font-size: var(--dsw-font-size-14); line-height: 1.65; color: var(--dsw-text-1); overflow-wrap: anywhere; }
 .agentList { display: flex; flex-direction: column; }
+.candidateHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.candidateList { display: grid; gap: 6px; }
+.candidateRow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); cursor: pointer; }
+.candidateRow[data-selected='true'] { background: var(--dsw-state-selected); }

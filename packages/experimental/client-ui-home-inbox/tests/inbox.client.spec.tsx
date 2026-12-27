@@ -106,6 +106,9 @@ describe('domain filtering and states', () => {
       item('a', { kind: 'review', category: 'task', title: 'Review alpha' }),
       item('b', { kind: 'decision', category: 'goal', task: undefined, goal: 'g', title: 'Decide beta' }),
     ])
+    // A narrow list caps the box around each row's badges, which the list names.
+    expect(screen.getByText('Review alpha').closest('[role="listitem"]')
+      ?.querySelector('[data-inbox-badges]')?.parentElement?.className).toContain('rowBadges')
     filterBy('Decision')
     expect(screen.queryByText('Review alpha')).toBeNull()
     filterBy('All')

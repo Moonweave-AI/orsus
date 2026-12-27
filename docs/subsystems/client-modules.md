@@ -119,7 +119,7 @@ interface ClientArtifactBaseline {
 
 `ClientModuleRegistry` (`ctx.clientModules`, defined in [`packages/client/modules/src/index.ts`](../../packages/client/modules/src/index.ts)) exposes reads and the rebuild face; signatures are in the generated [service catalog](#ctxclientmodules--clientmoduleregistry). `graph()` returns the current composed graph (a stable object between changes), `clientPath(id)` returns the bundle's absolute path, and `artifactBaseline(id)` returns the bundle stat values captured before the current snapshot was read. `fetchBundle()` resolves the same lazy response used by the HTTP route. `rebuilt(id)` is the only entry point through which changed bundle content reaches the graph: it derives the revision from filesystem metadata, and only a revision change reads the new bytes, recomposes the graph, and notifies. `onRebuilt` fires per changed bundle with the new revision; `onGraphChanged` fires after any flush that recomposed the graph (row added or removed, or a rebuilt revision change) and is pull-model — listeners re-read `graph()`. Both notification paths contain listener exceptions so one throwing subscriber cannot skip later subscribers or kill whatever triggered the flush.
 
-[`orsus-client-hmr`](../../packages/client/hmr/README.md) delivers live graph snapshots in the shipped Web composition. The Host forwards existing graph-change notifications immediately, and reconnect sends the current full graph. A graph describes desired browser entries without asserting that Host cleanup has completed. Its artifact poll separately reports rebuilt revisions. Source-map changes alone do not trigger a reload; a new combo-map URL appears only after a bundle revision changes, and each map body is fixed by its first `GET`. Client Modules validates snapshots and serializes reconciliation with those rebuilds; it owns the boot-created entry map, single-resource arrivals, asynchronous removal, unused-module/style cleanup and page-local retry status. Static platform modules and the bootstrap retain their page lifetime; Electron installation is a separate flow.
+[`orsus-client-hmr`](../../packages/client/hmr/README.md) delivers live graph snapshots in the shipped Web composition. The Host forwards graph-change notifications over the Connection event stream, and the page reads the current full graph after each change and reconnect. A graph describes desired browser entries without asserting that Host cleanup has completed. Its bundle checks, plus file watching in development, separately report rebuilt revisions. Source-map changes alone do not trigger a reload; a new combo-map URL appears only after a bundle revision changes, and each map body is fixed by its first `GET`. Client Modules validates snapshots and serializes reconciliation with those rebuilds; it owns the boot-created entry map, single-resource arrivals, asynchronous removal, unused-module/style cleanup and page-local retry status. Static platform modules and the bootstrap retain their page lifetime; Electron installation is a separate flow.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -195,4 +195,42 @@ onGraphChanged(listener: () => void): () => void
 ```
 
 Source: [`packages/client/modules/src/index.ts`](../../packages/client/modules/src/index.ts)
+
+<a id="client-hmr-events"></a>
+
+### `client-hmr/*` events
+
+<a id="client-hmrgraph-changed--emit"></a>
+
+#### `client-hmr/graph-changed` — emit
+
+The composed client graph changed; subscribers read the current graph again.
+
+```ts cordis-catalog
+/**
+ * The composed client graph changed; subscribers read the current graph again.
+ * @mode emit
+ */
+'client-hmr/graph-changed'(): void
+```
+
+Source: [`packages/client/hmr/src/types.ts`](../../packages/client/hmr/src/types.ts)
+
+<a id="client-hmrrebuilt--emit"></a>
+
+#### `client-hmr/rebuilt` — emit
+
+One client bundle has a new revision.
+
+```ts cordis-catalog
+/**
+ * One client bundle has a new revision.
+ * @param id - entry id (package name).
+ * @param rev - revision of the rebuilt bundle.
+ * @mode emit
+ */
+'client-hmr/rebuilt'(id: string, rev: string): void
+```
+
+Source: [`packages/client/hmr/src/types.ts`](../../packages/client/hmr/src/types.ts)
 <!-- END GENERATED cordis-surface -->

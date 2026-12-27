@@ -22,6 +22,8 @@ import { FolderSessionError, folderSessionFailure } from './folder-session.ts'
 import { FilesPage } from './FilesPage.tsx'
 import { FilesSidebar } from './FilesSidebar.tsx'
 import { FilesToasts } from './FilesToasts.tsx'
+import { FolderReadError, folderReadFailure } from './read-failure.ts'
+import { reportSync } from './sync.ts'
 import {
   bindRuntime,
   type FileBinaryPayload,
@@ -349,6 +351,7 @@ export function registerFiles(ctx: Context): void {
       const result = await ctx.workspaceStore.act('syncFiles', {})
       if (!active()) return null
       if (!result.ok) return { ...mounted, refreshFailed: true, ...(wasAlreadyLinked ? { alreadyLinked: true } : {}) }
+      reportSync(result.value, true)
       if (typeof ctx.workspaceStore.refetch === 'function') await ctx.workspaceStore.refetch('file')
       else await ctx.workspaceStore.load('file')
     } catch (error) {
@@ -360,7 +363,8 @@ export function registerFiles(ctx: Context): void {
 
   const syncStoreFiles = async (): Promise<void> => {
     try {
-      await ctx.workspaceStore.act('syncFiles', {})
+      const result = await ctx.workspaceStore.act('syncFiles', {})
+      if (result.ok) reportSync(result.value, false)
       if (typeof ctx.workspaceStore.refetch === 'function') await ctx.workspaceStore.refetch('file')
       else await ctx.workspaceStore.load('file')
     } catch (syncErr) {
@@ -637,7 +641,11 @@ export function registerFiles(ctx: Context): void {
         const { api, identity } = project()
         if (!manager()) throw new Error(t('folderAccessDenied'))
         const result = await api.browseProject({ ...identity, mountId, relativePath })
-        if (!live(identity) || !result.ok) throw new Error(t('refreshFailed'))
+        if (!result.ok) {
+          const key = folderReadFailure(result.error)
+          throw new FolderReadError(key, t(key))
+        }
+        if (!live(identity)) throw new Error(t('refreshFailed'))
         return result.value
       },
       readLinked: async (mountId, relativePath) => {

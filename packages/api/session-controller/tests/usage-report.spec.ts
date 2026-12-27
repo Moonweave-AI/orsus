@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MessageId, TokenUsage } from '@moonweaveai/orsus-llm'
 import { SESSION_FORMAT_VERSION, SessionLogOffset, type SessionHeader, type SessionEvent, type SessionId, type SessionSeq } from '@moonweaveai/orsus-session'
 import type { ToolCallId } from '@moonweaveai/orsus-llm'
-import { collectUsage, emptyUsageReport, foldUsage } from '../src/usage-report.ts'
+import { collectUsage, emptyUsageReport, foldUsage, type FoldedSession } from '../src/usage-report.ts'
 
 const seq = (value: number): SessionSeq => value as SessionSeq
 const id = 'session-1' as SessionId
@@ -19,6 +19,10 @@ function assistant(time: number, model: string, usage?: Partial<TokenUsage>): Se
       ...(usage === undefined ? {} : { usage: { inputTokens: 0, outputTokens: 0, ...usage } }),
     },
   }
+}
+
+function titled_(title: string): SessionEvent<'session/title'> {
+  return { type: 'session/title', seq: seq(1), time: 1, data: { title, messageSeqs: [], source: { kind: 'user' } } }
 }
 
 function tool(time: number, name: string): SessionEvent<'tool/call'> {
@@ -80,7 +84,6 @@ describe('usage report', () => {
           events: [assistant(80, 'orsus', { outputTokens: 6 })],
         }
       },
-      readTitle: async () => { throw new Error('title') },
     }, 100, signal)
     expect(report.points).toEqual([expect.objectContaining({ sessionId: 'kept', output: 6 })])
     expect(report.points[0]?.title).toBeUndefined()
@@ -100,11 +103,8 @@ describe('usage report', () => {
       readSession: async sessionId => ({
         session: { version: SESSION_FORMAT_VERSION, id: sessionId, createdAt: 1, isSeeded: false },
         inheritedEventCount: SessionLogOffset(0),
-        events: [assistant(80, 'orsus', { outputTokens: 5 })],
+        events: [...sessionId === uuidId ? [titled_(uuidId)] : [], assistant(80, 'orsus', { outputTokens: 5 })],
       }),
-      readTitle: async sessionId => sessionId === uuidId
-        ? { title: uuidId, messageSeqs: [], source: { kind: 'user' }, eventSeq: seq(1), updatedAt: 1 }
-        : undefined,
     }, 100, signal, {
       resolveTitle: (sessionId) => {
         if (sessionId === residentNamed) return 'Nova · Release Ops'
@@ -125,24 +125,20 @@ describe('usage report', () => {
     await expect(collectUsage({
       listSessions: async () => [record],
       readSession: async () => { reading.abort(); throw new Error('read aborted') },
-      readTitle: async () => undefined,
     }, 100, reading.signal)).rejects.toThrow('read aborted')
     const titling = new AbortController()
     await expect(collectUsage({
       listSessions: async () => [record],
       readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events: [] }),
-      readTitle: async () => { titling.abort(); throw new Error('title aborted') },
-    }, 100, titling.signal)).rejects.toThrow('title aborted')
+    }, 100, titling.signal, { resolveTitle: () => { titling.abort(); throw new Error('title aborted') } })).rejects.toThrow('title aborted')
     const named = await collectUsage({
       listSessions: async () => [record],
       readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events: [] }),
-      readTitle: async () => undefined,
     }, 100, new AbortController().signal)
     expect(named).toEqual({ points: [], calls: [], messages: [], longestTaskMs: 0, days: [] })
     const titled = await collectUsage({
       listSessions: async () => [record],
-      readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events: [assistant(80, 'orsus', { outputTokens: 1 })] }),
-      readTitle: async () => ({ title: 'Named', messageSeqs: [], source: { kind: 'user' }, eventSeq: seq(1), updatedAt: 1 }),
+      readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events: [titled_('Named'), assistant(80, 'orsus', { outputTokens: 1 })] }),
     }, 100, new AbortController().signal)
     expect(titled.points[0]?.title).toBe('Named')
     expect(titled.points[0]?.parentId).toBe('')
@@ -150,27 +146,76 @@ describe('usage report', () => {
     const child = await collectUsage({
       listSessions: async () => [{ header: { ...header, origin: 'subagent', parentSession: 'parent' as SessionId }, live: true, persisted: true }],
       readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events }),
-      readTitle: async () => undefined,
     }, 100, new AbortController().signal)
     expect(child.points[0]?.parentId).toBe('parent')
     const orphan = await collectUsage({
       listSessions: async () => [{ header: { ...header, origin: 'subagent' }, live: true, persisted: true }],
       readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events }),
-      readTitle: async () => undefined,
     }, 100, new AbortController().signal)
     expect(orphan.points[0]?.parentId).toBe('')
     const hidden = await collectUsage({
       listSessions: async () => [record],
       readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events }),
-      readTitle: async () => undefined,
     }, 100, new AbortController().signal, async () => false)
     expect(hidden.points).toEqual([])
     const shown = await collectUsage({
       listSessions: async () => [record],
       readSession: async () => ({ session: header, inheritedEventCount: SessionLogOffset(0), events }),
-      readTitle: async () => undefined,
     }, 100, new AbortController().signal, async () => true)
     expect(shown.points).toHaveLength(1)
+  })
+
+  it('reads a stored Session again only after its log changes, and keeps the window current', async () => {
+    const signal = new AbortController().signal
+    const header: SessionHeader = { version: SESSION_FORMAT_VERSION, id, createdAt: 1, isSeeded: false as const }
+    const day = 24 * 60 * 60 * 1000
+    const reads: string[] = []
+    let events = [assistant(2 * day, 'orsus', { outputTokens: 1 }), assistant(20 * day, 'orsus', { outputTokens: 2 })]
+    let live = false
+    const query = {
+      listSessions: async () => [{ header, live, persisted: true }],
+      readSession: async () => { reads.push('read'); return { session: header, inheritedEventCount: SessionLogOffset(0), events } },
+    }
+    const folded = new Map<string, FoldedSession>()
+    const report = (now: number, revision: string) => collectUsage(query, now, signal, { folded, revisions: new Map([[id, revision]]) })
+    expect((await report(25 * day, 'a')).points).toHaveLength(2)
+    // Unchanged log: the kept fold answers, and rows that left the window are dropped from it.
+    expect((await report(40 * day, 'a')).points.map(point => point.output)).toEqual([2])
+    expect(reads).toHaveLength(1)
+    events = [...events, assistant(39 * day, 'orsus', { outputTokens: 3 })]
+    expect((await report(40 * day, 'b')).points.map(point => point.output)).toEqual([2, 3])
+    expect(reads).toHaveLength(2)
+    // A live log can be ahead of its stored revision, so it is always read.
+    live = true
+    await report(40 * day, 'b')
+    expect(reads).toHaveLength(3)
+    // Sessions that left the report are forgotten.
+    await collectUsage({ ...query, listSessions: async () => [] }, 40 * day, signal, { folded })
+    expect(folded.size).toBe(0)
+  })
+
+  it('answers after its time is used up and continues with the missing Sessions', async () => {
+    const headers = ['a', 'b', 'c'].map((name, index): SessionHeader =>
+      ({ version: SESSION_FORMAT_VERSION, id: name as SessionId, createdAt: 9 - index, isSeeded: false as const }))
+    const reads: string[] = []
+    const query = {
+      listSessions: async () => headers.map(header => ({ header, live: false, persisted: true })),
+      readSession: async (sessionId: SessionId) => {
+        reads.push(sessionId)
+        // A damaged log must not use up the one read that every call makes.
+        if (sessionId === 'a') throw new Error('damaged')
+        return { session: headers[1]!, inheritedEventCount: SessionLogOffset(0), events: [assistant(80, 'orsus', { outputTokens: 1 })] }
+      },
+    }
+    const options = { folded: new Map<string, FoldedSession>(), revisions: new Map(headers.map(header => [header.id, 'r'])), budgetMs: 0 }
+    const signal = new AbortController().signal
+    const first = await collectUsage(query, 100, signal, options)
+    expect(first.points.map(point => point.sessionId)).toEqual(['b'])
+    expect(first.pending).toBe(1)
+    const second = await collectUsage(query, 100, signal, options)
+    expect(second.points.map(point => point.sessionId)).toEqual(['b', 'c'])
+    expect(second.pending).toBeUndefined()
+    expect(reads).toEqual(['a', 'b', 'a', 'c'])
   })
 
   it('uses a stored title and stops when the read is aborted', async () => {
@@ -181,7 +226,6 @@ describe('usage report', () => {
         return [{ header: { version: SESSION_FORMAT_VERSION, id, createdAt: 1, isSeeded: false }, live: true, persisted: true }]
       },
       readSession: async () => { throw new Error('should not read') },
-      readTitle: async () => undefined,
     }, 100, controller.signal)).rejects.toThrow(/aborted|Abort/u)
   })
 })

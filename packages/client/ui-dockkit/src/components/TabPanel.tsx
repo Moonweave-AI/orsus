@@ -226,6 +226,7 @@ export function TabStrip({ state, callbacks, maximized, dormant }: TabStripProps
     <div ref={strip} className={clsx(css.tabStrip, css.dockStrip)} data-dockkit-strip={focused.id}
       data-dockkit-pane-of={focused.id}
       data-dockkit-strip-dormant={dormant || undefined}
+      data-dockkit-strip-has-chrome={callbacks.chrome === undefined ? undefined : ''}
       data-window-drag={state.floats.length === 0 ? true : undefined}>
       <div ref={stripTabs} className={css.stripTabs} role="tablist" aria-label={callbacks.labels.tabStrip} data-dockkit-strip-tabs={focused.id}
         onWheel={(event) => { if (event.deltaX === 0 && !event.ctrlKey) event.currentTarget.scrollLeft += event.deltaY }}>

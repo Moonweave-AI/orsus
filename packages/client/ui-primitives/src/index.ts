@@ -62,8 +62,10 @@ export { HoverCardGroup } from './HoverCardGroup.tsx'
 export { keyHint, ShortcutKeys } from './ShortcutKeys.tsx'
 export { isComposingKey, observeComposition } from './keyboard-composition.ts'
 export { useUnmountSave, type UnmountSave } from './useUnmountSave.ts'
+export { useRowWindow, type RowWindow, type RowWindowOptions, type RowWindowSegment } from './row-window.ts'
 export { fromSpreadsheetText, toSpreadsheetText } from './spreadsheet-text.ts'
 export { focusWithoutRing } from './focus.ts'
+export { useContentMark, useContentMarks, watchContent, type ContentMark, type ContentWatch } from './content-mark.ts'
 export {
   closeTopModal, isBehindModal, modalSelector, openPageClose, popupSelector, useClosablePage, useModalLayer,
 } from './useModalLayer.ts'
@@ -299,5 +301,7 @@ export { TreeRow, useTreeKeys, type TreeRowProps } from './ds/TreeRow.tsx'
  * cards, resizable panes, right panel, fields, editors); the product's own atoms keep their names beside them.
  */
 export * as kit from './kit/index.ts'
+export { CLI_AGENT_TOOLS, cliFailureEn, cliFailureWords, cliFailureZh } from './cli-failure.ts'
+export type { CliFailureKey, CliFailureWords } from './cli-failure.ts'
 export { TOOL_TITLE_KEYS, pluginDisplayName, toolDisplayName, toolTitlesEn, toolTitlesZh } from './tool-titles.ts'
 export type { ToolTitleKey } from './tool-titles.ts'

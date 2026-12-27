@@ -154,7 +154,7 @@ describe('connection lifecycle', () => {
     }
   })
 
-  it('pauses retries while offline and restarts the base delay after each recovery', async () => {
+  it('pauses retries while offline and attempts at once when the network returns', async () => {
     vi.useFakeTimers()
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0)
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -191,26 +191,11 @@ describe('connection lifecycle', () => {
       controller.setNetworkAvailable(true)
       controller.setNetworkAvailable(true)
       expect(states.at(-1)).toBe('connecting')
-      await vi.advanceTimersByTimeAsync(125)
-      controller.setNetworkAvailable(false)
-      await vi.advanceTimersByTimeAsync(60_000)
-      expect(calls).toBe(1)
-
-      controller.setNetworkAvailable(true)
-      await vi.advanceTimersByTimeAsync(249)
-      expect(calls).toBe(1)
-      await vi.advanceTimersByTimeAsync(1)
+      await vi.advanceTimersByTimeAsync(0)
       expect(calls).toBe(2)
       expect(active).toBe(1)
       expect(maxActive).toBe(1)
-      expect(states).toEqual([
-        'connected',
-        'disconnected',
-        'connecting',
-        'disconnected',
-        'connecting',
-        'connected',
-      ])
+      expect(states).toEqual(['connected', 'disconnected', 'connecting', 'connected'])
       expect(warnSpy).toHaveBeenCalledOnce()
       expect(warnSpy).toHaveBeenCalledWith('[connection] connection lost, retry #1')
     } finally {
@@ -620,7 +605,7 @@ describe('connection lifecycle', () => {
     }
   })
 
-  it.each([20, 100, 200])('cancels an unready generation with warn=%i ms, waits for cleanup, and ignores late ready', async (generationReadyWarnMs) => {
+  it.each([20, 100, 200])('cancels an unready generation with warn=%i ms, retries without waiting for its cleanup, and ignores late ready', async (generationReadyWarnMs) => {
     vi.useFakeTimers()
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0)
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -652,13 +637,10 @@ describe('connection lifecycle', () => {
       warnings.push(['[connection] connection generation was not ready within 100ms; cancelling generation'])
       expect(warnSpy.mock.calls).toEqual(warnings)
       report[0]!({ home: '/stale' })
-      await vi.advanceTimersByTimeAsync(1_000)
-      expect(signals).toHaveLength(1)
-      expect(connected).not.toHaveBeenCalled()
-      expect(warnSpy.mock.calls).toEqual(warnings)
-      cleanup.resolve(undefined)
       await vi.advanceTimersByTimeAsync(5)
+      // The first source has not settled, as one stuck on a silent carrier would not.
       expect(signals).toHaveLength(2)
+      expect(connected).not.toHaveBeenCalled()
       report[1]!({ home: '/fresh' })
       await vi.advanceTimersByTimeAsync(0)
       expect(connected).toHaveBeenCalledExactlyOnceWith({ home: '/fresh' })

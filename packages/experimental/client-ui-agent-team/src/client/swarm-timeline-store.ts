@@ -228,7 +228,7 @@ const BUCKET_STEPS_MS: readonly number[] = [
 const DEFAULT_QUERY_LIMIT = 600
 const MIN_WINDOW_SPAN_MS = 1_000
 const RANGE_DEBOUNCE_MS = 120
-const LIVE_INCREMENTAL_COALESCE_MS = 2_000
+const LIVE_INCREMENTAL_COALESCE_MS = 1_000
 
 /**
  * Compute an adaptive LOD bucket width in milliseconds so wide ranges (days/weeks/months) stay

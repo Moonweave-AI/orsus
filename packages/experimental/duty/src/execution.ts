@@ -93,6 +93,7 @@ function frameJson(value: string | readonly ContentBlock[]): string {
  * @param memoryRecallLimit - maximum memory items to inject.
  * @param experiment - identity of the assigned experiment version. Omit it when the trigger has no assignment.
  * @param gate - synchronous final admission check. A result withholds both messages. Omit to deliver without this check.
+ * @param budget - time memory recall may take, and the signal that cancels it. Omit to wait for recall.
  * @returns activated or coalesced admission decision, or the withholding result from the gate.
  */
 export async function executeAdmission<Withheld = never>(
@@ -105,6 +106,7 @@ export async function executeAdmission<Withheld = never>(
   memoryRecallLimit = 10,
   experiment?: DutyTriggerExperiment,
   gate?: (agent: Agent) => Withheld | undefined,
+  budget?: RecallBudget,
 ): Promise<ActivatedDecision | CoalescedDecision | Withheld> {
   const topicKey = explicitTopicKey ?? deriveTopicKey(duty.topicKey.template, event, duty.id)
   const agent = await residents.openThread(residentId, topicKey)
@@ -114,7 +116,7 @@ export async function executeAdmission<Withheld = never>(
       textBlocks.push((block as { text: string }).text)
     }
   }
-  const memoryMessage = await recallForThread(agent, residentId, textBlocks.join('\n'), memory, memoryRecallLimit)
+  const recalled = await recallForThread(agent, residentId, textBlocks.join('\n'), memory, memoryRecallLimit, budget)
 
   const triggerMessage = createUserMessage({
     content: [{
@@ -137,7 +139,7 @@ export async function executeAdmission<Withheld = never>(
       ...(experiment === undefined ? {} : { experiment }),
     },
   })
-  const queued = queueOnThread(agent, triggerMessage, memoryMessage, gate)
+  const queued = queueOnThread(agent, triggerMessage, recalled.message, gate)
   if ('withheld' in queued) return queued.withheld
   return {
     decision: queued.decision,
@@ -146,6 +148,7 @@ export async function executeAdmission<Withheld = never>(
     dutyId: duty.id,
     topicKey,
     sessionId: agent.id,
+    ...(recalled.withoutMemory === true ? { withoutMemory: true } : {}),
   }
 }
 
@@ -172,14 +175,32 @@ export function queueOnThread<Withheld>(
   return { decision: isRunning ? 'coalesced' : 'activated' }
 }
 
+/** Limit on one memory recall. */
+export interface RecallBudget {
+  /** Time after which the turn starts without recalled memory. */
+  readonly budgetMs: number
+  /** Cancels the recall when the delivery is cancelled. */
+  readonly signal?: AbortSignal | undefined
+}
+
+/** What recall gives an idle thread before its input. */
+export interface ThreadRecall {
+  /** Message to inject: the recalled items, or the statement that memory did not answer in time. */
+  readonly message?: UserMessage | undefined
+  /** Set when memory did not answer within the budget. */
+  readonly withoutMemory?: true | undefined
+}
+
 /**
- * Recall memory relevant to admitted input before it starts an idle thread. Recall failure yields nothing.
+ * Recall memory relevant to admitted input before it starts an idle thread. A recall that fails yields nothing; one
+ * that exceeds its budget is aborted, and the thread is told that it starts without memory.
  * @param agent - the resident work thread.
  * @param residentId - resident whose memory to read.
  * @param text - the query text; blank text recalls nothing.
  * @param memory - optional memory service.
  * @param limit - maximum memory items to inject.
- * @returns the message to inject, or undefined.
+ * @param budget - time and cancellation limit. Omit to wait for recall.
+ * @returns what to inject.
  */
 export async function recallForThread(
   agent: Agent,
@@ -187,17 +208,54 @@ export async function recallForThread(
   text: string,
   memory: MemoryService | undefined,
   limit: number,
-): Promise<UserMessage | undefined> {
-  if (agent.status !== 'idle' || memory === undefined || text.trim().length === 0) return undefined
+  budget?: RecallBudget,
+): Promise<ThreadRecall> {
+  if (agent.status !== 'idle' || memory === undefined || text.trim().length === 0) return {}
+  if (budget?.signal?.aborted === true) return {}
+  const abort = new AbortController()
+  const cancel = (): void => { abort.abort() }
+  budget?.signal?.addEventListener('abort', cancel, { once: true })
+  const expiry = new Error('memory recall budget exceeded')
+  const timer = budget === undefined ? undefined : setTimeout(() => { abort.abort(expiry) }, budget.budgetMs)
+  let recalled: Awaited<ReturnType<MemoryService['recall']>> | undefined
   try {
-    const recalled = await memory.recall({ resident: residentId, text: text.trim(), limit })
-    if (recalled.length === 0) return undefined
-    return createUserMessage({
-      content: [{ type: 'text', text: formatMemoryBlock(recalled) }],
-      source: { kind: 'memory-recall', trust: recalled.some(item => item.untrustedMarker) ? 'untrusted' : 'internal' },
+    const stopped = new Promise<undefined>((resolve) => {
+      abort.signal.addEventListener('abort', () => { resolve(undefined) }, { once: true })
     })
+    recalled = await Promise.race([
+      memory.recall({
+        resident: residentId,
+        text: text.trim(),
+        limit,
+        signal: abort.signal,
+        ...(budget === undefined ? {} : { deadlineMs: budget.budgetMs }),
+      }),
+      stopped,
+    ])
   } catch (_error: unknown) {
     // Recall failure does not block input that still passes admission.
-    return undefined
+    recalled = undefined
+  } finally {
+    clearTimeout(timer)
+    budget?.signal?.removeEventListener('abort', cancel)
+  }
+  if (abort.signal.reason === expiry && budget !== undefined) {
+    return {
+      withoutMemory: true,
+      message: createUserMessage({
+        content: [{
+          type: 'text',
+          text: `[resident:memory] Memory did not answer within ${budget.budgetMs / 1000} s. This turn starts without recalled memory.`,
+        }],
+        source: { kind: 'memory-recall', trust: 'internal' },
+      }),
+    }
+  }
+  if (recalled === undefined || recalled.length === 0) return {}
+  return {
+    message: createUserMessage({
+      content: [{ type: 'text', text: formatMemoryBlock(recalled) }],
+      source: { kind: 'memory-recall', trust: recalled.some(item => item.untrustedMarker) ? 'untrusted' : 'internal' },
+    }),
   }
 }

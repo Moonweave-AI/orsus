@@ -379,6 +379,10 @@ export interface WorkspaceChange {
   /** Activity row that caused the batch. */
   readonly activityId?: ActivityId
   readonly patches: readonly EntityPatch[]
+  /** On the confirmation: the longest the Host stays quiet on an open stream before it sends a beat. */
+  readonly heartbeatMs?: number
+  /** A sign that the stream is alive, with no change; `epoch` and `seq` repeat the last batch. */
+  readonly beat?: true
 }
 
 /** The action a stored undo runs, with its input. */

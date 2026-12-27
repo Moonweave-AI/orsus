@@ -1513,6 +1513,9 @@ importers:
       '@moonweaveai/orsus-client-file-upload':
         specifier: workspace:*
         version: link:../../client/file-upload
+      '@moonweaveai/orsus-client-hmr':
+        specifier: workspace:*
+        version: link:../../client/hmr
       '@moonweaveai/orsus-client-product-analytics':
         specifier: workspace:*
         version: link:../../client/product-analytics
@@ -2224,6 +2227,9 @@ importers:
 
   packages/attachment/attachment-local:
     dependencies:
+      '@moonweaveai/orsus-atomic-write':
+        specifier: workspace:*
+        version: link:../../util/atomic-write
       '@moonweaveai/orsus-lazy-require':
         specifier: workspace:*
         version: link:../../util/lazy-require
@@ -3613,15 +3619,21 @@ importers:
       '@moonweaveai/cordis-plugin-loader':
         specifier: workspace:~
         version: link:../../../vendor/loader
+      '@moonweaveai/orsus-api-gateway':
+        specifier: workspace:*
+        version: link:../../api/gateway
+      '@moonweaveai/orsus-client-connection':
+        specifier: workspace:*
+        version: link:../connection
       '@moonweaveai/orsus-client-modules':
         specifier: workspace:*
         version: link:../modules
-      '@moonweaveai/orsus-host-webserver':
+      '@moonweaveai/orsus-plugin-manager':
         specifier: workspace:*
-        version: link:../../host/webserver
-      eventsource-parser:
-        specifier: ^3.1.0
-        version: 3.1.0
+        version: link:../../boot/plugin-manager
+      '@moonweaveai/orsus-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
 
   packages/client/locale:
     dependencies:
@@ -17421,6 +17433,9 @@ importers:
 
   packages/experimental/worktree:
     dependencies:
+      '@moonweaveai/orsus-atomic-write':
+        specifier: workspace:*
+        version: link:../../util/atomic-write
       '@moonweaveai/orsus-timeout':
         specifier: workspace:*
         version: link:../../util/timeout
@@ -17716,6 +17731,9 @@ importers:
 
   packages/fs/fs-local:
     dependencies:
+      '@moonweaveai/orsus-atomic-write':
+        specifier: workspace:*
+        version: link:../../util/atomic-write
       '@moonweaveai/schemastery':
         specifier: workspace:~
         version: link:../../../vendor/schemastery
@@ -19155,6 +19173,9 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 2.3.1
         version: 2.3.1
+      '@moonweaveai/orsus-atomic-write':
+        specifier: workspace:*
+        version: link:../../util/atomic-write
       '@moonweaveai/orsus-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -20602,6 +20623,9 @@ importers:
       '@moonweaveai/cosmokit':
         specifier: workspace:~
         version: link:../../../vendor/cosmokit
+      '@moonweaveai/orsus-atomic-write':
+        specifier: workspace:*
+        version: link:../../util/atomic-write
       '@moonweaveai/orsus-config-editor':
         specifier: workspace:*
         version: link:../../boot/config-editor
@@ -21070,6 +21094,9 @@ importers:
 
   packages/skill/skill-filesystem:
     dependencies:
+      '@moonweaveai/orsus-atomic-write':
+        specifier: workspace:*
+        version: link:../../util/atomic-write
       '@moonweaveai/schemastery':
         specifier: workspace:~
         version: link:../../../vendor/schemastery
@@ -21632,6 +21659,9 @@ importers:
 
   packages/storage/storage-json:
     dependencies:
+      '@moonweaveai/orsus-atomic-write':
+        specifier: workspace:*
+        version: link:../../util/atomic-write
       '@moonweaveai/schemastery':
         specifier: workspace:~
         version: link:../../../vendor/schemastery
@@ -21645,6 +21675,9 @@ importers:
 
   packages/storage/storage-sqlite:
     dependencies:
+      '@moonweaveai/orsus-atomic-write':
+        specifier: workspace:*
+        version: link:../../util/atomic-write
       '@moonweaveai/schemastery':
         specifier: workspace:~
         version: link:../../../vendor/schemastery
@@ -21658,6 +21691,9 @@ importers:
 
   packages/subagent/subagent:
     dependencies:
+      '@moonweaveai/orsus-atomic-write':
+        specifier: workspace:*
+        version: link:../../util/atomic-write
       '@moonweaveai/orsus-brand':
         specifier: workspace:*
         version: link:../../util/brand

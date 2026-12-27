@@ -20,7 +20,19 @@ import {
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session'
-import { AssistantOutputFold, createPosixPauseController, settleRunResult, subprocessRunHandle, hostArgv } from '@moonweaveai/orsus-subagent'
+import {
+  answeredError,
+  AssistantOutputFold,
+  classifyStartFailure,
+  createOutputTail,
+  createPosixPauseController,
+  DEFAULT_START_TIMEOUT_MS,
+  hostArgv,
+  settleRunResult,
+  startDeadline,
+  subprocessRunHandle,
+  withErrorOutput,
+} from '@moonweaveai/orsus-subagent'
 import type {
   HarnessApprovalForwardResult,
   HarnessDiffSummary,
@@ -101,6 +113,8 @@ export interface AcpRunSpec {
    * `disposeGraceMs`.
    */
   disposeGraceMs: number
+  /** Time allowed for `initialize` and `session/new`; {@link DEFAULT_START_TIMEOUT_MS} when omitted. */
+  readonly startTimeoutMs?: number | undefined
   /**
    * Spawn function from the subprocess seam (`ctx.subprocess.spawn`), so the
    * child rides the shared scrub, managed-range teardown, and service-owned
@@ -138,6 +152,9 @@ type AcpFailureCategory =
   | 'sign-in'
   | 'process-start'
   | 'process-exit'
+  | 'not-installed'
+  | 'too-old'
+  | 'time-limit'
   | 'remote-limit'
   | 'unknown'
 
@@ -146,6 +163,10 @@ interface AcpFailureFacts {
   readonly category: AcpFailureCategory
   readonly stopReason?: StopReason | 'unknown'
   readonly outcome?: SubprocessOutcome | undefined
+  /** Operating-system code of a failed launch. */
+  readonly code?: string | undefined
+  /** Last lines of the program's error output, without secrets. */
+  readonly output?: string | undefined
 }
 
 interface AcpPermissionDecision {
@@ -174,7 +195,8 @@ function failureDiagnostic(facts: AcpFailureFacts): string {
   if (facts.outcome?.signal !== null && facts.outcome?.signal !== undefined) {
     fields.push(`signal: ${facts.outcome.signal}`)
   }
-  return `Subagent failure (${fields.join('; ')})`
+  if (facts.code !== undefined) fields.push(`code: ${facts.code}`)
+  return withErrorOutput(`Subagent failure (${fields.join('; ')})`, facts.output)
 }
 
 /** Fixed permission fact; ACP tool titles and option text never enter it. */
@@ -327,27 +349,27 @@ function reportFailure(spec: AcpRunSpec, error: unknown): void {
   }
 }
 
-/** ACP error code with which an agent asks the person to sign in first. */
-const AUTH_REQUIRED = -32_000
-
-/** Whether the agent refused a request because nobody is signed in. */
-function asksForSignIn(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && Reflect.get(error, 'code') === AUTH_REQUIRED
-}
-
 /** Classify an unpublished failure from the active protocol operation and observed process facts. */
 function startupFailure(
   error: unknown,
   stage: Extract<AcpFailureStage, 'initialize' | 'new-session'>,
-  outcome: SubprocessOutcome | undefined,
+  observed: {
+    readonly launch: Error | undefined
+    readonly outcome: SubprocessOutcome | undefined
+    readonly output: string
+    readonly timedOut: boolean
+  },
 ): AcpRunFailure {
-  return new AcpRunFailure(
-    /* v8 ignore next -- Windows anonymous pipes cannot expose a live-child protocol close during startup. */
-    outcome === undefined
-      ? { stage, category: asksForSignIn(error) ? 'sign-in' : 'transport' }
-      : { stage, category: 'process-exit', outcome },
-    error,
-  )
+  const { launch, outcome, output, timedOut } = observed
+  const failure = classifyStartFailure({ error: launch ?? error, outcome, output, timedOut })
+  const answered = answeredError(error)
+  return new AcpRunFailure({
+    stage,
+    category: failure.category === 'unknown' ? 'transport' : failure.category,
+    ...failure.code === undefined ? {} : { code: failure.code },
+    outcome,
+    output: [answered, output].filter(part => part !== undefined && part !== '').join('\n'),
+  }, error)
 }
 
 /** Map one remote terminal reason to the optional safe failure line it needs. */
@@ -511,8 +533,8 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   // each other or with a local agent that happens to use the same session id.
   const id = brandString<SessionId>(randomUUID())
 
-  // Keep diagnostics on parent stderr ('inherit'); only ACP output contributes
-  // to the result. The seam's scrub drops ambient credentials and ORSUS_* names
+  // Error output is forwarded to the parent's stderr and its end is kept for a
+  // failure report; only ACP output contributes to the result. The seam's scrub drops ambient credentials and ORSUS_* names
   // while spec.env (the child's own key, its deployment facts) merges after it.
   let child: SubprocessHandle
   try {
@@ -520,19 +542,32 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
       // A Windows `.cmd` shim is started through the program it names.
       argv: acpChildArgv(spec.command, spec.args, spec.env),
       cwd: spec.cwd,
-      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
+      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       graceMs: spec.disposeGraceMs,
       env: spec.env,
     })
   } catch (error: unknown) {
     reportFailure(spec, error)
-    throw new AcpRunFailure({ stage: 'process', category: 'process-start' }, error)
+    const failure = classifyStartFailure({ error })
+    throw new AcpRunFailure({
+      stage: 'process',
+      ...failure,
+      category: failure.category === 'unknown' ? 'process-start' : failure.category,
+    }, error)
   }
   /* v8 ignore start -- 'pipe' dispositions expose both streams by the seam contract; defensive. */
   if (child.stdin === undefined || child.stdout === undefined) {
     throw new Error('subagent-acp: subprocess implementation dropped a piped protocol stream')
   }
   /* v8 ignore stop */
+  const stderrTail = createOutputTail()
+  child.stderr?.on('data', (chunk: Buffer | string) => {
+    stderrTail.push(chunk)
+    process.stderr.write(chunk)
+  })
+  child.stderr?.on('error', () => {
+    // The error stream is an observation; the protocol and exit status decide the run.
+  })
   let processOutcome: SubprocessOutcome | undefined
   let processFailure: Error | undefined
   const processDone = child.done.then(
@@ -813,8 +848,16 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
   let modelRefusal: string | undefined
   // Establish the remote session before publishing a handle. Any failure owns
   // the still-private process and therefore reaps it before rejecting.
+  const deadline = startDeadline(request.signal, spec.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS)
+  const timeLimit = new Promise<never>((_resolve, reject) => {
+    deadline.signal.addEventListener('abort', () => {
+      if (deadline.expired()) reject(new Error('subagent-acp: the start time limit passed'))
+    }, { once: true })
+  })
+  timeLimit.catch(() => { /* observed by the startup race */ })
   try {
     await Promise.race([
+      timeLimit,
       (async (): Promise<void> => {
         await agent.request(methods.agent.initialize, {
           protocolVersion: PROTOCOL_VERSION,
@@ -857,13 +900,18 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
       processRejected,
       cancelSettled.then((): never => { throw new Error('subagent cancelled before the ACP session started') }),
     ])
+    deadline.clear()
   } catch (error: unknown) {
+    deadline.clear()
+    const timedOut = deadline.expired()
     request.signal.removeEventListener('abort', onAbort)
     const cancelledBeforeCleanup = flags.cancelled
     // A child closing its protocol stream can precede whole-range exit
     // observation. Local cancellation does not need the discarded startup
     // classification; other failures use the configured process grace.
+    // A program that answered, or is still starting, has no exit to wait for.
     const observedOutcome = !cancelledBeforeCleanup && !(error instanceof AcpRunFailure)
+      && !timedOut && answeredError(error) === undefined
       ? await observeProcessOutcome()
       : undefined
     const startup = cancelledBeforeCleanup
@@ -872,7 +920,9 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         kind: 'failed',
         failure: error instanceof AcpRunFailure
           ? error
-          : startupFailure(error, startupStage, observedOutcome),
+          : startupFailure(error, startupStage, {
+            launch: processFailure, outcome: observedOutcome, output: stderrTail.text(), timedOut,
+          }),
       } as const
     if (startup.kind === 'cancelled') {
       // Local cancellation owns the startup outcome; only cleanup failure is
@@ -940,8 +990,8 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
         if (!flags.cancelled) {
           const outcome = await observeProcessOutcome(request.signal)
           const facts = outcome === undefined
-            ? { stage: 'prompt', category: asksForSignIn(error) ? 'sign-in' : 'transport' } as const
-            : { stage: 'process', category: 'process-exit', outcome } as const
+            ? { stage: 'prompt', category: classifyStartFailure({ error }).category === 'sign-in' ? 'sign-in' : 'transport' } as const
+            : { stage: 'process', category: 'process-exit', outcome, output: stderrTail.text() } as const
           diagnostic = diagnosticText(facts, latestPermission)
         }
         throw processFailure ?? error

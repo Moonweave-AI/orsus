@@ -141,6 +141,14 @@ changed(): void
 list(spaceId: string, viewer: string): AgentStateView[]
 
 /**
+ * Read the state of the agents and of the running Sessions in one pass.
+ * @param spaceId - Space of the viewer.
+ * @param viewer - human principal.
+ * @returns agents as {@link list} gives them, and the running Sessions the viewer may see.
+ */
+snapshot(spaceId: string, viewer: string): { readonly agents: AgentStateView[]; readonly sessions: LiveSessionView[] }
+
+/**
  * Read the state of one agent.
  * @param residentId - agent.
  * @param viewer - human principal.

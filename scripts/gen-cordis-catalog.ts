@@ -408,6 +408,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
  * {@link EVENT_WALK_EXEMPTIONS} names each one with its documentation owner.
  */
 export const EVENT_SCOPE_PAGE: Record<string, string> = {
+  'client-hmr': 'client-modules.md',
   'harness-learning': 'bench.md',
   'user-model': 'user-model.md',
   space: 'workspace.md',
@@ -906,6 +907,9 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   TaskAcceptanceBaselineResolver: 'workspace.md',
   SpaceSnapshot: 'workspace.md',
   SpaceSnapshotRequest: 'workspace.md',
+  SpaceSnapshotChangesRequest: 'workspace.md',
+  SpaceSnapshotValue: 'workspace.md',
+  SnapshotUpdate: 'workspace.md',
   SpaceStats: 'workspace.md',
   SpaceTransitionRequest: 'workspace.md',
   SpaceValue: 'workspace.md',
@@ -1082,6 +1086,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   SshProfileHealth: 'environments.md',
   SshProfileUpsertInput: 'environments.md',
   SshProfileView: 'environments.md',
+  SshTestConnectionResult: 'environments.md',
   SshSecretResolver: 'environments.md',
   SshSessionBindingResult: 'environments.md',
   SshSessionUnbindResult: 'environments.md',
@@ -1354,6 +1359,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   SessionPersistenceListOptions: 'persistence.md',
   SessionPersistenceDiscardOptions: 'persistence.md',
   SessionPersistenceSnapshot: 'persistence.md',
+  SessionPersistenceProblem: 'persistence.md',
   SessionInspection: 'persistence.md',
   SessionStorageMetadata: 'persistence.md',
   ConfinedArgv: 'sandbox.md',
@@ -2840,6 +2846,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   LookReason: 'types exported by packages/experimental/heartbeat/README.md are owned by packages/experimental/heartbeat/README.md',
   RunNowResult: 'types exported by packages/experimental/heartbeat/README.md are owned by packages/experimental/heartbeat/README.md',
   AgentStateView: 'types exported by packages/experimental/resident-profile-controller/README.md are owned by packages/experimental/resident-profile-controller/README.md',
+  LiveSessionView: 'types exported by packages/experimental/resident-profile-controller/README.md are owned by packages/experimental/resident-profile-controller/README.md',
   EgressNetworkStatus: 'types exported by packages/experimental/environment-egress/README.md are owned by packages/experimental/environment-egress/README.md',
   SessionSalvage: 'types exported by packages/session/session-persistence/README.md are owned by packages/session/session-persistence/README.md',
   SessionForWorkRequest: 'types exported by packages/api/session-controller/README.md are owned by packages/api/session-controller/README.md',

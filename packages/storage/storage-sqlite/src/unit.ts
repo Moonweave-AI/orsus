@@ -36,6 +36,7 @@ export class SqliteKvUnit implements KvUnit {
    * @param onClose - Backend callback releasing this unit's open-name slot.
    * @param assertBackendHealthy - Reject every operation after shared-connection failure.
    * @param onUncertain - Quarantine the backend after rollback failure.
+   * @param explain - Name a driver failure that a person can act on; other errors come back unchanged.
    */
   constructor(
     private readonly db: DatabaseSync,
@@ -43,6 +44,7 @@ export class SqliteKvUnit implements KvUnit {
     private readonly onClose: () => void,
     private readonly assertBackendHealthy: () => void,
     private readonly onUncertain: (error: StorageError) => void,
+    private readonly explain: (error: Error) => Error = error => error,
   ) {
     for (const table of descriptor.tables) {
       // Both name segments are validated against UNIT_NAME_RE by the backend,
@@ -182,7 +184,7 @@ export class SqliteKvUnit implements KvUnit {
     } catch (error) {
       // Non-Error throws can only enter through JSON.stringify propagating a
       // value's own toJSON throw; wrap those, preserve every real Error.
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+      return Promise.reject(error instanceof Error ? this.explain(error) : new Error(String(error)))
     }
   }
 

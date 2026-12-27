@@ -1,6 +1,6 @@
 /** Verification of askpass Electron compatibility and remote helper sandbox, collect-mode snapshot, and persistent PTY RPCs. */
 import { spawn } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connect as tlsConnect } from 'node:tls'
@@ -73,16 +73,12 @@ async function startLocalHelper(workspace: string) {
 }
 
 describe('SSH askpass Electron compatibility and remote helper sandbox/PTY RPCs', () => {
-  it('exports ELECTRON_RUN_AS_NODE=1 in both POSIX and Windows askpass wrappers', async () => {
-    const posixSession = await createAskpassSession(async () => 'secret-pass', { platform: 'darwin' })
-    onTestFinished(() => posixSession.close())
-    const posixScript = await readFile(posixSession.scriptPath, 'utf8')
-    expect(posixScript).toContain('export ELECTRON_RUN_AS_NODE=1')
-
-    const winSession = await createAskpassSession(async () => 'secret-pass', { platform: 'win32' })
-    onTestFinished(() => winSession.close())
-    const winScript = await readFile(winSession.scriptPath, 'utf8')
-    expect(winScript).toContain('set ELECTRON_RUN_AS_NODE=1')
+  it('runs the askpass program in Node mode on POSIX and Windows clients', async () => {
+    for (const platform of ['darwin', 'win32'] as const) {
+      const session = await createAskpassSession(async () => 'secret-pass', { platform })
+      onTestFinished(() => session.close())
+      expect(session.env).toMatchObject({ ELECTRON_RUN_AS_NODE: '1', SSH_ASKPASS: process.execPath })
+    }
   })
 
   it('supports sandbox RPC, collect-mode snapshot + collected output, and persistent terminal PTY RPCs', async () => {

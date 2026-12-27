@@ -15,8 +15,9 @@ import { ChannelId, SpaceChat, type ChatRef, type ChatTraceStep } from '@moonwea
 import type { Session } from '@moonweaveai/orsus-session'
 import type { SessionEvent } from '@moonweaveai/orsus-session/types'
 import { lookupCollabCoordinator } from './mission-scheduler.ts'
+import { isSessionWithin } from './approval-wait.ts'
 import { bumpPatch, isRetired, nameOf, spacesOf, type CommsContext } from './core.ts'
-import { isPassReply, maskQuotedAndCode } from './floor-controller.ts'
+import { isPassReply, maskQuotedAndCode, type TurnOutcome } from './floor-controller.ts'
 import { GROUP_KIND } from './groups.ts'
 import type { GroupLiveActivity, GroupLiveActivityPhase } from './types.ts'
 
@@ -171,6 +172,26 @@ function formatTurnErrorNotice(detail: string): string {
   return `Unable to reply: ${detail}`
 }
 
+/** How the round sees the end of a turn, from the kind of its `turn/end` reason and the cause of an abort. */
+function turnOutcomeOf(kind: string | undefined, cause: string | undefined): TurnOutcome {
+  switch (kind) {
+    case 'error':
+    case 'max-steps':
+    case 'step-cap':
+      return { phase: 'failed', reason: 'model-failed' }
+    case 'blocked':
+      return { phase: 'failed', reason: 'not-allowed' }
+    case 'aborted':
+      return cause === 'disposed'
+        ? { phase: 'interrupted', reason: 'process-lost' }
+        : { phase: 'stopped', reason: 'person-stopped' }
+    case 'interrupted':
+      return { phase: 'interrupted', reason: 'process-lost' }
+    default:
+      return { phase: 'done' }
+  }
+}
+
 function formatNonCompleteTurnNotice(kind: string): string | undefined {
   switch (kind) {
     case 'max-steps':
@@ -274,6 +295,8 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
   const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const turnStates = new Map<string, ActiveTurnState>()
   const pendingPosts = new Map<string, Promise<void>>()
+  /** Turns begun per Session, so that the end of an earlier turn never settles a later one. */
+  const turnsBegun = new Map<string, number>()
   const postedKeys = new Set<string>()
   let disposed = false
 
@@ -584,23 +607,41 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       }
 
       if (c.floorController !== undefined && mentionedPeers.length > 0) {
-        await c.floorController.enqueuePeerHandoffs(channelId, resident, posted.message.id, mentionedPeers)
+        c.floorController.enqueuePeerHandoffs(channelId, resident, posted.message.id, mentionedPeers)
       }
     } catch (error: unknown) {
       ctx.logger.warn(`workspace-comms: failed to post agent reply to ${channelId}: ${String(error)}`)
     }
   }
 
-  const settleFloorAndMission = (sessionId: string, route: ChatSessionRoute): void => {
+  /** Run `work` once the replies of this Session are posted, so a hand-over they name is known first. */
+  const afterPosts = (sessionId: string, work: () => void): void => {
     const pending = pendingPosts.get(sessionId)
-    const advance = (): void => {
-      void c.floorController?.onAgentTurnSettled(sessionId, route.channelId, route.resident)
+    if (pending !== undefined) void pending.finally(work)
+    else work()
+  }
+
+  /** Report the end of the turn current now to the round, unless the Session began another one meanwhile. */
+  const floorSettler = (sessionId: string, route: ChatSessionRoute, outcome: TurnOutcome): () => void => {
+    const turn = turnsBegun.get(sessionId)
+    return () => {
+      if (turnsBegun.get(sessionId) !== turn) return
+      c.floorController?.onAgentTurnSettled(sessionId, route.channelId, route.resident, outcome)
+    }
+  }
+
+  const settleFloor = (sessionId: string, route: ChatSessionRoute, outcome: TurnOutcome): void => {
+    afterPosts(sessionId, floorSettler(sessionId, route, outcome))
+  }
+
+  const settleFloorAndMission = (sessionId: string, route: ChatSessionRoute, outcome: TurnOutcome): void => {
+    const settle = floorSettler(sessionId, route, outcome)
+    afterPosts(sessionId, () => {
+      settle()
       if (c.missionScheduler?.blackboard(route.channelId)?.status === 'running') {
         void c.missionScheduler.advanceAfterPublish(route.channelId)
       }
-    }
-    if (pending !== undefined) void pending.finally(advance)
-    else advance()
+    })
   }
 
   const onSessionEvent = (session: Session, event: SessionEvent): void => {
@@ -609,6 +650,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     if (route === undefined) return
     const eventType = event.type as string
     if (eventType === 'turn/start') {
+      turnsBegun.set(session.id, (turnsBegun.get(session.id) ?? 0) + 1)
       turnStates.set(session.id, {
         postedText: false,
         presentedSummary: undefined,
@@ -648,7 +690,8 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       state.postedText = true
       const msgId = typeof data?.message?.id === 'string' && data.message.id !== '' ? data.message.id : String(event.seq)
       if (!rememberKey(`${session.id}:msg:${msgId}`)) return
-      if (c.floorController !== undefined && !c.floorController.canPostReply(route.channelId, route.resident, text)) {
+      const turn = `${session.id}:${turnsBegun.get(session.id) ?? 0}`
+      if (c.floorController !== undefined && !c.floorController.canPostReply(route.channelId, route.resident, text, turn)) {
         return
       }
       const attachedTraceSteps = state.traceSteps.length > 0 ? state.traceSteps.splice(0, state.traceSteps.length) : undefined
@@ -757,10 +800,11 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       turnStates.delete(session.id)
       const data = event.data as {
         readonly turn?: number
-        readonly reason?: { readonly kind?: string; readonly error?: unknown }
+        readonly reason?: { readonly kind?: string; readonly error?: unknown; readonly reason?: { readonly kind?: string } }
       } | undefined
       const kind = data?.reason?.kind
-      const settleFloor = (): void => { settleFloorAndMission(session.id, route) }
+      const outcome = turnOutcomeOf(kind, data?.reason?.reason?.kind)
+      const settle = (): void => { settleFloorAndMission(session.id, route, outcome) }
       if (kind === 'error') {
         const turnKey = `${session.id}:err:${data?.turn ?? event.seq}`
         const notice = formatTurnErrorNotice(formatErrorDetail(data?.reason?.error))
@@ -768,7 +812,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
         if (rememberKey(turnKey)) {
           trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, notice))
         }
-        settleFloor()
+        settle()
         return
       }
       if (kind !== undefined) {
@@ -779,7 +823,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
           if (rememberKey(noticeKey)) {
             trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, nonCompleteNotice))
           }
-          settleFloor()
+          settle()
           return
         }
       }
@@ -809,6 +853,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
           }
         })
         trackPendingPost(session.id, settleWork)
+        settleFloor(session.id, route, outcome)
         return
       }
       if ((kind === 'completed' || kind === 'complete') && state !== undefined && !state.postedText) {
@@ -836,9 +881,10 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
           await c.missionScheduler?.advanceAfterPublish(route.channelId)
         })
         trackPendingPost(session.id, settleWork)
+        settleFloor(session.id, route, outcome)
         return
       }
-      settleFloor()
+      settle()
       return
     }
     if (eventType === 'turn/error') {
@@ -851,7 +897,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       if (rememberKey(turnKey)) {
         trackPendingPost(session.id, postAgentReply(route.resident, route.channelId, notice))
       }
-      settleFloorAndMission(session.id, route)
+      settleFloorAndMission(session.id, route, { phase: 'failed', reason: 'model-failed' })
     }
   }
 
@@ -902,8 +948,13 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
     if (typeof toolSessionId === 'string' && toolSessionId !== '') {
       const matched = resolveRoute(toolSessionId)
       if (matched !== undefined) routes.push(matched)
-    }
-    if (routes.length === 0 && item.from.kind === 'agent') {
+      // A subagent Session belongs to the conversation of its parent. Another Session of the same Agent does not.
+      else {
+        for (const [sessionId, route] of sessionRoutes) {
+          if (isSessionWithin(ctx, toolSessionId, sessionId)) routes.push(route)
+        }
+      }
+    } else if (item.from.kind === 'agent') {
       const resident = item.from.resident
       const typingRoutes: ChatSessionRoute[] = []
       for (const [channelId, typing] of typingByChannel.entries()) {
@@ -1018,6 +1069,7 @@ export function createChatReplyBridge(ctx: Context, c: CommsContext): ChatReplyB
       activitiesByChannel.clear()
       turnStates.clear()
       pendingPosts.clear()
+      turnsBegun.clear()
       postedKeys.clear()
       handoffsByChannel.clear()
     },

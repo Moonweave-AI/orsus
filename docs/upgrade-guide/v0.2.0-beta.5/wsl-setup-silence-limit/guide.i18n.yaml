@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.5/wsl-setup-silence-limit/guide.md
+/:
+  en: bd0d464da3ca81e2
+  zh: 7a99b4025894368e
+/check-the-wsl-setup-time-limit:
+  en: 14cd0f798bb1639a
+  zh: 6fcf06946c95e68d
+/check-the-wsl-setup-time-limit/change:
+  en: 2958c1a2f67cd8c9
+  zh: dd1d882f9917693f
+/check-the-wsl-setup-time-limit/migration:
+  en: 45bf19412f597b47
+  zh: 3e139e91ab02ec3d

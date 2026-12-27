@@ -191,22 +191,29 @@ function canonicalPath(path: string): string {
   }
 }
 
-function prefixes(path: string): readonly string[] {
+function prefixes(path: string, canonicalOf = canonicalPath): readonly string[] {
   const configured = resolve(path) + sep
-  const canonical = canonicalPath(path) + sep
+  const canonical = canonicalOf(path) + sep
   return canonical === configured ? [configured] : [configured, canonical]
 }
 
 function compileResolution(resolution: RuntimeResolution): CompiledResolution {
+  // Resolving a path walks each of its segments, and every entry's directory is needed twice.
+  const realDirs = new Map<string, string>()
+  const realDirOf = (path: string): string => {
+    let real = realDirs.get(path)
+    if (real === undefined) realDirs.set(path, real = canonicalPath(path))
+    return real
+  }
   return {
-    entries: new Map(resolution.entries.map(entry => [entry.name, { ...entry, realDir: canonicalPath(entry.packageDir) }])),
+    entries: new Map(resolution.entries.map(entry => [entry.name, { ...entry, realDir: realDirOf(entry.packageDir) }])),
     profilesDir: resolution.profilesDir,
     profileDir: resolution.profileDir,
     profilePaths: prefixes(resolution.profilesDir),
     profile: resolution.profileDir === undefined ? [] : prefixes(resolution.profileDir),
     installationPaths: [...new Set(resolution.entries
       .filter(entry => entry.scope === 'installation')
-      .flatMap(entry => prefixes(entry.packageDir)))],
+      .flatMap(entry => prefixes(entry.packageDir, realDirOf)))],
     linkedPaths: resolution.linkedRoots.flatMap(root => prefixes(root.realPath)),
     localPackageNames: new Set(resolution.localPackageNames),
     esmRoutes: new Map(),

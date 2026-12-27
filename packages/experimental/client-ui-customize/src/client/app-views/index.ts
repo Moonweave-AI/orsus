@@ -5,7 +5,7 @@
  */
 
 export { ResultBlock, type ResultBlockProps } from './ResultBlock.tsx'
-export { LiveViews, type LiveViewsProps, type LiveViewsRemote, type RemoteAnswer } from './LiveViews.tsx'
+export { LIVE_MESSAGING_REFRESH_MS, LiveViews, type LiveViewsProps, type LiveViewsRemote, type RemoteAnswer } from './LiveViews.tsx'
 export { DraftBlock, type DraftBlockProps } from './DraftBlock.tsx'
 export {
   connectorToolView, ConnectorToolRow, type ConnectorToolBlockLike, type ConnectorToolRowProps,

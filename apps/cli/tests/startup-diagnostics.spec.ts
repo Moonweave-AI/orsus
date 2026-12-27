@@ -37,6 +37,20 @@ describe('startup diagnostic files', () => {
     expect(write).toHaveBeenCalledWith(expect.stringContaining(`Full diagnostics: ${join(dir, 'logs')}`), expect.any(Function))
   })
 
+  it('says in both languages what a person can do when the failure names it', async () => {
+    const dir = await home()
+    let printed = ''
+    const taken = Object.assign(new Error('listen EADDRINUSE: address already in use 127.0.0.1:3080'), {
+      code: 'EADDRINUSE', syscall: 'listen', address: '127.0.0.1', port: 3080,
+    })
+    await reportStartupFailure(startupError(taken), { home: dir, version: '1.2.3', profile: 'web' }, async (text) => {
+      printed += text
+    })
+    expect(printed).toContain('port 3080 on 127.0.0.1 is already in use')
+    expect(printed).toContain('127.0.0.1 的端口 3080 已被另一个程序占用')
+    expect(printed).not.toContain('plugin did not activate')
+  })
+
   it('waits for stderr completion before resolving', async () => {
     const dir = await home()
     const pending: Array<() => void> = []

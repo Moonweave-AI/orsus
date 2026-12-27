@@ -100,7 +100,7 @@
 @container inbox-list (max-width: 440px) {
   .head [role='tablist'] { justify-content: space-between; gap: 1px; }
   .head [role='tab'] { gap: 4px; padding-inline: 3px; font-size: var(--dsw-font-size-12); }
-  .scroll [role='listitem'] > span:has([data-inbox-badges]) { min-width: 0; max-width: 96px; overflow: hidden; }
+  .scroll [role='listitem'] > .rowBadges { min-width: 0; max-width: 96px; overflow: hidden; }
 }
 .grantNote { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dsw-space-2); margin-top: var(--dsw-space-1); font-size: var(--dsw-font-size-13); color: var(--dsw-text-2); }
 

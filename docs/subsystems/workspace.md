@@ -1674,7 +1674,14 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @param request - space id.
  * @returns the durable projection.
  */
-@Remote('snapshot') async snapshot(request: SpaceSnapshotRequest): Promise<SpaceSnapshot>
+@Remote('snapshot') async snapshot(request: SpaceSnapshotRequest): Promise<SpaceSnapshotValue>
+
+/**
+ * Read one space again as differences from a view the caller holds, so a change sends only what moved.
+ * @param request - space, viewer, and the cursor of the held view.
+ * @returns a new cursor with the differences, or with the whole view when the cursor is unknown.
+ */
+@Remote('snapshotChanges') async snapshotChanges(request: SpaceSnapshotChangesRequest): Promise<SnapshotUpdate>
 
 /**
  * Apply logical project metadata as the authenticated local space owner.
@@ -5870,7 +5877,7 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 /**
  * Read the git status of one Workspace directory for the Session workspace line.
  * @param request - Workspace to read.
- * @param signal - caller lifetime; aborting terminates the git command.
+ * @param signal - caller lifetime; requests for one directory share a git command, which ends once all of them abort.
  * @returns branch, upstream distance, and change counts, or `repository: false` outside a git work tree.
  */
 @Remote('gitStatus') gitStatus(request: WorkspaceGitStatusRequest, signal: AbortSignal): Promise<WorkspaceGitStatusValue>

@@ -5,9 +5,10 @@
 
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { rename, rm, writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
 const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c)/i
@@ -127,7 +128,7 @@ export async function writeSkillFileAtomic(filePath: string, content: string): P
   const tmpPath = join(dirname(filePath), `.skill-tmp-${randomUUID()}.md`)
   try {
     await writeFile(tmpPath, content, 'utf8')
-    await rename(tmpPath, filePath)
+    await renameWithRetry(tmpPath, filePath)
   } catch (error: unknown) {
     await rm(tmpPath, { force: true }).catch((_rmErr: unknown) => {
       // Preserve the primary write/rename error while best-effort cleaning the unpublished temp file.

@@ -15,7 +15,7 @@ import { Remote, RemoteError, remoteErrorOf, TypertRemoteService, type PeerId, t
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { CdpScreencast, normalizeNavigationUrl, virtualKeyCode } from './cdp.ts'
-import { ComputerUseSettingsCoordinator } from './computer-use-settings.ts'
+import { assertMayChangeAllowedApps, ComputerUseSettingsCoordinator } from './computer-use-settings.ts'
 import { registerSiteGate } from './site-gate.ts'
 import { Config } from './config.ts'
 import { DeskCoordinator, readContainerRuntimeReadiness, resolveAgentBrowserTabs, type AgentBrowserTabHandleLike } from './desks.ts'
@@ -580,6 +580,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<ComputerUseSettingsSnapshot> {
     try {
+      assertMayChangeAllowedApps(patch, this.ctx.invocation)
       const mode = this.computerUseSettings.browserMode
       if (patch.browser?.mode !== undefined && patch.browser.mode !== mode
         && this.takeover.list().some(item => item.surface === 'browser' && item.target !== 'environment')) {
@@ -702,12 +703,16 @@ export default class EnvironmentViewController extends TypertRemoteService {
 
     const targets: ExecutionTargetSummary[] = []
     let hasHostEntry = false
-    const listedSshAliases = new Set<string>()
+    // One entry per SSH host, whatever records its connections left behind: choosing it connects by name.
+    const sshRecords = new Map<string, (typeof records)[number][]>()
     for (const record of records) {
       const kind = targetKindOf(record.provider, record.isolation)
       if (kind === 'host') hasHostEntry = true
       const alias = sshAliasOfImage(record.image)
-      if (alias !== undefined) listedSshAliases.add(alias)
+      if (alias !== undefined) {
+        if (record.state !== 'destroyed') sshRecords.set(alias, [...sshRecords.get(alias) ?? [], record])
+        continue
+      }
       const active = activeEnvId === record.id
       const health = record.state === 'running'
         ? (kind === 'container' && !dockerRunning ? 'offline' : 'healthy')
@@ -715,7 +720,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
       targets.push({
         id: record.id,
         kind,
-        label: kind === 'host' ? 'Host' : alias ?? '',
+        label: kind === 'host' ? 'Host' : '',
         provider: record.provider,
         active,
         state: record.state,
@@ -737,52 +742,48 @@ export default class EnvironmentViewController extends TypertRemoteService {
       })
     }
 
-    // Include saved SSH profiles from `ctx.sshProfiles` as selectable targets even before first lease.
+    // Saved profiles, then hosts of the OpenSSH config file, then hosts only an environment record names.
+    const profilesByAlias = new Map<string, Record<string, unknown>>()
     const rawSshProfiles: unknown = this.ctx.get('sshProfiles' as string)
     if (typeof rawSshProfiles === 'object' && rawSshProfiles !== null
       && 'listProfiles' in rawSshProfiles && typeof rawSshProfiles.listProfiles === 'function') {
       try {
         const profiles = await (rawSshProfiles.listProfiles as (sig?: AbortSignal) => Promise<readonly Record<string, unknown>[]>)(signal)
         for (const profile of profiles) {
-          const alias = typeof profile.alias === 'string' ? profile.alias : undefined
-          if (alias === undefined || listedSshAliases.has(alias)) continue
-          listedSshAliases.add(alias)
-          const lastHealth = typeof profile.lastHealth === 'object' && profile.lastHealth !== null
-            ? profile.lastHealth as Record<string, unknown>
-            : undefined
-          const connState = typeof profile.connectionState === 'string' ? profile.connectionState : 'disconnected'
-          const health = connState === 'connected' || lastHealth?.ok === true
-            ? 'healthy'
-            : lastHealth?.ok === false ? 'offline' : 'degraded'
-          targets.push({
-            id: `ssh:${alias}`,
-            kind: 'ssh',
-            label: alias,
-            provider: 'ssh',
-            active: false,
-            state: connState === 'connected' ? 'running' : 'suspended',
-            health,
-            ...(lastHealth?.ok === true && typeof lastHealth.latencyMs === 'number' ? { latencyMs: Math.round(lastHealth.latencyMs) } : {}),
-            ...(typeof lastHealth?.remoteOs === 'string' ? { os: lastHealth.remoteOs } : {}),
-          })
+          if (typeof profile.alias === 'string') profilesByAlias.set(profile.alias, profile)
         }
-      } catch (_sshListErr) {
-        // SSH profile listing is advisory; keep existing environment targets intact.
+      } catch (error: unknown) {
+        this.ctx.logger.warn('environment-view: the saved SSH profiles could not be listed', error)
       }
     }
-
-    // Hosts of the OpenSSH config file are offered before they are saved.
-    for (const alias of await this.sshConfigHosts(signal)) {
-      if (listedSshAliases.has(alias)) continue
-      listedSshAliases.add(alias)
+    const aliases = new Set([...profilesByAlias.keys(), ...await this.sshConfigHosts(signal), ...sshRecords.keys()])
+    for (const alias of aliases) {
+      const profile = profilesByAlias.get(alias)
+      const hostRecords = sshRecords.get(alias) ?? []
+      const active = hostRecords.some(record => record.id === activeEnvId)
+      const lastHealth = typeof profile?.lastHealth === 'object' && profile.lastHealth !== null
+        ? profile.lastHealth as Record<string, unknown>
+        : undefined
+      const connState = typeof profile?.connectionState === 'string' ? profile.connectionState : undefined
+      const setup = profile?.setup as ExecutionTargetSummary['setup']
+      const limit = profile?.limit as ExecutionTargetSummary['limit']
+      const running = connState === 'connected'
+        || (connState === undefined && hostRecords.some(record => record.state === 'running'))
+      const lost = !running && (active || hostRecords.some(record => record.state === 'failed'))
       targets.push({
         id: `ssh:${alias}`,
         kind: 'ssh',
         label: alias,
         provider: 'ssh',
-        active: false,
-        state: 'suspended',
-        health: 'degraded',
+        active,
+        ...(setup === undefined ? {} : { setup }),
+        ...(limit === undefined ? {} : { limit }),
+        state: running ? 'running' : 'suspended',
+        health: running ? 'healthy' : lost || lastHealth?.ok === false ? 'offline' : lastHealth?.ok === true ? 'healthy' : 'degraded',
+        ...(lastHealth?.ok === true && typeof lastHealth.latencyMs === 'number' ? { latencyMs: Math.round(lastHealth.latencyMs) } : {}),
+        ...(active && binding !== undefined
+          ? { os: binding.data.os }
+          : typeof lastHealth?.remoteOs === 'string' ? { os: lastHealth.remoteOs } : {}),
       })
     }
 
@@ -817,6 +818,33 @@ export default class EnvironmentViewController extends TypertRemoteService {
     }
   }
 
+  /** Bind the Session to an SSH host by name, which opens a connection when none is live. */
+  private async connectSsh(
+    agent: Agent,
+    alias: string,
+    options: { readonly source: 'command'; readonly residentId: EnvironmentBinding['residentId'] | undefined },
+    signal: AbortSignal,
+  ): Promise<void> {
+    const bindings = this.ctx.environmentBindings
+    const profiles = this.ctx.get('sshProfiles')
+    if (profiles === undefined) {
+      await bindings.bindSsh(agent, alias, options)
+      return
+    }
+    try {
+      await profiles.bindSessionToSsh(agent, alias, signal)
+    } catch (error) {
+      if (remoteErrorOf(error)?.code !== 'ssh-profiles/not-found') throw error
+      if ((await this.sshConfigHosts(signal)).includes(alias)) {
+        await profiles.importSshConfig({ alias }, signal)
+        await profiles.bindSessionToSsh(agent, alias, signal)
+      } else {
+        // A host of the deployment configuration has no saved profile.
+        await bindings.bindSsh(agent, alias, options)
+      }
+    }
+  }
+
   /**
    * Switch the Session's active execution target when the binding service supports dynamic rebinding.
    * @param agent - Session owner supplied by the Gateway.
@@ -836,20 +864,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
           await bindings.rebind(agent, { mode: 'host' }, options, 'command')
         }
       } else if (targetId.startsWith('ssh:')) {
-        const alias = targetId.slice(4)
-        const profiles = this.ctx.get('sshProfiles')
-        if (profiles !== undefined) {
-          try {
-            await profiles.bindSessionToSsh(agent, alias, signal)
-          } catch (error) {
-            if (remoteErrorOf(error)?.code !== 'ssh-profiles/not-found'
-              || !(await this.sshConfigHosts(signal)).includes(alias)) throw error
-            await profiles.importSshConfig({ alias }, signal)
-            await profiles.bindSessionToSsh(agent, alias, signal)
-          }
-        } else {
-          await bindings.bindSsh(agent, alias, options)
-        }
+        await this.connectSsh(agent, targetId.slice(4), options, signal)
       } else if (targetId === 'container:auto') {
         if (typeof bindings.rebind === 'function') {
           const mode = current?.residentId !== undefined ? 'own' as const : 'project' as const
@@ -873,14 +888,14 @@ export default class EnvironmentViewController extends TypertRemoteService {
         const existing = typeof this.ctx.environments.list === 'function'
           ? this.ctx.environments.list().find(record => record.id === targetId)
           : undefined
-        if (existing === undefined || existing.state === 'destroyed' || existing.state === 'failed') {
+        // A list read before the host reconnected still names one of its records.
+        const alias = existing === undefined ? undefined : sshAliasOfImage(existing.image)
+        if (alias !== undefined) {
+          await this.connectSsh(agent, alias, options, signal)
+        } else if (existing === undefined || existing.state === 'destroyed' || existing.state === 'failed') {
           throw new RemoteError('environmentView/invalid-input', 'The selected environment is no longer available. Refresh the device list and select another target.', {})
-        }
-        if (existing.provider === 'host' && typeof bindings.rebind === 'function') {
+        } else if (existing.provider === 'host' && typeof bindings.rebind === 'function') {
           await bindings.rebind(agent, { mode: 'host' }, options, 'command')
-        } else if (existing.provider === 'ssh' && typeof bindings.bindSsh === 'function') {
-          const match = /^ssh\/([^@]+)@/u.exec(existing.image)
-          if (match?.[1] !== undefined) await bindings.bindSsh(agent, match[1], options)
         } else if (typeof bindings.rebind === 'function') {
           await bindings.rebind(
             agent,

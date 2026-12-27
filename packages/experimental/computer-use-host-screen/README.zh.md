@@ -77,7 +77,7 @@ kind: "package-reference"
 | `subscribePersonInput(handler)` | 推送过滤掉 `syntheticEventTag` 后的真实人类指针与键盘输入事件。 |
 | `subscribeDisplayChanges(handler)` | 在显示器插拔、移动或分辨率变化时通知监听器。 |
 | `releaseHeldInputs(signal?)` | 释放第 3 层合成输入序列中可能保持按下状态的鼠标按键或修饰键。 |
-| `checkPermissions(signal?)` | 无弹窗预检屏幕录制、辅助功能与输入监控权限状态。 |
+| `checkPermissions(signal?)` | 无弹窗预检屏幕录制、辅助功能与输入监控。只有 macOS 授予这些权限；在其他系统上，值为 `false` 的标志会附带 `problem`，说明原因和下一步。`PERMISSION_DENIED` 仅用于缺少 macOS 权限；会话锁定或状态未知、没有显示器、目标受保护或已变化、输入只被部分接受、辅助程序缺失或过慢，各有自己的错误码。 |
 
 <a id="architecture-decision"></a>
 ## 架构决策

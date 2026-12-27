@@ -3859,6 +3859,21 @@ describe('ChatView', () => {
     expect(view.queryByLabelText('回到底部')).toBeNull()
   })
 
+  it('marks what its styles need: the older control on the column, following on the shared scrollport', () => {
+    const h = makeHarness({ nodes: [user(9, 'late')] }, { hasMore: true })
+    const view = render(<div data-conversation-scroll=""><h.ChatView {...h.props} /></div>)
+    const column = view.container.querySelector('[data-chat-column]') as HTMLDivElement
+    const scrollport = view.container.querySelector('[data-conversation-scroll]') as HTMLDivElement
+    expect(column.hasAttribute('data-chat-older')).toBe(true)
+    expect(scrollport.hasAttribute('data-chat-tail-followed')).toBe(true)
+    Object.defineProperty(scrollport, 'scrollHeight', { value: 1000, writable: true })
+    Object.defineProperty(scrollport, 'clientHeight', { value: 300, writable: true })
+    readerScroll(scrollport, 100)
+    expect(scrollport.hasAttribute('data-chat-tail-followed')).toBe(false)
+    act(() => { h.setSession({ hasMore: false }) })
+    expect(column.hasAttribute('data-chat-older')).toBe(false)
+  })
+
   it('keeps following when a stream-finalization shrink clamp delivers its scroll', () => {
     const h = makeHarness({ nodes: [user(1, 'q'), assistant(2, 'a')] })
     const view = render(<h.ChatView {...h.props} />)

@@ -747,7 +747,7 @@ it('refuses an agent actor on a question and an action, and records a plan-revie
   const call = { sessionId: SessionId('asker'), callId: ToolCallId('call-2'), toolName: 'ask_user_question' }
   const plan = { ...question, detail: 'plan', header: 'Plan', multiSelect: false, intent: { kind: 'plan-review' as const, approve: 'Yes', callId: ToolCallId('p1') } }
   const item = await post({ kind: 'question', question: { questions: [plan] }, toolCall: call })
-  expect(ctx.humanInbox.get(item.id)?.question?.questions[0]?.intent?.approve).toBe('Yes')
+  expect(ctx.humanInbox.get(item.id)?.question?.questions[0]?.intent).toMatchObject({ kind: 'plan-review', approve: 'Yes' })
   await expect(ctx.humanInbox.answerQuestion(item.id, answerOf, author, () => true)).rejects.toBeInstanceOf(InboxDecisionForbidden)
   const alert = await post({ kind: 'alert', actions: [{ kind: 'reauth', provider: 'github', accountId: 'a' }] })
   await expect(ctx.humanInbox.performAction(alert.id, 0, author, () => Promise.resolve())).rejects.toBeInstanceOf(InboxDecisionForbidden)

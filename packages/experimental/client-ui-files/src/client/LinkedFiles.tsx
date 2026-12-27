@@ -7,6 +7,7 @@ import { extractTransferEntries, hasExternalFiles, type ImportEntry } from './Ex
 import { alreadyOpen, forgetBookmark, rememberBookmark, useOpenOriginal } from './originals.ts'
 import { FIcon } from './parts.tsx'
 import { folderSessionFailure } from './folder-session.ts'
+import { FolderReadError, reasonKey } from './read-failure.ts'
 import { setFsState } from './store.ts'
 import { k } from './cx.ts'
 import { Button, ContextMenu, IconButton, Menu, type MenuEntry } from './kit.ts'
@@ -132,13 +133,14 @@ function LinkedFolderHeaderRow({
   )
 }
 
-function OriginalRow({ name, local, disabled, open }: {
+function OriginalRow({ name, local, disabled, note, open }: {
+  note?: string | undefined
   name: string
   local?: boolean
   disabled?: boolean
   open: (pin: boolean) => void
 }) {
-  return <button type="button" className={k('tree-row linkRow')} disabled={disabled} title={name}
+  return <button type="button" className={k('tree-row linkRow')} disabled={disabled} title={note ?? name}
     onClick={(event) => { if (event.detail < 2) open(false) }}
     onDoubleClick={() => { open(true) }}
     onKeyDown={(event) => {
@@ -150,6 +152,7 @@ function OriginalRow({ name, local, disabled, open }: {
     <FIcon file={{ name, kind: kindOf(name) }} size={14} />
     <span className={k('grow trunc')}>{name}</span>
     {local && <Link2 size={11} className={k('linkMark')} aria-hidden="true" />}
+    {note !== undefined && <TriangleAlert size={12} role="img" aria-label={note} />}
   </button>
 }
 
@@ -263,7 +266,7 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
   const { push } = useToasts()
   const [open, setOpen] = useState(Boolean(selected) || Boolean(dir.missing && !path))
   const [listing, setListing] = useState<Awaited<ReturnType<NonNullable<typeof browseLinked>>>>()
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<{ readonly text: string; readonly gone: boolean }>()
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [browseTick, setBrowseTick] = useState(0)
   const [localAccess, setLocalAccess] = useState<'read' | 'write' | 'unknown'>(dir.access ?? 'unknown')
@@ -277,15 +280,22 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
   useEffect(() => {
     if (!open || dir.missing || !browseLinked || memberScope?.() !== scope) return
     let active = true
-    setFailed(false)
-    setListing(undefined)
+    // The last listing stays on screen until a new one replaces it.
     void browseLinked(dir.id, path).then((value) => {
-      if (active && memberScope() === scope) setListing(value)
-    }, () => { if (active && memberScope() === scope) setFailed(true) })
+      if (!active || memberScope() !== scope) return
+      setFailure(undefined)
+      setListing(value)
+    }, (error: unknown) => {
+      if (!active || memberScope() !== scope) return
+      setFailure({
+        text: error instanceof Error && error.message !== '' ? error.message : t('refreshFailed'),
+        gone: !(error instanceof FolderReadError) || error.key === 'readMissing',
+      })
+    })
     return () => { active = false }
   }, [dir.id, dir.missing, scope, path, open, browseLinked, memberScope, selected, browseTick])
   const effectiveReadOnly = readOnly || localAccess === 'read'
-  const isMissing = !path && (dir.missing || failed)
+  const isMissing = !path && (dir.missing || failure?.gone === true && listing === undefined)
   const access = dir.managedRoot ? t('managedFiles')
     : isMissing ? t('folderMissing')
       : t(effectiveReadOnly ? 'originalRead' : localAccess === 'write' ? 'originalWrite' : 'originalUnknown')
@@ -306,9 +316,9 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
         push({ v: 'success', title: t('linkRemoved', { name }) })
         onChanged?.()
       } else {
-        push({ v: 'warning', title: t('refreshFailed') })
+        push({ v: 'warning', title: t('folderChangeFailed') })
       }
-    }, () => { push({ v: 'warning', title: t('refreshFailed') }) })
+    }, () => { push({ v: 'warning', title: t('folderChangeFailed') }) })
   }
   const handleMakePrimary = () => {
     if (!setPrimaryFolder) return
@@ -317,9 +327,9 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
         push({ v: 'success', title: t('mainFolderChanged', { name }) })
         onChanged?.()
       } else {
-        push({ v: 'warning', title: t('refreshFailed') })
+        push({ v: 'warning', title: t('folderChangeFailed') })
       }
-    }, () => { push({ v: 'warning', title: t('refreshFailed') }) })
+    }, () => { push({ v: 'warning', title: t('folderChangeFailed') }) })
   }
   const items = useFolderMenu({
     workspace: dir.workspaceId,
@@ -339,7 +349,7 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
       void Promise.resolve(setFolderAccess(dir.id, next)).then((ok) => {
         if (ok === false) {
           setLocalAccess(prevAccess)
-          push({ v: 'warning', title: t('refreshFailed') })
+          push({ v: 'warning', title: t('folderChangeFailed') })
           return
         }
         push(next === 'read'
@@ -348,7 +358,7 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
         onChanged?.()
       }, () => {
         setLocalAccess(prevAccess)
-        push({ v: 'warning', title: t('refreshFailed') })
+        push({ v: 'warning', title: t('folderChangeFailed') })
       })
     } : undefined,
   })
@@ -395,17 +405,20 @@ function Branch({ dir, scope, path, name, readOnly, selected, onOpened, openOrig
       />
     )}
     {!isMissing && open && <div className={k('linkBranch')}>
-      {failed || !browseLinked ? <span role="alert">{t('refreshFailed')}</span> : !listing ? t('loading') : <>
+      {!browseLinked && <span role="alert">{t('refreshFailed')}</span>}
+      {failure && <span role="alert">{failure.text} <Button size="xs" variant="ghost" onClick={() => { setBrowseTick(n => n + 1) }}>{t('retry')}</Button></span>}
+      {!listing ? browseLinked && !failure && t('loading') : <>
         {foldersFirst(listing.entries).map(entry => entry.kind === 'directory'
           ? <Branch key={entry.relativePath} dir={dir} scope={scope} readOnly={effectiveReadOnly}
             name={entry.name} path={entry.relativePath} onOpened={onOpened} openOriginal={openOriginal} />
-          : <OriginalRow name={entry.name} key={entry.relativePath} disabled={!readLinked || entry.kind !== 'file'} open={(pin) => {
-            if (memberScope?.() !== scope) return
-            openOriginal({
-              kind: 'mount', scope, mountId: dir.id, relativePath: entry.relativePath, name: entry.name, folder: dir.name, readOnly: effectiveReadOnly,
-            }, pin)
-            onOpened?.()
-          }} />)}
+          : <OriginalRow name={entry.name} key={entry.relativePath} disabled={!readLinked || entry.kind !== 'file' || entry.problem !== undefined}
+            note={entry.problem === undefined ? undefined : t('entryUnreadable', { name: entry.name, reason: t(reasonKey(entry.problem)) })} open={(pin) => {
+              if (memberScope?.() !== scope) return
+              openOriginal({
+                kind: 'mount', scope, mountId: dir.id, relativePath: entry.relativePath, name: entry.name, folder: dir.name, readOnly: effectiveReadOnly,
+              }, pin)
+              onOpened?.()
+            }} />)}
         {listing.truncated && t('truncated')}
       </>}
     </div>}
@@ -647,9 +660,9 @@ export function OriginalFolder({ folder, readOnly, expanded = true, onToggle, on
         push({ v: 'success', title: t('linkRemoved', { name: label }) })
         refreshPrimary()
       } else {
-        push({ v: 'warning', title: t('refreshFailed') })
+        push({ v: 'warning', title: t('folderChangeFailed') })
       }
-    }, () => { push({ v: 'warning', title: t('refreshFailed') }) })
+    }, () => { push({ v: 'warning', title: t('folderChangeFailed') }) })
   }
   const items = useFolderMenu({
     workspace: folder.id,
@@ -672,7 +685,7 @@ export function OriginalFolder({ folder, readOnly, expanded = true, onToggle, on
       void Promise.resolve(setFolderAccess(mountId, next)).then((ok) => {
         if (ok === false) {
           showAccess(prevAccess)
-          push({ v: 'warning', title: t('refreshFailed') })
+          push({ v: 'warning', title: t('folderChangeFailed') })
           return
         }
         push(next === 'read'
@@ -680,7 +693,7 @@ export function OriginalFolder({ folder, readOnly, expanded = true, onToggle, on
           : { v: 'success', title: t('accessReadWriteSaved', { name: label }) })
       }, () => {
         showAccess(prevAccess)
-        push({ v: 'warning', title: t('refreshFailed') })
+        push({ v: 'warning', title: t('folderChangeFailed') })
       })
     } : undefined,
   })
@@ -764,7 +777,9 @@ export function LinkedFiles({ scope, readOnly, selected, panelActive, onOpened }
   const [reloadSeq, setReloadSeq] = useState(0)
   const openOriginal = useOpenOriginal()
   const { push } = useToasts()
-  const fail = () => { push({ v: 'warning', title: t('refreshFailed') }) }
+  const fail = (error?: unknown) => {
+    push({ v: 'warning', title: error instanceof Error && error.message !== '' ? error.message : t('refreshFailed') })
+  }
   useEffect(() => {
     const visible = files.filter(file => file.scope === scope)
     visibleBookmarks.set(scope, visible)
@@ -787,7 +802,7 @@ export function LinkedFiles({ scope, readOnly, selected, panelActive, onOpened }
     let active = true
     void linkedDirectories?.().then((list) => {
       if (active && runtime().memberScope?.() === scope) setDirs(list)
-    }, () => { if (active) { setDirs([]); fail() } })
+    }, (error: unknown) => { if (active) fail(error) })
     return () => { active = false }
   }, [linkedDirectories, selected, panelActive, scope, reloadSeq])
   const selectedId = selected?.secondary ? selected.mountId ?? dirs.find(dir => dir.workspaceId === selected.id)?.id : undefined

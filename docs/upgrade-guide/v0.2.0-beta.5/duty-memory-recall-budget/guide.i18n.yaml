@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.5/duty-memory-recall-budget/guide.md
+/:
+  en: 351426daf2504a17
+  zh: 2784bd74721f9df4
+/set-how-long-a-turn-waits-for-memory:
+  en: ee4214b090d625ca
+  zh: a67cfae4eee6d8a4
+/set-how-long-a-turn-waits-for-memory/change:
+  en: 5ec1f5e9fb12b5df
+  zh: 7f2989d80158f9c1
+/set-how-long-a-turn-waits-for-memory/migration:
+  en: d438a4c2c23cd66a
+  zh: 7b7c802533760ba6

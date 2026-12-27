@@ -10,9 +10,10 @@
 
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { renameSyncWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import z from '@moonweaveai/schemastery'
@@ -212,7 +213,7 @@ export type DynamicAcpLauncher = (request: HarnessExecutionRequest) => Promise<H
 export interface HarnessRegistryConfig {
   /** Timeout in milliseconds for individual version/auth probe subprocesses (default `4000`). */
   readonly probeTimeoutMs?: number | undefined
-  /** Probe cache TTL in milliseconds for binary/version/auth discovery (default `60000`). */
+  /** Probe cache TTL in milliseconds for binary/version/auth discovery (default `600000`). */
   readonly probeCacheTtlMs?: number | undefined
   /** Default maximum concurrent slots advertised per harness before scheduler overrides (default `2`). */
   readonly defaultMaxSlots?: number | undefined
@@ -226,6 +227,11 @@ export interface HarnessRegistryConfig {
 
 /** Optional controls for {@link HarnessRegistry.probeAll} and {@link HarnessRegistry.probeHarness}. */
 export interface HarnessProbeOptions {
+  /**
+   * For {@link HarnessRegistry.probeAll}: answer at once from the kept results once every harness has one, and check
+   * the outdated ones afterwards; `harness/changed` carries the new results.
+   */
+  readonly acceptKept?: boolean | undefined
   /** Bypass the TTL cache and run fresh discovery probes. */
   readonly force?: boolean | undefined
 }
@@ -463,7 +469,7 @@ function parsePersistedCustomSpecs(raw: unknown): CustomHarnessSpec[] {
 export class HarnessRegistry extends Service {
   static Config = z.object({
     probeTimeoutMs: z.number().default(4_000),
-    probeCacheTtlMs: z.number().default(60_000),
+    probeCacheTtlMs: z.number().default(600_000),
     defaultMaxSlots: z.number().default(2),
   })
 
@@ -491,7 +497,7 @@ export class HarnessRegistry extends Service {
   constructor(ctx: Context, config: HarnessRegistryConfig = {}) {
     super(ctx, 'harnessRegistry')
     this.probeTimeoutMs = config.probeTimeoutMs ?? 4_000
-    this.probeCacheTtlMs = Math.max(0, config.probeCacheTtlMs ?? 60_000)
+    this.probeCacheTtlMs = Math.max(0, config.probeCacheTtlMs ?? 600_000)
     this.defaultMaxSlots = config.defaultMaxSlots ?? 2
     this.probeDeps = config.probeDeps ?? {}
     this.customStore = config.customStore ?? this.createDefaultCustomStore(config.persistencePath)
@@ -570,7 +576,7 @@ export class HarnessRegistry extends Service {
         const tmpPath = `${filePath}.${String(process.pid)}.${randomUUID().slice(0, 8)}.tmp`
         try {
           writeFileSync(tmpPath, `${JSON.stringify(specs, null, 2)}\n`, 'utf8')
-          renameSync(tmpPath, filePath)
+          renameSyncWithRetry(tmpPath, filePath)
         } catch (error: unknown) {
           rmSync(tmpPath, { force: true })
           throw error
@@ -682,9 +688,9 @@ export class HarnessRegistry extends Service {
   /**
    * Probe all registered harnesses concurrently for binary availability, version,
    * redacted auth readiness, latency, and health state. Uses single-flight deduplication
-   * and a 60s TTL cache unless `options.force` is true.
-   * @param signal - Optional cancellation signal.
-   * @param options - Optional cache bypass flags.
+   * and the TTL cache unless `options.force` is true.
+   * @param signal - Optional cancellation signal; it does not cancel a check that runs after a kept answer.
+   * @param options - Optional cache flags.
    * @returns Updated descriptors for all harnesses.
    */
   async probeAll(
@@ -692,6 +698,14 @@ export class HarnessRegistry extends Service {
     options: HarnessProbeOptions = {},
   ): Promise<readonly HarnessDescriptor[]> {
     const force = options.force === true
+    if (!force && options.acceptKept === true) {
+      await this.ensureCustomLoaded()
+      if ([...this.entries.values()].every(entry => entry.lastProbedAt !== undefined)) {
+        const kept = this.listHarnesses()
+        void this.probeAll().catch((error: unknown) => { this.ctx.logger.warn(error, 'harness-registry: background check failed') })
+        return kept
+      }
+    }
     if (!force && this.inflightProbeAll !== undefined) {
       return this.inflightProbeAll
     }
@@ -719,7 +733,8 @@ export class HarnessRegistry extends Service {
   }
 
   /**
-   * Probe one specific harness by id with single-flight deduplication and 60s TTL caching.
+   * Probe one specific harness by id with single-flight deduplication. A kept answer is used within its TTL only
+   * while it says the harness is ready, so an installation or sign-in since then is seen before work is refused.
    * @param id - Harness identifier to probe.
    * @param signal - Optional cancellation signal.
    * @param options - Optional cache bypass flags.
@@ -731,7 +746,7 @@ export class HarnessRegistry extends Service {
     options: HarnessProbeOptions = {},
   ): Promise<HarnessDescriptor> {
     await this.ensureCustomLoaded()
-    return this.probeHarnessCached(id, signal, true, options.force === true)
+    return this.probeHarnessCached(id, signal, true, options.force === true, true)
   }
 
   /**
@@ -863,12 +878,13 @@ export class HarnessRegistry extends Service {
     signal: AbortSignal | undefined,
     emit: boolean,
     force: boolean,
+    keptOnlyWhenReady = false,
   ): Promise<HarnessDescriptor> {
     const entry = this.entries.get(id)
     if (entry === undefined) {
       return Promise.reject(new Error(`harness-registry: unknown harness "${id}"`))
     }
-    if (!force && this.isProbeCacheFresh(entry)) {
+    if (!force && this.isProbeCacheFresh(entry) && (!keptOnlyWhenReady || entry.health === 'ready')) {
       return Promise.resolve(this.toDescriptor(entry))
     }
     const inflight = this.inflightProbes.get(id)
@@ -1092,7 +1108,7 @@ export class HarnessRegistry extends Service {
     const tmpPath = `${file}.${String(process.pid)}.${randomUUID().slice(0, 8)}.tmp`
     try {
       writeFileSync(tmpPath, `${JSON.stringify(Object.fromEntries(this.settings), null, 2)}\n`, 'utf8')
-      renameSync(tmpPath, file)
+      renameSyncWithRetry(tmpPath, file)
     } catch (error: unknown) {
       rmSync(tmpPath, { force: true })
       throw error

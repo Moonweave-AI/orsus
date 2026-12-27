@@ -42,6 +42,8 @@ interface Props extends ProjectMentionProps {
   readonly onChange: (block: SpaceBlock) => void
   readonly onOpen: (id: string) => void
   readonly onRun: (id: string) => void
+  /** Load the body of a page chosen as a synced source. */
+  readonly onLoadSource?: ((pageId: string) => void) | undefined
   readonly resources?: Readonly<Record<string, string>> | undefined
   readonly onUpload?: ((file: File) => Promise<{ uri: string; title: string; mediaType: string } | null>) | undefined
   readonly onCreatePage?: ((kind: 'page' | 'database', title: string, requestId: string) => Promise<string | null>) | undefined
@@ -63,6 +65,7 @@ export function SpaceDocumentBlock({
   onChange,
   onOpen,
   onRun,
+  onLoadSource,
   ancestors = [],
   resources,
   onUpload,
@@ -82,7 +85,7 @@ export function SpaceDocumentBlock({
   const [iconMenu, setIconMenu] = useState(false)
   const renderNested = (child: SpaceBlock, update: (block: SpaceBlock) => void): React.ReactNode =>
     <SpaceDocumentBlock block={child} pages={pages} agents={agents} revisions={revisions} locked={locked}
-      t={t} onChange={update} onOpen={onOpen} onRun={onRun} ancestors={ancestors}
+      t={t} onChange={update} onOpen={onOpen} onRun={onRun} onLoadSource={onLoadSource} ancestors={ancestors}
       resources={resources} onUpload={onUpload} onCreatePage={onCreatePage}
       loadContentReferences={loadContentReferences}
       resolveContentReference={resolveContentReference}
@@ -205,7 +208,7 @@ export function SpaceDocumentBlock({
       )
     case 'synced':
       return <SyncedBlock block={block} pages={pages} agents={agents} revisions={revisions} locked={locked}
-        t={t} onChange={onChange} onOpen={onOpen} onRun={onRun} ancestors={ancestors} />
+        t={t} onChange={onChange} onOpen={onOpen} onRun={onRun} onLoadSource={onLoadSource} ancestors={ancestors} />
     case 'agentEmbed': {
       const agent = agents.find(item => item.id === block.agentId)
       const openAgent = agent === undefined ? undefined : () => { onOpen(agent.pageId) }
@@ -539,7 +542,7 @@ function SyncedBlock(props: Props & { block: Extract<SpaceBlock, { type: 'synced
       <IconLinkOutlineRegular />
       <SpaceValuePicker value={sourcePageId} label={t('block.sourcePage')} locked={locked} t={t}
         options={pages.map(page => ({ id: page.id, label: page.title, icon: <IconDeliverDocRegular /> }))}
-        onSelect={(pageId) => { setSourceDraft(pageId) }} />
+        onSelect={(pageId) => { setSourceDraft(pageId); props.onLoadSource?.(pageId) }} />
       <SpaceValuePicker value={sourceDraft === null ? block.blockId : ''} label={t('block.sourceBlock')} locked={locked} t={t}
         options={(source?.blocks ?? []).map(item => ({ id: item.id, icon: <IconDeliverDocRegular />,
           label: 'text' in item ? item.text || t('block.text') : 'title' in item ? item.title

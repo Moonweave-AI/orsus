@@ -17,6 +17,7 @@ import { EMOJI, dayKey, dayLabel, hhmm, reactionsOf, type Directory } from './mo
 import { PersonAvatar } from './Faces.tsx'
 import { AttachmentCard } from './Attachments.tsx'
 import css from './Messages.module.css'
+import { stepSummaryText } from './notice.ts'
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -448,8 +449,11 @@ export interface ThreadPanelProps {
   /** The message the thread belongs to. */
   readonly parent: MessageEntity | undefined
   readonly replies: readonly MessageEntity[]
-  readonly onReply: (text: string) => void
+  /** Send a reply; `restore` puts its text back into the reply field. */
+  readonly onReply: (text: string, restore: () => void) => void
   readonly onClose: () => void
+  /** Replies of this thread still on their way. */
+  readonly pending?: ReactNode
   /** Why this member cannot reply; replaces the reply field. */
   readonly locked?: string | undefined
 }
@@ -459,10 +463,15 @@ export interface ThreadPanelProps {
  * @param props - parent, replies and callbacks.
  * @returns the panel.
  */
-export function ThreadPanel({ t, dir, parent, replies, onReply, onClose, locked }: ThreadPanelProps) {
+export function ThreadPanel({ t, dir, parent, replies, onReply, onClose, locked, pending }: ThreadPanelProps) {
   const [value, setValue] = useState('')
   const { mdLabels, renderMentions } = useMessageProse(t, dir)
-  const send = (): void => { if (value.trim() !== '') { onReply(value.trim()); setValue('') } }
+  const send = (): void => {
+    const text = value.trim()
+    if (text === '') return
+    onReply(text, () => { setValue(draft => draft === '' ? text : `${draft} ${text}`) })
+    setValue('')
+  }
   return (
     <aside className={css.threadp} aria-label={t('thread')}>
       <div className={css.detHead}>
@@ -516,6 +525,7 @@ export function ThreadPanel({ t, dir, parent, replies, onReply, onClose, locked 
             </Fragment>
           )
         })}
+        {pending}
       </div>
       {locked !== undefined
         ? <div className={css.threadpFoot}><div className={`${css.caption} ${css.c3}`} role="status">{locked}</div></div>
@@ -586,11 +596,12 @@ export interface ExecutionTraceBarProps {
 export function ExecutionTraceBar({ t, dir, steps, live, onOpenWorkSession }: ExecutionTraceBarProps) {
   const [open, setOpen] = useState(false)
   if (steps.length === 0) return null
-  const lastSummary = [...steps].reverse().find(step => step.summary !== undefined && step.summary.trim() !== '')?.summary?.trim()
+  const lastSummary = [...steps].reverse().find(step => step.summary !== undefined && step.summary.trim() !== '')
+  const lastWorded = lastSummary?.summary === undefined ? undefined : stepSummaryText(t, lastSummary.summary.trim(), lastSummary.tool)
   const headline = live === true
     ? t('trace.running', { n: steps.length })
-    : lastSummary !== undefined && lastSummary !== ''
-      ? t('trace.summary', { n: steps.length, summary: lastSummary })
+    : lastWorded !== undefined
+      ? t('trace.summary', { n: steps.length, summary: lastWorded })
       : t('trace.stepsOnly', { n: steps.length })
   const linkedWorkStep = steps.find(step => isVisibleWorkSessionId(step.workSessionId))
 
@@ -626,7 +637,7 @@ export function ExecutionTraceBar({ t, dir, steps, live, onOpenWorkSession }: Ex
                   )}
                 </div>
                 {step.summary !== undefined && step.summary.trim() !== '' && (
-                  <div className={css.traceStepSummary}>{step.summary}</div>
+                  <div className={css.traceStepSummary}>{stepSummaryText(t, step.summary, step.tool)}</div>
                 )}
                 {parsedRefs.length > 0 && (
                   <div className={css.traceChips}>

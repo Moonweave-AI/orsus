@@ -16,7 +16,7 @@ const item = {
 const selection = { subscribe: () => () => {}, getSnapshot: () => EMPTY }
 const EMPTY = new Map()
 const act = vi.fn()
-const CARDS = { t: (key: string) => key, words: () => ({ title: '' }), values: () => undefined } as never
+const CARDS = { t: (key: string) => key, words: () => ({ title: '' }), values: () => undefined, worded: (item: unknown) => item } as never
 
 function bar(people: readonly PersonEntity[]) {
   return (
@@ -54,7 +54,7 @@ describe('a stored approval decision', () => {
       useWorkspaces={((select: (state: object) => unknown) => select({ archivedSessionIds: [] })) as never}
       selection={selection as never}
       act={run as never}
-      cards={{ t: (key: string) => key, words: () => ({ title: 'Restore files' }), values: () => undefined }}
+      cards={{ t: (key: string) => key, words: () => ({ title: 'Restore files' }), values: () => undefined, worded: item => item }}
     />,
   )
   const inbox = (id: string, patch: Record<string, unknown>): InboxEntity =>

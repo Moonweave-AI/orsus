@@ -121,6 +121,20 @@ export { isModelRefusal } from './harness-model.ts'
 export { hideSecrets, readableConversation, type SharedConversation } from './harness-share.ts'
 export { HARNESS_CATALOG, type HarnessCatalogEntry } from './harness-catalog.ts'
 export { findExecutable, hostArgv, installFolders, launchArgv, type HarnessPlatform } from './harness-detect.ts'
+export {
+  answeredError,
+  classifyStartFailure,
+  createOutputTail,
+  DEFAULT_START_TIMEOUT_MS,
+  errorOutputTail,
+  startDeadline,
+  withErrorOutput,
+  type OutputTail,
+  type StartDeadline,
+  type StartFailure,
+  type StartFailureCategory,
+  type StartFailureInput,
+} from './start-failure.ts'
 export { AssistantOutputFold, finalAssistantOutput } from './assistant-output.ts'
 export { SubagentRunId } from './types.ts'
 export type {
@@ -230,6 +244,8 @@ export interface Config {
   maxActiveSubagents: Volatile<number>
   /** Default delegation depth for tools without an explicit limit; defaults to 1. */
   maxDepth: Volatile<number>
+  /** Milliseconds a command-line agent's installed and sign-in check is kept; defaults to 600000. */
+  harnessProbeCacheTtlMs?: number | undefined
 }
 
 /** Named provider registry with managed activations, durable discovery, and local child messaging. */
@@ -237,6 +253,7 @@ export class SubagentRuntime extends TypertRemoteService {
   static Config = z.object({
     maxDepth: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(1).volatile(),
     maxActiveSubagents: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(8).volatile(),
+    harnessProbeCacheTtlMs: z.number().step(1).min(0).default(600_000),
   })
   static inject = ['workingDirectory']
   private providers = new Map<string, SubagentProvider>()
@@ -275,7 +292,9 @@ export class SubagentRuntime extends TypertRemoteService {
     // Archive admission: this runtime is the owner that knows which live
     // children descend from a Session and how a parent stops them.
     ctx.inject(['agents'], (agentsCtx: Context) => { installSubagentArchiveAdmission(agentsCtx) })
-    if (ctx.get('harnessRegistry') === undefined) ctx.plugin(HarnessRegistry)
+    if (ctx.get('harnessRegistry') === undefined) {
+      ctx.plugin(HarnessRegistry, config.harnessProbeCacheTtlMs === undefined ? {} : { probeCacheTtlMs: config.harnessProbeCacheTtlMs })
+    }
     if (ctx.get('harnessScheduler') === undefined) ctx.plugin(HarnessScheduler)
     if (ctx.get('harnessFleet') === undefined) ctx.plugin(HarnessFleetController)
     connectHarnessConversations(ctx)

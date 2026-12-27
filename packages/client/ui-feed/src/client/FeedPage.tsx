@@ -1273,7 +1273,7 @@ export function FeedPage({
               : nativeAppleNewsFollowingCache ? 'appleNewsFollowingCacheReadFailed' : mailboxExpired ? 'mailboxExpired'
                 : result.route === 'desktop' && desktopView === 'favorites' ? 'favoritesReadFailed' : 'failed')}</ErrorBar>}
             {result?.value.status === 'ok' && (result.value.items.length === 0 ? <EmptyState compact illustration="signals" title={t('noItems')} body={t('noItemsBody')} /> : <ul className={css.items}>
-              {result.value.items.map(item => <li key={item.id}><FeedItem item={item} readItem={result.route === 'desktop' ? desktopReadItem : readItem} askAgent={askAgent} t={t} /></li>)}
+              {result.value.items.map(item => <li key={item.id} className={css.itemRow}><FeedItem item={item} readItem={result.route === 'desktop' ? desktopReadItem : readItem} askAgent={askAgent} t={t} /></li>)}
             </ul>)}
           </section>
           <section id={`${detailId}-search`} role="tabpanel" aria-labelledby={`${detailId}-search-tab`} hidden={detailSection !== 'search'} className={css.operationPanel}>
@@ -1335,7 +1335,7 @@ export function FeedPage({
           {subscription?.snapshot && <>
             <p className={css.metadata}>{t('savedSnapshot')} <time dateTime={subscription.snapshot.fetchedAt}>{formatFeedTime(subscription.snapshot.fetchedAt, t('localeCode') === 'zh' ? 'zh' : 'en')}</time></p>
             <ul className={css.items}>{subscription.snapshot.items.map(item =>
-              <li key={item.id}><FeedItem item={item} readItem={readItem} askAgent={askAgent} t={t} /></li>)}</ul>
+              <li key={item.id} className={css.itemRow}><FeedItem item={item} readItem={readItem} askAgent={askAgent} t={t} /></li>)}</ul>
           </>}
         </section>}
 

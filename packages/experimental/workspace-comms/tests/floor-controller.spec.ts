@@ -12,6 +12,7 @@ import {
   RoomPostBudget, addressesEveryone, isPassReply, isStopCommand, maskQuotedAndCode,
 } from '../src/floor-controller.ts'
 import { setup } from './harness.ts'
+import type { GroupFloorQueue } from '../src/types.ts'
 
 describe('OpenMausBot / Grok Bot pure room helpers', () => {
   it('masks fenced code blocks, blockquotes, and inline code while preserving string length', () => {
@@ -47,11 +48,24 @@ describe('OpenMausBot / Grok Bot pure room helpers', () => {
     expect(isPassReply('I pass the ball to @Scout')).toBe(false)
   })
 
+  it('lets an Agent answer each message from a person with the same words, once per turn', () => {
+    const budget = new RoomPostBudget()
+    budget.askedByPerson('a')
+    budget.askedByPerson('a')
+    expect(budget.canPostReply('a', 'Done.', 's:1', 1000)).toBe(true)
+    expect(budget.canPostReply('a', 'Done.', 's:1', 1100)).toBe(false)
+    expect(budget.canPostReply('a', 'Done.', 's:2', 2000)).toBe(true)
+    // No further question is open, so a third identical reply is a repeat again.
+    expect(budget.canPostReply('a', 'Done.', 's:3', 3000)).toBe(false)
+    expect(budget.canPostReply('b', 'Done.', 't:1', 3000)).toBe(true)
+  })
+
   it('enforces RoomPostBudget duplicate suppression, 3-bounce pair cap, coordinator synthesis return, and 2nd-loop breaking', () => {
     const budget = new RoomPostBudget()
-    expect(budget.canPostReply('a', 'Hello world', 1000)).toBe(true)
-    expect(budget.canPostReply('a', '  hello   world ', 5000)).toBe(false)
-    expect(budget.canPostReply('a', 'hello world', 65_000)).toBe(true)
+    expect(budget.canPostReply('a', 'Hello world', 's:1', 1000)).toBe(true)
+    expect(budget.canPostReply('a', '  hello   world ', 's:1', 5000)).toBe(false)
+    expect(budget.canPostReply('a', '  hello   world ', 's:2', 6000)).toBe(false)
+    expect(budget.canPostReply('a', 'hello world', 's:3', 65_000)).toBe(true)
 
     // Allow A -> B -> A -> B (MAX_PAIR_EXCHANGES = 3), then block 4th bounce B -> A.
     expect(budget.filterPeerHandoffs('a', ['b'])).toEqual(['b'])
@@ -83,8 +97,8 @@ describe('OpenMausBot / Grok Bot pure room helpers', () => {
 })
 
 describe('Sequential floor controller and collaborative waves end-to-end', () => {
-  it('delivers @A @B @C strictly 1-at-a-time, projects floorQueue, suppresses (pass), and supports stop', async () => {
-    const host = await setup()
+  it('delivers @A @B @C one after another when one Agent works at a time, projects floorQueue, suppresses (pass), and supports stop', async () => {
+    const host = await setup({ config: { agentsAtOnce: 1 } })
     host.resident('role-a', 'test role A')
     host.resident('role-b', 'test role B')
     host.resident('role-c', 'test role C')
@@ -120,8 +134,8 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
     })
     expect(sent.ok).toBe(true)
     expect(delivered.map(d => d.resident)).toEqual(['role-a'])
-    expect(delivered[0]?.text).toContain('Speaker 1 of 3')
-    expect(host.domain.get('group', conv as never, actor)?.['floorQueue']).toEqual({
+    expect(delivered[0]?.text).toContain('You are agent 1 of 3 in this group turn.')
+    expect(host.domain.get('group', conv as never, actor)?.['floorQueue']).toMatchObject({
       speaking: 'role-a',
       position: 1,
       total: 3,
@@ -142,8 +156,8 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
     await host.settle()
 
     expect(delivered.map(d => d.resident)).toEqual(['role-a', 'role-b'])
-    expect(delivered[1]?.text).toContain('Speaker 2 of 3')
-    expect(delivered[1]?.text).toContain('Already spoke earlier in this round: test role A.')
+    expect(delivered[1]?.text).toContain('You are agent 2 of 3 in this group turn.')
+    expect(delivered[1]?.text).toContain('Already replied earlier in this round: test role A.')
     expect(delivered[1]?.text).toContain('A 在线，准备就绪！')
     expect(delivered[1]?.text).toContain('output ONLY (pass)')
 
@@ -168,11 +182,14 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
     delivered.length = 0
     await host.act(actor, 'sendMessage', { conv, text: '停止' })
     expect(delivered).toEqual([])
-    expect(host.domain.get('group', conv as never, actor)?.['floorQueue']).toBeUndefined()
+    expect(host.domain.get('group', conv as never, actor)?.['floorQueue']).toMatchObject({
+      waiting: [],
+      agents: [{ phase: 'done' }, { phase: 'done' }, { phase: 'stopped', reason: 'person-stopped' }],
+    })
   })
 
   it('ignores quoted/code @mentions, supports @everyone, and runs collaborative group research sequentially with Lead synthesis', async () => {
-    const host = await setup()
+    const host = await setup({ config: { agentsAtOnce: 1 } })
     host.resident('role-a', 'test role A')
     host.resident('role-b', 'test role B')
     host.resident('role-c', 'test role C')
@@ -219,7 +236,7 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
         readonly waiting: readonly string[]
       }
     } | undefined
-    expect(groupView?.floorQueue).toEqual({
+    expect(groupView?.floorQueue).toMatchObject({
       speaking: 'role-a',
       position: 1,
       total: 3,
@@ -247,14 +264,17 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
     // stopChannelAgents aborts the active floor queue cleanly.
     const stopped = await host.act(actor, 'stopChannelAgents', { conv })
     expect(stopped.ok).toBe(true)
-    const afterStop = host.domain.get('group', EntityId(conv), actor) as { readonly floorQueue?: unknown } | undefined
-    expect(afterStop?.floorQueue).toBeUndefined()
+    const afterStop = host.domain.get('group', EntityId(conv), actor) as {
+      readonly floorQueue?: { readonly speaking?: string; readonly waiting: readonly string[] }
+    } | undefined
+    expect(afterStop?.floorQueue?.speaking).toBeUndefined()
+    expect(afterStop?.floorQueue?.waiting).toEqual([])
   })
 
-  it('re-arms floor watchdog without evicting active speaker while waiting for approval or making tool progress', async () => {
+  it('gives a place free while an approval is open, and cancels a turn only after it is silent past the limit', async () => {
     vi.useFakeTimers()
     try {
-      const host = await setup()
+      const host = await setup({ config: { agentsAtOnce: 1 } })
       host.resident('role-a', 'test role A')
       host.resident('role-b', 'test role B')
       const delivered: string[] = []
@@ -265,6 +285,8 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
         steer: () => { delivered.push(id) },
         followup: () => { delivered.push(id) },
       })) as never
+      const cancel = vi.fn()
+      host.liveAgents.set('sess-role-a', { id: 'sess-role-a', status: 'running', cancel })
 
       const actor = host.human(host.owner)
       const made = await host.act(actor, 'createGroup', {
@@ -274,11 +296,18 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
       })
       if (!made.ok) throw new Error('createGroup failed')
       const conv = made.value as string
+      const agents = () => {
+        const group = host.domain.get('group', EntityId(conv), actor) as { readonly floorQueue?: GroupFloorQueue }
+        return group.floorQueue?.agents ?? []
+      }
+      const emit = (session: string, type: string, data: unknown): void => {
+        host.ctx.emit('session/event', { id: SessionId(session) } as never, { seq: 1, type, data } as never)
+      }
 
       await host.act(actor, 'sendMessage', { conv, text: '@test role A @test role B check deployment' })
+      await vi.advanceTimersByTimeAsync(0)
       expect(delivered).toEqual(['role-a'])
 
-      // Post an open approval for role-a's session so role-a enters waiting-approval.
       const item = await host.inbox.post({
         kind: 'approval',
         from: { kind: 'agent', resident: ResidentId('role-a') },
@@ -287,29 +316,26 @@ describe('Sequential floor controller and collaborative waves end-to-end', () =>
         body: 'run command',
         toolCall: { sessionId: SessionId('sess-role-a'), callId: 'call-w' as never, toolName: 'bash', arguments: '{}' },
       })
-
-      // Advancing past 180s watchdog must NOT evict role-a while approval is open!
-      vi.advanceTimersByTime(190_000)
-      await Promise.resolve()
-      expect(delivered).toEqual(['role-a'])
-      expect(host.domain.get('group', EntityId(conv), actor)?.['floorQueue']).toMatchObject({ speaking: 'role-a' })
-
-      // Approve and emit tool/start progress after 150s -> watchdog refreshes and does NOT evict at 200s!
-      await host.inbox.decide(item.id, 'approved', { kind: 'human', principal: host.owner })
-      vi.advanceTimersByTime(150_000)
-      host.ctx.emit('session/event', { id: SessionId('sess-role-a') } as never, {
-        seq: 20,
-        type: 'tool/start',
-        data: { name: 'web_search' },
-      } as never)
-      vi.advanceTimersByTime(100_000)
-      await Promise.resolve()
-      expect(delivered).toEqual(['role-a'])
-
-      // Once truly stalled with no approval and no progress for 180s, watchdog advances to role-b.
-      vi.advanceTimersByTime(185_000)
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(0)
       expect(delivered).toEqual(['role-a', 'role-b'])
+      expect(agents().map(agent => agent.phase)).toEqual(['waiting-approval', 'running'])
+      emit('sess-role-b', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+      await vi.advanceTimersByTimeAsync(400_000)
+      expect(agents().map(agent => agent.phase)).toEqual(['waiting-approval', 'done'])
+      expect(cancel).not.toHaveBeenCalled()
+
+      await host.inbox.decide(item.id, 'approved', { kind: 'human', principal: host.owner })
+      await vi.advanceTimersByTimeAsync(150_000)
+      emit('sess-role-a', 'tool/call', { callId: 'c-1' })
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(agents()[0]?.phase).toBe('running')
+      emit('sess-role-a', 'tool/result', { message: { toolCallId: 'c-1' } })
+      await vi.advanceTimersByTimeAsync(179_000)
+      expect(cancel).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(cancel).toHaveBeenCalledWith({ kind: 'user' })
+      expect(agents()[0]).toMatchObject({ phase: 'failed', reason: 'no-answer' })
     } finally {
       vi.useRealTimers()
     }

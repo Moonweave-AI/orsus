@@ -23,6 +23,7 @@ import {
 import { MemoryPipelineError } from './errors.ts'
 import { createFactControlAdmission } from './fact-controls.ts'
 import { runQueryAwareEntityPpr } from './graph-ppr.ts'
+import { boundModelPort } from './model-budget.ts'
 import { runRouterModelTask } from './model-task.ts'
 import type { CompleteMemoryStoragePort, MemoryMathPort } from './ports.ts'
 import { buildResolveQueryTimePrompt, PROMPT_VERSIONS } from './prompts.ts'
@@ -101,6 +102,8 @@ export interface RecallExecutionOptions {
   readonly navigateSources?: boolean | undefined
   /** Applies the calling product's eligibility policy to storage-verified candidates. */
   readonly admitCandidates?: RecallCandidateFilter | undefined
+  /** Ends the recall's model calls; the caller decides what to do with what was found without them. */
+  readonly signal?: AbortSignal | undefined
 }
 
 /** Dependencies required to execute V9 Recall. */
@@ -438,8 +441,11 @@ export async function recallMemory(
   const evidenceMode = options.evidenceMode ?? 'source'
   const navigateSources = options.navigateSources ?? (request.navigate_sources !== false)
   const preliminaryScope = authorizeNamespace(principal, request.namespace, 'read', request.tenant_id)
-  const deps = await pinEmbeddingOperation(baseDeps, preliminaryScope.tenant_id)
-  const plan = buildAuthorizedPlan(principal, request, deps.config, nowIso, evidenceMode, navigateSources)
+  const pinned = await pinEmbeddingOperation(baseDeps, preliminaryScope.tenant_id)
+  const plan = buildAuthorizedPlan(principal, request, pinned.config, nowIso, evidenceMode, navigateSources)
+  const deadline = AbortSignal.timeout(plan.budget.deadline_ms)
+  const signal = options.signal === undefined ? deadline : AbortSignal.any([deadline, options.signal])
+  const deps = { ...pinned, models: boundModelPort(pinned.models, signal) }
 
   return deps.telemetry.trace(
     'memory.v9.recall',
@@ -466,30 +472,17 @@ export async function recallMemory(
       }
 
       // Stage 1A: Dynamic temporal target resolution T_q = [start_utc, end_utc].
+      // Stage 1B: Query embedding (when dense retrieval is enabled). Neither needs the other's answer.
       const allowLlmRecall = plan.retrieval_mode === 'hybrid'
         && deps.config.recall.max_gap_rounds > 0
         && plan.budget.retrieval_model_tokens > 0
         && plan.budget.max_calls > 0
         && (evidenceMode === 'fact' || plan.navigate_sources)
-      const tRouteStart = Date.now()
-      const temporalResolution = await resolveDynamicTemporalTarget(
-        deps,
-        tenantId,
-        plan.raw_query,
-        nowIso,
-        plan.valid_time,
-        allowLlmRecall,
-      )
-      const routeMs = Date.now() - tRouteStart
-      totalCalls += temporalResolution.modelCalls
-      totalTokens += temporalResolution.tokensUsed
-
-      // Stage 1B: Query embedding (when dense retrieval is enabled).
-      const tRetrieveStart = Date.now()
-      let queryVector: readonly number[] | undefined
       const allowDense = plan.retrieval_mode === 'hybrid' || plan.retrieval_mode === 'dense_only'
       const allowBm25 = plan.retrieval_mode === 'hybrid' || plan.retrieval_mode === 'bm25_only'
-      if (allowDense) {
+      const tRouteStart = Date.now()
+      let queryVector: readonly number[] | undefined
+      const embedQuery = async (): Promise<void> => {
         try {
           const emb = await embedInSelectedSpace(deps, {
             texts: [plan.raw_query],
@@ -506,6 +499,20 @@ export async function recallMemory(
           degradedChannels.push('dense_embed')
         }
       }
+      const embedding = allowDense ? embedQuery() : Promise.resolve()
+      const temporalResolution = await resolveDynamicTemporalTarget(
+        deps,
+        tenantId,
+        plan.raw_query,
+        nowIso,
+        plan.valid_time,
+        allowLlmRecall,
+      )
+      const routeMs = Date.now() - tRouteStart
+      totalCalls += temporalResolution.modelCalls
+      totalTokens += temporalResolution.tokensUsed
+      const tRetrieveStart = Date.now()
+      await embedding
 
       // Stage 1C: Parallel Dense + BM25 + Temporal discovery over eligible L0 ∪ L1 ∪ L2 ∪ L3.
       const branchLimit = deps.config.recall.candidate_per_branch

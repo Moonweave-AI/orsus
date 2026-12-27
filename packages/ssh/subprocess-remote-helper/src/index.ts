@@ -286,6 +286,10 @@ export class RemoteHelperSubprocessRuntime extends SubprocessRuntime {
     await this.binding.bind(this.ctx)
   }
 
+  override get onThisComputer(): boolean {
+    return false
+  }
+
   override async resolveExecutable(command: string, env?: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<string> {
     try {
       return await this.connection().request('executable', { command, env }, remotePath, signal)

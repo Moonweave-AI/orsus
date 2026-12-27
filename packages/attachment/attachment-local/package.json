@@ -36,7 +36,8 @@
   "dependencies": {
     "@moonweaveai/orsus-lazy-require": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "@moonweaveai/orsus-atomic-write": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/orsus-attachment": "workspace:*",

@@ -126,7 +126,7 @@
 }
 
 /* The end of the top-right strip keeps clear of the window's own controls. */
-.panel :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
+.panel :global([data-dockkit-strip][data-dockkit-strip-has-chrome]) {
   padding-inline-end: calc(var(--dsw-right-chrome-measured, 113px) + 21px);
 }
 
@@ -135,7 +135,7 @@
 }
 
 /* Windows keeps those controls in the caption row above the panel. */
-:global(html[data-windows-titlebar]:not([data-fullscreen])) .panel :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
+:global(html[data-windows-titlebar]:not([data-fullscreen])) .panel :global([data-dockkit-strip][data-dockkit-strip-has-chrome]) {
   padding-inline-end: 10px;
 }
 
@@ -152,7 +152,7 @@
 }
 
 /* No window or header control lies over this strip's end, so the tabs fill it. */
-.panel[data-sidebar-right-panel='bottom'] :global([data-dockkit-strip]:has([data-sidebar-right-mode])) {
+.panel[data-sidebar-right-panel='bottom'] :global([data-dockkit-strip][data-dockkit-strip-has-chrome]) {
   padding-inline-end: 10px;
 }
 

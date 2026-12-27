@@ -70,6 +70,7 @@
     "@moonweaveai/orsus-api-space-controller": "workspace:*",
     "@moonweaveai/orsus-api-workspace-files": "workspace:*",
     "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-client-hmr": "workspace:*",
     "@moonweaveai/orsus-client-file-upload": "workspace:*",
     "@moonweaveai/orsus-commands": "workspace:*",
     "@moonweaveai/orsus-cordis-host-runner": "workspace:*",

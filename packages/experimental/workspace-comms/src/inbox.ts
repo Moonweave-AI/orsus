@@ -7,7 +7,7 @@
 
 import {
   DECISION_KINDS, InboxItemId, inboxSnoozedUntil, isInboxDeferred, isInboxUnread, isPersonalAcknowledgement, needsOneTimeDecision,
-  originatingSessionIdOf,
+  originatingSessionIdOf, sandboxRisk,
   type HumanInboxItem, type InboxDecisionScope, type InboxItemState,
 } from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-session'
@@ -332,7 +332,7 @@ function wordsOf(item: HumanInboxItem): { readonly title: string; readonly conse
   }
 }
 
-function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, spaceId?: string): WorkspaceEntity {
+function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string): WorkspaceEntity {
   const now = c.now()
   const acknowledged = isPersonalAcknowledgement(item, principal, now)
   const decision = item.decision
@@ -386,7 +386,12 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
     answer: answerOf(item),
     risk: item.risk === undefined
       ? undefined
-      : { level: item.risk.level, note: item.risk.note, ...item.risk.tier === undefined ? {} : { tier: item.risk.tier } },
+      : {
+        level: item.risk.level,
+        note: item.risk.note,
+        ...item.risk.note === sandboxRisk(item.risk.sandboxMode).note ? { sandboxMode: item.risk.sandboxMode } : {},
+        ...item.risk.tier === undefined ? {} : { tier: item.risk.tier },
+      },
     toolCall: item.toolCall === undefined ? undefined : plain({
       toolName: item.toolCall.toolName,
       arguments: item.toolCall.arguments,
@@ -410,7 +415,7 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
     calendar: refs.calendar,
     goal: refs.goal,
     actions: item.actions?.length ?? 0,
-  }, spaceId)
+  })
 }
 
 function itemOf(c: CommsContext, id: string, actor: WorkspaceActor): HumanInboxItem {
@@ -475,7 +480,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
         if (viewer.kind !== 'human') return { status: 'none' }
         const entities = c.inbox.list(viewer.id, undefined, { limit: c.limits.inboxWindow }).items
           .filter(item => !INTERNAL_SECTIONS.has(item.section) && matchesViewerSpace(c, item, viewer))
-          .map(item => inboxEntity(c, item, viewer.id, viewer.spaceId))
+          .map(item => inboxEntity(c, item, viewer.id))
         return resolveFromEntities(INBOX_KIND, entities, entity => summarizeInbox(c, entity), query)
       },
     },
@@ -486,7 +491,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       const page = c.inbox.list(viewer.id, undefined, { limit: c.limits.inboxWindow })
       const items = page.items
         .filter(item => !INTERNAL_SECTIONS.has(item.section) && matchesViewerSpace(c, item, viewer))
-        .map(item => inboxEntity(c, item, viewer.id, viewer.spaceId))
+        .map(item => inboxEntity(c, item, viewer.id))
         .filter(item => (status === undefined || item['status'] === status) && (kind === undefined || item['kind'] === kind))
       return pageOf(items, filter)
     },
@@ -494,7 +499,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
       const item = c.inbox.get(InboxItemId(id))
       if (item === undefined || viewer.kind !== 'human' || !item.to.includes(viewer.id)) return undefined
       if (INTERNAL_SECTIONS.has(item.section) || !matchesViewerSpace(c, item, viewer)) return undefined
-      return inboxEntity(c, item, viewer.id, viewer.spaceId)
+      return inboxEntity(c, item, viewer.id)
     },
   })
   const sk = workspace.schemaKit
@@ -561,7 +566,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
             const appliedScope: InboxDecisionScope | undefined = supportsScopedAllowance ? scope : undefined
             await guard(() => c.inbox.decide(item.id, 'approved', refOf(actor), input.note, undefined, appliedScope))
             if (hasSettlePending(c.workspace)) await c.workspace.settlePending(item.id, actor)
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
           },
         }
       },
@@ -579,7 +584,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           text: { key: 'inbox.denied', params: { title: item.title } },
           async apply() {
             await guard(() => c.inbox.decide(item.id, 'rejected', refOf(actor), input.note))
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
           },
         }
       },
@@ -621,7 +626,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
                 detach?.()
               }
             }
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
           },
         }
       },
@@ -641,7 +646,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           silent: true,
           async apply() {
             await guard(() => c.inbox.setRead(item.id, read, refOf(actor)))
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
           },
         }
       },
@@ -662,7 +667,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           async apply() {
             if (input.until === null) await guard(() => c.inbox.setLater(item.id, false, refOf(actor)))
             else await guard(() => c.inbox.snooze(item.id, input.until as number, refOf(actor)))
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
           },
           inverse: () => ({ action: 'snoozeInbox', input: { id: item.id, until: before ?? null } }),
         }
@@ -686,7 +691,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
             async apply() {
               await guard(() => c.inbox.closeQuestion(item.id, refOf(actor)))
               if (c.ctx !== undefined) await declineWorkSession(c.ctx, item, workSession)
-              return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
+              return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
             },
           }
         }
@@ -696,7 +701,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           text: { key: 'inbox.dismissed', params: { title: item.title } },
           async apply() {
             const settled = await guard(() => c.inbox.decide(item.id, 'done', refOf(actor)))
-            return { value: settled.completion ?? null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
+            return { value: settled.completion ?? null, patches: [putPatch(c, INBOX_KIND, item.id)] }
           },
           ...(personal
             ? {
@@ -724,7 +729,7 @@ export function registerInbox(c: CommsContext, workspace: WorkspaceDomainService
           text: { key: 'inbox.restored', params: { title: item.title } },
           async apply() {
             await guard(() => c.inbox.reopen(item.id, completion, refOf(actor)))
-            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, INBOX_KIND, item.id)] }
           },
           inverse: () => ({ action: 'dismissInbox', input: { id: item.id } }),
         }

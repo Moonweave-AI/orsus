@@ -3,7 +3,8 @@ import { createContext, createElement, useContext, useEffect, useId, useMemo, us
 import { examples, renderAvatarSvg, type AvatarDefinition } from 'open-bot-avatar'
 import { mountAvatar, type MountedAvatar } from 'open-bot-avatar/dom'
 import { OrsusMark } from '../OrsusMark.tsx'
-import { AnimeAvatar, getAnimeAvatarById, type AnimeActivity, type AnimeAvatarDef } from './anime-avatar.tsx'
+import { getAnimeAvatarById, type AnimeActivity, type AnimeAvatarDef } from './anime-avatar.tsx'
+import { Portrait, drawingImage } from './still-face.tsx'
 import css from '../kit/kit.module.css'
 
 /** Agent states the avatar library animates; `online` and `none` render as idle. */
@@ -571,11 +572,11 @@ export function Bot({ name, seedId, avatar, state = 'idle', activity, size, live
   useEffect(() => {
     mounted.current?.update({ state, mood, lookAt, ...(still === undefined ? {} : { still }) })
   }, [state, mood, lookAt, still])
-  const staticNode = useMemo(() => {
-    if (canAnimateClassic || isAnime) return null
-    const svg = renderAvatarSvg(look.def, { color: look.color, state, mood, size, time: 1.2, stateAge: 1.2, reducedMotion: true })
-    return renderSafeDeclarativeSvg(svg, look.color, size, instanceId)
-  }, [canAnimateClassic, isAnime, instanceId, look, state, mood, size])
+  const resting = useMemo(() => canAnimateClassic || isAnime
+    ? ''
+    : drawingImage(['classic', look.shapeId, look.color, state, mood, size].join('|'), () => renderSafeDeclarativeSvg(
+      renderAvatarSvg(look.def, { color: look.color, state, mood, size, time: 1.2, stateAge: 1.2, reducedMotion: true }), look.color, size,
+    )), [canAnimateClassic, isAnime, look, state, mood, size])
   if (look.animeSeat !== undefined) {
     const resolvedActivity = activity ?? stateToAnimeActivity(state)
     const accentOverride = look.assetRef?.fallbackTint !== undefined ? look.color : undefined
@@ -588,7 +589,7 @@ export function Bot({ name, seedId, avatar, state = 'idle', activity, size, live
         style={{ width: size, height: size }}
         aria-hidden="true"
       >
-        <AnimeAvatar
+        <Portrait
           seat={look.animeSeat}
           size={size}
           theme={theme}
@@ -603,7 +604,9 @@ export function Bot({ name, seedId, avatar, state = 'idle', activity, size, live
     )
   }
   if (canAnimateClassic) return <span key="live" ref={host} className={css.bot} data-bot-live="true" style={{ width: size, height: size }} aria-hidden="true" />
-  return <span key="static" className={css.bot} data-bot-fallback={look.fallback || undefined} style={{ width: size, height: size }} aria-hidden="true">{staticNode}</span>
+  return <span key="static" className={css.bot} data-bot-fallback={look.fallback || undefined} style={{ width: size, height: size }} aria-hidden="true">
+    <img src={resting} width={size} height={size} alt="" draggable={false} decoding="sync" />
+  </span>
 }
 
 /** Props of {@link BrandMark}. */

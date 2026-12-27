@@ -591,7 +591,8 @@ async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies
       try {
         const snapshot = await helperProbe()
         if (snapshot !== undefined) {
-          // The helper daemon has its own code identity: its results are diagnostics and never upgrade the app's status.
+          // The helper does the capture and input, and a running one keeps the answer it started with: its
+          // refusal lowers the app's status below, while its approval never raises it.
           helperScreenStatus = snapshot.screenRecording ? 'granted' : 'denied'
           helperAccessibilityStatus = snapshot.accessibility ? 'granted' : 'denied'
           inputMonitoringStatus = snapshot.listenEvent ? 'granted' : 'denied'
@@ -604,15 +605,17 @@ async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies
     }
   }
 
+  const effectiveScreenStatus: ScreenPermissionStatus = screenStatus === 'granted' && helperScreenStatus === 'denied' ? 'denied' : screenStatus
+  const effectiveAccessibility = accessibilityGranted && helperAccessibilityStatus !== 'denied'
   const stale = await resolveIdentityFlags(dependencies.identity, {
-    accessibility: accessibilityGranted,
-    'screen-recording': screenStatus === 'granted',
+    accessibility: effectiveAccessibility,
+    'screen-recording': effectiveScreenStatus === 'granted',
   })
 
   const permissions: ScreenPermissionEntry[] = [
     {
       kind: 'screen-recording',
-      status: screenStatus,
+      status: effectiveScreenStatus,
       required: true,
       settingsUrl: MACOS_PERMISSION_SETTINGS_URLS['screen-recording'],
       ...(stale['screen-recording'] ? { stale: true } : {}),
@@ -620,7 +623,7 @@ async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies
     },
     {
       kind: 'accessibility',
-      status: accessibilityGranted ? 'granted' : 'denied',
+      status: effectiveAccessibility ? 'granted' : 'denied',
       required: true,
       settingsUrl: MACOS_PERMISSION_SETTINGS_URLS.accessibility,
       ...(stale.accessibility ? { stale: true } : {}),

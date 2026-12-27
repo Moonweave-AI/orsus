@@ -279,13 +279,17 @@ export interface Config {
 ## `@moonweaveai/orsus-api-gateway`
 
 - `inject`: `typert` · `remoteAccess`
-- `source`: [`packages/api/gateway/src/index.ts:157`](../packages/api/gateway/src/index.ts)
+- `source`: [`packages/api/gateway/src/index.ts:159`](../packages/api/gateway/src/index.ts)
 
 ```ts config-catalog
 /** Gateway transport configuration. */
 export interface Config {
   /** WebSocket Ping interval from 1 through 2,147,483,647 milliseconds. @default 2000 */
   readonly websocketHeartbeatIntervalMs?: number
+  /** Unanswered Ping intervals after which the Host terminates a socket. @default 2 */
+  readonly websocketMissedHeartbeats?: number
+  /** A heartbeat tick later than this many milliseconds means the Host was busy and counts no miss. @default 500 */
+  readonly websocketStallToleranceMs?: number
   /** Buffered uplink frame bytes one logical stream may hold before it fails with `gateway/uplink-overflow`. @default 262144 */
   readonly streamInboxBytes?: number
 }
@@ -328,6 +332,8 @@ export interface Config {
   readonly listWorkSliceMs?: number
   /** Most side chats open at once across all Sessions. */
   readonly maxSideChats?: number
+  /** Milliseconds one usage report spends reading stored Sessions before it answers with what it has. */
+  readonly usageReadBudgetMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-api-session-controller -->
@@ -354,7 +360,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/orsus-api-space-controller`
 
 - `inject`: `spaceRegistry` · `orsusTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:171`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:172`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -365,6 +371,12 @@ export interface Config {
   projectListLimit?: number
   /** Maximum content references or session events inspected by one discovery request. */
   referenceListLimit?: number
+  /** Most operation receipts one client snapshot carries, newest first. Stored receipts are not removed. */
+  snapshotReceiptLimit?: number
+  /** Oldest operation receipt, in days, a client snapshot carries. */
+  snapshotReceiptMaxAgeDays?: number
+  /** Client snapshot views kept to answer with differences; a caller whose view was evicted receives a whole one. */
+  snapshotViewLimit?: number
   /** Maximum concurrently active task attempts per authorized project. */
   projectMaxParallel?: number
   /** Maximum execution attempts for one task in a project run. */
@@ -639,6 +651,23 @@ export interface ConnectionRecoveryConfig {
   generationReadyWarnMs?: number
   /** Deadline in ms for readiness, including physical connection setup. Default: 15000. */
   generationReadyTimeoutMs?: number
+  /**
+   * How long a lost connection stays unannounced, so a short interruption shows nothing. `state` keeps reading
+   * `connected` that long. Default: 5000.
+   */
+  lossNoticeMs?: number
+  /**
+   * A request still without response headers after this long makes the Client check that the Host answers. The request
+   * is not cut while the check succeeds; a failed check replaces the connection. Default: 15000.
+   */
+  requestStallMs?: number
+  /** Time such a check, and each request that discards idle connections after a loss, may take. Default: 10000. */
+  requestCheckTimeoutMs?: number
+  /**
+   * A browser timer later than this means the computer slept, and the connection is replaced at once. Keep it above
+   * the minute by which a browser may delay timers of a hidden page. 0 turns this off. Default: 90000.
+   */
+  wakeGapMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-client-connection -->
@@ -648,13 +677,18 @@ export interface ConnectionRecoveryConfig {
 
 ## `@moonweaveai/orsus-client-hmr`
 
-- `inject`: `clientModules` · `webServer`
-- `source`: [`packages/client/hmr/src/index.ts:30`](../packages/client/hmr/src/index.ts)
+- `inject`: `clientModules` · `connection`
+- `source`: [`packages/client/hmr/src/index.ts:33`](../packages/client/hmr/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config, validated by the same-named schemastery schema. */
 export interface Config {
-  /** Bundle stat-poll interval in milliseconds (default 500, the build-side watcher's polling default). */
+  /** Watch bundle files and reload open pages when a build rewrites a bundle. For development. */
+  watch?: boolean
+  /**
+   * With `watch`, also check every bundle on this interval in milliseconds, for filesystems that
+   * deliver no change events (some network mounts). Unset means events only.
+   */
   pollIntervalMs?: number
 }
 ```
@@ -2814,6 +2848,11 @@ export interface Config {
   ledgerRetentionDays: number
   /** Maximum relevant memory items to recall and inject on cold activation. */
   memoryRecallLimit: number
+  /**
+   * Time memory recall may delay a turn. After it the recall is aborted, and the turn starts without recalled
+   * memory and says so.
+   */
+  memoryRecallBudgetMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-duty -->
@@ -3088,7 +3127,7 @@ export interface Config {
   wslDistribution: string
   /** Windows: distribution downloaded under that name. */
   wslSource: string
-  /** Windows: time allowed for one whole setup, downloads included. */
+  /** Windows: longest time a setup step may make no progress; a download that keeps printing has no limit. */
   wslSetupTimeoutMs: number
   /** Seconds a container gets to stop before it is killed. */
   stopTimeoutSeconds: number
@@ -3345,7 +3384,7 @@ export type ImageName = (typeof IMAGE_NAMES)[number]
 
 - `inject`: `environments`
 - `refs`: [`SshConnectionConfig`](#moonweaveaiorsus-ssh)
-- `source`: [`packages/experimental/environment-ssh/src/index.ts:55`](../packages/experimental/environment-ssh/src/index.ts)
+- `source`: [`packages/experimental/environment-ssh/src/index.ts:57`](../packages/experimental/environment-ssh/src/index.ts)
 
 ```ts config-catalog
 /** Config as written in `cordis.yml`; `aliases` may be omitted, `{}`, or `[]`. */
@@ -4004,7 +4043,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-memory-pipeline`
 
 - `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:289`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
+- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:290`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
 
 ```ts config-catalog
 /** Serializable Cordis configuration fields validated by {@link Config}. */
@@ -5240,6 +5279,8 @@ export interface Config {
   maxResidents: number
   /** Minutes a work thread may stay idle before it closes. */
   threadIdleCloseMinutes: number
+  /** Longest a resident's model request waits for its memory lookup before it goes without, in milliseconds. */
+  memoryRecallBudgetMs: number
   /** Require a mounted tool policy before bound resident calls can run. */
   requireToolPolicy: boolean
   /** Refuse every resident tool call while no sandbox policy enforces read isolation; requires `requireToolPolicy`. */
@@ -5327,6 +5368,8 @@ export interface AgentStateLimits {
   readonly quietRunLimitMs: number
   /** How long a failed turn is shown before the agent reads as idle again. */
   readonly failedShownMs: number
+  /** Most characters of a running turn's newest text that the live state carries. */
+  readonly shownTextChars: number
 }
 
 /** A complete autonomy matrix, or the name of a vector over every action class. */
@@ -5887,6 +5930,11 @@ export interface Config {
    * message ahead of the request, within `defaultRecallLimit` items and `defaultTokenBudget` estimated tokens.
    */
   recallIntoPrompt: boolean
+  /**
+   * Longest a step of an ordinary Work Session waits for that recall, in milliseconds. When it runs out, the rest of
+   * the turn goes without memory and the turn logs that it did.
+   */
+  memoryRecallBudgetMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-tool-memory -->
@@ -6097,7 +6145,7 @@ export interface ProbationConfig {
 ## `@moonweaveai/orsus-experimental-workspace-comms`
 
 - `inject`: `workspaceDomain` · `spaceChat` · `humanInbox` · `autonomyAllowances` · `residents` · `spaceRegistry` · `storageDomain`
-- `source`: [`packages/experimental/workspace-comms/src/index.ts:139`](../packages/experimental/workspace-comms/src/index.ts)
+- `source`: [`packages/experimental/workspace-comms/src/index.ts:141`](../packages/experimental/workspace-comms/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the communication kinds. */
@@ -6108,6 +6156,12 @@ export interface Config extends StartCheckpointLimits, SwarmWorkLimits {
   readonly sessionExcerptChars: number
   /** Most Inbox items `query` lists for a member. */
   readonly inboxWindow: number
+  /** Most Agents of one conversation that work at the same time; the others wait their turn. */
+  readonly agentsAtOnce: number
+  /** Time a turn may log and stream nothing, while it waits for nobody, before it is cancelled and marked failed. */
+  readonly turnSilenceMs: number
+  /** The same limit while one of the turn's tool calls is running, which may stay quiet for longer. */
+  readonly toolSilenceMs: number
 }
 
 /** Limits of the automatic start checkpoints. */
@@ -6134,6 +6188,8 @@ export interface SwarmWorkLimits {
   readonly swarmWorkRefreshMs: number
   /** Most stored Session logs one read opens; the rest follow in further reads. */
   readonly swarmWorkReadBatch: number
+  /** Milliseconds after which one read opens no further stored log; it opens at least one. */
+  readonly swarmWorkReadMs: number
   /** Matches of one page of the search. */
   readonly swarmSearchLimit: number
 }
@@ -6179,6 +6235,11 @@ export interface KnowledgeLimits {
   readonly maxInlineBytes: number
   /** Most entries one disk reconciliation adopts per Space. */
   readonly fileScanLimit: number
+  /**
+   * Names of dependency and build folders. A reconciliation lists such a folder but reads its contents only when
+   * `syncFiles` names it.
+   */
+  readonly unwalkedFolders: string[]
   /** Directory under the mounted directory that holds deleted files until they are restored or purged. */
   readonly trashDirectory: string
 }
@@ -8006,6 +8067,8 @@ export interface Config extends SessionQueryConfig {
   openAt?: OpenAt
   /** SQLite journal mode. Defaults to `wal`. */
   journalMode?: JournalMode
+  /** How long, in milliseconds, the connection waits for a lock another process holds. Defaults to 5000. */
+  busyTimeoutMs?: number
   /** Page size when a request omits `limit`. At most `Number.MAX_SAFE_INTEGER - 1`; defaults to 20. */
   defaultLimit?: number
   /** Largest accepted page size. At most `Number.MAX_SAFE_INTEGER - 1`; defaults to 100. */
@@ -8327,7 +8390,7 @@ export interface Config {
 ## `@moonweaveai/orsus-ssh`
 
 - `refs`: [`HelperLaunch`](subsystems/ssh.zh.md)
-- `source`: [`packages/ssh/ssh/src/index.ts:75`](../packages/ssh/ssh/src/index.ts)
+- `source`: [`packages/ssh/ssh/src/index.ts:92`](../packages/ssh/ssh/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned SSH identity and installed helper; no model argument selects these values. */
@@ -8344,6 +8407,10 @@ export interface Config {
   knownHostsFile?: string
   /** Optional ProxyJump bastion specification (`-J`). */
   proxyJump?: string
+  /** OpenSSH client config file (`-F`); defaults to the person's own configuration. */
+  sshConfigFile?: string
+  /** Sign-in the person chose; without it OpenSSH and its configuration decide. */
+  authentication?: 'password' | 'key'
   /** Host key verification policy (`'yes'` or `'accept-new'`); defaults to `'yes'`. */
   strictHostKeyChecking?: SshStrictHostKeyChecking
   /** Whether to forward the local SSH agent; defaults to `false`. */
@@ -8446,7 +8513,7 @@ export interface Config {
 ## `@moonweaveai/orsus-storage-sqlite`
 
 - `inject`: `storage`
-- `source`: [`packages/storage/storage-sqlite/src/index.ts:32`](../packages/storage/storage-sqlite/src/index.ts)
+- `source`: [`packages/storage/storage-sqlite/src/index.ts:51`](../packages/storage/storage-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Plugin configuration. */
@@ -8468,6 +8535,22 @@ export interface Config {
    * {@link JournalMode}.
    */
   journalMode?: JournalMode
+  /**
+   * How long each connection waits, in milliseconds, for a lock that another process holds, for example a virus
+   * scanner or a database viewer. The wait blocks the process. @default 5000
+   */
+  busyTimeoutMs?: number
+  /**
+   * How long a start waits, in milliseconds, for another Orsus program to release the database, so that one that is
+   * still ending does not refuse its successor. @default 8000
+   */
+  ownerWaitMs?: number
+  /** Age in milliseconds at which the newest saved copy is replaced by a new one; 0 saves no copies. @default 21600000 */
+  backupIntervalMs?: number
+  /** Delay in milliseconds after a start before the first saved copy is considered. @default 60000 */
+  backupStartDelayMs?: number
+  /** Number of saved copies to keep. @default 3 */
+  backupKeep?: number
 }
 
 /**
@@ -8488,7 +8571,7 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 
 - `inject`: `workingDirectory`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/subagent/subagent/src/index.ts:228`](../packages/subagent/subagent/src/index.ts)
+- `source`: [`packages/subagent/subagent/src/index.ts:242`](../packages/subagent/subagent/src/index.ts)
 
 ```ts config-catalog
 /** Host configuration for continuable subagent capacity. */
@@ -8497,6 +8580,8 @@ export interface Config {
   maxActiveSubagents: Volatile<number>
   /** Default delegation depth for tools without an explicit limit; defaults to 1. */
   maxDepth: Volatile<number>
+  /** Milliseconds a command-line agent's installed and sign-in check is kept; defaults to 600000. */
+  harnessProbeCacheTtlMs?: number | undefined
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-subagent -->
@@ -8545,6 +8630,8 @@ export interface Config {
   disposeEofGraceMs?: number | undefined
   /** Failure-observation and termination-escalation grace (ms); must not exceed `MAX_TIMER_DELAY_MS`. */
   disposeGraceMs?: number | undefined
+  /** Time (ms) allowed for the child to start its session (default 120000). */
+  startTimeoutMs?: number | undefined
 }
 
 /** Built-in ACP preset identifiers supported out of the box. */
@@ -8599,7 +8686,7 @@ export type ClaudeCodePermissionMode = typeof CLAUDE_CODE_PERMISSION_MODES[numbe
 ## `@moonweaveai/orsus-subagent-codex`
 
 - `inject`: `subagents` · `subprocess`
-- `source`: [`packages/subagent/subagent-codex/src/index.ts:45`](../packages/subagent/subagent-codex/src/index.ts)
+- `source`: [`packages/subagent/subagent-codex/src/index.ts:46`](../packages/subagent/subagent-codex/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-owned model, permission, environment, and process-release settings. */
@@ -8617,6 +8704,8 @@ export interface Config {
   permissionMode?: CodexPermissionMode
   /** Grace in milliseconds between app-server managed-range termination tiers. */
   disposeGraceMs?: number
+  /** Time in milliseconds allowed for the app-server to start (default 120000). */
+  startTimeoutMs?: number
   /** Forward Codex command/file approval requests through Orsus `ctx.approval`. */
   forwardApprovals?: boolean
 }
@@ -9863,6 +9952,8 @@ export interface Config {
   maxFileBytes: number
   /** Milliseconds a line comparison may run before it degrades to whole-file replacement. */
   diffTimeoutMs: number
+  /** Git programs running at the same time across all Sessions. */
+  maxConcurrentCommands: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-workspace-changes -->

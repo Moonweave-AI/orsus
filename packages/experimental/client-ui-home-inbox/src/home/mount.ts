@@ -112,8 +112,11 @@ export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'workspaceStore
 
 const NO_MEMBERS: readonly SpaceMemberEntry[] = []
 
-/** How often Home reads the aggregate again, because inbox, task, and calendar changes arrive from other owners. */
-export const REFRESH_MS = 20_000
+/**
+ * How often a shown Home reads the aggregate again for what no push announces: the day turning over and what a
+ * connected app or an agent working on its own left without a task or run. Everything else arrives by push.
+ */
+export const REFRESH_MS = 5 * 60_000
 
 const MemberPanel = memberPanel(Home, true)
 
@@ -319,7 +322,11 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     startHomeVisibilityTimer()
     const onVisibility = (): void => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') stopHomeVisibilityTimer()
-      else startHomeVisibilityTimer()
+      else {
+        // A page that was hidden may be far behind on what the slow check covers.
+        if (!disposed) void store.refetch('home')
+        startHomeVisibilityTimer()
+      }
     }
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
     return () => {
@@ -413,6 +420,16 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     const stopInbox = inboxSource.subscribe(refresh)
     const stopTasks = taskSource.subscribe(() => { refresh(); syncTourStatus() })
     const stopBlocks = store.select(state => kinds(state, 'block')).subscribe(refresh)
+    const stopRuns = store.select(state => kinds(state, 'run')).subscribe(refresh)
+    // A Session that starts or ends changes what Home counts and lists; its steps and tools do not.
+    const runningSessions = (): string => (kit.getLiveWork()?.sessions ?? []).map(session => session.sessionId).sort().join()
+    let shownRunning = runningSessions()
+    const stopLive = kit.subscribeLiveWork(() => {
+      const next = runningSessions()
+      if (next === shownRunning) return
+      shownRunning = next
+      refresh()
+    })
     const stopDocs = docSource.subscribe(syncTourStatus)
     const stopProjects = projectSource.subscribe(syncTourStatus)
     const stopView = view.subscribe(syncTourStatus)
@@ -428,6 +445,8 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       stopInbox()
       stopTasks()
       stopBlocks()
+      stopRuns()
+      stopLive()
       stopDocs()
       stopProjects()
       stopView()

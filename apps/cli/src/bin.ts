@@ -9,6 +9,7 @@
 import { DotenvBootstrapError, getOrsusRuntimeVersion, StartupError } from '@moonweaveai/orsus-app-boot'
 import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { parseOrsusArgs } from './args.ts'
+import { enableOrsusCompileCache } from './compile-cache.ts'
 import { reportStartupFailure } from './startup-diagnostics.ts'
 import type { RunProfileOptions } from './profile-boot.ts'
 
@@ -30,6 +31,8 @@ export async function runCli(options: RunCliOptions = {}): Promise<void> {
 
   switch (invocation.mode) {
     case 'profile': {
+      // Before the dynamic import, so the profile's modules and plugins compile from the cache.
+      enableOrsusCompileCache()
       const { loadProfileEnvironment, runProfile } = await import('./profile-boot.ts')
       try {
         await runProfile({

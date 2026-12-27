@@ -67,11 +67,17 @@ export function registerAgentDirectory(ctx: Context, status: (resident: Resident
       && ctx.get('residentControls')?.isResidentFrozen(resident.id) !== true
       && ctx.get('duties')?.isPaused(resident.id) !== true ? 'active' : 'paused'
   }
+  const listed = (resident: ResidentView): SpaceDirectoryAgent => ({
+    id: resident.id, name: resident.name, pageId: resident.charter.personaPage.pageId, status: assignment(resident),
+  })
   ctx.effect(() => ctx.spaceRegistry.registerAgentDirectory({
     list: spaceId => ctx.residents.list()
       .filter(resident => resident.charter.personaPage.spaceId === spaceId)
-      .map(resident => ({ id: resident.id, name: resident.name, pageId: resident.charter.personaPage.pageId,
-        status: assignment(resident) })),
+      .map(listed),
+    get: (spaceId, agentId) => {
+      const resident = ctx.residents.get(ResidentId(agentId))
+      return resident === undefined || resident.charter.personaPage.spaceId !== spaceId ? undefined : listed(resident)
+    },
     runs: runHost(ctx),
     create: async (spaceId, request) => {
       const created = await create(spaceId, request)

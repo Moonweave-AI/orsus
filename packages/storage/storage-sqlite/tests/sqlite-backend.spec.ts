@@ -156,7 +156,7 @@ describe('sqlite backend specifics', () => {
 
   it('rejects a competing writer lock without partial effects and recovers after release', async () => {
     const path = await freshDbPath()
-    const backend = backendAt(path)
+    const backend = new SqliteStorageBackend(new Config({ path, busyTimeoutMs: 50 }))
     const unit = await backend.kv.open(DESCRIPTOR)
     const competitor = new DatabaseSync(path)
     try {
@@ -164,7 +164,7 @@ describe('sqlite backend specifics', () => {
       await expect(unit.batch!([
         { operation: 'put', table: 'records', key: 'a', value: { n: 1 } },
         { operation: 'global', value: { n: 2 } },
-      ])).rejects.toThrow(/locked/)
+      ])).rejects.toMatchObject({ code: 'busy', startupProblem: { kind: 'database-busy', waitedMs: 50 } })
       competitor.exec('ROLLBACK')
       expect(await unit.loadAll()).toEqual({ tables: { records: {} }, global: null })
       await unit.batch!([{ operation: 'put', table: 'records', key: 'after', value: { n: 3 } }])

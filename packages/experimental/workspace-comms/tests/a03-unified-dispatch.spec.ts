@@ -27,7 +27,8 @@ async function attachUnified(host: Awaited<ReturnType<typeof setup>>) {
     workspace: host.domain,
     deliverAnswer: () => true,
     now: () => host.clock.now().getTime(),
-    limits: { sessionExcerptChars: 8192, historyWindow: 200, inboxWindow: 500 },
+    limits: { sessionExcerptChars: 8192, historyWindow: 200, inboxWindow: 500,
+      agentsAtOnce: 3, turnSilenceMs: 180_000, toolSilenceMs: 1_800_000 },
   }
   const coordinator = createMissionScheduler(host.ctx, c)
   return { existing, coordinator, ownsDispose: true }
@@ -134,6 +135,8 @@ describe('A03 unified coordinator dispatch and K02 guards', () => {
       revs: { bump: () => 1 },
       inbox: { onChange: () => () => {} },
       workspace: { announce: vi.fn(), registerAction: () => () => {} },
+      limits: { inboxWindow: 500,
+        agentsAtOnce: 3, turnSilenceMs: 180_000, toolSilenceMs: 1_800_000 },
       now: () => 1000,
     } as never as CommsContext
 

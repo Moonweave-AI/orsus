@@ -1,5 +1,5 @@
 ---
-description: "Web 客户端插件的动态图同步与开发时 bundle 重载。"
+description: "向已打开页面交付客户端插件图变更，以及开发时的 bundle 重载。"
 kind: "package-reference"
 ---
 
@@ -25,11 +25,11 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-随包提供的 Web 组合挂载此传输，以交付插件动态变更。开发时，bundle watcher 还会提供代码重建。停用此传输会停止向已打开的页面交付图更新。
+随包提供的 Web 组合挂载本插件，因此安装、更新或移除插件无需刷新即可到达已打开的页面。消息经页面已有的 Connection 套接字到达；页面不保持任何自己的长请求，所以开任意多个标签页都可用。停用本插件会停止向已打开的页面交付变更。
 
 ### 启动重载链路
 
-运行 `pnpm run dev:web`，它会同时启动宿主与重建 watcher（`--no-serve` 则只把 watcher 接到别处启动的宿主上，使用共享 Client tsdown 预设的任何 watch 进程亦然）；重建后的插件随后会被自动逐个替换进运行中的浏览器。该预设会在所有包内 chunk 写完后标记 `lib/client.js`，因此仅 chunk 发生重建也会推进包 revision，无需 Host 扫描 chunk。
+运行 `pnpm run dev:web`，它会同时启动宿主与重建 watcher，并设置 `ORSUS_DEV_CLIENT_WATCH=1`，让宿主监视 bundle 文件。使用 `--no-serve`，或其他使用共享 Client tsdown 预设的 watch 进程时，请自行带上该变量启动宿主。重建后的插件随后会被逐个替换进运行中的浏览器。该预设会在所有包内 chunk 写完后标记 `lib/client.js`，因此仅 chunk 发生重建也会推进包 revision。
 
 ### 一次重载做什么
 
@@ -39,7 +39,8 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `pollIntervalMs` | `500` | bundle stat 轮询间隔，单位为毫秒 |
+| `watch` | `false` | 监视 bundle 文件并在重建后重载已打开的页面；Web 组合按 `ORSUS_DEV_CLIENT_WATCH` 设置 |
+| `pollIntervalMs` | 未设置 | 在 `watch` 开启时另按此间隔检查所有 bundle，用于不投递变更事件的文件系统 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-client-hmr)是所有受支持字段及其 JSDoc 的完整真源。
 
@@ -59,7 +60,9 @@ kind: "package-reference"
 
 ### 设计理念
 
-Host 半侧监听每个包带完成标记的入口产物，并提供 `/plugins/events`。它转发现有的图变化与重建通知；每个新连接都会收到当前完整图。图描述浏览器的目标条目，不保证 Host 清理已经完成。Host 的激活与清理仍由 Host 生命周期管理。入口的 mtime、ctime 和大小共同标识 revision，无需对其内容求哈希；元数据未变时无需读取内容。Host 重启时若产物未变，revision 保持不变，因此图流重连不会替换浏览器插件。浏览器半侧将两种帧都交给 Client Modules，由它串行处理条目变更并等待浏览器资源清理。
+Host 半侧把模块宿主的通知转成 `client-hmr/graph-changed` 与 `client-hmr/rebuilt` 事件，由应用经 Connection 事件流转发，并在需要认证的 `GET /api/plugins/graph` 路由上回答当前图。浏览器半侧在每次连接和每次图变化后读取图（同一时刻只读一次），交给 Client Modules，由它串行处理条目变更并等待浏览器资源清理。图描述浏览器的目标条目，不保证 Host 清理已经完成。
+
+未开启 `watch` 时，仅当图新增某一行、以及插件管理报告变更时才读取 bundle 文件；空闲的 Host 不做任何周期检查。入口的 mtime、ctime 和大小共同标识 revision，无需对其内容求哈希。
 
 ### 浏览器侧替换
 
@@ -67,7 +70,7 @@ Host 半侧监听每个包带完成标记的入口产物，并提供 `/plugins/e
 
 ### 级联与自重载
 
-fiber 的激活 epoch 会串联其服务提供方的 uid，因此替换提供方 fiber 会通过 Cordis 自身级联重载所有依赖方，无需 HMR（热模块替换）侧维护任何簿记信息。本插件本身也是一个图 entry，因此 `rebuilt` 帧可能点名它；进行中的重载在旧 bundle 的闭包中继续运行，新 bundle 的 apply 会打开全新通道。
+fiber 的激活 epoch 会串联其服务提供方的 uid，因此替换提供方 fiber 会通过 Cordis 自身级联重载所有依赖方，无需 HMR（热模块替换）侧维护任何簿记信息。本插件本身也是一个图 entry，因此 `rebuilt` 帧可能点名它；进行中的重载在旧 bundle 的闭包中继续运行，新 bundle 的 apply 会重新订阅。
 
 ### 失败策略
 
@@ -77,9 +80,10 @@ fiber 的激活 epoch 会串联其服务提供方的 uid，因此替换提供方
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | node 半侧：bundle stat 轮询、`rebuilt` 上报、`/plugins/events` SSE 通道 |
-| [`src/client/index.ts`](src/client/index.ts) | 浏览器半侧：页面有外壳提供的 `__ORSUS_TRANSPORT__.fetch`（worker preview 的隧道）时经它订阅 SSE，否则用 `EventSource`；并调用共享条目控制器 |
-| [`src/events.ts`](src/events.ts) | 共享帧类型（`graph` / `rebuilt`）与端点常量 |
+| [`src/index.ts`](src/index.ts) | node 半侧：bundle 检查与监视、Host 事件、图路由 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器半侧：订阅事件、读取图并调用共享条目控制器 |
+| [`src/types.ts`](src/types.ts) | 两个 Host 事件及其转发事件选择 |
+| [`src/events.ts`](src/events.ts) | 图路由常量 |
 
 </details>
 
@@ -115,7 +119,8 @@ fiber 的激活 epoch 会串联其服务提供方的 uid，因此替换提供方
 
 - **重载有意保持粗粒度**——全新 fiber 与全新组件；被重载插件内的 React 状态会丢失，而数据层（连接 fiber、运行时 fiber、Session 对象）不受影响。react-refresh 级状态保留与重新执行 bundle 冲突，因此有意排除。
 - **失败时不回滚**——旧 fiber 被卸载后，替换失败不会恢复先前的 bundle。
-- **仅负责 Web 传输**——Electron 的安装和后端重启流程不使用此 SSE 路径。条目对账本身不依赖传输。
+- **没有转发事件流的页面**——Connection 不应答事件的页面只读取一次图，之后收不到变更。
+- **监视延迟**——繁忙机器上文件系统事件可能晚到数秒；完全不投递事件的文件系统需要设置 `pollIntervalMs`。
 
 <a id="dev-note"></a>
 ### 开发备注

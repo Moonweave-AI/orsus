@@ -315,6 +315,10 @@ describe('CommandPalette dialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     act(() => { service.open() })
     expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeTruthy()
+    // The palette asks the dialog to blur its own backdrop, which is the dialog's sibling.
+    const backdrop = screen.getByRole('dialog').previousElementSibling
+    expect(backdrop?.getAttribute('aria-hidden')).toBe('true')
+    expect(backdrop?.classList).toHaveLength(2)
     const combo = screen.getByRole('combobox', { name: 'Search commands, pages and sessions' })
     expect(combo.hasAttribute('data-modal-autofocus')).toBe(true)
     expect(combo.getAttribute('aria-expanded')).toBe('true')

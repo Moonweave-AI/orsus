@@ -126,12 +126,12 @@ import {
 } from './conflicts.ts'
 import {
   EMBEDDED_SCHEMA_VERSION,
-  createEmbeddedMemoryStorage,
   type DurableEmbeddedTombstone,
   EmbeddedMemoryError,
   EmbeddedMemoryStorage,
-  migrateLegacyMemorySqlite,
+  type EmbeddedStorageThreadLimits,
   selectSufficientAssertionRefs,
+  WorkerEmbeddedStorage,
   type FactControls,
   type FactControlSnapshot,
   type RestoreWithTombstoneReplayReport,
@@ -169,6 +169,7 @@ import { selectEmbeddingSpace } from './embedding-selection.ts'
 import { SpaceEntityDirectory } from './entity-directory.ts'
 import { MemoryPipelineError } from './errors.ts'
 import { buildObservationRecord } from './observation.ts'
+import { createModelGate } from './model-budget.ts'
 import { MemoryPipeline } from './pipeline.ts'
 import type { MemorySearchRequest, RecallCandidateFilter } from './recall.ts'
 import { describeRetainProjection } from './retain-projection.ts'
@@ -1733,15 +1734,19 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     const target = splitTargetNamespaces(namespaces, defaultScopeForResident(query.resident))
     const principal = this.principalFor(query.resident, namespaces)
     const admission = this.prepareRecallAdmission(namespaces, spec, false)
+    query.signal?.throwIfAborted()
     const result = await this.pipeline.search(principal, {
       namespace: target.primary,
       additional_namespaces: target.additional,
       query: text,
       entities: spec.entities,
       ...productRecallTime(spec, query),
+      // The pipeline takes whole milliseconds, and at least 100 of them.
+      ...(query.deadlineMs === undefined ? {} : { budget: { deadline_ms: Math.max(100, Math.trunc(query.deadlineMs)) } }),
       include_mental_models: false,
       graph_expansion: this.graphExpansionEnabled(),
-    }, { referenceTime: spec.asOf, admitCandidates: admission.admitCandidates, evidenceMode: 'fact' })
+    }, { referenceTime: spec.asOf, admitCandidates: admission.admitCandidates, evidenceMode: 'fact', signal: query.signal })
+    query.signal?.throwIfAborted()
     admission.assertCurrent()
     return rankedMemoryFacts(result.candidates, admission.factsByVersion).slice(0, spec.limit).map(item => item.fact)
   }
@@ -1777,14 +1782,19 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       query: text,
       entities: spec.query.entities,
       ...productRecallTime(spec.query, options),
-      budget: { memory_tokens: spec.tokenBudget },
+      budget: {
+        memory_tokens: spec.tokenBudget,
+        ...(query.deadlineMs === undefined ? {} : { deadline_ms: Math.max(100, Math.trunc(query.deadlineMs)) }),
+      },
       include_mental_models: allowSources,
       graph_expansion: this.graphExpansionEnabled(),
     }, {
       referenceTime: spec.query.asOf,
       admitCandidates: admission.admitCandidates,
       evidenceMode: allowSources ? 'source' : 'fact',
+      signal: query.signal,
     })
+    query.signal?.throwIfAborted()
 
     const eligibleFacts = rankedMemoryFacts(search.candidates, admission.factsByVersion).slice(0, spec.query.limit)
     const factsByVersion = new Map(eligibleFacts.map(({ candidate, fact }) => [candidate.memory_version_id, fact]))
@@ -3909,11 +3919,12 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       }
     }
     const pipeline = this.controller.getPipeline()
-    const [health, localDoctor] = await Promise.all([
+    const [health, localDoctor, backlog] = await Promise.all([
       pipeline.checkHealth(),
       diagnostics ?? null,
+      pipeline.organisingBacklog(this.tenantId),
     ])
-    const canRepairIndexes = !health.components.indexes.ready && pipeline.storage instanceof EmbeddedMemoryStorage
+    const canRepairIndexes = !health.components.indexes.ready && isEmbeddedStorage(pipeline.storage)
     const remediationAction: EngineDoctorRemediationAction = canRepairIndexes
       ? 'reindex_storage'
       : (localDoctor?.remediationAction ?? 'none')
@@ -3954,6 +3965,8 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       },
       ...(retainFlush === undefined ? {} : { retainFlush }),
       remediationAction,
+      ...(backlog.rejectedPieces === 0 ? {} : { rejectedPieces: backlog.rejectedPieces }),
+      ...(backlog.modelBlockedForMs === 0 ? {} : { modelLimitResumesInMs: backlog.modelBlockedForMs }),
     }
   }
 
@@ -4510,14 +4523,39 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
         return this.unloadLocalModelPack()
       case 'reindex_storage': {
         const storage = this.controller.getPipeline().storage
-        if (!(storage instanceof EmbeddedMemoryStorage)) {
+        if (!isEmbeddedStorage(storage)) {
           throw new MemoryPipelineError({ code: 'DEPENDENCY_UNAVAILABLE', message: 'Local index repair requires embedded storage.' })
         }
-        storage.rebuildSearchIndexes()
+        await storage.rebuildSearchIndexes()
         break
       }
+      case 'retry_rejected_pieces':
+        await this.retryRejectedPieces()
+        break
     }
     return this.getEngineStatus()
+  }
+
+  private async retryRejectedPieces(): Promise<void> {
+    const pipeline = this.controller.getPipeline()
+    const limit = pipeline.config.maintenance.max_replay_jobs_per_run
+    const pieces = await pipeline.storage.listRejectedPieces?.(this.tenantId, limit) ?? []
+    const namespaces = [...new Set(pieces.map(piece => piece.namespace))]
+    const result = await pipeline.retryRejectedPieces({
+      tenant_id: this.tenantId,
+      principal_id: 'memory-retry',
+      actor_type: 'service',
+      allowed_namespaces: namespaces,
+      writable_namespaces: namespaces,
+      deletable_namespaces: [],
+      acl_version: 1,
+    })
+    if (result.stopped !== undefined) {
+      throw new MemoryPipelineError({
+        code: result.stopped === 'LLM_NOT_CONFIGURED' ? 'LLM_NOT_CONFIGURED' : 'DEPENDENCY_UNAVAILABLE',
+        message: 'The model could not be asked, so the messages are still not organised. Check the memory model or the hourly limit, then retry.',
+      })
+    }
   }
 
   /** @inheritdoc */
@@ -4525,7 +4563,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     const createdAt = new Date().toISOString()
     const embeddedPath = this.controller.getEmbeddedPath()
     const storage = this.controller.getPipeline().storage
-    if (this.controller.getStorageMode() !== 'embedded' || embeddedPath === undefined || !(storage instanceof EmbeddedMemoryStorage)) {
+    if (this.controller.getStorageMode() !== 'embedded' || embeddedPath === undefined || !isEmbeddedStorage(storage)) {
       return {
         ok: false,
         backupPath: '',
@@ -4723,15 +4761,18 @@ function openEmbeddedStorageSync(
   tenantId: string,
   angularSearch: EmbeddedAngularSearchConfig | undefined,
   sourceSpanMaxCodePoints: number,
+  limits: EmbeddedStorageThreadLimits,
 ): {
   readonly storage: CompleteMemoryStoragePort
+  readonly ready: Promise<void>
   readonly migrationPromise: Promise<MigrationOutcome | undefined>
   readonly close: () => Promise<void>
 } {
-  const storage = createEmbeddedMemoryStorage({ dbPath: embeddedPath, angularSearch, sourceSpanMaxCodePoints })
+  const storage = new WorkerEmbeddedStorage({ dbPath: embeddedPath, angularSearch, sourceSpanMaxCodePoints }, limits)
+  // Queued before any other call, so nothing reads the database ahead of the import.
   const migrationPromise: Promise<MigrationOutcome | undefined> =
     legacySqlitePath !== undefined && resolve(legacySqlitePath) !== resolve(embeddedPath) && existsSync(legacySqlitePath)
-      ? migrateLegacyMemorySqlite(legacySqlitePath, storage, {
+      ? storage.migrateLegacy(legacySqlitePath, {
         tenantId,
         ignoreMissing: true,
       }).then((report): EngineMigrationStatus => ({
@@ -4747,12 +4788,15 @@ function openEmbeddedStorageSync(
 
   return {
     storage,
+    ready: storage.ready(),
     migrationPromise,
-    close: async () => {
-      storage.close()
-      await Promise.resolve()
-    },
+    close: () => storage.close(),
   }
+}
+
+/** Whether the active store is the local SQLite one, on its own thread or given by a storage factory. */
+function isEmbeddedStorage(storage: unknown): storage is EmbeddedMemoryStorage | WorkerEmbeddedStorage {
+  return storage instanceof WorkerEmbeddedStorage || storage instanceof EmbeddedMemoryStorage
 }
 
 /** Optional Host service that stores a change of one profile entry. */
@@ -4863,9 +4907,11 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
   const math = createMemoryMathAdapter()
 
   const host: LocalOwnerHost = ctx
+  const modelGate = createModelGate(pipelineConfig)
   const buildPipelineFor = (storage: CompleteMemoryStoragePort): MemoryPipeline =>
     new MemoryPipeline({
       storage,
+      modelGate,
       models,
       math,
       config: pipelineConfig,
@@ -4907,13 +4953,29 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       return active.pipeline
     }
 
+    const openEmbedded = () => openEmbeddedStorageSync(
+      embeddedPath, legacySqlitePath, tenantId, rawConfig.angularSearch, pipelineConfig.retain.source_span_max_codepoints,
+      {
+        queueLimit: pipelineConfig.runtime.storage_queue_limit,
+        callTimeoutMs: pipelineConfig.runtime.storage_call_timeout_ms,
+        onFailure: (error) => { ctx.logger.warn(`Memory storage failed: ${error.message}`) },
+      },
+    )
+
     let initPromise: Promise<void> = Promise.resolve()
     if (rawConfig.storageFactory === undefined && storageMode === 'embedded') {
-      const opened = openEmbeddedStorageSync(
-        embeddedPath, legacySqlitePath, tenantId, rawConfig.angularSearch, pipelineConfig.retain.source_span_max_codepoints,
-      )
+      const opened = openEmbedded()
       installStorage(opened.storage, opened.close)
-      initPromise = opened.migrationPromise.then((mig) => {
+      // Calls made meanwhile wait in the store's queue. A database that cannot be opened is withdrawn,
+      // so that the failure is reported and Memory Settings can retry it.
+      initPromise = Promise.all([
+        opened.ready.catch(async (error: unknown) => {
+          active = undefined
+          startupFailure = describeStorageFailure(error)
+          await opened.close()
+        }),
+        opened.migrationPromise,
+      ]).then(([, mig]) => {
         migrationStatus = mig
       })
     }
@@ -4969,9 +5031,13 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
         }
         return { storage: new PgStorageAdapter(pgEngine), close: () => pgEngine.close() }
       }
-      const opened = openEmbeddedStorageSync(
-        embeddedPath, legacySqlitePath, tenantId, rawConfig.angularSearch, pipelineConfig.retain.source_span_max_codepoints,
-      )
+      const opened = openEmbedded()
+      try {
+        await opened.ready
+      } catch (error) {
+        await opened.close()
+        throw error
+      }
       const migration = await opened.migrationPromise
       return { storage: opened.storage, migration, close: opened.close }
     }
@@ -5041,7 +5107,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       restoreEmbeddedStorage: (backupPath, manifestTombstones) => changeStorage(async () => {
         await initPromise
         const activeStorage = getPipeline().storage
-        if (storageMode !== 'embedded' || !(activeStorage instanceof EmbeddedMemoryStorage)) {
+        if (storageMode !== 'embedded' || !isEmbeddedStorage(activeStorage)) {
           throw new Error('Local SQLite restore requires an active embedded memory database.')
         }
         if (resolve(activeStorage.getDatabasePath()) !== resolve(embeddedPath)) {
@@ -5052,7 +5118,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
         }
         const staging = await mkdtemp(join(dirname(embeddedPath), '.memory-restore-'))
         try {
-          const latest = activeStorage.closeForRestore()
+          const latest = await activeStorage.closeForRestore()
           try {
             const ledger = new Map<string, DurableEmbeddedTombstone>()
             for (const item of [...manifestTombstones, ...latest.tombstones]) {
@@ -5074,10 +5140,9 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
             await rename(stagedPath, embeddedPath)
             return replay
           } finally {
-            const opened = openEmbeddedStorageSync(
-              embeddedPath, undefined, tenantId, rawConfig.angularSearch, pipelineConfig.retain.source_span_max_codepoints,
-            )
+            const opened = openEmbedded()
             installStorage(opened.storage, opened.close)
+            await opened.ready
           }
         } finally {
           await rm(staging, { recursive: true, force: true })

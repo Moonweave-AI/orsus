@@ -45,6 +45,8 @@ export interface DutyServiceOptions {
   readonly maxConcurrentThreads: number
   /** Maximum memory recall items injected into newly activated threads. */
   readonly memoryRecallLimit: number
+  /** Time memory recall may delay a turn before it starts without recalled memory. */
+  readonly memoryRecallBudgetMs: number
   /** Days to retain duty ledger entries before pruning. */
   readonly ledgerRetentionDays: number
   /**
@@ -83,6 +85,13 @@ interface ExecutionRefused {
 type ExecutionWithheld =
   | ExecutionRefused
   | { readonly stage: 'rule-filter'; readonly rule: Exclude<RuleFilterResult, { outcome: 'pass' }> }
+
+/** Withholds a delivery whose caller cancelled it while it was being admitted. */
+function cancelledDelivery(signal: AbortSignal | undefined): ExecutionRefused | undefined {
+  return signal?.aborted === true
+    ? { stage: 'execute', reason: 'lifecycle', message: 'The delivery was cancelled before the turn started.' }
+    : undefined
+}
 
 /** Implementation of the duty service and admission pipeline. */
 export class DutyServiceImpl implements DutyService, DutyRuleState {
@@ -508,11 +517,13 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       return { decision: 'dropped', eventId: event.id, reason: 'triage-noop', message: 'Duty admission is shutting down.' }
     }
     this.mirrorToProactiveBus(event)
-    const delivery = this.deliverEvent(event)
+    const delivery = this.deliverEvent(event, options?.signal)
     this.deliveries.add(delivery)
     try {
       const decision = await delivery
-      if (decision.decision === 'deferred' && options === undefined) this.scheduleDeferredRedelivery(event, decision.until)
+      if (decision.decision === 'deferred' && options?.deferredRedelivery !== 'caller') {
+        this.scheduleDeferredRedelivery(event, decision.until)
+      }
       return decision
     } finally {
       this.deliveries.delete(delivery)
@@ -611,12 +622,18 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     const pending: PendingActivation = { residentId, dedupeKey: messageId, topicKey, dayKey }
     this.pendingActivations.add(pending)
     let queued: { readonly decision: 'activated' | 'coalesced'; readonly sessionId: Agent['id'] } | { readonly withheld: ExecutionWithheld }
+    let withoutMemory: true | undefined
     try {
       const agent = await this.residents.openThread(residentId, topicKey)
-      const recalled = await recallForThread(agent, residentId, message.content, this.memory, this.options.memoryRecallLimit)
+      const recalled = await recallForThread(
+        agent, residentId, message.content, this.memory, this.options.memoryRecallLimit,
+        { budgetMs: this.options.memoryRecallBudgetMs, signal: message.signal },
+      )
+      withoutMemory = recalled.withoutMemory
       // The thread open and recall may take time, so every check runs again before the message is queued.
-      const result = queueOnThread(agent, this.withVerifiedChatTrust(message, resident.charter.personaPage.spaceId), recalled,
-        thread => this.checkDirectDelivery(message, resident.charterRevision, pending, thread))
+      const result = queueOnThread(agent, this.withVerifiedChatTrust(message, resident.charter.personaPage.spaceId),
+        recalled.message, thread => cancelledDelivery(message.signal)
+          ?? this.checkDirectDelivery(message, resident.charterRevision, pending, thread))
       queued = 'withheld' in result ? result : { decision: result.decision, sessionId: agent.id }
       if (!('withheld' in queued)) {
         // Charge the queued message even if the subsequent ledger write fails.
@@ -636,10 +653,13 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     stageOutcomes.execute = {
       status: decision === 'coalesced' ? 'coalesce' : 'pass', detail: `Topic ${topicKey} on session ${sessionId}`,
     }
-    return finish({ decision, route: 'direct-message', eventId, residentId, topicKey, sessionId })
+    const recorded = await finish({ decision, route: 'direct-message', eventId, residentId, topicKey, sessionId })
+    return withoutMemory === true && (recorded.decision === 'activated' || recorded.decision === 'coalesced')
+      ? { ...recorded, withoutMemory }
+      : recorded
   }
 
-  private async deliverEvent(submitted: TriggerEvent): Promise<AdmissionDecision> {
+  private async deliverEvent(submitted: TriggerEvent, signal?: AbortSignal): Promise<AdmissionDecision> {
     const startTimeMs = this.options.clock.now().getTime()
     const stageOutcomes: Record<string, StageRecord> = {}
 
@@ -684,7 +704,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
     // Process first candidate (or evaluate across candidates)
     const candidate = candidates[0] as CandidateDuty
-    const decision = await this.evaluateCandidate(submitted, candidate, stageOutcomes, startTimeMs)
+    const decision = await this.evaluateCandidate(submitted, candidate, stageOutcomes, startTimeMs, signal)
     return decision
   }
 
@@ -693,6 +713,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     candidate: CandidateDuty,
     stageOutcomes: Record<string, StageRecord>,
     startTimeMs: number,
+    signal: AbortSignal | undefined,
   ): Promise<AdmissionDecision> {
     const { residentId, duty } = candidate
     let resident: ReturnType<ResidentService['get']> | undefined
@@ -870,7 +891,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
         return executeAdmission<ExecutionWithheld>(
           deliveredEvent, residentId, fresh, topicKey, this.residents, ownContext ? undefined : this.memory, this.options.memoryRecallLimit,
           admitted.experiment,
-          agent => this.checkDelivery(deliveredEvent, revision, pending, agent),
+          agent => cancelledDelivery(signal) ?? this.checkDelivery(deliveredEvent, revision, pending, agent),
+          { budgetMs: this.options.memoryRecallBudgetMs, signal },
         )
       })
       if (hooked.kind === 'rejected') {
@@ -904,7 +926,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       detail: `Topic ${executionDecision.topicKey} on session ${executionDecision.sessionId}`,
     }
 
-    await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, executionDecision, triageRef)
+    const { withoutMemory: _transient, ...recorded } = executionDecision
+    await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, recorded, triageRef)
     return executionDecision
   }
 

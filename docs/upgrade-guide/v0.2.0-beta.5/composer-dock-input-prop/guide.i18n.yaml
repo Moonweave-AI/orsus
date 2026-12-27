@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.5/composer-dock-input-prop/guide.md
+/:
+  en: e69efc5470bd6b51
+  zh: 3a165165d9b31ed0
+/read-the-draft-in-composer-dock-entries-through-useinput:
+  en: b08341db63358a57
+  zh: 5bdebe9a5c40b957
+/read-the-draft-in-composer-dock-entries-through-useinput/change:
+  en: bc27bba5f68089b6
+  zh: 304006cf5b158a0c
+/read-the-draft-in-composer-dock-entries-through-useinput/migration:
+  en: 13b9bc3e9c8f5f1d
+  zh: 12f12679b7331f5c

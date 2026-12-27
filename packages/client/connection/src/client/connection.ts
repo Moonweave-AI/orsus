@@ -59,7 +59,8 @@ export interface ConnectionSinks {
  * One long-lived source defining a Connection generation. The source must
  * attach its incremental listeners before calling `ready`, then remain pending
  * until the generation is lost or `signal` aborts. On abort it must stop
- * delivery, release its resources, and settle before a replacement can start.
+ * delivery and release its resources; a replacement starts without waiting for
+ * it to settle.
  * @param signal - cancellation for the current generation.
  * @param ready - one-shot report that incremental delivery is attached.
  * @returns a promise settling only when this generation ends or fails.
@@ -120,15 +121,21 @@ export class ConnectionController {
     this.retryDelay?.abort(MANUAL_RECONNECT)
   }
 
+  /** The browser reports network access: attempt at once unless a generation is established. */
+  resume(): void {
+    if (!this.networkAvailable) this.setNetworkAvailable(true)
+    else if (this.lastState !== undefined && this.lastState !== 'connected') this.reconnect()
+  }
+
   /**
-   * Suspend automatic retries while offline and restart backoff when the network returns.
+   * Suspend automatic retries while offline and attempt at once when the network returns.
    * @param available - whether the browser reports network access.
    */
   setNetworkAvailable(available: boolean): void {
     if (this.networkAvailable === available) return
     this.networkAvailable = available
     this.attempt = 0
-    this.immediateRetry = false
+    this.immediateRetry = available
     if (!this.running) return
     this.emitState(available ? 'connecting' : 'disconnected')
     if (!this.isRunning()) return
@@ -219,30 +226,27 @@ export class ConnectionController {
         resolveReady(host)
       }
 
-      const failed = new Promise<void>((resolve) => {
-        const settle = (): void => {
-          if (gen === this.generation && !ac.signal.aborted) ac.abort()
-          resolve()
-        }
-        void Promise.resolve()
-          .then(() => this.source(ac.signal, reportReady))
-          .then(
-            () => {
-              const error = new Error('connection generation ended')
-              if (!sourceReady) rejectReady(error)
-              rejectSourceLost(error)
-              settle()
-            },
-            (error: unknown) => {
-              const failure = error instanceof Error
-                ? error
-                : new Error('connection generation failed', { cause: error })
-              if (!sourceReady) rejectReady(failure)
-              rejectSourceLost(failure)
-              settle()
-            },
-          )
-      })
+      const settle = (): void => {
+        if (gen === this.generation && !ac.signal.aborted) ac.abort()
+      }
+      void Promise.resolve()
+        .then(() => this.source(ac.signal, reportReady))
+        .then(
+          () => {
+            const error = new Error('connection generation ended')
+            if (!sourceReady) rejectReady(error)
+            rejectSourceLost(error)
+            settle()
+          },
+          (error: unknown) => {
+            const failure = error instanceof Error
+              ? error
+              : new Error('connection generation failed', { cause: error })
+            if (!sourceReady) rejectReady(failure)
+            rejectSourceLost(failure)
+            settle()
+          },
+        )
 
       try {
         const host = await Promise.race([
@@ -260,7 +264,8 @@ export class ConnectionController {
         if (!ac.signal.aborted) ac.abort(error)
       }
 
-      await failed
+      // A dropped generation is not awaited: a source stuck on a silent carrier must not hold back its replacement.
+      await waitForAbort(ac.signal)
       if (!this.isRunning()) return
       if (manualAttempt) this.attempt = 0
       retry = true

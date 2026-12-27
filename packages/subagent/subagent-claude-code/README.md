@@ -153,7 +153,7 @@ Independent of the parent request cache. Reuse depends only on Claude Code's own
 
 #### What the model sees
 
-Through `orsus-tool-subagent`, the parent model first receives a child id, then the final Claude Code answer or a failure notice with its stop reason and safe diagnostic. Diagnostics contain only fixed stage, category, and observed protocol or process facts. Product reasoning, intermediate messages, tool activity, stderr, usage, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session.
+Through `orsus-tool-subagent`, the parent model first receives a child id, then the final Claude Code answer or a failure notice with its stop reason and safe diagnostic. Diagnostics contain fixed stage, category, and observed protocol or process facts. A failed start or early exit is named `not-installed`, `too-old`, `sign-in`, `process-start` (with the operating system's `code`), or `process`, and ends with at most eight lines of the CLI's error output with secrets replaced; a missing working folder is `configuration`. Product reasoning, intermediate messages, tool activity, usage, product identifiers, commands, paths, and raw protocol payloads are not copied into the parent Session.
 
 #### Token effect
 

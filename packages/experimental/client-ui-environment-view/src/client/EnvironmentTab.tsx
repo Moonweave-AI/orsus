@@ -17,12 +17,13 @@ import { ComputerSetup, NetworkLine } from './DeskOptions.tsx'
 import { DeskStrip } from './DeskStrip.tsx'
 import { deskTitle } from './desk-title.ts'
 import { DockChip } from './DockChip.tsx'
+import { HOST_DESKTOP_NOTICES } from './host-desktop-notices.ts'
 import { MIN_CONVERSATION_COLUMN_PX } from './dock-layout.ts'
 import { FULL_SCREEN_OFF, hasNativeSignIn, type EnvironmentViewModel, type EnvironmentViewState, type FocusedStepFrame } from './model.ts'
 import type { EnvironmentViewKey, NS } from './locales.ts'
 import { ScreencastSurface } from './ScreencastSurface.tsx'
 import { signInSite, SignInViewportSlot } from './SignInHandoffBanner.tsx'
-import { SshProfileModal, type EnvironmentTranslate } from './SshProfileModal.tsx'
+import { SshHostStatus, SshProfileModal, sshProblemText, type EnvironmentTranslate } from './SshProfileModal.tsx'
 import type { SshProfilesRemote } from './ssh-profiles.ts'
 import type { VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
 import { VncSurface, type VncViewerFactory } from './VncSurface.tsx'
@@ -412,7 +413,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
                   data-target-kind={target.kind}
                   data-active={target.active ? '' : undefined}
                   data-health={target.health}
-                  disabled={state.controlBusy || target.active}
+                  disabled={state.controlBusy || (target.active && !(target.kind === 'ssh' && target.health === 'offline'))}
                   onClick={() => { void model.switchTarget(target.id) }}
                 >
                   <span className={css.targetDot} aria-hidden="true" />
@@ -646,14 +647,28 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
 
   const handleConnectSshProfile = async (profileId: string): Promise<void> => {
     if (sshProfiles?.bindSession !== undefined) {
-      if (await sshProfiles.bindSession(props.sessionId, profileId) === 'queued') throw new Error(t('ssh.queued'))
+      const followed = model.followSshConnect()
+      try {
+        if (await sshProfiles.bindSession(props.sessionId, profileId) === 'queued') throw new Error(t('ssh.queued'))
+      } finally {
+        void followed()
+      }
       await model.refreshControlPlane(true)
       model.reload()
       return
     }
     const failure = await model.switchTarget(`ssh:${profileId}`)
-    if (failure !== undefined) throw new Error(failure)
+    if (failure !== undefined) throw typeof failure === 'string' ? new Error(failure) : failure
   }
+
+  // The host being connected, else the one in use.
+  const sshTarget = controlPlane?.targets.find(target => target.setup !== undefined)
+    ?? (activeTarget?.kind === 'ssh' ? activeTarget : undefined)
+  const sshStatus = sshTarget === undefined ? null : (
+    <SshHostStatus target={sshTarget} t={translate} className={css.notice}
+      onCancel={sshProfiles?.cancelConnect === undefined ? undefined
+        : () => { void sshProfiles.cancelConnect?.(sshTarget.label).then(() => model.refreshControlPlane(true)) }} />
+  )
 
   if (environment === null || surfaces.length === 0) {
     const emptyBody = environment === null ? t('empty.body') : t('noDisplay.body')
@@ -696,6 +711,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         )}
         {deskFailure}
         {networkLine}
+        {sshStatus}
         {renderRecordedStepBanner()}
         {viewingThisComputer ? (
           renderThisComputerCard(true)
@@ -718,7 +734,8 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     : state.notice === 'browsing-failed' ? t('web.error')
       : state.notice === 'takeover-failed' ? t('error.takeover')
         : state.notice === 'takeover-active' ? t('error.takeoverActive')
-          : state.notice === 'switch-failed' ? t('targets.switchFailed')
+          : state.notice === 'switch-failed'
+            ? state.switchFailure === undefined ? t('targets.switchFailed') : sshProblemText(translate, state.switchFailure)
             : state.notice === 'container-failed' ? t('container.actionFailed')
               : state.notice === 'pause-failed' ? t('pause.failed')
                 : returnError
@@ -866,11 +883,10 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     : ended ? taskFinished ? 'success' : undefined
       : controlling ? 'info' : takenOver || state.paused || stepInActive ? 'warning' : agentBusy ? 'info' : undefined
 
-  const hostDesktopNotice = state.hostDesktopStatus?.code === 'HOST_SCREEN_PERMISSION_REQUIRED'
-    ? t('dockSize.hostPermissionRequired')
-    : state.hostDesktopStatus?.code === 'HOST_SCREEN_UNAVAILABLE'
-      ? t('dockSize.hostUnavailable')
-      : undefined
+  const hostDesktopCode = state.hostDesktopStatus?.code
+  const hostDesktopNotice = hostDesktopCode === undefined || hostDesktopCode === 'HOST_SCREEN_READY'
+    ? undefined
+    : t(HOST_DESKTOP_NOTICES[hostDesktopCode])
 
   return (
     <section
@@ -910,6 +926,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       {notice !== undefined && <p className={css.notice} role="status">{notice}</p>}
       {deskFailure}
       {networkLine}
+      {sshStatus}
       {renderRecordedStepBanner()}
       <div ref={stageRef} className={css.stage} data-control-glow={controlGlow} data-native-signin={signingIn || undefined}>
         {signingIn ? null : blankTab ? (

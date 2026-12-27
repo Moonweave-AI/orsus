@@ -295,6 +295,73 @@ describe('connection client apply', () => {
     }
   })
 
+  it('announces a lost connection only once it has lasted the notice time', async () => {
+    vi.useFakeTimers()
+    const browser = new BrowserNetworkProbe()
+    vi.stubGlobal('window', browser)
+    ;(globalThis as Win).location = { hostname: 'localhost' }
+    const handle = await mount()
+    handle.registerGenerationSource((signal, ready) => new Promise<void>((resolve) => {
+      ready({ home: '/h' })
+      signal.addEventListener('abort', () => { resolve() }, { once: true })
+    }))
+    const reported: Array<ConnectionState | undefined> = []
+    const loop = handle.start({ onStateChange: (state) => { reported.push(state) } }, { lossNoticeMs: 3_000 })
+    const states: Array<ConnectionState | undefined> = []
+    const unsubscribe = handle.state.subscribe(() => { states.push(handle.state.getSnapshot()) })
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      browser.setOnline(false)
+      await vi.advanceTimersByTimeAsync(2_000)
+      // The loop and its owner learn of the loss at once; the page's readers do not yet.
+      expect(reported.at(-1)).toBe('disconnected')
+      expect(handle.generation.getSnapshot()).toBeUndefined()
+      browser.setOnline(true)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(states).toEqual(['connected'])
+
+      browser.setOnline(false)
+      await vi.advanceTimersByTimeAsync(2_999)
+      expect(handle.state.getSnapshot()).toBe('connected')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(states).toEqual(['connected', 'disconnected'])
+    } finally {
+      unsubscribe()
+      loop.stop()
+    }
+  })
+
+  it.each([
+    { trigger: 'an online event during back-off', wake: (browser: BrowserNetworkProbe) => { browser.setOnline(true) }, after: 0 },
+    {
+      trigger: 'a clock that jumped over a sleep',
+      wake: () => { vi.setSystemTime(Date.now() + 600_000) }, after: 5_000,
+    },
+  ])('attempts at once after $trigger', async ({ wake, after }) => {
+    vi.useFakeTimers()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const browser = new BrowserNetworkProbe()
+    vi.stubGlobal('window', browser)
+    ;(globalThis as Win).location = { hostname: 'localhost' }
+    const handle = await mount()
+    let calls = 0
+    handle.registerGenerationSource(() => {
+      calls++
+      return Promise.reject(new Error('unreachable'))
+    })
+    const loop = handle.start({}, { backoffBaseMs: 3_600_000, backoffMaxMs: 3_600_000 })
+    try {
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(calls).toBe(1)
+      wake(browser)
+      await vi.advanceTimersByTimeAsync(after)
+      expect(calls).toBe(2)
+    } finally {
+      loop.stop()
+      warnSpy.mockRestore()
+    }
+  })
+
   it('feeds browser offline and online events into the owned retry loop', async () => {
     vi.useFakeTimers()
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0)
@@ -317,6 +384,7 @@ describe('connection client apply', () => {
       backoffFactor: 2,
       backoffMaxMs: 1_000,
       generationReadyTimeoutMs: 500,
+      lossNoticeMs: 0,
     })
     try {
       await vi.advanceTimersByTimeAsync(0)
@@ -330,9 +398,7 @@ describe('connection client apply', () => {
 
       browser.setOnline(true)
       expect(handle.state.getSnapshot()).toBe('connecting')
-      await vi.advanceTimersByTimeAsync(49)
-      expect(calls).toBe(1)
-      await vi.advanceTimersByTimeAsync(1)
+      await vi.advanceTimersByTimeAsync(0)
       expect(calls).toBe(2)
       expect(handle.state.getSnapshot()).toBe('connected')
       expect(states).toEqual(['connected', 'disconnected', 'connecting', 'connected'])
@@ -416,6 +482,7 @@ describe('connection client apply', () => {
       backoffFactor: 2,
       backoffMaxMs: 80,
       generationReadyTimeoutMs: 500,
+      lossNoticeMs: 0,
     })
     try {
       await vi.waitFor(() => { expect(handle.state.getSnapshot()).toBe('connected') })
@@ -580,10 +647,9 @@ describe('connection client apply', () => {
     try {
       await expect(handle.rpc.call('/api', 'goals/create', {}, abort.signal))
         .rejects.toThrow('HTTP 503')
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        'api/goals/create',
-        expect.objectContaining({ signal: abort.signal }),
-      )
+      const sent = vi.mocked(globalThis.fetch).mock.calls[0]?.[1]?.signal
+      abort.abort()
+      expect(sent?.aborted).toBe(true)
 
       ;(globalThis as Win).location = { hostname: 'localhost', origin: 'null' }
       globalThis.fetch = vi.fn().mockResolvedValue(Response.json({
@@ -594,7 +660,7 @@ describe('connection client apply', () => {
       await expect(handle.rpc.call('/api', 'goals/create', {})).rejects.toThrow('rpcId mismatch')
       const fetch = vi.mocked(globalThis.fetch)
       expect(fetch.mock.calls[0]?.[0]).toEqual('api/goals/create')
-      expect(fetch.mock.calls[0]?.[1]).not.toHaveProperty('signal')
+      expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false)
 
       const respond = (result: unknown): void => {
         globalThis.fetch = async (_input: URL | RequestInfo, init?: RequestInit) => {

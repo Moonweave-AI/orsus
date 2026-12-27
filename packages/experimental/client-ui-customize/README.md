@@ -70,6 +70,7 @@ Open **Skills** on an installed plugin to count and read visible bundled instruc
 |---|---|
 | [`src/client/index.ts`](src/client/index.ts) | Registers the panels, settings sections, sidebar entries, breadcrumbs, and `ctx.pluginNavigation` |
 | [`src/client/controller.ts`](src/client/controller.ts) | Customize model and commands over the store |
+| [`src/client/directory/shared-directory.ts`](src/client/directory/shared-directory.ts) | One `integrations.directory` read shared by all parts of the plugin, kept while the Host reports changes |
 | [`src/client/settings-controller.ts`](src/client/settings-controller.ts) | Settings model and commands over the store |
 | [`src/client/Customize.tsx`](src/client/Customize.tsx) | Plugins page: tabs, search, filters, routes, and dialogs |
 | [`src/client/directory/`](src/client/directory) | Apps tab, app page, connect dialog, Settings › Apps, and the `integrations` data source |
@@ -78,9 +79,12 @@ Open **Skills** on an installed plugin to count and read visible bundled instruc
 | [`src/client/Automations.tsx`](src/client/Automations.tsx) | Automations page |
 | [`src/client/automations/`](src/client/automations) | Create page with templates and agent drafts, rule page, run history, and webhook secret |
 | [`src/client/reminders.ts`](src/client/reminders.ts) | Session reminders read from the Schedule Remote |
+| [`src/client/BrandAppMark.tsx`](src/client/BrandAppMark.tsx) | App logos: drawings from `brand-artwork.json` and `brand-ink-marks.tsx`, else the `AppMark` of `client-ui-primitives` |
 | [`src/client/InternetInstallDialog.tsx`](src/client/InternetInstallDialog.tsx) | Add-from-internet and add-marketplace dialogs |
 | [`src/client/types.ts`](src/client/types.ts) | Entity types merged into `WorkspaceKinds` |
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese copy |
+
+The `mark` of an app or catalogue entry names its logo. A logo that `simple-icons` lacks is an own vector drawing after the maker's published logo, on a 24-unit grid without text elements, scripts, or outside links. Logos that are black in the original take the text colour, so they stay visible in dark mode. A standard without a logo keeps a `generic:*` symbol. The logos identify the products and belong to their owners.
 
 </details>
 

@@ -10,7 +10,7 @@ import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types
 import type { GroupEntity, MessageEntity, PersonEntity } from '../src/kinds.ts'
 import { createMessagesRailState } from '../src/messages/rail-state.ts'
 import { MessagesBadge, MessagesNewSheetOverlay, MessagesSidebarView } from '../src/messages/MessagesSidebarView.tsx'
-import { MessagesPage } from '../src/messages/MessagesPage.tsx'
+import { MessagesPage, needTitlesOf } from '../src/messages/MessagesPage.tsx'
 import type { ActFn } from '../src/messages/types.ts'
 import { en } from '../src/messages/locales.ts'
 
@@ -261,6 +261,22 @@ describe('the sidebar rail keys and rows', () => {
     expect(act).toHaveBeenCalledWith('setGroupPreference', { id: 'g1', pinned: true })
   })
 
+  it('previews an Agent\'s line about a turn that ended early in the reader\'s language', () => {
+    const railState = createMessagesRailState()
+    const stopped = message('stopped', { from: 'atlas', at: 5, text: 'Reply was cancelled before completion.' })
+    render(
+      <MessagesSidebarView
+        t={t} self={SELF} activePanelId={HOME_PANEL} panelId={MESSAGES_PANEL}
+        railState={railState} act={vi.fn()} onOpenChannel={vi.fn()}
+        useGroups={bindSnapshotSelector(createSnapshotStore(kindView(GROUPS)))}
+        useMessages={bindSnapshotSelector(createSnapshotStore(kindView([stopped])))}
+        usePeople={bindSnapshotSelector(createSnapshotStore(kindView(PEOPLE)))}
+        useRailState={bindSnapshotSelector(railState)}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Release squad' }).textContent).toContain(en['turnNotice.cancelled'])
+  })
+
   it('selects no row for a conversation that no longer exists', () => {
     mount({ active: MESSAGES_PANEL, selected: 'gone' })
     for (const name of ['Release squad', 'Ops', 'g3']) {
@@ -283,4 +299,36 @@ it('selects nothing on Messages before there is any conversation, with the Inbox
     />,
   )
   expect(screen.getByText(en.noConversationsYet)).toBeTruthy()
+})
+
+describe('the preview of a direct message that needs the viewer', () => {
+  afterEach(() => { document.documentElement.lang = '' })
+
+  it('names a gated tool in the reader\'s language instead of the stored approval title', () => {
+    document.documentElement.lang = 'zh'
+    const item = { status: 'open', kind: 'approval', agent: 'atlas', title: 'Approve bash', toolCall: { toolName: 'bash' } }
+    expect(needTitlesOf([item] as never).get('atlas')).not.toMatch(/Approve|^bash$/u)
+  })
+})
+
+describe('before the conversations have arrived', () => {
+  it.each([
+    { status: 'idle' as const, note: en.loadingMessages },
+    { status: 'loading' as const, note: en.loadingMessages },
+    { status: 'error' as const, note: en.couldNotLoadMessages },
+  ])('does not read a $status list as having no conversations', ({ status, note }) => {
+    const railState = createMessagesRailState()
+    const groups = createSnapshotStore<KindView<GroupEntity>>({ ...kindView<GroupEntity>([]), status })
+    render(
+      <MessagesSidebarView
+        t={t} self={SELF} activePanelId={HOME_PANEL} panelId={MESSAGES_PANEL} dismissDrawer={vi.fn()} railState={railState}
+        act={vi.fn<ActFn>()} onOpenChannel={vi.fn()} {...makeHooks(railState)} useGroups={bindSnapshotSelector(groups)}
+      />,
+    )
+    expect(screen.queryByText(en.noConversationsYet)).toBeNull()
+    expect(screen.getByRole('status').getAttribute('aria-label') ?? screen.getByRole('status').textContent).toBe(note)
+
+    act(() => { groups.set(kindView<GroupEntity>([])) })
+    expect(screen.getByText(en.noConversationsYet)).toBeTruthy()
+  })
 })

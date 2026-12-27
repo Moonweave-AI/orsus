@@ -7,6 +7,7 @@
  */
 
 import type {} from '@moonweaveai/orsus-api-session-controller/remote-events'
+import type {} from '@moonweaveai/orsus-client-hmr/types'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {} from '@moonweaveai/orsus-account/types'
 import type {} from '@moonweaveai/orsus-permission-presets/types'
@@ -33,6 +34,8 @@ export const API_REMOTE_FORWARDED_EVENTS = [
   { event: 'api-session/error', mode: 'emit', resources: { session: (sessionId): SessionId => sessionId } },
   { event: 'api-session/removed', mode: 'emit', resources: { session: (sessionId): SessionId => sessionId } },
   { event: 'api-session/status', mode: 'emit', resources: { session: (sessionId): SessionId => sessionId } },
+  { event: 'client-hmr/graph-changed', mode: 'emit' },
+  { event: 'client-hmr/rebuilt', mode: 'emit' },
   { event: 'commands/change', mode: 'emit' },
   { event: 'orsus-account/session-expired', mode: 'emit' },
   { event: 'orsus-account/model-sign-in-required', mode: 'emit' },

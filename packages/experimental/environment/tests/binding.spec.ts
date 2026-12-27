@@ -147,6 +147,7 @@ describe('environment binding', () => {
     const container = formatEnvironment({ ...disabled, isolation: 'container' })
     expect(container).toContain('Network egress: disabled (0 allowed, 0 denied domains).')
     expect(container).not.toContain('unrestricted')
+    expect(formatEnvironment({ ...disabled, notice: 'This server serves files only.' })).toContain('This server serves files only.')
   })
 
   it('names the four modes', () => {

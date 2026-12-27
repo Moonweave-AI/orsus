@@ -542,9 +542,8 @@ describe('JsonlSessionPersistence: stored-format refusals', () => {
   })
   afterEach(async () => { await ctx.fiber.dispose() })
 
-  it('propagates a non-format header failure from stat and list unchanged', async () => {
-    // Only foreign-version refusals are enriched (stat) or skipped (list);
-    // any other header failure stays fail-loud on both paths.
+  it('propagates a non-format header failure from stat and reports the entry from list', async () => {
+    // Only foreign-version refusals are enriched (stat); a listing leaves the entry out and names it.
     const id = SessionId('retired-policy-header')
     const path = rawLogPath(root, '/work', id)
     await mkdir(dirname(path), { recursive: true })
@@ -558,7 +557,8 @@ describe('JsonlSessionPersistence: stored-format refusals', () => {
     }
     await writeFile(path, `${JSON.stringify(line)}\n`)
     await expect(ctx.sessionPersistence.stat(id)).rejects.toThrow('retired policy baseline fields')
-    await expect(ctx.sessionPersistence.list()).rejects.toThrow('retired policy baseline fields')
+    expect(await ctx.sessionPersistence.list()).toEqual([])
+    expect(ctx.sessionPersistence.problems()).toEqual([{ path, reason: 'damaged', sessionId: id }])
   })
 
   it('refuses a structurally foreign future header as unsupported, not corrupt or absent', async () => {
@@ -1284,7 +1284,11 @@ describe('JsonlSessionPersistence: immutable format generations', () => {
     expect(missing?.revision).not.toBe(present?.revision)
     expect((await ctx.sessionPersistence.stat(parent.id))?.revision).toBe(missing?.revision)
     statFailure.error = Object.assign(new Error('member denied'), { code: 'EACCES' })
-    await expect(ctx.sessionPersistence.stat(parent.id)).rejects.toBe(statFailure.error)
+    const denied = await ctx.sessionPersistence.stat(parent.id)
+    expect(denied?.revision).not.toBe(present?.revision)
+    expect(denied?.revision).not.toBe(missing?.revision)
+    statFailure.path = dirname(historicalLogPath(root, child.cwd, child.id))
+    expect((await ctx.sessionPersistence.stat(parent.id))?.revision).toBe(present?.revision)
   })
 
   it('surfaces source-read storage faults and aborts unwrapped during migration', async () => {
@@ -2047,7 +2051,7 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
     discovery.mockRestore()
   })
 
-  it('surfaces non-ENOENT stat failures during listing', async () => {
+  it('reports an artifact whose stat fails during listing and keeps the listing', async () => {
     const persistence = ctx.sessionPersistence as unknown as {
       listArtifacts(): Promise<Array<{ header: SessionHeader; path: string }>>
     }
@@ -2056,7 +2060,10 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
       path: `${root}\0snapshot-stat-failure`,
     }])
 
-    await expect(ctx.sessionPersistence.list()).rejects.toThrow(/null bytes/)
+    await expect(ctx.sessionPersistence.list()).resolves.toEqual([])
+    expect(ctx.sessionPersistence.problems()).toEqual([
+      { path: `${root}\0snapshot-stat-failure`, reason: 'io', sessionId: 'snapshot-stat-failure' },
+    ])
     discovery.mockRestore()
   })
 
@@ -2106,7 +2113,7 @@ describe('JsonlSessionPersistence: durability and crash semantics', () => {
     queueMicrotask(() => { controller.abort(reason) })
 
     await expect(pending).rejects.toBe(reason)
-    expect(discovery).toHaveBeenCalledWith(controller.signal)
+    expect(discovery).toHaveBeenCalledWith(controller.signal, [])
   })
 })
 
@@ -2639,7 +2646,7 @@ describe('JsonlSessionPersistence: edge cases', () => {
     expect((await readAll(ctx.sessionPersistence, m.id)).events).toEqual(oneTurnLog())
   })
 
-  it('rejects the obsolete flat-file layout instead of ignoring stored sessions', async () => {
+  it('refuses the obsolete flat-file layout and reports it instead of ignoring stored sessions', async () => {
     const m = meta('legacy-flat', '/legacy')
     const project = projectDir(root, m.cwd)
     const path = join(project, `${encodeSegment(m.id)}.jsonl`)
@@ -2651,7 +2658,9 @@ describe('JsonlSessionPersistence: edge cases', () => {
     ].join('\n'))
 
     await expect(ctx.sessionPersistence.open(m.id, 'read')).rejects.toThrow(/unsupported flat-file layout/)
-    await expect(ctx.sessionPersistence.list()).rejects.toThrow(/unsupported flat-file layout/)
+    await writeLog(ctx.sessionPersistence, meta('beside-legacy', '/other'), oneTurnLog())
+    expect((await ctx.sessionPersistence.list()).map(s => s.header.id)).toEqual(['beside-legacy'])
+    expect(ctx.sessionPersistence.problems()).toEqual([{ path, reason: 'legacy-layout' }])
   })
 
   it('rejects a compressed obsolete flat-file artifact during targeted lookup', async () => {
@@ -2664,7 +2673,7 @@ describe('JsonlSessionPersistence: edge cases', () => {
     await expect(ctx.sessionPersistence.open(m.id, 'read')).rejects.toThrow(/unsupported flat-file layout/)
   })
 
-  it('list skips empty and non-header session logs (metadata-only read)', async () => {
+  it('list leaves out empty and non-header session logs and names each (metadata-only read)', async () => {
     // A real session…
     await writeLog(ctx.sessionPersistence, meta('real', '/p'), oneTurnLog())
     // …alongside junk session directories whose fixed transcript is empty or
@@ -2673,6 +2682,7 @@ describe('JsonlSessionPersistence: edge cases', () => {
       ['empty', ''],
       ['notheader', '{"type":"turn/start"}\n'],
       ['badjson', 'not json at all\n'],
+      ['zeros', '\0'.repeat(4096)],
     ] as const) {
       const path = rawLogPath(root, undefined, SessionId(id))
       await mkdir(sessionDir(root, undefined, SessionId(id)), { recursive: true })
@@ -2681,6 +2691,11 @@ describe('JsonlSessionPersistence: edge cases', () => {
 
     const ids = (await ctx.sessionPersistence.list()).map(s => s.header.id).sort()
     expect(ids).toEqual(['real'])
+    const reasons = () => Object.fromEntries(ctx.sessionPersistence.problems().map(item => [String(item.sessionId), item.reason] as const))
+    expect(reasons()).toEqual({ empty: 'empty', notheader: 'damaged', badjson: 'damaged', zeros: 'damaged' })
+    // A second listing answers from the header cache and reports the same.
+    await ctx.sessionPersistence.list()
+    expect(reasons()).toEqual({ empty: 'empty', notheader: 'damaged', badjson: 'damaged', zeros: 'damaged' })
   })
 
   it('list reads a header line longer than the 8KB read chunk', async () => {
@@ -2708,12 +2723,13 @@ describe('JsonlSessionPersistence: edge cases', () => {
       .toThrow(/retired policy baseline fields/)
   })
 
-  it('list rejects a header whose cwd does not identify its physical log', async () => {
+  it('list leaves out a header whose cwd does not identify its physical log', async () => {
     const m = meta('misplaced', '/stored')
     await writeLog(ctx.sessionPersistence, m, oneTurnLog())
     await rewriteHeader(rawLogPath(root, m.cwd, m.id), (header) => { header.cwd = '/elsewhere' })
 
-    await expect(ctx.sessionPersistence.list()).rejects.toThrow(/and cwd identify/)
+    expect(await ctx.sessionPersistence.list()).toEqual([])
+    expect(ctx.sessionPersistence.problems()).toEqual([{ path: rawLogPath(root, m.cwd, m.id), reason: 'misplaced', sessionId: m.id }])
   })
 
   it('accepts an alternate project path only when it identifies the same physical log', async () => {
@@ -2732,7 +2748,7 @@ describe('JsonlSessionPersistence: edge cases', () => {
     expect((await ctx.sessionPersistence.list()).map(s => s.header.id)).toContain(m.id)
   })
 
-  it('list rejects a session header whose id cannot name a storage path', async () => {
+  it('list leaves out a session header whose id cannot name a storage path', async () => {
     const dir = join(projectDir(root, undefined), 'invalid-id')
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, generationLogFilename(SESSION_FORMAT_VERSION, 'none')), JSON.stringify({
@@ -2740,10 +2756,11 @@ describe('JsonlSessionPersistence: edge cases', () => {
       isSeeded: false, delegationDepth: 0,
     }) + '\n')
 
-    await expect(ctx.sessionPersistence.list()).rejects.toThrow(/header id cannot name a storage path/)
+    expect(await ctx.sessionPersistence.list()).toEqual([])
+    expect(ctx.sessionPersistence.problems()).toMatchObject([{ reason: 'damaged', sessionId: 'invalid-id' }])
   })
 
-  it('open and list reject one id materialized in multiple project directories', async () => {
+  it('open rejects and list reports one id materialized in multiple project directories', async () => {
     const id = SessionId('duplicate')
     for (const cwd of ['/a', '/b']) {
       const m = meta(id, cwd)
@@ -2753,7 +2770,45 @@ describe('JsonlSessionPersistence: edge cases', () => {
     }
 
     await expect(ctx.sessionPersistence.open(id, 'read')).rejects.toThrow(/appears in multiple project directories/)
-    await expect(ctx.sessionPersistence.list()).rejects.toThrow(/appears in multiple project directories/)
+    await writeLog(ctx.sessionPersistence, meta('unaffected', '/c'), oneTurnLog())
+    expect((await ctx.sessionPersistence.list()).map(s => s.header.id)).toEqual(['unaffected'])
+    expect(ctx.sessionPersistence.problems().map(item => item.path).sort())
+      .toEqual([rawLogPath(root, '/a', id), rawLogPath(root, '/b', id)])
+    expect(ctx.sessionPersistence.problems().map(item => [item.reason, item.sessionId]))
+      .toEqual([['duplicate', id], ['duplicate', id]])
+  })
+
+  it('serves the original beside a copy of its folder in another project directory', async () => {
+    const m = meta('copied', '/original')
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+    const copy = sessionDir(root, '/copy', m.id)
+    await mkdir(copy, { recursive: true })
+    const log = rawLogPath(root, m.cwd, m.id)
+    await writeFile(rawLogPath(root, '/copy', m.id), await readFile(log))
+
+    expect((await ctx.sessionPersistence.list()).map(s => s.header.id)).toEqual([m.id])
+    expect(ctx.sessionPersistence.problems()).toEqual([
+      { path: rawLogPath(root, '/copy', m.id), reason: 'duplicate', sessionId: m.id },
+    ])
+    expect((await readAll(ctx.sessionPersistence, m.id)).events).toEqual(oneTurnLog())
+  })
+
+  it('lists and opens the other sessions beside one with both encodings, and deletes neither file', async () => {
+    const good = meta('plain', '/p')
+    const both = meta('both', '/p')
+    await writeLog(ctx.sessionPersistence, good, oneTurnLog())
+    await writeLog(ctx.sessionPersistence, both, oneTurnLog())
+    const compressed = generationLogPath(root, both.cwd, both.id, SESSION_FORMAT_VERSION, 'zstd')
+    await writeFile(compressed, 'compressed')
+
+    expect((await ctx.sessionPersistence.list()).map(s => s.header.id)).toEqual([good.id])
+    expect(ctx.sessionPersistence.problems()).toEqual([
+      { path: sessionDir(root, both.cwd, both.id), reason: 'mixed-encoding', sessionId: both.id },
+    ])
+    expect((await readAll(ctx.sessionPersistence, good.id)).events).toEqual(oneTurnLog())
+    await expect(ctx.sessionPersistence.open(both.id, 'read')).rejects.toThrow(/configured for compression "none"/)
+    expect(await readdir(sessionDir(root, both.cwd, both.id))).toContain(generationLogFilename(SESSION_FORMAT_VERSION, 'none'))
+    expect(await readFile(compressed, 'utf8')).toBe('compressed')
   })
 
   it('create rejects an id already on disk under a different project directory', async () => {
@@ -2895,22 +2950,45 @@ describe('JsonlSessionPersistence listing concurrency', () => {
     for (const listing of listings) expect(listing.map(s => s.header.id).sort()).toEqual(expected)
   })
 
-  it('reports the failure a sequential traversal would reach first', async () => {
+  it('passes over each directory it cannot read and lists the rest', async () => {
     await seed('/work-a', ['order-a1', 'order-a2'])
     await seed('/work-b', ['order-b1', 'order-b2'])
     await listingCtx.sessionPersistence.list()
     const [earlierProject, laterProject] = await directoriesOf(listingRoot) as [string, string]
-    const [earlierSession, laterSession] = await directoriesOf(earlierProject) as [string, string]
-    const projectFailure = Object.assign(new Error('later project denied'), { code: 'EACCES' })
-    const laterSessionFailure = Object.assign(new Error('later session denied'), { code: 'EACCES' })
-    const earlierSessionFailure = Object.assign(new Error('earlier session denied'), { code: 'EACCES' })
+    const [earlierSession] = await directoriesOf(earlierProject) as [string, string]
+    const denied = () => Object.assign(new Error('denied'), { code: 'EACCES' })
+    const busy = Object.assign(new Error('held by another program'), { code: 'EBUSY' })
     listingProbe.active = true
 
-    listingProbe.failures.set(laterProject, projectFailure)
-    await expect(listingCtx.sessionPersistence.list()).rejects.toBe(projectFailure)
-    listingProbe.failures.set(laterSession, laterSessionFailure)
-    await expect(listingCtx.sessionPersistence.list()).rejects.toBe(laterSessionFailure)
-    listingProbe.failures.set(earlierSession, earlierSessionFailure)
-    await expect(listingCtx.sessionPersistence.list()).rejects.toBe(earlierSessionFailure)
+    listingProbe.failures.set(laterProject, denied())
+    listingProbe.failures.set(earlierSession, busy)
+    const listed = await listingCtx.sessionPersistence.list()
+    expect(listed).toHaveLength(1)
+    expect(listingCtx.sessionPersistence.problems().map(({ path, reason }) => ({ path, reason }))).toEqual([
+      { path: laterProject, reason: 'denied' },
+      { path: earlierSession, reason: 'busy' },
+    ])
+    // A lookup of a Session in a readable directory passes over the unreadable ones too.
+    const survivor = listed[0]!.header.id
+    expect(await listingCtx.sessionPersistence.stat(survivor)).toBeDefined()
+    // An id found nowhere else may lie in the unreadable directory, so that failure is reported.
+    listingProbe.failures.set(join(laterProject, 'nowhere'), denied())
+    await expect(listingCtx.sessionPersistence.stat(SessionId('nowhere'))).rejects.toMatchObject({ code: 'EACCES' })
+
+    listingProbe.failures.clear()
+    expect(await listingCtx.sessionPersistence.list()).toHaveLength(4)
+    expect(listingCtx.sessionPersistence.problems()).toEqual([])
+  })
+
+  it('checks the root again after a failure to read it has passed', async () => {
+    await seed('/work-a', ['root-a1'])
+    const context = new Context()
+    await context.plugin(JsonlSessionPersistence, { root: listingRoot, compression: 'none' })
+    listingProbe.active = true
+    listingProbe.failures.set(listingRoot, Object.assign(new Error('root busy'), { code: 'EBUSY' }))
+    await expect(context.sessionPersistence.list()).rejects.toMatchObject({ code: 'EBUSY' })
+    listingProbe.failures.clear()
+    await expect(context.sessionPersistence.list()).resolves.toHaveLength(1)
+    await context.fiber.dispose()
   })
 })

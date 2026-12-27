@@ -46,7 +46,7 @@ export const CompactionItem = memo(function CompactionItem({
     : fallbackSummary
       ?? (expandable ? t('message.compaction.expand') : t('message.compaction.unavailable'))
   return (
-    <div className={css.compactionRow}>
+    <div className={css.compactionRow} data-compaction-open={open && node.summary !== null ? '' : undefined}>
       <button
         type="button"
         className={css.compactionButton}

@@ -146,7 +146,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal.throwIfAborted()
     this.assertWritable('probeHarnesses')
     const registry = this.requireRegistry()
-    const options = request.force === undefined ? {} : { force: request.force }
+    const options = request.force === true ? { force: true } : { acceptKept: true }
     try {
       if (request.harnessId !== undefined && request.harnessId.trim().length > 0) {
         await registry.probeHarness(request.harnessId.trim(), signal, options)
@@ -594,6 +594,10 @@ export class HarnessFleetController extends TypertRemoteService {
       }
     }
     signal.addEventListener('abort', onAbort, { once: true })
+    // A check that finishes after its request was answered reaches the page here.
+    const stopHarnesses = this.ctx.on('harness/changed', () => {
+      push({ kind: 'snapshot', snapshot: scheduler.getSnapshot() })
+    })
 
     try {
       const isAborted = (): boolean => signal.aborted
@@ -612,6 +616,7 @@ export class HarnessFleetController extends TypertRemoteService {
       signal.removeEventListener('abort', onAbort)
       stopEvents()
       stopApprovals()
+      stopHarnesses()
     }
   }
 

@@ -230,7 +230,11 @@ async function composeProfile(
 ): Promise<ComposedProfile> {
   const profile = resolvedProfile?.profile ?? prepareProfile(name, true, fromDefaultProfile)
   if (resolvedProfile !== undefined) writeFileSync(join(profile.dir, PROFILE_ROOT_FILENAME), PROFILE_ROOT_CONFIG)
-  const resolutionOptions = { installAnchor: resolvedProfile?.installAnchor ?? INSTALL_ANCHOR, profile }
+  const resolutionOptions = {
+    installAnchor: resolvedProfile?.installAnchor ?? INSTALL_ANCHOR, profile,
+    // A packaged executable's virtual files carry no change times a kept graph could be checked against.
+    ...'pkg' in process ? {} : { cacheDir: join(resolveOrsusHome(), 'cache', 'profile-resolution') },
+  }
   const resolution = await createRuntimeResolution(resolutionOptions)
   const overlays = patchFiles.flatMap(file => loadOverlayPatches(NAME, resolve(file)))
   return { profile, resolution, overlays }

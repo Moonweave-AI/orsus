@@ -91,7 +91,7 @@
    (z-index 6 in CodeBlock.module.css); that banner itself stops below this
    toggle (rule below), so a summary's fenced code block never puts a control
    inside the toggle's band. */
-.compactionRow:has(.compactionBody) .compactionButton {
+.compactionRow[data-compaction-open] .compactionButton {
   position: sticky;
   top: 0;
   z-index: 7;
@@ -105,14 +105,14 @@
    measurement the toggle's own height uses. This rule beats CodeBlock's
    `.bannerWrap { top: 0 }` by specificity (0,2,0 against 0,1,0), not by
    declaration order: the two sheets load in their own packages. */
-.compactionBody :has(> [data-code-block-banner]) {
+.compactionBody :where(:global(.md-code-block)) > :not([data-code-block-content]) {
   top: var(--dsw-compaction-header-height);
 }
 
 /* Pinned, the toggle needs an opaque hover fill: the default translucent hover
    token below would let the scrolling prose show through the moment the pointer
    lands on the toggle to collapse it. */
-.compactionRow:has(.compactionBody) .compactionButton:hover {
+.compactionRow[data-compaction-open] .compactionButton:hover {
   background: linear-gradient(var(--dsw-state-hover), var(--dsw-state-hover)), var(--dsw-bg-canvas);
 }
 

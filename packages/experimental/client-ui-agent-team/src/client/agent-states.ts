@@ -1,13 +1,13 @@
 /**
- * The only writer of the shared agent activity store: it follows the Host's agent states, so every avatar, badge, and
- * list shows the same answer. A lost connection clears the states rather than keeping the last one.
+ * The only writer of the shared agent activity and live work stores: it follows the Host's agent states, so every
+ * avatar, badge, and list shows the same answer. A lost connection clears them rather than keeping the last one.
  */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-api-remotes/client'
 import { RemoteStreamCarrierError } from '@moonweaveai/orsus-api-gateway/client'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
-import type { AgentStateView } from '@moonweaveai/orsus-experimental-resident-profile-controller/types'
+import type { AgentStatesFrame, AgentStateView } from '@moonweaveai/orsus-experimental-resident-profile-controller/types'
 
 const READ_TOOLS: ReadonlySet<string> = new Set([
   'read', 'read_file', 'glob', 'grep', 'workspace_list', 'workspace_get', 'workspace_activity',
@@ -46,10 +46,11 @@ export function followAgentStates(ctx: ClientContext): void {
   ctx.inject(['remote.residentProfile'], (child) => {
     const known = new Set<string>()
     const clear = (): void => {
+      kit.setLiveWork(undefined)
       for (const id of known) kit.clearAgentActivity(id)
       known.clear()
     }
-    const stream = child.remote.$stream<readonly AgentStateView[]>({
+    const stream = child.remote.$stream<AgentStatesFrame>({
       name: 'Agent states', open: signal => child.remote.residentProfile.followAgentStates(signal),
       ended: () => new RemoteStreamCarrierError('Agent state stream ended'),
       carrierFailed: clear,
@@ -58,8 +59,10 @@ export function followAgentStates(ctx: ClientContext): void {
     const observing = (async () => {
       try {
         for await (const item of stream) {
-          const present = new Set(item.value.map(view => view.agentId))
-          for (const view of item.value) {
+          const { revision, agents, activities, sessions } = item.value
+          kit.setLiveWork({ revision, activities, sessions })
+          const present = new Set(agents.map(view => view.agentId))
+          for (const view of agents) {
             known.add(view.agentId)
             kit.setAgentActivity(view.agentId, activityOfState(view))
           }

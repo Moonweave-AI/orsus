@@ -144,6 +144,8 @@ export class IntegrationsServiceImpl implements IntegrationsService {
   private readonly lastUsed = new Map<ConnectionId, number>()
   private readonly flows = new Map<string, { readonly actorId: string; readonly controller: AbortController }>()
   private readonly closing = new AbortController()
+  private readonly directoryListeners = new Set<(revision: number) => void>()
+  private revision = Date.now()
   private hub: EventHubControl | undefined
 
   /** @param deps - facilities. Call {@link attach} and {@link start} before use. */
@@ -178,6 +180,26 @@ export class IntegrationsServiceImpl implements IntegrationsService {
     for (const release of this.watches.values()) release()
     this.watches.clear()
     this.listeners.clear()
+  }
+
+  /**
+   * Follow changes of what the directory answers: connections, registered apps, and settings.
+   * @param listener - receives the new revision.
+   * @returns a disposer.
+   */
+  onDirectoryChange(listener: (revision: number) => void): () => void {
+    this.directoryListeners.add(listener)
+    return () => { this.directoryListeners.delete(listener) }
+  }
+
+  /** Grows with every directory change; it starts at the current time, so a restarted Host never repeats one. */
+  get directoryRevision(): number {
+    return this.revision
+  }
+
+  private directoryChanged(): void {
+    this.revision += 1
+    for (const listener of this.directoryListeners) listener(this.revision)
   }
 
   /**
@@ -924,6 +946,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
   }
 
   private emit(row: ConnectionRow, op: 'put' | 'drop'): void {
+    this.directoryChanged()
     for (const listener of this.listeners) {
       try {
         listener({ id: row.id, spaceId: row.spaceId, op })
@@ -939,6 +962,7 @@ export class IntegrationsServiceImpl implements IntegrationsService {
   }
 
   private appsChanged(): void {
+    this.directoryChanged()
     this.hub?.refresh()
   }
 

@@ -2,13 +2,13 @@ import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import type { CliMentionRow } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ErrorBar,
-  IconChevronDownOutlineRegular, IconPlusOutlineRegular, Toast, isComposingKey, kit, popupSelector,
+  IconChevronDownOutlineRegular, IconPlusOutlineRegular, Toast, isComposingKey, kit, popupSelector, toolDisplayName,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
 import type { ActFn, ActInput, ActOutcome, MessagesT, UndoHandle, UseKindView } from './types.ts'
 import type { CommsMessagesKey } from './locales.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
-import type { AllowanceEntity, InboxEntity, SessionEntity } from '../kinds.ts'
+import type { AllowanceEntity, GroupFloorQueue, InboxEntity, SessionEntity } from '../kinds.ts'
 import type { SessionPluginItem } from '../session/container.ts'
 import type { UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
 import type { SessionTranslate } from '../session/translate.ts'
@@ -18,10 +18,11 @@ import { ChannelApprovalBar } from './ChannelApprovalBar.tsx'
 import { ChannelPermissionsMenu } from './ChannelPermissionsMenu.tsx'
 import { SECTIONS, visibleMessages, defaultConversation, dmPeer, hasLeft, repliesOf, topLevel, isOpenHandoff, inSection } from './model.ts'
 import { useMessagesContext } from './use-messages-context.ts'
-import { messageText } from './notice.ts'
+import { messageText, turnNoticeText } from './notice.ts'
 import { parseMessagesRoute, writeConversationHash } from './route.ts'
-import { ConversationsButton, ThreadBody, ThreadComposer, ThreadHeader, UnreachableBar, failureText } from './Thread.tsx'
-import { useOutbox } from './outbox.tsx'
+import { ConversationsButton, ThreadBody, ThreadComposer, ThreadHeader, UnreachableBar, conversationScope, failureText } from './Thread.tsx'
+import { OutboxList, useOutbox } from './outbox.tsx'
+import { RoundBar } from './RoundBar.tsx'
 import { ConvFace } from './Faces.tsx'
 import { Details, type DetailsProps } from './Details.tsx'
 import { NewSheet } from './NewSheet.tsx'
@@ -149,7 +150,11 @@ export function needTitlesOf(items: readonly InboxEntity[], words?: ApprovalCard
   const out = new Map<string, string>()
   for (const item of items) {
     if (item.status === 'open' && item.kind !== 'info' && !out.has(item.agent)) {
-      out.set(item.agent, item.request === undefined || words === undefined ? item.title : words(item.request).title)
+      // The Host titles a gated tool call `Approve <wire name>`; the reader sees the tool's name in their language.
+      const gated = item.toolCall !== undefined && item.title === `Approve ${item.toolCall.toolName}`
+      out.set(item.agent, item.request !== undefined && words !== undefined
+        ? words(item.request).title
+        : gated ? toolDisplayName(item.toolCall.toolName) : item.title)
     }
   }
   return out
@@ -277,10 +282,14 @@ export function MessagesPage({
 
   const { dir, effectiveSelf, groups } = useMessagesContext(peopleView.items, groupsView.items, self, cliAgents)
   // A forwarded copy shows the original's text behind a marker, or says the original is gone.
-  const all = useMemo(() => visibleMessages(messagesView.items, groups).map(message => message.forwardedFrom === undefined
-    ? message.notice === undefined ? message : { ...message, text: messageText(t, message) }
-    : { ...message, text: message.originalDeleted === true ? t('originalDeleted') : t('forwardedText', { text: message.text }) }),
-  [messagesView.items, groups, t])
+  const all = useMemo(() => visibleMessages(messagesView.items, groups).map((message) => {
+    if (message.forwardedFrom !== undefined) {
+      return { ...message, text: message.originalDeleted === true ? t('originalDeleted') : t('forwardedText', { text: message.text }) }
+    }
+    if (message.notice !== undefined) return { ...message, text: messageText(t, message) }
+    const text = dir.human(message.from) ? message.text : turnNoticeText(t, message.text)
+    return text === message.text ? message : { ...message, text }
+  }), [messagesView.items, groups, t, dir])
   const lastByConv = useMemo(() => {
     const out = new Map<string, MessageEntity>()
     for (const message of all) {
@@ -317,7 +326,9 @@ export function MessagesPage({
     if (!hasSharedSelection) setLocalSel(id)
   }, [requested, live?.id, messagesPending])
   const messages = useMemo(() => (live === undefined ? [] : topLevel(all, live.id)), [all, live])
-  const outbox = useOutbox(all, effectiveSelf)
+  const threadRef = useRef(messages)
+  threadRef.current = messages
+  const outbox = useOutbox(all, effectiveSelf, offline)
   const latestConvMessage = useMemo(() => {
     if (live === undefined) return undefined
     let latest: MessageEntity | undefined
@@ -368,9 +379,10 @@ export function MessagesPage({
       ? CSS.escape(messageId)
       : messageId.replace(/["\\]/gu, '\\$&')
     const el = root.current?.querySelector<HTMLElement>(`[data-mid="${escaped}"]`)
-    if (el === null || el === undefined) return false
+    // A message of a long thread may not be drawn; highlighting it draws it and brings it into view.
+    if ((el === null || el === undefined) && !threadRef.current.some(message => message.id === messageId)) return false
     stickToBottomRef.current = false
-    if (typeof el.scrollIntoView === 'function') {
+    if (typeof el?.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     }
     flashHighlightedMessage(messageId)
@@ -381,7 +393,9 @@ export function MessagesPage({
     if (el === null || el === undefined) return
     stickToBottomRef.current = true
     setShowScrollToLatest(false)
-    if (typeof el.scrollTo === 'function') {
+    // A long way is jumped: rows drawn on the way would change the height under a smooth scroll and stop it.
+    const far = el.scrollHeight - el.scrollTop > 3 * el.clientHeight && el.clientHeight > 0
+    if (!far && typeof el.scrollTo === 'function') {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     } else {
       el.scrollTop = el.scrollHeight
@@ -531,7 +545,7 @@ export function MessagesPage({
     setRemoved(undefined)
     const outcome = await act(name, input)
     // An unreachable send is reported by the composer's retry bar.
-    if (!outcome.ok) setNotice(name === 'sendMessage' && outcome.status === 'unavailable' ? '' : failureText(t, outcome))
+    if (!outcome.ok) setNotice((name === 'sendMessage' || name === 'replyMessage') && outcome.status === 'unavailable' ? '' : failureText(t, outcome))
     else setNotice(name === 'sendMessage' || name === 'replyMessage' ? deliveryFailureNotice(outcome) : '')
     return outcome
   }
@@ -648,7 +662,8 @@ export function MessagesPage({
   // A session reference names a chat (`product:` id) or a work session entry.
   const openReference = onOpenWorkSession === undefined ? undefined : (id: string): void => {
     const sessionId = id.startsWith('product:') ? id.slice('product:'.length) : workSessions.find(item => item.id === id)?.sessionId
-    if (sessionId !== undefined) onOpenWorkSession(sessionId)
+    if (sessionId === undefined) setNotice(t('workSessionFailed'))
+    else onOpenWorkSession(sessionId)
   }
   const selection = picked?.conv === live.id ? picked.ids : undefined
   const pick = (id: string): void => {
@@ -722,7 +737,17 @@ export function MessagesPage({
         onOpenAgentPermissions={onOpenAgentPermissions}
       />
     )
-  const effectiveFloorQueue = (() => {
+  // A Host that reports each agent gets one row per agent; a mission wave has only its queue to name.
+  const round = live.floorQueue !== undefined && live.floorQueue.agents.length > 0 ? live.floorQueue : undefined
+  const roundApprovals = round === undefined ? [] : inboxItems.filter(item => item.status === 'open'
+    && (item.kind === 'approval' || item.kind === 'decision')
+    && round.agents.some(agent => agent.phase === 'waiting-approval' && agent.resident === item.agent
+      && (item.toolCall?.sessionId === agent.sessionId || item.channelId === live.id)))
+    .sort((left, right) => left.at - right.at)
+  const stopHandoffs = (): void => {
+    for (const h of openHandoffs) void run('stopHandoff', { id: live.id, threadId: h.threadId })
+  }
+  const effectiveFloorQueue: Pick<GroupFloorQueue, 'speaking' | 'position' | 'total' | 'waiting'> | undefined = (() => {
     if (live.floorQueue !== undefined && (live.floorQueue.speaking !== undefined || live.floorQueue.waiting.length > 0)) {
       return live.floorQueue
     }
@@ -771,6 +796,7 @@ export function MessagesPage({
                 </div>
               )}
               <ThreadBody t={t} dir={dir} self={effectiveSelf} group={live} messages={messages} all={all} editing={editing}
+                pending={messagesView.status === 'ready' || all.length > 0 ? undefined : messagesView.status === 'error' ? 'failed' : 'loading'}
                 highlightedMessageId={highlightedMessageId} needing={needing} onOpenNeed={openNeed}
                 {...(live.kind === 'dm' && live.needs && live.attn !== undefined
                   ? { directNeed: { agent: live.attn, title: needTitles.get(live.attn) } }
@@ -849,13 +875,16 @@ export function MessagesPage({
                       channelId={live.id}
                       memberIds={live.members}
                       agentNames={agentNames}
-                      inboxItems={inboxItems}
+                      inboxItems={inboxItems.filter(item => !roundApprovals.includes(item))}
                       act={act}
                       t={t}
                       cards={cards}
                     />
                   )}
-                  floorBar={effectiveFloorQueue !== undefined && floorWaitingNames.length > 0 ? (
+                  floorBar={round !== undefined ? (
+                    <RoundBar key={round.round} t={t} dir={dir} conv={live.id} queue={round} approvals={roundApprovals}
+                      act={act} cards={cards} onOpenSession={onOpenWorkSession} onStopRound={stopHandoffs} viewer={viewer} />
+                  ) : effectiveFloorQueue !== undefined && floorWaitingNames.length > 0 ? (
                     <div className={css.floorBar} role="status" data-floor-bar>
                       <div className={css.floorBarText}>
                         <span>{t('floor.queued', { names: floorWaitingNames.join(' → ') })}</span>
@@ -870,8 +899,9 @@ export function MessagesPage({
                     </div>
                   ) : undefined}
                   onPreviewSession={id => act('previewSessionReference', { conv: live.id, id })}
-                  onSend={(conv, text, route, files, refs) => run('sendMessage', {
+                  onSend={(conv, text, route, files, refs, requestId) => run('sendMessage', {
                     conv, text,
+                    ...(requestId === undefined ? {} : { requestId }),
                     ...(refs === undefined ? {} : {
                       refs: refs.map(({ kind, id, preview }) => ({ kind, id, ...(preview === undefined ? {} : { preview }) })),
                     }),
@@ -881,9 +911,7 @@ export function MessagesPage({
                   onInvite={person => run('inviteToGroup', { id: live.id, person })}
                   onStopAll={() => {
                     void run('stopChannelAgents', { conv: live.id })
-                    for (const h of openHandoffs) {
-                      void run('stopHandoff', { id: live.id, threadId: h.threadId })
-                    }
+                    stopHandoffs()
                   }} />
               )}
             </section>
@@ -923,7 +951,29 @@ export function MessagesPage({
                   {grip(t('resizeThread'))}
                   <ThreadPanel key={threadOf} t={t} dir={dir} parent={threadParent} replies={repliesOf(all, threadOf)} onClose={closeThread}
                     locked={viewer ? t('viewerCannotSend') : undefined}
-                    onReply={(text) => { void run('replyMessage', { id: threadOf, text }) }} />
+                    pending={(
+                      <OutboxList t={t} outbox={outbox} conv={live.id} replyTo={threadOf}
+                        scope={conversationScope(effectiveSelf, live)} disabled={viewer || live.readOnly} />
+                    )}
+                    onReply={(text, restore) => {
+                      const id = threadOf
+                      outbox.add(
+                        { conv: live.id, replyTo: id, scope: conversationScope(effectiveSelf, live), body: text, attached: [] },
+                        async (requestId) => {
+                          const unreached = { reason: t('cannotReach', { name: live.name }), lost: true }
+                          try {
+                            const outcome = await run('replyMessage', { id, text, requestId })
+                            if (outcome.ok) return undefined
+                            return outcome.status === 'unavailable' && outcome.reason.params?.['hostError'] === undefined
+                              ? unreached : { reason: failureText(t, outcome) }
+                          } catch (failure) {
+                            void failure // A lost connection rejects the call.
+                            return unreached
+                          }
+                        },
+                        restore,
+                      )
+                    }} />
                 </div>
               </kit.OverlayPanel>
             )}

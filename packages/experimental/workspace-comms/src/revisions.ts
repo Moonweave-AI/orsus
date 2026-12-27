@@ -10,11 +10,9 @@ import type { workspaceCommsSpec } from './schema.ts'
 
 type CommsDomain = Domain<typeof workspaceCommsSpec>
 
-const legacyKeyOf = (kind: string, id: string): string => `${kind}:${id}`
-const keyOf = (kind: string, id: string, spaceId?: string): string =>
-  spaceId !== undefined && spaceId !== '' ? `${spaceId}\0${kind}:${id}` : legacyKeyOf(kind, id)
+const keyOf = (kind: string, id: string): string => `${kind}:${id}`
 
-/** Counts entity revisions. */
+/** Counts entity revisions: one rising counter per entity, whichever Space announces the change. */
 export class RevisionBook {
   private readonly revs = new Map<string, number>()
   private readonly pending = new Map<string, Promise<void>>()
@@ -24,37 +22,32 @@ export class RevisionBook {
    * @param report - receives a failed write-behind.
    */
   constructor(private readonly domain: CommsDomain, private readonly report: (error: unknown) => void) {
-    for (const [key, rev] of domain.table('rev').entries()) this.revs.set(key, rev)
+    // Stores written by earlier versions also hold per-Space rows, `<spaceId>\0<kind>:<id>`; the highest one wins.
+    for (const [stored, rev] of domain.table('rev').entries()) {
+      const key = stored.slice(stored.indexOf('\0') + 1)
+      this.revs.set(key, Math.max(rev, this.revs.get(key) ?? 1))
+    }
   }
 
   /**
-   * Read the current revision, falling back to legacy unscoped keys when a Space-scoped counter has not yet been written.
+   * Read the current revision.
    * @param kind - entity kind.
    * @param id - entity id.
-   * @param spaceId - optional owning Space id to scope the revision counter.
    * @returns the revision; 1 for an entity that never changed since it was first seen.
    */
-  current(kind: string, id: string, spaceId?: string): number {
-    if (spaceId !== undefined && spaceId !== '') {
-      const scoped = this.revs.get(keyOf(kind, id, spaceId))
-      if (scoped !== undefined) return scoped
-    }
-    return this.revs.get(legacyKeyOf(kind, id)) ?? 1
+  current(kind: string, id: string): number {
+    return this.revs.get(keyOf(kind, id)) ?? 1
   }
 
   /**
    * Count one change and serialize its persistence per key so stored revisions stay monotonic.
    * @param kind - entity kind.
    * @param id - entity id.
-   * @param spaceId - optional owning Space id to scope the revision counter.
    * @returns the revision after the change.
    */
-  bump(kind: string, id: string, spaceId?: string): number {
-    const key = keyOf(kind, id, spaceId)
-    const base = this.revs.get(key)
-      ?? (spaceId !== undefined && spaceId !== '' ? this.revs.get(legacyKeyOf(kind, id)) : undefined)
-      ?? 1
-    const next = base + 1
+  bump(kind: string, id: string): number {
+    const key = keyOf(kind, id)
+    const next = this.current(kind, id) + 1
     this.revs.set(key, next)
     const prev = this.pending.get(key) ?? Promise.resolve()
     const write = prev

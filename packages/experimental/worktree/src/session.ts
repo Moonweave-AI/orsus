@@ -6,9 +6,10 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { WorktreeListEntry } from './types.ts'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 
 /**
  * Why a Session's worktree was not opened or removed.
@@ -134,7 +135,7 @@ async function readBindings(pool: string): Promise<Map<string, Binding>> {
 async function writeBindings(pool: string, bindings: ReadonlyMap<string, Binding>): Promise<void> {
   const temporary = join(pool, `${BINDINGS}.${randomUUID()}`)
   await writeFile(temporary, JSON.stringify(Object.fromEntries(bindings)), { flag: 'wx' })
-  await rename(temporary, join(pool, BINDINGS))
+  await renameWithRetry(temporary, join(pool, BINDINGS))
 }
 
 /**

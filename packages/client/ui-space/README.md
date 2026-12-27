@@ -96,7 +96,7 @@ Markdown import and paste treat separator lines as block boundaries without inse
 
 Projects open every regular file through its authorized mount. Supported documents and media use rich previews; valid UTF-8 source files, including unfamiliar extensions, use the source editor. Files without a working preview retain a named original-file download. On a serving desktop, explicit Open with system application and Show in file manager actions hand off the unchanged source after current project authorization; selecting a file never invokes them. Native failures preserve the preview and download and show a localized notice. Oversized files download through an authorized transfer: browsers with native file saving stream to disk; other browsers enforce the Host’s `projectDownloadMemoryBytes` buffer limit. Previewing or downloading a file never executes it.
 
-Home and Tasks navigation reads the live Space snapshot; committed changes and reconnects refresh it independently of navigation. Body resources and portraits load concurrently. Portraits reuse immutable blob IDs while the reader remains the same; the refreshed directory retains only referenced portraits, and changing the reader clears them.
+Home and Tasks navigation reads the live Space snapshot; committed changes and reconnects refresh it independently of navigation. Body resources and portraits load concurrently. Portraits reuse immutable blob IDs while the reader remains the same; the refreshed directory retains only referenced portraits, and changing the reader clears them. After the first read the store asks only for differences, reads the bodies the open page shows on demand, and joins refreshes requested while one is running.
 
 <a id="understand-the-implementation"></a>
 

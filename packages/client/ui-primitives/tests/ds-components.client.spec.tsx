@@ -46,7 +46,7 @@ describe('v5 shared DS primitives', () => {
     )
     expect(screen.getByRole('img', { name: 'Ada Lovelace' }).dataset.kind).toBe('human')
     expect(screen.getByRole('img', { name: 'Ops Bot' }).dataset.kind).toBe('agent')
-    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.invalid/a.png')
+    expect(container.querySelector('img:not([src^="data:"])')?.getAttribute('src')).toBe('https://example.invalid/a.png')
     expect(screen.getByText('+1')).toBeTruthy()
   })
 

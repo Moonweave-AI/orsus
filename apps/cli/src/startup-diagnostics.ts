@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { inspect } from 'node:util'
-import type { StartupError } from '@moonweaveai/orsus-app-boot'
+import { describeStartupProblem, startupProblemOf, type StartupError } from '@moonweaveai/orsus-app-boot'
 
 /** Launcher-owned context; no environment values or plugin configurations are collected. */
 interface StartupDiagnosticContext {
@@ -21,6 +21,17 @@ function writeStderr(text: string): Promise<void> {
       else resolve()
     })
   })
+}
+
+/**
+ * A problem the person can act on replaces the plugin list in the terminal, in both languages because a terminal does
+ * not say reliably which one its reader uses. The saved report keeps the complete diagnostics.
+ */
+function summary(error: StartupError): string {
+  const problem = startupProblemOf(error)
+  return problem === undefined
+    ? error.message
+    : `${describeStartupProblem(problem, 'en')}\n\n${describeStartupProblem(problem, 'zh')}`
 }
 
 /**
@@ -54,7 +65,7 @@ export async function reportStartupFailure(
     getters: false,
     colors: false,
   }) + '\n'
-  await write(`${error.message}\n`)
+  await write(`${summary(error)}\n`)
   const logDir = join(context.home, 'logs')
   const logPath = join(logDir, `startup-${now.replaceAll(':', '-')}-${randomUUID()}.log`)
   try {

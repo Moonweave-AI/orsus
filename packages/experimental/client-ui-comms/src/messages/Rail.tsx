@@ -6,13 +6,13 @@ import { ErrorBar,
   IconChevronDownOutlineMedium, IconNewChatOutlineRegular, IconPinOutlineRegular, kit,
   IconSearchOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import { Button, Count, IconButton } from './ui.ts'
+import { Button, Count, IconButton, Skeleton } from './ui.ts'
 import type { MessagesT } from './types.ts'
 import type { GroupEntity, GroupSection, MessageEntity } from './entities.ts'
 import { SECTIONS, inSection, dmPeer, hhmm, type Directory } from './model.ts'
 import { ConvFace } from './Faces.tsx'
 import css from './Messages.module.css'
-import { messageText } from './notice.ts'
+import { messageText, turnNoticeText } from './notice.ts'
 
 function sectionLabel(t: MessagesT, section: GroupSection): string {
   switch (section) {
@@ -33,7 +33,8 @@ function preview(
   }
   if (last !== undefined && !last.deleted) {
     const prefix = last.from === self ? t('you') : group.kind === 'group' ? `${dir.name(last.from)}: ` : ''
-    return `${prefix}${stripEntityRefLinksToText(messageText(t, last))}`
+    const text = messageText(t, last)
+    return `${prefix}${stripEntityRefLinksToText(dir.human(last.from) ? text : turnNoticeText(t, text))}`
   }
   return group.readOnly ? t('readOnlyHistory') : t('noMessagesYet')
 }
@@ -53,6 +54,8 @@ export interface RailProps {
   /** Selected conversation id. */
   readonly selected: string
   readonly onSelect: (id: string) => void
+  /** Set while no conversation has arrived, so the empty list is not read as having none. */
+  readonly pending?: 'loading' | 'failed' | undefined
   /** Starts a conversation; absent for a member who cannot. */
   readonly onNew?: (() => void) | undefined
   /** Failure of the last pin or unpin request. */
@@ -79,7 +82,7 @@ export interface RailProps {
 export function Rail(props: RailProps) {
   const {
     t, dir, self, groups, lastByConv, needTitles, selected, onSelect, onNew, onTogglePin, onClear, onDelete,
-    pinError, onDismissPinError, query, onQuery, badge, footer,
+    pinError, onDismissPinError, query, onQuery, badge, footer, pending,
   } = props
   const [open, setOpen] = useState<Record<GroupSection, boolean>>({ needs: true, pinned: true, groups: true, direct: true, hidden: false })
   const needle = query.trim().toLowerCase()
@@ -145,7 +148,13 @@ export function Rail(props: RailProps) {
             </div>
           )
         })}
-        {rows.length === 0 && (
+        {pending === 'loading' && (
+          <div className={`${css.col} ${css.gap1} ${css.noMatch}`} role="status" aria-busy="true" aria-label={t('loadingMessages')}>
+            {[0, 1, 2].map(index => <Skeleton key={index} width="100%" height={36} radius={8} delayMs={0} />)}
+          </div>
+        )}
+        {pending === 'failed' && <div className={`${css.uiReg} ${css.c3} ${css.noMatch}`} role="status">{t('couldNotLoadMessages')}</div>}
+        {pending === undefined && rows.length === 0 && (
           <div className={`${css.uiReg} ${css.c3} ${css.noMatch}`}>
             {needle !== '' ? t('noMatchingConversations') : t('noConversationsYet')}
             {(needle !== '' || onNew !== undefined) && (

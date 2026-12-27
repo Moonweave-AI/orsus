@@ -110,7 +110,7 @@ describe('composer attachments and references', () => {
     expect(await screen.findByText(en.shareOutsideTitle)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.cancel }))
     fireEvent.click(screen.getByRole('button', { name: en.send }))
-    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'Plain text only', undefined) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'Plain text only', undefined, undefined, undefined, expect.any(String)) })
   })
 
   it('attaches files and references, removes one of each, and sends the rest with the message', async () => {
@@ -178,7 +178,7 @@ describe('composer attachments and references', () => {
     ], [
       { kind: 'file', id: 'f1', name: 'plan.md' },
       { kind: 'session', id: 's1', name: 'Pricing research', preview: 'confirmed' },
-    ])
+    ], expect.any(String))
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'Remove notes.txt' })).toBeNull() })
   })
 
@@ -263,7 +263,9 @@ describe('composer attachments and references', () => {
     if (!typing) type(box, 'Later')
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() => { expect(onSend).toHaveBeenCalledTimes(4) })
-    expect(onSend.mock.calls[3]).toEqual(['g1', 'Later', undefined, [expect.objectContaining({ name: 'later.txt' })]])
+    expect(onSend.mock.calls[3]).toEqual(
+      ['g1', 'Later', undefined, [expect.objectContaining({ name: 'later.txt' })], undefined, expect.any(String)])
+    expect(onSend.mock.calls[3]?.[5]).not.toBe(onSend.mock.calls[0]?.[5])
   })
 
   it('keeps a message that could not be sent in the list, and puts it back into the box on request', async () => {
@@ -433,7 +435,7 @@ describe('composer mentions and routing', () => {
     box.appendChild(document.createComment('note'))
     fireEvent.input(box)
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'hello @Nova now\nsecond', ['a2']) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'hello @Nova now\nsecond', ['a2'], undefined, undefined, expect.any(String)) })
   })
 
   it('pastes plain text over the selection, or at the end when the caret is elsewhere', () => {
@@ -476,20 +478,34 @@ describe('composer mentions and routing', () => {
     expect(screen.queryByRole('button', { name: en.inviteAndMention })).toBeNull()
   })
 
+  it('always names the agent the draft will reach', () => {
+    const { box } = mount({ group: group({ nextRecipients: ['a2'] }) })
+    const label = (name: string) => screen.getByRole('button', { name: `Reply · ${name}` }).textContent
+    expect(label('Nova')).not.toContain('(lead)')
+    type(box, 'Atlas, look at this')
+    expect(label('Atlas')).toContain('Atlas (lead)')
+    type(box, 'ask `@Atlas` later')
+    expect(label('Atlas')).toBeTruthy()
+    type(box, '@Atlas and @Nova both')
+    expect(label('Atlas, Nova')).toBeTruthy()
+    type(box, '@everyone hello')
+    expect(label(en.routeAll)).toBeTruthy()
+    type(box, '@Alex can you check')
+    expect(label(en.routeNone)).toBeTruthy()
+  })
+
   it('names who answers under each reply rule and lets the sender return to it', () => {
-    const { rerender, props } = mount({ group: group({ replyMode: 'mention' }) })
-    expect(screen.getByRole('button', { name: 'Reply · Atlas' }).textContent).toContain(en.routeMentioned)
-    fireEvent.click(screen.getByRole('button', { name: 'Reply · Atlas' }))
+    const { rerender, props } = mount({ group: group({ replyMode: 'mention', nextRecipients: [] }) })
+    fireEvent.click(screen.getByRole('button', { name: `Reply · ${en.routeNone}` }))
     expect(screen.getByRole('menuitemradio', { name: en.routeAutoMentioned })).toBeTruthy()
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
-    rerender(<Composer {...props} group={group({ replyMode: 'all' })} />)
-    expect(screen.getByRole('button', { name: 'Reply · Atlas' }).textContent).toContain(en.routeAll)
-    fireEvent.click(screen.getByRole('button', { name: 'Reply · Atlas' }))
+    rerender(<Composer {...props} group={group({ replyMode: 'all', nextRecipients: ['a1', 'a2'] })} />)
+    fireEvent.click(screen.getByRole('button', { name: `Reply · ${en.routeAll}` }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Nova' }))
     expect(screen.getByRole('button', { name: 'Reply · Nova' }).textContent).toContain('Nova')
     fireEvent.click(screen.getByRole('button', { name: 'Reply · Nova' }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: en.routeAutoAll }))
-    expect(screen.getByRole('button', { name: 'Reply · Atlas' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: `Reply · ${en.routeAll}` })).toBeTruthy()
   })
 
   it('keeps channel tools with attachments, hides model IDs and preserves the offline placeholder', () => {
@@ -549,7 +565,7 @@ describe('the CLI agents group of the @ list', () => {
     expect(box.querySelector('[data-mark="claude-code"]')).not.toBeNull()
     expect(screen.queryByRole('listbox')).toBeNull()
     fireEvent.keyDown(box, { key: 'Enter' })
-    expect(onSend).toHaveBeenCalledWith('g1', '@Claude Code', undefined)
+    expect(onSend).toHaveBeenCalledWith('g1', '@Claude Code', undefined, undefined, undefined, expect.any(String))
   })
 
   it('is picked by keyboard, and absent where no agent would receive the words', () => {
@@ -573,7 +589,7 @@ describe('the CLI agents group of the @ list', () => {
     rerender(<Composer {...props} draftPrompt={{ text: '> quoted', nonce: 1, append: true }} />)
     expect(box.querySelectorAll('[data-mark="codex"]')).toHaveLength(2)
     fireEvent.keyDown(box, { key: 'Enter' })
-    expect(onSend).toHaveBeenCalledWith('g1', expect.stringMatching(/^ask @Codex +to plan, then @Codex +\n> quoted$/), undefined)
+    expect(onSend).toHaveBeenCalledWith('g1', expect.stringMatching(/^ask @Codex +to plan, then @Codex +\n> quoted$/), undefined, undefined, undefined, expect.any(String))
   })
 
   it('does not take a picked program for a member whose name begins the same', () => {

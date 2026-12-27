@@ -33,7 +33,8 @@
   "dependencies": {
     "chokidar": "5.0.0",
     "koffi": "3.1.1",
-    "@moonweaveai/schemastery": "workspace:~"
+    "@moonweaveai/schemastery": "workspace:~",
+    "@moonweaveai/orsus-atomic-write": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/orsus-fs": "workspace:*",

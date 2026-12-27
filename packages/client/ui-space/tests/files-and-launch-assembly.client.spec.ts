@@ -53,6 +53,7 @@ async function linkedSpace() {
 
 const unary = (host: Awaited<ReturnType<typeof linkedSpace>>['host']) => ({
   'space/listSpaces': host.api.listSpaces, 'space/watchMount': host.api.watchMount, 'space/snapshot': host.api.snapshot,
+  'space/snapshotChanges': host.api.snapshotChanges, 'space/pageRevision': host.api.pageRevision,
   'space/bindings': host.api.bindings, 'space/readBody': host.api.readBody, 'space/visitPage': host.api.visitPage,
   'space/setCursor': host.api.setCursor,
 })

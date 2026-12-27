@@ -6,8 +6,9 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 
 /** File name inside the Harness home. */
 export const TRUSTED_FOLDERS_FILE = 'trusted-skill-folders.json'
@@ -86,7 +87,7 @@ export class TrustedFolders {
       const temp = `${this.file}.${randomUUID()}.tmp`
       try {
         await writeFile(temp, `${JSON.stringify({ version: 1, folders }, null, 2)}\n`, { mode: 0o600 })
-        await rename(temp, this.file)
+        await renameWithRetry(temp, this.file)
       } finally {
         await rm(temp, { force: true })
       }

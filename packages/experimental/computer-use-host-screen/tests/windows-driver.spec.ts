@@ -1,6 +1,6 @@
 /**
  * Cross-platform deterministic unit tests for the Windows Host Screen Driver (CU-4):
- * - Windows 10 2004 build check (`>= 19041` passes, `18363` rejected with `DISPLAY_UNAVAILABLE`)
+ * - Windows 10 2004 build check (`>= 19041` passes, `18363` rejected with `CAPTURE_UNSUPPORTED`)
  * - `WDA_EXCLUDEFROMCAPTURE` applied to Orsus main, bar, and overlay HWNDs and restored on dispose
  * - Per-monitor DPI scaling (`GetDpiForMonitor` / 96) and zero-recapture `cropLastFrame()`
  * - 3-tier input routing (Tier 1 UIA -> Tier 2 `PostMessageW` -> Tier 3 tagged `SendInput`)
@@ -322,7 +322,7 @@ function createMockWin32Backend(overrides: Partial<MockWin32BackendState> = {}):
 }
 
 describe('CU-4 Windows 10 2004 build check and live backend diagnostics', () => {
-  it('accepts build >= 19041 and rejects build 18363 with structured DISPLAY_UNAVAILABLE error', async () => {
+  it('accepts build >= 19041 and rejects build 18363 with a structured CAPTURE_UNSUPPORTED error', async () => {
     expect(MIN_WIN10_EXCLUDE_CAPTURE_BUILD).toBe(19041)
     expect(WDA_EXCLUDEFROMCAPTURE).toBe(0x00000011)
     expect(UIA_IS_PASSWORD_PROPERTY_ID).toBe(30019)
@@ -359,7 +359,7 @@ describe('CU-4 Windows 10 2004 build check and live backend diagnostics', () => 
 
     await expect(legacyDriver.captureDisplay()).rejects.toMatchObject({
       name: 'HostScreenDriverError',
-      code: 'DISPLAY_UNAVAILABLE',
+      code: 'CAPTURE_UNSUPPORTED',
     })
     try {
       await legacyDriver.captureDisplay()
@@ -891,7 +891,7 @@ describe('CU-4 UIPI elevated-window detection and refusal', () => {
 
     await expect(driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 10 })).rejects.toMatchObject({
       name: 'HostScreenDriverError',
-      code: 'PERMISSION_DENIED',
+      code: 'TARGET_ELEVATED',
     })
     try {
       await driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })
@@ -913,7 +913,7 @@ describe('CU-4 UIPI elevated-window detection and refusal', () => {
     mock.state.foregroundHwnd = systemHwnd
     mock.state.pointHwnd = systemHwnd
     await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({
-      code: 'PERMISSION_DENIED',
+      code: 'TARGET_ELEVATED',
     })
 
     // Access-denied token inspection (Protected Process) fails closed as UIPI-blocked.
@@ -1583,7 +1583,7 @@ describe('Win32 desktop integration with simulated DLL exports', () => {
     await expect(live.uiaSetValue(undefined, 'Notes')).rejects.toMatchObject({ code: 'SECURE_FIELD_REFUSED' })
     expect(invoked).toHaveLength(2)
     status.fail = 'Invoke'
-    await expect(live.uiaInvokeAtPoint(-2, 1)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    await expect(live.uiaInvokeAtPoint(-2, 1)).rejects.toMatchObject({ code: 'INPUT_PARTIAL' })
     expect(released.slice(-3)).toEqual([10000, 200, 100])
     expect(calls.filter(x => x === 'CoInitializeEx').length).toBe(calls.filter(x => x === 'CoUninitialize').length)
     status.unavailable = true
@@ -1624,13 +1624,13 @@ describe('Win32 desktop integration with simulated DLL exports', () => {
     await expect(live.postWindowMessages(777, [
       { msg: WIN32_MESSAGES.WM_CHAR, wParam: 1, lParam: 0 },
       { msg: WIN32_MESSAGES.WM_CHAR, wParam: 2, lParam: 0 },
-    ])).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    ])).rejects.toMatchObject({ code: 'INPUT_PARTIAL' })
     const { backend } = createMockWin32Backend()
     backend.sendInputs = async records => records.length - 1
     const driver = createWindowsHostScreenDriver(resolveConfig(), { backend })
     onTestFinished(() => driver.dispose())
     await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return', preferredTier: 3 }))
-      .rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+      .rejects.toMatchObject({ code: 'INPUT_PARTIAL' })
   })
 
   it('stops capture and input while the interactive desktop is locked and reports missing display or activity access', async () => {
@@ -1638,18 +1638,23 @@ describe('Win32 desktop integration with simulated DLL exports', () => {
     const driver = createWindowsHostScreenDriver(resolveConfig(), { backend: live })
     onTestFinished(() => driver.dispose())
     status.inputOpen = false
-    expect(await driver.checkPermissions()).toEqual({
+    expect(await driver.checkPermissions()).toMatchObject({
       screenRecording: false, accessibility: false, listenEvent: false, sessionLocked: true,
+      problem: { code: 'SCREEN_LOCKED', stopsCapture: true },
     })
-    await expect(driver.captureDisplay()).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
-    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Enter' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    await expect(driver.captureDisplay()).rejects.toMatchObject({ code: 'SCREEN_LOCKED' })
+    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Enter' })).rejects.toMatchObject({ code: 'SCREEN_LOCKED' })
     expect(calls).not.toContain('BitBlt')
     expect(calls).not.toContain('SendInput')
     status.inputOpen = true
     status.fail = 'GetLastInputInfo'
-    expect(await driver.checkPermissions()).toMatchObject({ screenRecording: true, listenEvent: false })
+    expect(await driver.checkPermissions()).toMatchObject({
+      screenRecording: true, listenEvent: false, problem: { code: 'HELPER_UNAVAILABLE', stopsCapture: false },
+    })
     status.fail = 'GetMonitorInfoW'
-    expect(await driver.checkPermissions()).toMatchObject({ screenRecording: false, listenEvent: true })
+    expect(await driver.checkPermissions()).toMatchObject({
+      screenRecording: false, listenEvent: true, problem: { code: 'DISPLAY_UNAVAILABLE', stopsCapture: true },
+    })
   })
 
   it('declines unknown or changed keyboard focus before delivering input', async () => {
@@ -1661,12 +1666,78 @@ describe('Win32 desktop integration with simulated DLL exports', () => {
     state.focusedElement = { pid: 9001, hwnd: 0x2001n, isPassword: false }
     expect(await driver.inspectFocusedTarget()).toMatchObject({ app: { pid: 9001 }, isSecureField: false })
     state.pointHwnd = undefined
-    await expect(driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 12 })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    await expect(driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 12 })).rejects.toMatchObject({ code: 'NO_WINDOW_AT_TARGET' })
     state.focusedElement = { pid: 9002, hwnd: 0x2001n, isPassword: false }
-    await expect(driver.dispatchInput(undefined, { kind: 'typeText', text: 'test' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    await expect(driver.dispatchInput(undefined, { kind: 'typeText', text: 'test' })).rejects.toMatchObject({ code: 'TARGET_UNVERIFIED' })
     state.windowTokens.clear()
-    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({ code: 'TARGET_UNVERIFIED' })
     expect(state.postMessageCalls).toHaveLength(0)
     expect(state.sendInputBatches).toHaveLength(0)
+  })
+})
+
+describe('Windows states that are not a missing permission', () => {
+  function driverOver(backend: WindowsNativeBackend) {
+    const driver = createWindowsHostScreenDriver(resolveConfig(), { backend })
+    onTestFinished(() => driver.dispose())
+    return driver
+  }
+
+  it('reports a koffi package that does not load as a broken helper', async () => {
+    const live = createLiveWin32Backend({
+      platform: 'win32',
+      osRelease: '10.0.22631',
+      loadKoffi: async () => { throw Object.assign(new Error('cannot find module'), { code: 'MODULE_NOT_FOUND' }) },
+    })
+    await expect(driverOver(live).checkPermissions()).rejects.toMatchObject({
+      code: 'HELPER_UNAVAILABLE',
+      message: expect.stringMatching(/MODULE_NOT_FOUND.*No permission is missing/) as string,
+    })
+  })
+
+  it('keeps the screen available when only UI Automation does not start', async () => {
+    const { backend } = createMockWin32Backend()
+    backend.probeAccess = async () => ({ screenRecording: true, accessibility: false, listenEvent: true })
+    expect(await driverOver(backend).checkPermissions()).toMatchObject({
+      screenRecording: true, sessionLocked: false,
+      problem: { code: 'HELPER_UNAVAILABLE', stopsCapture: false, message: expect.stringContaining('UI Automation') as string },
+    })
+  })
+
+  it('reports missing displays as such', async () => {
+    const { backend } = createMockWin32Backend({ monitors: [] })
+    backend.probeAccess = async () => ({
+      screenRecording: false, accessibility: true, listenEvent: true, displayFailure: 'No active Windows displays are attached.',
+    })
+    expect(await driverOver(backend).checkPermissions()).toMatchObject({
+      problem: { code: 'DISPLAY_UNAVAILABLE', message: expect.stringContaining('No active Windows displays') as string },
+    })
+  })
+
+  it('does not treat an unreadable lock state as locked', async () => {
+    const { backend, state } = createMockWin32Backend({ sessionLocked: null })
+    const driver = driverOver(backend)
+    expect(await driver.checkPermissions()).toMatchObject({
+      screenRecording: true, accessibility: true, listenEvent: true, sessionLocked: null,
+      problem: { code: 'LOCK_STATE_UNKNOWN', stopsCapture: true },
+    })
+    await expect(driver.captureDisplay()).rejects.toMatchObject({ code: 'LOCK_STATE_UNKNOWN' })
+    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({ code: 'LOCK_STATE_UNKNOWN' })
+    expect(state.sendInputBatches).toHaveLength(0)
+  })
+
+  it('says what is unknown when Windows withholds the privileges of a window owner', async () => {
+    const { backend, state } = createMockWin32Backend({
+      windowTokens: new Map([
+        [hwndKey(0x2001n), { pid: 4, elevated: true, integrityLevel: WIN32_INTEGRITY_LEVELS.HIGH, accessDenied: true }],
+      ]),
+      focusedElement: { pid: 4, hwnd: 0x2001n, isPassword: false },
+    })
+    await expect(driverOver(backend).dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({
+      code: 'TARGET_UNVERIFIED',
+      message: expect.stringContaining('did not let Orsus read the privileges') as string,
+    })
+    expect(state.sendInputBatches).toHaveLength(0)
+    expect(state.postMessageCalls).toHaveLength(0)
   })
 })

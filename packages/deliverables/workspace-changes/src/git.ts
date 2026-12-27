@@ -48,10 +48,15 @@ export interface GitLimits {
   timeoutMs: number
   /** In-memory stdout cap in bytes. */
   outputMaxBytes: number
+  /** Commands running at the same time; a further one waits. Omitted, none waits. */
+  maxConcurrent?: number | undefined
 }
 
 /** Runs one resolved git executable with scrubbed environment, timeout, and bounded output. */
 export class GitRunner {
+  private running = 0
+  private readonly waiting: (() => void)[] = []
+
   constructor(
     private readonly subprocess: SubprocessRuntime,
     private readonly executable: string,
@@ -59,13 +64,48 @@ export class GitRunner {
   ) {}
 
   /**
-   * Run `git <args>` to completion.
+   * Run `git <args>` to completion, once fewer than `maxConcurrent` other commands run.
    * @param args - git arguments; never shell-interpreted.
    * @param options - working directory, extra environment, stdin data, and cancellation.
    * @returns exit facts and collected output.
    * @throws when the command times out, is aborted, or cannot spawn.
    */
   async run(args: readonly string[], options: GitRunOptions): Promise<GitRunResult> {
+    await this.takeSlot(args, options.signal)
+    try {
+      return await this.spawn(args, options)
+    } finally {
+      const next = this.waiting.shift()
+      if (next === undefined) this.running--
+      else next()
+    }
+  }
+
+  /** Occupy one of the concurrent command slots; a finishing command hands its slot to the oldest waiter. */
+  private takeSlot(args: readonly string[], signal: AbortSignal): Promise<void> {
+    if (this.running < (this.limits.maxConcurrent ?? Infinity)) {
+      this.running++
+      return Promise.resolve()
+    }
+    return new Promise((resolve, reject) => {
+      const granted = (): void => {
+        signal.removeEventListener('abort', aborted)
+        resolve()
+      }
+      const aborted = (): void => {
+        this.waiting.splice(this.waiting.indexOf(granted), 1)
+        reject(new Error(`git ${args.join(' ')} was aborted`))
+      }
+      if (signal.aborted) {
+        reject(new Error(`git ${args.join(' ')} was aborted`))
+        return
+      }
+      this.waiting.push(granted)
+      signal.addEventListener('abort', aborted, { once: true })
+    })
+  }
+
+  private async spawn(args: readonly string[], options: GitRunOptions): Promise<GitRunResult> {
     const timeout = AbortSignal.timeout(this.limits.timeoutMs)
     const signal = AbortSignal.any([options.signal, timeout])
     const handle = this.subprocess.spawn({

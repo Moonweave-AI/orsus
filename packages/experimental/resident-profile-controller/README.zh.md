@@ -77,7 +77,7 @@ kind: "package-reference"
 
 该目录同时提供空间的运行宿主，因此可由人为受派智能体开始运行。每次运行打开独立的常驻线程，主题为 `space-run:<runId>`；智能体的模型、系统提示词、插件权限、预算、沙箱和准入检查在其中原样生效，线程被拒绝时运行失败。挂载常驻工具策略时，宿主只准入空间注册的那些页面工具定义及其声明的效果，且仅限该会话、仅限运行仍处于开放状态期间。[自治规则](../autonomy/README.zh.md)仍管辖这些调用：章程或持久上限使读取或领域写入低于 L2 时，宿主的 `canWork` 为 false；授权结果在提交前报告各工具当前的拒绝原因。该智能体的其他线程不获得任何权限。
 
-`getWorksAlone` 和 `setWorksAlone` 读取并保存代理是否自己做事，以及其指令、间隔和每日上限；`tryWorksAlone` 立即查看一次。空间中的变化对每个代理每 `worksAlone.eventGapMinutes`（默认 10 分钟）最多引发一次查看。流 `followAgentStates` 报告成员可读的每个代理正在做什么：`agentStates.quietRunLimitMs`（默认 30 分钟）限制没有活动的运行，`agentStates.failedShownMs`（默认 15 分钟）是失败状态的显示时长。
+`getWorksAlone` 和 `setWorksAlone` 读取并保存代理是否自己做事，以及其指令、间隔和每日上限；`tryWorksAlone` 立即查看一次。空间中的变化对每个代理每 `worksAlone.eventGapMinutes`（默认 10 分钟）最多引发一次查看。流 `followAgentStates` 是实时工作的唯一推送来源：每一帧带有修订号、成员可读的每个代理的状态与任务活动，以及正在运行的 Session 及其步骤和工具。普通 Session 以及任意 Session 的最新文字（最多 `agentStates.shownTextChars` 个字符，默认 200）只发给启动它的人；没有记录启动者时发给本机的使用者。`agentStates.quietRunLimitMs`（默认 30 分钟）限制没有活动的运行，`agentStates.failedShownMs`（默认 15 分钟）是失败状态的显示时长。
 
 ### 智能体默认值
 

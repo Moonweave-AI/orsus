@@ -39,7 +39,8 @@ async function fixture(mock: ClientTestFixtures['mock']) {
   const project = await host.space.applyProject({ spaceId: space.id, actorId: 'owner', action: 'create', requestId: 'p', project: { title: 'Project', description: 'D' } })
   const page = await host.space.createPage({ spaceId: space.id, title: 'Source', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Body' })
   mock.load({ unary: { 'space/listSpaces': host.api.listSpaces, 'space/watchMount': ok({ changed: 0 }),
-    'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/login': host.api.login,
+    'space/snapshot': host.api.snapshot,
+    'space/snapshotChanges': host.api.snapshotChanges, 'space/pageRevision': host.api.pageRevision, 'space/readBody': host.api.readBody, 'space/login': host.api.login,
     'space/visitPage': host.api.visitPage, 'space/cite': host.api.cite, 'space/setCursor': host.api.setCursor } })
   return { host, space, other, owner, member, reader, project, page }
 }

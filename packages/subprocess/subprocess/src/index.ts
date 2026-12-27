@@ -131,6 +131,15 @@ export abstract class SubprocessRuntime extends Service {
   }
 
   /**
+   * Whether this provider starts programs on the computer Orsus runs on. A program that ships with Orsus has a path only
+   * there; a provider for another computer or a container returns false, and its paths follow {@link terminalEnvironment}.
+   * @returns true unless the provider overrides it.
+   */
+  get onThisComputer(): boolean {
+    return true
+  }
+
+  /**
    * Resolve one configured executable in this provider's execution world.
    * Absolute paths are verified; bare names use the provider's scrubbed PATH
    * plus explicit environment overrides. Relative paths containing separators

@@ -7,6 +7,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragE
 import { FileUp, FolderUp, History, RotateCcw, Search, TriangleAlert, Undo2, Upload, X } from 'lucide-react'
 import { MAX_EDIT, fmtSize, pathStr, type FNode } from './data.ts'
 import { FIcon, downloadBlob, mimeOf } from './parts.tsx'
+import { reportSync } from './sync.ts'
 import { agentDisplayName, createNode, ensureBody, fileActivity, nameProblem, purgeNode, type NameProblem, restoreNode, requestOpenEntity, setFsState, undoFileActivity, useFs, useTrash, writeNode, type FsState } from './store.ts'
 import { ErrorBar, isComposingKey, relativeTimeFormat } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -424,7 +425,11 @@ export function UploadDialog({ s, dir, onClose, initialEntries, autoStart = fals
       // Refresh confirmed byte copies independently of the dialog, including after a stop.
       if (sync && sameSpace()) {
         try {
-          if (rt === runtime() && !(await rt.ws.act('syncFiles', {})).ok) throw new Error(t('refreshFailed'))
+          if (rt === runtime()) {
+            const synced = await rt.ws.act('syncFiles', {})
+            if (!synced.ok) throw new Error(t('refreshFailed'))
+            reportSync(synced.value, false, rt)
+          }
           if (sameSpace() && rt === runtime()) await rt.ws.refetch('file')
         } catch (error) {
           void error

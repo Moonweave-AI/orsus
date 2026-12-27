@@ -10,6 +10,7 @@ import integrationsRemote from '@moonweaveai/orsus-experimental-integrations/rem
 import {
   IntegrationsSource, type AppsCommands, type AppsFailure, type AppsModel, type IntegrationsClientRemote,
 } from './source.ts'
+import { SharedDirectory, type DirectoryStreams } from './shared-directory.ts'
 
 /** Snapshot and commands of connected apps. */
 export interface ConnectedApps {
@@ -22,9 +23,10 @@ const ABSENT: AppsFailure = { ok: false, reason: 'transport', message: '' }
 /**
  * Mount the Remote and follow it for as long as the plugin lives.
  * @param ctx - browser context of the plugin.
+ * @param shared - directory reads shared with the other parts of the plugin.
  * @returns the stable snapshot and commands the pages use.
  */
-export function connectApps(ctx: Context): ConnectedApps {
+export function connectApps(ctx: Context, shared = new SharedDirectory()): ConnectedApps {
   const model = createSnapshotStore<AppsModel>({ status: 'absent' })
   let current: IntegrationsSource | undefined
   const refuse = (): Promise<AppsFailure> => Promise.resolve(ABSENT)
@@ -54,7 +56,10 @@ export function connectApps(ctx: Context): ConnectedApps {
     scope.effect(() => unmount, 'client-ui-customize: integrations Remote')
     scope.inject(['remote.integrations'], (ready) => {
       ready.effect(() => {
-        const source = new IntegrationsSource(kit.optionalService(ready, 'remote.integrations') as IntegrationsClientRemote)
+        const integrations = kit.optionalService(ready, 'remote.integrations') as IntegrationsClientRemote
+        const source = new IntegrationsSource(integrations, shared)
+        const stopWatch = shared.watch(kit.optionalService(ready, 'remote') as DirectoryStreams, integrations)
+        const stopChanges = shared.subscribe(() => { void source.reload() })
         current = source
         const stop = source.source.subscribe(() => { model.set(source.source.getSnapshot()) })
         model.set(source.source.getSnapshot())
@@ -62,6 +67,8 @@ export function connectApps(ctx: Context): ConnectedApps {
         const stopReset = ready.on('connection/reset', () => { void source.reload() })
         return () => {
           stopReset()
+          stopChanges()
+          stopWatch()
           stop()
           source.dispose()
           current = undefined

@@ -67,6 +67,8 @@ import type {
   V9UnifiedStorageHit,
   V9UnifiedTemporalSearchInput,
   V9UpsertSynthesisInput,
+  RejectedPiece,
+  RejectedPieceInput,
 } from '@moonweaveai/orsus-experimental-memory-embedded'
 
 import type { JsonSchemaNode, ManagedEmbeddingSpace } from '@moonweaveai/orsus-experimental-memory-models'
@@ -693,6 +695,16 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
     readonly namespaces: readonly QualifiedNamespace[]
   }): Promise<number>
 
+  /**
+   * Optional record of source intervals whose derivation was given up. A store that has these three
+   * operations lists them for a retry; without them such an interval is only counted as unresolved.
+   */
+  recordRejectedPiece?(piece: RejectedPieceInput): Promise<void>
+  /** Recorded intervals that are still not organised, oldest first. See {@link recordRejectedPiece}. */
+  listRejectedPieces?(tenantId: string, limit: number): Promise<readonly RejectedPiece[]>
+  /** Stop listing a recorded interval. See {@link recordRejectedPiece}. */
+  closeRejectedPiece?(tenantId: string, jobId: string): Promise<void>
+
   /** Optional atomic manual retry/cancel transition on the shared durable `jobs` queue. */
   transitionJobStatus?(input: {
     readonly tenant_id: string
@@ -791,6 +803,8 @@ export interface MemoryModelPort {
     readonly role: 'query' | 'document'
     readonly embedding_space_id: string
     readonly deadline_ms?: number | undefined
+    /** Aborts the call when its caller no longer wants the answer. */
+    readonly signal?: AbortSignal | undefined
     /** Avoid caching vectors derived from uncommitted source-dependent content. */
     readonly bypass_cache?: boolean | undefined
   }): Promise<{
@@ -808,6 +822,8 @@ export interface MemoryModelPort {
     readonly query: string
     readonly candidates: readonly { readonly id: string; readonly text: string }[]
     readonly deadline_ms?: number | undefined
+    /** Aborts the call when its caller no longer wants the answer. */
+    readonly signal?: AbortSignal | undefined
   }): Promise<{
     readonly scores: readonly { readonly id: string; readonly raw_logit: number; readonly normalized_score: number }[]
     readonly score_type: 'raw_logit_difference'
@@ -845,6 +861,8 @@ export interface MemoryModelPort {
     /** Caller output ceiling. A bound role may use a smaller configured reserve when the mandatory input cannot fit. */
     readonly max_output_tokens?: number | undefined
     readonly deadline_ms?: number | undefined
+    /** Aborts the request when its caller no longer wants the answer. */
+    readonly signal?: AbortSignal | undefined
   }): Promise<{
     readonly data: unknown
     readonly model_run: Omit<ModelRunRecord, 'tenant_id'>

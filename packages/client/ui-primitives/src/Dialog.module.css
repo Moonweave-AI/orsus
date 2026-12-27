@@ -32,7 +32,7 @@
   box-shadow: none;
 }
 
-:has(> .soft) {
+.softScrim {
   --dsw-modal-scrim: var(--dsw-scrim-soft);
 }
 

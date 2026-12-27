@@ -4,15 +4,19 @@
  * @module @moonweaveai/orsus-ssh/transport
  */
 
+import { isUtf8 } from 'node:buffer'
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix, win32 } from 'node:path'
 import { createConnection, createServer, type AddressInfo, type Socket } from 'node:net'
+import { finished } from 'node:stream'
 import { assertNever } from '@moonweaveai/orsus-util-values'
-import { PendingOperations, STREAM_BRIDGE_COMMAND, awaitConnected } from '@moonweaveai/orsus-remote-helper'
+import { PendingOperations, RemoteHelperTransportError, STREAM_BRIDGE_COMMAND, awaitConnected } from '@moonweaveai/orsus-remote-helper'
 import type { HelperChannel, HelperLaunch, HelperTransport, SshStreamEndpoint } from '@moonweaveai/orsus-remote-helper'
 import { createAskpassSession, type SshAskpassSession, type SshSecretResolver } from './askpass.ts'
+import { classifySshFailure } from './ssh-problem.ts'
+import { StartMarkerFilter } from './start-marker.ts'
 
 /** Supported OpenSSH `StrictHostKeyChecking` policies. */
 export type SshStrictHostKeyChecking = 'yes' | 'accept-new'
@@ -27,6 +31,11 @@ export interface SshConnectionOptions {
   readonly port?: number | undefined
   /** Optional private key path (`-i`, paired with `IdentitiesOnly=yes`). */
   readonly identityFile?: string | undefined
+  /**
+   * Sign-in the person chose. `'password'` uses password and keyboard-interactive once and no key;
+   * `'key'` uses public key only. Without it OpenSSH and its configuration decide.
+   */
+  readonly authentication?: 'password' | 'key' | undefined
   /** Absolute deployment-owned host key file. Isolates OpenSSH configuration and requires strict direct connections. */
   readonly knownHostsFile?: string | undefined
   /** Optional ProxyJump bastion specification (`-J`). */
@@ -39,6 +48,11 @@ export interface SshConnectionOptions {
   readonly keepaliveSeconds?: number | undefined
   /** Maximum missed keepalive probes (`ServerAliveCountMax`); defaults to `3`. */
   readonly keepaliveCountMax?: number | undefined
+  /**
+   * OpenSSH client config file passed as `-F`; without it the client reads the person's own configuration.
+   * Ignored with `knownHostsFile`, which reads no configuration.
+   */
+  readonly sshConfigFile?: string | undefined
   /** Lazy secret provider for `SSH_ASKPASS` passphrase or password authentication. */
   readonly resolveSecret?: SshSecretResolver | undefined
   /** Client platform override for cross-platform argv construction; defaults to `process.platform`. */
@@ -69,6 +83,27 @@ export interface SshArgOptions extends SshConnectionOptions {
   readonly disableTty?: boolean | undefined
   /** Connect timeout in seconds (`ConnectTimeout`); optional. */
   readonly connectTimeoutSeconds?: number | undefined
+}
+
+const STDERR_TAIL_BYTES = 4096
+
+/**
+ * Decode OpenSSH error output. Windows writes system error texts in the console code page, which on a
+ * Chinese system is GBK rather than UTF-8. Each line is judged alone, since a server's UTF-8 text reaches
+ * the same stream.
+ * @param bytes - captured standard error.
+ * @returns the decoded text.
+ */
+export function decodeSshText(bytes: Buffer): string {
+  let text = ''
+  for (let start = 0; start < bytes.length;) {
+    // The line feed byte is never part of a longer character in either encoding.
+    const end = bytes.indexOf(0x0a, start) + 1 || bytes.length
+    const line = bytes.subarray(start, end)
+    text += new TextDecoder(isUtf8(line) ? 'utf-8' : 'gbk').decode(line)
+    start = end
+  }
+  return text
 }
 
 const HOST_SAFE = /^[a-zA-Z0-9][a-zA-Z0-9_.:@-]*$/
@@ -187,6 +222,10 @@ export function buildSshArgs(options: SshArgOptions): string[] {
       '-o', 'GlobalKnownHostsFile=none',
       '-o', 'UpdateHostKeys=no',
     )
+  } else {
+    if (options.sshConfigFile !== undefined) args.push('-F', options.sshConfigFile)
+    // A `RemoteCommand` of the person's host entry would refuse the command given here.
+    args.push('-o', 'RemoteCommand=none')
   }
   if (options.disableTty !== false) args.push('-T')
   if (!isWindows && options.controlPath !== undefined) {
@@ -218,6 +257,15 @@ export function buildSshArgs(options: SshArgOptions): string[] {
   }
   if (options.identityFile !== undefined) {
     args.push('-i', options.identityFile, '-o', 'IdentitiesOnly=yes')
+  }
+  if (options.authentication === 'password') {
+    args.push(
+      '-o', 'PreferredAuthentications=password,keyboard-interactive',
+      '-o', 'PubkeyAuthentication=no',
+      '-o', 'NumberOfPasswordPrompts=1',
+    )
+  } else if (options.authentication === 'key') {
+    args.push('-o', 'PreferredAuthentications=publickey')
   }
   if (options.proxyJump !== undefined) {
     args.push('-J', options.proxyJump)
@@ -293,12 +341,15 @@ export class SshTransport implements HelperTransport {
     if (this.config.resolveSecret !== undefined) {
       this.askpass = await createAskpassSession(this.config.resolveSecret, {
         platform: this.platform,
+        connection: this.config,
         ...(this.directory === undefined ? {} : { directory: this.directory }),
       })
       if (this.isClosed() || signal?.aborted) throw new Error('SSH connection closed before startup')
     }
 
-    const command = buildSshHelperCommand(this.config.launch, this.config.helper)
+    // Marks where the helper's frames begin, after whatever the account's start-up files print.
+    const output = new StartMarkerFilter()
+    const command = `${output.print} ${buildSshHelperCommand(this.config.launch, this.config.helper)}`
     const args = buildSshArgs({
       ...this.config,
       platform: this.platform,
@@ -307,14 +358,18 @@ export class SshTransport implements HelperTransport {
       remoteCommand: command,
     })
     const spawnEnv = this.askpass === undefined ? undefined : { ...process.env, ...this.askpass.env }
-    const child = spawn(this.sshBinary, args, {
+    const child = spawn(this.sshBinary, [...this.askpass?.args ?? [], ...args], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
       ...(spawnEnv === undefined ? {} : { env: spawnEnv }),
     })
     this.childProcess = child
     this.childClosed = new Promise((resolve) => { child.once('close', () => { resolve() }) })
-    child.stderr.resume() // SSH diagnostics can contain configured paths; operation errors remain structured.
+    // The last output of the client names why a connection ended.
+    let diagnostics: Buffer = Buffer.alloc(0)
+    child.stderr.on('data', (chunk: Buffer) => {
+      diagnostics = Buffer.concat([diagnostics, chunk]).subarray(-STDERR_TAIL_BYTES)
+    })
     const closeListeners = new Set<(error: Error) => void>()
     const notifyClose = (error: Error): void => {
       for (const listener of [...closeListeners]) {
@@ -326,12 +381,25 @@ export class SshTransport implements HelperTransport {
       }
     }
     child.once('error', (error) => { notifyClose(error) })
-    child.once('close', () => { notifyClose(new Error('SSH helper disconnected; remote outcomes and cleanup are unknown')) })
+    // A failure the client names itself, such as a refused sign-in, needs no explanation about the helper.
+    const startupFault = (): string | undefined =>
+      classifySshFailure(decodeSshText(diagnostics)) === 'other' ? output.fault() : undefined
+    child.once('close', () => {
+      const said = decodeSshText(diagnostics).trim()
+      notifyClose(new RemoteHelperTransportError(
+        `SSH helper disconnected; remote outcomes and cleanup are unknown${said === '' ? '' : `\n${said}`}`,
+        'TRANSPORT_DISCONNECTED',
+      ))
+      output.end()
+    })
+    // The reader sees the end only after the close, so that the failure it reports names the client's reason.
+    child.stdout.pipe(output, { end: false })
     return {
+      startupFault,
       // OpenSSH can confirm the local listener before sshd decides whether to admit the stream.
       streamResetHint: isWindows ? undefined
         : 'Check helper availability and ask the server administrator to verify Unix socket forwarding for this account (AllowStreamLocalForwarding, DisableForwarding and key restrictions).',
-      input: child.stdout,
+      input: output,
       output: child.stdin,
       openStream: (endpoint, streamSignal) => this.track(this.openForwardedStream(endpoint, streamSignal)),
       onClose: (listener) => {
@@ -417,7 +485,8 @@ export class SshTransport implements HelperTransport {
    */
   private async openWindowsBridgeStream(endpoint: SshStreamEndpoint, signal: AbortSignal): Promise<Socket> {
     signal.throwIfAborted()
-    const command = buildSshHelperCommand(this.config.launch, this.config.helper, [STREAM_BRIDGE_COMMAND, endpoint.path])
+    const received = new StartMarkerFilter()
+    const command = `${received.print} ${buildSshHelperCommand(this.config.launch, this.config.helper, [STREAM_BRIDGE_COMMAND, endpoint.path])}`
     const args = buildSshArgs({
       ...this.config,
       platform: this.platform,
@@ -425,7 +494,7 @@ export class SshTransport implements HelperTransport {
       remoteCommand: command,
     })
     const spawnEnv = this.askpass === undefined ? undefined : { ...process.env, ...this.askpass.env }
-    const bridge = spawn(this.sshBinary, args, {
+    const bridge = spawn(this.sshBinary, [...this.askpass?.args ?? [], ...args], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
       ...(spawnEnv === undefined ? {} : { env: spawnEnv }),
@@ -453,17 +522,20 @@ export class SshTransport implements HelperTransport {
         peer.destroy()
         return
       }
-      bridge.stdout.pipe(peer)
+      bridge.stdout.pipe(received).pipe(peer)
       peer.pipe(bridge.stdin)
       const teardown = (): void => {
         peer.destroy()
         bridge.kill('SIGTERM')
       }
       bridge.once('error', teardown)
+      received.once('error', teardown)
       bridge.once('close', () => {
         peer.unpipe(bridge.stdin)
         peer.resume() // Unread input would keep the stream open after its bridge is gone.
-        peer.end()
+        // Bytes still in the filter are delivered before the stream ends.
+        finished(received, () => { peer.end() })
+        received.end()
       })
       peer.once('error', teardown)
       peer.once('close', () => { bridge.kill('SIGTERM') })
@@ -511,8 +583,8 @@ export class SshTransport implements HelperTransport {
     const combined = AbortSignal.any(signals)
     combined.throwIfAborted()
     const result = Promise.withResolvers<undefined>()
-    const configArgs = this.config.knownHostsFile === undefined ? [] : ['-F', 'none']
-    const command = execFile(this.sshBinary, [...configArgs, '-S', this.controlPath(), ...args, this.config.host], {
+    // The master is named by its socket. A configuration read here would add the host's own forwardings to the request.
+    const command = execFile(this.sshBinary, ['-F', 'none', '-S', this.controlPath(), ...args, this.config.host], {
       signal: combined, maxBuffer: 64 * 1024, windowsHide: true,
     }, (error) => { if (error === null) result.resolve(undefined); else result.reject(error) })
     const closed = new Promise<void>((resolve) => { command.once('close', () => { resolve() }) })

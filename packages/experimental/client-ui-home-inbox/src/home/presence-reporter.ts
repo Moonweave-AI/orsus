@@ -1,7 +1,7 @@
 /**
  * Real browser and Electron desktop presence telemetry reporter. Tracks idle duration, window visibility/focus,
- * active text entry (`typing`), and optional Electron `powerMonitor` idle seconds, pushing throttled snapshots to
- * the Host `reportPresence` action so the Social Attention Interrupt Gate never interrupts mid-keystroke or away.
+ * active text entry (`typing`), and optional Electron `powerMonitor` idle seconds, sending a snapshot to the Host
+ * `reportPresence` action when it changes so the Social Attention Interrupt Gate never interrupts mid-keystroke or away.
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/presence-reporter
  */
 
@@ -47,12 +47,15 @@ export interface PresenceReporterOptions {
   readonly isEnabled: () => boolean
   /** Seconds of inactivity before state transitions from `active` to `idle`; defaults to 60. */
   readonly idleThresholdSeconds?: number | undefined
-  /** Periodic heartbeat interval in milliseconds; defaults to 15_000. */
+  /** How often the window looks for a change that no event announces, such as going idle; defaults to 15_000. */
   readonly heartbeatMs?: number | undefined
   /** Duration in milliseconds `typing` stays `true` after the last text keystroke; defaults to 3_000. */
   readonly typingHoldMs?: number | undefined
-  /** Minimum interval in milliseconds between duplicate-state reports; defaults to 4_000. */
-  readonly minEmitGapMs?: number | undefined
+  /**
+   * How long an unchanged `active` or `focus` state stays unsent; defaults to 90_000. It must stay below the Host's
+   * `presenceStaleMs`. An unchanged idle or away state is never sent again.
+   */
+  readonly keepAliveMs?: number | undefined
   /** Optional clock for deterministic tests; defaults to `Date.now`. */
   readonly now?: (() => number) | undefined
   /** Optional desktop idle bridge override; falls back to window preload bridge if available. */
@@ -104,6 +107,26 @@ function detectDesktopBridge(): DesktopIdleBridge | undefined {
   return undefined
 }
 
+/** Names the window of this browser that the person used last; only it reports what no event announces. */
+const OWNER_KEY = 'orsus.presence.window'
+
+function claimWindow(id: string): void {
+  try {
+    globalThis.localStorage.setItem(OWNER_KEY, id)
+  } catch (_error: unknown) {
+    // Storage is absent or refused; every window then reports for itself.
+  }
+}
+
+function ownsPresence(id: string): boolean {
+  try {
+    return (globalThis.localStorage.getItem(OWNER_KEY) ?? id) === id
+  } catch (_error: unknown) {
+    // Storage is absent or refused; every window then reports for itself.
+    return true
+  }
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (target === null || typeof target !== 'object') return false
   const el = target as { readonly tagName?: string; readonly isContentEditable?: boolean }
@@ -122,7 +145,8 @@ export function startPresenceReporter(options: PresenceReporterOptions): Presenc
   const idleThresholdSeconds = options.idleThresholdSeconds ?? 60
   const heartbeatMs = options.heartbeatMs ?? 15_000
   const typingHoldMs = options.typingHoldMs ?? 3_000
-  const minEmitGapMs = options.minEmitGapMs ?? 4_000
+  const keepAliveMs = options.keepAliveMs ?? 90_000
+  const windowId = Math.random().toString(36).slice(2)
   const desktop = options.desktopBridge ?? detectDesktopBridge()
 
   let disposed = false
@@ -195,19 +219,21 @@ export function startPresenceReporter(options: PresenceReporterOptions): Presenc
     if (isDisposed() || !options.isEnabled()) return
     const currentNow = now()
     const stateKey = `${sample.state}:${sample.windowVisible}:${sample.windowFocused}:${sample.typing}:${sample.fullscreen === true}`
-    const changed = stateKey !== lastStateKey
-    if (!force && !changed && currentNow - lastEmitAt < minEmitGapMs) return
+    const engaged = sample.state === 'active' || sample.state === 'focus'
+    if (!force && stateKey === lastStateKey && !(engaged && currentNow - lastEmitAt >= keepAliveMs)) return
     lastStateKey = stateKey
     lastEmitAt = currentNow
     try {
       await options.report(sample)
     } catch (_error: unknown) {
-      // Presence telemetry is best-effort; transient transport failures retry on the next tick.
+      // Presence telemetry is best-effort; forgetting the sent state sends it again on the next look.
+      lastStateKey = ''
     }
   }
 
   const markActivity = (event: Event): void => {
     lastActivityAt = now()
+    claimWindow(windowId)
     const editing = event.type === 'input' || (event.type === 'keydown' && isEditableTarget(event.target))
     if (editing) {
       const wasTyping = now() < typingUntilAt
@@ -215,17 +241,20 @@ export function startPresenceReporter(options: PresenceReporterOptions): Presenc
       if (typingTimer !== undefined) clearTimeout(typingTimer)
       typingTimer = setTimeout(() => {
         typingTimer = undefined
-        void emit(true)
+        void emit(false)
       }, typingHoldMs + 50)
-      if (!wasTyping) void emit(true)
+      if (!wasTyping) void emit(false)
       return
     }
     void emit(false)
   }
 
   const onVisibilityOrFocus = (): void => {
-    void emit(true)
+    if (readFocus() && readVisibility()) claimWindow(windowId)
+    void emit(false)
   }
+
+  if (readFocus()) claimWindow(windowId)
 
   if (typeof window !== 'undefined') {
     window.addEventListener('pointerdown', markActivity, { passive: true })
@@ -238,8 +267,9 @@ export function startPresenceReporter(options: PresenceReporterOptions): Presenc
     document.addEventListener('visibilitychange', onVisibilityOrFocus)
   }
 
+  // Going idle and leaving full screen raise no event, so the window looks; it sends only what changed.
   const interval = setInterval(() => {
-    void emit(true)
+    if (ownsPresence(windowId)) void emit(false)
   }, heartbeatMs)
 
   return {

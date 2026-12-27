@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.5/ssh-node-brought-to-server/guide.md
+/:
+  en: d655a5f8528eae3f
+  zh: a682bb600af6d812
+/expect-node-js-to-be-copied-to-ssh-servers:
+  en: 10aec99c1ea5bfe9
+  zh: 07605b6ad0afffd4
+/expect-node-js-to-be-copied-to-ssh-servers/change:
+  en: 13a2bcf7157a308b
+  zh: e6609e191474b60d
+/expect-node-js-to-be-copied-to-ssh-servers/migration:
+  en: 455d01bd971a2fa9
+  zh: 3dd35120c0102d34

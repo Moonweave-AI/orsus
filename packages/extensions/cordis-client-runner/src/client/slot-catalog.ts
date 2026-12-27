@@ -1588,10 +1588,9 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       },
     ],
     ownerProps: [
-      '/** Point-in-time owner values for composer extension entries. */\nexport interface InputZone {\n  readonly session: SessionSnapshot\n  readonly input: InputState\n}',
+      '/** Point-in-time owner values for composer extension entries. */\nexport interface InputZone {\n  readonly session: SessionSnapshot\n}',
     ],
     ownerPropsReferences: [
-      'InputState',
       'SessionSnapshot',
     ],
     standardProps: [
@@ -3318,7 +3317,9 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
         doc: 'Display text where the owner projects one (nav rows, tabs). A thunk is re-read on every projection, so localized text follows the active locale without re-registering.',
       },
     ],
-    ownerProps: [],
+    ownerProps: [
+      '/** Additive slot below the conversation list of the Messages sidebar. */\n\n/** What the Messages sidebar passes to each footer entry. */\nexport interface MessagesSidebarFooterOwner {\n  /** Closes the sidebar where it is a drawer. */\n  readonly dismissDrawer?: (() => void) | undefined\n}',
+    ],
     ownerPropsReferences: [],
     standardProps: [
       'useRemoteAccess: (action: RemoteEndpoint) => boolean',
@@ -3340,7 +3341,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'messages.sidebar.footer\', () => ctx.slots.register(\n      { name: \'messages.sidebar.footer\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/experimental/client-ui-comms/src/messages/sidebar-slot.ts:6',
+    source: 'packages/experimental/client-ui-comms/src/messages/sidebar-slot.ts:12',
   },
   {
     key: 'plugins.add.actions',

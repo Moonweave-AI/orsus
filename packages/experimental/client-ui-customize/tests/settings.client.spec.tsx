@@ -129,6 +129,10 @@ describe('Settings page', () => {
     const commands = mount(model({ credentials: [credential({ usedBy: ['web', 'unknown-plugin'] }), credential({ id: 'c2', name: 'cred:unused', usedBy: [] })] }), {}, 'credentials')
     expect(screen.getByText(en.notUsed)).toBeTruthy()
     expect(screen.getByText(/unknown-plugin/)).toBeTruthy()
+    // The hairline list styles name the section and each row.
+    const row = screen.getByText(en.notUsed).closest('[class*="flatRow"]')
+    expect(row?.parentElement?.className).toContain('flat')
+    expect(row?.closest('section')?.className).toContain('flatSection')
     fireEvent.click(screen.getAllByRole('button', { name: en.rotate })[0]!)
     await waitFor(() => { expect(commands.rotateCredential).toHaveBeenCalledWith('c1') })
     fireEvent.click(screen.getByRole('button', { name: 'Delete cred:github-pat' }))

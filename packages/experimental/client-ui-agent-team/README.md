@@ -45,6 +45,8 @@ Member rows show the durable name, the state, the present step or role, and the 
 
 The Agent cluster page (`#/cluster`) shows what every agent is doing and lets a member act on it. Its numbers and lists come from one work set that the Host assembles (`querySwarmWork`): chats, side chats, tasks, runs, and active goals, projects and automations that have not started, each with its real state. The page shows a loading state until the Host has answered and an error with Retry when it cannot. Live draws one lane per agent and lists unassigned work under its own heading, `#/cluster/map` draws agents, their work and, once a node is unfolded, the recorded steps, agents and tools under it, and `#/cluster/queue` opens with completed work expanded. A click unfolds a node at every zoom. The map's search also asks the Host for matches in traces that are not unfolded, a limited number at a time with a button for more.
 
+Live state arrives on one stream, `residentProfile.followAgentStates`. This package is its only reader: it writes the shared activity and live work stores that avatars, Home, and this page read, so the same change shows everywhere at once and in every window. A lost connection clears both stores, and the first frame after reconnecting replaces them.
+
 A member can answer a request, send the working Session a message, pause or resume an agent, stop its work, start a mission, add a step, and reorder a queue. A request with several questions, or one its Session still holds, opens in the Inbox or the Session instead. Tell and Stop reach the Session of the work that runs now. The detail panel also opens an agent's org profile, adds a team member without an org record to the org, and opens the project behind a mission. A failed action is shown on the page. The detail panel stays with the agent whose message or answer field is in use, and unsent texts are kept per agent while the page is open. A mission with several agents, or one led from another Session, has a second field for changing its plan, with one draft per mission; the text goes to the mission's lead Session. A new mission opens a Session through the one-Session-per-work rule and reuses an empty one. A field whose text is on the way stays locked, also when it is left and shown again. The team menu narrows the page to a team, and Details shows what ran, what was handed over, who may change what, and the tools and copies.
 
 ### Inspect the task board
@@ -54,6 +56,8 @@ From two tasks on, the panel draws the team's tasks as the same map as the Agent
 Overlap warnings of declared write scopes are listed below the tasks. Team agents create and update tasks through their tools; the panel provides no task editing controls. When the projection reports a rejected persisted Team record, the panel shows that failure above the last valid members and tasks.
 
 -----
+
+Lanes, queue lists and unassigned work longer than 30 rows draw only the rows near the window.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

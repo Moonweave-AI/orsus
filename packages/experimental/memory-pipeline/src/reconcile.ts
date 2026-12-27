@@ -24,6 +24,7 @@ import {
   type ExtractedV9Assertion,
   type ExtractedWindowOutcome,
 } from './extract.ts'
+import { InvalidAnswerBudget } from './model-budget.ts'
 import { awaitTaskStorage, runRetainModelTask } from './model-task.ts'
 import type { CompleteMemoryStoragePort } from './ports.ts'
 import { conflictPart } from '@moonweaveai/orsus-experimental-memory'
@@ -329,6 +330,7 @@ async function adjudicateBatchRecursive(
   }[],
   priorStagedFacts: readonly CandidateFactSummary[],
   depth: number,
+  budget: InvalidAnswerBudget,
 ): Promise<{ readonly decisions: Map<number, ReconcileDecision>; readonly modelRunIds: string[] }> {
   if (entries.length === 0) {
     return { decisions: new Map(), modelRunIds: [] }
@@ -412,7 +414,9 @@ async function adjudicateBatchRecursive(
     const mid = Math.floor(entries.length / 2)
     const leftEntries = entries.slice(0, mid)
     const rightEntries = entries.slice(mid)
-    const left = await adjudicateBatchRecursive(deps, tenantId, namespace, windowSourceObsIds, leftEntries, priorStagedFacts, depth + 1)
+    const left = await adjudicateBatchRecursive(
+      deps, tenantId, namespace, windowSourceObsIds, leftEntries, priorStagedFacts, depth + 1, budget,
+    )
     const leftStaged: CandidateFactSummary[] = [
       ...priorStagedFacts,
       ...leftEntries.map(e => ({
@@ -423,7 +427,7 @@ async function adjudicateBatchRecursive(
         staged_in_window: true,
       })),
     ]
-    const right = await adjudicateBatchRecursive(deps, tenantId, namespace, windowSourceObsIds, rightEntries, leftStaged, depth + 1)
+    const right = await adjudicateBatchRecursive(deps, tenantId, namespace, windowSourceObsIds, rightEntries, leftStaged, depth + 1, budget)
     const merged = new Map<number, ReconcileDecision>(left.decisions)
     for (const [k, v] of right.decisions) merged.set(k, v)
     return { decisions: merged, modelRunIds: [...left.modelRunIds, ...right.modelRunIds] }
@@ -459,7 +463,10 @@ async function adjudicateBatchRecursive(
     }
     return { decisions: resolvedDecisions, modelRunIds: [generated.model_run.run_id] }
   } catch (error: unknown) {
-    if (isRecoverableStructuredOutputError(error) && entries.length > 1 && depth < 12) return adjudicateHalves()
+    if (isRecoverableStructuredOutputError(error) && entries.length > 1 && depth < 12) {
+      await budget.rejected(error)
+      return adjudicateHalves()
+    }
     throw error
   }
 }
@@ -526,6 +533,8 @@ export async function reconcileExtractedWindowsSequentially(
     readonly initial_checkpoint: RetainCheckpoint | null
     readonly expected_scope_epoch: number
     readonly expected_acl_version: number
+    /** Organise intervals the checkpoint has already passed, without reserving or completing one. */
+    readonly replay?: boolean | undefined
   },
 ): Promise<ReconcileSessionWindowsResult> {
   const nowIso = (deps.now ?? (() => new Date()))().toISOString()
@@ -590,7 +599,8 @@ export async function reconcileExtractedWindowsSequentially(
       expected_acl_version: input.expected_acl_version,
       observation_ids: sourceObsIds,
     }
-    const reserved = await deps.storage.saveRetainCheckpoint(
+    const replay = input.replay === true
+    const reserved = replay ? undefined : await deps.storage.saveRetainCheckpoint(
       {
         ...checkpointInterval,
         reservation_owner: reservationOwner,
@@ -599,10 +609,10 @@ export async function reconcileExtractedWindowsSequentially(
       },
       checkpointGuard,
     )
-    if (reserved.completed_memcell_ids !== null
+    if (reserved !== undefined && (reserved.completed_memcell_ids !== null
       || reserved.seq_start !== window.seq_start
       || reserved.seq_end !== window.seq_end
-      || (reserved.reservation_owner !== undefined && reserved.reservation_owner !== reservationOwner)) {
+      || (reserved.reservation_owner !== undefined && reserved.reservation_owner !== reservationOwner))) {
       throw new MemoryPipelineError({
         code: 'VERSION_CONFLICT',
         message: 'Another writer holds a different Retain window reservation for this session',
@@ -618,6 +628,15 @@ export async function reconcileExtractedWindowsSequentially(
         seq_start: window.seq_start,
         seq_end: window.seq_end,
         unresolved_transition_count: windowUnresolved,
+      })
+      // A replayed interval is recorded already, and its checkpoint is complete.
+      if (replay) return
+      await deps.storage.recordRejectedPiece?.({
+        tenant_id: input.tenant_id,
+        namespace: input.namespace,
+        session_id: input.session_id,
+        seq_start: window.seq_start,
+        seq_end: window.seq_end,
       })
       const receipt: RetainWindowSourceReceipt = {
         schema_version: 'retain-window-sources.v2',
@@ -691,6 +710,9 @@ export async function reconcileExtractedWindowsSequentially(
             candidateEntries,
             [],
             0,
+            new InvalidAnswerBudget(
+              deps.config.runtime.invalid_answer_limit, deps.config.runtime.transient_retry_base_ms,
+            ),
           )
           decisionMap = adjudicated.decisions
           for (const runId of adjudicated.modelRunIds) modelRunIds.push(runId)
@@ -868,16 +890,18 @@ export async function reconcileExtractedWindowsSequentially(
         model_fingerprint: fingerprint,
         model_run_id: modelRunIds[modelRunIds.length - 1] ?? null,
         now_iso: nowIso,
-        checkpoint_completion: {
-          session_id: input.session_id,
-          seq_start: window.seq_start,
-          seq_end: window.seq_end,
-          passage_target_tokens: deps.config.retain.passage_target_tokens,
-          passage_max_tokens: deps.config.retain.passage_max_tokens,
-          reservation_token: reservationOwner,
-          source_receipt: receipt,
-          unresolved_transition_count: cumulativeUnresolved,
-          window_unresolved_transition_count: 0,
+        ...replay ? {} : {
+          checkpoint_completion: {
+            session_id: input.session_id,
+            seq_start: window.seq_start,
+            seq_end: window.seq_end,
+            passage_target_tokens: deps.config.retain.passage_target_tokens,
+            passage_max_tokens: deps.config.retain.passage_max_tokens,
+            reservation_token: reservationOwner,
+            source_receipt: receipt,
+            unresolved_transition_count: cumulativeUnresolved,
+            window_unresolved_transition_count: 0,
+          },
         },
       })
 
@@ -896,7 +920,7 @@ export async function reconcileExtractedWindowsSequentially(
       sourceReceipts.push(receipt)
       reservationClosed = true
     } finally {
-      if (!reservationClosed) {
+      if (!reservationClosed && !replay) {
         await deps.storage.saveRetainCheckpoint(
           {
             ...checkpointInterval,

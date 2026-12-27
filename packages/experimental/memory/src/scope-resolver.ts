@@ -92,6 +92,10 @@ export interface LayeredMemoryCompileRequest extends CanonicalMemoryScopeInput {
   readonly includeProcedures?: boolean | undefined
   /** Optional harness/client attribution id logged on `RECALL` lifecycle events. */
   readonly clientId?: string | undefined
+  /** Aborted when the caller stops waiting. A provider should then stop working and may reject. */
+  readonly signal?: AbortSignal | undefined
+  /** Time in milliseconds after which the caller stops waiting, for a provider that can bound its own work. */
+  readonly deadlineMs?: number | undefined
 }
 
 /** Minimal provider surface consumed by {@link compileLayeredMemory}. */
@@ -267,6 +271,8 @@ export function resolveLayeredMemoryCompileSpec(
     recordUse,
     includeProcedures,
     ...(request.clientId === undefined ? {} : { clientId: request.clientId }),
+    ...(request.signal === undefined ? {} : { signal: request.signal }),
+    ...(request.deadlineMs === undefined ? {} : { deadlineMs: request.deadlineMs }),
   }
   const options: CompileOptions = {
     tokenBudget,

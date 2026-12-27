@@ -13,8 +13,8 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { DeskListSnapshot, ExecutionTargetKind, ExecutionTargetSummary } from '../types.ts'
 import type { EnvironmentViewModel, EnvironmentViewState } from './model.ts'
 import { canCreateComputer, ComputerSetup, isManagedRuntime, RuntimeOptions } from './DeskOptions.tsx'
-import { SshProfileModal, sshProblemText, type EnvironmentTranslate } from './SshProfileModal.tsx'
-import type { SshProfilesRemote } from './ssh-profiles.ts'
+import { SshHostStatus, SshProfileModal, sshFailureOf, sshProblemText, type EnvironmentTranslate } from './SshProfileModal.tsx'
+import { SshConnectError, type SshHostKey, type SshProfilesRemote } from './ssh-profiles.ts'
 import css from './environment-view.module.css'
 
 const noSubscription = (): void => {}
@@ -128,8 +128,8 @@ export function EnvironmentTargetPill({
   const [side, setSide] = useState<'left' | 'right' | null>(null)
   const [sideAt, setSideAt] = useState({ top: 0, left: 0 })
   const [aliasError, setAliasError] = useState<string | undefined>(undefined)
-  // The host the last connection had no key for; connecting to it needs the person's confirmation.
-  const [untrusted, setUntrusted] = useState<string | undefined>(undefined)
+  // The server the last connection had no key for; connecting to it needs the person's confirmation.
+  const [untrusted, setUntrusted] = useState<{ readonly alias: string; readonly hostKey: SshHostKey }>()
   const [addingHost, setAddingHost] = useState(false)
   const [adding, setAdding] = useState(false)
   // The Agent whose computer is being created; a container needs several seconds to start.
@@ -294,15 +294,27 @@ export function EnvironmentTargetPill({
   const tabLabel = tabDesk === undefined ? ''
     : tabDesk.agentName === undefined ? t('surface.browser') : t('targetPill.agentBrowser', { agent: tabDesk.agentName })
 
+  // Set by the person's Cancel, so that the refusal it causes is not reported as a failure.
+  const cancelled = useRef(false)
+  const cancelSetup = (alias: string): void => {
+    cancelled.current = true
+    void sshProfiles?.cancelConnect?.(alias).catch(showFailure)
+  }
+
   const handleConnectProfile = async (profileId: string): Promise<void> => {
     if (sshProfiles?.bindSession !== undefined) {
-      if (await sshProfiles.bindSession(sessionId, profileId) === 'queued') throw new Error(t('ssh.queued'))
+      const followed = model.followSshConnect()
+      try {
+        if (await sshProfiles.bindSession(sessionId, profileId) === 'queued') throw new Error(t('ssh.queued'))
+      } finally {
+        void followed()
+      }
       await model.refreshControlPlane(true)
       model.reload()
       return
     }
     const failure = await model.switchTarget(`ssh:${profileId}`)
-    if (failure !== undefined) throw new Error(failure)
+    if (failure !== undefined) throw typeof failure === 'string' ? new Error(failure) : failure
   }
 
   const selectTarget = (targetId: string, alreadyActive = false): void => {
@@ -325,7 +337,9 @@ export function EnvironmentTargetPill({
   }
 
   const showFailure = (error: unknown): void => {
-    setAliasError(error instanceof Error ? error.message : String(error))
+    if (cancelled.current) return
+    setAliasError(error instanceof SshConnectError ? sshProblemText(t, error)
+      : error instanceof Error ? error.message : String(error))
   }
 
   // A saved host keeps the menu open until the Session is bound, so a failed connection states its reason there.
@@ -335,8 +349,9 @@ export function EnvironmentTargetPill({
       return
     }
     setAliasError(undefined)
+    cancelled.current = false
     const failure = await model.switchTarget(targetId)
-    if (failure !== undefined) setAliasError(failure)
+    if (failure !== undefined) setAliasError(typeof failure === 'string' ? failure : sshProblemText(t, failure))
     else if (menuOpenRef.current) closeAndFocus()
   }
 
@@ -366,9 +381,10 @@ export function EnvironmentTargetPill({
   // The profile stored for a config host, reused when its connection is retried.
   const savedHost = useRef<{ readonly alias: string; readonly id: string }>()
 
-  const connectAlias = async (name: string, trust = false): Promise<void> => {
+  const connectAlias = async (name: string, trustFingerprint?: string): Promise<void> => {
     if (adding || sshProfiles === undefined) return
     const current = ++connection.current
+    cancelled.current = false
     const stillOpen = (): boolean => current === connection.current && menuOpenRef.current
     setAdding(true)
     setAliasError(undefined)
@@ -376,21 +392,20 @@ export function EnvironmentTargetPill({
     try {
       if (savedHost.current?.alias !== name) {
         const profile = await sshProfiles.importAlias?.(name)
-        if (profile === undefined) throw new Error(t('ssh.aliasMissing'))
+        // A host of the deployment configuration has no profile to save or test.
+        if (profile === undefined) {
+          await selectHost(`ssh:${name}`, false)
+          return
+        }
         savedHost.current = { alias: name, id: profile.id }
       }
       if (!stillOpen()) return
       const id = savedHost.current.id
-      if (trust) {
-        const profile = (await sshProfiles.list()).find(item => item.id === id)
-        if (profile === undefined) throw new Error(t('ssh.aliasMissing'))
-        // Records the host key on first use; a key that changes later is still refused.
-        await sshProfiles.save({ ...profile, strictHostKeyChecking: 'accept-new' })
-      }
-      const verified = await sshProfiles.test(id)
+      const verified = await (trustFingerprint === undefined
+        ? sshProfiles.test(id) : sshProfiles.test(id, undefined, trustFingerprint))
       if (!verified.ok) {
-        if (verified.problem === 'unknown-host-key' && stillOpen()) setUntrusted(name)
-        throw new Error(sshProblemText(t, verified))
+        if (verified.hostKey !== undefined && stillOpen()) setUntrusted({ alias: name, hostKey: verified.hostKey })
+        throw new Error(sshFailureOf(t, verified, undefined).text)
       }
       if (!stillOpen()) return
       await handleConnectProfile(id)
@@ -463,13 +478,17 @@ export function EnvironmentTargetPill({
     </button>
   )
 
-  const targetItem = (id: string, kind: ExecutionTargetSummary['kind'], label: string, active: boolean, detail?: string): ReactNode => (
+  const targetItem = (
+    id: string, kind: ExecutionTargetSummary['kind'], label: string, active: boolean, detail?: string, lost = false,
+  ): ReactNode => (
     <button
       key={id} type="button" role="menuitem" className={css.deviceItem}
       disabled={state.controlBusy || adding} data-target-menu-id={id} aria-current={active || undefined}
       onClick={() => {
-        if (kind === 'ssh' && !active && id.startsWith('ssh:') && sshProfiles?.importAlias) void connectAlias(id.slice(4))
-        else if (kind === 'ssh') void selectHost(id, active)
+        // Choosing the host in use again reconnects it when its connection is gone.
+        const inUse = active && !lost
+        if (kind === 'ssh' && !inUse && id.startsWith('ssh:') && sshProfiles?.importAlias) void connectAlias(id.slice(4))
+        else if (kind === 'ssh') void selectHost(id, inUse)
         else selectTarget(id, active)
         // In the Host world the choice of this computer also shows it; the switch alone leaves the browser in view.
         if (kind === 'host') model.showThisComputer()
@@ -573,12 +592,21 @@ export function EnvironmentTargetPill({
       {page === 'ssh' && (
         <>
           {sshTargets.map(target =>
-            targetItem(target.id, target.kind, target.label || sshLabel, target.active, formatTargetSub(target)))}
-          {adding && <div className={css.deviceAddHost}><small role="status">{t('connection.connecting')}</small></div>}
+            targetItem(target.id, target.kind, target.label || sshLabel, target.active, formatTargetSub(target), target.health === 'offline'))}
+          {adding && !sshTargets.some(target => target.setup !== undefined)
+            && <div className={css.deviceAddHost}><small role="status">{t('connection.connecting')}</small></div>}
+          {sshTargets.map(target => (
+            <SshHostStatus key={target.id} target={target} t={t} className={css.deviceAddHost}
+              onCancel={sshProfiles?.cancelConnect === undefined ? undefined : () => { cancelSetup(target.label) }} />
+          ))}
           {aliasError !== undefined && <div className={css.deviceAddHost}>
             <small role="alert">{aliasError}</small>
-            {untrusted !== undefined && <Button type="button" variant="secondary" size="sm" disabled={adding}
-              onClick={() => { void connectAlias(untrusted, true) }}>{t('ssh.trust')}</Button>}
+            {untrusted !== undefined && <>
+              <small>{t('ssh.hostKey.body', { host: untrusted.hostKey.host })}</small>
+              <code>{`${untrusted.hostKey.keyType} ${untrusted.hostKey.fingerprint}`}</code>
+              <Button type="button" variant="secondary" size="sm" disabled={adding}
+                onClick={() => { void connectAlias(untrusted.alias, untrusted.hostKey.fingerprint) }}>{t('ssh.trust')}</Button>
+            </>}
           </div>}
           <div className={css.deviceSeparator} role="separator" />
           {addButton(t('targetPill.connectSsh'), () => {
@@ -609,7 +637,8 @@ export function EnvironmentTargetPill({
                 : boundAgent !== undefined && !inBrowserTab ? t('targetPill.agentComputerOf', { agent: boundAgent }) : activeLabel,
           })}
         aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined} aria-haspopup="menu"
-        title={title === undefined ? activeLabel : t('targetPill.switchDesktop')}
+        title={activeTarget?.limit !== undefined ? t('ssh.filesOnly', { host: activeLabel, reason: t(`ssh.limit.${activeTarget.limit.reason}`) })
+          : title === undefined ? activeLabel : t('targetPill.switchDesktop')}
         data-environment-target-pill={title === undefined ? '' : undefined}
         data-environment-title-picker={title === undefined ? undefined : ''} data-target-kind={activeKind}
         onPointerDown={title === undefined ? undefined : (event) => {
@@ -635,6 +664,7 @@ export function EnvironmentTargetPill({
           <>
             <TargetIcon kind={inBrowserTab ? 'tab' : activeKind} size={15} />
             <span className={css.targetPillLabel}>{activeLabel === localLabel ? t('targetPill.local') : activeLabel}</span>
+            {activeTarget?.limit !== undefined && <span className={css.targetPillLabel} data-ssh-files-only="">{t('ssh.filesOnlyShort')}</span>}
           </>
         ) : (
           <>
@@ -670,7 +700,7 @@ export function EnvironmentTargetPill({
               ) : (
                 <>
                   {filteredSsh.map(target =>
-                    targetItem(target.id, target.kind, target.label || sshLabel, target.active, formatTargetSub(target)))}
+                    targetItem(target.id, target.kind, target.label || sshLabel, target.active, formatTargetSub(target), target.health === 'offline'))}
                   {tabDesk !== undefined && matchesSearch(query, tabLabel) && browserItem}
                   {filteredContainers.map(target =>
                     targetItem(target.id, target.kind, computerName(target), target.active, formatTargetSub(target)))}

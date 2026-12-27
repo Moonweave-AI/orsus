@@ -12501,7 +12501,7 @@
       "kind": "event",
       "event": "environment/bound",
       "surface": false,
-      "digest": "c1c2dd806c33c63980ae4adcf945df24c23c1913c037ba28a0a9f9c8c8a68cac",
+      "digest": "5b6bb72a4227ffd360081c3a4e4b5bd859f0ab17fc80e0dc98354f485d4a932d",
       "schema": {
         "root": 0,
         "nodes": [
@@ -12573,6 +12573,11 @@
                 "name": "mode",
                 "type": 20,
                 "optional": false
+              },
+              {
+                "name": "notice",
+                "type": 14,
+                "optional": true
               },
               {
                 "name": "os",
@@ -12862,7 +12867,7 @@
       "kind": "event",
       "event": "environment/changed",
       "surface": false,
-      "digest": "e0a4abec1894800359068beeeac4275bbbf6a7f2f31ed649e0fee1abc4ecb462",
+      "digest": "ca8587aa41fb78d22534803c88de0aec5e3f39b95e09e7b707dbe88d3a121ffc",
       "schema": {
         "root": 0,
         "nodes": [
@@ -12955,6 +12960,11 @@
                 "name": "mode",
                 "type": 21,
                 "optional": false
+              },
+              {
+                "name": "notice",
+                "type": 15,
+                "optional": true
               },
               {
                 "name": "os",
@@ -32573,6 +32583,15 @@
       "sources": []
     },
     {
+      "digest": "19aab261e7d42bfa04e186535d42b53ae98259b87f040ccef6042182445888d5",
+      "names": [
+        "packages/experimental/environment/src/binding-types.ts#EnvironmentChangedData"
+      ],
+      "sources": [
+        "packages/experimental/environment/src/binding-types.ts:100"
+      ]
+    },
+    {
       "digest": "1a2718b00937b236a0d0910ef5dab2f9f8b65e4bde410cc21f15fbbf29f584d3",
       "names": [],
       "sources": []
@@ -32774,7 +32793,7 @@
         "packages/experimental/environment/src/binding-types.ts#EnvironmentChangeReason"
       ],
       "sources": [
-        "packages/experimental/environment/src/binding-types.ts:95"
+        "packages/experimental/environment/src/binding-types.ts:97"
       ]
     },
     {
@@ -33184,15 +33203,6 @@
       ]
     },
     {
-      "digest": "32539f8e41086b0e545ccea39e1440ff533076ba749a53a2f06fce2f798295f8",
-      "names": [
-        "packages/experimental/environment/src/binding-types.ts#EnvironmentBoundData"
-      ],
-      "sources": [
-        "packages/experimental/environment/src/binding-types.ts:80"
-      ]
-    },
-    {
       "digest": "326a9bfda27dda5882fb3cbe6e715df41dae2298fdae3d66437457268a665693",
       "names": [
         "packages/llm/llm/src/call-config.ts#LlmCallConfigAdapterDefaults"
@@ -33401,6 +33411,15 @@
       "sources": []
     },
     {
+      "digest": "3ae3ff8e916e7e46b0e2a7e9cce71e7c6b36b9d8deaa645b4d6edce4282511ab",
+      "names": [
+        "packages/experimental/environment/src/binding-types.ts#EnvironmentBoundData"
+      ],
+      "sources": [
+        "packages/experimental/environment/src/binding-types.ts:82"
+      ]
+    },
+    {
       "digest": "3b04790e08b35241ffa0d38f6d7e4f8788aa921341f6c0d7574a329397c59408",
       "names": [],
       "sources": []
@@ -33597,7 +33616,7 @@
       "digest": "432842a4dea43ab0b3bb1faa0db67667346e8ac214c614b6964d7f128e5c9bc5",
       "names": [],
       "sources": [
-        "packages/deliverables/workspace-changes/src/types.ts:212"
+        "packages/deliverables/workspace-changes/src/types.ts:213"
       ]
     },
     {
@@ -33783,15 +33802,6 @@
       ]
     },
     {
-      "digest": "4b564106abdf7615033cff136e650c953d3ca9fdd2907fa7b288ebea07e4d5db",
-      "names": [
-        "packages/experimental/environment/src/binding-types.ts#EnvironmentChangedData"
-      ],
-      "sources": [
-        "packages/experimental/environment/src/binding-types.ts:98"
-      ]
-    },
-    {
       "digest": "4b7ddaf3710b88ff9b8df66304f5f97bf03688fd19730eedc2e9535203c820ea",
       "names": [],
       "sources": []
@@ -33847,7 +33857,7 @@
         "packages/workflow/workflow/src/types.ts#WorkflowRunId"
       ],
       "sources": [
-        "packages/api/session-controller/src/types.ts:651",
+        "packages/api/session-controller/src/types.ts:678",
         "packages/attachment/attachment/src/brand.ts:6",
         "packages/compaction/compaction/src/brand.ts:4",
         "packages/core/session/src/types.ts:21",
@@ -34125,6 +34135,11 @@
       "sources": []
     },
     {
+      "digest": "5b6bb72a4227ffd360081c3a4e4b5bd859f0ab17fc80e0dc98354f485d4a932d",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "5b6fb1f226ff56402db08a6aae82af76100b14056271875f69ec526a1ae05d51",
       "names": [],
       "sources": [
@@ -34267,7 +34282,7 @@
         "packages/experimental/duty/src/types.ts#DutyTriggerExperiment"
       ],
       "sources": [
-        "packages/experimental/duty/src/types.ts:393"
+        "packages/experimental/duty/src/types.ts:405"
       ]
     },
     {
@@ -34695,7 +34710,7 @@
       "digest": "7512b8ae67f095b2b668229a552dbf1d407b3bbfabdb88e845edf4ee3d9edcee",
       "names": [],
       "sources": [
-        "packages/deliverables/workspace-changes/src/types.ts:218"
+        "packages/deliverables/workspace-changes/src/types.ts:219"
       ]
     },
     {
@@ -36150,7 +36165,7 @@
       "digest": "b66d9cc7affd96b5eb77f2922131e008d66d46ce15dda6f9bbc7af8e56ff4227",
       "names": [],
       "sources": [
-        "packages/api/session-controller/src/types.ts:662"
+        "packages/api/session-controller/src/types.ts:689"
       ]
     },
     {
@@ -36352,11 +36367,6 @@
       ]
     },
     {
-      "digest": "c1c2dd806c33c63980ae4adcf945df24c23c1913c037ba28a0a9f9c8c8a68cac",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "c1e1622166f57c10c79f9f47b5f300a3b2f42e4fd198ebb4a2290f223c0cf4ac",
       "names": [],
       "sources": []
@@ -36444,7 +36454,7 @@
       "digest": "c55827fba7018198772c50e37cb7d3f60a3d8bb6e94b07de72dee0d9f8968005",
       "names": [],
       "sources": [
-        "packages/interaction/user-questions/src/types.ts:117"
+        "packages/interaction/user-questions/src/types.ts:131"
       ]
     },
     {
@@ -36578,6 +36588,11 @@
       "sources": [
         "packages/compaction/compaction/src/types.ts:72"
       ]
+    },
+    {
+      "digest": "ca8587aa41fb78d22534803c88de0aec5e3f39b95e09e7b707dbe88d3a121ffc",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "cb1c8959e1726f82f9a3d2ef2bc90bf8c451a98fd56175e956022124c770c818",
@@ -36971,11 +36986,6 @@
       "sources": [
         "packages/experimental/agent-team/src/types.ts:202"
       ]
-    },
-    {
-      "digest": "e0a4abec1894800359068beeeac4275bbbf6a7f2f31ed649e0fee1abc4ecb462",
-      "names": [],
-      "sources": []
     },
     {
       "digest": "e0a787e6ec76c7c94fecbc501b489164ab0293db05bc947914077ad01e674f05",

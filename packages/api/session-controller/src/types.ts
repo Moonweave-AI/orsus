@@ -359,9 +359,34 @@ export interface SessionListRequest {
   readonly cursor?: string
 }
 
+/** Why one stored Session could not be read; mirrors the reasons of Session persistence. */
+export type SessionListProblemReason =
+  | 'denied' | 'busy' | 'io' | 'empty' | 'damaged' | 'unsupported'
+  | 'duplicate' | 'misplaced' | 'mixed-encoding' | 'legacy-layout'
+
+/** One stored entry the Session list left out. Nothing on disk is changed. */
+export interface SessionListProblem {
+  /** Absolute Host path of the affected file or folder. */
+  readonly path: string
+  /** Why it was left out. */
+  readonly reason: SessionListProblemReason
+  /** Affected Session, when storage identifies it. */
+  readonly sessionId?: SessionId
+}
+
+/** Stored entries the Session list left out. */
+export interface SessionListProblems {
+  /** Number of affected entries. */
+  readonly count: number
+  /** The entries with their Host paths; present for the Host owner only. */
+  readonly entries?: readonly SessionListProblem[]
+}
+
 /** Session list response value. */
 export interface SessionListValue {
   readonly items: readonly SessionSummary[]
+  /** Present only while some stored entry could not be read. */
+  readonly problems?: SessionListProblems
 }
 
 /** Session search request. */
@@ -373,6 +398,8 @@ export interface SessionSearchRequest {
 export interface SessionSearchValue {
   readonly items: readonly SessionSearchItem[]
   readonly hasMore: boolean
+  /** Present when some stored Session could not be read, so matches in it are missing. */
+  readonly incomplete?: true
 }
 
 /** Request for a Session for a new conversation. */
@@ -941,6 +968,8 @@ export interface UsageReport {
   readonly messages: readonly UsageMessage[]
   readonly longestTaskMs: number
   readonly days: readonly UsageDay[]
+  /** Sessions this answer leaves out because reading them would take too long; the next request continues with them. */
+  readonly pending?: number
 }
 
 /** Request for the recent conversation of one Session. */

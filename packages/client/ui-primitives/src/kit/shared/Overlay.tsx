@@ -58,6 +58,17 @@ export interface OverlayPanelProps {
   children: ReactNode
 }
 
+/** Count the compact panels on their parent itself; the returned function releases one. */
+function holdStacked(parent: HTMLElement): () => void {
+  const change = (by: number): void => {
+    const count = Number(parent.getAttribute('data-ovp-stacked') ?? 0) + by
+    if (count > 0) parent.setAttribute('data-ovp-stacked', String(count))
+    else parent.removeAttribute('data-ovp-stacked')
+  }
+  change(1)
+  return () => { change(-1) }
+}
+
 /**
  * Side panel that docks beside the main content or floats over it; the Pin toggle switches, and the choice is remembered
  * per `dockKey`. Mount it inside a position:relative flex container. A key that docks by default stands below the content
@@ -99,6 +110,13 @@ export function OverlayPanel(
     observer.observe(owner)
     return () => { observer.disconnect() }
   }, [open, responsive, seat])
+  // The panel's parent stacks while a compact panel stands in it.
+  const rendered = open || (shown && !docked && !compact)
+  useLayoutEffect(() => {
+    const parent = ref.current?.parentElement
+    if (!compact || !rendered || parent === null || parent === undefined) return
+    return holdStacked(parent)
+  }, [compact, rendered, seat])
   useEffect(() => {
     if (!open) return
     const key = (event: KeyboardEvent) => {
@@ -115,7 +133,7 @@ export function OverlayPanel(
     document.addEventListener('pointerdown', down)
     return () => { document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', down) }
   }, [open, docked, compact, onClose])
-  if (!open && (!shown || docked || compact)) return null
+  if (!rendered) return null
   const panel = (
     <PanelDockContext.Provider value={compact ? null : { docked, toggle: () => { setPreferred(!docked) } }}>
       <div ref={(node) => { ref.current = node; if (typeof innerRef === 'function') innerRef(node); else if (innerRef !== undefined && innerRef !== null) (innerRef as { current: HTMLDivElement | null }).current = node }}

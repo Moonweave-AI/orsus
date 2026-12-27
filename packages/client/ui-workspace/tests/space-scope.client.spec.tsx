@@ -118,6 +118,7 @@ describe('Workspace Space Isolation (#16a)', () => {
     const renderRelated = vi.fn(() => null)
     const browserProps: WorkspaceBrowserProps = {
       ...allowAllAccess,
+      sessionProblems: { retry: vi.fn(async () => {}), canReveal: vi.fn(async () => false), reveal: vi.fn(async () => false) },
       wide: true,
       expandSidebar: vi.fn(),
       usePanelInfo,
@@ -530,5 +531,29 @@ describe('Workspace Space Isolation (#16a)', () => {
       sid('sess-home-default'),
       sid('sess-sibling-worktree'),
     ])
+  })
+})
+
+describe('the Space index', () => {
+  it('is built once for one pair of Workspaces and scope, however many Sessions are classified', () => {
+    const reads = vi.fn(() => [] as SessionId[])
+    const view = {
+      workspaceId: 'w' as WorkspaceId, path: '/w', title: 'w', createdAt: '', updatedAt: '',
+      get sessionIds() { return reads() },
+    }
+    const workspaces: readonly WorkspaceView[] = [view]
+    const scope: WorkspaceSpaceScope = {
+      activeSpaceId: 's', primarySpaceId: 's', allowedWorkspaceIds: new Set([view.workspaceId]),
+      foreignWorkspaceIds: new Set(), boundSessionIds: new Set(), foreignSessionIds: new Set(), defaultWorkspaceId: view.workspaceId,
+    }
+    const sessions: SessionListState = { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }
+
+    for (const id of ['a', 'b', 'c']) isSessionAdmittedInSpace(id as SessionId, sessions, workspaces, scope)
+    filterSessionsForSpace(sessions, workspaces, scope)
+    expect(reads).toHaveBeenCalledOnce()
+
+    isSessionAdmittedInSpace('a' as SessionId, sessions, [view], scope)
+    isSessionAdmittedInSpace('a' as SessionId, sessions, workspaces, { ...scope })
+    expect(reads).toHaveBeenCalledTimes(3)
   })
 })

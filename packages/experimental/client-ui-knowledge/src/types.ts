@@ -823,6 +823,7 @@ export type MemoryExplorerDoctorRemediationAction =
   | 'start_runtime'
   | 'restart_runtime'
   | 'reindex_storage'
+  | 'retry_rejected_pieces'
   | 'stay_tier0_low_ram'
   | 'stay_tier0_low_disk'
   | 'stay_tier0_unsupported_platform'
@@ -879,6 +880,10 @@ export interface MemoryExplorerDoctorReport {
   readonly indexes: MemoryExplorerDoctorComponent
   readonly retainFlush?: MemoryExplorerDoctorComponent | undefined
   readonly remediationAction?: MemoryExplorerDoctorRemediationAction | undefined
+  /** Intervals of conversation that were not organised and can be retried; absent when there are none. */
+  readonly rejectedPieces?: number | undefined
+  /** Time until the hourly model limit lets organising continue; absent while it is not used up. */
+  readonly modelLimitResumesInMs?: number | undefined
 }
 
 /** One backup file that exists on disk. */

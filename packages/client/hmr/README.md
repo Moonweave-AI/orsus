@@ -1,5 +1,5 @@
 ---
-description: "Live graph synchronization and development bundle reloads for Web client plugins."
+description: "Delivery of client plugin graph changes to open pages, and development bundle reloads."
 kind: "package-reference"
 ---
 
@@ -25,11 +25,11 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-The shipped Web composition mounts this transport for live plugin changes. During development, a bundle watcher also supplies code rebuilds. Disabling the transport stops graph delivery to open pages.
+The shipped Web composition mounts this plugin, so installing, updating or removing a plugin reaches open pages without a reload. News arrives over the page's existing Connection socket; the page holds no request of its own open, so any number of tabs stays usable. Disabling the plugin stops delivery to open pages.
 
 ### Starting the reload chain
 
-Run `pnpm run dev:web`, which starts the host and the rebuild watchers together (`--no-serve` attaches only the watchers to a host started elsewhere, as does any watch process using the shared Client tsdown preset); rebuilt plugins are then swapped into the running browser automatically, one at a time. The preset stamps `lib/client.js` after all package-local chunks are written, so a chunk-only rebuild also advances the package revision without Host-side chunk scanning.
+Run `pnpm run dev:web`, which starts the host and the rebuild watchers together and sets `ORSUS_DEV_CLIENT_WATCH=1` so the host watches bundle files. With `--no-serve`, or any other watch process using the shared Client tsdown preset, start the host with that variable yourself. Rebuilt plugins are then swapped into the running browser one at a time. The preset stamps `lib/client.js` after all package-local chunks are written, so a chunk-only rebuild also advances the package revision.
 
 ### What a reload does
 
@@ -39,7 +39,8 @@ Each successful reload re-executes the plugin bundle and remounts the plugin wit
 
 | Field | Default | Meaning |
 |---|---|---|
-| `pollIntervalMs` | `500` | Bundle stat-poll interval in milliseconds |
+| `watch` | `false` | Watch bundle files and reload open pages after a rebuild; the Web composition sets it from `ORSUS_DEV_CLIENT_WATCH` |
+| `pollIntervalMs` | unset | With `watch`, also check every bundle on this interval, for filesystems that deliver no change events |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-client-hmr) is the exhaustive source for every accepted field and its JSDoc.
 
@@ -59,7 +60,9 @@ This section explains how the reload chain is built; observable behavior is cove
 
 ### Design concept
 
-The Host half watches each package's stamped entry artifact and serves `/plugins/events`. It forwards existing graph-change and rebuilt notifications; every new connection receives the current full graph. A graph describes the browser’s desired entries and carries no Host cleanup-completion guarantee. Host activation and cleanup remain owned by the Host lifecycle. The entry's mtime, ctime, and size identify the revision without hashing its contents; unchanged metadata requires no content read. Host restarts over unchanged artifacts keep the same revisions, so reconnecting the graph stream does not replace browser plugins. The browser half delegates both frame kinds to Client Modules, which serializes entry changes and waits for browser resource cleanup.
+The Host half turns module-host notifications into the `client-hmr/graph-changed` and `client-hmr/rebuilt` events, which the application forwards over the Connection event stream, and answers the current graph on the authenticated `GET /api/plugins/graph` route. The browser half reads the graph after every connection and every graph change, one read at a time, and hands it to Client Modules, which serializes entry changes and waits for browser resource cleanup. A graph describes the browser's desired entries and carries no Host cleanup-completion guarantee.
+
+Without `watch`, a bundle file is read only when the graph gains its row and when plugin management reports a change; an idle Host performs no periodic check. The entry's mtime, ctime, and size identify the revision without hashing its contents.
 
 ### The browser swap
 
@@ -67,7 +70,7 @@ On a `rebuilt` frame, the controller invalidates the old module and prefetches i
 
 ### Cascade and self-reload
 
-A fiber's activation epoch strings its service providers' uids, so replacing a provider's fiber re-cascades every dependent through Cordis itself with zero HMR-side bookkeeping. This plugin is itself a graph entry, so a rebuilt frame may name it; the in-flight reload keeps running in the old bundle's closure and the new bundle's apply opens a fresh channel.
+A fiber's activation epoch strings its service providers' uids, so replacing a provider's fiber re-cascades every dependent through Cordis itself with zero HMR-side bookkeeping. This plugin is itself a graph entry, so a rebuilt frame may name it; the in-flight reload keeps running in the old bundle's closure and the new bundle's apply subscribes again.
 
 ### Failure policy
 
@@ -77,9 +80,10 @@ Download failures leave the running plugin active. After the old fiber is torn d
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Node half: bundle stat-poll, `rebuilt` reporting, `/plugins/events` SSE channel |
-| [`src/client/index.ts`](src/client/index.ts) | Browser half: SSE subscription through the page's `__ORSUS_TRANSPORT__.fetch` when a shell provides one (the worker preview's tunnel), otherwise through `EventSource`, and delegation to the shared entry controller |
-| [`src/events.ts`](src/events.ts) | Shared frame types (`graph` / `rebuilt`) and the endpoint constant |
+| [`src/index.ts`](src/index.ts) | Node half: bundle checks and watching, Host events, graph route |
+| [`src/client/index.ts`](src/client/index.ts) | Browser half: event subscription, graph reads and delegation to the shared entry controller |
+| [`src/types.ts`](src/types.ts) | The two Host events and their forwarded-event selection |
+| [`src/events.ts`](src/events.ts) | Graph route constant |
 
 </details>
 
@@ -115,7 +119,8 @@ These limits define what the reload driver does not preserve or restore. They ar
 
 - **Reload is coarse by design** — a fresh fiber and fresh components; React state inside the reloaded plugin is lost while the data layer (connection/runtime fibers, Session objects) is untouched. react-refresh-grade state preservation conflicts with re-executing the bundle and is deliberately out.
 - **No failure rollback** — after the old fiber is torn down, a failed replacement does not restore the previous bundle.
-- **Web transport only** — Electron installation and backend restart handling do not use this SSE path. Entry reconciliation itself is transport-independent.
+- **Pages without a forwarded-event stream** — a page whose Connection does not answer events reads the graph once and receives no later change.
+- **Watcher latency** — filesystem events can arrive seconds late on a busy machine, and a filesystem that delivers none needs `pollIntervalMs`.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -8,7 +8,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { link, lstat, open, readdir, readFile, realpath, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { lookup } from 'mime-types'
-import type { SpaceProjectDirectoryValue } from './types.ts'
+import type { SpaceProjectDirectoryValue, SpaceProjectReadFailure } from './types.ts'
 import { namesRepositoryMetadata } from '@moonweaveai/orsus-workspace'
 
 /** A project file the page renderer can show. */
@@ -69,27 +69,40 @@ export async function isProtectedProjectPath(root: string, relativePath: string,
 }
 
 /**
- * List project files, skipping dependency and VCS directories.
+ * List project files, skipping dependency and VCS directories. A folder inside the project that cannot be read is
+ * reported and the others are listed; a root that cannot be read fails.
  * @param root - project directory.
  * @param limit - maximum files to return.
- * @returns relative paths using `/`.
+ * @returns relative paths using `/`, and the folders left out.
  */
-export async function listProjectFiles(root: string, limit: number): Promise<string[]> {
+export async function listProjectFiles(root: string, limit: number): Promise<{
+  paths: string[]
+  unreadable: { relativePath: string; problem: SpaceProjectReadFailure }[]
+}> {
   const rootReal = await realpath(root)
   const found: string[] = []
+  const unreadable: { relativePath: string; problem: SpaceProjectReadFailure }[] = []
+  const relativeName = (absolute: string): string => relative(rootReal, absolute).split(sep).join('/')
   async function walk(directory: string): Promise<void> {
     if (found.length >= limit) return
-    const entries = await readdir(directory, { withFileTypes: true })
+    let entries
+    try { entries = await readdir(directory, { withFileTypes: true }) }
+    catch (error) {
+      const problem = projectReadFailure(error)
+      if (problem === undefined || directory === rootReal) throw error
+      unreadable.push({ relativePath: relativeName(directory), problem })
+      return
+    }
     for (const entry of entries) {
       if (found.length >= limit) return
       if (entry.name === 'node_modules' || entry.name === '.git') continue
       const absolute = resolve(directory, entry.name)
       if (entry.isDirectory()) await walk(absolute)
-      else if (entry.isFile()) found.push(relative(rootReal, absolute).split(sep).join('/'))
+      else if (entry.isFile()) found.push(relativeName(absolute))
     }
   }
   await walk(rootReal)
-  return found
+  return { paths: found, unreadable }
 }
 
 /**
@@ -149,6 +162,22 @@ function projectText(bytes: Buffer, mediaType: string): string | null {
 }
 
 
+/** Entries of one folder examined at once; a slow drive answers them together. */
+const ENTRY_BATCH = 32
+
+/**
+ * Name the filesystem failure behind a refused read.
+ * @param error - the failure.
+ * @returns the reason, or undefined when the failure did not come from the filesystem.
+ */
+export function projectReadFailure(error: unknown): SpaceProjectReadFailure | undefined {
+  if (!(error instanceof Error && 'code' in error && typeof error.code === 'string')) return undefined
+  if (error.code === 'EACCES' || error.code === 'EPERM') return 'denied'
+  if (error.code === 'EBUSY') return 'busy'
+  if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return 'missing'
+  return error.code === 'ENAMETOOLONG' ? 'too-long' : 'unreadable'
+}
+
 /**
  * List only one project's direct directory entries without adopting its files.
  * @param root - explicitly authorized linked project root.
@@ -160,14 +189,24 @@ export async function browseProjectDirectory(root: string, relativePath: string,
   const directory = await resolveInside(root, relativePath === '' ? '.' : relativePath)
   const names = await readdir(directory, { withFileTypes: true })
   names.sort((left, right) => left.name.localeCompare(right.name))
-  const entries: SpaceProjectDirectoryValue['entries'][number][] = []
-  for (const entry of names.slice(0, limit)) {
+  const examine = async (entry: (typeof names)[number]): Promise<SpaceProjectDirectoryValue['entries'][number]> => {
     const child = relativePath === '' ? entry.name : `${relativePath}/${entry.name}`
-    let kind: 'file' | 'directory' | 'other' = 'other'
-    let byteSize: number | null = null
-    if (entry.isDirectory()) kind = 'directory'
-    else if (entry.isFile()) { kind = 'file'; byteSize = (await stat(await resolveInside(root, child))).size }
-    entries.push({ name: entry.name, relativePath: child, kind, byteSize, mediaType: kind === 'file' ? mediaTypeFor(child) : null })
+    const kind = entry.isDirectory() ? 'directory' : entry.isFile() ? 'file' : 'other'
+    const listed = { name: entry.name, relativePath: child, kind, byteSize: null, mediaType: kind === 'file' ? mediaTypeFor(child) : null } as const
+    if (kind !== 'file') return listed
+    try {
+      return { ...listed, byteSize: (await stat(await resolveInside(root, child))).size }
+    } catch (error) {
+      const problem = projectReadFailure(error)
+      if (problem === undefined) throw error
+      // A name that is not valid Unicode is listed with a replacement character and then not found.
+      return { ...listed, problem: problem === 'missing' && entry.name.includes('\uFFFD') ? 'bad-name' : problem }
+    }
+  }
+  const entries: SpaceProjectDirectoryValue['entries'][number][] = []
+  const shown = names.slice(0, limit)
+  for (let start = 0; start < shown.length; start += ENTRY_BATCH) {
+    entries.push(...await Promise.all(shown.slice(start, start + ENTRY_BATCH).map(examine)))
   }
   return { relativePath, entries, truncated: names.length > limit }
 }

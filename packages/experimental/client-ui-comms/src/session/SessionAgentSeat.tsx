@@ -7,7 +7,7 @@ import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { KindView, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
-import type { PersonEntity, SessionEntity } from '../kinds.ts'
+import type { GroupEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { SessionTranslate } from './translate.ts'
 import css from './SessionPanel.module.css'
 
@@ -199,6 +199,46 @@ export function createSessionAgentSelectionStore(store: WorkspaceStore): Session
     resolveAgentId(sessionId, workSessions, people) {
       return resolveSessionAgent(overrides, sessionId, workSessions, people)?.id
     },
+  }
+}
+
+/**
+ * Add the agents of conversations to the selections, so that a Session an agent answers a conversation in shows
+ * that agent. A selection made for a Session wins.
+ * @param selection - selections of this page.
+ * @param store - workspace store with the conversations of the Space.
+ * @returns the same store with the combined snapshot.
+ */
+export function withConversationAgents(
+  selection: SessionAgentSelectionStore, store: Pick<WorkspaceStore, 'all' | 'subscribe'>,
+): SessionAgentSelectionStore {
+  let groups: readonly GroupEntity[] | undefined
+  let answering = new Map<string, string>()
+  type Agents = ReadonlyMap<string, string>
+  let made: { readonly local: Agents; readonly from: Agents; readonly merged: Agents } | undefined
+  const getSnapshot = (): ReadonlyMap<string, string> => {
+    const local = selection.getSnapshot()
+    const current = store.all('group')
+    if (current !== groups) {
+      groups = current
+      const next = new Map(current.flatMap(group =>
+        Object.entries(group.agentSessions ?? {}).map(([agent, sessionId]) => [sessionId, agent] as const)))
+      // Conversations change with every message; readers only follow a changed assignment.
+      if (next.size !== answering.size || [...next].some(([sessionId, agent]) => answering.get(sessionId) !== agent)) answering = next
+    }
+    if (made?.local !== local || made.from !== answering) {
+      made = { local, from: answering, merged: answering.size === 0 ? local : new Map([...answering, ...local]) }
+    }
+    return made.merged
+  }
+  return {
+    ...selection,
+    getSnapshot,
+    subscribe(listener) {
+      const stops = [selection.subscribe(listener), store.subscribe(listener)]
+      return () => { for (const stop of stops) stop() }
+    },
+    resolveAgentId: (sessionId, workSessions, people) => resolveSessionAgent(getSnapshot(), sessionId, workSessions, people)?.id,
   }
 }
 

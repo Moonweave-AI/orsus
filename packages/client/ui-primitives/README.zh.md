@@ -73,7 +73,8 @@ kind: "package-library"
 | `FilterChips` | 支持 `single` 或 `multiple` 选择的切换筛选标签，可带图标和计数；单选模式下再按已选标签会清除选择。 |
 | `Select` | 基于 react-aria-components 的单选下拉，带弹出列表、键入检索和占位文案。所有文案由调用方提供。 |
 | `SearchField` | 带前置图形的搜索输入，按 Enter 提交，按 Escape 清除，仅在有文字时显示清除按钮。 |
-| `GlyphPicker` | 用于选择图标、表情或图片的弹出面板：下划线标签页、着色色块、搜索、支持方向键与 Home、End 的 12 列网格、常用表情与肤色。图标集、表情分组和文字由调用方提供，保存值也由调用方编码。 |
+| `GlyphPicker` | 用于选择图标、表情或图片的弹出面板：下划线标签页、着色色块、搜索、支持方向键与 Home、End 的 12 列网格、常用表情与肤色。列表的滚轮与触摸滚动在主线程执行，因此快速滚过彩色表情时不会出现空行；较慢的机器只会少显示几帧。图标集、表情分组和文字由调用方提供，保存值也由调用方编码。 |
+| `useRowWindow` | 超过 50 行（或指定行数）的列表只绘制窗口附近的行，仍按普通文档流排列，其余用占位高度代替；行在测量、上方新增或内容迟到撑高时阅读位置不动，带焦点、被选中和固定的行保持绘制 |
 | `Figure`、`ChangeChip` | `Figure` 以三种尺寸显示一个或多个数字，单位使用弱化文字。`ChangeChip` 用箭头、数值和好坏倾向显示与之前时段相比的变化；`label` 用一句话说明变化。 |
 | `Spark` | 已记录数值的小图：每天的数量用柱形，持续的水平用折线，并标出首尾日期。指针和方向键可读取准确数值。少于两个数值时不绘制。 |
 | `StatCard`、`StatRow`、`TrayCard` | `StatCard` 包含一个带标签的数字、可选的变化量和一张图，并可打开页面。`StatRow` 将这些卡片并排放置。`TrayCard` 在内嵌正文上方放置标题、提示和操作。卡片宽度不足 560px 时，原本位于数字旁的图会移到数字下方。 |
@@ -88,8 +89,8 @@ kind: "package-library"
 | `TreeRow`、`useTreeKeys` | 32px 的树行，含深度缩进、箭头、图标、标签与说明，供所有树和文件夹列表共用。`useTreeKeys()` 返回容器的 `onKeyDown`：方向键、Home、End，左右键折叠、展开或回到父级，以及按名称前缀的输入跳转。行暴露 `data-tree-*` 属性；`onOpen` 激活行，`onToggle` 激活箭头。 |
 | `TaskStatusIcon` | 任务的状态圆标，尺寸由调用方决定；项目页面和数据库行的关联任务共用。 |
 | `EmptyState`、`Skeleton`、`SkeletonRows`、`Avatar` | `EmptyState` 是位于所在区域中央、左对齐的一列：线稿（`illustration`）或用于卡片的 `icon`、`title`、说明用途的 `body`、可选的 `hint`（另一种做法及其按键）、一个 `action` 和一个较轻的 `secondary`；页面形式占满页头下方的高度，`compact` 用于面板、对话框或分区；`ErrorState` 是对应的失败视图，带重试；`filtered` 增加一行，说明筛选隐藏的内容并可将其显示；`Skeleton` 保持最终尺寸，在 `SKELETON_DELAY_MS`（300ms）后才绘制，可用 `delayMs` 调整；智能体 `Avatar` 为圆角方形，带 `state` 状态环（`idle`、`thinking`、`working`、`waiting`、`blocked`、`done`）和供调用方传入 SVG 的 `artwork` 插槽。 |
-| `kit.AnimeAvatar`、`kit.AgentAvatarPicker` | 选择器按 AV01 至 AV40 排列 40 张分层角色头像。只有几何头像提供主题配色。方向键按显示行移动。动态预览跟随指针，显示 12 种活动表情。开启减弱动态效果后保留静止表情。此前保存的原创头像按摘要匹配，重新选择后才会更换。 |
-| `kit.AgentAvatar` | 经典智能体头像带底板，底板用头像颜色着色，在所有页面上一致。40 张角色头像没有底板。 |
+| `kit.AnimeAvatar`、`kit.AgentAvatarPicker` | 选择器按 AV01 至 AV40 排列 40 张分层角色头像。只有几何头像提供主题配色。方向键按显示行移动。动态预览跟随指针，显示 12 种活动表情。静止的头像是一张图片，开始活动时才变为矢量绘制。开启减弱动态效果后保留静止表情。此前保存的原创头像按摘要匹配，重新选择后才会更换。 |
+| `kit.AgentAvatar` | 经典智能体头像带底板，底板用头像颜色着色，在所有页面上一致。40 张角色头像没有底板。设置 `holdsAtRest` 后，智能体空闲或等待批准时头像保持静止，状态点仍然脉动。 |
 | `SegmentedTabs` | 受控的等宽分段标签，支持滑动指示条及左／右方向键、Home、End 导航。`appearance="line"` 在无填充的标签行中显示下划线。调用方提供文案、标签与面板 id，以及面板内容。 |
 | `Tag` | 只读胶囊；`outline` 与 `neutral` 使用平面控件填充，`solid` 使用选中填充，`quiet` 无填充；`success`、`info`、`warning` 在中性文字前加彩色圆点，`danger` 为胶囊着色。 |
 | `PathLabel` | 单行文件路径：目录使用弱化颜色，文件名使用主色，悬停可查看完整路径。空间足够时靠左显示；溢出时保留尾部并在左侧渐隐，路径或尺寸变化时更新。 |
@@ -346,6 +347,7 @@ kind: "package-library"
 | [`src/input-modality.ts`](src/input-modality.ts) | 全文档输入模态，发布到 `<html>` |
 | [`src/plugin-artwork.tsx`](src/plugin-artwork.tsx) | 固定配色插件插画，SVG def id 按实例生成 |
 | [`src/useAnchoredPosition.ts`](src/useAnchoredPosition.ts) / [`src/useAnchoredMaxHeight.ts`](src/useAnchoredMaxHeight.ts) | 浮动面板与浮层几何钩子 |
+| [`src/row-window.ts`](src/row-window.ts) | 按普通文档流对长列表做窗口化 |
 | [`src/settings-form/`](src/settings-form/) | 设置页套件：基于设置 scope 的暂存表单模型、值字段与密文字段、表单框架 |
 
 <a id="input-modality"></a>

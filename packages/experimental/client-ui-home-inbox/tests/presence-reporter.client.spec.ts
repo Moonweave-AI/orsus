@@ -21,7 +21,6 @@ describe('browser and desktop OS presence telemetry reporter', () => {
       idleThresholdSeconds: 60,
       heartbeatMs: 10_000,
       typingHoldMs: 2_000,
-      minEmitGapMs: 1_000,
       desktopBridge: {
         getSystemIdleTime: () => osIdle,
         getForegroundWindowState: () => ({ fullscreen, appName: fullscreen ? 'Keynote' : 'Orsus Desktop' }),
@@ -72,5 +71,45 @@ describe('browser and desktop OS presence telemetry reporter', () => {
     vi.advanceTimersByTime(30_000)
     expect(reported).toHaveLength(countBeforeDispose)
     input.remove()
+  })
+
+  it('sends nothing while nothing changes, a keep-alive while the person is at work, and nothing for another window', async () => {
+    vi.useFakeTimers()
+    let nowMs = 10_000
+    const reported: { state: string }[] = []
+    let osIdle = 0
+    const handle = startPresenceReporter({
+      isEnabled: () => true,
+      report: (sample) => { reported.push(sample) },
+      now: () => nowMs,
+      desktopBridge: { getSystemIdleTime: () => osIdle },
+    })
+    const pass = async (ms: number) => {
+      for (let passed = 0; passed < ms; passed += 15_000) {
+        nowMs += 15_000
+        await vi.advanceTimersByTimeAsync(15_000)
+      }
+    }
+    await handle.flush()
+    const first = reported.length
+    // Clicking again changes nothing.
+    fireEvent.pointerDown(window)
+    await pass(75_000)
+    expect(reported).toHaveLength(first)
+    await pass(15_000)
+    expect(reported).toHaveLength(first + 1)
+
+    osIdle = 120
+    await pass(15_000)
+    expect(reported.at(-1)?.state).toBe('idle')
+    const whenIdle = reported.length
+    await pass(600_000)
+    expect(reported).toHaveLength(whenIdle)
+
+    window.localStorage.setItem('orsus.presence.window', 'another-window')
+    osIdle = 0
+    await pass(150_000)
+    expect(reported).toHaveLength(whenIdle)
+    handle.dispose()
   })
 })

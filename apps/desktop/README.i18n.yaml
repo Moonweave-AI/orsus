@@ -27,8 +27,8 @@
   en: d8a995c4796c74ad
   zh: 8acbae729a593726
 /orsus-desktop/key-technical-decisions/bundled-workspace-dependencies:
-  en: 8c83543e3f45b9cc
-  zh: 74eb650c887a8914
+  en: 825a998cfac179b9
+  zh: 04e3b53561410b41
 /orsus-desktop/bundled-command-runtime:
   en: c9f63ada8e0b48e2
   zh: d0cc4a94fc047387
@@ -36,8 +36,8 @@
   en: 933f1821a51f4f55
   zh: cccffc57852cb2ee
 /orsus-desktop/installation-ownership/runtime-and-plugin-activation:
-  en: 41ac79635800f7d6
-  zh: 3121cd00845dbfe9
+  en: a6ec97eb66a6a177
+  zh: 6b18c7a9667f3362
 /orsus-desktop/installation-ownership/host-environment:
   en: 2f9cd01e5e7aa8b1
   zh: a82e955fe0b5125e
@@ -45,8 +45,8 @@
   en: fd0c725c94a0b7da
   zh: a08d6802dce01283
 /orsus-desktop/develop/startup-onboarding:
-  en: ba1e794c9e044929
-  zh: 6f1a60d9731dd2d2
+  en: f7454f6adb14ece6
+  zh: c753b1890c67f946
 /orsus-desktop/develop/welcome-window-appearance:
   en: e31fec9beda6946f
   zh: 5897e0ffeeabb409

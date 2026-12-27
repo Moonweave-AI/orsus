@@ -67,6 +67,27 @@ describe('Remote stream mux server carrier lifecycle', () => {
     await closed
   })
 
+  it('counts no missed heartbeat while the server loop is too busy to read, and still drops a dead peer', async () => {
+    const entry = await startMux(
+      async (_endpoint, _payload, _uplink, _peer, control) => waitForAbort(control.signal), 200, 262_144, undefined, 50,
+    )
+    // A client that never answers stands for an answer the blocked server has not read.
+    const client = await connect(entry.url, false)
+    const serverSocket = acceptedSocket(entry.mux)
+    const terminated = vi.spyOn(serverSocket, 'terminate')
+    for (let beat = 0; beat < 6; beat += 1) {
+      const busyUntil = performance.now() + 400
+      while (performance.now() < busyUntil) { /* the server's event loop is blocked */ }
+      await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+    }
+    expect(terminated).not.toHaveBeenCalled()
+    expect(serverSocket.readyState).toBe(WebSocket.OPEN)
+
+    await once(client, 'close')
+    expect(terminated).toHaveBeenCalledOnce()
+  })
+
   it('counts inbound frames as liveness while Pong is delayed', async () => {
     const entry = await startMux(async (_endpoint, _payload, _uplink, _peer, control) => waitForAbort(control.signal), 20)
     const client = await connect(entry.url, false)
@@ -590,9 +611,12 @@ async function startMux(
   heartbeatIntervalMs = 2_000,
   streamInboxBytes = 262_144,
   peer?: PeerScope,
+  stallToleranceMs = 500,
 ): Promise<RunningMux> {
   const admitted = peer ?? await fixturePeer()
-  const mux = new RemoteStreamMuxServer(open, mapFailure, heartbeatIntervalMs, streamInboxBytes)
+  const mux = new RemoteStreamMuxServer(
+    open, mapFailure, heartbeatIntervalMs, streamInboxBytes, { missedBeats: 2, stallToleranceMs },
+  )
   const http = createServer()
   http.on('upgrade', (request, socket, head) => { mux.handleUpgrade(request, socket, head, admitted) })
   await new Promise<void>((resolve, reject) => {

@@ -154,6 +154,10 @@ describe('seed-v7-demo', () => {
       expect(commsRaw).toContain('product-s3')
       expect(commsRaw).toContain('product-cu-vm')
       expect(commsRaw).toContain('Read repository status and diffs')
+      const rounds = readSqliteUnit<{ round?: Record<string, { agents: { phase: string }[] }> }>(db, 'workspace_comms').tables.round
+      const phases = Object.values(rounds ?? {}).flatMap(round => round.agents.map(agent => agent.phase))
+      expect(phases.length).toBeGreaterThan(0)
+      expect(phases.filter(phase => phase !== 'done')).toEqual([])
     } finally {
       db.close()
     }

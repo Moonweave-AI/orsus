@@ -35,6 +35,7 @@ Host full-screen computer use (`cua`) is active with `fullDisplay: true`.
 - Check the selected display and target before input. Depending on the platform, input may move the pointer or change focus. Stop if the user takes over.
 - Use `annotate` to draw numbered overlay callouts without dispatching OS input.
 - cua calls run one at a time in the order sent. When the next steps are predictable, such as clicking a field, typing and pressing Return, send them as several cua calls in one reply and end with a screenshot, instead of one reply per step. When a cua call fails, the pointer and keyboard input after it in the same reply is refused with LOOK_AGAIN_REQUIRED; read the results and decide again.
+- Only `PERMISSION_DENIED` means an operating-system permission is missing, which happens on macOS alone. For any other refusal tell the user the stated cause and next step in their language, and never ask them to grant a permission; Windows has none to grant.
 - Never type into password or secure fields. Ask the user to enter credentials.
 
 <!-- system/message change 1 -->
@@ -76,6 +77,7 @@ Host full-screen computer use (`cua`) is active with `fullDisplay: true`.
 - Check the selected display and target before input. Depending on the platform, input may move the pointer or change focus. Stop if the user takes over.
 - Use `annotate` to draw numbered overlay callouts without dispatching OS input.
 - cua calls run one at a time in the order sent. When the next steps are predictable, such as clicking a field, typing and pressing Return, send them as several cua calls in one reply and end with a screenshot, instead of one reply per step. When a cua call fails, the pointer and keyboard input after it in the same reply is refused with LOOK_AGAIN_REQUIRED; read the results and decide again.
+- Only `PERMISSION_DENIED` means an operating-system permission is missing, which happens on macOS alone. For any other refusal tell the user the stated cause and next step in their language, and never ask them to grant a permission; Windows has none to grant.
 - Never type into password or secure fields. Ask the user to enter credentials.
 
 Full-screen mode on this computer supports two modes: `teach` and `do`.

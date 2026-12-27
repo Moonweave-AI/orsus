@@ -5,6 +5,7 @@ import { endsSessionGrants } from '@moonweaveai/orsus-session'
 import { UserQuestionError, type AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions'
 import { z } from 'zod'
 import { NativeError, type NativeClient } from './native-client.ts'
+import { runsOtherPrograms } from './script-hosts.ts'
 import type { CuaAppHandle } from './types.ts'
 import type { CuaApplicationGrant, CuaApplicationId } from './application-types.ts'
 
@@ -13,6 +14,32 @@ export const ApplicationAuthorizationResult = z.object({
   id: z.string().regex(/^[a-f0-9]{64}$/).transform(value => value as CuaApplicationId),
   name: z.string(), executablePath: z.string().min(1), persistable: z.boolean(),
 })
+const DelegatedLabel = z.object({ label: z.string().min(1) })
+const PromptSource = z.object({
+  kind: z.string(), rpcId: z.string().optional(), author: z.string().optional(), trust: z.string().optional(),
+  messageId: z.string().optional(), principal: z.object({ kind: z.string(), principalId: z.string().optional() }).optional(),
+})
+/** Request id prefix of relayed prompts, which no person typed. */
+const RELAYED_PROMPT_PREFIX = 'canti-ancestor-recovery:'
+/** The person who owns this Host; other people are named by their principal or chat author. */
+const OWNER = 'owner'
+
+/**
+ * The person who wrote a message. Agent chat messages, machine triggers and Host-made prompts have none.
+ * @param source - the message source as logged.
+ * @returns who wrote it, or undefined when no person did.
+ */
+function writerOf(source: z.infer<typeof PromptSource>): string | undefined {
+  if (source.kind === 'user') {
+    if (source.rpcId === undefined || source.rpcId.startsWith(RELAYED_PROMPT_PREFIX)) return undefined
+    const principal = source.principal
+    return principal === undefined || principal.kind === OWNER ? OWNER : principal.principalId ?? principal.kind
+  }
+  if (source.kind !== 'chat' || source.author?.startsWith('human:') !== true) return undefined
+  // Chat delivery marks an author `verified` only when that person owns this Host.
+  return source.trust === 'verified' ? OWNER : source.author
+}
+
 /** Current saved grants and their optional profile writer. */
 export interface AccessOptions {
   grants: () => readonly CuaApplicationGrant[]
@@ -39,17 +66,28 @@ interface ActiveOperation {
 export class ApplicationAccess {
   private readonly clients = new Map<NativeClient, ClientSelections>()
   private readonly turns = new WeakMap<Agent['session'], { allowed?: NativeClient }>()
-  private readonly rejected = new Map<Agent, Map<CuaApplicationId, CuaApplicationGrant>>()
+  /** Refused applications per Agent, with the person whose conversation the refusal belongs to. */
+  private readonly rejected = new Map<Agent, Map<CuaApplicationId, string>>()
+  /** The latest person who wrote in each Session, and the chat messages already counted. */
+  private readonly writers = new WeakMap<Agent['session'], { last: string; chats: Set<string> }>()
   private readonly active = new Set<ActiveOperation>()
   private readonly selections = new WeakMap<Agent, Map<CuaApplicationId, Promise<void>>>()
   private readonly lifetime = new AbortController()
+  /** Each delegated session's own description of its task, as it was logged. */
+  private readonly delegations = new WeakMap<Agent['session'], string>()
   private mutationTail: Promise<unknown> = Promise.resolve()
   private disposal: Promise<void> | undefined
 
   /** @param ctx Host context owning this provider. @param options Live saved grants and profile persistence. */
   constructor(private readonly ctx: Context, private readonly options: AccessOptions) {
     ctx.on('session/event', (session, event) => {
+      const type: string = event.type
+      if (type === 'subagent/descriptor') {
+        const described = DelegatedLabel.safeParse(event.data)
+        if (described.success) this.delegations.set(session, described.data.label)
+      }
       if (endsSessionGrants(event)) this.endTaskAccess(session)
+      else if (event.type === 'user/message' && event.surfaceOp === 'append') this.heard(session, event.data.source)
       if (event.type !== 'turn/start' && event.type !== 'turn/end') return
       const turn = this.turns.get(session)
       if (turn?.allowed) {
@@ -68,7 +106,7 @@ export class ApplicationAccess {
     ctx.effect(() => () => this.dispose(), 'cua-application-access.dispose')
   }
 
-  /** Access given "for this task", and refusals of it, end when another job starts in the Session. */
+  /** Access given "for this task" ends when another job starts in the Session. A refusal stays until a person writes. */
   private endTaskAccess(session: Agent['session']): void {
     for (const state of this.clients.values()) {
       if (state.agent.session !== session) continue
@@ -77,7 +115,28 @@ export class ApplicationAccess {
         selection.lifetime.abort()
       }
     }
-    for (const agent of this.rejected.keys()) if (agent.session === session) this.rejected.delete(agent)
+  }
+
+  /**
+   * A refusal stands until a person writes in the conversation that was asked; then the question returns. The owner
+   * brings back any refusal there, another person only one that arose from their own request.
+   */
+  private heard(session: Agent['session'], raw: unknown): void {
+    const parsed = PromptSource.safeParse(raw)
+    if (!parsed.success) return
+    const writer = writerOf(parsed.data)
+    if (writer === undefined) return
+    const known = this.writers.get(session) ?? { last: writer, chats: new Set<string>() }
+    const chat = parsed.data.kind === 'chat' ? parsed.data.messageId : undefined
+    // A retry delivers the same chat message again; nobody wrote anything new.
+    if (chat !== undefined && known.chats.has(chat)) return
+    if (chat !== undefined) known.chats.add(chat)
+    known.last = writer
+    this.writers.set(session, known)
+    for (const [agent, refused] of this.rejected) {
+      if (agent.session !== session && agent.session.header.parentSession !== session.id) continue
+      for (const [id, asker] of refused) if (writer === OWNER || writer === asker) refused.delete(id)
+    }
   }
 
   /**
@@ -109,7 +168,8 @@ export class ApplicationAccess {
       signal.throwIfAborted()
       const existing = this.clients.get(client)?.handles.get(handle)
       if (!client.disposed && existing && this.permitted(existing)) return
-      const saved = identity.persistable && this.options.grants().some(grant => grant.id === identity.id)
+      const persistable = identity.persistable && !runsOtherPrograms(identity.executablePath)
+      const saved = persistable && this.options.grants().some(grant => grant.id === identity.id)
       let scope: Selection['scope'] = 'persistent'
       if (!saved && this.rejected.get(agent)?.has(identity.id)) throw this.denied(identity)
       if (client.disposed) throw new NativeError('NATIVE_CLOSED', 'Helper is closed; acquire fresh application handles')
@@ -119,19 +179,24 @@ export class ApplicationAccess {
         if (!questions) throw new NativeError('APP_APPROVAL_UNAVAILABLE', 'No human answerer is available for application access')
         const options = [{ label: 'Allow for this task' }, { label: 'Deny' }]
         if (turn) options.push({ label: 'Allow all apps this turn' })
-        if (identity.persistable && this.options.save) options.push({ label: 'Always allow' })
+        if (persistable && this.options.save) options.push({ label: 'Always allow' })
+        // A child's question is routed to the conversation that owns its work, so it names the child.
+        const roots = this.ctx.get('agents')?.roots()
+        const asker = roots === undefined || roots.includes(agent) ? '' : ` for the delegated agent “${this.delegations.get(agent.session) ?? agent.id}”`
         let result: AskUserQuestionAnswer
         try {
           result = await questions.ask({ agent, signal, questions: [{ id: 'cua-app-access',
-            question: `Allow Computer Use to launch if needed, read, capture, and control ${identity.name}?`,
-            detail: `Application: ${identity.executablePath}\nTask access covers this app instance.${turn ? ' All-app access includes launching, reading, capturing and controlling other apps until this reply ends.' : ''} System permissions and sensitive action checks still apply. Saved access can be revoked by removing its allowedApps entry from this provider configuration. Task access ends with the task.`, options }] })
+            question: `Allow Computer Use to launch if needed, read, capture, and control ${identity.name}${asker}?`,
+            intent: { kind: 'app-access', app: identity.name, path: identity.executablePath, allApps: turn !== undefined,
+              ...(asker === '' ? {} : { delegate: this.delegations.get(agent.session) ?? agent.id }) },
+            detail: `Application: ${identity.executablePath}\nTask access covers this app instance.${turn ? ' All-app access includes launching, reading, capturing and controlling other apps until this reply ends.' : ''} System permissions and sensitive action checks still apply. "Always allow" can be taken back under Settings › Computer use › Apps agents may control. Task access ends with the task. After Deny, write in this conversation to be asked again.`, options }] })
         } catch (error) {
           if (error instanceof UserQuestionError && error.code === 'ASK_CANCELLED') {
             this.invalidate(identity.id, agent)
             throw this.denied(identity)
           }
           if (error instanceof UserQuestionError && error.code === 'DELEGATED_CALLER') {
-            throw new NativeError('APP_APPROVAL_UNAVAILABLE', 'Application approval is unavailable in delegated tasks; ask the main task to perform this operation')
+            throw new NativeError('APP_APPROVAL_UNAVAILABLE', `No open conversation can be asked to approve ${identity.name} for this delegated task. Ask the main task to use this application: the person can allow it there, and "Always allow", where offered, also counts for delegated work.`)
           }
           throw error
         }
@@ -140,8 +205,9 @@ export class ApplicationAccess {
         const chosen = answer && !answer.custom?.trim() && answer.selected.length === 1 ? answer.selected[0] : undefined
         if (chosen === 'Allow for this task') scope = 'task'
         else if (chosen === 'Allow all apps this turn' && turn) scope = 'turn'
-        else if (chosen === 'Always allow' && identity.persistable && this.options.save) {
-          const { persistable: _persistable, ...grant } = identity
+        else if (chosen === 'Always allow' && persistable && this.options.save) {
+          const { persistable: _persistable, ...selected } = identity
+          const grant = { ...selected, grantedAt: Date.now() }
           await this.persist((grants) => {
             signal.throwIfAborted()
             return [...grants.filter(item => item.id !== identity.id), grant]
@@ -231,11 +297,14 @@ export class ApplicationAccess {
       && (selection.scope !== 'persistent' || this.options.grants().some(grant => grant.id === selection.identity.id))
   }
   private denied(identity: CuaApplicationGrant): NativeError {
-    return new NativeError('APP_ACCESS_DENIED', `The user denied access to ${identity.name}. Do not retry or use another tool to bypass this decision.`)
+    return new NativeError('APP_ACCESS_DENIED', `The user denied access to ${identity.name}. Do not retry or use another tool to bypass this decision. Tell the user that writing in the conversation and asking for it again brings the question back. Apps that are always allowed are listed under Settings › Computer use › Apps agents may control.`)
   }
   private reject(agent: Agent, identity: CuaApplicationGrant): void {
-    const rejected = this.rejected.get(agent) ?? new Map<CuaApplicationId, CuaApplicationGrant>()
-    rejected.set(identity.id, { id: identity.id, name: identity.name, executablePath: identity.executablePath })
+    const rejected = this.rejected.get(agent) ?? new Map<CuaApplicationId, string>()
+    const parent = agent.session.header.parentSession
+    const asked = parent === undefined ? undefined : this.ctx.get('agents')?.get(parent)?.session
+    const writer = this.writers.get(agent.session)?.last ?? (asked === undefined ? undefined : this.writers.get(asked)?.last)
+    rejected.set(identity.id, writer ?? OWNER)
     this.rejected.set(agent, rejected)
   }
   private invalidate(id: CuaApplicationId, agent?: Agent): void {

@@ -13,6 +13,7 @@ import type {
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { CUA_TOOL_NS, cuaToolEn, cuaToolZh, type CuaToolKey } from '../../locales.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
+import { cuaRefusalCode } from '../models/cua-refusal.ts'
 import {
   classifyComputerSurface, COMPUTER_DOCK_BACK_TO_LIVE_EVENT, COMPUTER_DOCK_FOCUS_FRAME_EVENT,
   cuaStepFrameModel,
@@ -124,6 +125,10 @@ export function CuaStepRow({
     : [stepModel.method, stepModel.targetApp, stepModel.targetLabel]
   const summary = summaryParts.filter((part): part is string => part !== undefined && part !== '').join(' · ')
 
+  // The collapsed line says what to do next; the recorded error stays in the row's output.
+  const refusal = cuaRefusalCode(model.errorSummary)
+  const errorSummary = refusal === undefined ? model.errorSummary : tc(`step.refused.${refusal}`)
+
   return (
     <ToolRow
       useDisclosure={useStepDisclosure}
@@ -135,7 +140,7 @@ export function CuaStepRow({
       summary={summary}
       bodyRaw={model.bodyRaw}
       output={model.output}
-      errorSummary={model.errorSummary}
+      errorSummary={errorSummary}
       cuaStep={stepModel === null ? null : {
         model: stepModel,
         tc,

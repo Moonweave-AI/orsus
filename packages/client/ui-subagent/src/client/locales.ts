@@ -1,5 +1,7 @@
 /** `subagent` namespace dictionaries. */
 
+import { cliFailureEn, cliFailureZh } from '@moonweaveai/orsus-client-ui-primitives'
+
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'subagent'
 
@@ -33,14 +35,7 @@ export const zh = {
   'worker.tool.started': '进行中',
   'worker.tool.failed': '失败',
   'worker.tool.denied': '未允许',
-  'worker.failure.signIn': '{name} 还没有登录。请先登录，再重新发送。',
-  'worker.failure.configuration': '{name} 无法用当前设置启动。请在设置的“CLI 智能体”中检查。',
-  'worker.failure.start': '{name} 没有启动。请确认它已安装，并且能在终端中运行。',
-  'worker.failure.exit': '{name} 中途退出了。再发一条消息即可重试。',
-  'worker.failure.connection': '与 {name} 的连接中断了。再发一条消息即可重试。',
-  'worker.failure.limit': '{name} 已达到用量上限。',
-  'worker.failure.other': '{name} 遇到了错误，没有完成。',
-  'worker.failure.details': '详细信息',
+  ...cliFailureZh,
   'worker.question': '{name} 想使用 {tool}',
   'worker.allowOnce': '允许一次',
   'worker.allowWorker': '本次工作内都允许',
@@ -151,14 +146,7 @@ export const en: Record<SubagentKey, string> = {
   'worker.tool.started': 'Running',
   'worker.tool.failed': 'Failed',
   'worker.tool.denied': 'Not allowed',
-  'worker.failure.signIn': '{name} is not signed in. Sign in, then send your request again.',
-  'worker.failure.configuration': '{name} could not start with its current settings. Check them under CLI agents in Settings.',
-  'worker.failure.start': '{name} did not start. Check that it is installed and runs in a terminal.',
-  'worker.failure.exit': '{name} stopped before it finished. Send another message to try again.',
-  'worker.failure.connection': 'The connection to {name} was lost. Send another message to try again.',
-  'worker.failure.limit': '{name} has reached its usage limit.',
-  'worker.failure.other': '{name} ran into an error and did not finish.',
-  'worker.failure.details': 'Details',
+  ...cliFailureEn,
   'worker.question': '{name} wants to use {tool}',
   'worker.allowOnce': 'Allow once',
   'worker.allowWorker': 'Allow for this worker',

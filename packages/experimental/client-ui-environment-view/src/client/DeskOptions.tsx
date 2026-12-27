@@ -79,6 +79,12 @@ export function ComputerSetup({ runtime, busy, onLifecycle, t }: {
           })}
       </p>
     )}
+    {setup?.problem !== undefined && (
+      <p className={css.settingsHint} data-setup-problem={setup.problem}>
+        {t(`setup.problem.${setup.problem}`)}
+        {setup.detail ? <><br />{t('setup.problem.read', { detail: setup.detail })}</> : null}
+      </p>
+    )}
     {!runtime.canProvisionLocalContainer && runtime.canBootstrapLocalContainer === true && (
       <p className={css.settingsHint}>{t('lifecycle.bootstrap')}</p>
     )}

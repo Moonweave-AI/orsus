@@ -20,7 +20,7 @@ import {
   type RemoteHelperConnection,
 } from '@moonweaveai/orsus-experimental-environment'
 import type { FencingToken } from '@moonweaveai/orsus-storage-domain'
-import type { SshConnectionStateChange, SshSecretResolver } from '@moonweaveai/orsus-ssh'
+import type { SshConnectionStateChange, SshRuntimeLimit, SshSecretResolver, SshSetupProgress } from '@moonweaveai/orsus-ssh'
 import { aliasConnectionOf, sshAliasOfImage, type SshAliasConfig } from './alias.ts'
 import type { SshHelperLink, SshHelperLinkFactory, SshProfileLinkFactory } from './link.ts'
 import type { SshProfile, SshProfileConnectionState } from './types.ts'
@@ -86,6 +86,8 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   private readonly aliases: ReadonlyMap<string, SshAliasConfig>
   private readonly dynamicProfiles = new Map<string, DynamicProfileEntry>()
   private readonly connectionStates = new Map<string, SshProfileConnectionState>()
+  private readonly setupSteps = new Map<string, SshSetupProgress>()
+  private readonly limits = new Map<string, SshRuntimeLimit>()
   private readonly links: SshHelperLinkFactory
   private readonly profileLinks: SshProfileLinkFactory | undefined
   private readonly loadProfiles: (() => Promise<void>) | undefined
@@ -151,6 +153,35 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
    */
   connectionStateOf(alias: string): SshProfileConnectionState {
     return this.connectionStates.get(alias) ?? 'disconnected'
+  }
+
+  /**
+   * The step a connection to `alias` is at while it is being opened.
+   * @param alias - SSH alias name.
+   * @returns the step, or `undefined` while no connection is being opened.
+   */
+  setupOf(alias: string): SshSetupProgress | undefined {
+    return this.setupSteps.get(alias)
+  }
+
+  /**
+   * Why the open connection to `alias` serves files only.
+   * @param alias - SSH alias name.
+   * @returns the cause, or `undefined` when commands run there or nothing is connected.
+   */
+  limitOf(alias: string): SshRuntimeLimit | undefined {
+    return this.limits.get(alias)
+  }
+
+  /**
+   * Cancel the connections to `alias` that are still being opened, including a transfer of Node.js.
+   * Open connections stay.
+   * @param alias - SSH alias name.
+   * @returns resolution once the cancelled attempts have ended.
+   */
+  async cancelOpening(alias: string): Promise<void> {
+    const targets = [...this.instances.values()].filter(instance => instance.alias === alias && instance.opening !== undefined)
+    await Promise.allSettled(targets.map(instance => this.release(instance)))
   }
 
   /**
@@ -387,6 +418,8 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     const outcomes = await Promise.allSettled([...this.instances.values()].map(instance => this.release(instance)))
     this.instances.clear()
     this.connectionStates.clear()
+    this.setupSteps.clear()
+    this.limits.clear()
     const failed = outcomes.find(outcome => outcome.status === 'rejected')
     if (failed !== undefined) throw failed.reason
   }
@@ -486,7 +519,9 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
       if (staticConfig !== undefined) {
         link = await this.links.open(instance.alias, aliasConnectionOf(staticConfig), signal)
       } else if (dynamic !== undefined && this.profileLinks !== undefined) {
-        link = await this.profileLinks.openProfile(dynamic.profile, dynamic.resolveSecret, signal)
+        link = await this.profileLinks.openProfile(dynamic.profile, dynamic.resolveSecret, signal, (progress) => {
+          if (isCurrentOpenGeneration(instance, generation)) this.setupSteps.set(instance.alias, progress)
+        })
       } else {
         throw new Error(`No dynamic SSH link factory is configured for profile '${instance.alias}'`)
       }
@@ -495,6 +530,9 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
         throw this.releasedWhileOpening(instance)
       }
       instance.link = link
+      this.setupSteps.delete(instance.alias)
+      if (link.limit === undefined) this.limits.delete(instance.alias)
+      else this.limits.set(instance.alias, link.limit)
       this.setState(instance.alias, { state: 'connected' })
       instance.detachLinkState = link.onStateChange?.((change) => {
         if (instance.link === link && isCurrentOpenGeneration(instance, generation)) {
@@ -516,6 +554,7 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     } catch (error: unknown) {
       const isCurrent = isCurrentOpenGeneration(instance, generation)
       if (isCurrent) {
+        this.setupSteps.delete(instance.alias)
         const err = error instanceof Error ? error : new Error(String(error))
         this.setState(instance.alias, { state: 'disconnected', error: err })
       }
@@ -537,6 +576,8 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     // A cancelled or failed open already reported its error to the callers waiting on it.
     if (pending !== undefined) await pending.catch(() => undefined)
     if (!isCurrentOpenGeneration(instance, releaseGen)) return
+    this.setupSteps.delete(instance.alias)
+    this.limits.delete(instance.alias)
     instance.detachLinkState?.()
     instance.detachLinkState = undefined
     const link = instance.link

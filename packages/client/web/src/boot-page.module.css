@@ -21,6 +21,17 @@
   --dsw-boot-brand: #f2f2f6;
 }
 
+/* Until a theme names its scheme, the system's decides, so a dark system never shows the light page. */
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-ds-theme-source])) .boot {
+    --dsw-boot-label-primary: #f2f2f6;
+    --dsw-boot-label-secondary: #b9b9bd;
+    --dsw-boot-label-tertiary: #9c9da1;
+    --dsw-boot-border: rgb(242 242 246 / 13%);
+    --dsw-boot-brand: #f2f2f6;
+  }
+}
+
 .card {
   display: flex;
   flex-direction: column;
@@ -37,6 +48,8 @@
 }
 
 .hint {
+  max-width: 360px;
+  text-align: center;
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary, var(--dsw-boot-label-tertiary));
@@ -76,6 +89,7 @@
 }
 
 .failedTitle {
+  text-align: center;
   font-size: 14px;
   line-height: 22px;
   font-weight: 600;

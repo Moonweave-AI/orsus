@@ -880,7 +880,7 @@ inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspectio
  * Fold token, cache, tool, and message usage from recent local sessions.
  * @param _request - window end in Unix milliseconds.
  * @param signal - cancellation for the session listing and each log read.
- * @returns usage from the last 30 days.
+ * @returns usage from the last 30 days; `pending` counts the Sessions a further request adds.
  */
 @Remote('usageReport') async usageReport(_request: { readonly now: number }, signal: AbortSignal): Promise<UsageReport>
 

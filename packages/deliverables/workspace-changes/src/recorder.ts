@@ -80,10 +80,13 @@ interface TurnState {
   /** Whether this turn's restore point is in the log; it is announced when the turn stops, so its position is deterministic. */
   announced: boolean
   /**
-   * The turn-start snapshot once it exists. `null` means no repository or no git, so the turn summarizes file-tool
-   * captures only; `'failed'` means the repository exists but its snapshot failed, so the turn records nothing.
+   * The turn's baseline snapshot once it exists. `null` means none was taken: nothing in the turn could change files,
+   * or there is no repository or no git, so the turn summarizes file-tool captures only. `'failed'` means the
+   * repository exists but its snapshot failed, so the turn records nothing.
    */
   baseline: Baseline | null | 'failed'
+  /** Whether the baseline snapshot is queued or done. */
+  baselineRequested: boolean
   /** Content of each file-tool-mutated path before the turn's first mutation of it, by canonical absolute path. */
   readonly captures: Map<string, Capture>
   lastToolResultSeq: number
@@ -97,7 +100,8 @@ interface TurnState {
 
 function freshState(turn: number, cutSeq: number | undefined): TurnState {
   return {
-    turn, cutSeq, announced: false, baseline: null, captures: new Map(), lastToolResultSeq: -1, tests: undefined,
+    turn, cutSeq, announced: false, baseline: null, baselineRequested: false, captures: new Map(), lastToolResultSeq: -1,
+    tests: undefined,
     attemptedAfterSeq: -1, recordedAfterSeq: -1,
   }
 }
@@ -169,7 +173,8 @@ export class TurnRecorder {
   ) {}
 
   /**
-   * Open a turn with fresh per-turn state and queue its baseline snapshot.
+   * Open a turn with fresh per-turn state. The first turn takes its baseline snapshot at once, so the Session's
+   * initial workspace can be restored; a later turn takes one when {@link beforeMutation} announces a change.
    * @param turn - the turn number from `turn/start`.
    * @param cutSeq - sequence of the event before `turn/start`, or undefined when it opens the log.
    */
@@ -178,10 +183,33 @@ export class TurnRecorder {
     this.state = state
     this.turns.push(state)
     this.running = true
-    void this.enqueue(async (signal) => {
+    void this.enqueue(async () => {
       try {
         this.paths ??= { cwd: await realpath(this.cwd), home: await canonicalPath(homedir()), temporaryRoots: await temporaryRoots() }
-        const repository = await this.locate(this.paths.cwd, signal)
+      } catch (error: unknown) {
+        state.baseline = 'failed'
+        throw error
+      }
+    })
+    if (this.turns.length === 1) this.requestBaseline(state)
+  }
+
+  /**
+   * Note that something in the running turn may change files. Queues the turn's baseline snapshot if it has none;
+   * await {@link settled} afterwards so the change cannot overtake it.
+   */
+  beforeMutation(): void {
+    if (this.running) this.requestBaseline(this.state)
+  }
+
+  private requestBaseline(state: TurnState): void {
+    if (state.baselineRequested) return
+    state.baselineRequested = true
+    void this.enqueue(async (signal) => {
+      const paths = this.paths
+      if (paths === undefined || state.baseline === 'failed') return
+      try {
+        const repository = await this.locate(paths.cwd, signal)
         if (repository === null) return
         const tree = await snapshotTree(repository.git, repository.workspace, signal)
         state.baseline = { ...repository, tree }
@@ -201,6 +229,7 @@ export class TurnRecorder {
    */
   capture(path: string): void {
     const state = this.state
+    this.beforeMutation()
     void this.enqueue(async () => {
       const paths = this.paths
       if (paths === undefined) return

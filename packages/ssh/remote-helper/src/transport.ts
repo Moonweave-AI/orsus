@@ -15,6 +15,8 @@ export interface HelperChannel {
    * directory during `hello`; when omitted, the helper allocates under its default temporary directory.
    */
   readonly socketRoot?: string
+  /** Why the helper's output never began, when it did not; `undefined` once it has. */
+  readonly startupFault?: (() => string | undefined) | undefined
   /** Safe operator guidance if a connected stream resets before TLS authentication completes. */
   readonly streamResetHint?: string | undefined
   /**

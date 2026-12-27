@@ -27,11 +27,17 @@ export interface LocalOwnerGeneration {
   subscribe(listener: () => void): () => void
 }
 
+// `fetch` rejects with a TypeError when no Host was reached, and the Connection ends the requests of a dropped
+// connection with ConnectionLostError. Neither says anything about who is signed in.
+const unanswered = (cause: unknown): boolean =>
+  cause instanceof Error && (cause.name === 'TypeError' || cause.name === 'ConnectionLostError')
+
 /**
  * Verify the Host's local owner binding per Connection generation. A dropped generation ends the callable lease.
  * During recovery, only the presentation token remains. A fresh generation or an earlier failed ownership check
- * withdraws that token before a new owner can be shown. After a membership change on a live Connection the token
- * stays until the Host answers, and beyond that only for the same owner.
+ * withdraws that token before a new owner can be shown; a check that reached no Host is not a failed one. After a
+ * membership change on a live Connection the token stays until the Host answers, and beyond that only for the same
+ * owner.
  * @param generation - the Client Connection's generation state.
  * @param remote - the generated Space owner lookup.
  * @param lifetime - ends the binding and every pending lookup.
@@ -149,6 +155,7 @@ export function createLocalOwnerBinding(
     }
     // Reconnection can fail before the event stream establishes a new generation.
     void remote.localOwner(check.signal).then((result) => {
+      if (!result.ok && unanswered(result.error.cause)) return
       if (!result.ok || result.value.owner?.spaceId !== retained.owner.spaceId
         || result.value.owner.principalId !== retained.owner.principalId) forget(true)
     }, () => { forget(false) }).finally(() => { if (presentationCheck === check) presentationCheck = undefined })

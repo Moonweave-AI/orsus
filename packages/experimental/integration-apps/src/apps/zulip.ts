@@ -93,6 +93,7 @@ function messageEvent(message: z.infer<typeof Message>): AppEvent {
     actor: message.sender_email,
     data: {
       id: message.id,
+      chat: channel === '' ? message.sender_email : `${channel}#${topic}`,
       channel,
       topic,
       sender: message.sender_full_name,
@@ -416,8 +417,8 @@ export const zulip = defineApp({
     password: { key: 'apiKey', label: { en: 'API key', zh: 'API 密钥' }, kind: 'secret' },
     helpPath: '#settings/account-and-privacy',
     help: {
-      en: 'In Zulip open Personal settings › Account and privacy › API key (or use a bot email and API key from Bots) and paste both here.',
-      zh: '在 Zulip 中打开「个人设置 › 账户与隐私 › API 密钥」（或使用机器人的邮箱和密钥），将两项粘贴到这里。',
+      en: '1. Open Zulip -> Personal settings -> Account and privacy -> API key (or Bots -> Add a new bot).\n2. Paste the email address and API key below.\n3. Orsus polls all streams & DMs in real time and supports Zulip outgoing webhooks.',
+      zh: '1. 打开 Zulip「个人设置 -> 账户与隐私 -> API 密钥」（或在「机器人」中新建机器人）。\n2. 粘贴邮箱地址与 API 密钥。\n3. Orsus 将实时轮询全部频道话题与私信，同时支持传出 Webhook。',
     },
   })],
   operations,

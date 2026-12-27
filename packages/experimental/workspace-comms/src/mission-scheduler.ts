@@ -39,14 +39,14 @@ import { GROUP_KIND } from './groups.ts'
 import { invokeCoordinatorJson, resolveCoordinatorModel } from './llm-json.ts'
 import type { SwarmTimelineQuery, SwarmTimelineResult } from './swarm-history.ts'
 import { findRosterNames, filterCuratedTurns, type RecentRoomTurn, type RoomAgentProfile } from './turn-router.ts'
-import type { GroupActiveWave, GroupFloorQueue, GroupWaveStepView } from './types.ts'
+import type { GroupActiveWave, GroupFloorQueue, GroupWaveStepView, RoundAgentState } from './types.ts'
 import {
   COLLAB_INBOX_TRIGGER_PREFIX, MAX_FANOUT_AGENTS, MAX_STEP_SUMMARY_CHARS, MAX_STORED_WAVES,
   actorRawId, computeWaveStatus, isSettledStepStatus, isTerminalWaveStatus, planCollabWave,
   snapshotOf, stepPlanFields, toGroupActiveWave, toMemberRef, truncateText, validateWaveDag, waveRequestActivity,
   type InternalStepState, type InternalWaveRecord, type SessionStepBinding,
 } from './wave-planner.ts'
-import { isAwaitingApproval, WATCHDOG_PROGRESS_EVENTS } from './approval-wait.ts'
+import { cancelLiveTurn, createTurnWatch, type TurnWatch } from './turn-watch.ts'
 
 /** Ground-truth delta obligation required from one dispatched mission turn. */
 export type MissionExpectedDelta = 'chat-reply' | 'tool-grounded-findings' | 'space-artifact'
@@ -290,7 +290,6 @@ export function lookupCollabCoordinator(workspace: WorkspaceDomainService): Unif
 
 const MAX_MISSION_TICKS = 8
 const MAX_SELF_HEAL_RETRIES = 2
-const MISSION_WATCHDOG_MS = 180_000
 const SCHEDULER_LLM_TIMEOUT_MS = 12_000
 const SPACE_ARTIFACT_PATTERN = new RegExp(
   '(?:(?:放在|放到|写入|写进|存到|存入|保存到|建在|合并到|汇总到|更新到|整理到).{0,24}(?:空间|文档|页面)|'
@@ -969,7 +968,10 @@ interface ActiveMissionTick {
   sessionId?: string | undefined
   retries: number
   readonly turnArtifacts: VerifiedArtifact[]
-  timer?: ReturnType<typeof setTimeout> | undefined
+  /** Ends the watch of this tick's turn. */
+  unwatch?: (() => void) | undefined
+  /** Set while the turn waits for a person. */
+  waiting?: boolean | undefined
 }
 
 interface ChannelMissionState {
@@ -1042,9 +1044,14 @@ function assertWithinFanoutCap(agentCount: number, label: string): void {
  * abort propagation, and fanout caps.
  * @param ctx - Host Cordis context.
  * @param c - communication context.
+ * @param turnWatch - guard of live turns; omit for a coordinator that owns one.
  * @returns live {@link UnifiedMissionCoordinator} handle.
  */
-export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMissionCoordinator {
+export function createMissionScheduler(ctx: Context, c: CommsContext, turnWatch?: TurnWatch): UnifiedMissionCoordinator {
+  const ownWatch = turnWatch === undefined
+  const watch = turnWatch ?? createTurnWatch(ctx, c)
+  /** Ends the watch of a running wave step, by wave and step. */
+  const stepWatches = new Map<string, () => void>()
   const channels = new Map<string, ChannelMissionState>()
   const channelFencingTokens = new Map<string, number>()
   const channelAbortControllers = new Map<string, AbortController>()
@@ -1084,11 +1091,9 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     return true
   }
 
-  const clearTimer = (state: ChannelMissionState): void => {
-    if (state.activeTick?.timer !== undefined) {
-      clearTimeout(state.activeTick.timer)
-      state.activeTick.timer = undefined
-    }
+  const releaseTick = (state: ChannelMissionState): void => {
+    state.activeTick?.unwatch?.()
+    if (state.activeTick !== undefined) state.activeTick.unwatch = undefined
   }
 
   const announceChannel = (channelId: ChannelId, spaceId: string): void => {
@@ -1107,36 +1112,41 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     && !state.abortController.signal.aborted
     && state.blackboard.status === 'running'
 
-  const armTickWatchdog = (
+  const watchTick = (
     channelId: ChannelId,
     state: ChannelMissionState,
     expectedEpoch: number,
     expectedToken: FencingToken,
     tick: ActiveMissionTick,
+    sessionId: string,
   ): void => {
-    clearTimer(state)
-    tick.timer = setTimeout(() => {
-      if (!isRunningState(state, expectedEpoch, expectedToken) || state.activeTick !== tick) return
-      if (isAwaitingApproval(ctx, c, channelId, tick.resident, tick.sessionId)) {
-        armTickWatchdog(channelId, state, expectedEpoch, expectedToken, tick)
-        return
-      }
-      state.activeTick = undefined
-      state.blackboard.findings.push({
-        seq: state.blackboard.findings.length + 1,
-        agentId: tick.resident,
-        agentName: nameOf(c, tick.resident),
-        summary: '(turn timed out)',
-        toolCallsCount: 0,
-        claimedUrls: [],
-        artifactIds: [],
-        startedAt: tick.startedAt,
-        endedAt: c.now(),
-      })
-      announceChannel(channelId, state.blackboard.spaceId)
-      void pumpNextTick(channelId, expectedEpoch, expectedToken)
-    }, MISSION_WATCHDOG_MS)
-    if (typeof tick.timer.unref === 'function') tick.timer.unref()
+    releaseTick(state)
+    tick.unwatch = watch.watch(channelId, tick.resident, sessionId, {
+      waiting: (waiting) => {
+        if (state.activeTick !== tick) return
+        tick.waiting = waiting
+        announceChannel(channelId, state.blackboard.spaceId)
+      },
+      silenced: () => {
+        if (!isRunningState(state, expectedEpoch, expectedToken) || state.activeTick !== tick) return
+        state.activeTick = undefined
+        // The mission moves on, so the silent turn must not keep running beside the next one.
+        cancelLiveTurn(ctx, sessionId)
+        state.blackboard.findings.push({
+          seq: state.blackboard.findings.length + 1,
+          agentId: tick.resident,
+          agentName: nameOf(c, tick.resident),
+          summary: '(turn timed out)',
+          toolCallsCount: 0,
+          claimedUrls: [],
+          artifactIds: [],
+          startedAt: tick.startedAt,
+          endedAt: c.now(),
+        })
+        announceChannel(channelId, state.blackboard.spaceId)
+        void pumpNextTick(channelId, expectedEpoch, expectedToken)
+      },
+    })
   }
 
   const enrichArtifactFromSpace = (artifact: VerifiedArtifact): VerifiedArtifact => {
@@ -1275,6 +1285,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
             resident: command.agentId,
             floorState,
             missionDirective: directive,
+            signal: state.abortController.signal,
             ...(state.blackboard.humanNames === undefined ? {} : { humanNames: state.blackboard.humanNames }),
             ...(state.blackboard.sponsorHuman === undefined ? {} : { sponsorHuman: state.blackboard.sponsorHuman }),
           })
@@ -1305,12 +1316,19 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
       }
 
       deliveries.push(delivery)
-      if (!isRunningState(state, expectedEpoch, expectedToken)) break
+      if (!isRunningState(state, expectedEpoch, expectedToken)) {
+        // A stop that arrived while the message was on its way in must reach the turn it started.
+        if (delivery.status === 'delivered' && delivery.mode === 'activated' && state.abortController.signal.aborted) {
+          cancelLiveTurn(ctx, delivery.sessionId)
+        }
+        break
+      }
 
       if (delivery.status === 'delivered') {
         tick.sessionId = delivery.sessionId
         c.onDelivered?.(channelId, delivery.resident, delivery.sessionId)
-        armTickWatchdog(channelId, state, expectedEpoch, expectedToken, tick)
+        watchTick(channelId, state, expectedEpoch, expectedToken, tick, delivery.sessionId)
+        announceChannel(channelId, state.blackboard.spaceId)
         break
       }
 
@@ -1332,23 +1350,14 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
   const stopMissionInternal = (channelId: ChannelId, reason: string): string[] => {
     const state = channels.get(channelId)
     if (state === undefined) return []
-    clearTimer(state)
+    releaseTick(state)
     state.abortController.abort(reason)
     const stopped: string[] = []
     if (state.activeTick !== undefined) {
       stopped.push(state.activeTick.resident)
       const sessionId = state.activeTick.sessionId
       state.activeTick = undefined
-      if (sessionId !== undefined) {
-        const liveAgent = ctx.get('agents')?.get(sessionId as SessionId)
-        if (liveAgent !== undefined) {
-          try {
-            liveAgent.cancel({ kind: 'user' })
-          } catch (error: unknown) {
-            ctx.logger.warn(`workspace-comms: cancelling mission agent ${sessionId} failed: ${String(error)}`)
-          }
-        }
-      }
+      if (sessionId !== undefined) cancelLiveTurn(ctx, sessionId)
     }
     if (transitionMissionStatus(state.blackboard, 'stopped')) {
       state.epoch += 1
@@ -1359,7 +1368,14 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     return stopped
   }
 
-  const abortThreadWave = (threadId: string, reason = 'Stopped by user.'): boolean => {
+  const stepKey = (waveId: string, stepId: string): string => JSON.stringify([waveId, stepId])
+  const releaseStep = (waveId: string, stepId: string): void => {
+    stepWatches.get(stepKey(waveId, stepId))?.()
+    stepWatches.delete(stepKey(waveId, stepId))
+  }
+
+  /** Stop the waves of a thread. `cancelTurns` also stops the turns of their running steps. */
+  const endThreadWaves = (threadId: string, reason: string, cancelTurns: boolean): boolean => {
     let stoppedAny = false
     const now = c.now()
     for (const wave of waves.values()) {
@@ -1367,14 +1383,18 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
       if (!wave.abortController.signal.aborted) {
         wave.abortController.abort(reason)
       }
+      const running: string[] = []
       for (const step of wave.steps) {
+        releaseStep(wave.waveId, step.stepId)
         if (step.sessionId !== undefined) unbindSession(step.sessionId, wave.waveId, step.stepId)
         if (!isSettledStepStatus(step.status)) {
+          if (step.status === 'running' && step.sessionId !== undefined) running.push(step.sessionId)
           step.status = 'stopped'
           step.endedAt = now
           step.resultSummary = reason
         }
       }
+      if (cancelTurns) for (const sessionId of running) cancelLiveTurn(ctx, sessionId)
       if (canTransitionWaveStatus(wave.status, 'stopped')) {
         wave.status = 'stopped'
       }
@@ -1389,6 +1409,9 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     return stoppedAny
   }
 
+  const abortThreadWave = (threadId: string, reason = 'Stopped by user.'): boolean =>
+    endThreadWaves(threadId, reason, true)
+
   const startedByRun = (wave: LiveWaveRecord | CollabWaveSnapshot, run: EndedWorkRun): boolean =>
     wave.sourceKind === 'task' && wave.spaceId === run.spaceId && wave.sourceId === run.sourceId && wave.threadId === run.threadId
     && wave.createdAt >= run.startedAt && (run.endedAt === undefined || wave.createdAt <= run.endedAt)
@@ -1397,6 +1420,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     for (const wave of waves.values()) {
       if (isTerminalWaveStatus(wave.status) || !startedByRun(wave, run)) continue
       for (const step of wave.steps) {
+        releaseStep(wave.waveId, step.stepId)
         if (step.sessionId !== undefined) unbindSession(step.sessionId, wave.waveId, step.stepId)
         if (isSettledStepStatus(step.status)) continue
         step.status = step.status === 'running' ? run.status : 'stopped'
@@ -1656,6 +1680,8 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         isFinalTurn: stepIndex === agentSteps.length - 1,
       }
       : undefined
+    /** Read again after the delivery, during which the wave may have been stopped. */
+    const ended = (): boolean => disposed || wave.abortController.signal.aborted
     let delivery: ChatDelivery
     try {
       if (c.chat instanceof SpaceChat) {
@@ -1669,6 +1695,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
           waveLedger: ledger,
           humanNames,
           ...(floorState === undefined ? {} : { floorState }),
+          signal: wave.abortController.signal,
         })
       } else {
         const posted = await c.chat.postMessage(authorRef, {
@@ -1688,6 +1715,11 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     }
 
     if (isInitial) wave.initialDeliveries.push(delivery)
+    if (ended()) {
+      // The wave ended while the message was on its way in; a turn it started must not run.
+      if (delivery.status === 'delivered' && delivery.mode === 'activated') cancelLiveTurn(ctx, delivery.sessionId)
+      return
+    }
 
     if (delivery.status === 'delivered') {
       step.sessionId = delivery.sessionId
@@ -1698,6 +1730,13 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         fencingToken: wave.fencingToken,
       })
       c.onDelivered?.(channelId, delivery.resident, delivery.sessionId)
+      releaseStep(wave.waveId, step.stepId)
+      stepWatches.set(stepKey(wave.waveId, step.stepId), watch.watch(channelId, resident, delivery.sessionId, {
+        silenced: () => {
+          cancelLiveTurn(ctx, delivery.sessionId)
+          settleAgentStep(wave, step, 'failed', 'The turn stayed silent past the limit and was cancelled.')
+        },
+      }))
       emitWave(wave)
       return
     }
@@ -1779,6 +1818,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     summary?: string,
   ): void => {
     if (step.status !== 'running' || isTerminalWaveStatus(wave.status)) return
+    releaseStep(wave.waveId, step.stepId)
     const settledSessionId = step.sessionId
     if (settledSessionId !== undefined) unbindSession(settledSessionId, wave.waveId, step.stepId)
     step.status = status
@@ -2097,7 +2137,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     assertWithinFanoutCap(countDistinctAgentSteps(plan.steps), 'collab wave')
     // Mutual exclusion per channel: starting a DAG wave halts any running mission or prior wave.
     stopMissionInternal(ChannelId(req.threadId), 'Superseded by collaboration wave.')
-    abortThreadWave(req.threadId, 'Superseded by collaboration wave.')
+    endThreadWaves(req.threadId, 'Superseded by collaboration wave.', false)
     const record = createWaveRecord(plan, {
       spaceId: req.spaceId,
       threadId: req.threadId,
@@ -2149,7 +2189,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
     }
     assertWithinFanoutCap(countDistinctAgentSteps(plan.steps), 'work node wave')
     stopMissionInternal(ChannelId(threadId), 'Superseded by collaboration wave.')
-    abortThreadWave(threadId, 'Superseded by collaboration wave.')
+    endThreadWaves(threadId, 'Superseded by collaboration wave.', false)
     const record = createWaveRecord(plan, {
       spaceId: req.spaceId,
       threadId,
@@ -2182,17 +2222,6 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
   const stops: Array<() => void> = [
     ctx.on('session/event', (session: Session, event: SessionEvent) => {
       if (disposed) return
-      if (WATCHDOG_PROGRESS_EVENTS.has(event.type)) {
-        for (const [channelId, state] of channels.entries()) {
-          if (
-            state.activeTick !== undefined
-            && state.activeTick.sessionId === session.id
-            && state.blackboard.status === 'running'
-          ) {
-            armTickWatchdog(ChannelId(channelId), state, state.epoch, state.fencingToken, state.activeTick)
-          }
-        }
-      }
       onWaveSessionEvent(session, event)
     }),
     c.workspace.registerAction('respondCollabStep', {
@@ -2247,7 +2276,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
       )
       assertWithinFanoutCap(members.length, 'mission')
       // Mutual exclusion per channel: starting a mission halts any active DAG wave or prior mission.
-      abortThreadWave(request.channelId, 'Superseded by mission.')
+      endThreadWaves(request.channelId, 'Superseded by mission.', false)
       stopMissionInternal(request.channelId, 'Superseded by mission.')
       const previous = channels.get(request.channelId)
       const nextEpoch = (previous?.epoch ?? 0) + 1
@@ -2428,7 +2457,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
       if (!isRunningState(state, expectedEpoch, expectedToken) || state.activeTick !== tick) {
         return { action: 'drop' }
       }
-      clearTimer(state)
+      releaseTick(state)
       state.activeTick = undefined
 
       const cleanText = bufferedText.trim()
@@ -2502,7 +2531,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
       if (tick === undefined || tick.resident !== resident) return
       if (tick.fencingToken !== state.fencingToken || (fencingToken !== undefined && tick.fencingToken !== fencingToken)) return
       if (tick.sessionId !== undefined && tick.sessionId !== sessionId) return
-      clearTimer(state)
+      releaseTick(state)
       state.activeTick = undefined
       state.blackboard.findings.push({
         seq: state.blackboard.findings.length + 1,
@@ -2585,11 +2614,29 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
       const waiting = blackboard.roster
         .filter(member => member.id !== activeTick.resident && !spokenIds.has(member.id))
         .map(member => member.id)
+      const agents = blackboard.roster.map((member): RoundAgentState => {
+        if (member.id === activeTick.resident) {
+          return {
+            resident: member.id,
+            phase: activeTick.sessionId === undefined ? 'starting' : activeTick.waiting === true ? 'waiting-approval' : 'running',
+            since: activeTick.startedAt,
+            ...(activeTick.sessionId === undefined ? {} : { sessionId: activeTick.sessionId }),
+          }
+        }
+        const spoken = blackboard.findings.findLast(item => item.agentId === member.id)
+        return {
+          resident: member.id,
+          phase: spoken === undefined ? 'queued' : 'done',
+          since: spoken?.endedAt ?? blackboard.startedAt ?? blackboard.updatedAt,
+        }
+      })
       return {
         speaking: activeTick.resident,
         position: Math.max(1, blackboard.findings.length + 1),
         total: Math.max(blackboard.roster.length, blackboard.findings.length + 1 + waiting.length),
         waiting,
+        agents,
+        round: blackboard.missionId,
       }
     },
 
@@ -2658,8 +2705,11 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMi
         ACTIVE_COORDINATORS.delete(c.workspace)
       }
       for (const stop of stops) stop()
+      for (const release of stepWatches.values()) release()
+      stepWatches.clear()
+      if (ownWatch) watch.dispose()
       for (const state of channels.values()) {
-        clearTimer(state)
+        releaseTick(state)
         state.abortController.abort('Coordinator disposed.')
       }
       for (const controller of channelAbortControllers.values()) {

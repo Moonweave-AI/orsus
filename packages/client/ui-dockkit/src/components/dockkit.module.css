@@ -446,7 +446,7 @@
   }
 
   /* The title stays in the accessibility tree, so an icon chip keeps its name. */
-  .tab[aria-selected='false']:not(:only-child) .tabTitle span:not(:has(svg)) {
+  .tab[aria-selected='false']:not(:only-child) .tabTitle span:not([data-dockkit-title-glyph]) {
     position: absolute;
     width: 1px;
     height: 1px;

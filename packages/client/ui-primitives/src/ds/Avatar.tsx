@@ -136,6 +136,8 @@ export interface PersonAvatarProps {
   readonly activity?: Activity | undefined
   /** Mount the animated agent renderer when active (default `false` for dense lists). */
   readonly live?: boolean | undefined
+  /** Agents only: the face holds its pose while idle or waiting for approval (see {@link AgentAvatar}). */
+  readonly holdsAtRest?: boolean | undefined
   /** Color of the ring that separates the presence dot from the surface behind. */
   readonly ring?: string | undefined
   /** Agents only: caller-localized name of `activity`, appended to the accessible name. */
@@ -160,6 +162,7 @@ export function PersonAvatar({
   live = false,
   ring,
   stateLabel,
+  holdsAtRest,
 }: PersonAvatarProps) {
   if (kind === 'agent') {
     return (
@@ -172,6 +175,7 @@ export function PersonAvatar({
         presence={presence}
         {...(online ? { online: true } : {})}
         {...(activity === undefined ? {} : { activity })}
+        {...(holdsAtRest === undefined ? {} : { holdsAtRest })}
       />
     )
   }

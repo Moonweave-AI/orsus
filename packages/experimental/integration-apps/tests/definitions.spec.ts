@@ -99,3 +99,15 @@ it('offers a catalogue link for every shipped app and registers every linked def
   )
   expect(new Set(catalogue.flatMap(entry => entry.app ?? []))).toEqual(new Set(apps.map(app => app.id)))
 })
+
+it('shows every app with the logo of its catalogue entry', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const catalogue = z.array(z.object({ app: z.string().optional(), mark: z.string() })).parse(
+    JSON.parse(await readFile(new URL('../../integrations/catalogue.json', import.meta.url), 'utf8')),
+  )
+  for (const app of apps) {
+    const marks = new Set(catalogue.filter(entry => entry.app === app.id).map(entry => entry.mark))
+    // One app can serve several catalogue products, such as mail servers; it then keeps its own symbol.
+    if (marks.size === 1) expect(app.mark, app.id).toBe([...marks][0])
+  }
+})

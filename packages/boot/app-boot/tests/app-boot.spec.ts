@@ -665,6 +665,7 @@ describe('auditStartupEntries', () => {
     'sdk-jsonrpc-server',
     'budget',
     'workforce',
+    'storage-sqlite',
   ]
 
   interface FakeEntry {

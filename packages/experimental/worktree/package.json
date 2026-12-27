@@ -28,7 +28,8 @@
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@moonweaveai/orsus-timeout": "workspace:*"
+    "@moonweaveai/orsus-timeout": "workspace:*",
+    "@moonweaveai/orsus-atomic-write": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",

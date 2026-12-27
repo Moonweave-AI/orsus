@@ -5612,8 +5612,10 @@ export default class SpaceRegistry extends Service {
    */
   directoryRunHost(spaceId: string, agentId: string): SpaceDirectoryRunHost | undefined {
     if (this.getAgent(agentId) !== undefined) return undefined
-    return [...this.agentDirectories].find(directory => directory.list(spaceId)
-      .some(agent => agent.id === agentId && this.requirePages().get(agent.pageId)?.spaceId === spaceId))?.runs
+    return [...this.agentDirectories].find((directory) => {
+      const agent = this.listedIn(directory, spaceId, agentId)
+      return agent !== undefined && this.requirePages().get(agent.pageId)?.spaceId === spaceId
+    })?.runs
   }
 
   /**
@@ -6826,8 +6828,19 @@ export default class SpaceRegistry extends Service {
   private spaceDirectoryAgents(spaceId: string): SpaceDirectoryAgent[] {
     return [...this.agentDirectories].flatMap(directory => directory.list(spaceId)
       .filter(agent => this.isAnchoredHere(agent, spaceId))
-      .map(agent => ({ id: agent.id, name: agent.name, pageId: agent.pageId, status: agent.status,
-        runnable: directory.runs !== undefined && agent.status === 'active' })))
+      .map(agent => this.asDirectoryAgent(directory, agent)))
+  }
+
+  private asDirectoryAgent(directory: SpaceAgentDirectory, agent: SpaceDirectoryAgent): SpaceDirectoryAgent {
+    return { id: agent.id, name: agent.name, pageId: agent.pageId, status: agent.status,
+      runnable: directory.runs !== undefined && agent.status === 'active' }
+  }
+
+  /** One agent as its directory lists it, read by id when the directory can. */
+  private listedIn(directory: SpaceAgentDirectory, spaceId: string, agentId: string): SpaceDirectoryAgent | undefined {
+    return directory.get === undefined
+      ? directory.list(spaceId).find(agent => agent.id === agentId)
+      : directory.get(spaceId, agentId)
   }
 
   /**
@@ -6847,7 +6860,11 @@ export default class SpaceRegistry extends Service {
   }
 
   private directoryAgent(spaceId: string, agentId: string): SpaceDirectoryAgent | undefined {
-    return this.spaceDirectoryAgents(spaceId).find(agent => agent.id === agentId)
+    for (const directory of this.agentDirectories) {
+      const agent = this.listedIn(directory, spaceId, agentId)
+      if (agent !== undefined && this.isAnchoredHere(agent, spaceId)) return this.asDirectoryAgent(directory, agent)
+    }
+    return undefined
   }
 
   /** Refuse a directory agent that may not take a new assignment, or whose anchor page the actor cannot read. */
@@ -8258,9 +8275,11 @@ export default class SpaceRegistry extends Service {
   private isActiveSpaceAgent(spaceId: string, actorId: string): boolean {
     const member = this.requireMembers().get(`${spaceId}\0${actorId}`)
     if (member?.status === 'removed') return false
-    // Permission checks run once per page, so only the matching agent's anchor is read.
-    return [...this.agentDirectories].some(directory => directory.list(spaceId)
-      .some(agent => agent.id === actorId && agent.status === 'active' && this.isAnchoredHere(agent, spaceId)))
+    // Permission checks run once per page, so only the matching agent and its anchor are read.
+    return [...this.agentDirectories].some((directory) => {
+      const agent = this.listedIn(directory, spaceId, actorId)
+      return agent !== undefined && agent.status === 'active' && this.isAnchoredHere(agent, spaceId)
+    })
   }
 
   /**

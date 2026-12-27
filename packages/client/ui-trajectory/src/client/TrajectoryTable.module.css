@@ -299,7 +299,7 @@
   outline: none;
 }
 
-.table tbody tr:has(.requestBoundaryControl:hover):not([data-selected='true']) {
+.table tbody tr:where(.eventRow):has(.requestBoundaryControl:hover):not([data-selected='true']) {
   background: transparent;
 }
 

@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ### 部署前提
 
-远端需运行 Linux 或 macOS；本地客户端支持 Linux、macOS（使用 Unix 套接字 ControlMaster 复用）以及 Windows（使用 `ssh.exe` 与 `stream-bridge` 通道）。启动前配置主机别名、凭据与已知主机记录：本服务强制启用 `PermitLocalCommand=no`，默认 `StrictHostKeyChecking=yes` 与 `ForwardAgent=no`，清除未请求转发（`ClearAllForwardings=yes`），并在未提供延迟 `resolveSecret`（`SSH_ASKPASS`）时启用 `BatchMode=yes`。
+远端需运行 Linux 或 macOS；本地客户端支持 Linux、macOS（使用 Unix 套接字 ControlMaster 复用）以及 Windows（使用 `ssh.exe` 与 `stream-bridge` 通道）。启动前配置主机别名、凭据与已知主机记录：本服务强制启用 `PermitLocalCommand=no`，默认 `StrictHostKeyChecking=yes` 与 `ForwardAgent=no`，清除未请求转发（`ClearAllForwardings=yes`），并在未提供延迟 `resolveSecret`（`SSH_ASKPASS`）时启用 `BatchMode=yes`。`authentication: 'password'` 时只尝试一次密码与 keyboard-interactive，不使用任何密钥；`'key'` 时只使用公钥。askpass 程序就是当前运行的 Node 可执行文件，通过 `NODE_OPTIONS` 设置预加载脚本，因此没有任何 shell 或 `.cmd` 文件读取提问内容。密码或口令只回答关于所配置服务器或密钥的提问，每个 `ssh` 进程只回答一次；跳板机和两步验证的提问得不到任何秘密。早于 8.4 的 OpenSSH 客户端不说明提问来自哪台服务器，因此不使用 keyboard-interactive 登录；经跳板机或代理命令连接时也不启用 askpass 程序。登录或主机密钥被拒绝后，自动重连即停止。`readHostKey` 返回未知服务器密钥的 SHA-256 指纹，只有把用户接受的指纹传回时才保存密钥；发生变化的密钥一律拒绝。
 
 在 Linux 和 macOS 客户端上，进程输出和交互终端需要服务器允许该账户使用 Unix 套接字本地转发。登录和文件操作成功并不能验证转发权限。若数据流在认证前关闭并报告 `TRANSPORT_STREAM_FAILED`，请检查远端助手是否仍在运行，并请管理员核对 `AllowStreamLocalForwarding`、`DisableForwarding` 以及账户和密钥的转发限制。客户端不会改用其他通道重试。
 
@@ -49,6 +49,10 @@ kind: "package-reference"
 | `leaseMs` | `30000` | 辅助进程心跳租期，范围为 3000 至 600000 毫秒 |
 
 将验证后的 `ctx.ssh.ptcLaunch` 作为 [`NodePtcRuntime`](../../ptc-runtime/ptc-runtime-node/README.zh.md) 的 `launch` 配置。可执行文件部署包含 worker；脚本部署使用 PTC 时需要两个引导字段，仅使用文件系统和 Bash 时可以省略。脚本引导未配置时，getter 会拒绝访问。调用方提供 `ptcBootstrap` 时，`bootstrapRemoteHelper` 会填写这两个字段：它把 worker 源码上传到 `~/.cache/orsus` 中的 helper 旁边，并在握手时校验其摘要。客户端在就绪前拒绝不匹配的协议版本、运行形式和 helper 摘要。
+
+`bootstrapRemoteHelper` 通过 `/bin/sh` 在服务器上查找 `node`，不运行任何登录脚本：`PATH`，nvm、fnm、volta、asdf、mise、n、conda、Homebrew、snap 与 `~/.local` 的目录，以及 `~/.cache/orsus`。它依次询问版本（以版本号命名的目录优先，从新到旧），每次调用限时三秒，取第一个能运行辅助程序的版本（22.14 及以上，23 系列为 23.7 及以上）。同时建立的多个连接共用一次下载，连接同一服务器时共用一次传输。服务器上一个也没有时，传入了 `runtime` 的调用方会得到固定版本的官方发行版（`linux` 或 `darwin`，`x64` 或 `arm64`）：本机通过 Orsus 的代理设置下载一次，校验 SHA-256，再经 SSH 把程序及其许可证发送到 `~/.cache/orsus/node-<version>`。服务器不需要联网，也不需要管理员权限，但需要有 `gzip` 和 `tar`。传输没有总时限，通过 `onProgress` 报告进度，取消即停止。无法运行它的服务器（musl、早于 2.28 的 glibc、早于 13.5 的 macOS、其他处理器、空间不足、`noexec`）只提供文件访问，结果中的 `limit` 说明原因。
+
+服务器账户的启动文件可能在命令之前输出内容（`.bashrc` 里的 `echo`、conda 的提示）。客户端让服务器先打印一个随机标记，只读取标记之后的数据，最多跳过 1 MiB；标记始终没有出现时，错误信息会给出服务器打印的内容。
 
 -----
 
@@ -96,7 +100,8 @@ OpenSSH 主连接承载私有管理 RPC。每条程序流使用独立转发的 U
 <a id="known-limitations-and-deferred-work"></a>
 
 - 在途不可逆操作绝不会跨重连自动重放；调用方必须显式对账未知结果。
-- 辅助程序自动引导仅面向 POSIX（`linux`/`darwin`）远端主机。既没有 Node 也没有已安装辅助程序的主机使用仅支持文件操作的回退方式；命令、终端和 PTC 在该主机上会失败。
+- 辅助程序自动引导仅面向 POSIX（`linux`/`darwin`）远端主机。无法运行辅助程序的主机使用仅支持文件操作的回退方式；命令、终端和 PTC 在该主机上会失败，并说明原因和应安装什么。
+- 自带的 Node.js 是 `node-runtime.ts` 中固定的版本；更早的版本会保留在 `~/.cache/orsus` 中，直到有人删除。
 - Web 工作区界面的路径仍假定可访问主机文件系统；请使用 headless 或所有消费方都遵守提供方路径语义的自定义组合。
 - TLS 流密钥不防御远端操作系统级进程内存检查或调试。文件效果策略保留所选沙箱后端的限制。
 

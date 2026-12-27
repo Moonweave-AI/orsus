@@ -9,6 +9,7 @@ import type {
   SessionForWorkValue,
   SessionControlBaseline,
   SessionControlFrame,
+  SessionListProblems,
   SessionProjectionHints,
   SessionRenameValue,
   SessionSummary,
@@ -57,7 +58,8 @@ export interface SessionListSnapshot {
   phase: SessionListPhase
   error: RemoteFailure | null
   projectionsBySession: Readonly<Record<SessionId, SessionProjectionSnapshot>>
-
+  /** Stored entries the last successful pull reported as unreadable. */
+  problems?: SessionListProblems
 }
 
 /** Shared projection values and the lifecycle of their explicit baseline read. */
@@ -106,6 +108,7 @@ export class SessionManager {
   /** Arrival phase; the pending → ready edge fires on the first successful pull (see SessionListPhase). */
   private listPhase: SessionListPhase = 'pending'
   private listError: RemoteFailure | null = null
+  private listProblems: SessionListProblems | undefined
   private listInflight: Promise<void> | null = null
   /** Active list request's mutation log; its identity also fences completion after reconnect. */
   private listMutations: SessionListMutation[] | null = null
@@ -443,6 +446,7 @@ export class SessionManager {
           for (const sessionId of this.engagedSessions) this.pruneEngagement(sessionId, retained)
           this.listState = 'idle'
           this.listPhase = 'ready'
+          this.listProblems = result.value.problems
           this.updateParentAvailability()
           // Resident Sessions and list rows share one display blank, reconciled with the metadata projection.
           for (const s of this.summaries) {
@@ -488,7 +492,7 @@ export class SessionManager {
   async search(
     query: string,
     signal: AbortSignal,
-  ): Promise<RemoteResult<{ items: SessionSearchResultItem[]; hasMore: boolean }>> {
+  ): Promise<RemoteResult<{ items: SessionSearchResultItem[]; hasMore: boolean; incomplete?: true }>> {
     const result = await this.remote.session.search({ query }, signal)
     if (!result.ok) return result
     return {
@@ -496,6 +500,7 @@ export class SessionManager {
       value: {
         items: [...result.value.items],
         hasMore: result.value.hasMore,
+        ...(result.value.incomplete ? { incomplete: true as const } : {}),
       },
     }
   }
@@ -828,6 +833,7 @@ export class SessionManager {
       state: this.listState,
       phase: this.listPhase,
       error: this.listError,
+      ...(this.listProblems === undefined ? {} : { problems: this.listProblems }),
       projectionsBySession: Object.fromEntries([...this.projectionStores].map(([sessionId, store]) => [
         sessionId,
         { values: store.values(), state: 'idle', error: null, ...this.projectionLoads.get(sessionId) },

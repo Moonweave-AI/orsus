@@ -90,7 +90,7 @@
     { "path": "./packages/client/modules" },
     { "path": "./packages/experimental/inspector/tsconfig.client.json" },
     { "path": "./packages/experimental/session-inspector" },
-    { "path": "./packages/client/hmr" },
+    { "path": "./packages/client/hmr/tsconfig.client.json" },
     { "path": "./packages/client/connection/tsconfig.client.json" },
     { "path": "./packages/experimental/space-chat/tsconfig.client.json" },
     { "path": "./packages/experimental/space-peer-auth/tsconfig.client.json" },

@@ -14,7 +14,8 @@ import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import { residentBindingForSession, ResidentId, type ResidentView } from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-space'
 import { AGENT_APPROVAL_SECTION } from './charter-access.ts'
-import type { AgentStateKind, AgentStateView, AgentStatus } from './types.ts'
+import { ownsSession } from './session-owner.ts'
+import type { AgentStateKind, AgentStateView, AgentStatus, LiveSessionView } from './types.ts'
 
 /** Agent id the client uses for plain Orsus Sessions that belong to no configured agent. */
 export const BUILTIN_AGENT_STATE_ID = '__builtin_atlas__'
@@ -30,6 +31,8 @@ export interface AgentStateLimits {
   readonly quietRunLimitMs: number
   /** How long a failed turn is shown before the agent reads as idle again. */
   readonly failedShownMs: number
+  /** Most characters of a running turn's newest text that the live state carries. */
+  readonly shownTextChars: number
 }
 
 interface LiveRun {
@@ -37,6 +40,8 @@ interface LiveRun {
   lastEventAt: number
   readonly calls: Map<string, string>
   readonly approvals: Set<string>
+  step?: number
+  text?: string
 }
 
 interface Activity {
@@ -46,7 +51,24 @@ interface Activity {
   readonly tool?: string
 }
 
+/** A running Session and the agent it works for. */
+interface Running extends Activity {
+  readonly owner: string
+  readonly step?: number
+  readonly text?: string
+}
+
 const RANK = { waiting: 3, tool: 2, thinking: 1 } as const
+
+/** The activity shown for each agent: waiting before tool use before thinking. */
+function strongest(running: readonly Running[]): Map<string, Activity> {
+  const found = new Map<string, Activity>()
+  for (const entry of running) {
+    const current = found.get(entry.owner)
+    if (current === undefined || RANK[current.state] < RANK[entry.state]) found.set(entry.owner, entry)
+  }
+  return found
+}
 
 /** Live per-Session bookkeeping and the projection of it, per viewer, onto agents. */
 export class AgentStates {
@@ -54,6 +76,7 @@ export class AgentStates {
   private readonly failures = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
   private queued = false
+  private changes = 0
 
   /**
    * @param ctx - Host context.
@@ -101,8 +124,14 @@ export class AgentStates {
     return () => { this.listeners.delete(listener) }
   }
 
+  /** Number of changes seen since the plugin started. */
+  get revision(): number {
+    return this.changes
+  }
+
   /** Tell followers to re-read. */
   changed(): void {
+    this.changes += 1
     if (this.queued || this.listeners.size === 0) return
     this.queued = true
     queueMicrotask(() => {
@@ -118,11 +147,48 @@ export class AgentStates {
    * @returns one entry per agent, archived agents included.
    */
   list(spaceId: string, viewer: string): AgentStateView[] {
-    const residents = this.ctx.residents.list()
+    const running = this.running()
+    return this.agentViews(viewer, this.readable(spaceId, viewer), running, this.titles(spaceId, viewer, running))
+  }
+
+  /**
+   * Read the state of the agents and of the running Sessions in one pass.
+   * @param spaceId - Space of the viewer.
+   * @param viewer - human principal.
+   * @returns agents as {@link list} gives them, and the running Sessions the viewer may see.
+   */
+  snapshot(spaceId: string, viewer: string): { readonly agents: AgentStateView[]; readonly sessions: LiveSessionView[] } {
+    const running = this.running()
+    const residents = this.readable(spaceId, viewer)
+    const titles = this.titles(spaceId, viewer, running)
+    const shown = new Set<string>(residents.map(resident => resident.id))
+    const sessions = running.flatMap((entry): LiveSessionView[] => {
+      const own = ownsSession(this.ctx, spaceId, viewer, entry.sessionId)
+      if (entry.owner === BUILTIN_AGENT_STATE_ID ? !own : !shown.has(entry.owner)) return []
+      const task = titles.get(entry.sessionId)
+      return [{
+        sessionId: entry.sessionId, agentId: entry.owner, state: entry.state, since: entry.since,
+        ...entry.tool === undefined ? {} : { tool: entry.tool },
+        ...entry.step === undefined ? {} : { step: entry.step },
+        // The words of a Session belong to the person it works for.
+        ...entry.text === undefined || !own ? {} : { text: entry.text },
+        ...task === undefined ? {} : { task },
+      }]
+    })
+    return { agents: this.agentViews(viewer, residents, running, titles), sessions }
+  }
+
+  private readable(spaceId: string, viewer: string): ResidentView[] {
+    return this.ctx.residents.list()
       .filter(resident => resident.charter.personaPage.spaceId === spaceId && this.mayRead(viewer, resident))
-    const activities = this.activities()
+  }
+
+  private agentViews(
+    viewer: string, residents: readonly ResidentView[], running: readonly Running[],
+    titles: ReadonlyMap<string, NonNullable<AgentStateView['task']>>,
+  ): AgentStateView[] {
+    const activities = strongest(running)
     const waiting = this.decisions(viewer)
-    const titles = this.titles(spaceId, viewer)
     const views = residents.map(resident => this.view(resident, activities.get(resident.id), waiting.get(resident.id), titles))
     const builtin = activities.get(BUILTIN_AGENT_STATE_ID)
     views.push(builtin === undefined
@@ -159,6 +225,10 @@ export class AgentStates {
     if (run !== undefined) run.lastEventAt = Date.now()
     switch (event.type) {
       case 'turn/start': {
+        if (run !== undefined) {
+          delete run.step
+          delete run.text
+        }
         const owner = this.ownerOf(session)
         if (owner !== undefined) this.failures.delete(owner)
         break
@@ -168,6 +238,15 @@ export class AgentStates {
         run?.approvals.clear()
         const owner = event.data.reason.kind === 'error' ? this.ownerOf(session) : undefined
         if (owner !== undefined) this.failures.set(owner, Date.now())
+        break
+      }
+      case 'step/start':
+        this.run(session.id).step = event.data.step
+        break
+      case 'assistant/message': {
+        const text = event.data.message.content
+          .flatMap(block => block.type === 'text' ? [block.text] : []).join(' ').replaceAll(/\s+/gu, ' ').trim()
+        if (text !== '') this.run(session.id).text = text.slice(0, this.limits.shownTextChars)
         break
       }
       case 'tool/call':
@@ -201,9 +280,9 @@ export class AgentStates {
     }
   }
 
-  /** What the live, running Sessions say, strongest activity per agent. */
-  private activities(): Map<string, Activity> {
-    const found = new Map<string, Activity>()
+  /** What each live, running Session says. */
+  private running(): Running[] {
+    const found: Running[] = []
     const now = Date.now()
     const agents: readonly Agent[] = this.ctx.get('agents')?.list() ?? []
     for (const agent of agents) {
@@ -216,9 +295,12 @@ export class AgentStates {
       const state = run.approvals.size > 0 || (tool !== undefined && ASKING_TOOLS.has(tool))
         ? 'waiting'
         : tool === undefined ? 'thinking' : 'tool'
-      const current = found.get(owner)
-      if (current !== undefined && RANK[current.state] >= RANK[state]) continue
-      found.set(owner, { state, sessionId: agent.id, since: run.since, ...state === 'tool' && tool !== undefined ? { tool } : {} })
+      found.push({
+        owner, state, sessionId: agent.id, since: run.since,
+        ...state === 'tool' && tool !== undefined ? { tool } : {},
+        ...run.step === undefined ? {} : { step: run.step },
+        ...run.text === undefined ? {} : { text: run.text },
+      })
     }
     return found
   }
@@ -237,7 +319,11 @@ export class AgentStates {
   }
 
   /** Titles of the task runs bound to a Session, to name what a working agent does. */
-  private titles(spaceId: string, viewer: string): Map<string, NonNullable<AgentStateView['task']>> {
+  private titles(
+    spaceId: string, viewer: string, running: readonly Running[],
+  ): Map<string, NonNullable<AgentStateView['task']>> {
+    // Only a running Session is named after its task, and reading the Space costs time.
+    if (running.length === 0) return new Map()
     const snapshot = this.ctx.spaceRegistry.snapshot(spaceId, viewer)
     const tasks = new Map(snapshot.pages
       .filter(page => page.kind === 'task' && page.lifecycle === 'active').map(page => [page.id, page]))

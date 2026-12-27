@@ -11,7 +11,7 @@ import {
   Tag,
   kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { NS } from './locales.ts'
@@ -28,6 +28,7 @@ import type {
 import { ClusterDetailPanel, type ClusterDrafts } from './ClusterDetailPanel.tsx'
 import { clockTime } from './cluster-format.ts'
 import { MIN_LABEL_WIDTH, OTHER_WORK, placeSegments, type LanePlacement } from './cluster-work.ts'
+import { WindowRows, type RowPlace } from './WindowRows.tsx'
 import css from './ClusterPage.module.css'
 
 /** Props for {@link ClusterLiveView}. */
@@ -126,8 +127,8 @@ const clock = (ms: number): string => clockTime(new Date(ms)).slice(0, 5)
 /** A card narrower than this shows no words at all instead of a few letters of them. */
 const NARROW_CARD_PX = 96
 
-/** Measure an element after every render and every change of its size. */
-function useMeasured<E extends HTMLElement>(measure: (element: E) => void): RefObject<E> {
+/** Measure an element whenever its content or its size changes. */
+function useMeasured<E extends HTMLElement>(measure: (element: E) => void, content: string): RefObject<E> {
   const ref = useRef<E>(null)
   useLayoutEffect(() => {
     const element = ref.current
@@ -137,7 +138,7 @@ function useMeasured<E extends HTMLElement>(measure: (element: E) => void): RefO
     const observer = new ResizeObserver(() => { measure(element) })
     observer.observe(element)
     return () => { observer.disconnect() }
-  })
+  }, [measure, content])
   return ref
 }
 
@@ -171,7 +172,7 @@ function LaneSegment({
 }) {
   const className = [css.segment, SEGMENT_CLASS[segment.state]].filter(Boolean).join(' ')
   const style = { left: `${left.toFixed(2)}%`, width: `calc(${width.toFixed(2)}% - 2px)` }
-  const card = useMeasured<HTMLSpanElement>(markClipped)
+  const card = useMeasured<HTMLSpanElement>(markClipped, `${members?.length ?? ''} ${segment.label}`)
   if (members === undefined) {
     return (
       <span ref={card} className={className} style={style} title={segment.label} data-segment-state={segment.state}>
@@ -208,12 +209,19 @@ function LaneSegment({
   )
 }
 
+/** Height of one agent's lane, in pixels. */
+const LANE_HEIGHT = 76
+/** Height of one row of unassigned work, in pixels. */
+const UNASSIGNED_HEIGHT = 40
+
 function AgentLaneRow({
   agent,
   derived,
   actions,
   t,
+  place,
 }: {
+  readonly place: RowPlace
   readonly agent: ClusterAgentItem
   readonly derived: ClusterDerivedView
   readonly actions: ClusterPageActions
@@ -229,6 +237,7 @@ function AgentLaneRow({
   return (
     <div
       className={selected ? `${css.laneRow} ${css.laneRowSelected}` : css.laneRow}
+      {...place}
       data-lane-agent={agent.id}
       data-lane-state={agent.state}
     >
@@ -277,7 +286,7 @@ function MissionDependencyOverlay({
 }) {
   if (mission.dependencies.length === 0) return null
   const rowIndex = new Map(mission.agents.map((a, idx) => [a.id, idx]))
-  const laneHeight = 76
+  const laneHeight = LANE_HEIGHT
   const totalHeight = mission.agents.length * laneHeight
 
   return (
@@ -328,10 +337,12 @@ export function ClusterLiveView({
   const unassigned = statusFilter === 'all' ? derived.unassigned : []
   const nobody = missions.length === 0 && freeAgents.length === 0 && unassigned.length === 0
   const visibleFinished = showAllFinished ? finishedToday : finishedToday.slice(0, 4)
-  const ruler = useMeasured<HTMLDivElement>(clearOfNow)
-  const renderLaneRows = (agents: readonly ClusterAgentItem[]) => agents.map(agent => (
-    <AgentLaneRow key={agent.id} agent={agent} derived={derived} actions={actions} t={t} />
-  ))
+  const ruler = useMeasured<HTMLDivElement>(clearOfNow, `${windowStartMs} ${windowEndMs} ${rulerTicks.length}`)
+  const laneRows = (agents: readonly ClusterAgentItem[], className?: string, after?: ReactNode) => (
+    <WindowRows items={agents} estimate={LANE_HEIGHT} pinned={[selectedAgent?.id]} className={className} after={after}>
+      {(agent, place) => <AgentLaneRow key={agent.id} agent={agent} derived={derived} actions={actions} t={t} place={place} />}
+    </WindowRows>
+  )
 
   return (
     <div className={css.liveSplit} data-cluster-tab="live">
@@ -389,10 +400,8 @@ export function ClusterLiveView({
                     {t('cluster.stepsProgress', { done: String(mission.doneSteps), total: String(mission.totalSteps) })}
                   </span>
                 </div>
-                <div className={css.missionLanesWrap}>
-                  {renderLaneRows(mission.agents)}
-                  <MissionDependencyOverlay mission={mission} windowStartMs={windowStartMs} windowEndMs={windowEndMs} />
-                </div>
+                {laneRows(mission.agents, css.missionLanesWrap,
+                  <MissionDependencyOverlay mission={mission} windowStartMs={windowStartMs} windowEndMs={windowEndMs} />)}
               </section>
             ))}
 
@@ -402,7 +411,7 @@ export function ClusterLiveView({
                   <span className={css.missionTitle}>{t('cluster.freeGroup')}</span>
                   <span className={css.missionProgress}>{freeAgents.length}</span>
                 </div>
-                {renderLaneRows(freeAgents)}
+                {laneRows(freeAgents)}
               </section>
             )}
 
@@ -412,7 +421,15 @@ export function ClusterLiveView({
                   <span className={css.missionTitle}>{t('unowned')}</span>
                   <span className={css.missionProgress}>{unassigned.length}</span>
                 </div>
-                {unassigned.map(item => <UnassignedRow key={item.id} item={item} actions={actions} t={t} />)}
+                <WindowRows items={unassigned} estimate={UNASSIGNED_HEIGHT}>
+                  {(item, place) => place.role === undefined
+                    ? <UnassignedRow key={item.id} item={item} actions={actions} t={t} />
+                    : (
+                      <div key={item.id} className={css.unassignedItem} {...place}>
+                        <UnassignedRow item={item} actions={actions} t={t} />
+                      </div>
+                    )}
+                </WindowRows>
               </section>
             )}
 

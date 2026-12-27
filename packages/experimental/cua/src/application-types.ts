@@ -11,4 +11,6 @@ export interface CuaApplicationGrant {
   name: string
   /** Canonical executable path presented with the application label. */
   executablePath: string
+  /** Epoch milliseconds of the "Always allow" decision; absent on grants saved without it. */
+  grantedAt?: number | undefined
 }

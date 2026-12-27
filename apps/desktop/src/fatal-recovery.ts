@@ -1,6 +1,7 @@
 /** Native recovery for the first fatal failure in one Desktop process. */
 
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
+import { describeStartupProblem, startupProblemOf, type StartupProblem } from '@moonweaveai/orsus-app-boot'
 import type { CrashReportSource } from './crash-report.ts'
 import { formatDesktopMessage, type DesktopMessages } from './locale.ts'
 import { desktopErrorState } from './startup-error.ts'
@@ -12,6 +13,12 @@ interface RecoveryOperations {
   disablePlugins(): Promise<void>
   exit(): void
   restart(): void
+  /** Ask the next start to restore `backupPath` over the damaged `databasePath`; nothing is copied here. */
+  restoreDatabase(databasePath: string, backupPath: string): Promise<void>
+  /** Open the local Web address of the program that holds the data folder. */
+  openAddress(address: string): Promise<void>
+  /** Folder of the crash reports, named when a report could not be written. */
+  logsDirectory(): string
   /** Persist the complete diagnostic; resolves with the file path, or `undefined` when nothing was written. */
   writeReport(error: unknown, source: CrashReportSource): Promise<string | undefined>
 }
@@ -71,6 +78,21 @@ function reportLine(messages: DesktopMessages, reportPath: string | undefined, b
   return `\n${formatDesktopMessage(messages.reportWrittenTo, { path })}`
 }
 
+type ProblemAction = 'exit' | 'retry' | 'restore' | 'open'
+
+/** Whether an address names a plain Web server on this computer. */
+function isLocalWebAddress(address: string): boolean {
+  if (!URL.canParse(address)) return false
+  const url = new URL(address)
+  return (url.protocol === 'http:' || url.protocol === 'https:') && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+}
+
+/** The database or data-folder problem a failure names; a taken port keeps the dialog for `listen EADDRINUSE`. */
+function databaseProblem(error: unknown): Exclude<StartupProblem, { kind: 'port-in-use' }> | undefined {
+  const problem = startupProblemOf(error)
+  return problem === undefined || problem.kind === 'port-in-use' ? undefined : problem
+}
+
 /** Deduplicates fatal reports while keeping explicit recovery-operation failures actionable. */
 export class DesktopFatalRecovery {
   private reported = false
@@ -94,6 +116,11 @@ export class DesktopFatalRecovery {
     this.reported = true
     const messages = this.operations.messages()
     const reportPath = await this.persist(error, source)
+    const problem = databaseProblem(error)
+    if (problem !== undefined) {
+      await this.offer(problem, messages, reportPath)
+      return
+    }
     let detail = desktopErrorState(error).message
     let message = messages.fatalSummary
     for (;;) {
@@ -126,6 +153,62 @@ export class DesktopFatalRecovery {
         console.error(failure)
         message = messages.recoveryOperationFailed
         detail = desktopErrorState(failure).message
+      }
+    }
+  }
+
+  /** Say what happened in the person's language and offer the actions that fit it. */
+  private async offer(
+    problem: Exclude<StartupProblem, { kind: 'port-in-use' }>,
+    messages: DesktopMessages,
+    reportPath: string | undefined,
+  ): Promise<void> {
+    const actions: ProblemAction[] = ['exit', 'retry']
+    if (problem.kind === 'database-damaged' && problem.backup !== undefined) actions.push('restore')
+    const holder = problem.kind === 'data-folder-in-use' ? problem.owner : undefined
+    if (holder?.program !== 'desktop' && holder?.address !== undefined && isLocalWebAddress(holder.address)) actions.push('open')
+    const labels: Record<ProblemAction, string> = {
+      exit: messages.exitApplication,
+      retry: messages.retryStart,
+      restore: messages.restoreBackup,
+      open: messages.openRunningInBrowser,
+    }
+    const described = describeStartupProblem(problem, messages.startProblemLanguage === 'zh' ? 'zh' : 'en', 'dialog')
+    const where = reportPath === undefined
+      ? formatDesktopMessage(messages.logsFolder, { path: this.operations.logsDirectory() })
+      : formatDesktopMessage(messages.reportWrittenTo, { path: reportPath })
+    let message = messages.startProblemSummary
+    let detail = `${described}\n\n${where}`
+    for (;;) {
+      const { response } = await this.operations.show({
+        type: 'error',
+        title: messages.startupFailed,
+        message,
+        detail,
+        buttons: actions.map(action => labels[action]),
+        // Restoring replaces data, so it is never the key press that answers the dialog by default.
+        defaultId: 1,
+        cancelId: 0,
+        noLink: true,
+      })
+      const action = actions[response] ?? 'exit'
+      try {
+        await this.operations.stop()
+        if (action === 'restore' && problem.kind === 'database-damaged' && problem.backup !== undefined) {
+          await this.operations.restoreDatabase(problem.databasePath, problem.backup.path)
+        }
+        if (action === 'open' && holder?.address !== undefined) await this.operations.openAddress(holder.address)
+        if (action === 'retry' || action === 'restore') this.operations.restart()
+        else this.operations.exit()
+        return
+      } catch (failure) {
+        console.error(failure)
+        if (action === 'exit') {
+          this.operations.exit()
+          return
+        }
+        message = messages.recoveryOperationFailed
+        detail = `${desktopErrorState(failure).message}\n\n${described}\n\n${where}`
       }
     }
   }

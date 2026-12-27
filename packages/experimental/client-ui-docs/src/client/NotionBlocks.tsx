@@ -12,7 +12,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-docs/NotionBlocks
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AlertOctagon, TriangleAlert, AlignCenter, AlignLeft, AlignRight, ArrowRight, Bookmark, Check, ChevronDown, Rows2,
@@ -917,8 +917,17 @@ function CalloutBlockCard({
     return [...new Set([...pinned, ...catalog])].slice(0, 48)
   }, [emojiQuery])
 
+  // The editor's row is the callout's box, so the row carries the tone its colors follow.
+  const card = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const row = (card.current as HTMLDivElement).closest('[data-be-row][data-type="rich_callout"]')
+    if (row === null) return
+    row.setAttribute('data-callout-row-tone', tone)
+    return () => { row.removeAttribute('data-callout-row-tone') }
+  }, [tone])
+
   return (
-    <div className={css.nbCallout} data-callout-tone={tone}>
+    <div ref={card} className={css.nbCallout} data-callout-tone={tone}>
       <div className={css.nbCalloutIconWrap}>
         {readOnly ? <span className={css.nbCalloutIconBtn} aria-hidden="true">
           {block.icon !== undefined && block.icon !== '' ? <span className={css.nbCalloutEmoji}>{block.icon}</span> : defaultCalloutGlyph(tone)}

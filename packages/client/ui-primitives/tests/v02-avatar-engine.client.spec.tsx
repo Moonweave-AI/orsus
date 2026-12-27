@@ -6,6 +6,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Avatar, initialsOf, kit } from '../src/index.ts'
 import { Bot, renderSafeDeclarativeSvg } from '../src/avatar/Bot.tsx'
+import { drawingOf } from './drawing.client.ts'
 
 const DIGEST = 'a'.repeat(64)
 const DIGEST_B = 'b'.repeat(64)
@@ -145,6 +146,24 @@ describe('V02 12-state priority guard, timer cleanup, and motion pauses', () => 
     expect(snap).toBe('idle')
   })
 
+  it('rests the face of a waiting or idle agent where a dense page asks, and keeps the presence dot pulsing', () => {
+    kit.setAgentActivity('rest-1', 'approval')
+    const { container, rerender } = render(<kit.PersonAvatar kind="agent" id="rest-1" name="Nova" presence live holdsAtRest size={28} />)
+    expect(container.querySelector('[data-bot-live]')).toBeNull()
+    expect(container.querySelector('[data-ring="slow"]')).not.toBeNull()
+
+    // Work moves the face again.
+    act(() => { kit.setAgentActivity('rest-1', 'thinking') })
+    expect(container.querySelector('[data-bot-live="true"]')).not.toBeNull()
+    act(() => { kit.setAgentActivity('rest-1', 'idle') })
+    expect(container.querySelector('[data-bot-live]')).toBeNull()
+
+    // A focused surface does not ask, so a waiting face keeps moving there.
+    act(() => { kit.setAgentActivity('rest-1', 'approval') })
+    rerender(<kit.PersonAvatar kind="agent" id="rest-1" name="Nova" presence live size={28} />)
+    expect(container.querySelector('[data-bot-live="true"]')).not.toBeNull()
+  })
+
   it('defaults dense-list avatars to static frames and pauses live avatars on reduced-motion, offscreen, and hidden tab', () => {
     const { container: dense } = render(<Avatar kind="agent" agentId="dense-1" name="Atlas" size={32} />)
     expect(dense.querySelector('[data-bot-live="true"]')).toBeNull()
@@ -247,15 +266,21 @@ describe('V02 safe declarative SVG rendering', () => {
         <Bot name="Atlas" size={26} live={false} />
       </div>,
     )
-    const ids = [...duo.querySelectorAll('[id]')].map(el => el.getAttribute('id'))
-    expect(ids.length).toBeGreaterThan(0)
-    expect(new Set(ids).size).toBe(ids.length)
-    const botUses = [...duo.querySelectorAll('use')]
-    expect(botUses.length).toBeGreaterThan(0)
-    for (const node of botUses) {
-      const ref = node.getAttribute('href')
-      expect(ref?.startsWith('#')).toBe(true)
-      expect(duo.querySelector(`[id="${ref!.slice(1)}"]`)).not.toBeNull()
+    // Each resting face is an image of its own, so its ids cannot meet those of another face or of the page.
+    expect(duo.querySelectorAll('[id]')).toHaveLength(0)
+    const faces = [...duo.querySelectorAll('img')].map(drawingOf)
+    expect(faces).toHaveLength(2)
+    for (const face of faces) {
+      const ids = [...face.querySelectorAll('[id]')].map(el => el.getAttribute('id'))
+      expect(ids.length).toBeGreaterThan(0)
+      expect(new Set(ids).size).toBe(ids.length)
+      const uses = [...face.querySelectorAll('use')]
+      expect(uses.length).toBeGreaterThan(0)
+      for (const node of uses) {
+        const ref = node.getAttribute('href')
+        expect(ref?.startsWith('#')).toBe(true)
+        expect(face.querySelector(`[id="${ref!.slice(1)}"]`)).not.toBeNull()
+      }
     }
   })
 })

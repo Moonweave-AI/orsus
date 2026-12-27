@@ -23,7 +23,7 @@ function service(
   const local = url.startsWith('http://localhost:')
   const operations = [first, ...others]
   return defineApp({
-    id, name, family: 'ai', cost: local ? 'free' : 'own-account', mark: id, summary,
+    id, name, family: 'ai', cost: local ? 'free' : 'own-account', summary,
     server: local ? { kind: 'self-hosted', placeholder: url, defaultUrl: url } : { kind: 'fixed', url },
     auth: local ? [noAuth(), tokenAuth({ help: text('Use a bearer token accepted by your server or proxy.', '填写服务器或代理接受的访问令牌。') })] : [noAuth()],
     operations, examples,

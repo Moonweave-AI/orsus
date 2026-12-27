@@ -880,6 +880,20 @@ export type EnqueueMemoryJobInput = Omit<
   MemoryJobRecord, 'job_id' | 'attempts' | 'fence' | 'leased_until' | 'lease_owner' | 'result_ref' | 'available_at'
 > & { readonly available_at?: string | undefined }
 
+/** A source interval of one session whose derivation was given up. */
+export interface RejectedPieceInput {
+  readonly tenant_id: string
+  readonly namespace: QualifiedNamespace
+  readonly session_id: string
+  readonly seq_start: number
+  readonly seq_end: number
+}
+
+/** A recorded {@link RejectedPieceInput}, identified by the job row that holds it. */
+export interface RejectedPiece extends RejectedPieceInput {
+  readonly job_id: string
+}
+
 /** Scope and lease settings for claiming one durable source derivation trigger. */
 export interface ClaimRetainJobInput {
   readonly tenant_id: string

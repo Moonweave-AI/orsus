@@ -490,8 +490,11 @@ describe('The soft look', () => {
     )],
   ])('is drawn by %s only on request', (_name, dialog) => {
     const { rerender } = render(dialog())
+    const backdrop = () => screen.getByRole('dialog').previousElementSibling as HTMLElement
     expect(screen.getByRole('dialog').className).not.toMatch(/soft/)
+    expect(backdrop().className).not.toMatch(/softScrim/)
     rerender(dialog(true))
     expect(screen.getByRole('dialog').className).toMatch(/soft/)
+    expect(backdrop().className).toMatch(/softScrim/)
   })
 })

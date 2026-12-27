@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { cp, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
-import { chromium, type Page } from 'playwright'
+import { chromium, type Page, type WebSocketRoute } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, launchWebScaffold,
@@ -108,6 +108,17 @@ it('synchronizes two pages, disposes effects and restores an offline page from t
     const context = await browser.newContext({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
     const otherContext = await browser.newContext({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
     const page = await context.newPage()
+    // The second page's Connection socket passes through this relay, so the test can cut and restore it.
+    let online = true
+    const sockets = new Set<WebSocketRoute>()
+    await otherContext.routeWebSocket(/./, (socket) => {
+      if (!online) {
+        void socket.close()
+        return
+      }
+      socket.connectToServer()
+      sockets.add(socket)
+    })
     const other = await otherContext.newPage()
     const consoles = [watchConsole(page), watchConsole(other)]
     onTestFailed(() => saveFailureShot(page, 'web-e2e-client-live'))
@@ -159,19 +170,12 @@ it('synchronizes two pages, disposes effects and restores an offline page from t
       expect(await target.locator('style[data-plugin="@fixture/live-client"]').count()).toBe(1)
     }
 
-    const disconnected = other.waitForEvent('requestfailed', request => request.url().includes('/plugins/events'))
-    await otherContext.setOffline(true)
-    // Chromium offline emulation leaves established SSE sockets open. Cycling this
-    // fixture's transport plugin closes them without replacing the Host or profile.
-    const transport = [...scaffold.ctx.loader.entries()].find(entry => entry.options.name === '@moonweaveai/orsus-client-hmr')!.fiber!
-    const reconnected = page.waitForResponse(response => response.url().includes('/plugins/events') && response.status() === 200)
-    await transport.restart()
-    await disconnected
-    await reconnected
+    online = false
+    await Promise.all([...sockets].map(socket => socket.close()))
     await toggle()
     await expect.poll(() => live(page).count()).toBe(0)
     expect(await live(other).count()).toBe(1)
-    await otherContext.setOffline(false)
+    online = true
     await expect.poll(() => live(other).count(), { timeout: 20_000 }).toBe(0)
     expect(await draft.inputValue()).toBe('unfinished-filter')
     expect(navigations).toBe(0)

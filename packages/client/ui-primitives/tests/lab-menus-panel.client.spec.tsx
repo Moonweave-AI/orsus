@@ -592,7 +592,7 @@ describe('lab FloatingPanel and FloatLayer', () => {
 describe('the lead column of menu rows', () => {
   it('is dropped by the style sheets in a menu where no row fills it', () => {
     const sheet = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
-    expect(sheet('../src/kit/kit.module.css')).toContain(':not(:has(.menuLead:not(:empty))) .menuLead { display: none; }')
+    expect(sheet('../src/kit/kit.module.css')).toContain('.popoverPortal:not(:has(.menuLead:not(:empty))) .menuLead { display: none; }')
     expect(sheet('../src/Menu.module.css')).toContain(':is(.list, .submenu):not(:has(.itemIcon:not(:empty))) .itemIcon {')
   })
 })

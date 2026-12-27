@@ -146,7 +146,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-`ctx.environments` 服务层不直接注册提示词文本或工具 schema。`environment-binding` 行增加运行时上下文分区 `environment:facts`：环境 id、提供方、隔离级别、操作系统、工作区、镜像、显示以及出站网络的放行与拒绝域名数，内容取自当前绑定，已记录的 `environment/bound` 与 `environment/changed` 事件记录同一绑定，因此只有智能体持有环境时文本才会提到环境。
+`ctx.environments` 服务层不直接注册提示词文本或工具 schema。`environment-binding` 行增加运行时上下文分区 `environment:facts`：环境 id、提供方、隔离级别、操作系统、工作区、镜像、显示以及出站网络的放行与拒绝域名数，内容取自当前绑定，已记录的 `environment/bound` 与 `environment/changed` 事件记录同一绑定，因此只有智能体持有环境时文本才会提到环境。连接存在限制时（例如只能提供文件访问的 SSH 主机），该分区多一句话说明限制及处理办法。
 
 #### Token 影响
 

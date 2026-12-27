@@ -21,6 +21,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../client/hmr/tsconfig.host.json"
+    },
+    {
       "path": "../../credentials/credentials"
     },
     {

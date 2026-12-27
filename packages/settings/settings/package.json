@@ -55,6 +55,7 @@
     "@moonweaveai/orsus-config-editor": "workspace:*",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/cosmokit": "workspace:~",
-    "yaml": "^2.8.1"
+    "yaml": "^2.8.1",
+    "@moonweaveai/orsus-atomic-write": "workspace:*"
   }
 }

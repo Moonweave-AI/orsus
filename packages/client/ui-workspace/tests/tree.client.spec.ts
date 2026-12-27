@@ -10,7 +10,7 @@ import {
   type ArchivedFilter,
   deriveComputerGroup, deriveFlat, deriveGroups, deriveSearchResults, listedGroupKey, orderByRecency, owningGroupKey,
   groupByKind, owningParentFolder, reconcileManualOrder, workKind, sessionMemberIds, visibleSessionIds, workspaceLabel,
-  COMPUTER_GROUP_KEY, UNGROUPED_KEY,
+  COMPUTER_GROUP_KEY, sameBrowserList, UNGROUPED_KEY,
 } from '../src/client/tree.ts'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
 
@@ -976,4 +976,40 @@ it('tells kinds of work apart by what the Session records and sections a flat li
   const rows = deriveFlat(source, source.ids, noRows, noAttention)
   expect(groupByKind(rows, chat.id, key => key !== 'kind:goal').map(group => [group.key, group.sessionCount, group.sessions.length]))
     .toEqual([['kind:conversation', 1, 1], ['kind:goal', 1, 0], ['kind:side-chat', 1, 1]])
+})
+
+describe('sameBrowserList', () => {
+  const projected = (values: Record<string, unknown>): SessionListState => ({
+    ...list(summary('a', 1)),
+    projectionsBySession: { [sid('a')]: { values, state: 'ready', error: null } },
+  })
+
+  it('ignores statistics and new objects with the same shown facts', () => {
+    const base = list(summary('a', 1), summary('b', 2))
+    expect(sameBrowserList(base, base)).toBe(true)
+    expect(sameBrowserList(base, list(summary('a', 1), summary('b', 2)) )).toBe(false)
+    expect(sameBrowserList(base, { ...base, byId: { ...base.byId, [sid('a')]: { ...base.byId[sid('a')]!, projectionValues: {} } } }))
+      .toBe(true)
+    expect(sameBrowserList(projected({ tokenUsage: 1 }), {
+      ...projected({ tokenUsage: 2 }), byId: projected({}).byId, ids: projected({}).ids,
+    })).toBe(false)
+  })
+
+  it('reports a change of phase, order, rows, or a fact read from the projections', () => {
+    const base = projected({ sessionWork: { kind: 'chat' }, goal: null, computerUse: undefined })
+    const next = (patch: Partial<SessionListState>): SessionListState => ({ ...base, ...patch })
+    expect(sameBrowserList(base, next({ phase: 'loading' as SessionListState['phase'] }))).toBe(false)
+    expect(sameBrowserList(base, next({ ids: [] }))).toBe(false)
+    expect(sameBrowserList(base, next({ ids: [sid('b')] }))).toBe(false)
+    expect(sameBrowserList(base, next({ byId: {} }))).toBe(false)
+    expect(sameBrowserList(base, next({ byId: { [sid('b')]: summary('b', 1) } }))).toBe(false)
+    const values = (patch: Record<string, unknown>): SessionListState => {
+      const shown: Record<string, unknown> = { sessionWork: { kind: 'chat' }, goal: null, computerUse: undefined, ...patch }
+      return next({ projectionsBySession: { [sid('a')]: { values: shown, state: 'ready', error: null } } })
+    }
+    expect(sameBrowserList(base, values({ tokenUsage: 9 }))).toBe(true)
+    expect(sameBrowserList(base, values({ sessionWork: { kind: 'code' } }))).toBe(false)
+    expect(sameBrowserList(base, values({ goal: { status: 'active' } }))).toBe(false)
+    expect(sameBrowserList(base, values({ computerUse: { place: 'browser' } }))).toBe(false)
+  })
 })

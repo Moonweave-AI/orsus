@@ -13,10 +13,10 @@ const CONTENT_SLOTS = { widthControls: ConversationWidthControls }
 export function ConversationMainPanel(props: ConversationSlotProps) {
   const { sessionId, opensNewSession, useSession, useSessions, useConversation, renderSlot, renderFactorySlot } = props
   const session = useSession(s => s)
-  const conversation = useConversation(s => s)
-  const shellPhase = session === undefined || conversation === undefined
+  // The phase alone is selected: the Conversation snapshot is replaced on every published piece of a stream.
+  const shellPhase = useConversation(conversation => session === undefined
     ? 'blank'
-    : conversationPhase(session, conversation)
+    : conversationPhase(session, conversation)) ?? 'blank'
   const openState = session?.openState
   const summaryBlank = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.blank)
 

@@ -445,6 +445,10 @@ describe('AppFrame', () => {
       // The caption row keeps the reopen controls; the darwin-only
       // shell.leading seat must not mount a duplicate set.
       expect(queryByTestId('shell.leading-content')).toBeNull()
+      // The title bar menu reads the collapse from the root element.
+      expect(document.documentElement.hasAttribute('data-frame-sidebar-collapsed')).toBe(true)
+      act(() => { instance.actions.toggleSidebar() })
+      expect(document.documentElement.hasAttribute('data-frame-sidebar-collapsed')).toBe(false)
     } finally {
       document.documentElement.removeAttribute('data-windows-titlebar')
     }

@@ -1,87 +1,67 @@
-/** Web SSE transport for page-owned client entry reconciliation and rebuilt code replacement. */
+/** Page half of client plugin change delivery: forwarded Host events drive the page's module controller. */
 import type { Context } from '@moonweaveai/cordis'
-import { EventSourceParserStream } from 'eventsource-parser/stream'
-import type { PluginsEventParseResult } from '../events.ts'
-import { EVENTS_ROUTE, parsePluginsEventFrame } from '../events.ts'
-
-export type { PluginsEventFrame } from '../events.ts'
+import type {} from '@moonweaveai/orsus-api-gateway/client'
+import type { ConnectionHandle, ConnectionHttp } from '@moonweaveai/orsus-client-connection/client'
+import type {} from '@moonweaveai/orsus-client-modules/client'
+import type {} from '../types.ts'
+import { GRAPH_ROUTE } from '../events.ts'
 
 /** Cordis plugin name. */
 export const name = 'client-hmr'
 
-/** Required service: the client module system whose entry controller handles received frames. */
-export const inject = ['modules']
-
-/** Request carrier a shell installs when it owns the page transport, such as the worker preview's tunnel. */
-type PageTransportFetch = (input: string, init: RequestInit) => Promise<Response>
-
-/** Page global carrying the shell transport; absent in the served web app. */
-interface PageTransportGlobal {
-  __ORSUS_TRANSPORT__?: { fetch?: PageTransportFetch }
-}
+/** Required services: the module system, the connection carrier and forwarded Host events. */
+export const inject = ['modules', 'connection', 'remote']
 
 /**
- * Read the document-relative events route through a shell-owned transport until it closes or `signal` aborts.
- * @param fetch - The shell's request carrier.
- * @param signal - Aborts the stream when the plugin disposes.
- * @param receive - Handles one SSE `data` payload.
- * @throws Error when the Host refuses the stream or the stream ends while the plugin is active.
- */
-async function readPageTransportEvents(fetch: PageTransportFetch, signal: AbortSignal, receive: (data: string) => void): Promise<void> {
-  const response = await fetch(EVENTS_ROUTE, { method: 'GET', headers: { accept: 'text/event-stream' }, signal })
-  if (!response.ok || response.body === null) {
-    throw new Error(`client-hmr: ${EVENTS_ROUTE} answered ${String(response.status)}`)
-  }
-  const reader = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream()).getReader()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    receive(value.data)
-  }
-  if (!signal.aborted) throw new Error(`client-hmr: ${EVENTS_ROUTE} closed; client graph changes stop until the page reloads`)
-}
-
-/**
- * Forward graph snapshots and rebuilds to the page's shared serial controller. The event stream arrives through the
- * shell transport when the page has one, otherwise through the browser `EventSource`.
+ * Reconcile the page with the Host's graph after every connection and graph change, and reload rebuilt bundles.
+ * The page holds no request of its own open: news arrives on the connection's event stream.
  * @param ctx - Plugin context with the client module system.
  */
 export function apply(ctx: Context): void {
   const entries = ctx.modules.entries
-  const handle = (frame: Extract<PluginsEventParseResult, { kind: 'frame' }>['frame']): void => {
-    const run = frame.type === 'graph'
-      ? Promise.resolve().then(() => entries.sync(frame.graph))
-      : entries.reload(frame.id, frame.rev)
-    void run.catch((error: unknown) => { ctx.logger.error(error) })
-  }
-  const receive = (data: string): void => {
-    let value: unknown
-    try {
-      value = JSON.parse(data)
-    } catch {
-      // Wire boundary: a malformed transport frame is dropped loudly.
-      ctx.logger.warn(`client-hmr: unparseable event frame: ${data}`)
-      return
-    }
-    const parsed = parsePluginsEventFrame(value)
-    if (parsed.kind === 'invalid') {
-      ctx.logger.warn(`client-hmr: invalid event frame: ${data}`)
-    } else if (parsed.kind === 'frame') {
-      handle(parsed.frame)
-    }
+  // The assertion holds in programs that also see the Host's `ctx.connection` declaration.
+  const connection = ctx.get('connection') as ConnectionHandle
+  const lifetime = new AbortController()
+  let reading = false
+  let stale = false
+  const report = (error: unknown): void => {
+    if (!lifetime.signal.aborted) ctx.logger.error(error)
   }
 
-  ctx.effect(() => {
-    const transport = (globalThis as PageTransportGlobal).__ORSUS_TRANSPORT__
-    if (transport?.fetch !== undefined) {
-      const controller = new AbortController()
-      void readPageTransportEvents(transport.fetch, controller.signal, receive).catch((error: unknown) => {
-        if (!controller.signal.aborted) ctx.logger.error(error)
-      })
-      return () => { controller.abort() }
+  const read = async (http: ConnectionHttp): Promise<void> => {
+    const response = await http.fetch(GRAPH_ROUTE, { method: 'GET', signal: lifetime.signal })
+    if (!response.ok) {
+      throw new Error(`client-hmr: ${GRAPH_ROUTE} answered ${String(response.status)}; plugin changes reach this page at the next change or reconnect`)
     }
-    const source = new EventSource(EVENTS_ROUTE)
-    source.addEventListener('message', (event: MessageEvent<string>) => { receive(event.data) })
-    return () => { source.close() }
-  }, 'client-hmr: event source')
+    const graph: unknown = await response.json()
+    // A change announced during the read makes this answer old; the next read replaces it.
+    if (!stale && !lifetime.signal.aborted) void entries.sync(graph).catch(report)
+  }
+
+  // One read at a time; changes arriving during it cost one more read.
+  const refresh = (): void => {
+    const http = connection.http
+    if (http === undefined || lifetime.signal.aborted) return
+    if (reading) {
+      stale = true
+      return
+    }
+    reading = true
+    stale = false
+    void read(http).catch(report).finally(() => {
+      reading = false
+      if (stale) refresh()
+    })
+  }
+
+  ctx.effect(() => () => { lifetime.abort() }, 'client-hmr: graph reads')
+  if (connection.interactions !== 'answer') {
+    // No event stream exists on this page; it follows the graph from this one read.
+    refresh()
+    return
+  }
+  ctx.on('connection/reset', refresh)
+  ctx.remote.$on('client-hmr/graph-changed', refresh)
+  ctx.remote.$on('client-hmr/rebuilt', (id, rev) => { void entries.reload(id, rev).catch(report) })
+  if (connection.generation.getSnapshot() !== undefined) refresh()
 }

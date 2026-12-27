@@ -41,8 +41,17 @@ export function followPointer(element: HTMLElement, pointerId: number, followers
   const controller = new AbortController()
   const { signal } = controller
   element.dataset.dockkitPointer = String(pointerId)
+  // The root counts live gestures, for styles that change anywhere in the document while one lasts.
+  const root = element.ownerDocument.documentElement
+  const count = (by: number): void => {
+    const next = Number(root.dataset.dockkitGestures ?? 0) + by
+    if (next > 0) root.dataset.dockkitGestures = String(next)
+    else delete root.dataset.dockkitGestures
+  }
+  count(1)
   signal.addEventListener('abort', () => {
     if (element.dataset.dockkitPointer === String(pointerId)) delete element.dataset.dockkitPointer
+    count(-1)
   }, { once: true })
   const own = (event: PointerEvent): boolean => event.pointerId === pointerId
   window.addEventListener('pointermove', (event) => { if (own(event)) followers.move(event) }, { signal })

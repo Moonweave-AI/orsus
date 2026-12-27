@@ -62,6 +62,7 @@ export function StateDot({ state, size, className, appearance = 'dot' }: {
         <g className={css.spinnerMotion}>
           <circle className={css.spinnerTrack} cx="12" cy="12" r="9.5" />
           <circle className={css.spinnerArc} cx="12" cy="12" r="9.5" />
+          <circle className={clsx(css.spinnerArc, css.spinnerTail)} cx="12" cy="12" r="9.5" />
         </g>
       </svg>
     )

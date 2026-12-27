@@ -36,8 +36,19 @@ interface RemotePromptPayload {
   readonly content: readonly { readonly type: 'text'; readonly text: string }[]
 }
 
+/** The Conversation while a Session is being found or created for it. */
+interface SessionOpening {
+  /** Say that the Session could not be opened, with what the Host reported. */
+  failed(detail: string | undefined, retry: () => void): void
+  /** Say that the active Space does not offer the Session. */
+  unavailable(): void
+  /** Whether the person has navigated elsewhere meanwhile. */
+  readonly superseded: boolean
+}
+
 interface SessionOpenServices {
   readonly uiWorkspace: {
+    beginSessionOpening?: () => SessionOpening
     readonly spaceScope?: {
       isSessionAdmitted?: (
         id: string,
@@ -324,16 +335,22 @@ async function createSessionId(
   return undefined
 }
 
-/**
- * Open a session for a page action: reopen an existing session, or create one, bind its agent, title it and hand it the prompt.
- * Every step that needs a client service the Host did not provide is skipped; the prompt falls back to the composer draft.
- * @param request - services, target session, title, prompt and the page's store callbacks.
- * @returns the shown Session, or undefined when creation, permission or continuation delivery failed.
- */
-export async function openSessionWithPrompt(request: OpenSessionRequest): Promise<OpenedSession | undefined> {
-  const services = serviceFaces(request.get)
+/** The notice a page action shows while its Session is not on screen yet. */
+interface OpeningNotice {
+  /** Put the Conversation in front, saying that the Session is being opened. */
+  readonly show: () => void
+  readonly current: () => SessionOpening | undefined
+}
+
+async function openRequested(
+  request: OpenSessionRequest,
+  services: SessionOpenServices,
+  notice: OpeningNotice,
+): Promise<OpenedSession | undefined> {
   const { sessions, uiWorkspace } = services
   const select = (sessionId: string): void => {
+    // The person opened something else while this Session was on its way.
+    if (notice.current()?.superseded === true) return
     sessions?.selectSession?.(sessionId)
     if (request.anchor === undefined) uiWorkspace?.openSession?.(sessionId)
     else uiWorkspace?.openSession?.(sessionId, request.anchor)
@@ -356,6 +373,7 @@ export async function openSessionWithPrompt(request: OpenSessionRequest): Promis
   let workCreated: string | undefined
   let workspace: ResolvedWorkspace | undefined
   if (forWork !== undefined && request.work !== undefined) {
+    notice.show()
     workspace = await resolveWorkspace(services)
     // A Space without a usable folder can still continue a linked Session, but cannot start one.
     if (expired() || (linked === undefined && scope?.activeSpaceId != null && workspace === undefined)) return undefined
@@ -378,13 +396,20 @@ export async function openSessionWithPrompt(request: OpenSessionRequest): Promis
     existing = found.created ? undefined : found.sessionId
     workCreated = found.created ? found.sessionId : undefined
   }
+  const refused = (): undefined => {
+    notice.show()
+    notice.current()?.unavailable()
+    return undefined
+  }
   if (existing !== undefined) {
+    if (sessions?.list?.getSnapshot?.().byId[existing] === undefined) notice.show()
     await refreshMissing(services, existing)
-    if (uiWorkspace?.spaceScope?.getSnapshot().foreignSessionIds.has(existing) === true) return undefined
+    if (uiWorkspace?.spaceScope?.getSnapshot().foreignSessionIds.has(existing) === true) {  refused(); return }
     const catalog = sessions?.list?.getSnapshot?.()
     const items = services.workspaces?.list?.getSnapshot?.().items
-    if (catalog !== undefined && items !== undefined
-      && uiWorkspace?.spaceScope?.isSessionAdmitted?.(existing, catalog, items, true) === false) return undefined
+    // Without an active Space nothing is kept apart; asking anyway would refuse every agent Session.
+    if (catalog !== undefined && items !== undefined && uiWorkspace?.spaceScope?.getSnapshot().activeSpaceId != null
+      && uiWorkspace.spaceScope.isSessionAdmitted?.(existing, catalog, items, true) === false) {  refused(); return }
     // Starting an item again queues its prompt on the work Session; one that never got a prompt gets it now.
     const send = request.continueExisting ?? (forWork !== undefined && linked === undefined && request.prompt.trim() !== '')
     const unsent = forWork !== undefined && request.prompt.trim() !== '' && sessions?.list?.getSnapshot?.().byId[existing]?.blank === true
@@ -394,6 +419,7 @@ export async function openSessionWithPrompt(request: OpenSessionRequest): Promis
   }
 
   if (forWork === undefined) {
+    notice.show()
     workspace = await resolveWorkspace(services)
     if (expired() || (scope?.activeSpaceId != null && workspace === undefined)) return undefined
   }
@@ -419,4 +445,39 @@ export async function openSessionWithPrompt(request: OpenSessionRequest): Promis
     if (!alreadyActive) await deliver(createdId)
   }
   return { id: createdId, created: true }
+}
+
+/**
+ * Open a session for a page action: reopen an existing session, or create one, bind its agent, title it and hand it the prompt.
+ * Every step that needs a client service the Host did not provide is skipped; the prompt falls back to the composer draft.
+ * Unless the request continues a Session in place, the Conversation comes to the front as soon as anything has to be
+ * waited for, and then shows the Session, that it could not be opened, or that the Space does not offer it.
+ * @param request - services, target session, title, prompt and the page's store callbacks.
+ * @returns the shown Session, or undefined when creation, permission or continuation delivery failed.
+ */
+export async function openSessionWithPrompt(request: OpenSessionRequest): Promise<OpenedSession | undefined> {
+  const services = serviceFaces(request.get)
+  let opening: SessionOpening | undefined
+  const notice: OpeningNotice = {
+    show: () => {
+      // A continuation keeps its caller in view, which reports its own failure.
+      if (request.continueExisting === true || opening !== undefined) return
+      opening = services.uiWorkspace?.beginSessionOpening?.()
+      if (opening !== undefined) request.closePanel()
+    },
+    current: () => opening,
+  }
+  const retry = (): void => {
+    void openSessionWithPrompt(request).catch((_shown: unknown) => {
+      // The failed attempt has already put its error on the page.
+    })
+  }
+  try {
+    const opened = await openRequested(request, services, notice)
+    if (opened === undefined) opening?.failed(undefined, retry)
+    return opened
+  } catch (error: unknown) {
+    opening?.failed(error instanceof Error ? error.message : String(error), retry)
+    throw error
+  }
 }

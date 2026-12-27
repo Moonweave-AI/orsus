@@ -18,6 +18,7 @@ describe('plugin', () => {
     expect(Config({})).toEqual({
       defaultRecallLimit: 8, maxRecallLimit: 25, maxTextChars: 1000, maxEntities: 16,
       defaultTokenBudget: 1500, maxTokenBudget: 8000, trustedResultTools: [], retainConversationTurns: true, recallIntoPrompt: true,
+      memoryRecallBudgetMs: 15_000,
     })
   })
 
@@ -97,7 +98,7 @@ describe('plugin', () => {
       ToolMemory.apply(ctx, {
         defaultRecallLimit: 9, maxRecallLimit: 5, maxTextChars: 1, maxEntities: 1,
         defaultTokenBudget: 1, maxTokenBudget: 1, trustedResultTools: [],
-        retainConversationTurns: true, recallIntoPrompt: true,
+        retainConversationTurns: true, recallIntoPrompt: true, memoryRecallBudgetMs: 15_000,
       })
     }).toThrow(expect.objectContaining({ code: 'MEMORY_TOOL_INVALID_CONFIG' }))
   })

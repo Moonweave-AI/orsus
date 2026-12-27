@@ -511,7 +511,8 @@ Use null for optional output fields without a value.`
       const { llm, route } = await requireRoute(input.role)
       const schema = describeStructuredTask(input)
       const maxTokens = input.max_output_tokens ?? defaultMaxOutputTokens
-      const signal = AbortSignal.timeout(Math.min(timeoutMs, input.deadline_ms ?? timeoutMs))
+      const deadline = AbortSignal.timeout(Math.min(timeoutMs, input.deadline_ms ?? timeoutMs))
+      const signal = input.signal === undefined ? deadline : AbortSignal.any([deadline, input.signal])
       const invoke = (user: string) => invokeOrsusLlmOnce(llm, route, input.system, user, schema, maxTokens, signal)
       try {
         const first = await invoke(input.user)

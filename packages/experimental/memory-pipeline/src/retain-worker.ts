@@ -34,12 +34,16 @@ export async function processNextRetainJob(
   }
   const namespaces = principal.writable_namespaces.filter(scope => principal.allowed_namespaces.includes(scope))
   const { storage, telemetry } = deps
+  // A segment job claimed while the hourly model limit is used up would only spend one of its attempts.
+  const blocked = (deps.modelBlockedForMs?.() ?? 0) > 0
+  if (blocked && options.jobType === 'segment') return false
+  const jobType = blocked ? 'encode' : options.jobType
   const job = await storage.claimRetainJob({
     tenant_id: principal.tenant_id,
     namespaces,
     worker_id: workerId,
     lease_duration_ms: deps.config.retain.worker_lease_ms,
-    ...(options.jobType === undefined ? {} : { job_types: [options.jobType] }),
+    ...(jobType === undefined ? {} : { job_types: [jobType] }),
     ...(options.sessionId === undefined ? {} : { session_id: options.sessionId }),
   })
   if (job === null) return false

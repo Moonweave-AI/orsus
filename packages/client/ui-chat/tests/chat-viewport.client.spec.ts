@@ -594,3 +594,14 @@ it('reports the end of a scroll inside a step body that belongs to a second wind
   body.dispatchEvent(new other.Event('scrollend', { bubbles: true }))
   expect(scrollEnd).toHaveBeenCalledWith(false)
 })
+
+it('reads the geometry once to follow one content growth', () => {
+  const h = fixture()
+  const reads = vi.fn(() => 2_000)
+  Object.defineProperty(h.column, 'scrollHeight', { configurable: true, get: reads })
+  h.column.scrollTo = vi.fn()
+
+  h.viewport.scrollToBottom(new ScrollFollow(true, 1))
+
+  expect(reads).toHaveBeenCalledOnce()
+})

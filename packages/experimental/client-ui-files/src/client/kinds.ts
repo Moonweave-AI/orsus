@@ -22,6 +22,8 @@ export interface FileEntity {
   readonly stoppable?: boolean
   /** Agent write of a finished turn, with the text the file had before it. */
   readonly written?: { readonly by: string; readonly before?: string }
+  /** A dependency or build folder, or a row inside one: the Host reads such a folder only when asked. */
+  readonly unwalked?: true
   readonly trashed?: true
   /** Root of the trashed subtree this row belongs to. */
   readonly trashedWith?: string

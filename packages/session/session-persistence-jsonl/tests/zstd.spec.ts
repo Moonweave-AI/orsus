@@ -862,7 +862,10 @@ describe('JsonlSessionPersistence: encoding selection', () => {
     ].join('\n'))
     await expect(ctx.sessionPersistence.open(loadHeader.id, 'read')).rejects.toThrow(/uses \.jsonl/)
     await expect(ctx.sessionPersistence.open(loadHeader.id, 'write')).rejects.toThrow(/uses \.jsonl/)
-    await expect(ctx.sessionPersistence.list()).rejects.toThrow(/uses \.jsonl/)
+    expect(await ctx.sessionPersistence.list()).toEqual([])
+    expect(ctx.sessionPersistence.problems()).toEqual([
+      { path: sessionDir(root, loadHeader.cwd, loadHeader.id), reason: 'mixed-encoding', sessionId: loadHeader.id },
+    ])
   })
 
   it('refuses materialization when an opposite artifact appears after create', async () => {

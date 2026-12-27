@@ -274,7 +274,8 @@ describe('group liveActivities, activeWave, and chat-reply-bridge streaming tele
       liveActivities: channelId => channelId === id ? activities : [],
       activeWave: channelId => channelId === id ? wave : undefined,
       now: () => 1_700_000_000_000,
-      limits: { sessionExcerptChars: 8192, historyWindow: 50, inboxWindow: 50 },
+      limits: { sessionExcerptChars: 8192, historyWindow: 50, inboxWindow: 50,
+        agentsAtOnce: 3, turnSilenceMs: 180_000, toolSilenceMs: 1_800_000 },
     }
     const dispose = registerGroups(commsCtx, stubWorkspace as never)
     try {
@@ -351,7 +352,8 @@ describe('group liveActivities, activeWave, and chat-reply-bridge streaming tele
       } as never,
       deliverAnswer: () => false,
       now: () => ++now,
-      limits: { sessionExcerptChars: 8192, historyWindow: 50, inboxWindow: 50 },
+      limits: { sessionExcerptChars: 8192, historyWindow: 50, inboxWindow: 50,
+        agentsAtOnce: 3, turnSilenceMs: 180_000, toolSilenceMs: 1_800_000 },
     }
     const bridge = createChatReplyBridge(bridgeCtx, commsCtx)
     try {

@@ -205,7 +205,7 @@ it('binds password and provider returns using the current Host-issued Space iden
   await switching
   expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null, includeArchived: true })
   expect(bindings).toHaveBeenCalledExactlyOnceWith({ actorId: 'owner' })
-  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: next.id, actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: next.id, actorId: null, track: true })
   await store.selectSpace(space.id)
   await store.login('Local member', 'fixture-password')
   store.signOut()
@@ -293,7 +293,7 @@ it('withdraws the prior member and proof before an already signed-in member trie
     expect(observed.mock.calls.length).toBeGreaterThan(0)
     expect(observed.mock.calls.every(([state]) => state.actorId === null && state.proofRevoked === true)).toBe(true)
     expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null, includeArchived: true })
-    expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
+    expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null, track: true })
   } finally {
     unsubscribe()
   }
@@ -307,7 +307,7 @@ it('withdraws the prior member and proof before an already signed-in member trie
   expect(replacement?.aborted).toBe(true)
   expect(store.getSnapshot()).toMatchObject({ actorId: null, memberName: null, error: 'Sign in again' })
   expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null, includeArchived: true })
-  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null, track: true })
 })
 
 it('orders a quick Space round trip before loading settings against the Host lease', async () => {
@@ -338,6 +338,6 @@ it('orders a quick Space round trip before loading settings against the Host lea
   await Promise.all([away, back])
   expect(selections).toEqual([next.id, first.id])
   expect(leased).toBe(first.id)
-  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: first.id, actorId: null })
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: first.id, actorId: null, track: true })
   expect(store.getSnapshot()).toMatchObject({ status: 'ready', surface: 'settings', snapshot: { space: { id: first.id } } })
 })

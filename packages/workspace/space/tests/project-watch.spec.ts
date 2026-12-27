@@ -7,11 +7,25 @@ import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { watchProjectDirectory } from '../src/project-watch.ts'
 
+/** When set, `watch` opens no system observation; the test sends its events and failures. */
+const scripted = vi.hoisted(() => ({
+  opened: undefined as undefined | { event: (name: string) => void; fail: (error: Error) => void }[],
+  refuse: false,
+}))
+
 vi.mock('node:fs', async (original) => {
   const fs = await original<{ watch: typeof watchFolder }>()
   return {
     ...fs,
     watch: (...args: Parameters<typeof watchFolder>) => {
+      if (scripted.opened !== undefined) {
+        if (scripted.refuse) throw new Error('still unobservable')
+        const callback = args.at(-1)
+        if (typeof callback !== 'function') throw new Error('watch was called without a listener')
+        let failure: (error: Error) => void = () => {}
+        scripted.opened.push({ event: (name) => { callback('change', name) }, fail: (error) => { failure(error) } })
+        return { on: (_name: string, listener: (error: Error) => void) => { failure = listener }, close: () => {} }
+      }
       if (String(args[0]).endsWith('over-the-limit')) throw Object.assign(new Error('no space left on device, watch'), { code: 'ENOSPC' })
       return fs.watch(...args)
     },
@@ -118,19 +132,56 @@ describe.each([...new Set([process.platform, 'linux' as const])])('observing a p
   })
 })
 
-describe('the end of an observation without a tree watch', () => {
-  it('reports the watch limit of the system once and stops', async () => {
-    const { directory, paths, failed, reports } = await observed('linux')
+describe('the delivery and recovery of an observation', () => {
+  const scriptedWatch = () => {
+    vi.useFakeTimers()
+    scripted.opened = []
+    const changed = vi.fn()
+    const failed = vi.fn()
+    const watcher = watchProjectDirectory('/project', { changed, failed }, 'darwin')
+    onTestFinished(() => { watcher.close(); scripted.opened = undefined; scripted.refuse = false; vi.useRealTimers() })
+    return { opened: scripted.opened, changed, failed, watcher }
+  }
+
+  it('delivers the changes of one window once per path', () => {
+    const { opened, changed } = scriptedWatch()
+    for (let write = 0; write < 20; write += 1) opened[0]?.event(write % 2 ? 'a.md' : 'b.md')
+    expect(changed).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(200)
+    expect(changed.mock.calls).toEqual([['b.md'], ['a.md']])
+    for (let file = 0; file < 500; file += 1) opened[0]?.event(`many/${String(file)}`)
+    vi.advanceTimersByTime(200)
+    expect(changed.mock.calls.slice(2)).toEqual([['']])
+  })
+
+  it('opens a failed observation again with growing pauses and reports that anything may have changed', () => {
+    const { opened, changed, failed, watcher } = scriptedWatch()
+    scripted.refuse = true
+    opened[0]?.fail(new Error('drive gone'))
+    expect(failed).toHaveBeenCalledOnce()
+    // Refused after one and after three seconds.
+    vi.advanceTimersByTime(3_000)
+    scripted.refuse = false
+    vi.advanceTimersByTime(3_999)
+    expect(opened).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    expect(opened).toHaveLength(2)
+    vi.advanceTimersByTime(200)
+    expect(changed.mock.calls).toEqual([['']])
+    opened[1]?.fail(new Error('drive gone again'))
+    watcher.close()
+    vi.advanceTimersByTime(120_000)
+    expect(opened).toHaveLength(2)
+  })
+
+  it('reports the watch limit of the system', async () => {
+    const { directory, failed, reports } = await observed('linux')
     await reports('a.md')
     await mkdir(join(directory, 'over-the-limit'))
     await vi.waitFor(() => { expect(failed).toHaveBeenCalledOnce() }, 10_000)
     expect(failed.mock.calls[0]?.[0]).toMatchObject({ code: 'ENOSPC' })
-    paths.clear()
-    await writeFile(join(directory, 'b.md'), '')
-    await new Promise((resolve) => { setTimeout(resolve, 300) })
-    expect([...paths]).toEqual([])
     expect(() => watchProjectDirectory(directory, { changed: vi.fn(), failed: vi.fn() }, 'linux')).toThrow('no space left')
-  })
+  }, 20_000)
 
   it.runIf(process.platform === 'linux')('follows a directory that was replaced and reports one that was removed', async () => {
     const { directory, paths, failed, reports } = await observed('linux')

@@ -1450,7 +1450,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'host-webserver',
     title: 'HTTP route registration',
     mode: 'core',
-    consumers: ['client-connection', 'client-modules', 'client-hmr'],
+    consumers: ['client-connection', 'client-modules'],
     note: 'Plain node:http carrier: named-route registry, index transform taps, and the static dist fallback; web-transport plugins register their own routes.',
   },
   {

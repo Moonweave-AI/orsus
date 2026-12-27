@@ -5,6 +5,10 @@
  */
 import type { LoaderEntryState } from './loader-status.ts'
 import css from './boot-page.module.css'
+import { en, zh } from './locales.ts'
+
+/** After this long the page adds that a slow start is expected and the window should stay open. */
+const SLOW_START_MS = 10_000
 
 /** Create a div with one module class and optional text. */
 function div(className: string | undefined, text?: string): HTMLDivElement {
@@ -23,6 +27,8 @@ export class BootPage {
   private readonly hint: HTMLDivElement
   private readonly states = new Map<string, LoaderEntryState>()
   private readonly active = new Set<string>()
+  private readonly copy: typeof zh
+  private readonly slow: ReturnType<typeof setTimeout>
   private total = 0
   private failure: string | undefined
 
@@ -31,16 +37,21 @@ export class BootPage {
    * @param container - Application mount point.
    */
   constructor(container: HTMLElement) {
+    const chinese = navigator.language.toLowerCase().startsWith('zh')
+    this.copy = chinese ? zh : en
     this.root = div(css.boot)
     this.root.dataset.orsusBoot = ''
+    this.root.lang = chinese ? 'zh-CN' : 'en'
     this.card = div(css.card)
     this.wordmark = div(css.wordmark, 'ORSUS')
     this.spinner = div(css.spinner)
     this.spinner.dataset.orsusBootSpinner = ''
-    this.hint = div(css.hint, 'Loading plugins…')
+    this.hint = div(css.hint, this.copy.starting)
+    this.hint.setAttribute('role', 'status')
     this.card.append(this.wordmark, this.spinner, this.hint)
     this.root.append(this.card)
     container.append(this.root)
+    this.slow = setTimeout(() => { this.hint.textContent = this.copy.slow }, SLOW_START_MS)
     this.updateProgress()
   }
 
@@ -71,11 +82,13 @@ export class BootPage {
    */
   fail(message: string): void {
     this.failure = message
+    clearTimeout(this.slow)
     this.render()
   }
 
   /** Detach the page before or after the UI renderer takes the mount point. */
   dispose(): void {
+    clearTimeout(this.slow)
     this.root.remove()
   }
 
@@ -89,7 +102,7 @@ export class BootPage {
       return
     }
     const report = div(css.failed)
-    report.append(div(css.failedTitle, 'Failed to load plugins'))
+    report.append(div(css.failedTitle, this.copy.failed))
     for (const id of failed) report.append(div(css.failedItem, id))
     if (this.failure !== undefined) report.append(div(css.failedItem, this.failure))
     this.card.replaceChildren(this.wordmark, report)

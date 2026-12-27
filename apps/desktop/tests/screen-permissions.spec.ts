@@ -326,6 +326,24 @@ describe('screen permissions', () => {
       ],
     })
 
+    // The helper's refusal overrides the app's own yes: capture and input would fail.
+    const refusedByHelper = await probeScreenPermissions({
+      platform: 'darwin',
+      systemPreferences: createMacPreferences({
+        getMediaAccessStatus: () => 'granted',
+        isTrustedAccessibilityClient: () => true,
+      }).preferences,
+      probeNativeHelper: async () => ({ ...snapshot, screenRecording: false, accessibility: false }),
+    })
+    expect(refusedByHelper).toMatchObject({
+      status: 'missing-permissions',
+      permissions: [
+        { kind: 'screen-recording', status: 'denied', helperStatus: 'denied' },
+        { kind: 'accessibility', status: 'denied', helperStatus: 'denied' },
+        {}, {},
+      ],
+    })
+
     // Missing helper binary degrades cleanly without throwing.
     const absentProbe = createMacOSNativeHelperPermissionProbe({
       arch: 'arm64',

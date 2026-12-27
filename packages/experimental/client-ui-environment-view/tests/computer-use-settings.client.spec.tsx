@@ -432,6 +432,32 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     expect(view.container.querySelector<HTMLButtonElement>('[data-cu-preferences-save]')?.disabled).toBe(false)
   })
 
+  it('lists always-allowed apps with their place, removes one, and then shows the empty state', async () => {
+    const snapshot = makeSettingsSnapshot()
+    const app = { id: 'a'.repeat(64), name: 'Editor', executablePath: 'C:\\Program Files\\Editor\\editor.exe', grantedAt: Date.UTC(2026, 11, 27) }
+    const updateComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['updateComputerUseSettings']>>()
+      .mockResolvedValue(ok({ ...snapshot, allowedApps: [] }))
+    const remote = Object.assign(new FakeRemote(), {
+      getComputerUseSettings: vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+        .mockResolvedValue(ok({ ...snapshot, allowedApps: [app] })),
+      updateComputerUseSettings,
+    })
+    const view = render(
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(SESSION)}
+        remote={remote}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        t={makeTranslator(zh)}
+      />,
+    )
+    await view.findByText(zh['settings.apps.title'])
+    expect(view.getByText(app.executablePath)).toBeTruthy()
+    expect(view.getByText(zh['settings.apps.since'].replace('{date}', new Date(app.grantedAt).toLocaleDateString()))).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: '移除 Editor' }))
+    await view.findByText(zh['settings.apps.emptyTitle'])
+    expect(updateComputerUseSettings).toHaveBeenCalledWith(SESSION, { removeAllowedApp: app.id }, expect.any(AbortSignal))
+  })
+
   it('renders Browser (BT-3), Full screen (CU-11), and Agents computers (DK-7) controls and wires all actions', async () => {
     let state = makeSettingsSnapshot()
     const base = new FakeRemote()
@@ -488,6 +514,8 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     })
 
     const prefsArea = view.container.querySelector<HTMLTextAreaElement>('[data-cu-preferences-editor] textarea')!
+    // Every row of the hairline lists is named for the row padding, the preferences block included.
+    expect(prefsArea.closest('[data-cu-preferences-editor]')?.parentElement?.className).toContain('flatRow')
     fireEvent.change(prefsArea, { target: { value: ' Ask before sending email. ' } })
     // 1. Browser (BT-3): site policy, origins, downloads path, partition clear.
     expect(view.container.querySelector('[data-cu-downloads-folder]')?.textContent).toBe('/Users/demo/workspace/downloads')
@@ -701,4 +729,25 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
       )
     })
   })
+})
+
+it('tells the person how to leave a stale macOS grant and probes again on request', async () => {
+  const snapshot = makeSettingsSnapshot()
+  const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+    .mockResolvedValue(ok({ ...snapshot, fullScreen: {
+      ...snapshot.fullScreen, screenState: 'HOST_SCREEN_PERMISSION_REQUIRED', grantHolder: { kind: 'app', path: '/Applications/Orsus.app' },
+    } }))
+  const remote = Object.assign(new FakeRemote(), { getComputerUseSettings })
+  const view = render(
+    <ComputerUseSettingsSection
+      useMountedSession={select => select(SESSION)}
+      remote={remote}
+      resolveSessionId={() => Promise.resolve(SESSION)}
+      t={makeTranslator(en)}
+    />,
+  )
+  await view.findByText(/press the minus .* This copy: \/Applications\/Orsus\.app/u)
+  const before = getComputerUseSettings.mock.calls.length
+  fireEvent.click(view.container.querySelector('[data-cu-check-again]')!)
+  await waitFor(() => { expect(getComputerUseSettings.mock.calls.length).toBeGreaterThan(before) })
 })

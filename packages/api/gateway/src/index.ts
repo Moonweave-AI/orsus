@@ -146,6 +146,8 @@ type ConnectionRpcResult = Awaited<ReturnType<ConnectionRpcHandler>>
 type ConnectionRpcError = Extract<ConnectionRpcResult, { readonly ok: false }>['error']
 const NEVER_ABORTED_SIGNAL = new AbortController().signal
 const DEFAULT_WEBSOCKET_HEARTBEAT_INTERVAL_MS = 2_000
+const DEFAULT_WEBSOCKET_MISSED_HEARTBEATS = 2
+const DEFAULT_WEBSOCKET_STALL_TOLERANCE_MS = 500
 const DEFAULT_STREAM_INBOX_BYTES = 262_144
 const EMPTY_ASYNC_ITERABLE: AsyncIterable<never> = {
   [Symbol.asyncIterator]: () => ({ next: () => Promise.resolve({ value: undefined, done: true }) }),
@@ -157,12 +159,18 @@ const SRC_JSON_CODEC: TypertCodec = { mode: 'src-json' }
 export interface Config {
   /** WebSocket Ping interval from 1 through 2,147,483,647 milliseconds. @default 2000 */
   readonly websocketHeartbeatIntervalMs?: number
+  /** Unanswered Ping intervals after which the Host terminates a socket. @default 2 */
+  readonly websocketMissedHeartbeats?: number
+  /** A heartbeat tick later than this many milliseconds means the Host was busy and counts no miss. @default 500 */
+  readonly websocketStallToleranceMs?: number
   /** Buffered uplink frame bytes one logical stream may hold before it fails with `gateway/uplink-overflow`. @default 262144 */
   readonly streamInboxBytes?: number
 }
 
 interface ResolvedConfig extends Config {
   readonly websocketHeartbeatIntervalMs: number
+  readonly websocketMissedHeartbeats: number
+  readonly websocketStallToleranceMs: number
   readonly streamInboxBytes: number
 }
 
@@ -212,6 +220,9 @@ export class TypertGatewayService extends Service implements TypertGateway {
   static Config: z<Config> = z.object({
     websocketHeartbeatIntervalMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS)
       .default(DEFAULT_WEBSOCKET_HEARTBEAT_INTERVAL_MS),
+    websocketMissedHeartbeats: z.number().step(1).min(1).default(DEFAULT_WEBSOCKET_MISSED_HEARTBEATS),
+    websocketStallToleranceMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS)
+      .default(DEFAULT_WEBSOCKET_STALL_TOLERANCE_MS),
     streamInboxBytes: z.number().step(1).min(1).default(DEFAULT_STREAM_INBOX_BYTES),
   })
 
@@ -255,6 +266,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
           this.wireStream.failure,
           resolved.websocketHeartbeatIntervalMs,
           resolved.streamInboxBytes,
+          { missedBeats: resolved.websocketMissedHeartbeats, stallToleranceMs: resolved.websocketStallToleranceMs },
         )
         const releases = new Set<Promise<void>>()
         webCtx.effect(function* () {

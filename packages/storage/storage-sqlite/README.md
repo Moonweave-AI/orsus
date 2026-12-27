@@ -33,7 +33,7 @@ Choose it when writes are frequent and point-sized — each key maps to exactly 
 
 ### Configuration
 
-Two fields: the database path and the journal mode. `:memory:` opens an in-process database whose contents disappear with the process.
+The database path is required; the other fields have defaults. `:memory:` opens an in-process database whose contents disappear with the process.
 
 ```yaml
 - name: '@moonweaveai/orsus-storage'
@@ -49,12 +49,25 @@ Two fields: the database path and the journal mode. `:memory:` opens an in-proce
 |---|---|---|
 | `path` | required | SQLite database file path, or `:memory:` |
 | `journalMode` | `wal` | Journal mode: `wal`, `delete`, `truncate`, or `persist` |
+| `busyTimeoutMs` | `5000` | How long each connection waits for a lock another process holds; the wait blocks the process |
+| `ownerWaitMs` | `8000` | How long a start waits for another Orsus program to release the database |
+| `backupIntervalMs` | `21600000` | Age at which the newest saved copy is replaced by a new one; `0` saves no copies |
+| `backupStartDelayMs` | `60000` | Delay after a start before the first copy is considered |
+| `backupKeep` | `3` | Number of saved copies kept |
 
 `wal` suits local disks; a rollback-journal mode (`delete`/`truncate`/`persist`) fits filesystems where WAL's shared-memory files do not work, such as network mounts. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-storage-sqlite) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Observable behavior
 
-Missing directories and database files are created owner-only (`0o700`/`0o600`); an existing database keeps its modes. A unit whose stored format version differs from its descriptor rejects `version-mismatch`, and a database stamped with a physical layout version other than the current one rejects outright ; physical layout migration is unsupported. Failures carry stable `StorageError` codes, and writes are durable once resolved. If rollback itself fails, `commit-uncertain` quarantines the shared connection: every unit and new open rejects until the backend is closed and reopened; closing only the affected domain does not restore the connection.
+Missing directories and database files are created owner-only (`0o700`/`0o600`); an existing database keeps its modes. A unit whose stored format version differs from its descriptor rejects `version-mismatch`, and a database stamped with a physical layout version other than the current one rejects outright ; physical layout migration is unsupported. Failures carry stable `StorageError` codes; `busy`, `damaged` and `in-use` also carry `startupProblem`, the facts a start error report words for the person, and writes are durable once resolved. If rollback itself fails, `commit-uncertain` quarantines the shared connection: every unit and new open rejects until the backend is closed and reopened; closing only the affected domain does not restore the connection.
+
+### One program per database
+
+The mounted plugin takes the database for its process: an exclusive SQLite lock on `<path>.owner-lock`, with the holder's profile name, process id, start time and local Web address in `<path>.owner.json`. A second program waits `ownerWaitMs` and then fails to start with code `in-use`. The operating system drops the lock when the holding process ends for any reason, so a dead process never blocks a start, and nothing stops another process.
+
+### Saved copies and restore
+
+While the plugin runs it saves copies into `<path>.backups/` with SQLite's online backup, keeps the newest `backupKeep`, and counts a copy only after `PRAGMA quick_check` accepts it. A database that SQLite cannot read, or that was emptied while copies exist, fails the start with code `damaged` and stays as it is. The restore happens only when the person asks: a file `<path>.restore-request` (empty, or `{"backup":"<file name>"}`) makes the next start rename the damaged files to `<path>.damaged-<time>` and put the copy in place. A request for a database that is not damaged is removed without a restore.
 
 -----
 
@@ -81,7 +94,10 @@ Opening the database creates the parent as `0o700`, exclusively creates a missin
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: backend registration, `path`/`journalMode` config, unit table |
+| [`src/index.ts`](src/index.ts) | Plugin entry: config, backend registration, copy schedule, unit table |
+| [`src/ownership.ts`](src/ownership.ts) | One program per database: lock and holder record |
+| [`src/recovery.ts`](src/recovery.ts) | Saved copies, their check, and the requested restore |
+| [`src/problems.ts`](src/problems.ts) | Named failures and SQLite result codes |
 | [`src/schema.ts`](src/schema.ts) | Open sequence, physical layout version, metadata tables, record table naming |
 | [`src/unit.ts`](src/unit.ts) | One opened unit: prepared statements, JSON value parse, close |
 
@@ -126,7 +142,8 @@ None — the backend never touches live request prefixes.
 These limits define when this backend is a poor fit or needs special operational care. They are current package constraints, not a task backlog.
 
 - **Synchronous driver blocks the event loop** — each write is a synchronous `DatabaseSync` call; the block lasts one primitive or one complete batch, so consumers must keep transactions finite and suitably small.
-- **No busy-wait or retry policy** — a competing connection holding a write lock rejects the operation immediately instead of waiting; the domain layer's write chain serializes writes within one process, and cross-process coordination is out of scope.
+- **A lock wait blocks the process** — `busyTimeoutMs` is SQLite's synchronous busy handler, so a foreign lock stalls every request of this process until it ends or the time runs out, and the operation then fails.
+- **Changes after the newest copy are lost by a restore** — copies are periodic, and the damaged files are kept for manual recovery.
 - **Only the current physical layout version opens** — any other stamped `user_version` is rejected rather than migrated (pre-release stance).
 - **Open sequence duplicated with the query provider** — `openDatabase` and `session-query-sqlite` both enforce SQLite file ownership, but each package owns a distinct application identity and schema; no shared medium helper couples them.
 

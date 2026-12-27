@@ -247,6 +247,7 @@ export function formatEnvironment(data: EnvironmentBoundData | undefined): strin
     `Operating system: ${data.os}. Workspace: ${data.workspacePath}. Image: ${data.image}.`,
     `Virtual display: ${data.display}. ${egressLine}`,
   ]
+  if (data.notice !== undefined) lines.push(data.notice)
   if (data.degradedReason !== undefined) {
     lines.push(
       `Status: degraded to Host (${data.degradedReason}); start Podman, Apple container, Docker Engine, Colima, or OrbStack and run /environment rebind to upgrade.`,
@@ -1089,7 +1090,7 @@ export async function describeEnvironment(lease: EnvironmentLease, cwd: string):
   } as const
   if (connection.kind === 'host') return { ...base, os: process.platform, workspacePath: cwd }
   const hello = await connection.connection.ready
-  return { ...base, os: hello.platform, workspacePath: hello.workspace }
+  return { ...base, os: hello.platform, workspacePath: hello.workspace, ...hello.notice === undefined ? {} : { notice: hello.notice } }
 }
 
 export default EnvironmentBindings

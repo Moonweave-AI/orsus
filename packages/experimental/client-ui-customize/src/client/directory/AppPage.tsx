@@ -7,10 +7,11 @@
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowRight, ChevronDown, CircleAlert, CircleCheck, Clock, MessageSquare, Plus } from 'lucide-react'
 import {
-  ErrorBar, AppMark, Button, ConfirmDialog, Dialog, EmptyState, IconRefreshOutlineRegular,
+  ErrorBar, Button, ConfirmDialog, Dialog, EmptyState, IconRefreshOutlineRegular,
   Input, SkeletonRows, Spark, StatCard, StatRow, Switch, Tag, conceptIcons, kit, localDayOf, relativeTime, writeClipboard,
   formatUiPrimitiveText,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { BrandAppMark } from '../BrandAppMark.tsx'
 import { LiveViews, tintOf } from '../app-views/index.ts'
 import { safeResultUrl, safeWebUrl } from '../app-views/fields.ts'
 import type { AppView, TriggerView, WebhookView } from '@moonweaveai/orsus-experimental-integrations'
@@ -108,7 +109,7 @@ export function AppExamples({ t, name, mark, examples, onTry }: {
     <div className={css.hero} role="group" aria-label={t('app.examples')}>
       {examples.slice(0, 3).map(text => (
         <button key={text} type="button" className={css.prompt} onClick={() => { onTry(text) }}>
-          <AppMark name={name} mark={mark} size={20} />
+          <BrandAppMark name={name} mark={mark} size={20} />
           <span>{text}</span>
           <ArrowRight size={16} aria-hidden="true" />
         </button>
@@ -141,7 +142,7 @@ export function AppPage(props: AppPageProps): ReactNode {
   const [selected, setSelected] = useState<string | undefined>(connections[0]?.id)
   const current = connections.find(item => item.id === selected) ?? connections[0]
   const [failure, setFailure] = useState<AppsFailure | null>(null)
-  const [allowing, setAllowing] = useState<{ readonly operation: string; readonly title: string } | null>(null)
+  const [allowing, setAllowing] = useState<{ readonly operations: readonly string[]; readonly title: string } | null>(null)
   const [removing, setRemoving] = useState<ConnectionView | null>(null)
   const [removingMcp, setRemovingMcp] = useState<PluginEntity | null>(null)
   const [renaming, setRenaming] = useState<ConnectionView | null>(null)
@@ -195,9 +196,12 @@ export function AppPage(props: AppPageProps): ReactNode {
     if (!answer.ok) setFailure(answer as AppsFailure)
     return answer.ok
   }
-  const setRule = (operation: string, rule: OperationRule): void => {
+  const setRules = (rules: Readonly<Record<string, OperationRule>>): void => {
     if (current === undefined || commands === undefined) return
-    void run(commands.update(current.id, { rules: { [operation]: rule } }))
+    void run(commands.update(current.id, { rules }))
+  }
+  const setRule = (operation: string, rule: OperationRule): void => {
+    setRules({ [operation]: rule })
   }
 
   const toggleNativeAgent = async (agentId: string, enableForApp: boolean): Promise<void> => {
@@ -277,7 +281,7 @@ export function AppPage(props: AppPageProps): ReactNode {
   return (
     <div className={css.app} style={{ '--app': accent } as CSSProperties}>
       <div className={css.appHead}>
-        <AppMark name={productName} mark={mark} size={56} className={css.appHeadMark} />
+        <BrandAppMark name={productName} mark={mark} size={56} className={css.appHeadMark} />
         <div className={css.appHeadText}>
           <h1 className={css.title}>{productName}</h1>
           <div className={css.meta}>
@@ -384,7 +388,7 @@ export function AppPage(props: AppPageProps): ReactNode {
                           role: 'menuitemradio',
                           onSelect: () => {
                             if (item === 'allow' && rule !== 'allow' && (effect === 'send' || effect === 'delete')) {
-                              setAllowing({ operation: operation.id, title })
+                              setAllowing({ operations: [operation.id], title })
                             } else if (item !== rule) setRule(operation.id, item)
                           },
                         }))}
@@ -608,6 +612,31 @@ export function AppPage(props: AppPageProps): ReactNode {
             />
           </div>
         )}
+        {current !== undefined && current.editable && app?.family === 'messages' && commands !== undefined && (() => {
+          const sendOps = nativeOps.filter(op => op.effect === 'send' && op.requireApproval !== true)
+          if (sendOps.length === 0) return null
+          const autoSendEnabled = sendOps.every(op => current.rules[op.id] === 'allow')
+          return (
+            <div className={css.line}>
+              <div className={css.lineText}>
+                <div className={css.lineName}>{t('app.autoSend')}</div>
+                <div className={css.meta}>{t('app.autoSendDesc')}</div>
+              </div>
+              <Switch
+                label={t('app.autoSend')}
+                checked={autoSendEnabled}
+                disabled={viewOnly !== undefined}
+                onChange={(nextOn) => {
+                  if (nextOn) {
+                    setAllowing({ operations: sendOps.map(op => op.id), title: t('app.autoSend') })
+                  } else {
+                    setRules(Object.fromEntries(sendOps.map(op => [op.id, 'ask' as const])))
+                  }
+                }}
+              />
+            </div>
+          )
+        })()}
         {app?.webhook !== undefined && current !== undefined && current.editable && commands !== undefined && (
           <Deliveries key={current.id} t={t} setup={local(app.webhook, zh)} connection={current} commands={commands} />
         )}
@@ -663,7 +692,11 @@ export function AppPage(props: AppPageProps): ReactNode {
           cancelLabel={t('cancel')}
           closeLabel={t('close')}
           onClose={() => { setAllowing(null) }}
-          onConfirm={() => { const { operation } = allowing; setAllowing(null); setRule(operation, 'allow') }}
+          onConfirm={() => {
+            const { operations: opIds } = allowing
+            setAllowing(null)
+            setRules(Object.fromEntries(opIds.map(id => [id, 'allow' as const])))
+          }}
         >
           {t('allow.body', { name: allowing.title, account: current.label, app: productName })}
         </ConfirmDialog>

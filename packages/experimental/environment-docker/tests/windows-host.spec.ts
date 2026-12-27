@@ -77,7 +77,8 @@ it('runs the wsl.exe commands as real processes, relays the engine pipe and leav
   // The name is free again for the next start.
   await engine.ensure()
   expect(await echo(pipePath)).toBe('GET /_ping')
-})
+// A dozen real Node processes, started one after another.
+}, 20_000)
 
 it('resumes a broken download over real HTTP, checks its sha256 and keeps only the finished file', async () => {
   const data = Buffer.alloc(3 * 1024 * 1024, 'orsus')

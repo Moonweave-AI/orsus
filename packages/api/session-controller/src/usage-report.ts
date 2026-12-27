@@ -1,6 +1,7 @@
 /** Local usage totals folded from session logs for the account usage page. */
 import type { SessionEvent, SessionHeader } from '@moonweaveai/orsus-session'
 import type SessionQuery from '@moonweaveai/orsus-session-query'
+import { foldSessionTitle } from '@moonweaveai/orsus-session-title'
 import { formatReadableSessionTitle } from './readable-names.ts'
 import type { UsageCall, UsageMessage, UsagePoint, UsageReport } from './types.ts'
 
@@ -8,12 +9,33 @@ import type { UsageCall, UsageMessage, UsagePoint, UsageReport } from './types.t
 export interface CollectUsageOptions {
   /** Authorization filter checked before reading each session log. */
   readonly visible?: (sessionId: string) => Promise<boolean>
-  /** Fallback readable title resolver used when `query.readTitle` yields no human-readable title. */
+  /** Fallback readable title resolver used when the log holds no human-readable title. */
   readonly resolveTitle?: (
     sessionId: string,
     header: SessionHeader,
     events: readonly SessionEvent[],
   ) => Promise<string | undefined> | string | undefined
+  /** Stored log revision per Session id. A Session that is live or absent here is read on every call. */
+  readonly revisions?: ReadonlyMap<string, string>
+  /** Folded Sessions kept across calls; one whose revision is unchanged is not read again. */
+  readonly folded?: Map<string, FoldedSession>
+  /**
+   * Milliseconds after which stored Sessions not in {@link folded} are left for the next call and counted as `pending`.
+   * Each call still reads at least one of them. Without it every Session is read.
+   */
+  readonly budgetMs?: number
+}
+
+/** What one Session log contributes to a report, valid while the log keeps this revision. */
+export interface FoldedSession {
+  readonly revision: string
+  /** Start of the window the fold used; a later window keeps a subset of these rows. */
+  readonly earliest: number
+  readonly points: readonly UsagePoint[]
+  readonly calls: readonly UsageCall[]
+  readonly messages: readonly UsageMessage[]
+  readonly longestTaskMs: number
+  readonly days: ReadonlyMap<number, number>
 }
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000
@@ -122,16 +144,17 @@ function normalizeUsageTitle(candidate: string | undefined): string {
  * @param now - window end, Unix milliseconds.
  * @param signal - cancellation for the listing and each read.
  * @param visibleOrOptions - optional authorization check or {@link CollectUsageOptions}.
- * @returns points, tool calls, and messages from the last 30 days.
+ * @returns points, tool calls, and messages from the last 30 days, and how many Sessions are still missing.
  */
 export async function collectUsage(
-  query: Pick<SessionQuery, 'listSessions' | 'readSession' | 'readTitle'>,
+  query: Pick<SessionQuery, 'listSessions' | 'readSession'>,
   now: number,
   signal: AbortSignal,
   visibleOrOptions?: ((sessionId: string) => Promise<boolean>) | CollectUsageOptions,
 ): Promise<UsageReport> {
-  const visible = typeof visibleOrOptions === 'function' ? visibleOrOptions : visibleOrOptions?.visible
-  const resolveTitle = typeof visibleOrOptions === 'function' ? undefined : visibleOrOptions?.resolveTitle
+  const options: CollectUsageOptions = typeof visibleOrOptions === 'function'
+    ? { visible: visibleOrOptions }
+    : visibleOrOptions ?? {}
   const earliest = now - WINDOW_MS
   const listed = await query.listSessions(signal)
   const sessions = listed
@@ -143,51 +166,78 @@ export async function collectUsage(
   const messages: UsageMessage[] = []
   const days = new Map<number, number>()
   let longestTaskMs = 0
+  let pending = 0
+  let kept = 0
+  const until = options.budgetMs === undefined ? Infinity : performance.now() + options.budgetMs
   for (const record of sessions) {
     signal.throwIfAborted()
     const sessionId = record.header.id
-    if (visible !== undefined && !await visible(sessionId)) continue
-    let snapshot: Awaited<ReturnType<SessionQuery['readSession']>>
-    try { snapshot = await query.readSession(sessionId) }
-    catch (error) {
-      if (signal.aborted) throw error
-      continue
-    }
-    const isResidentThread = sessionId.startsWith('resident-')
-    let title: string | undefined
-    if (isResidentThread && resolveTitle !== undefined) {
-      try {
-        const resolved = normalizeUsageTitle(await resolveTitle(sessionId, record.header, snapshot.events))
-        if (resolved !== '') title = resolved
-      } catch (error) {
-        if (signal.aborted) throw error
+    if (options.visible !== undefined && !await options.visible(sessionId)) continue
+    // A live log can be ahead of its stored revision.
+    const revision = record.live ? undefined : options.revisions?.get(sessionId)
+    const known = revision === undefined ? undefined : options.folded?.get(sessionId)
+    let session = known !== undefined && known.revision === revision && known.earliest <= earliest ? known : undefined
+    if (session === undefined) {
+      if (revision !== undefined && kept > 0 && performance.now() >= until) {
+        pending += 1
+        continue
+      }
+      const read = await readUsage(query, record.header, earliest, signal, options.resolveTitle)
+      if (read === undefined) continue
+      session = { revision: revision ?? '', ...read }
+      if (revision !== undefined && options.folded !== undefined) {
+        options.folded.set(sessionId, session)
+        kept += 1
       }
     }
-    if (title === undefined) {
-      try {
-        const read = normalizeUsageTitle((await query.readTitle(sessionId, signal))?.title)
-        if (read !== '') title = read
-      } catch (error) {
-        if (signal.aborted) throw error
-      }
-    }
-    if (title === undefined && !isResidentThread && resolveTitle !== undefined) {
-      try {
-        const resolved = normalizeUsageTitle(await resolveTitle(sessionId, record.header, snapshot.events))
-        if (resolved !== '') title = resolved
-      } catch (error) {
-        if (signal.aborted) throw error
-      }
-    }
-    const parentId = record.header.origin === 'subagent' ? record.header.parentSession ?? '' : ''
-    const folded = foldUsage(sessionId, title, snapshot.events, { points, calls, messages }, earliest, parentId)
-    longestTaskMs = Math.max(longestTaskMs, folded.longestTaskMs)
-    for (const [time, tokens] of folded.days) days.set(time, (days.get(time) ?? 0) + tokens)
+    points.push(...session.points.filter(point => point.time >= earliest))
+    calls.push(...session.calls.filter(call => call.time >= earliest))
+    messages.push(...session.messages.filter(message => message.time >= earliest))
+    longestTaskMs = Math.max(longestTaskMs, session.longestTaskMs)
+    for (const [time, tokens] of session.days) days.set(time, (days.get(time) ?? 0) + tokens)
+  }
+  if (options.folded !== undefined) {
+    const current = new Set<string>(sessions.map(record => record.header.id))
+    for (const sessionId of options.folded.keys()) if (!current.has(sessionId)) options.folded.delete(sessionId)
   }
   return {
     points, calls, messages, longestTaskMs,
     days: [...days].map(([time, tokens]) => ({ time, tokens })).sort((left, right) => left.time - right.time),
+    ...(pending === 0 ? {} : { pending }),
   }
+}
+
+/** Read one Session log once and fold it with its display title; `undefined` when it cannot be read. */
+async function readUsage(
+  query: Pick<SessionQuery, 'readSession'>,
+  header: SessionHeader,
+  earliest: number,
+  signal: AbortSignal,
+  resolveTitle: CollectUsageOptions['resolveTitle'],
+): Promise<Omit<FoldedSession, 'revision'> | undefined> {
+  const sessionId = header.id
+  let snapshot: Awaited<ReturnType<SessionQuery['readSession']>>
+  try { snapshot = await query.readSession(sessionId) }
+  catch (error) {
+    if (signal.aborted) throw error
+    return undefined
+  }
+  const isResidentThread = sessionId.startsWith('resident-')
+  const resolve = async (): Promise<string> => {
+    if (resolveTitle === undefined) return ''
+    try { return normalizeUsageTitle(await resolveTitle(sessionId, header, snapshot.events)) }
+    catch (error) {
+      if (signal.aborted) throw error
+      return ''
+    }
+  }
+  let title = isResidentThread ? await resolve() : ''
+  if (title === '') title = normalizeUsageTitle(foldSessionTitle(snapshot.events)?.title)
+  if (title === '' && !isResidentThread) title = await resolve()
+  const parentId = header.origin === 'subagent' ? header.parentSession ?? '' : ''
+  const into = { points: [] as UsagePoint[], calls: [] as UsageCall[], messages: [] as UsageMessage[] }
+  const folded = foldUsage(sessionId, title === '' ? undefined : title, snapshot.events, into, earliest, parentId)
+  return { earliest, ...into, ...folded }
 }
 
 function finite(value: number | undefined): number {

@@ -315,6 +315,15 @@ export interface SpaceAgentDirectory {
    * @returns every agent belonging to that Space, archived ones included.
    */
   list(spaceId: string): readonly SpaceDirectoryAgent[]
+  /**
+   * Read one agent of a Space without building the whole list. Permission checks call this once per page, so its cost
+   * must not grow with the number of agents. It answers exactly what {@link list} holds for that id; without it, Space
+   * searches the list.
+   * @param spaceId - Space the agent must belong to.
+   * @param agentId - any principal or agent identity, including one this owner does not know.
+   * @returns the agent, or undefined when {@link list} of that Space holds no agent with this id.
+   */
+  get?(spaceId: string, agentId: string): SpaceDirectoryAgent | undefined
   /** Absent when this owner cannot execute task runs; Space then refuses to start them. */
   readonly runs?: SpaceDirectoryRunHost
   /**
@@ -359,7 +368,11 @@ export interface SpaceSnapshot {
   /** Authorized ordinary pages; verification ancestry is classified before current reader filtering. */
   readonly navigationPageIds?: readonly string[]
   /** Readable heads and displayed fixed revisions; pageRevisions supplies complete historical metadata. */
-  readonly revisions: (RevisionRecord & { readonly id: string })[]
+  /**
+   * Head, pinned, and predecessor revisions. A view sent to a client marks a left-out body with `bodyOmitted`, empties
+   * `text` and `blocks`, and keeps a `preview` of head revisions; `pageRevision` returns the body.
+   */
+  readonly revisions: (RevisionRecord & { readonly id: string; readonly bodyOmitted?: true; readonly preview?: string })[]
   readonly agents: (AgentRecord & { readonly id: string })[]
   /** Agents owned by another service whose anchor page the viewer can read; they have no `AgentRecord` here. */
   readonly directoryAgents?: readonly SpaceDirectoryAgent[]
@@ -479,6 +492,8 @@ export { STANDARD_TASK_PROPERTIES, STANDARD_TASK_PROPERTY_IDS } from './standard
 export type { TeamDispatchRecord, TeamMessageAttachment } from './spec.ts'
 export type { TeamMember, TeamTask, TeamTaskGroup, TeamTaskPage } from './teams.ts'
 export { teamMembers, teamTasks, teamTaskPage } from './teams.ts'
+export { applySnapshotChanges, isProseLine, snapshotView, SnapshotViews } from './snapshot-view.ts'
+export type { SnapshotChanges, SnapshotReceiptBounds, SnapshotRowRun, SnapshotUpdate } from './snapshot-view.ts'
 
 /** A committed message creates a task only after Send; reuse requestId after a lost response. */
 export interface TeamMessageRequest {

@@ -62,6 +62,11 @@ export interface Config {
    * message ahead of the request, within `defaultRecallLimit` items and `defaultTokenBudget` estimated tokens.
    */
   recallIntoPrompt: boolean
+  /**
+   * Longest a step of an ordinary Work Session waits for that recall, in milliseconds. When it runs out, the rest of
+   * the turn goes without memory and the turn logs that it did.
+   */
+  memoryRecallBudgetMs: number
 }
 
 /** Limits as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -78,6 +83,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   trustedResultTools: z.array(String).default([]),
   retainConversationTurns: z.boolean().default(true),
   recallIntoPrompt: z.boolean().default(true),
+  memoryRecallBudgetMs: z.number().step(1).min(100).default(15_000),
 })
 
 /**
@@ -107,6 +113,7 @@ export function apply(ctx: Context, config: Config): void {
     recall: config.recallIntoPrompt,
     recallLimit: config.defaultRecallLimit,
     recallTokenBudget: config.defaultTokenBudget,
+    recallBudgetMs: config.memoryRecallBudgetMs,
   }, {
     memory: () => ctx.memory,
     resolveCaller: session => resolveConversationCaller(ctx, ctx.get('residentMemory'), session),

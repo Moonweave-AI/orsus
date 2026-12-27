@@ -60,7 +60,7 @@ function meeting(
 ): AppDefinition {
   const actions = [first, second]
   return defineApp({
-    id, name, mark: id, family: 'messages', cost: create ? 'metered' : 'free', summary, auth,
+    id, name, family: 'messages', cost: create ? 'metered' : 'free', summary, auth,
     server: { kind: 'self-hosted', placeholder }, operations: create ? [...actions, create] : actions,
     examples, tested: `${name} · HTTPS protocol fixtures`,
     presentation: {

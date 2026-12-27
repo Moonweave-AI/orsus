@@ -84,11 +84,31 @@ describe('change stream', () => {
       const first = stream.next()
       await expect(controller.query({ kind: 'note' }, ended.signal)).resolves.toMatchObject({ items: [] })
       await domain.act('note.write', { id: 'during-read', text: 'visible' }, human(owner))
-      expect(await first).toEqual({ done: false, value: { spaceId: space.id, epoch: '', seq: 0, patches: [] } })
+      expect(await first).toEqual({ done: false, value: { spaceId: space.id, epoch: '', seq: 0, patches: [], heartbeatMs: 10_000 } })
       expect(await stream.next()).toMatchObject({ done: false, value: {
         seq: 1, patches: [{ id: 'during-read', op: 'put', value: { text: 'visible' } }],
       } })
     } finally {
+      ended.abort()
+      await stream.return?.()
+    }
+  })
+
+  it('beats while nothing changes, repeating the last position', async () => {
+    const { controller, domain, owner, human } = await fixture()
+    const ended = new AbortController()
+    const stream = controller.watch(ended.signal)[Symbol.asyncIterator]()
+    vi.useFakeTimers()
+    try {
+      await stream.next()
+      const change = stream.next()
+      await domain.act('note.write', { id: 'first', text: 'one' }, human(owner))
+      const first = (await change).value as { epoch: string; seq: number }
+      const quiet = stream.next()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect((await quiet).value).toMatchObject({ epoch: first.epoch, seq: first.seq, patches: [], beat: true })
+    } finally {
+      vi.useRealTimers()
       ended.abort()
       await stream.return?.()
     }

@@ -1,0 +1,12 @@
+{
+  "client/ui-primitives/src/markdown/MarkdownText.module.css": [
+    {
+      "selector": ".markdown :where(h4, h5, h6):has(+ :where(ul, ol))",
+      "reason": "Styles only the block itself inside rendered Markdown and asks no more than that block or its next sibling; no attribute can replace it without changing the rendered Markdown markup. Measured: the same restyle work per text insertion as with no :has() rule."
+    },
+    {
+      "selector": ".compact :is(p, h1, h2, h3, h4, h5, h6, ul, ol):has(.katex)",
+      "reason": "Styles only the block itself inside rendered Markdown and asks no more than that block or its next sibling; no attribute can replace it without changing the rendered Markdown markup. Measured: the same restyle work per text insertion as with no :has() rule."
+    }
+  ]
+}

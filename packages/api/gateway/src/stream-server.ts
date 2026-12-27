@@ -39,7 +39,13 @@ type BoundStreamOpener = (
 /** Convert an invocation or carrier failure to a stable wire value. */
 export type RemoteStreamFailureMapper = (error: unknown) => RemoteStreamFailure
 
-const MAX_MISSED_HEARTBEATS = 2
+/** When the Host gives up on a socket whose peer stops answering. */
+export interface RemoteStreamHeartbeatLimits {
+  /** Unanswered Ping intervals after which a socket is terminated. */
+  readonly missedBeats: number
+  /** A heartbeat tick later than this means the Host was busy, so that interval counts as no miss. */
+  readonly stallToleranceMs: number
+}
 
 /** Own the no-server WebSocket acceptor and every active logical stream. */
 export class RemoteStreamMuxServer {
@@ -53,12 +59,14 @@ export class RemoteStreamMuxServer {
    * @param failure - Gateway error-to-wire mapper.
    * @param heartbeatIntervalMs - interval between WebSocket Ping control frames.
    * @param streamInboxBytes - buffered uplink frame bytes one logical stream may hold before it fails.
+   * @param limits - when an unanswering peer is terminated.
    */
   constructor(
     private readonly open: RemoteStreamOpener,
     private readonly failure: RemoteStreamFailureMapper,
     private readonly heartbeatIntervalMs: number,
     private readonly streamInboxBytes: number,
+    private readonly limits: RemoteStreamHeartbeatLimits,
   ) {}
 
   /**
@@ -104,16 +112,29 @@ export class RemoteStreamMuxServer {
     await Promise.all(this.connections)
   }
 
-  /** Start one `unref()` timer after the first upgrade; it spans empty-client periods until close(). */
+  /**
+   * Start one `unref()` timer after the first upgrade; it spans empty-client periods until close(). A late tick means
+   * the event loop was blocked and may not have read an answer that already arrived, so it adds no miss and terminates
+   * nothing.
+   */
   private startHeartbeat(): void {
     if (this.heartbeatTimer !== undefined) return
+    const { missedBeats, stallToleranceMs } = this.limits
+    let lastTickAt = performance.now()
     this.heartbeatTimer = setInterval(() => {
+      const now = performance.now()
+      const stalled = now - lastTickAt - this.heartbeatIntervalMs > stallToleranceMs
+      lastTickAt = now
       for (const socket of this.server.clients) {
         if (socket.readyState !== WebSocket.OPEN) continue
         const missed = this.missedHeartbeats.get(socket) as number
-        if (missed >= MAX_MISSED_HEARTBEATS) {
+        if (stalled) {
+          socket.ping()
+          continue
+        }
+        if (missed >= missedBeats) {
           setImmediate(() => {
-            if ((this.missedHeartbeats.get(socket) as number) >= MAX_MISSED_HEARTBEATS) {
+            if ((this.missedHeartbeats.get(socket) as number) >= missedBeats) {
               socket.terminate()
             }
           })

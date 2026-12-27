@@ -277,7 +277,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
       )
     }
     return (
-      <Modal open headless title={question?.labels.title ?? title} onClose={requestClose} className={splitClass}>
+      <Modal open headless title={question?.labels.title ?? title} onClose={requestClose} className={splitClass}
+        maskClassName={soft === true ? dialogCss.softScrim : undefined}>
         {splitContent}
         {asked === undefined ? undefined : <div className={dialogCss.card}>{asked}</div>}
       </Modal>

@@ -34,7 +34,7 @@ async function sourceFixture(extra: ReturnType<typeof textResponse>[] = []) {
   const threads = new ResidentThreads({
     ctx: host.ctx, triageOwner: host.ctx, domain, resident: id => id === resident.id ? resident : undefined,
     bindings: { boundResidentId: id => domain.table('resident_thread').get(id)?.residentId },
-    idleCloseMs: 120_000, clock: host.clock, humanDisplayName: undefined, extractionEnabled: true,
+    idleCloseMs: 120_000, memoryRecallBudgetMs: 15_000, clock: host.clock, humanDisplayName: undefined, extractionEnabled: true,
     denyAdmission: () => undefined,
     denyThreadAdmission: () => undefined,
   })

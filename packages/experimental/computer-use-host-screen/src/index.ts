@@ -18,7 +18,7 @@ import { createLinuxHostScreenDriver } from './drivers/linux/index.ts'
 import { createMacosHostScreenDriver } from './drivers/macos/index.ts'
 import { createWindowsHostScreenDriver } from './drivers/windows/index.ts'
 import { mountHostScreenProvider } from './provider.ts'
-import { HostScreenDriverError, type HostScreenDriver } from './types.ts'
+import { HostScreenDriverError, type HostScreenDriver, type HostScreenProblem, type HostScreenService } from './types.ts'
 
 export { Config, HOST_SCREEN_PERSON_INPUT_POLICIES, resolveConfig } from './config.ts'
 export type { ConfigInput, HostScreenPersonInputPolicy, ResolvedConfig } from './config.ts'
@@ -166,6 +166,23 @@ export function createHostScreenPlugin(options: HostScreenPluginOptions = {}): H
   }
 }
 
+function unavailableHostScreen(driver: HostScreenDriver, problem: HostScreenProblem): HostScreenService {
+  const refuse = (): Promise<never> => Promise.reject(new HostScreenDriverError(problem.code, problem.message))
+  const idle = (): (() => void) => () => {}
+  return {
+    driverCapabilities: driver.capabilities,
+    listDisplays: refuse,
+    inspectTarget: refuse,
+    cropLatestFrame: refuse,
+    subscribePersonInput: idle,
+    subscribeDisplayChanges: idle,
+    releaseHeldInputs: refuse,
+    checkPermissions: () => Promise.resolve({
+      screenRecording: false, accessibility: false, listenEvent: false, sessionLocked: null, problem,
+    }),
+  }
+}
+
 /**
  * Validate configuration, prepare the platform host-screen driver, and register
  * `ctx.hostScreen`, `fullDisplay: true` CUA, and `ScreenDisplayProvider`.
@@ -195,9 +212,12 @@ async function start(ctx: Context, configInput: ConfigInput, options: HostScreen
   })
   if (driver === undefined) return
   if (controller.signal.aborted || !driver.capabilities.fullDisplay) {
+    // A platform that cannot capture at all still states why to whoever asks.
+    const problem = controller.signal.aborted ? undefined : (await driver.checkPermissions(controller.signal)).problem
     await driver.dispose()
     controller.signal.throwIfAborted()
-    ctx.logger.warn('[host-screen] Full-display capture is unavailable. Skipping host registration.')
+    ctx.logger.warn(`[host-screen] Full-display capture is unavailable. Skipping host registration.${problem === undefined ? '' : ` ${problem.code}: ${problem.message}`}`)
+    if (problem !== undefined) ctx.effect(() => ctx.provide('hostScreen', unavailableHostScreen(driver, problem)), 'computer-use-host-screen.unavailable')
     return
   }
   await mountHostScreenProvider(ctx, resolved, driver)

@@ -84,7 +84,8 @@ async function evidenceLibrary(mock: ClientTestFixtures['mock']) {
   const visit = vi.fn(host.api.visitPage)
   mock.load({ unary: {
     'space/listSpaces': { ok: true, value: { spaces: [space] } }, 'space/watchMount': { ok: true, value: { changed: 0 } },
-    'space/snapshot': host.api.snapshot, 'space/readBody': host.api.readBody, 'space/visitPage': visit,
+    'space/snapshot': host.api.snapshot,
+    'space/snapshotChanges': host.api.snapshotChanges, 'space/pageRevision': host.api.pageRevision, 'space/readBody': host.api.readBody, 'space/visitPage': visit,
     'space/cite': host.api.cite, 'space/setCursor': host.api.setCursor,
   } })
 
@@ -147,7 +148,8 @@ test('keeps a block background when the document toolbar changes the foreground'
     const setColor = vi.fn(host.api.setBlockColor)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/setBlockColor': whileOpen(setColor),
@@ -222,7 +224,8 @@ test('filters Space inbox notices, opens their page, and archives the retained n
     const visit = vi.fn(host.api.visitPage)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(visit),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/markNotices': whileOpen(mark),
@@ -282,7 +285,8 @@ test('retries a stale Space policy edit after the current settings arrive', asyn
     const save = vi.fn(host.api.updateSettings)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/updateSettings': whileOpen(save),
     } })
 
@@ -355,7 +359,8 @@ test('restores a duplicated page after cancelling Empty Trash and purges it only
     const sweep = vi.fn(host.api.sweepTrash)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/duplicatePage': whileOpen(duplicate), 'space/trashPage': whileOpen(trash),
@@ -475,7 +480,8 @@ test('cancels a private page share preview and confirms the retained edit grant'
     const listHistory = vi.fn(host.api.pageRevisions)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/pageRevisions': whileOpen(listHistory), 'space/sharePage': whileOpen(share), 'space/rejectPreview': whileOpen(reject),
@@ -555,7 +561,8 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     const remove = vi.fn(host.api.removeMember)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/inviteMember': whileOpen(invite), 'space/login': whileOpen(login), 'space/verifyInvitation': whileOpen(verifyInvitation), 'space/setRole': whileOpen(setRole),
       'space/removeMember': whileOpen(remove),
       'space/listAccessRequests': () => ({ requests: [] }),
@@ -655,7 +662,8 @@ test('previews a mounted image and saves an annotation on its retained revision'
     const addComment = vi.fn(host.api.addComment)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': { ok: true, value: { changed: 0 } },
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/addComment': whileOpen(addComment),
@@ -730,7 +738,8 @@ test('retries the folder catalog, mounts a saved workspace, and detaches its sou
     }))
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/attachMount': whileOpen(attach), 'space/detachMount': whileOpen(detach),
       'space/dataQuery': whileOpen(browse),
     } })
@@ -822,7 +831,8 @@ test('limits Home tasks to five, then expands and sorts its independent query vi
     const visit = vi.fn(host.api.visitPage)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(visit),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
     } })
@@ -894,7 +904,8 @@ test('selects the implicit Table for a database page without saved views', async
     const save = vi.fn(host.api.saveView)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/saveView': whileOpen(save),
@@ -947,7 +958,8 @@ test('restores a conflicting row title before opening its assigned work composer
     }))
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/updatePage': whileOpen(update), 'space/taskSessions': loadSessions,
@@ -1029,7 +1041,8 @@ test('restores the latest stored cell after returning to a conflicting draft', a
     const setProperty = vi.fn(host.api.setProperty)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/setProperty': whileOpen(setProperty),
@@ -1104,7 +1117,8 @@ test('saves title metadata and confirms column removal after a stale schema', as
     const remove = vi.fn(host.api.removePropertyDefinition)
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/savePropertyDefinition': whileOpen(host.api.savePropertyDefinition),
@@ -1387,7 +1401,8 @@ test('previews a database card beside its database with a shell path, saving and
     const { page: card } = await controller.createPage({ ...record, kind: 'content', title: 'First sample', parentId: database.id })
     mock.load({ unary: {
       'space/listSpaces': whileOpen(host.api.listSpaces), 'space/watchMount': whileOpen(host.api.watchMount),
-      'space/snapshot': whileOpen(host.api.snapshot), 'space/bindings': whileOpen(host.api.bindings),
+      'space/snapshot': whileOpen(host.api.snapshot),
+      'space/snapshotChanges': whileOpen(host.api.snapshotChanges), 'space/pageRevision': whileOpen(host.api.pageRevision), 'space/bindings': whileOpen(host.api.bindings),
       'space/readBody': whileOpen(host.api.readBody), 'space/visitPage': whileOpen(host.api.visitPage),
       'space/cite': whileOpen(host.api.cite), 'space/setCursor': whileOpen(host.api.setCursor),
       'space/updatePage': whileOpen(host.api.updatePage), 'space/trashPage': whileOpen(host.api.trashPage),

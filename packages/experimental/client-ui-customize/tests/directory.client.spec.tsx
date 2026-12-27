@@ -17,6 +17,7 @@ import { matchConnectorBrand, MCP_CONNECTOR_TEMPLATES } from '../src/client/mcp-
 import type { PluginEntity } from '../src/client/types.ts'
 import type { CustomizeModel } from '../src/client/controller.ts'
 import { Customize } from '../src/client/Customize.tsx'
+import { BrandAppMark, resolveBrandMark } from '../src/client/BrandAppMark.tsx'
 import { SquircleGlyph } from '../src/client/SquircleGlyph.tsx'
 import { AppPage } from '../src/client/directory/AppPage.tsx'
 import { AppsSettings } from '../src/client/directory/AppsSettings.tsx'
@@ -609,5 +610,112 @@ describe('directory data', () => {
     )
     const srcs = [...view.container.querySelectorAll('img')].map(img => img.getAttribute('src') ?? '')
     expect(srcs).toEqual([dataSvg])
+  })
+})
+
+describe('Messaging onboarding & auto-watch / auto-send controls', () => {
+  const wechatApp = (): AppView => app({
+    id: 'wechat',
+    name: 'WeChat',
+    family: 'messages',
+    cost: 'own-account',
+    server: { kind: 'editable', url: 'http://127.0.0.1:30001' },
+    auth: [
+      { id: 'local-db', label: text('Local WeChat DB'), kind: 'fields', fields: [{ key: 'localAccount', label: text('Local WeChat account'), kind: 'text', required: false }] },
+      { id: 'hook', label: text('WeChat Hook PC Bridge'), kind: 'fields', fields: [{ key: 'hookToken', label: text('Hook API token'), kind: 'secret', required: false }] },
+    ],
+    operations: [
+      { id: 'chats.list', title: text('Conversations'), effect: 'read', input: {} },
+      { id: 'messages.send', title: text('Send WeChat message'), effect: 'send', input: {} },
+    ],
+    polls: true,
+  })
+
+  it('discovers local WeChat DB accounts, hides the HTTP URL input, connects candidate, and enables live watch automatically', async () => {
+    const cmds = commands({
+      connect: vi.fn(async () => ({ ok: true as const, value: connection({ id: 'c-wx' as ConnectionView['id'], app: 'wechat' as ConnectionView['app'], account: 'wxid_demo' }) })),
+    })
+    const localWechat = {
+      discover: vi.fn(async () => ({ status: 'ready' as const, candidates: [{ id: 'cand-1', label: 'wxid_demo' }] })),
+      connect: vi.fn(async () => ({ status: 'ready' as const, candidates: [{ id: 'cand-1', label: 'wxid_demo' }], connected: 'cand-1' })),
+    }
+    render(<ConnectDialog t={t} app={wechatApp()} commands={cmds} localWechat={localWechat} onClose={() => {}} />)
+    expect(await screen.findByLabelText('wxid_demo')).toBeTruthy()
+    expect(screen.queryByLabelText(en['connect.addressOptional'])).toBeNull()
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Connect$/ })) })
+    expect(localWechat.connect).toHaveBeenCalledWith('cand-1', expect.any(AbortSignal))
+    expect(cmds.connect).toHaveBeenCalledWith(expect.objectContaining({
+      app: 'wechat',
+      method: 'local-db',
+      values: { localAccount: 'wxid_demo' },
+      baseUrl: 'https://local.wechat.orsus',
+    }))
+    expect(cmds.update).toHaveBeenCalledWith('c-wx', { watch: true })
+  })
+
+  it('offers one-click fallback to WeChat Hook (127.0.0.1:30001) when local DB reader is unavailable and supports opt-in auto-send', async () => {
+    const cmds = commands({
+      connect: vi.fn(async () => ({ ok: true as const, value: connection({ id: 'c-wxh' as ConnectionView['id'], app: 'wechat' as ConnectionView['app'], account: 'HookHost' }) })),
+    })
+    const localWechat = {
+      discover: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'native-runtime-missing' })),
+      connect: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'native-runtime-missing' })),
+    }
+    render(<ConnectDialog t={t} app={wechatApp()} commands={cmds} localWechat={localWechat} onClose={() => {}} />)
+    const fallbackBtn = await screen.findByRole('button', { name: en['connect.wechatSwitchHook'] })
+    fireEvent.click(fallbackBtn)
+    const urlInput = screen.getByLabelText<HTMLInputElement>(en['connect.addressOptional'])
+    expect(urlInput.value).toBe('http://127.0.0.1:30001')
+
+    const autoSendSwitch = screen.getByRole('switch', { name: en['connect.autoSend'] })
+    fireEvent.click(autoSendSwitch)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Connect$/ })) })
+    expect(cmds.update).toHaveBeenCalledWith('c-wxh', { watch: true, rules: { 'messages.send': 'allow' } })
+  })
+
+  it('exposes the Auto-send replies toggle with confirmation in AppPage settings for messaging apps', async () => {
+    const cmds = commands()
+    render(
+      <AppPage
+        t={t}
+        app={wechatApp()}
+        connections={[connection({ id: 'c-wx' as ConnectionView['id'], app: 'wechat' as ConnectionView['app'], rules: {} })]}
+        freeOnly={false}
+        commands={cmds}
+        onTry={() => {}}
+        onAutomate={() => {}}
+        onConnect={() => {}}
+      />,
+    )
+    const toggle = screen.getByRole('switch', { name: en['app.autoSend'] })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(toggle)
+    const confirmBtn = await screen.findByRole('button', { name: en['allow.confirm'] })
+    await act(async () => { fireEvent.click(confirmBtn) })
+    expect(cmds.update).toHaveBeenCalledWith('c-wx', { rules: { 'messages.send': 'allow' } })
+  })
+
+  it('shows the drawn logo of an app that names only a neutral symbol', async () => {
+    const pairs: readonly [string, string, string, string][] = [
+      ['feishu', 'Feishu', 'generic:chat', 'feishu'],
+      ['wecom', 'WeCom', 'generic:chat', 'wecom'],
+      ['slack', 'Slack', 'generic:chat', 'slack'],
+      ['dingtalk', 'DingTalk', 'generic:chat', 'dingtalk'],
+      ['teams', 'Microsoft Teams', 'generic:chat', 'teams'],
+      ['netbird', 'NetBird', 'generic:network', 'netbird'],
+      ['vscode', 'VS Code', 'generic:code', 'vscode'],
+      ['twilio-sms', 'Twilio SMS', 'generic:chat', 'twilio'],
+      ['wps-collaboration', 'WPS 365', 'generic:chat', 'wps'],
+      ['tencent-meeting', 'Tencent Meeting', 'generic:video', 'tencent-meeting'],
+    ]
+    for (const [id, name, legacyMark, expectedSlug] of pairs) {
+      expect(resolveBrandMark(id, legacyMark)).toBe(expectedSlug)
+      const { container, unmount } = render(<BrandAppMark name={name} mark={legacyMark} />)
+      const tile = container.querySelector(`[data-app-mark="${expectedSlug}"]`)
+      expect(tile, `${id} should render brand mark ${expectedSlug}`).not.toBeNull()
+      await waitFor(() => { expect(tile?.querySelector('img')?.getAttribute('src')).toContain('data:image/svg+xml,') })
+      unmount()
+    }
   })
 })

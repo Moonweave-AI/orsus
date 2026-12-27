@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Bot, ChevronDown, ChevronRight, CopyPlus, ListChecks, Plus, Repeat, ShieldAlert, Tag } from 'lucide-react'
-import { kit, Button, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button, isComposingKey, useRowWindow, type RowWindow } from '@moonweaveai/orsus-client-ui-primitives'
 import { FieldPop, dueTone, prioLabel, statusLabel, useDueText, type FieldKind } from './cells.tsx'
 import { LabelPicker } from './Labels.tsx'
 import { Kbd, LabelDot, PrioIcon, projectIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
@@ -27,6 +27,31 @@ export interface Ops {
   merge?(a: string, b: string): void
 }
 interface Group { key: string; label: string; lead: ReactNode; tasks: Task[]; def: TaskDef }
+
+/** Height of one task row, in pixels. */
+const ROW_HEIGHT = 36
+/** A list with more tasks than this draws each longer group in parts. */
+const DRAW_ALL = 60
+
+/** The rows of one group; a long list draws only those near the window. */
+function GroupRows({ tasks, whole, pinned, lead, children }: {
+  tasks: readonly Task[]
+  /** The whole list is short enough to draw. */
+  whole: boolean
+  pinned: string | null
+  lead: ReactNode
+  children: (task: Task, place: ReturnType<RowWindow['row']>) => ReactNode
+}) {
+  const rows = useRowWindow({ keys: tasks.map(x => x.id), estimate: ROW_HEIGHT, pinned: [pinned], threshold: whole ? tasks.length : 8 })
+  return (
+    <div role="presentation" ref={rows.ref}>
+      {lead}
+      {rows.segments.map(segment => segment.index === undefined
+        ? <div key={segment.key} aria-hidden="true" style={{ height: segment.space }} />
+        : children(tasks[segment.index] as Task, rows.row(segment.index)))}
+    </div>
+  )
+}
 
 /**
  * Split tasks into the groups of one grouping.
@@ -85,6 +110,8 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
   const wrap = useRef<HTMLDivElement>(null)
   const { readOnly } = useWork()
   const flat = useMemo(() => groups.filter(g => !collapsed.has(g.key)).flatMap(g => g.tasks.map(x => x.id)), [groups, collapsed])
+  // A screen reader counts a row among all open rows, drawn or not.
+  const places = useMemo(() => new Map(flat.map((id, index) => [id, index + 1])), [flat])
   const toggleSel =
     (id: string) => { const next = new Set(sel); if (next.has(id)) next.delete(id); else next.add(id); setSel(next); setAnchor(id) }
   const rowEl = (id: string) => wrap.current?.querySelector<HTMLElement>(`[data-row="${id}"]`)
@@ -137,20 +164,21 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
                 {!readOnly && <kit.IconButton icon={G.plus} size="xs" label={t('newTaskInGroup')} onClick={() => { setComposing(g.key); if (closed) { const next = new Set(collapsed); next.delete(g.key); setCollapsed(next) } }} />}
               </div>
               {!closed && (
-                <div role="presentation">
-                  {composing === g.key && <NewRow lead={g.lead} onAdd={(title) => { ops.add(title, g.def) }}
-                    onClose={() => { setComposing(null) }} />}
-                  {g.tasks.map(x => (
+                <GroupRows tasks={g.tasks} whole={flat.length <= DRAW_ALL} pinned={focus}
+                  lead={composing === g.key && <NewRow lead={g.lead} onAdd={(title) => { ops.add(title, g.def) }}
+                    onClose={() => { setComposing(null) }} />}>
+                  {(x, place) => (
                     <Row key={x.id} task={x} ops={ops} selected={sel.has(x.id)} focused={focus === x.id} peeked={peekId === x.id}
                       anySel={bulk}
+                      place={flat.length <= DRAW_ALL ? place : { ...place, 'aria-setsize': flat.length, 'aria-posinset': places.get(x.id) }}
                       onToggle={(shift) => {
                         if (shift && anchor !== null)
                         { const a = flat.indexOf(anchor); const b = flat.indexOf(x.id); const [lo, hi] = a < b ? [a, b] : [b, a]
                           setSel(new Set([...sel, ...flat.slice(lo, hi + 1)])) } else toggleSel(x.id)
                       }}
                       onFocus={() => { setFocus(x.id) }} />
-                  ))}
-                </div>
+                  )}
+                </GroupRows>
               )}
             </section>
           )
@@ -210,13 +238,14 @@ function NewRow({ lead, onAdd, onClose }: { lead: ReactNode; onAdd: (title: stri
   )
 }
 
-function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocus }:
+function Row({ task: x, ops, selected, focused, peeked, anySel, place, onToggle, onFocus }:
 { task: Task
   ops: Ops
   selected: boolean
   focused: boolean
   peeked: boolean
   anySel: boolean
+  place: Omit<ReturnType<RowWindow['row']>, 'aria-posinset'> & { readonly 'aria-posinset'?: number | undefined }
   onToggle: (shift: boolean) => void
   onFocus: () => void }) {
   const t = useT(); const dueText = useDueText(); const name = useName(); const personOf = usePersonOf(); const work = useWork()
@@ -230,7 +259,7 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
   const labelNames = x.labels.map(id => labelOf(id)?.name[0] ?? id).join(', ') || t('none')
   const hasRunningRun = work.runs.some(run => run.task === x.id && run.status === 'running')
   return (
-    <div className={css['pj-row']} role="option" aria-selected={selected} data-row={x.id} data-sel={selected} data-focus={focused} data-peek={peeked} data-any={anySel} data-done={x.status === 'done' || x.status === 'canceled'} onClick={() => { onFocus(); ops.open(x.id) }}>
+    <div className={css['pj-row']} role="option" aria-selected={selected} {...place} data-row={x.id} data-sel={selected} data-focus={focused} data-peek={peeked} data-any={anySel} data-done={x.status === 'done' || x.status === 'canceled'} onClick={() => { onFocus(); ops.open(x.id) }}>
       <button type="button" className={css['pj-chk']} tabIndex={tab} aria-label={t('selectTask')} aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onToggle(e.shiftKey) }}><kit.Check on={selected} /></button>
       <FieldPop kind="prio" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle, open }) => (
         <button type="button" ref={ref} className={css['pj-cell']} data-cell="prio" tabIndex={tab} aria-expanded={open} aria-label={`${t('priority')}: ${prioLabel(t, x.prio)}`} onClick={stop(toggle)}><PrioIcon prio={x.prio} /></button>

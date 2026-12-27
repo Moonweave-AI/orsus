@@ -148,7 +148,8 @@ textarea.control {
   flex: 1;
 }
 
-.sheet .editBody > :has(> .editFrame) {
+/* The dialog body, which holds `.editFrame`, is the last child of the sheet content. */
+.sheet .editBody > :last-child {
   display: flex;
   overflow: hidden;
   padding: 0;

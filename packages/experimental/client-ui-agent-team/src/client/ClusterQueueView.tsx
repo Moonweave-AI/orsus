@@ -17,6 +17,7 @@ import { GripVertical } from 'lucide-react'
 import type { NS, TeamKey } from './locales.ts'
 import type { ClusterDerivedView } from './cluster-model.ts'
 import type { ClusterAgentItem, ClusterPageActions, ClusterQueueItem } from './cluster-types.ts'
+import { WindowRows, type RowPlace } from './WindowRows.tsx'
 import css from './ClusterPage.module.css'
 
 /** Where the folded groups of the queue are remembered; every group starts open. */
@@ -39,6 +40,9 @@ export interface ClusterQueueViewProps {
   readonly actions: ClusterPageActions
   readonly t: TranslateNS<typeof NS>
 }
+
+/** Height taken for a queue row that was not drawn yet, in pixels. */
+const ROW_HEIGHT = 56
 
 const PRIORITIES: readonly { readonly value: number; readonly key: TeamKey }[] = [
   { value: 1, key: 'cluster.prioUrgent' },
@@ -74,7 +78,9 @@ function QueueRow({
   onDrop,
   actions,
   t,
+  place,
 }: {
+  readonly place: RowPlace
   readonly item: ClusterQueueItem
   readonly waitingIds: readonly string[]
   readonly agents: readonly ClusterAgentItem[]
@@ -133,6 +139,7 @@ function QueueRow({
       className={draggingId === item.id ? `${css.queueRow} ${css.queueRowDragging}` : css.queueRow}
       draggable={item.canReorder}
       tabIndex={item.canReorder ? 0 : undefined}
+      {...place}
       data-queue-item={item.id}
       data-queue-stage={item.stage}
       onKeyDown={handleKeyReorder}
@@ -253,10 +260,11 @@ export function ClusterQueueView({ derived, readOnly, actions, t }: ClusterQueue
   }
 
   const renderStaticQueueList = (items: readonly ClusterQueueItem[]) => (
-    <div className={css.queueList}>
-      {items.map(item => (
+    <WindowRows items={items} estimate={ROW_HEIGHT} className={css.queueList}>
+      {(item, place) => (
         <QueueRow
           key={item.id}
+          place={place}
           item={item}
           waitingIds={waitingIds}
           agents={allAgents}
@@ -264,8 +272,8 @@ export function ClusterQueueView({ derived, readOnly, actions, t }: ClusterQueue
           actions={actions}
           t={t}
         />
-      ))}
-    </div>
+      )}
+    </WindowRows>
   )
 
   const head = (group: string, title: string, count: number) => (
@@ -286,10 +294,11 @@ export function ClusterQueueView({ derived, readOnly, actions, t }: ClusterQueue
           {folded.has('waiting') ? null : waiting.length === 0 ? (
             <p className={css.quietEmpty}>{t('cluster.noWaitingTasks')}</p>
           ) : (
-            <div className={css.queueList}>
-              {waiting.map(item => (
+            <WindowRows items={waiting} estimate={ROW_HEIGHT} pinned={[draggingId]} className={css.queueList}>
+              {(item, place) => (
                 <QueueRow
                   key={item.id}
+                  place={place}
                   item={item}
                   waitingIds={waitingIds}
                   agents={allAgents}
@@ -304,8 +313,8 @@ export function ClusterQueueView({ derived, readOnly, actions, t }: ClusterQueue
                   actions={actions}
                   t={t}
                 />
-              ))}
-            </div>
+              )}
+            </WindowRows>
           )}
         </section>
 

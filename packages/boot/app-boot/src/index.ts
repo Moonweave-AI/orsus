@@ -19,6 +19,10 @@ import { orsusHomePath, resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentSnapshot } from '@moonweaveai/orsus-launch-environment'
 export { readBundlePatches, readProfilePatches, resolveTelemetryPatch, type ProfileContext, type ProfilePnpmInvocation } from './profile-context.ts'
 export { sanitizeProfile } from './profile-sanitize.ts'
+export {
+  describeStartupProblem, parseStartupProblem, startupProblemOf,
+  type DataFolderOwner, type StartupProblem, type StartupProblemLocale,
+} from './startup-problem.ts'
 export { getOrsusRuntimeVersion, evaluatePluginCompatibility, pluginCompatibilityWarning, type PluginCompatibility } from './plugin-compatibility.ts'
 export {
   PROFILE_COMPATIBILITY_FILENAME, readProfileCompatibility, readProfileVersionExemptions,
@@ -1051,6 +1055,7 @@ const requiredStartupEntryIds = new Set<string>([
   'sdk-jsonrpc-server',
   'budget',
   'workforce',
+  'storage-sqlite',
 ])
 
 /** Render plugin stacks, nested causes, and aggregate member failures once per error. */

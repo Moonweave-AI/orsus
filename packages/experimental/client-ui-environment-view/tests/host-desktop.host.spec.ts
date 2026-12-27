@@ -5,6 +5,7 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { describe, expect, it, vi } from 'vitest'
 import { connectHostDesktop, probeHostDesktopAvailability, type HostScreenServiceLike } from '../src/host-desktop.ts'
+import { macosGrantHolder } from '../src/computer-use-settings.ts'
 import { FrameMailbox } from '../src/mailbox.ts'
 import type { ViewFrame } from '../src/types.ts'
 
@@ -201,5 +202,51 @@ describe('host-desktop cleanup and hostScreen delegation', () => {
       process.off('unhandledRejection', onUnhandled)
       await ctx.fiber.dispose()
     }
+  })
+})
+
+describe('states that are not a missing permission', () => {
+  function windowsService(permissions: Partial<Awaited<ReturnType<HostScreenServiceLike['checkPermissions']>>>): HostScreenServiceLike {
+    return {
+      driverCapabilities: { platform: 'windows' },
+      checkPermissions: async () => ({
+        screenRecording: false, accessibility: false, listenEvent: false, sessionLocked: false, ...permissions,
+      }),
+      listDisplays: async () => [],
+      cropLatestFrame: vi.fn(),
+    }
+  }
+
+  async function probe(service: HostScreenServiceLike): Promise<string> {
+    const ctx = new Context()
+    ctx.provide('hostScreen' as never, service as never)
+    const result = await probeHostDesktopAvailability(ctx, 70, new AbortController().signal)
+    await ctx.fiber.dispose()
+    return result.code
+  }
+
+  it('gives each cause its own status on Windows and never asks for a permission', async () => {
+    expect(await probe(windowsService({}))).toBe('HOST_SCREEN_UNAVAILABLE')
+    expect(await probe(windowsService({ sessionLocked: true, problem: { code: 'SCREEN_LOCKED', stopsCapture: true } })))
+      .toBe('HOST_SCREEN_LOCKED')
+    expect(await probe(windowsService({ screenRecording: true, sessionLocked: null, problem: { code: 'LOCK_STATE_UNKNOWN', stopsCapture: true } })))
+      .toBe('HOST_SCREEN_LOCK_UNKNOWN')
+    expect(await probe(windowsService({ problem: { code: 'DISPLAY_UNAVAILABLE', stopsCapture: true } }))).toBe('HOST_SCREEN_NO_DISPLAY')
+    for (const [code, status] of [
+      ['HELPER_UNAVAILABLE', 'HOST_SCREEN_HELPER_UNAVAILABLE'],
+      ['HELPER_RESTART_EXHAUSTED', 'HOST_SCREEN_HELPER_UNAVAILABLE'],
+      ['NATIVE_TIMEOUT', 'HOST_SCREEN_HELPER_TIMEOUT'],
+      ['PERMISSION_DENIED', 'HOST_SCREEN_UNAVAILABLE'],
+    ] as const) {
+      const service = windowsService({})
+      service.checkPermissions = async () => { throw Object.assign(new Error('failed'), { code }) }
+      expect(await probe(service)).toBe(status)
+    }
+  })
+
+  it('names the application bundle or the starting program that macOS asks about', () => {
+    expect(macosGrantHolder('/Applications/Orsus.app/Contents/Resources/app.asar.unpacked/node', 'Apple_Terminal'))
+      .toEqual({ kind: 'app', path: '/Applications/Orsus.app' })
+    expect(macosGrantHolder('/usr/local/bin/node', 'iTerm.app')).toEqual({ kind: 'terminal', name: 'iTerm' })
   })
 })

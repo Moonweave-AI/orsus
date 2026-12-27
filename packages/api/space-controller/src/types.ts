@@ -3,7 +3,7 @@
  * @module @moonweaveai/orsus-api-space-controller/src/types
  */
 
-import type { DatabaseRecord, AgentRecord, CommentRecord, PageRecord, RevisionRecord, SpaceRecord, RunRecord, WorkSetRecord } from '@moonweaveai/orsus-space/types'
+import type { DatabaseRecord, AgentRecord, CommentRecord, PageRecord, RevisionRecord, SpaceRecord, SpaceSnapshot, RunRecord, WorkSetRecord } from '@moonweaveai/orsus-space/types'
 import type { AddCommentInput, UpsertAgentInput, SessionBinding, TaskStatus } from '@moonweaveai/orsus-space/types'
 import type { NativeAutoVerificationState } from './automatic-state.ts'
 import type { NativeAutoReviewState, NativeReviewFailureCode } from './automatic-state.ts'
@@ -47,6 +47,19 @@ export interface SpaceListValue {
 export interface SpaceSnapshotRequest {
   readonly spaceId: string
   readonly actorId?: string | null
+  /** Ask for a `cursor`, so a later `snapshotChanges` can answer with differences. */
+  readonly track?: boolean
+}
+
+/** A client snapshot, with the cursor of the view when the request asked to track it. */
+export interface SpaceSnapshotValue extends SpaceSnapshot {
+  readonly cursor?: string
+}
+
+/** Request for what changed since the view the caller holds. */
+export interface SpaceSnapshotChangesRequest extends SpaceSnapshotRequest {
+  /** Cursor of the held view, or null. */
+  readonly since: string | null
 }
 
 /** Page create request. */
@@ -253,6 +266,8 @@ export interface SpaceProjectRequest {
 /** Project paths joined with pages. */
 export interface SpaceProjectValue {
   readonly paths: { readonly relativePath: string; readonly pageId: string | null }[]
+  /** Folders that could not be read; the listed paths are unaffected. */
+  readonly unreadable?: readonly { readonly relativePath: string; readonly problem: SpaceProjectReadFailure }[]
 }
 
 /** Search request. */
@@ -539,9 +554,17 @@ export interface SpaceProjectDirectoryValue {
     readonly kind: 'file' | 'directory' | 'other'
     readonly byteSize: number | null
     readonly mediaType: string | null
+    /** Why this entry's details could not be read; the other entries are unaffected. */
+    readonly problem?: SpaceProjectReadFailure
   }[]
   readonly truncated: boolean
 }
+
+/**
+ * Why a linked folder or one of its entries could not be read: the system refused it, another program holds it, it is
+ * gone, its path is too long, its name is not valid Unicode, or another read failure.
+ */
+export type SpaceProjectReadFailure = 'denied' | 'busy' | 'missing' | 'too-long' | 'bad-name' | 'unreadable'
 
 /** Original project content and the digest required to save that exact read. */
 export interface SpaceProjectFileValue {
@@ -644,7 +667,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     /** The caller cannot access the linked project or this host does not own its mount. */
     'space-project/forbidden': { readonly spaceId: string; readonly mountId: string | null }
     /** The path leaves its linked root or no longer identifies a regular source file. */
-    'space-project/invalid-path': { readonly relativePath: string; readonly reason?: 'repository-metadata' }
+    'space-project/invalid-path': { readonly relativePath: string; readonly reason?: 'repository-metadata' | SpaceProjectReadFailure }
     /** A download cannot finish because its source no longer matches the loaded file. */
     'space-project/changed': {}
     /** This Host has no available native desktop opener. */

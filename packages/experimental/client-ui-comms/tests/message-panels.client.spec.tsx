@@ -98,6 +98,13 @@ describe('group activity log', () => {
   const row = (id: string, key: string, params?: Record<string, string>) =>
     ({ id, actor: { id: 'me' }, text: { key, ...(params === undefined ? {} : { params }) } })
 
+  it('words stopping and continuing agents', async () => {
+    const load = async () => [row('1', 'group.continuedAgents', { name: 'Launch' }), row('2', 'group.stoppedAgents', { name: 'Launch' })] as never
+    render(<ActivityLog t={t} dir={dir} groupId="g1" load={load} />)
+    expect(await screen.findByText(`Chika ${en['act.continuedAgents'].replace('{name}', 'Launch')}`)).toBeTruthy()
+    expect(screen.getByText(`Chika ${en['act.stoppedAgents'].replace('{name}', 'Launch')}`)).toBeTruthy()
+  })
+
   it('shows loading, then the changes with person names', async () => {
     const load = vi.fn(async () => [row('1', 'group.invited', { person: 'a2' }), row('2', 'group.unknown')] as never)
     render(<ActivityLog t={t} dir={dir} groupId="g1" load={load} />)

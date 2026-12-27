@@ -117,8 +117,9 @@
   min-width: 0;
   transition: border-color 140ms ease;
 }
+/* `itemRow` names an item row, so these `:has()` rules ask that row alone about its content. */
 .mediaGridItem:has([data-drawer='true']),
-.items li:has([data-drawer='true']) {
+.items li:where(.itemRow):has([data-drawer='true']) {
   grid-column: 1 / -1;
 }
 .mediaGridItem[data-media-type='article'] {
@@ -268,7 +269,7 @@
   min-width: 0;
   transition: border-color 140ms ease;
 }
-.items li:has([data-media-type='article']) { padding: 14px 16px; }
+.items li:where(.itemRow):has([data-media-type='article']) { padding: 14px 16px; }
 .itemCard { flex: 1; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cardBody { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; min-width: 0; }
 

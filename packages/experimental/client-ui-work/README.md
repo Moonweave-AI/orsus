@@ -43,6 +43,8 @@ The Calendar's people filter offers Unassigned and the active members and agents
 
 A new change withdraws the earlier Undo notice. Text in blur-saving fields is stored if the field closes without losing focus first; Escape discards it. CSV export prefixes `'` to formula-like text and import removes it.
 
+A task list with more than 60 tasks, and a board column with more than 20 cards, draw only the rows near the window. Keyboard movement, the dragged card and each row's position for screen readers cover the whole list.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

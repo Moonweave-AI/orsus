@@ -182,6 +182,18 @@ describe('session.search', () => {
     expect(exec.signal).toBe(signal)
   })
 
+  it('passes on that the index left an unreadable Session out', async () => {
+    const ctx = await baseContext()
+    const visible = hit('visible')
+    ctx.sessions.create(visible.header.id, { meta: visible.header })
+    installSearchQuery(ctx, async () => ({ items: [visible], incomplete: true }))
+    const remote = createSessionTestRemote(ctx, defaults)
+
+    await expect(remote.search(request('match'), new AbortController().signal))
+      .resolves.toMatchObject({ ok: true, value: { incomplete: true, items: [{ sessionId: 'visible' }] } })
+    await ctx.fiber.dispose()
+  })
+
   it('rejects invalid wire queries before invoking the search provider', async () => {
     const ctx = await baseContext()
     ctx.sessions.create(sid('visible'), { meta: header('visible') })

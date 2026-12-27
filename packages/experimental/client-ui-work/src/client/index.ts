@@ -496,7 +496,14 @@ export function apply(ctx: ClientContext): void {
           return
         }
 
-        if (request.createIfMissing === false) return
+        if (request.createIfMissing === false) {
+          // The click always shows something: here, that there is no Session to open.
+          const workspaceUi = kit.optionalService(ctx, 'uiWorkspace') as
+            { readonly beginSessionOpening?: () => { unavailable(): void } } | undefined
+          workspaceUi?.beginSessionOpening?.().unavailable()
+          ctx.get('layout')?.selectPanel(null)
+          return
+        }
 
         const buildTaskPrompt = (): string => {
           const projectRow = snapshot.kinds.project?.items.find(item => item.id === request.project)

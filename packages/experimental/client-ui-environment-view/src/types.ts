@@ -182,6 +182,14 @@ export interface ExecutionTargetSummary {
   readonly memoryMiB?: number | undefined
   /** Operating system family when known. */
   readonly os?: string | undefined
+  /** The step an SSH connection being opened is at, with the share of a download or transfer done. */
+  readonly setup?: { readonly stage: 'examine' | 'download' | 'send' | 'start'; readonly percent?: number | undefined } | undefined
+  /** Why an SSH host is connected for files only. */
+  readonly limit?: {
+    readonly reason: 'no-node' | 'unsupported-system' | 'musl' | 'old-glibc' | 'old-macos' | 'no-space' | 'noexec'
+      | 'home-unwritable' | 'no-tools' | 'cannot-run'
+    readonly detail?: string | undefined
+  } | undefined
 }
 
 /** Container lifecycle operation supported by the Environment Control Plane. */
@@ -237,6 +245,13 @@ export type HostDesktopStatusCode =
   | 'HOST_SCREEN_READY'
   | 'HOST_SCREEN_UNAVAILABLE'
   | 'HOST_SCREEN_PERMISSION_REQUIRED'
+  | 'HOST_SCREEN_LOCKED'
+  | 'HOST_SCREEN_LOCK_UNKNOWN'
+  | 'HOST_SCREEN_NO_DISPLAY'
+  | 'HOST_SCREEN_UNSUPPORTED'
+  | 'HOST_SCREEN_SHARING_DECLINED'
+  | 'HOST_SCREEN_HELPER_UNAVAILABLE'
+  | 'HOST_SCREEN_HELPER_TIMEOUT'
 
 /** Three-size Computer Dock posture (`chip` collapsed, `docked` side panel, `expanded` wide view). */
 export type ComputerDockSize = 'chip' | 'docked' | 'expanded'
@@ -401,6 +416,10 @@ export interface ContainerRuntimeReadiness {
       | 'install-engine' | 'install-linux-engine' | 'start-engine' | 'download-image' | 'import-image' | 'no-image'
     readonly failed?: boolean
     readonly percent?: number
+    readonly problem?: 'wsl-missing' | 'wsl-declined' | 'wsl-install' | 'virtualization' | 'distribution-create'
+      | 'distribution-broken' | 'proxy-unreachable' | 'engine-install' | 'engine-start' | 'image-download' | 'setup-stalled'
+    /** What the failed program or check reported. */
+    readonly detail?: string
   }
   /** Whether a local container runtime is reachable and ready. */
   readonly available: boolean
@@ -535,6 +554,13 @@ export interface ScreenPermissionItem {
   readonly required: boolean
 }
 
+/** The program macOS holds responsible for Orsus's screen and accessibility permissions. */
+export type ScreenGrantHolder =
+  /** The running Orsus application bundle. */
+  | { readonly kind: 'app'; readonly path: string }
+  /** The program Orsus was started from, when it does not run from an application bundle. */
+  | { readonly kind: 'terminal'; readonly name: string }
+
 /** Browser subsection state (`BT-3`) in Settings › Computer use. */
 export interface ComputerUseBrowserSettings {
   /** Default browser mode for agents (`builtin-tab` or `external-browser`). */
@@ -566,8 +592,12 @@ export interface ComputerUseFullScreenSettings {
   readonly shortcut: string
   /** Optional conflict description if the shortcut could not be registered. */
   readonly shortcutConflict?: string | undefined
-  /** Host OS permission rows. The capturing frame checks microphone access separately. */
+  /** OS permission rows; screen and accessibility rows exist only for macOS. The capturing frame checks microphone access separately. */
   readonly permissions: readonly ScreenPermissionItem[]
+  /** Why this computer's screen or its control is not usable right now. */
+  readonly screenState?: HostDesktopStatusCode | undefined
+  /** The program macOS asks the person about, present while a permission is missing. */
+  readonly grantHolder?: ScreenGrantHolder | undefined
   /** Action speed preset (`deliberate`, `balanced`, `fast`). */
   readonly speed: FullScreenSpeedSetting
   /** Natural-language preferences ("How you like things done") persisted for full-screen work. */
@@ -608,8 +638,20 @@ export interface ComputerUseAgentsComputersSettings {
   }[]
 }
 
+/** One saved "Always allow" decision. */
+export interface AllowedApplication {
+  readonly id: string
+  readonly name: string
+  /** Where the application's executable is. */
+  readonly executablePath: string
+  /** Epoch milliseconds of the decision; absent on decisions saved without it. */
+  readonly grantedAt?: number
+}
+
 /** Complete Settings › Computer use snapshot (`CU-11` + `BT-3` + `DK-7`). */
 export interface ComputerUseSettingsSnapshot {
+  /** Applications a person allowed agents to control without asking again; absent reads as none. */
+  readonly allowedApps?: readonly AllowedApplication[]
   /** Browser subsection (`BT-3`). */
   readonly browser: ComputerUseBrowserSettings
   /** Full-screen subsection (`CU-11`). */
@@ -620,6 +662,8 @@ export interface ComputerUseSettingsSnapshot {
 
 /** Partial update accepted by `environmentView.updateComputerUseSettings`. */
 export interface ComputerUseSettingsPatch {
+  /** Id of an application whose "Always allow" is taken back. Only the owner of this Host may send it. */
+  readonly removeAllowedApp?: string | undefined
   readonly browser?: Partial<Pick<
     ComputerUseBrowserSettings,
     'mode' | 'sitePolicyMode' | 'allowedOrigins' | 'blockedOrigins'

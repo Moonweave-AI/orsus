@@ -7,10 +7,11 @@
 
 import { randomUUID } from 'node:crypto'
 import { createReadStream, realpath as realpathCallback } from 'node:fs'
-import { chmod, link, lstat, mkdir, open, readFile, readdir, rename, rm, stat } from 'node:fs/promises'
+import { chmod, link, lstat, mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises'
 import type { BigIntStats, Dirent, Stats } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { TextDecoder, promisify } from 'node:util'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { FsError, FsTargetKey, FsVersion } from '@moonweaveai/orsus-fs'
 import { copyFileDaclWin32, replaceFileWin32 } from './win32.ts'
 
@@ -643,10 +644,10 @@ export async function writeFileAtomic(
         // If the observed target disappears during staging, the protected DACL
         // already copied to the temp remains authoritative for recreation.
         if (!isENOENT(error)) throw error
-        await rename(tempPath, absolutePath)
+        await renameWithRetry(tempPath, absolutePath)
       }
     } else {
-      await rename(tempPath, absolutePath)
+      await renameWithRetry(tempPath, absolutePath)
     }
     try {
       await removeStagingDir(stagingDir)

@@ -10,7 +10,7 @@ import { Button, EmptyState, IconWarningTriangleOutlineRegular, Toast, kit } fro
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { InboxApprovalDialog, type InboxDecisionAction } from '../inbox/ApprovalDialog.tsx'
 import type { InboxEntity } from '../inbox/kinds.ts'
-import { wordedText } from '../inbox/request.ts'
+import { sandboxNote, withSandboxWords, wordedText } from '../inbox/request.ts'
 import { NO_CAPTURE_SHORTCUT } from './capture-shortcut.ts'
 import { Capture, type GiveWorkRequest } from './Capture.tsx'
 import { CustomizeHome } from './CustomizeHome.tsx'
@@ -78,9 +78,10 @@ export function Home({
 
   const now = home?.now ?? 0
   const busyAgents = kit.useBusyAgents()
+  const liveSessions = kit.useLiveWork()?.sessions
   const live = useMemo(
-    () => deriveHomeLiveSnapshot(home, slices, memberRecents, locale, t, busyAgents),
-    [home, slices, memberRecents, locale, t, busyAgents],
+    () => deriveHomeLiveSnapshot(home, slices, memberRecents, locale, t, busyAgents, liveSessions),
+    [home, slices, memberRecents, locale, t, busyAgents, liveSessions],
   )
 
   const figures = useMemo(() => homeFigures(slices, memberId, now), [slices, memberId, now])
@@ -167,7 +168,10 @@ export function Home({
       if (detail !== undefined && detail !== '') return detail
     }
     const worded = tInbox === undefined ? undefined : wordedText(full?.wording?.body ?? need.wording?.body, tInbox)
-    return full?.consequence ?? worded ?? (full?.body !== undefined && full.body !== '' ? full.body : undefined) ?? need.consequence ?? need.body
+    const consequence = tInbox === undefined || full === undefined ? full?.consequence : withSandboxWords(full, tInbox).consequence
+    const recorded = tInbox === undefined || need.sandboxMode === undefined ? undefined : sandboxNote(need.sandboxMode, tInbox)
+    return consequence ?? worded ?? (full?.body !== undefined && full.body !== '' ? full.body : undefined)
+      ?? recorded ?? need.consequence ?? need.body
   }
 
   const openWorkingAgent = (agent: WorkingAgentRow): void => {

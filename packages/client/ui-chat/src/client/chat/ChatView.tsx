@@ -408,6 +408,14 @@ export function ChatView({
     scroll.columnRef, nodeStore, order, actions, acknowledgeDeepLink,
   ])
   const flowContext = useMemo<ChatFlowHookContext>(() => ({ motion: scroll.motion }), [scroll.motion])
+  // A shared scrollport lies outside this view; it gives up browser anchoring while the view follows the end.
+  useLayoutEffect(() => {
+    const scroller = scroll.followingTail ? scroll.listRef.current?.closest('[data-conversation-scroll]') : null
+    if (scroller === null || scroller === undefined) return
+    scroller.setAttribute('data-chat-tail-followed', '')
+    return () => { scroller.removeAttribute('data-chat-tail-followed') }
+  }, [scroll.followingTail, scroll.listRef])
+  const olderShown = hasMore && (!scoped || entries.length === 0)
 
   return (
     <div className={css.frame}>
@@ -423,12 +431,13 @@ export function ChatView({
       )}
       <div className={css.root} data-chat-following-tail={scroll.followingTail ? '' : undefined}>
         <div ref={scroll.listRef} className={css.scroll}>
-          <div ref={scroll.columnRef} className={css.column} data-chat-flow=""
+          <div ref={scroll.columnRef} className={css.column} data-chat-flow="" data-chat-column=""
+            data-chat-older={olderShown ? '' : undefined}
             data-chat-motion={deferCompletedTurns && scroll.initialized
               && (running || motionTail || pendingInputs.length > 0) ? '' : undefined}>
             {openState === 'loading' && <div className={css.hint}>{t('chat.loadingHistory')}</div>}
             {openState === 'error' && openError !== null && <OpenFailure error={openError} empty={entries.length === 0} t={t} />}
-            {hasMore && (!scoped || entries.length === 0) && (
+            {olderShown && (
               <div className={css.older}>
                 <Button variant="secondary" size="sm" disabled={loadingOlder} onClick={scroll.loadEarlier}>
                   {loadingOlder ? t('loading') : t('chat.loadOlder')}

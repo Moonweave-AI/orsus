@@ -40,6 +40,8 @@ describe('SandboxRefusal', () => {
   it('adds the folder only after a person confirms', async () => {
     const allow = vi.fn(() => Promise.resolve(null))
     render(<SandboxRefusal folder="~/backup" added={[]} allow={allow} t={t} />)
+    // The action row is named for its layout rule.
+    expect(screen.getByRole('button', { name: 'sandbox.request' }).parentElement?.className).toContain('action')
     fireEvent.click(screen.getByRole('button', { name: 'sandbox.request' }))
     fireEvent.click(screen.getAllByRole('button', { name: 'sandbox.cancel' })[0]!)
     expect(allow).not.toHaveBeenCalled()

@@ -408,6 +408,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
   onPatch?: (p: Partial<Task>) => Promise<StoreResult> | void
   openDoc?: ((ref: string) => void) | undefined
 }) {
+  const [starting, setStarting] = useState(false)
   const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName()
   const push = kit.useLabToast()
   const openDocHandler = openDoc ?? work.openDoc
@@ -471,6 +472,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
     && task.status !== 'done'
     && task.status !== 'canceled'
   const start = (rework?: { readonly note: string }) => {
+    setStarting(true)
     const runTitle = task.title[0]
     const runInput = {
       agent: agent?.id ?? agentId ?? undefined, task: task.id, project: task.project, title: runTitle,
@@ -485,6 +487,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
         if (task.status === 'todo' || task.status === 'backlog') void onPatch?.({ status: 'progress' })
       },
     })
+    void started.finally(() => { setStarting(false) })
     return started
   }
   if (!hasAgent && (resolvedSessionId !== undefined || hasCommsOrigin)) {
@@ -638,8 +641,9 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
           )}
           <div className={css['pj-run-f']}>
             {canStartNewRun && (
-              <Button size="sm" variant="secondary" icon={<Play size={16} />} kbd="⌘↵" onClick={() => { void start() }}>
-                {t(hasGenuineSession ? 'continueRun' : 'startRun')}
+              <Button size="sm" variant="secondary" icon={<Play size={16} />} kbd="⌘↵" disabled={starting}
+                onClick={() => { void start() }}>
+                {t(starting ? 'startingRun' : hasGenuineSession ? 'continueRun' : 'startRun')}
               </Button>
             )}
             {canOpenSession && (
@@ -798,7 +802,7 @@ export function TaskComments({ task }: { task: Task }) {
           const mine = comment.by === work.actor && !isAgentComment
           const mins = Math.max(0, Math.round((now - comment.at) / 60_000))
           return (
-            <li key={comment.id} data-comment="true">
+            <li key={comment.id} className={css['pj-actitem']} data-comment="true">
               {isUnboundAgent ? <kit.PersonAvatar name={t('agent')} kind="agent" size={20} /> : <Who id={comment.by} size={20} />}
               <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
                 <span className={cx(css['t-ui-reg'], css['c2'])}>

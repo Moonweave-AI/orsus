@@ -12,6 +12,7 @@
 .lineName { color: var(--dsw-text-1); font-weight: var(--dsw-font-weight-medium); }
 .lineTask { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
 .lineError { color: var(--dsw-danger-fg); font: var(--dsw-type-caption); }
+.lineRecorded { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .marks { display: inline-flex; gap: 6px; align-items: center; flex: none; }
 

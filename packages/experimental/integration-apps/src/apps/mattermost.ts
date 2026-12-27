@@ -38,6 +38,7 @@ const Post = z.object({
   user_id: z.string(),
   root_id: z.string().default(''),
   message: z.string(),
+  file_ids: z.array(z.string()).optional(),
   create_at: z.number(),
   update_at: z.number().nullish(),
   delete_at: z.number().default(0),
@@ -63,12 +64,18 @@ function orderedPosts(body: z.infer<typeof PostList>): readonly z.infer<typeof P
   return result
 }
 
+const formatPostMessage = (post: z.infer<typeof Post>): string => {
+  const fileCount = post.file_ids?.length ?? 0
+  const fileTag = fileCount > 0 ? `[附件×${String(fileCount)}]` : ''
+  return clip([post.message.trim(), fileTag].filter(Boolean).join(' '))
+}
+
 const postRow = (post: z.infer<typeof Post>) => ({
   id: post.id,
   channelId: post.channel_id,
   userId: post.user_id,
   rootId: post.root_id,
-  message: clip(post.message),
+  message: formatPostMessage(post),
   created: new Date(post.create_at).toISOString(),
 })
 
@@ -343,7 +350,7 @@ function postEvent(
     subject: channelName,
     at,
     ...author === '' ? {} : { actor: author },
-    data: { id: postId, channelId, channel: channelName, author, text: clip(text) },
+    data: { id: postId, channelId, chat: channelId, channel: channelName, author, text: clip(text) },
   }
 }
 
@@ -390,7 +397,7 @@ const events: EventSource = {
       post.channel_id,
       channelsById.get(post.channel_id)?.name ?? post.channel_id,
       names.get(post.user_id) ?? '',
-      post.message,
+      formatPostMessage(post),
       post.create_at,
     ))
     const latest = found.at(-1)?.at

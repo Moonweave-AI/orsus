@@ -21,11 +21,17 @@
   en: 8e1ba279af55e197
   zh: 7dfad7470534de6c
 /moonweaveai-orsus-storage-sqlite/use-this-package/configuration:
-  en: 951c21240ff39639
-  zh: b421516516985259
+  en: 4d2d65ef4d488dfb
+  zh: e610a50b44d27571
 /moonweaveai-orsus-storage-sqlite/use-this-package/observable-behavior:
-  en: f578419616987f6b
-  zh: d3c3acb7cf49b7f0
+  en: 0b8715df208d1742
+  zh: ba84ab120d984da6
+/moonweaveai-orsus-storage-sqlite/use-this-package/one-program-per-database:
+  en: c91d7f1161a4a4c4
+  zh: 38db63e2894e4d58
+/moonweaveai-orsus-storage-sqlite/use-this-package/saved-copies-and-restore:
+  en: cbb9afd8807f5fc1
+  zh: e4c8f636b27a72e3
 /moonweaveai-orsus-storage-sqlite/understand-the-implementation:
   en: 6867b52cbb94e572
   zh: 187d5d61980c8fe7
@@ -36,8 +42,8 @@
   en: a4f4248594fee24a
   zh: a9a53fa41204081d
 /moonweaveai-orsus-storage-sqlite/understand-the-implementation/source-map:
-  en: 79780e581c765030
-  zh: fa2bb0eaf915aab6
+  en: 9f1103a280d96b67
+  zh: e62daa2e5dbe74b9
 /moonweaveai-orsus-storage-sqlite/further-exploration:
   en: dd9abf1078663c91
   zh: e5bef13809c9fdab
@@ -57,8 +63,8 @@
   en: c13c59d13a5f1651
   zh: 5aab838ae3ff5324
 /moonweaveai-orsus-storage-sqlite/known-limitations-and-deferred-work:
-  en: bc9e8de5cb5344b9
-  zh: 52ed970275777035
+  en: 8a923adac45a23e2
+  zh: 6b21fcbcfe92947f
 /moonweaveai-orsus-storage-sqlite/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

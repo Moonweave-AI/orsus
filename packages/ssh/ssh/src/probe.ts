@@ -4,9 +4,15 @@
  */
 
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import type { Writable } from 'node:stream'
 import { createAskpassSession, type SshAskpassSession } from './askpass.ts'
+import { compareVersions, HELPER_NODE_SHELL_PATTERN, helperRunsOn } from './node-runtime.ts'
+import { classifySshFailure, type SshProblem } from './ssh-problem.ts'
+import { noStartText } from './start-marker.ts'
 import {
   buildSshArgs,
+  decodeSshText,
   quotePosixShellArg,
   sshBinaryForPlatform,
   validateSshConnectionOptions,
@@ -19,6 +25,8 @@ export interface SshHostProbeTarget extends SshConnectionOptions {
   readonly helperPath?: string | undefined
   /** Probe timeout in milliseconds; defaults to `10_000`. */
   readonly timeoutMs?: number | undefined
+  /** Node.js programs of the server looked for besides `PATH` and the home folder; defaults to the usual system places. */
+  readonly systemNodePaths?: readonly string[] | undefined
 }
 
 /** Structured outcome of one remote SSH health check. */
@@ -31,10 +39,18 @@ export interface SshHostProbeResult {
   readonly checkedAt: number
   /** Remote `uname -sm` banner when available (for example `'Linux x86_64'`). */
   readonly remoteOs?: string | undefined
-  /** Resolved remote `node` executable path when installed. */
+  /** Newest remote `node` that can run the helper. */
   readonly nodePath?: string | undefined
-  /** Whether `node` is installed on the remote host. */
+  /** Version of {@link nodePath}. */
+  readonly nodeVersion?: string | undefined
+  /** Whether a `node` that can run the helper is on the remote host. */
   readonly hasNode: boolean
+  /** `glibc X.Y` or `musl` on a Linux host. */
+  readonly libc?: string | undefined
+  /** Product version of a macOS host. */
+  readonly macosVersion?: string | undefined
+  /** Folder a command starts in. */
+  readonly workdir?: string | undefined
   /** Whether the configured pre-installed helper path exists and is readable/executable. */
   readonly hasHelper: boolean
   /** Human-readable error summary when `ok` is `false`. */
@@ -43,32 +59,7 @@ export interface SshHostProbeResult {
   readonly problem?: SshProblem | undefined
 }
 
-/** Why an SSH connection failed, as far as the OpenSSH client says. */
-export type SshProblem =
-  | 'unknown-host-key' | 'changed-host-key' | 'auth' | 'key-file' | 'unknown-host' | 'refused' | 'timeout' | 'no-route'
-  | 'no-client' | 'other'
-
-const SSH_PROBLEMS: readonly (readonly [SshProblem, RegExp])[] = [
-  // The changed-key warning also ends with "Host key verification failed", so it is tested first.
-  ['changed-host-key', /REMOTE HOST IDENTIFICATION HAS CHANGED/iu],
-  ['unknown-host-key', /Host key verification failed|host key is known/iu],
-  ['no-client', /spawn (?:[^\r\n]*[\\/])?ssh(?:\.exe)? ENOENT/iu],
-  ['unknown-host', /Could not resolve hostname|Name or service not known/iu],
-  ['key-file', /UNPROTECTED PRIVATE KEY|Load key .*(invalid format|No such file)|Identity file .* not accessible/iu],
-  ['auth', /Permission denied|Too many authentication failures|incorrect passphrase/iu],
-  ['refused', /Connection refused/iu],
-  ['timeout', /timed out/iu],
-  ['no-route', /No route to host|Network is unreachable|Connection (reset|closed) by/iu],
-]
-
-/**
- * Name the cause of a failed OpenSSH run from its error output.
- * @param detail - standard error or spawn error text.
- * @returns the first matching cause, `'other'` when none matches.
- */
-export function classifySshFailure(detail: string): SshProblem {
-  return SSH_PROBLEMS.find(([, pattern]) => pattern.test(detail))?.[0] ?? 'other'
-}
+export { classifySshFailure, type SshProblem }
 
 /** Low-level SSH command runner output. */
 export interface SshCommandOutput {
@@ -85,16 +76,64 @@ export type SshCommandExecutor = (
   binary: string,
   args: readonly string[],
   options: {
-    readonly stdin?: string | undefined
-    readonly timeoutMs: number
+    readonly stdin?: string | Uint8Array | undefined
+    /** Total deadline; without one only cancellation or the end of the connection stops the command. */
+    readonly timeoutMs?: number | undefined
     readonly signal?: AbortSignal | undefined
     readonly env?: NodeJS.ProcessEnv | undefined
+    /** Called as parts of `stdin` are taken by the SSH client. */
+    readonly onStdinProgress?: ((sent: number, total: number) => void) | undefined
   },
 ) => Promise<SshCommandOutput>
 
 const PROBE_OK_MARKER = 'orsus-ok'
 const PROBE_HELPER_MARKER = 'orsus-helper-ok'
 const DEFAULT_PROBE_TIMEOUT_MS = 10_000
+/** Longest one `node --version` of the server may take; a program that hangs is ended and passed over. */
+const NODE_VERSION_SECONDS = 3
+const STDIN_CHUNK_BYTES = 64 * 1024
+/** Reads the probe script from standard input, which every login shell (fish and csh included) can start. */
+const PROBE_SHELL = '/bin/sh -s'
+
+const SYSTEM_NODE_PATHS = [
+  '/usr/bin/node', '/usr/bin/nodejs', '/usr/local/bin/node', '/usr/local/bin/nodejs', '/snap/bin/node',
+  '/opt/homebrew/bin/node', '/opt/homebrew/opt/node@24/bin/node', '/opt/homebrew/opt/node@22/bin/node',
+  '/usr/local/opt/node@24/bin/node', '/usr/local/opt/node@22/bin/node', '/home/linuxbrew/.linuxbrew/bin/node',
+  '/opt/conda/bin/node', '/usr/local/n/versions/node/*/bin/node',
+] as const
+
+/** Where version managers keep their programs, below `$h`, the home folder. Each is a shell pattern. */
+const HOME_NODE_PATTERNS = [
+  '"$h"/.cache/orsus/node-*/bin/node',
+  '"${NVM_DIR:-$h/.nvm}"/versions/node/*/bin/node',
+  '"${FNM_DIR:-$h/.local/share/fnm}"/node-versions/*/installation/bin/node',
+  '"$h"/.fnm/node-versions/*/installation/bin/node',
+  '"$h/Library/Application Support/fnm"/node-versions/*/installation/bin/node',
+  '"${VOLTA_HOME:-$h/.volta}"/tools/image/node/*/bin/node',
+  '"${ASDF_DATA_DIR:-$h/.asdf}"/installs/nodejs/*/bin/node',
+  '"${MISE_DATA_DIR:-$h/.local/share/mise}"/installs/node/*/bin/node',
+  '"${N_PREFIX:-$h/n}"/bin/node',
+  '"$h"/miniconda3/bin/node', '"$h"/miniconda3/envs/*/bin/node',
+  '"$h"/anaconda3/bin/node', '"$h"/anaconda3/envs/*/bin/node',
+  '"$h"/miniforge3/bin/node', '"$h"/miniforge3/envs/*/bin/node',
+  '"$h"/mambaforge/bin/node', '"$h"/micromamba/envs/*/bin/node',
+  '"$h"/.linuxbrew/bin/node',
+  '"$h"/.local/bin/node', '"$h"/.local/node/bin/node', '"$h"/.local/share/pnpm/nodejs/*/bin/node',
+] as const
+
+/** Hand `data` to the client in parts, waiting whenever its pipe is full. */
+async function feed(
+  stdin: Writable,
+  data: Uint8Array,
+  onProgress: ((sent: number, total: number) => void) | undefined,
+): Promise<void> {
+  for (let offset = 0; offset < data.length; offset += STDIN_CHUNK_BYTES) {
+    const chunk = data.subarray(offset, offset + STDIN_CHUNK_BYTES)
+    if (!stdin.write(chunk)) await once(stdin, 'drain')
+    onProgress?.(offset + chunk.length, data.length)
+  }
+  stdin.end()
+}
 
 /**
  * Execute one non-interactive SSH command with bounded output capture and timeout escalation.
@@ -107,16 +146,18 @@ export async function execSshCommand(
   binary: string,
   args: readonly string[],
   options: {
-    readonly stdin?: string | undefined
-    readonly timeoutMs: number
+    readonly stdin?: string | Uint8Array | undefined
+    readonly timeoutMs?: number | undefined
     readonly signal?: AbortSignal | undefined
     readonly env?: NodeJS.ProcessEnv | undefined
+    readonly onStdinProgress?: ((sent: number, total: number) => void) | undefined
   },
 ): Promise<SshCommandOutput> {
-  const timeoutSignal = AbortSignal.timeout(options.timeoutMs)
-  const combined = options.signal === undefined
-    ? timeoutSignal
-    : AbortSignal.any([options.signal, timeoutSignal])
+  const signals = [
+    ...(options.signal === undefined ? [] : [options.signal]),
+    ...(options.timeoutMs === undefined ? [] : [AbortSignal.timeout(options.timeoutMs)]),
+  ]
+  const combined = AbortSignal.any(signals)
   combined.throwIfAborted()
 
   return new Promise<SshCommandOutput>((resolve, reject) => {
@@ -142,7 +183,7 @@ export async function execSshCommand(
       child.kill('SIGTERM')
       const reason: unknown = options.signal?.aborted
         ? options.signal.reason
-        : new Error(`SSH command timed out after ${options.timeoutMs}ms`)
+        : new Error(`SSH command timed out after ${String(options.timeoutMs)}ms`)
       finish(() => { reject(reason instanceof Error ? reason : new Error(String(reason))) })
     }
     combined.addEventListener('abort', onAbort, { once: true })
@@ -166,27 +207,65 @@ export async function execSshCommand(
       finish(() => {
         resolve({
           stdout: Buffer.concat(stdoutChunks).toString('utf8'),
-          stderr: Buffer.concat(stderrChunks).toString('utf8'),
+          stderr: decodeSshText(Buffer.concat(stderrChunks)),
           exitCode,
         })
       })
     })
     // A remote command may end before it has read all input; `close` then reports its exit code and stderr.
     child.stdin.on('error', () => {})
-    child.stdin.end(options.stdin)
+    if (typeof options.stdin === 'string' || options.stdin === undefined) child.stdin.end(options.stdin)
+    else void feed(child.stdin, options.stdin, options.onStdinProgress).catch(() => {})
   })
 }
 
 /**
- * Build the remote shell command string run by {@link probeHost}.
+ * Build the POSIX `sh` script run by {@link probeHost}. It starts no login script and asks each `node` it
+ * finds for its version, those in folders named after a release first and newest first, until one can run
+ * the helper.
  * @param helperPath - optional pre-installed helper path to check on the remote host.
- * @returns POSIX shell command printing health, OS, Node path, and optional helper marker.
+ * @param systemNodePaths - programs outside `PATH` and the home folder; defaults to the usual system places.
+ * @returns script printing health, system facts, one line per Node.js asked and the optional helper marker.
  */
-export function buildProbeCommand(helperPath?: string): string {
-  const base = `echo ${PROBE_OK_MARKER} && uname -sm && (command -v node || true)`
-  if (helperPath === undefined || helperPath.trim().length === 0) return base
-  const quoted = quotePosixShellArg(helperPath)
-  return `${base} && (test -r ${quoted} && echo ${PROBE_HELPER_MARKER} || true)`
+export function buildProbeCommand(helperPath?: string, systemNodePaths: readonly string[] = SYSTEM_NODE_PATHS): string {
+  const patterns = [...HOME_NODE_PATTERNS, ...systemNodePaths.map(path => path.includes('*') ? path : quotePosixShellArg(path))]
+  const helper = helperPath === undefined || helperPath.trim().length === 0
+    ? []
+    : [`test -r ${quotePosixShellArg(helperPath)} && echo ${PROBE_HELPER_MARKER}`]
+  return [
+    // A start-up file can leave a line unfinished, which the marker must not join.
+    'echo',
+    `echo ${PROBE_OK_MARKER}`,
+    'uname -sm',
+    'echo "orsus-pwd $PWD"',
+    'if [ "$(uname -s)" = Linux ]; then',
+    '  if v=$(getconf GNU_LIBC_VERSION 2>/dev/null) && [ -n "$v" ]; then echo "orsus-libc $v"',
+    '  else for l in /lib/ld-musl-*; do [ -e "$l" ] && { echo "orsus-libc musl"; break; }; done; fi',
+    'fi',
+    'if command -v sw_vers >/dev/null 2>&1; then echo "orsus-macos $(sw_vers -productVersion)"; fi',
+    'found() { if [ -f "$1" ] && [ -x "$1" ]; then printf "%s\\n" "$1"; fi; }',
+    // A candidate must not read the rest of the script or of the list from standard input. The watchdog holds
+    // none of the output, so that nothing waits for its `sleep`.
+    'version_of() { "$1" --version </dev/null 2>/dev/null & p=$!; '
+    + `(sleep ${String(NODE_VERSION_SECONDS)}; kill -9 "$p") </dev/null >/dev/null 2>&1 & w=$!; `
+    + 'wait "$p" 2>/dev/null; r=$?; kill "$w" 2>/dev/null; return "$r"; }',
+    'h=${HOME:-/nonexistent}',
+    // The tools of the search are in the system folders, whatever the account's `PATH` lists.
+    'account_path=$PATH; PATH=$PATH:/usr/bin:/bin',
+    `candidates() { for n in ${patterns.join(' ')}; do found "$n"; done; IFS=:; `
+    + 'for d in $account_path; do case $d in /*) found "$d/node"; found "$d/nodejs";; esac; done; unset IFS; }',
+    // The release a folder is named after sorts first; the order of listing breaks a tie.
+    'candidates | awk \'{ v = "000000000000000"; if (match($0, /[0-9]+\\.[0-9]+\\.[0-9]+/)) { '
+    + 'split(substr($0, RSTART, RLENGTH), r, "."); v = sprintf("%05d%05d%05d", r[1], r[2], r[3]) } '
+    + 'printf "%s %07d %s\\n", v, 9999999 - NR, $0 }\' | sort -r | while read -r key order n; do',
+    '  v=$(version_of "$n") || continue',
+    '  case $v in v[0-9]*) printf "orsus-node %s %s\\n" "$v" "$n";; esac',
+    `  case $v in ${HELPER_NODE_SHELL_PATTERN}) break;; esac`,
+    'done',
+    ...helper,
+    'exit 0',
+    '',
+  ].join('\n')
 }
 
 /**
@@ -225,7 +304,7 @@ export async function probeHost(
   let askpass: SshAskpassSession | undefined
   try {
     if (profile.resolveSecret !== undefined) {
-      askpass = await createAskpassSession(profile.resolveSecret, { platform })
+      askpass = await createAskpassSession(profile.resolveSecret, { platform, connection: profile })
     }
     const connectTimeoutSeconds = Math.max(1, Math.ceil(timeoutMs / 1000))
     const args = buildSshArgs({
@@ -233,10 +312,11 @@ export async function probeHost(
       platform,
       useAskpass: askpass !== undefined,
       connectTimeoutSeconds,
-      remoteCommand: buildProbeCommand(profile.helperPath),
+      remoteCommand: PROBE_SHELL,
     })
     const env = askpass === undefined ? undefined : { ...process.env, ...askpass.env }
-    const output = await executor(binary, args, { timeoutMs, signal, env })
+    const stdin = buildProbeCommand(profile.helperPath, profile.systemNodePaths)
+    const output = await executor(binary, [...askpass?.args ?? [], ...args], { stdin, timeoutMs, signal, env })
     const checkedAt = Date.now()
     const latencyMs = Math.max(0, checkedAt - startedAt)
     const lines = output.stdout
@@ -245,21 +325,39 @@ export async function probeHost(
       .filter(line => line.length > 0)
     const markerIndex = lines.indexOf(PROBE_OK_MARKER)
     if (output.exitCode !== 0 || markerIndex === -1) {
-      const detail = output.stderr.trim() || `SSH exited with code ${String(output.exitCode)}`
+      // A command that succeeded without running the script was replaced by the account's start-up files.
+      const said = output.stderr.trim() || (output.exitCode === 0
+        ? noStartText(output.stdout) : `SSH exited with code ${String(output.exitCode)}`)
+      // Names the sign-in an older client leaves out, for the reason given with a refusal.
+      const detail = askpass?.olderClient === true ? `\x1eorsus-ssh:older-client\n${said}` : said
       return { ok: false, latencyMs, checkedAt, hasNode: false, hasHelper: false, error: detail, problem: classifySshFailure(detail) }
     }
     const remoteOs = lines[markerIndex + 1]
     const rest = lines.slice(markerIndex + 2)
+    const value = (marker: string): string | undefined =>
+      rest.find(line => line.startsWith(`${marker} `))?.slice(marker.length + 1)
     const hasHelper = rest.includes(PROBE_HELPER_MARKER)
-    const nodeCandidate = rest.find(line => line !== PROBE_HELPER_MARKER && line.startsWith('/'))
-    const hasNode = nodeCandidate !== undefined
+    let best: { version: string; path: string } | undefined
+    for (const line of rest) {
+      const found = /^orsus-node (v\S+) (\/.*)$/u.exec(line)
+      const [, version, path] = found ?? []
+      if (version === undefined || path === undefined || !helperRunsOn(version)) continue
+      // The first listed wins a tie, so a manager's real folder is preferred over its stand-in on `PATH`.
+      if (best === undefined || compareVersions(version, best.version) > 0) best = { version, path }
+    }
+    const libc = value('orsus-libc')
+    const macosVersion = value('orsus-macos')
+    const workdir = value('orsus-pwd')
     return {
       ok: true,
       latencyMs,
       checkedAt,
       ...(remoteOs === undefined ? {} : { remoteOs }),
-      ...(nodeCandidate === undefined ? {} : { nodePath: nodeCandidate }),
-      hasNode,
+      ...(best === undefined ? {} : { nodePath: best.path, nodeVersion: best.version }),
+      ...(libc === undefined ? {} : { libc }),
+      ...(macosVersion === undefined ? {} : { macosVersion }),
+      ...(workdir === undefined ? {} : { workdir }),
+      hasNode: best !== undefined,
       hasHelper,
     }
   } catch (error) {

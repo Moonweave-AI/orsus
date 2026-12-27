@@ -12,6 +12,7 @@ import type {
   RemoteHelperPtcLaunch,
   SshStreamEndpoint,
 } from '@moonweaveai/orsus-remote-helper'
+import { classifySshFailure, type SshProblem } from './probe.ts'
 
 /** Lifecycle state of an auto-reconnecting SSH connection. */
 export type SshConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
@@ -48,6 +49,8 @@ export const DEFAULT_SSH_RECONNECT_POLICY: SshReconnectPolicy = Object.freeze({
   baseDelayMs: 500,
   maxDelayMs: 15_000,
 })
+
+const REFUSALS: ReadonlySet<SshProblem> = new Set(['auth', 'key-file', 'unknown-host-key', 'changed-host-key'])
 
 /** A single underlying connection session with an optional unexpected-disconnect hook. */
 export interface ManagedRemoteHelperSession extends RemoteHelperConnection {
@@ -292,6 +295,8 @@ export class ReconnectingRemoteHelperConnection implements RemoteHelperConnectio
       } catch (error) {
         await candidate?.dispose().catch(() => {})
         lastError = error instanceof Error ? error : new Error(String(error))
+        // A refused sign-in or key stays refused, and repeating it can get this computer shut out by the server.
+        if (REFUSALS.has(classifySshFailure(lastError.message))) break
       }
     }
     this.terminalError = lastError

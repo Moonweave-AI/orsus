@@ -38,6 +38,16 @@ export const zh = {
   'plan.cancelFeedback': '取消',
   'plan.sendFeedback': '发回修改',
   'question.eyebrow': '智能体想确认',
+  'appAccess.question': '是否允许“电脑操作”启动（如需要）、读取、截取并控制 {app}？',
+  'appAccess.delegateQuestion': '是否允许“电脑操作”为委派的智能体“{delegate}”启动（如需要）、读取、截取并控制 {app}？',
+  'appAccess.path': '应用位置：{path}',
+  'appAccess.task': '“仅本次任务”只对当前打开的这个应用有效，任务结束即失效。',
+  'appAccess.allApps': '“本轮允许所有应用”还包括启动、读取、截取和控制其他应用，直到本次回复结束。',
+  'appAccess.checks': '系统权限和敏感操作的确认仍然有效。“始终允许”可在“设置 › 电脑操作 › 已允许控制的应用”中收回。拒绝后，在对话里再发一条消息即可重新询问。',
+  'appAccess.option.task': '仅本次任务允许',
+  'appAccess.option.deny': '拒绝',
+  'appAccess.option.turn': '本轮允许所有应用',
+  'appAccess.option.always': '始终允许',
 } satisfies Record<string, string>
 
 /** The question namespace key union. */
@@ -81,4 +91,14 @@ export const en = {
   'plan.cancelFeedback': 'Cancel',
   'plan.sendFeedback': 'Send back',
   'question.eyebrow': 'Agent question',
+  'appAccess.question': 'Allow Computer Use to launch if needed, read, capture, and control {app}?',
+  'appAccess.delegateQuestion': 'Allow Computer Use to launch if needed, read, capture, and control {app} for the delegated agent “{delegate}”?',
+  'appAccess.path': 'Application: {path}',
+  'appAccess.task': '“Allow for this task” covers this app instance and ends with the task.',
+  'appAccess.allApps': '“Allow all apps this turn” also covers launching, reading, capturing and controlling other apps until this reply ends.',
+  'appAccess.checks': 'System permissions and sensitive action checks still apply. “Always allow” can be taken back under Settings › Computer use › Apps agents may control. After Deny, write in this conversation to be asked again.',
+  'appAccess.option.task': 'Allow for this task',
+  'appAccess.option.deny': 'Deny',
+  'appAccess.option.turn': 'Allow all apps this turn',
+  'appAccess.option.always': 'Always allow',
 } satisfies Record<QuestionKey, string>

@@ -107,10 +107,11 @@ describe('SSH host connection', () => {
     await vi.waitFor(() => { expect(view.queryByText(en['connection.connecting'])).toBeNull() })
   })
 
-  it('asks before trusting a host it has no key for, then records the key and connects', async () => {
+  it('shows the key of an unknown host, and connects only with the fingerprint the person accepted', async () => {
     const profile = { id: 'p1', name: 'devbox', host: 'devbox', port: 22, username: 'ana', strictHostKeyChecking: 'yes' }
-    const test = vi.fn(async (): Promise<{ ok: boolean; problem?: string }> => ({ ok: true }))
-    test.mockResolvedValueOnce({ ok: false, problem: 'unknown-host-key' })
+    const hostKey = { host: 'devbox', keyType: 'ED25519', fingerprint: 'SHA256:abc' }
+    const test = vi.fn(async (): Promise<{ ok: boolean; problem?: string; hostKey?: typeof hostKey }> => ({ ok: true }))
+    test.mockResolvedValueOnce({ ok: false, problem: 'unknown-host-key', hostKey })
     const save = vi.fn(async () => profile)
     const bindSession = vi.fn(async () => {})
     const view = open(configHost(), { sshProfiles: {
@@ -118,10 +119,12 @@ describe('SSH host connection', () => {
     } })
     fireEvent.click(await view.findByRole('menuitem', { name: /devbox/ }))
     await vi.waitFor(() => { expect(view.getByRole('alert').textContent).toBe(en['ssh.problem.unknown-host-key']) })
-    expect(save).not.toHaveBeenCalled()
+    expect(view.getByText('ED25519 SHA256:abc')).toBeTruthy()
+    expect(bindSession).not.toHaveBeenCalled()
     fireEvent.click(view.getByRole('button', { name: en['ssh.trust'] }))
     await vi.waitFor(() => { expect(bindSession).toHaveBeenCalledWith(SESSION, 'p1') })
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', strictHostKeyChecking: 'accept-new' }))
+    expect(test).toHaveBeenLastCalledWith('p1', undefined, 'SHA256:abc')
+    expect(save).not.toHaveBeenCalled()
   })
 
   it('keeps the menu open with the reason when a saved host cannot be reached', async () => {
@@ -175,6 +178,9 @@ describe('sign-in card', () => {
     const commands = { open: vi.fn(), handBack: vi.fn(async () => {}), stop: vi.fn() }
     const view = card(true, commands)
     expect(view.getByText(en['signIn.bannerDefault'])).toBeTruthy()
+    // The sign-in card aligns its last row, which holds the buttons.
+    expect(view.getByRole('button', { name: new RegExp(en['signIn.openTab']) }).parentElement
+      ?.matches('[data-signin-banner] > div > div:last-child')).toBe(true)
     fireEvent.click(view.getByRole('button', { name: new RegExp(en['signIn.openTab']) }))
     fireEvent.click(view.getByRole('button', { name: new RegExp(en['signIn.handBack']) }))
     fireEvent.click(view.getByRole('button', { name: new RegExp(en['signIn.stopTask']) }))

@@ -30,6 +30,43 @@ export function workAgentName(item: SwarmWorkItem, t: TranslateNS<typeof NS>): s
   return item.agentName !== '' ? item.agentName : t('work.builtinAgent')
 }
 
+/** What the pushed state says about one running Session. */
+export interface LiveWorkSession {
+  readonly sessionId: string
+  readonly agentId: string
+  readonly state: 'thinking' | 'tool' | 'waiting'
+  readonly since: number
+}
+
+/**
+ * Show running Sessions before the Host's next answer, which first reads their logs.
+ * @param items - the Host's set.
+ * @param live - running Sessions of the pushed state; undefined while it is unknown.
+ * @param titles - names of the Sessions this page knows, by Session id.
+ * @returns the set with each running Session in its present state.
+ */
+export function withLiveSessions(
+  items: readonly SwarmWorkItem[], live: readonly LiveWorkSession[] | undefined, titles: Readonly<Record<string, string>>,
+): readonly SwarmWorkItem[] {
+  if (live === undefined || live.length === 0) return items
+  const sessions = new Map(live.map(session => [`session:${session.sessionId}`, session]))
+  const stateOf = (session: LiveWorkSession) => session.state === 'waiting' ? 'waiting' : 'running'
+  const runOf = (session: LiveWorkSession) => ({ id: `live:${session.since}`, startMs: session.since, status: 'running' as const })
+  const known = items.map((item) => {
+    const session = sessions.get(item.id)
+    if (session === undefined) return item
+    sessions.delete(item.id)
+    if (item.state === stateOf(session)) return item
+    const runs = item.runs.some(run => run.status === 'running') ? item.runs : [...item.runs, runOf(session)]
+    return { ...item, state: stateOf(session), runs } as const
+  })
+  const added = [...sessions].map(([id, session]): SwarmWorkItem => ({
+    id, kind: 'chat', title: titles[session.sessionId] ?? '', agentId: session.agentId, agentName: '',
+    state: stateOf(session), updatedAt: session.since, sessionId: session.sessionId, toolCalls: 0, runs: [runOf(session)],
+  }))
+  return [...added, ...known]
+}
+
 /** Narrowing of the set to what the page shows. */
 export interface WorkScope {
   /** Sessions of other Spaces. */

@@ -5,6 +5,7 @@
  */
 
 import { useMemo, type ReactNode } from 'react'
+import { toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity } from '../kinds.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { InlineApprovalBar, stripApprovalTitlePrefix } from '../shared/InlineApprovalBar.tsx'
@@ -38,6 +39,54 @@ function matchesChannel(item: InboxEntity, channelId: string): boolean {
   return false
 }
 
+/** Props of {@link ApprovalRequest}. */
+export interface ApprovalRequestProps extends Pick<ChannelApprovalBarProps, 'act' | 't' | 'cards'> {
+  /** The open request shown. */
+  readonly current: InboxEntity
+  /** Open requests behind and including this one. */
+  readonly pendingCount: number
+  /** Display name of the asking agent. */
+  readonly agentName: string
+}
+
+/**
+ * One open request with its answers, worded for the Messages page.
+ * @param props - request, asking agent, action runner and translator.
+ * @returns the approval bar.
+ */
+export function ApprovalRequest({ current, pendingCount, agentName, act, t, cards }: ApprovalRequestProps): ReactNode {
+  const { request, toolCall, title } = current
+  // The Host titles a gated tool call `Approve <wire name>`; the reader sees the tool's name in their language.
+  const cleanTitle = request !== undefined && cards !== undefined
+    ? cards.words(request).title
+    : toolCall !== undefined && title === `Approve ${toolCall.toolName}`
+      ? toolDisplayName(toolCall.toolName)
+      : stripApprovalTitlePrefix(title)
+  return (
+    <InlineApprovalBar
+      current={current}
+      agentName={agentName}
+      pendingCount={pendingCount}
+      dataAttr="data-channel-approval"
+      act={act}
+      cards={cards}
+      labels={{
+        barAria: t('approval.barAria'),
+        needsPermission: t('approval.needsPermission', { agent: agentName, title: cleanTitle }),
+        moreCount: pendingCount > 1 ? t('approval.moreCount', { count: pendingCount - 1 }) : undefined,
+        allowOnce: t('approval.allowOnce'),
+        allowSession: t('approval.allowSession'),
+        allowJob: t('approval.allowJob'),
+        allowAlways: t('approval.allowAlways'),
+        reject: t('approval.reject'),
+        failed: t('approval.failed'),
+        details: t('approval.details'),
+        hideDetails: t('approval.hideDetails'),
+      }}
+    />
+  )
+}
+
 /**
  * Render an inline permission approval card for open approvals belonging to agents in the active channel.
  * @param props - active channel id, member ids, display names, inbox items, action runner, and translator.
@@ -60,32 +109,8 @@ export function ChannelApprovalBar({
 
   const current = pending[0]
   if (current === undefined) return null
-
-  const agentName = agentNames.get(current.agent) ?? current.agent
-  const cleanTitle = current.request === undefined || cards === undefined
-    ? stripApprovalTitlePrefix(current.title)
-    : cards.words(current.request).title
   return (
-    <InlineApprovalBar
-      current={current}
-      agentName={agentName}
-      pendingCount={pending.length}
-      dataAttr="data-channel-approval"
-      act={act}
-      cards={cards}
-      labels={{
-        barAria: t('approval.barAria'),
-        needsPermission: t('approval.needsPermission', { agent: agentName, title: cleanTitle }),
-        moreCount: pending.length > 1 ? t('approval.moreCount', { count: pending.length - 1 }) : undefined,
-        allowOnce: t('approval.allowOnce'),
-        allowSession: t('approval.allowSession'),
-        allowJob: t('approval.allowJob'),
-        allowAlways: t('approval.allowAlways'),
-        reject: t('approval.reject'),
-        failed: t('approval.failed'),
-        details: t('approval.details'),
-        hideDetails: t('approval.hideDetails'),
-      }}
-    />
+    <ApprovalRequest current={current} pendingCount={pending.length}
+      agentName={agentNames.get(current.agent) ?? current.agent} act={act} t={t} cards={cards} />
   )
 }

@@ -2,12 +2,26 @@
   display: block;
   flex: none;
   border-radius: var(--dsw-radius-4);
-  background: linear-gradient(100deg, var(--dsw-alias-bg-skeleton) 30%, color-mix(in srgb, var(--dsw-text-1) 9%, transparent) 50%, var(--dsw-alias-bg-skeleton) 70%);
-  background-size: 300% 100%;
-  animation: sheen 1.4s linear infinite;
+  overflow: hidden;
+}
+
+/* A caller that positions the block itself keeps its position. */
+:where(.block) { position: relative; }
+
+/* The sheen is a tiled strip six blocks wide that slides one tile, so it moves on the compositor alone. */
+.block::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -300%;
+  width: 600%;
+  background: linear-gradient(100deg, var(--dsw-alias-bg-skeleton) 30%, color-mix(in srgb, var(--dsw-text-1) 9%, transparent) 50%, var(--dsw-alias-bg-skeleton) 70%) 0 0 / 50% 100% repeat-x;
+  animation: sheen 1.05s linear infinite;
 }
 
 .pending { visibility: hidden; }
+
+.pending::after { animation: none; }
 
 .rows {
   display: flex;
@@ -34,10 +48,11 @@
 }
 
 @keyframes sheen {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
+  to { transform: translateX(50%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .block { animation: none; background: var(--dsw-alias-bg-skeleton); }
+  .block { background: var(--dsw-alias-bg-skeleton); }
+
+  .block::after { display: none; }
 }

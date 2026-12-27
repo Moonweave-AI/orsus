@@ -466,7 +466,6 @@ export interface ConversationHeaderLineageOwnerProps {
 /** Point-in-time owner values for composer extension entries. */
 export interface InputZone {
   readonly session: SessionSnapshot
-  readonly input: InputState
 }
 
 /** Conversation View entries obtain their data from registered standard hooks. */

@@ -18,6 +18,9 @@ function fixture(
     exit: vi.fn(),
     restart: vi.fn(),
     writeReport: vi.fn(writeReport),
+    restoreDatabase: vi.fn(async (_databasePath: string, _backupPath: string) => {}),
+    openAddress: vi.fn(async (_address: string) => {}),
+    logsDirectory: () => '/home/person/logs',
   }
   return { operations, choice, stopped, recovery: new DesktopFatalRecovery(operations) }
 }
@@ -283,4 +286,63 @@ it('writes the report once for the first fatal failure and not for the recovery-
   expect(operations.show).toHaveBeenCalledTimes(2)
   expect(operations.writeReport).toHaveBeenCalledOnce()
   expect(operations.show.mock.calls[1]![0].detail).toContain(REPORT_PATH)
+})
+
+const databasePath = '/home/person/.orsus/storages/orsus.sqlite'
+const backupPath = `${databasePath}.backups/backup-2026-12-26T00-00-00-000Z.sqlite`
+
+function hostFailure(startupProblem: object): Error {
+  return Object.assign(new Error('startup failed'), { startupProblem })
+}
+
+it.each(['en', 'zh-CN'])('retries, exits, or restores a damaged database only on request in %s', async (locale) => {
+  const { operations, choice, stopped, recovery } = fixture(locale, async () => REPORT_PATH)
+  const pending = recovery.report(hostFailure({
+    kind: 'database-damaged', databasePath, backup: { path: backupPath, createdAt: '2026-12-26T00:00:00.000Z' },
+  }), 'host')
+  await shown(operations)
+  const options = operations.show.mock.calls[0]![0]
+  const messages = operations.messages()
+  expect(options.buttons).toEqual([messages.exitApplication, messages.retryStart, messages.restoreBackup])
+  expect(options.defaultId).toBe(1)
+  expect(options.detail).toContain(REPORT_PATH)
+  expect(options.detail).toContain(backupPath)
+  expect(operations.restoreDatabase).not.toHaveBeenCalled()
+  choice.resolve({ response: 2, checkboxChecked: false })
+  stopped.resolve(undefined)
+  await pending
+  expect(operations.restoreDatabase).toHaveBeenCalledWith(databasePath, backupPath)
+  expect(operations.restart).toHaveBeenCalledOnce()
+})
+
+it('opens the running local web version and names the logs folder without a report', async () => {
+  const { operations, choice, stopped, recovery } = fixture()
+  const pending = recovery.report(hostFailure({
+    kind: 'data-folder-in-use', databasePath,
+    owner: { program: 'web', pid: 77, since: '2026-12-27T00:00:00.000Z', address: 'http://127.0.0.1:3080' },
+  }), 'host')
+  await shown(operations)
+  const options = operations.show.mock.calls[0]![0]
+  expect(options.buttons?.[2]).toBe(operations.messages().openRunningInBrowser)
+  expect(options.detail).toContain('/home/person/logs')
+  choice.resolve({ response: 2, checkboxChecked: false })
+  stopped.resolve(undefined)
+  await pending
+  expect(operations.openAddress).toHaveBeenCalledWith('http://127.0.0.1:3080')
+  expect(operations.exit).toHaveBeenCalledOnce()
+  expect(operations.restart).not.toHaveBeenCalled()
+})
+
+it('offers no browser button for an address outside this computer', async () => {
+  const { operations, choice, stopped, recovery } = fixture()
+  const pending = recovery.report(hostFailure({
+    kind: 'data-folder-in-use', databasePath,
+    owner: { program: 'web', pid: 77, since: '2026-12-27T00:00:00.000Z', address: 'https://example.com/' },
+  }), 'host')
+  await shown(operations)
+  expect(operations.show.mock.calls[0]![0].buttons).toHaveLength(2)
+  choice.resolve({ response: 1, checkboxChecked: false })
+  stopped.resolve(undefined)
+  await pending
+  expect(operations.restart).toHaveBeenCalledOnce()
 })

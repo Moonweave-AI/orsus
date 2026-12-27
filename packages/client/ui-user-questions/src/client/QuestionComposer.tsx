@@ -12,6 +12,7 @@ import { planReviewOf, type QuestionAnswer, type QuestionCardSnapshot, type Ques
 import type { PendingQuestion } from './contract/slots.ts'
 import type { QuestionDraftAnswer, QuestionDraftProgress } from './draft-store.ts'
 import { PlanReviewPanel } from './PlanReviewPanel.tsx'
+import { questionCopy } from './app-access.ts'
 import css from './QuestionComposer.module.css'
 
 /**
@@ -235,6 +236,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
   // oxlint-disable-next-line typescript/no-non-null-assertion
   const draft = drafts[index]!
   const hasOptions = (question.options?.length ?? 0) > 0
+  const copy = questionCopy(question, t)
 
   const replaceProgress = (nextIndex: number, nextDrafts: QuestionDraftAnswer[]): void => {
     actions.replace(pending.key, {
@@ -453,7 +455,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
           <div className={css.headingBlock}>
             <div className={css.eyebrow}>{question.header ?? t('question.eyebrow')}</div>
             <h2 className={css.title} id={`question-${pending.key}-${String(index)}`}>
-              {question.question}
+              {copy.question}
             </h2>
           </div>
           <div className={css.headerActions}>
@@ -500,13 +502,14 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
               onFocusCapture={focusAnswerSurface}
               onBlurCapture={blurAnswerSurface}
             >
-              {question.detail !== undefined && (
-                <div className={css.detail}><MarkdownText text={question.detail} labels={markdownLabels} /></div>
+              {copy.detail !== undefined && (
+                <div className={css.detail}><MarkdownText text={copy.detail} labels={markdownLabels} /></div>
               )}
               <div className={css.options} role={question.multiSelect === true ? 'group' : 'radiogroup'}>
                 {(question.options ?? []).map((option, optionIndex) => {
                   const selected = draft.selected.includes(option.label)
-                  const display = parseRecommendedLabel(option.label)
+                  const parsed = parseRecommendedLabel(option.label)
+                  const display = { ...parsed, label: copy.option(parsed.label) }
                   return (
                     <button
                       type="button" key={`${option.label}-${String(optionIndex)}`}

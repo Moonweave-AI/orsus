@@ -196,6 +196,8 @@ import type {
   MemCellDenseSearchInput,
   MemCellRecord,
   MemCellSearchHit,
+  RejectedPiece,
+  RejectedPieceInput,
   EnqueueMemoryJobInput,
   MemoryJobRecord,
   SettleRetainJobInput,
@@ -605,6 +607,9 @@ const searchIndexes = [
   'memory_fts', 'passages_fts', 'trajectories_fts', 'memcells_fts', 'mental_models_fts',
   'v9_episodes_fts', 'v9_syntheses_fts',
 ] as const
+
+/** `jobs.last_error` of a dead job row that records an interval whose derivation was given up. */
+const REJECTED_PIECE_ERROR = 'MODEL_OUTPUT_REJECTED'
 
 /**
  * Production embedded SQLite storage engine backed by Node's built-in `node:sqlite` (`DatabaseSync`),
@@ -6392,6 +6397,64 @@ export class EmbeddedMemoryStorage {
   ): Promise<MemoryJobRecord> {
     this.#assertOpen()
     return this.runInTransaction(() => this.#enqueueJobInTx(job, new Date().toISOString()))
+  }
+
+  /**
+   * Record a source interval whose derivation was given up, as a job no worker claims.
+   * @param piece - tenant, namespace, session and the inclusive sequence interval.
+   */
+  async recordRejectedPiece(piece: RejectedPieceInput): Promise<void> {
+    await this.enqueueJob({
+      tenant_id: piece.tenant_id,
+      job_type: 'segment',
+      idempotency_key: `rejected:${piece.namespace}:${piece.session_id}:${String(piece.seq_start)}-${String(piece.seq_end)}`,
+      payload: {
+        namespace: piece.namespace, session_id: piece.session_id, seq_start: piece.seq_start, seq_end: piece.seq_end,
+      },
+      status: 'dead',
+      last_error: REJECTED_PIECE_ERROR,
+    })
+  }
+
+  /**
+   * List the recorded intervals that are still not organised, oldest first.
+   * @param tenantId - authenticated tenant.
+   * @param limit - largest number of intervals to return.
+   * @returns recorded intervals across the tenant's namespaces.
+   */
+  async listRejectedPieces(tenantId: string, limit: number): Promise<readonly RejectedPiece[]> {
+    this.#assertOpen()
+    const rows = queryAllRows(
+      this.#db,
+      `SELECT job_id, namespace, payload_json FROM jobs
+       WHERE tenant_id = ? AND job_type = 'segment' AND status = 'dead' AND last_error = ?
+       ORDER BY created_at, job_id LIMIT ?`,
+      tenantId,
+      REJECTED_PIECE_ERROR,
+      limit,
+    )
+    return rows.flatMap((row) => {
+      const { session_id, seq_start, seq_end } = parseJsonObject(row['payload_json'], 'jobs.payload_json')
+      return typeof session_id === 'string' && typeof seq_start === 'number' && typeof seq_end === 'number'
+        ? [{
+          tenant_id: tenantId, job_id: colString(row['job_id']), namespace: parseQualifiedNamespace(row['namespace']),
+          session_id, seq_start, seq_end,
+        }]
+        : []
+    })
+  }
+
+  /**
+   * Stop listing an interval, after it was organised or its messages were deleted.
+   * @param tenantId - authenticated tenant.
+   * @param jobId - identifier from {@link listRejectedPieces}.
+   */
+  async closeRejectedPiece(tenantId: string, jobId: string): Promise<void> {
+    this.#assertOpen()
+    this.#db.prepare(
+      `UPDATE jobs SET status = 'cancelled', fence = fence + 1, updated_at = ?
+       WHERE tenant_id = ? AND job_id = ? AND status = 'dead' AND last_error = ?`,
+    ).run(new Date().toISOString(), tenantId, jobId, REJECTED_PIECE_ERROR)
   }
 
   /**

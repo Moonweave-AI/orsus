@@ -1,6 +1,7 @@
 /** Space landing: quick creation and one search over the Space's documents and databases. */
 import { appLocale } from './format-locale.ts'
 import { useState, type ReactNode } from 'react'
+import { isProseLine } from '@moonweaveai/orsus-space/types'
 import {
   Button,
   Menu,
@@ -77,7 +78,7 @@ function date(value: string): string {
 /** The first line of prose, without the marks of headings, lists, quotes, links and emphasis; block markers are left out. */
 function snippetOf(text: string | null | undefined): string | undefined {
   return text?.split(/\r?\n/u)
-    .filter(line => !/^\s*(?::::|```|>\s*\[!|\[!|\||!\[|---+\s*$)/u.test(line))
+    .filter(isProseLine)
     .map(line => line.replace(/^\s*(?:#+|>|[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/u, '').replace(/\[([^\]]*)\]\([^)]*\)/gu, '$1')
       .replace(/[*~`]+/gu, '').trim())
     .find(line => line !== '')
@@ -90,7 +91,7 @@ function PageTile({ page, snapshot, onOpen, t }: {
   readonly t: SpaceTranslate
 }): ReactNode {
   const head = snapshot.revisions.find(revision => revision.id === page.headRevisionId)
-  const snippet = snippetOf(head?.text)
+  const snippet = snippetOf(head?.text ?? head?.preview)
   const audience = snapshot.pageMeta.find(item => item.pageId === page.id)?.audience ?? 'space'
   return <button type="button" className={css.tile} onClick={() => { onOpen(page.id) }}>
     <span className={css.tileIcon}><RecordIcon page={page} /></span>

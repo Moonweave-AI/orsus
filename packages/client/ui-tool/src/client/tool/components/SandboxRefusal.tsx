@@ -56,7 +56,7 @@ export function SandboxRefusal({ folder, added, allow, t }: SandboxRefusalProps)
       {done
         ? <div className={css.status} role="status">{t('sandbox.added', { folder })}</div>
         : allow !== undefined && added !== null && (
-          <div>
+          <div className={css.action}>
             <Button size="xs" variant="secondary" disabled={outcome === 'saving'} onClick={() => { setConfirming(true) }}>
               {t('sandbox.request', { folder })}
             </Button>

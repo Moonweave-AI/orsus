@@ -14,14 +14,6 @@ import { WeChatPage } from './WeChatPage.tsx'
 import { SidebarRow } from './SidebarRow.tsx'
 import { en, NS, zh, type WechatKey } from './locales.ts'
 
-// The Messages sidebar footer slot is owned by client-ui-comms; its declaration is elided from that
-// package's built client types, so this injector restates the identical entry to keep it visible.
-declare module '@moonweaveai/orsus-client-ui-slots' {
-  interface SlotMap {
-    'messages.sidebar.footer': { kind: 'list'; scope: 'root'; owner: { readonly dismissDrawer?: (() => void) | undefined } }
-  }
-}
-
 /** Main panel id of the page. */
 export const WECHAT_PANEL = 'wechat' as MainPanelId
 

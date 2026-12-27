@@ -261,6 +261,19 @@ export interface PipelineConfig {
     readonly transient_retry_attempts: number
     /** Base delay in milliseconds for jittered exponential backoff retries. */
     readonly transient_retry_base_ms: number
+    /**
+     * Rejected model answers one source window may cost before it is marked as not organised. Each rejection
+     * is followed by a pause that starts at `transient_retry_base_ms` and doubles.
+     */
+    readonly invalid_answer_limit: number
+    /** Structured model requests memory may send in any sixty minutes. */
+    readonly model_requests_per_hour: number
+    /** Input plus output tokens memory's structured model requests may use in any sixty minutes. */
+    readonly model_tokens_per_hour: number
+    /** Embedded storage operations that may wait for the storage thread at once. */
+    readonly storage_queue_limit: number
+    /** Time an embedded storage operation may take before it fails; a running one also restarts the thread. */
+    readonly storage_call_timeout_ms: number
   }
   /** Archival and maintenance structural bounds. */
   readonly maintenance: {

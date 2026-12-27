@@ -24,10 +24,12 @@ import {
   type RegisterProcedureInput,
   type SlotConflictNegotiationResult,
 } from './multi-agent.ts'
+import { createModelGate, gateModelPort, type ModelRequestGate } from './model-budget.ts'
 import type { CompleteMemoryStoragePort, MemoryMathPort, MemoryModelPort } from './ports.ts'
 import { recallMemory, type MemorySearchRequest, type RecallExecutionOptions } from './recall.ts'
 import { projectSourceScenes, ReflectionScan, reflectScope, toMentalModelProjection, type ProjectSourceScenesInput, type ReflectScopeInput } from './consolidate.ts'
 import {
+  retryRejectedPieces,
   flushSessionMemCells,
   flushSessionsMemCells,
   ingestObservation,
@@ -92,6 +94,8 @@ export interface MemoryPipelineOptions {
   readonly now?: () => Date
   /** Speaker id under which the local owner writes in chats; undefined when no single owner is known. */
   readonly localOwnerSpeaker?: ((namespace: QualifiedNamespace) => string | undefined) | undefined
+  /** Hourly model allowance shared with other pipelines; omitted for one of this pipeline's own. */
+  readonly modelGate?: ModelRequestGate | undefined
 }
 
 /** Explicit correction request payload for `POST /v1/memories:correct`. */
@@ -136,9 +140,11 @@ export class MemoryPipeline {
     this.math = options.math
     const now = options.now ?? (() => new Date())
     this.telemetry = options.telemetry ?? new MemoryTelemetry({ now: () => now().getTime() })
+    const gate = options.modelGate ?? createModelGate(this.config, () => now().getTime())
     this.#deps = {
       storage: this.storage,
-      models: this.models,
+      models: gateModelPort(this.models, gate),
+      modelBlockedForMs: () => gate.blockedForMs(),
       math: this.math,
       config: this.config,
       telemetry: this.telemetry,
@@ -188,6 +194,25 @@ export class MemoryPipeline {
       jobType: options.jobType,
       projectScenes: input => this.projectSourceScenes(principal, input),
     })
+  }
+
+  /**
+   * Organise again the intervals whose derivation was given up.
+   * @param principal - maintenance service with read and write grants for the scopes to retry.
+   * @returns how many intervals were organised or rejected again, and why the sweep stopped early.
+   */
+  async retryRejectedPieces(principal: PrincipalContext): ReturnType<typeof retryRejectedPieces> {
+    return retryRejectedPieces(this.#deps, principal)
+  }
+
+  /**
+   * Count what keeps accepted messages from being organised, across the tenant.
+   * @param tenantId - authenticated tenant.
+   * @returns the intervals waiting for a retry, counted up to one retry sweep, and the wait the hourly model limit imposes.
+   */
+  async organisingBacklog(tenantId: string): Promise<{ readonly rejectedPieces: number; readonly modelBlockedForMs: number }> {
+    const pieces = await this.storage.listRejectedPieces?.(tenantId, this.config.maintenance.max_replay_jobs_per_run)
+    return { rejectedPieces: pieces?.length ?? 0, modelBlockedForMs: this.#deps.modelBlockedForMs() }
   }
 
   /**

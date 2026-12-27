@@ -59,6 +59,8 @@ export interface Config {
   maxFileBytes: number
   /** Milliseconds a line comparison may run before it degrades to whole-file replacement. */
   diffTimeoutMs: number
+  /** Git programs running at the same time across all Sessions. */
+  maxConcurrentCommands: number
 }
 
 /** Schemastery validation for {@link Config}. */
@@ -68,6 +70,7 @@ export const Config: z<Config> = z.object({
   maxFiles: z.number().default(500),
   maxFileBytes: z.number().default(2 * 1024 * 1024),
   diffTimeoutMs: z.number().default(100),
+  maxConcurrentCommands: z.number().default(4),
 })
 
 function eligible(session: Session): string | undefined {
@@ -110,6 +113,7 @@ export function apply(ctx: Context, config: Config): void {
   for (const [field, value] of [
     ['timeoutMs', config.timeoutMs], ['outputMaxBytes', config.outputMaxBytes], ['maxFiles', config.maxFiles],
     ['maxFileBytes', config.maxFileBytes], ['diffTimeoutMs', config.diffTimeoutMs],
+    ['maxConcurrentCommands', config.maxConcurrentCommands],
   ] as const) {
     if (!Number.isSafeInteger(value) || value < 1) throw new Error(`workspace-changes requires a positive integer ${field}`)
   }
@@ -165,7 +169,9 @@ export function apply(ctx: Context, config: Config): void {
         ctx.logger.info('workspace-changes: git is unavailable; only file-tool edits are summarized')
         return null
       }
-      return new GitRunner(ctx.subprocess, executable, { timeoutMs: config.timeoutMs, outputMaxBytes: config.outputMaxBytes })
+      return new GitRunner(ctx.subprocess, executable, {
+        timeoutMs: config.timeoutMs, outputMaxBytes: config.outputMaxBytes, maxConcurrent: config.maxConcurrentCommands,
+      })
     })
     return runner
   }
@@ -218,6 +224,9 @@ export function apply(ctx: Context, config: Config): void {
     const recorder = session === undefined ? undefined : recorders.get(session)
     if (recorder !== undefined) {
       mutations.set(exec, recorder)
+      // A call attested to only read leaves the files as they are; any other may change them.
+      const kind = ctx.get('tools')?.effectKind(exec)
+      if (kind !== 'read' && kind !== 'search') recorder.beforeMutation()
       await recorder.settled()
     }
     return next()

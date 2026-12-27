@@ -150,6 +150,8 @@ export type SignInState =
 export interface IntegrationsRemote {
   /** @returns apps, catalogue, connections, and settings. */
   directory(signal: AbortSignal): Promise<DirectoryView>
+  /** A stream of directory revisions: the current one, then one after each change of what `directory` answers. */
+  changes(signal: AbortSignal): AsyncIterable<number>
   /** @returns the connections the caller may use. */
   connections(signal: AbortSignal): Promise<readonly ConnectionView[]>
   /** Check a sign-in and store the account. */

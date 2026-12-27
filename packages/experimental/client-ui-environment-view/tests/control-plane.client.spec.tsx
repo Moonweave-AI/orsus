@@ -833,7 +833,7 @@ describe('EnvironmentTab unified control plane', () => {
     const testConnection = vi.fn(async () => ok({ ok: true, latencyMs: 17 }))
     const listRemoteDirectories = vi.fn(async () => ok({ path: '/home/ml', entries: [] }))
     const listProfiles = vi.fn(async () => ok([{
-      id: 'ssh-1', alias: 'gpu', host: '10.0.0.8', port: 22, username: 'ml', credentialRef: 'ORSUS_SSH_SECRET_1', hasCredential: true,
+      id: 'ssh-1', alias: 'gpu', host: '10.0.0.8', port: 22, username: 'ml', remembered: true, hasCredential: true,
       identityFile: '/keys/gpu', proxyJump: 'bastion', remoteWorkdir: '/srv/work',
     }]))
     const fakeCtx = new Context()
@@ -855,7 +855,7 @@ describe('EnvironmentTab unified control plane', () => {
     testNow()
     const fields = { port: 22, username: 'ml' }
     await waitFor(() => { expect(testConnection).toHaveBeenLastCalledWith(expect.objectContaining({ host: '10.0.0.99', ...fields }), undefined) })
-    expect(testConnection.mock.lastCall?.[0 as never]).not.toHaveProperty('credentialRef')
+    expect(testConnection.mock.lastCall?.[0 as never]).not.toHaveProperty('secretOf')
     expect(testConnection.mock.lastCall?.[0 as never]).not.toHaveProperty('identityFile')
 
     // The result stands for the tested fields only, and browsing uses the fields on screen as well.
@@ -864,7 +864,7 @@ describe('EnvironmentTab unified control plane', () => {
     expect(view.queryByText(/17/)).toBeNull()
     fireEvent.click(view.getByRole('button', { name: en['ssh.browseDirs'] }))
     await waitFor(() => { expect(listRemoteDirectories).toHaveBeenCalledWith(expect.objectContaining({ host: '10.0.0.7', ...fields }), undefined) })
-    expect(listRemoteDirectories.mock.lastCall?.[0 as never]).not.toHaveProperty('credentialRef')
+    expect(listRemoteDirectories.mock.lastCall?.[0 as never]).not.toHaveProperty('secretOf')
     expect(upsertProfile).not.toHaveBeenCalled()
 
     await waitFor(() => { expect(view.getByRole('button', { name: en['ssh.save'] })).toHaveProperty('disabled', false) })
@@ -898,7 +898,7 @@ describe('EnvironmentTab unified control plane', () => {
     const view = render(<SshProfileModal open onClose={onClose} sshProfiles={sshProfiles}
       onConnectProfile={onConnectProfile} t={makeTranslate(en)} />)
     fireEvent.click(await view.findByRole('button', { name: en['ssh.connect'] }))
-    expect((await view.findByRole('status')).textContent).toBe('host unreachable')
+    expect((await view.findByText('host unreachable')).getAttribute('role')).toBe('status')
     expect(onClose).not.toHaveBeenCalled()
   })
 

@@ -140,7 +140,7 @@ export function CommandPalette({
   }))
 
   const dialog = (
-    <Modal headless open={state.open} placement="palette" onClose={close} title={t('title')} shortcutModal="command-palette" className={css.dialog as string}>
+    <Modal headless open={state.open} placement="palette" onClose={close} title={t('title')} shortcutModal="command-palette" className={css.dialog as string} maskClassName={css.mask}>
       <div className={css.searchBar}>
         <span className={css.searchIcon}>
           {mode === null ? <IconSearchOutlineRegular size={16} /> : <IconEnhanceOutlineRegular size={16} />}

@@ -1,9 +1,10 @@
 /** Deterministic cached image versions for model requests. */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Sharp } from 'sharp'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { AttachmentError, ImageVariantId } from '@moonweaveai/orsus-attachment'
 import type {
   ImageMediaType,
@@ -162,7 +163,7 @@ async function writeCached(path: string, data: Uint8Array): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`
   try {
     await writeFile(temporary, data, { mode: 0o600, flag: 'wx' })
-    await rename(temporary, path)
+    await renameWithRetry(temporary, path)
   } finally {
     await rm(temporary, { force: true })
   }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en } from '../src/client/locales.ts'
-import { scopeWork, workCounts, workName, workQueueRows, workRecords } from '../src/client/work-set.ts'
+import { scopeWork, withLiveSessions, workCounts, workName, workQueueRows, workRecords } from '../src/client/work-set.ts'
 import { GRAPH_ROW, buildWorkTree, layoutWorkTree, type PlacedNode } from '../src/client/work-graph.ts'
 import type { SwarmWorkItem } from '../src/client/work-types.ts'
 
@@ -39,6 +39,21 @@ describe('the one work set', () => {
 
   it('names work without a name of its own after its kind', () => {
     expect(workName(items[2]!, t)).toBe(en['work.kind.message'])
+  })
+
+  it('shows a Session that just started before the next answer, and one that waits for the person', () => {
+    const live = [
+      { sessionId: 'a', agentId: 'atlas', state: 'waiting' as const, since: 5 },
+      { sessionId: 'b', agentId: 'atlas', state: 'thinking' as const, since: 6 },
+      { sessionId: 'new', agentId: 'scout', state: 'tool' as const, since: 7 },
+    ]
+    const shown = withLiveSessions(items, live, { new: 'Check the build' })
+    expect(shown.map(entry => [entry.id, entry.state])).toEqual([
+      ['session:new', 'running'], ['session:a', 'waiting'], ['worker:w', 'queued'], ['session:b', 'running'],
+    ])
+    expect(shown[0]).toMatchObject({ title: 'Check the build', agentId: 'scout', sessionId: 'new' })
+    expect(shown[3]?.runs.map(run => run.status)).toEqual(['done', 'running'])
+    expect(withLiveSessions(items, undefined, {})).toBe(items)
   })
 
   it('keeps what a chat started in the scope of that chat, without other Spaces', () => {

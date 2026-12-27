@@ -12,6 +12,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
+import { renameSync } from 'node:fs'
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -27,13 +28,28 @@ function isTransientWindowsRenameError(error: unknown): boolean {
   return WINDOWS_TRANSIENT_RENAME_ERRORS.has((error as NodeJS.ErrnoException | null)?.code ?? '')
 }
 
+/** The error of a rename that another program kept blocking; it keeps the filesystem `code` for callers. */
+function renameHeld(to: string, error: unknown): NodeJS.ErrnoException {
+  const code = (error as NodeJS.ErrnoException).code as string
+  const held: NodeJS.ErrnoException = new Error(
+    `${code}: could not replace "${to}" because another program, for example a virus scanner or a sync tool, kept it open. `
+    + 'Nothing there was changed. Close that program and try again.',
+    { cause: error },
+  )
+  held.code = code
+  held.syscall = 'rename'
+  held.path = to
+  return held
+}
+
 /**
  * Rename one entry on the same filesystem. While another Windows program, such as a virus scanner, briefly holds
  * either path, the rename is retried after `EACCES`, `EBUSY`, and `EPERM` for a bounded interval of about one second.
  * Other platforms rename once.
  * @param from - existing path.
  * @param to - new path; a file already there is replaced.
- * @throws the last filesystem error when the rename still fails.
+ * @throws the filesystem error; after the last Windows retry, an error with the same `code` that says what holds the
+ *   target and what to do. The target keeps its previous content.
  */
 export async function renameWithRetry(from: string, to: string): Promise<void> {
   let delay = WINDOWS_RENAME_RETRY_INITIAL_MS
@@ -43,9 +59,31 @@ export async function renameWithRetry(from: string, to: string): Promise<void> {
       return
     } catch (error) {
       if (!isTransientWindowsRenameError(error)) throw error
-      if (retries >= WINDOWS_RENAME_RETRY_LIMIT) throw error
+      if (retries >= WINDOWS_RENAME_RETRY_LIMIT) throw renameHeld(to, error)
     }
     await new Promise(resolve => setTimeout(resolve, delay))
+    delay = Math.min(delay * 2, WINDOWS_RENAME_RETRY_MAX_MS)
+  }
+}
+
+/**
+ * {@link renameWithRetry} for a store that publishes synchronously. The retries block the thread for at most about
+ * one second, and only while Windows keeps refusing the rename.
+ * @param from - existing path.
+ * @param to - new path; a file already there is replaced.
+ * @throws as {@link renameWithRetry}.
+ */
+export function renameSyncWithRetry(from: string, to: string): void {
+  let delay = WINDOWS_RENAME_RETRY_INITIAL_MS
+  for (let retries = 0;; retries += 1) {
+    try {
+      renameSync(from, to)
+      return
+    } catch (error) {
+      if (!isTransientWindowsRenameError(error)) throw error
+      if (retries >= WINDOWS_RENAME_RETRY_LIMIT) throw renameHeld(to, error)
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay)
     delay = Math.min(delay * 2, WINDOWS_RENAME_RETRY_MAX_MS)
   }
 }

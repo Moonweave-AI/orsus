@@ -6,7 +6,8 @@
 
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { AppMark, IconLinkOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconLinkOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { BrandAppMark } from './BrandAppMark.tsx'
 import type { ConnectorBrand } from './mcp-templates.ts'
 import type { IconTone } from './icons.ts'
 import css from './Customize.module.css'
@@ -22,6 +23,8 @@ const BRAND_SLUG: Readonly<Partial<Record<ConnectorBrand, string>>> = {
   sentry: 'sentry',
   cloudflare: 'cloudflare',
   'google-drive': 'googledrive',
+  slack: 'slack',
+  playwright: 'playwright',
 }
 
 /** Props for {@link SquircleGlyph}. */
@@ -60,7 +63,7 @@ export function SquircleGlyph({ icon, src, brand, tone = 'brand', size = 'md' }:
       {safeSrc !== undefined
         ? <img src={safeSrc} alt="" className={css.glyphImg} />
         : slug !== undefined
-          ? <AppMark name={brand ?? slug} mark={slug} size={20} className={css.glyphMark} />
+          ? <BrandAppMark name={brand ?? slug} mark={slug} size={20} className={css.glyphMark} />
           : <I icon={icon} size={iconSize} />}
     </span>
   )

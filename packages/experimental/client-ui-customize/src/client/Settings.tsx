@@ -115,6 +115,7 @@ function AgentsSection({
           </div>
           {overrideCount > 0 && !readOnly && (
             <SettingItem
+              className={css.flatRow}
               label={t('individualOverrides')}
               description={t('overrideCountDesc', { overrides: overrideCount, inherited: inheritedCount })}
               control={<Button variant="secondary" size="xs" onClick={onApplyDefaultToAll}>{t('applyDefaultToAll')}</Button>}
@@ -148,6 +149,7 @@ function AgentsSection({
             <SettingCard className={css.flat}>
               {model.retiredAgents.map(agent => (
                 <SettingItem
+                  className={css.flatRow}
                   key={agent.id}
                   lead={<PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={24} />}
                   label={agent.name}
@@ -163,6 +165,7 @@ function AgentsSection({
           <SettingCard className={css.flat}>
             {model.humans.map(human => (
               <SettingItem
+                className={css.flatRow}
                 key={human.id}
                 lead={<PersonAvatar id={human.id} kind="human" name={human.name} size={24} />}
                 label={human.name}
@@ -187,6 +190,7 @@ function AgentsSection({
                 : `${grant.scope === 'hour' ? t('hour') : t('thisSession')} · ${left(grant.expiresAt)}`
               return (
                 <SettingItem
+                  className={css.flatRow}
                   key={grant.id}
                   lead={<PersonAvatar id={grant.agent} kind="agent" name={name(grant.agent)} avatar={grantAgent?.avatar} size={24} />}
                   label={capabilityLabel(t, grant.capability)}
@@ -220,6 +224,7 @@ function CredentialsSection({ t, model, onAdd, onRotate, onDelete }: { readonly 
   }
   return (
     <SettingSection
+      className={css.flatSection}
       title={t('credentialReferences')}
       description={t('pluginsConnectorsAndAgentsHold')}
       action={readOnly ? undefined : <Button size="xs" variant="ghost" icon={<IconPlusOutlineRegular size={14} />} onClick={onAdd}>{t('addCredential')}</Button>}
@@ -227,6 +232,7 @@ function CredentialsSection({ t, model, onAdd, onRotate, onDelete }: { readonly 
       <SettingCard className={css.flat}>
         {model.credentials.map(credential => (
           <SettingItem
+            className={css.flatRow}
             key={credential.id}
             label={<span className={css.refName}><span>{credential.name}</span></span>}
             description={`${credential.provider} · ${day(credential.rotatedAt)}`}
@@ -456,6 +462,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
             <SettingSection title={t('spaceGeneral')}>
               <SettingCard className={css.flat}>
                 <SettingItem
+                  className={css.flatRow}
                   label={t('spaceName')}
                   control={(
                     <div className={css.ctl}>
@@ -470,6 +477,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
                 />
                 {model.viewerRole !== undefined && (
                   <SettingItem
+                    className={css.flatRow}
                     label={t('yourRole')}
                     control={<Badge v={admin ? 'accent' : 'outline'}>{t(model.viewerRole === 'viewer' ? 'roleViewer' : admin ? 'roleAdmin' : 'roleMember')}</Badge>}
                   />
@@ -500,6 +508,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
               <SettingCard className={css.flat}>
                 {filteredMembers.map(member => (
                   <SettingItem
+                    className={css.flatRow}
                     key={member.id}
                     lead={<PersonAvatar id={member.id} kind={member.kind} name={member.name} avatar={member.avatar} size={28} />}
                     label={(
@@ -534,6 +543,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
             <SettingSection title={t('dangerZone')}>
               <SettingCard className={css.flat}>
                 <SettingItem
+                  className={css.flatRow}
                   label={t('deleteThisSpace')}
                   control={<Button size="sm" variant="danger" onClick={() => { setDeleteConfirm(''); setDialogError(null); setDialog({ kind: 'deleteSpace' }) }}>{t('deleteThisSpace')}</Button>}
                 />

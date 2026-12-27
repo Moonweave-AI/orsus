@@ -173,7 +173,7 @@ export class ComputerImages {
       await load(archive)
       this.stage = undefined
     } catch (error) {
-      this.stage = { stage: this.stage?.stage ?? 'download-image', failed: true }
+      this.stage = { ...this.stage, stage: this.stage?.stage ?? 'download-image', failed: true }
       throw error
     }
   }
@@ -211,7 +211,11 @@ export class ComputerImages {
         last = error
       }
     }
-    throw failure('The computer image could not be downloaded. Check the network and try again; the download continues where it stopped.', last)
+    const read = last instanceof Error
+      ? [last.message, last.cause instanceof Error ? last.cause.message : ''].filter(Boolean).join(': ')
+      : String(last)
+    this.stage = { stage: 'download-image', problem: 'image-download', detail: `${entry.url}: ${read}` }
+    throw failure(`The computer image could not be downloaded. Check the network and try again; the download continues where it stopped. ${read}`, last)
   }
 
   private async download(entry: ComputerImageEntry, partial: string, signal: AbortSignal): Promise<void> {

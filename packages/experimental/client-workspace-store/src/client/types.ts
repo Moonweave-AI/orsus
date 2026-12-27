@@ -147,6 +147,8 @@ export interface SupervisedStream<Item> extends AsyncIterable<{ readonly value: 
    * @returns once the active generation and the consumer iterator are closed.
    */
   dispose(): Promise<void>
+  /** Drop the active generation and open a new one at once. */
+  restart?(): void
 }
 
 /** What a supervised stream needs from its owner. */

@@ -526,6 +526,8 @@ export const TOOL_TITLE_KEYS: Readonly<Record<string, ToolTitleKey>> = {
   cua_compile_skill: 'tool.title.compileSkill',
   cua_replay_skill: 'tool.title.replaySkill',
   dispatch_harness: 'tool.title.dispatchHarness',
+  subagent_codex: 'tool.title.dispatchHarness',
+  subagent_claude_code: 'tool.title.dispatchHarness',
   dispatch_swarm_wave: 'tool.title.dispatchWave',
   environment: 'tool.title.environment',
   evidence_add: 'tool.title.addEvidence',

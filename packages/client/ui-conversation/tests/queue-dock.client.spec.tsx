@@ -21,7 +21,6 @@ import {
 } from '@moonweaveai/orsus-client-test-runtime'
 import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session/client'
 import { zh as commonZh } from '@moonweaveai/orsus-client-locale/src/locales/zh.ts'
-import type { InputState } from '../src/client/contract/input.ts'
 import { zh } from '../src/client/locales.ts'
 import { QueueDock, queueDockEntry, type QueueDockInjected, type QueueDockProps } from '../src/client/queue/QueueDock.tsx'
 import type { UserTextInput } from '../src/client/index.ts'
@@ -94,8 +93,6 @@ function liveSession(initial: TestSnapshot) {
   }
 }
 
-const INPUT_STATE: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
-
 const t: QueueDockProps['t'] = makeTranslate(zh, commonZh)
 const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
 
@@ -129,7 +126,6 @@ function kitFor(snapshot: SessionSnapshot, injected: Partial<QueueDockInjected> 
     useInput: (() => { throw new Error('unused') }) as never,
     inputActions: { setDraft: () => {}, submit: () => {} } as never,
     session: snapshot,
-    input: INPUT_STATE,
     updateQueue: vi.fn(() => Promise.resolve()),
     notify: vi.fn(),
     loadImage: vi.fn(() => Promise.resolve('blob:unused')),

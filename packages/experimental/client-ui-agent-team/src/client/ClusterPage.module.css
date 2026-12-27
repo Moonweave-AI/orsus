@@ -115,7 +115,7 @@
 .planComposerWrap { margin-top: auto; padding: 0 16px; }
 .planComposerWrap + .detailComposerWrap { margin-top: 0; padding-top: 8px; }
 .unassignedRow { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 20px; border: 0; background: none; color: var(--dsw-text-1); font: inherit; font-size: var(--dsw-font-size-13); text-align: left; min-width: 0; }
-.unassignedRow + .unassignedRow { border-top: 1px solid var(--dsw-border-subtle); }
+.unassignedRow + .unassignedRow, .unassignedItem + .unassignedItem > .unassignedRow { border-top: 1px solid var(--dsw-border-subtle); }
 button.unassignedRow { cursor: pointer; }
 button.unassignedRow:hover { background: var(--dsw-state-hover); }
 .unassignedName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

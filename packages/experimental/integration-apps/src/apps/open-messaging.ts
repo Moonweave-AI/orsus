@@ -3,9 +3,10 @@
 import { randomUUID } from 'node:crypto'
 import { basicAuth, clip, defineApp, operation, tokenAuth } from '@moonweaveai/orsus-experimental-integrations/define'
 import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
-import type { AppContext, AppDefinition, AuthField, LocalText } from '@moonweaveai/orsus-experimental-integrations/types'
+import type { AppContext, AppDefinition, AppEvent, AuthField, LocalText } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
+import { buildInboundEvent, readChatWebhook } from './messaging-protocol.ts'
 
 const label = (en: string, zh: string): LocalText => ({ en, zh })
 const field = (key: string, name: LocalText, placeholder: string): AuthField => ({ key, label: name, kind: 'text', placeholder })
@@ -94,34 +95,63 @@ function gateway(kind: keyof typeof links): AppDefinition {
         async run(context) { return { data: [await room(context)] } },
       }),
       operation({
+        id: 'contacts.list', title: label('Room members', '房间成员'), effect: 'read', input: empty,
+        description: 'List joined members of the connected ' + name + ' room via Matrix Client-Server API.',
+        async run(context) {
+          const { roomId } = await room(context)
+          const res = await context.http.json(
+            z.object({ joined: z.record(z.string(), z.object({ display_name: z.string().nullish() })) }),
+            { path: '_matrix/client/v3/rooms/{roomId}/joined_members', params: { roomId } },
+          )
+          return {
+            data: Object.entries(res.joined).slice(0, context.maxItems).map(([userId, info]) => ({
+              id: userId, name: info.display_name || userId,
+            })),
+          }
+        },
+      }),
+      operation({
         id: 'messages.list', title: label('Read messages', '读取消息'), effect: 'read',
-        description: 'Read one backwards page from the connected room. Pass next as from to continue, including on an empty filtered page.',
+        description: 'Read one backwards page from the connected room (all Matrix message types). Pass next as from to continue, including on an empty filtered page.',
         input: z.strictObject({ from: id.optional() }),
         async run(context, { from }) {
           const { roomId } = await room(context)
           const page = await context.http.json(z.object({
             end: id.nullish(),
             chunk: z.array(z.object({
-              type: id, event_id: id, sender: id, origin_server_ts: z.number(), content: z.object({ body: z.string().optional() }),
+              type: id, event_id: id, sender: id, origin_server_ts: z.number(),
+              content: z.object({ body: z.string().optional(), msgtype: z.string().optional() }),
             })).max(context.maxItems),
           }), {
             path: '_matrix/client/v3/rooms/{roomId}/messages', params: { roomId },
             query: { dir: 'b', from, limit: context.maxItems, filter: JSON.stringify({ types: ['m.room.message'] }) },
           })
           if (page.end !== undefined && page.end === from) badAnswer()
-          const messages = page.chunk.flatMap(event => event.type === 'm.room.message' && event.content.body !== undefined
-            ? [{ id: event.event_id, sender: event.sender, at: event.origin_server_ts, body: clip(event.content.body) }] : [])
+          const messages = page.chunk.flatMap((event) => {
+            if (event.type !== 'm.room.message') return []
+            const kind = event.content.msgtype ?? 'm.text'
+            const rawBody = event.content.body ?? (kind !== 'm.text' ? `[${kind}]` : undefined)
+            if (rawBody === undefined) return []
+            return [{ id: event.event_id, sender: event.sender, at: event.origin_server_ts, body: clip(rawBody) }]
+          })
           return { data: { messages, next: page.end ?? null }, more: page.end != null }
         },
       }),
       operation({
         id: 'messages.send', title: label('Send message', '发送消息'), effect: 'send',
-        description: 'Send one plain text message to the exact address returned by rooms.list. Requires an unencrypted room.',
-        input: z.strictObject({ address: id, body: text }),
-        preview: input => name + ' · ' + input.address + '\n\n' + input.body,
+        description: 'Send one plain text message to the exact address returned by rooms.list (accepts `address`/`body` or `chat`/`text`). Requires an unencrypted room.',
+        input: z.strictObject({
+          address: id.optional(),
+          chat: id.optional(),
+          body: text.optional(),
+          text: text.optional(),
+        }).refine(input => (input.address !== undefined || input.chat !== undefined) && (input.body !== undefined || input.text !== undefined), 'Provide destination and message body'),
+        preview: input => name + ' · ' + (input.address ?? input.chat ?? '') + '\n\n' + (input.body ?? input.text ?? ''),
         async run(context, input) {
           const target = await room(context)
-          if (input.address !== target.address) invalid('Select the connected room address.', '请选择已连接的房间地址。')
+          const dest = input.address ?? input.chat ?? ''
+          const content = input.body ?? input.text ?? ''
+          if (dest !== target.address && dest !== target.roomId) invalid('Select the connected room address.', '请选择已连接的房间地址。')
           const params = { roomId: target.roomId }
           const state = await context.http.json(z.array(z.object({ type: id })).nonempty(), {
             path: '_matrix/client/v3/rooms/{roomId}/state', params,
@@ -129,16 +159,67 @@ function gateway(kind: keyof typeof links): AppDefinition {
           if (state.some(event => event.type === 'm.room.encryption')) invalid('Encrypted rooms are unsupported.', '暂不支持加密房间。')
           const result = await delivery(context.http.json(z.object({ event_id: id }), {
             method: 'PUT', path: '_matrix/client/v3/rooms/{roomId}/send/m.room.message/{txn}',
-            params: { ...params, txn: randomUUID() }, json: { msgtype: 'm.text', body: input.body },
+            params: { ...params, txn: randomUUID() }, json: { msgtype: 'm.text', body: content },
           }))
           return { data: { address: target.address, eventId: result.event_id } }
         },
       }),
     ],
+    events: {
+      triggers: [{
+        id: 'message.received',
+        title: label(`New ${name} message`, `收到 ${name} 新消息`),
+        fields: { chat: label('Room', '房间'), text: label('Message', '消息内容'), author: label('Sender', '发送人'), messageId: label('Event ID', '事件 ID') },
+      }],
+      webhook: readChatWebhook(name),
+      async poll(context, cursor) {
+        const target = await room(context)
+        const page = await context.http.json(z.object({
+          chunk: z.array(z.object({
+            type: id, event_id: id, sender: id, origin_server_ts: z.number(),
+            content: z.object({ body: z.string().optional(), msgtype: z.string().optional() }),
+          })),
+        }), {
+          path: '_matrix/client/v3/rooms/{roomId}/messages', params: { roomId: target.roomId },
+          query: { dir: 'b', limit: 30, filter: JSON.stringify({ types: ['m.room.message'] }) },
+        })
+        const prev = cursor ? z.object({ keys: z.array(z.string()) }).safeParse(JSON.parse(cursor)) : undefined
+        const isSeed = prev === undefined || !prev.success
+        const seen = new Set(prev?.success ? prev.data.keys : [])
+        const nextKeys: string[] = []
+        const emitted: AppEvent[] = []
+        for (const ev of [...page.chunk].reverse()) {
+          if (ev.type !== 'm.room.message') continue
+          nextKeys.push(ev.event_id)
+          if (isSeed || seen.has(ev.event_id)) continue
+          seen.add(ev.event_id)
+          const msgtype = ev.content.msgtype ?? 'm.text'
+          const bodyText = ev.content.body ?? `[${msgtype}]`
+          emitted.push(...buildInboundEvent({
+            id: `${kind}:${ev.event_id}`,
+            chat: target.address,
+            chatName: target.alias,
+            author: ev.sender,
+            text: bodyText,
+            messageType: msgtype,
+            at: ev.origin_server_ts,
+            messageId: ev.event_id,
+            group: true,
+          }))
+        }
+        const keys = [...new Set([...nextKeys, ...(prev?.success ? prev.data.keys : [])])].slice(0, 400)
+        return { events: emitted, cursor: JSON.stringify({ keys }) }
+      },
+    },
     presentation: {
-      accent, views: [{ id: 'rooms', operation: 'rooms.list', input: {}, title: rooms, empty: label('No room', '暂无房间') }],
+      accent,
+      views: [
+        { id: 'rooms', operation: 'rooms.list', input: {}, title: rooms, empty: label('No room', '暂无房间') },
+        { id: 'contacts', operation: 'contacts.list', input: {}, title: label('Members', '成员'), empty: label('No members', '暂无成员') },
+      ],
       results: {
         'rooms.list': { kind: 'items', title: 'address', details: ['alias', 'roomId'] },
+        'contacts.list': { kind: 'items', title: 'name', details: ['id'] },
         'messages.list': { kind: 'messages', rows: 'messages', author: 'sender', text: 'body', at: 'at' },
       },
       drafts: { 'messages.send': { kind: 'message', to: ['address'], text: 'body' } },
@@ -217,7 +298,7 @@ const metadata = (row: z.infer<typeof envelope>) => ({
 const jmapHelp = label('Use a JMAP mail account with API access. Sending requires submission access.', '使用支持 JMAP 的邮箱，发信需要提交邮件权限。')
 const mailboxes = label('Mailboxes', '邮箱文件夹')
 const jmap = defineApp({
-  id: 'jmap', name: 'JMAP', family: 'office', cost: 'free',
+  id: 'jmap', name: 'JMAP', family: 'office', cost: 'free', mark: 'jmap',
   summary: label('Read mail and submit plain text email over JMAP', '通过 JMAP 读取邮件和发送纯文本邮件'),
   server: { kind: 'self-hosted', placeholder: 'https://mail.example.org' },
   auth: [tokenAuth({ help: jmapHelp }), basicAuth({ help: jmapHelp })].map(auth => ({
@@ -365,7 +446,7 @@ async function status(context: AppContext) {
 }
 
 const apprise = defineApp({
-  id: 'apprise', name: 'Apprise', family: 'messages', cost: 'free',
+  id: 'apprise', name: 'Apprise', family: 'messages', cost: 'free', mark: 'apprise',
   summary: label('Check Apprise and notify one configured tag', '查看 Apprise 状态并向指定标签发送通知'),
   server: { kind: 'self-hosted', placeholder: 'https://notify.example.org' },
   auth: [{

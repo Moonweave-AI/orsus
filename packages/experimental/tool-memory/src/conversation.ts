@@ -38,6 +38,8 @@ export interface ConversationMemorySpec {
   readonly recallLimit: number
   /** Estimated tokens the recalled block may use. */
   readonly recallTokenBudget: number
+  /** Longest a step waits for recall, in milliseconds; after one runs out, the rest of that turn goes without memory. */
+  readonly recallBudgetMs: number
 }
 
 /** Host capabilities the every-turn memory controller uses. */
@@ -89,6 +91,8 @@ export function claimedPromptText(messages: readonly UserMessage[]): string | un
 export class ConversationMemory {
   private readonly turns = new WeakMap<Session, SessionEvent[]>()
   private readonly pending = new Set<Promise<void>>()
+  /** Sessions whose running turn goes without memory because a recall did not answer in time. */
+  private readonly overdue = new WeakSet<Session>()
   private accepting = true
 
   constructor(private readonly spec: ConversationMemorySpec, private readonly deps: ConversationMemoryDeps) {}
@@ -99,6 +103,7 @@ export class ConversationMemory {
    * @param event - the appended event.
    */
   observe(session: Session, event: SessionEvent): void {
+    if (event.type === 'turn/end') this.overdue.delete(session)
     const retainTurn = this.spec.retainTurn
     if (!this.accepting || retainTurn === undefined || session.header.parentSession !== undefined) return
     if (event.type === 'turn/start') {
@@ -126,9 +131,22 @@ export class ConversationMemory {
     const decision = await next()
     if (decision.kind === 'reject' || step.signal.aborted || !this.accepting || !this.spec.recall
       || step.agent.session.header.parentSession !== undefined) return decision
+    const { session } = step.agent
     const query = claimedPromptText(step.messages)
-    if (query === undefined) return decision
-    const recalled = await unlessAborted(this.recall(step.agent.session, query), step.signal)
+    if (query === undefined || this.overdue.has(session)) return decision
+    const budget = AbortSignal.timeout(this.spec.recallBudgetMs)
+    const signal = AbortSignal.any([step.signal, budget])
+    let recalled = await unlessAborted(this.recall(session, query, signal), signal)
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- The step can be aborted while recall is awaited.
+    if (step.signal.aborted) return decision
+    if (budget.aborted) {
+      this.overdue.add(session)
+      this.deps.warn(`Memory recall did not answer within ${this.spec.recallBudgetMs} ms; this turn goes on without it.`, budget.reason)
+      recalled = {
+        text: `[memory] Memory did not answer within ${this.spec.recallBudgetMs / 1000} s. This turn goes on without recalled memory.`,
+        trust: 'internal',
+      }
+    }
     if (recalled === undefined) return decision
     const { text, trust } = recalled
     return {
@@ -162,10 +180,10 @@ export class ConversationMemory {
     await retainTurn(conversationScope(caller.canonical), session.id, sources)
   }
 
-  private async recall(session: Session, query: string): Promise<Recalled | undefined> {
+  private async recall(session: Session, query: string, signal: AbortSignal): Promise<Recalled | undefined> {
     try {
       const caller = await this.deps.resolveCaller(session)
-      if (caller === undefined) return undefined
+      if (caller === undefined || signal.aborted) return undefined
       const bundle = await this.deps.memory().compileLayered({
         ...caller.scopeInput,
         query,
@@ -173,10 +191,13 @@ export class ConversationMemory {
         tokenBudget: this.spec.recallTokenBudget,
         recordUse: false,
         includeProcedures: true,
+        signal,
+        deadlineMs: this.spec.recallBudgetMs,
       })
       const text = formatCompiledMemoryPrompt(bundle)
       return text === '' ? undefined : { text, trust: bundle.trustFloor === 'untrusted' ? 'untrusted' : 'internal' }
     } catch (error) {
+      if (signal.aborted) return undefined
       this.deps.warn('Memory recall failed; the step continues without recalled memory.', error)
       return undefined
     }

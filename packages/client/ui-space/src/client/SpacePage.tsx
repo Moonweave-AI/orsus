@@ -277,7 +277,7 @@ export function SpacePage({
     snapshot === null || page === undefined ? [] : (snapshot.referenceSources ?? []).filter(item => item.toPageId === page.id)
   const revision = snapshot?.revisions.find(item => item.id === page?.headRevisionId)
   const isDatabase = page?.organizationRole === 'database'
-  const databaseDescription = isDatabase ? revision?.text?.split(/\r?\n/).find(line => line.trim() !== '')?.trim() : undefined
+  const databaseDescription = isDatabase ? (revision?.text ?? revision?.preview)?.split(/\r?\n/).find(line => line.trim() !== '')?.trim() : undefined
   const audience = snapshot?.pageMeta.find(item => item.pageId === page?.id)?.audience ?? 'space'
   const pageId = page?.id
   const publicLinkActions = useMemo(() => pageId === undefined || publicLinks === undefined
@@ -902,6 +902,9 @@ export function SpacePage({
                             <iframe className={css.preview} sandbox="" title={page.title} srcDoc={screen.body.text} />
                           )}
                         </>
+                      ) : revision?.bodyOmitted === true ? (
+                        // An editor over an unread body would save the page as empty.
+                        <p role="status">{t('page.loadingBody')}</p>
                       ) : (
                         <SpaceDocumentEditor
                           key={`document-editor:${page.id}`}
@@ -952,6 +955,7 @@ export function SpacePage({
                           onComment={(text, blockId, selection) => { void beginComment(blockId || text, 'block', selection) }}
                           renderEmbed={(block, onChange) => (
                             <SpaceDocumentBlock key={`${screen.actorId}:${block.id}`} loadContentReferences={loadContentReferences}
+                              onLoadSource={(sourcePageId) => { void store.loadPageBody(sourcePageId) }}
                               resolveContentReference={resolveAuthorizedReference} referenceRevisions={referenceRevisions}
                               referenceDetails={referenceDetails} onOpenReference={openContentReference}
                               referenceIdentities={snapshotAgents.map(member => ({ pageId: member.pageId, sessionId: member.sessionId,
@@ -2524,8 +2528,17 @@ export function TurnFiles({
   turn,
   useSpace,
   openPage,
+  actions,
 }: PropsRuntime<'conversation.chat.turnTail'> & SpaceInjected) {
   const snapshot = useSpace(value => value).snapshot
+  // The diff reads the cited revision and its predecessor, whose bodies a snapshot view leaves out.
+  const cited = new Set(snapshot?.citations.filter(item => item.sessionId === sessionId).map(item => item.revisionId))
+  const unread = snapshot?.revisions.filter(row => cited.has(row.id))
+    .flatMap(row => [row, ...snapshot.revisions.filter(other => other.id === row.predecessorId)])
+    .filter(row => row.bodyOmitted === true).map(row => row.id).join('\n') ?? ''
+  useEffect(() => {
+    if (unread !== '') void actions.loadRevisionBodies(unread.split('\n'))
+  }, [actions, unread])
   if (snapshot === null) return null
   const start = turn.start?.seq
   const end = turn.end?.seq
@@ -2548,6 +2561,7 @@ export function TurnFiles({
         const previous = current?.predecessorId == null
           ? undefined
           : snapshot.revisions.find(revision => revision.id === current.predecessorId)
+        if (current?.bodyOmitted === true || previous?.bodyOmitted === true) return []
         return [
           [
             page.id,

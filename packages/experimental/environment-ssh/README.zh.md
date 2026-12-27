@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时选择
 
-当智能体或工作会话需要一台可达的 POSIX 主机（例如 GPU 服务器或构建机）作为其持久计算机，并通过与容器提供方相同的 `ctx.environments` 租约使用它时，选择本包。静态别名需要预装辅助程序。使用 `aliases: []` 时，可导入具体的 OpenSSH 别名或保存配置。测试前请向服务器管理员核对主机密钥并将其写入 OpenSSH 的 known_hosts。认证可用 SSH 代理、本地私钥路径及所需口令，或密码。修改主机、端口、用户或认证方式会清除继承的凭据。先测试连接，浏览并选定远端工作区绝对路径，再绑定会话。首次租用时会在安装了 Node 的主机上部署辅助程序。运行命令还需要 SSH 流转发，探测成功并不能确认命令可执行。
+当智能体或工作会话需要一台可达的 POSIX 主机（例如 GPU 服务器或构建机）作为其持久计算机，并通过与容器提供方相同的 `ctx.environments` 租约使用它时，选择本包。静态别名需要预装辅助程序。使用 `aliases: []` 时，可导入具体的 OpenSSH 别名或保存配置。对本机未知的服务器，`testConnection` 在 `hostKey` 中返回密钥类型和 SHA-256 指纹；请与服务器管理员核对后，将其作为 `trustFingerprint` 传回，密钥即写入 OpenSSH 的 known_hosts。以 `remember: false` 保存的密码或口令只保留在内存中，直到主机进程结束；不重新提交秘密而只修改 `remember`，会把已保存的秘密在内存与凭据保管库之间转移。认证可用 SSH 代理、本地私钥路径及所需口令，或密码。修改主机、端口、用户或认证方式会清除继承的凭据。先测试连接，浏览并选定远端工作区绝对路径，再绑定会话。首次租用时会部署辅助程序；主机上没有 Node.js 时，先把固定版本的 Node.js（保存在本机 `$ORSUS_HOME` 下）带过去。`listProfiles()` 在 `setup` 中报告当前步骤，`cancelConnection()` 可取消，`limit` 说明主机只能访问文件的原因。运行命令还需要 SSH 流转发，探测成功并不能确认命令可执行。已保存的密码或口令只属于一个配置及其用户、主机、端口和密钥文件，改动其中任何一项都需要重新输入。调用方从不指定凭据库条目：带 `credentialRef` 的请求会以 `ssh-profiles/secret-reference-refused` 拒绝。
 
 挂载存储时，Host 会从 `$ORSUS_HOME/ssh-profiles.json` 导入缺失的配置，保留数据库中已有的同 ID 记录，写入成功后归档 JSON 文件。设置 `profilesJsonPath` 可单独使用指定 JSON 文件。过期的探测结果不会恢复已删除的配置或将已修改的配置标为健康。
 
@@ -81,7 +81,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 **GPU 主机与集群。** 指向 GPU 服务器的别名声明其 `gpus` 供给，其上的环境请求不超过该值的数量；该数量是工作的上限，不是预留也不是设备过滤，设备由智能体所运行的命令自行选择（`CUDA_VISIBLE_DEVICES`）。指向集群调度器（Ray、Nomad、Slurm）头节点的别名把 `gpus` 保持为 0 或节点自身持有的数量，并用调度器自己的命令提交集群工作，例如 `ray job submit --no-wait`；GPU 工作由调度器安排。在环境中以后台任务启动的命令，在智能体的环境租约持续期间保持运行，智能体的绑定在其整个生命周期内持有租约，因此之后的轮次可用 `job_output` 收取其输出。释放最后一个租约后，环境在 `idleSuspendMinutes` 之后挂起，并结束其在主机上仍在运行的任务。
 
-配置档案服务的 `listConfigHosts()` 返回用户 SSH 配置中的主机名。
+配置档案服务的 `listConfigHosts()` 返回用户 SSH 配置中的主机名。 它会展开 `Include`。从该文件导入的配置按别名连接，因此系统自带的 OpenSSH 客户端会应用整个主机条目，并使用本人的代理与 known_hosts；设置了 `sshConfigPath` 时改读该文件。条目中的端口转发与 `RemoteCommand` 不会使用。修改此类配置的主机、端口、用户、密钥或跳板机后，它变为手动配置。会话绑定失败时返回 `ssh-profiles/connect-failed`，并附带 SSH 客户端的原文。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

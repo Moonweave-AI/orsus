@@ -1,4 +1,4 @@
-import type { NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
+import { sandboxRisk, type NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
 import { describe, expect, it } from 'vitest'
 import { setup, type Host } from './harness.ts'
 
@@ -45,6 +45,9 @@ describe('inbox kind', () => {
     const actor = host.human(host.owner)
     const id = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'bash', arguments: 'ls' }, risk: { level: 'medium', tier: 2, sandboxMode: 'read-only', note: 'Reads files' } as never })
     expect(host.domain.get('inbox', id as never, actor)).toMatchObject({ repeatable: true, capability: 'bash', risk: { level: 'medium', tier: 2, note: 'Reads files' }, toolCall: { toolName: 'bash', arguments: 'ls', sessionId: 'sess-1' }, consequence: 'Reads files' })
+    expect(host.domain.get('inbox', id as never, actor)?.['risk']).not.toHaveProperty('sandboxMode')
+    const noted = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'bash' }, risk: sandboxRisk('read-only') })
+    expect(host.domain.get('inbox', noted as never, actor)?.['risk']).toMatchObject({ sandboxMode: 'read-only' })
     const high = await post(host, { kind: 'approval', toolCall: { sessionId: 'sess-1' as never, toolName: 'rm' }, risk: { level: 'high', sandboxMode: 'danger-full-access', note: 'Deletes' } as never })
     expect(host.domain.get('inbox', high as never, actor)?.['repeatable']).toBe(true)
     const plain = await post(host, { kind: 'approval' })

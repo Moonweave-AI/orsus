@@ -53,6 +53,7 @@ import type {
   QualifiedNamespace,
   RawPassageRecord,
   RetainCheckpoint,
+  RetainDerivationFailure,
   RetainSessionSourceSummary,
   SourceKind,
   SourceRef,
@@ -382,6 +383,8 @@ export interface RetainDeps extends EmbeddingDependencies {
   readonly now?: () => Date
   /** Speaker id under which the local owner writes in chats. */
   readonly localOwnerSpeaker?: ((namespace: QualifiedNamespace) => string | undefined) | undefined
+  /** Time until the hourly model limit admits another request; zero when it does now. */
+  readonly modelBlockedForMs?: (() => number) | undefined
 }
 
 function formatIsoMinute(iso: string | null): string {
@@ -1366,6 +1369,67 @@ export async function flushSessionMemCells(
       Math.min(windows.length, deps.config.retain.max_parallel_windows),
     )
   })
+}
+
+/**
+ * Organise again the intervals whose derivation was given up, oldest first. An interval leaves the list once
+ * every part of it is organised or none of its messages remain. The sweep stops at the first interval the
+ * model cannot be asked about.
+ * @param baseDeps - Retain dependencies.
+ * @param principal - Trusted maintenance service with read and write grants for the scopes to retry.
+ * @returns How many intervals were organised, how many were rejected again, and why the sweep stopped early.
+ */
+export async function retryRejectedPieces(
+  baseDeps: RetainDeps,
+  principal: PrincipalContext,
+): Promise<{
+  readonly organised: number
+  readonly rejected: number
+  readonly stopped?: RetainDerivationFailure['code']
+}> {
+  const { tenant_id: tenantId } = principal
+  const { storage } = baseDeps
+  const limit = baseDeps.config.maintenance.max_replay_jobs_per_run
+  const pieces = (await storage.listRejectedPieces?.(tenantId, limit) ?? [])
+    .filter(piece => principal.writable_namespaces.includes(piece.namespace))
+  if (pieces.length === 0) return { organised: 0, rejected: 0 }
+  const deps = await pinEmbeddingOperation(baseDeps, tenantId)
+  let organised = 0
+  let rejected = 0
+  for (const piece of pieces) {
+    const { namespace, session_id: sessionId } = piece
+    authorizeNamespace(principal, namespace, 'write')
+    const failure = await deps.buffer.runSerializedForSession(tenantId, namespace, sessionId, async () => {
+      const state = await storage.getScopeState(tenantId, namespace)
+      const loaded = await excludeCancelledRetainObservations(storage, tenantId, namespace, (
+        await storage.listSessionObservations(tenantId, namespace, sessionId, piece.seq_start, piece.seq_end - piece.seq_start + 1)
+      ).filter(observation => observation.sequence <= piece.seq_end))
+      if (loaded.length > 0) {
+        const nowIso = (deps.now ?? (() => new Date()))().toISOString()
+        const { unitsByObsId, storedPassagesById } = await loadExtractionDiscourseUnits(deps, tenantId, namespace, loaded, nowIso)
+        const windows = partitionExtractionWindows(loaded, unitsByObsId, [], deps.config.retain)
+        const summaries = await storage.listV9Syntheses(tenantId, [namespace], 'scope_rolling_summary')
+        const fence = { expected_scope_epoch: state.deletion_epoch, expected_acl_version: state.acl_version }
+        const outcomes = await runParallelWindowExtraction(deps, {
+          tenant_id: tenantId, namespace, session_id: sessionId, windows,
+          stored_passages_by_id: storedPassagesById, rolling_summary: summaries[0]?.summary_text ?? '', ...fence,
+        })
+        const reconciled = await reconcileExtractedWindowsSequentially(deps, {
+          tenant_id: tenantId, namespace, session_id: sessionId, outcomes, initial_checkpoint: null, replay: true, ...fence,
+        })
+        if (reconciled.derivation_failure !== undefined) return reconciled.derivation_failure.code
+        if (reconciled.unresolved_transition_count > 0) {
+          rejected += 1
+          return undefined
+        }
+      }
+      await storage.closeRejectedPiece?.(tenantId, piece.job_id)
+      organised += 1
+      return undefined
+    })
+    if (failure !== undefined) return { organised, rejected, stopped: failure }
+  }
+  return { organised, rejected }
 }
 
 /**

@@ -16,7 +16,14 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import {
+  answeredError,
+  classifyStartFailure,
+  createOutputTail,
   createPosixPauseController,
+  DEFAULT_START_TIMEOUT_MS,
+  startDeadline,
+  withErrorOutput,
+  type StartFailureCategory,
   resolveExecutableOnPath,
   settleRunResult,
   subprocessRunHandle,
@@ -99,13 +106,21 @@ type CodexFailureStage =
   | 'process'
   | 'teardown'
 
-type CodexFailureCategory = CodexWireFailureFacts['category'] | 'process'
+type CodexFailureCategory =
+  | CodexWireFailureFacts['category']
+  | StartFailureCategory
+  | 'configuration'
+  | 'process'
 
 interface CodexFailureFacts {
   readonly stage: CodexFailureStage
   readonly category: CodexFailureCategory
   readonly httpStatus?: number | undefined
   readonly outcome?: SubprocessOutcome | undefined
+  /** Operating-system code of a failed launch. */
+  readonly code?: string | undefined
+  /** Last lines of the program's error output, without secrets. */
+  readonly output?: string | undefined
 }
 
 function failureDiagnostic(facts: CodexFailureFacts): string {
@@ -120,11 +135,12 @@ function failureDiagnostic(facts: CodexFailureFacts): string {
   const processFields = [
     ['exit code', facts.outcome?.exitCode],
     ['signal', facts.outcome?.signal],
+    ['code', facts.code],
   ] as const
   for (const [label, value] of processFields) {
     if (value !== null && value !== undefined) fields.push(`${label}: ${value}`)
   }
-  return `Product subagent failure (${fields.join('; ')})`
+  return withErrorOutput(`Product subagent failure (${fields.join('; ')})`, facts.output)
 }
 
 class CodexRunFailure extends Error {
@@ -140,16 +156,36 @@ class CodexRunFailure extends Error {
   }
 }
 
+/** A program that could not be launched never ran, whatever the launch error looks like. */
+function launchFailureOf(error: unknown): ReturnType<typeof classifyStartFailure> {
+  const failure = classifyStartFailure({ error })
+  return failure.category === 'unknown' ? { category: 'process-start' } : failure
+}
+
 /**
- * Hide an unpublished Host failure behind fixed safe startup facts.
+ * Report a working folder that the app-server cannot start in.
  * @param cause Original Host failure retained for internal diagnostics.
  * @returns A startup failure whose message contains only fixed safe facts.
  */
 export function codexStartupFailure(cause: unknown): Error {
   return new CodexRunFailure({
     stage: 'initialize',
-    category: 'unknown',
+    category: 'configuration',
   }, cause)
+}
+
+/**
+ * Whether the `@openai/codex` package on disk has the program for this computer. A packaged application leaves it
+ * out: Orsus then runs only the Codex the person installed.
+ * @returns `false` when the bundled wrapper could not start anything.
+ */
+export function bundledCodexAvailable(): boolean {
+  try {
+    createRequire(codexPackageJsonPath).resolve(`@openai/codex-${process.platform}-${process.arch}/package.json`)
+    return true
+  } catch (_platformPackageAbsent) {
+    return false
+  }
 }
 
 /**
@@ -187,6 +223,10 @@ export interface CodexRunSpec {
   readonly env: Record<string, string>
   /** Subprocess termination grace passed to the shared managed-range owner. */
   readonly disposeGraceMs: number
+  /** Time allowed for `initialize` and `thread/start`; {@link DEFAULT_START_TIMEOUT_MS} when omitted. */
+  readonly startTimeoutMs?: number
+  /** Test replacement for {@link bundledCodexAvailable}. */
+  readonly bundledAvailable?: () => boolean
   /** Shared subprocess service spawn operation. */
   readonly spawn: (spec: SubprocessSpawnSpec) => SubprocessHandle
   /** Optional harness identifier attached to normalized {@link HarnessRunEvent} emissions. */
@@ -278,10 +318,15 @@ export async function startCodexRun(
     throw new Error('subagent-codex: request was aborted before app-server startup')
   }
 
+  const argv = codexAppServerArgv({ ...process.env, ...spec.env }, spec.executable)
+  if (argv[1] === CODEX_PACKAGE_BIN && !(spec.bundledAvailable ?? bundledCodexAvailable)()) {
+    throw new CodexRunFailure({ stage: 'initialize', category: 'not-installed' })
+  }
+
   let child: SubprocessHandle
   try {
     child = spec.spawn({
-      argv: codexAppServerArgv({ ...process.env, ...spec.env }, spec.executable),
+      argv,
       cwd: spec.cwd,
       stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       graceMs: spec.disposeGraceMs,
@@ -290,7 +335,7 @@ export async function startCodexRun(
   } catch (error: unknown) {
     throw new CodexRunFailure({
       stage: 'initialize',
-      category: 'unknown',
+      ...launchFailureOf(error),
     }, thrown(error))
   }
 
@@ -308,8 +353,10 @@ export async function startCodexRun(
       ...spec.threadParams === undefined ? {} : { threadParams: spec.threadParams },
     },
   )
+  const stderrTail = createOutputTail()
   const onStderr = (chunk: Buffer | string): void => {
     const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
+    stderrTail.push(bytes)
     try {
       // Synchronous fd forwarding preserves byte order without owning a
       // backpressure queue. A slow host sink can block this event-loop turn.
@@ -342,21 +389,24 @@ export async function startCodexRun(
   }
 
   let processFailureFacts: CodexFailureFacts | undefined
+  let launchFailure: Error | undefined
   const processFailure: Promise<never> = child.done.then<never>(
     (outcome) => {
       processFailureFacts = {
         stage: 'process',
         category: 'process',
         outcome,
+        output: stderrTail.text(),
       }
       throw new CodexRunFailure(processFailureFacts)
     },
     (error: unknown) => {
+      launchFailure = thrown(error)
       processFailureFacts = {
         stage: 'process',
-        category: 'unknown',
+        ...launchFailureOf(error),
       }
-      throw new CodexRunFailure(processFailureFacts, thrown(error))
+      throw new CodexRunFailure(processFailureFacts, launchFailure)
     },
   )
   // A normal post-result dispose also closes the process. Keep its expected
@@ -374,25 +424,41 @@ export async function startCodexRun(
   request.signal.addEventListener('abort', onAbort, { once: true })
 
   let startupStage: 'initialize' | 'thread-start' = 'initialize'
+  const deadline = startDeadline(request.signal, spec.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS)
   try {
     wire.start()
-    await Promise.race([wire.initialize(request.signal), processFailure])
+    await Promise.race([wire.initialize(deadline.signal), processFailure])
     startupStage = 'thread-start'
-    await Promise.race([wire.startThread(spec.cwd, request.signal), processFailure])
+    await Promise.race([wire.startThread(spec.cwd, deadline.signal), processFailure])
+    deadline.clear()
   } catch (error: unknown) {
+    deadline.clear()
+    const timedOut = deadline.expired()
     request.signal.removeEventListener('abort', onAbort)
     const cancelledBeforeCleanup = runAbort.signal.aborted
-    if (!(error instanceof CodexRunFailure) && !cancelledBeforeCleanup) {
-      // Node reports stdout EOF before the child close that owns its outcome.
-      // Let an already-exiting process publish those facts before rollback.
+    const answered = answeredError(error)
+    if (!(error instanceof CodexRunFailure) && !cancelledBeforeCleanup && !timedOut && answered === undefined) {
+      // The pipes close before the exit status or the launch error arrives, on Windows through a separate
+      // runner process. Wait for it, within the termination grace, so the failure can name it.
       await new Promise<void>((resolve) => { setImmediate(resolve) })
+      if (processFailureFacts === undefined && wire.disconnected()) {
+        try {
+          await child.waitForExit(AbortSignal.timeout(Math.ceil(spec.disposeGraceMs)))
+          await child.done
+        } catch (_reportedByProcessFailure) {
+          // A rejected launch is recorded by the `processFailure` handler.
+        }
+      }
     }
+    const outcome = error instanceof CodexRunFailure ? error.facts.outcome : processFailureFacts?.outcome
+    const output = stderrTail.text()
     const failure = new CodexRunFailure({
       stage: startupStage,
-      category: 'unknown',
-      outcome: error instanceof CodexRunFailure
-        ? error.facts.outcome
-        : processFailureFacts?.outcome,
+      ...launchFailure === undefined || timedOut
+        ? classifyStartFailure({ error, outcome, output, timedOut })
+        : launchFailureOf(launchFailure),
+      outcome,
+      output: [answered, output].filter(part => part !== undefined && part !== '').join('\n'),
     }, thrown(error))
     try {
       await disposeProcess()

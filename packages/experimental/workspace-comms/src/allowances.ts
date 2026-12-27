@@ -94,7 +94,7 @@ export async function grantSettled(c: CommsContext, settled: SettledApproval): P
     await c.domain.table('allowance_unstored').put(settled.itemId, true)
     // The decision was already announced; without a new revision a client that read the item then keeps that copy.
     const { spaceId } = settled.actor
-    c.workspace.announce(spaceId, [bumpPatch(c, INBOX_KIND, settled.itemId, 'put', spaceId)])
+    c.workspace.announce(spaceId, [bumpPatch(c, INBOX_KIND, settled.itemId)])
     return undefined
   }
   return c.allowances.grant({

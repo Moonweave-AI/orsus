@@ -8,7 +8,8 @@
  *   `PostMessageW`, Tier 3 `SendInput` stamped with `dwExtraInfo = BigInt(config.syntheticEventTag)`
  *   plus tracked held mouse buttons and modifier virtual-key codes for `releaseHeldInputs()`.
  * - Pre-dispatch UIA `IsPassword` / `PasswordBox` refusal (`SECURE_FIELD_REFUSED`) and UIPI
- *   elevated-window detection (`PERMISSION_DENIED` / `UIPI_ELEVATED_TARGET`).
+ *   elevated-window detection (`TARGET_ELEVATED` / `UIPI_ELEVATED_TARGET`). Windows has no
+ *   capture or input permission, so no Windows state raises `PERMISSION_DENIED`.
  * - Activity and display change subscriptions for takeover and cached frame invalidation.
  * @module @moonweaveai/orsus-experimental-computer-use-host-screen/drivers/windows
  */
@@ -34,8 +35,10 @@ import {
   type EncodedCrop,
   type HostScreenCapabilities,
   type HostScreenDriver,
+  type HostScreenErrorCode,
   type HostScreenImageFormat,
   type HostScreenPermissions,
+  type HostScreenProblem,
   type HostScreenTargetInspection,
   type PersonInputHandler,
   type ReleasedHeldInputs,
@@ -49,6 +52,7 @@ import {
   isWindowsCaptureExclusionSupported,
   isWindowsSecureField,
   keyNameToWin32VirtualKey,
+  MIN_WIN10_EXCLUDE_CAPTURE_BUILD,
   monitorToDisplayInfo,
   modifierToWin32VirtualKey,
   packWin32ClientPoint,
@@ -128,6 +132,16 @@ export {
   type WindowsUiaElementInfo,
   type WindowsWindowRecord,
 } from './win32-backend.ts'
+
+const WINDOWS_PROBLEMS = {
+  locked: 'The Windows desktop is not available: the screen is locked, a User Account Control prompt is open, or the remote session is disconnected. Unlock or reconnect, then check again.',
+  lockUnknown: 'Windows did not say whether the screen is locked, so Orsus does not capture or send input. Unlock the screen and check again, or restart Orsus.',
+  noDisplay: 'Windows reported no usable display. Connect or wake a monitor, or reconnect the remote desktop session, then check again.',
+  unsupported: `Screen capture needs Windows 10 version 2004 (build ${MIN_WIN10_EXCLUDE_CAPTURE_BUILD}) or later. Update Windows.`,
+  noAdapter: 'The Windows screen helper is incomplete in this installation. Reinstall Orsus.',
+  noAutomation: 'Windows UI Automation did not start, so controls cannot be inspected and typing is refused. Restart Orsus, and check whether security software blocks it.',
+  noActivity: 'Windows did not report keyboard and mouse activity, so Orsus cannot notice when you take over. Restart Orsus.',
+} as const
 
 const SYNTHETIC_TAG_PATTERN = /^0x[0-9a-fA-F]{1,16}$/
 const WIN32_ABSOLUTE_MAX = 65535
@@ -442,7 +456,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     if (resolvedHwnd === undefined) {
       return {
         blockedByUipi: true,
-        reason: 'The active window is unavailable. Please take over directly.',
+        blocker: 'no-window',
+        reason: 'There is no active window to receive the input. Select the target again or take over directly.',
         processElevated: processToken.elevated,
         processIntegrityLevel: processToken.integrityLevel,
         targetElevated: false,
@@ -453,7 +468,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     if (targetToken === undefined) {
       return {
         blockedByUipi: true,
-        reason: 'The window owner cannot be verified. Please take over directly.',
+        blocker: 'unverified',
+        reason: 'The window owner cannot be verified. The window may have closed. Take a new screenshot or take over directly.',
         processElevated: processToken.elevated,
         processIntegrityLevel: processToken.integrityLevel,
         targetHwnd: resolvedHwnd,
@@ -585,7 +601,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const candidate = await this.backend.inspectElementAtPoint(previous.x, previous.y, signal)
     if (!candidate?.hwnd || hwndKey(candidate.hwnd) !== hwndKey(this.lastTargetHwnd)
       || !this.lastTargetPid || candidate.pid !== this.lastTargetPid) {
-      throw new HostScreenDriverError('PERMISSION_DENIED', 'The intended window changed. Select the target again.')
+      throw new HostScreenDriverError('WINDOW_CHANGED', 'The intended window changed. Take a new screenshot and select the target again.')
     }
     return candidate
   }
@@ -631,7 +647,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     if (targetPoint !== undefined) {
       targetHwnd = targetElement?.hwnd ?? await this.backend.windowFromPoint(targetPoint.x, targetPoint.y, combined)
       if (targetHwnd === undefined) {
-        throw new HostScreenDriverError('PERMISSION_DENIED', 'The window at this point is unavailable. Select a visible target.')
+        throw new HostScreenDriverError('NO_WINDOW_AT_TARGET', 'There is no window at this point. Take a new screenshot and select a visible target.')
       }
     } else {
       const rememberedHwnd = this.config.preserveUserFocus ? this.lastTargetHwnd : undefined
@@ -639,13 +655,18 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     }
     const elevation = await this.assessTargetElevation(targetHwnd, combined)
     if (elevation.blockedByUipi) {
-      throw new HostScreenDriverError(
-        'PERMISSION_DENIED',
-        `UIPI_ELEVATED_TARGET: ${elevation.reason ?? 'Target window is elevated; please take over this step directly.'}`,
-      )
+      const reason = elevation.reason ?? 'Target window is elevated; please take over this step directly.'
+      switch (elevation.blocker) {
+        case 'no-window':
+          throw new HostScreenDriverError('NO_WINDOW_AT_TARGET', reason)
+        case 'unverified':
+          throw new HostScreenDriverError('TARGET_UNVERIFIED', reason)
+        default:
+          throw new HostScreenDriverError('TARGET_ELEVATED', `UIPI_ELEVATED_TARGET: ${reason}`)
+      }
     }
     if (keyboard && targetElement?.hwnd && (!targetElement.pid || targetElement.pid !== elevation.targetPid)) {
-      throw new HostScreenDriverError('PERMISSION_DENIED', 'Windows could not verify the keyboard target owner. Select it again.')
+      throw new HostScreenDriverError('TARGET_UNVERIFIED', 'Windows could not verify which program owns the keyboard target. Input stays refused. Select it again or type there yourself.')
     }
     const delivered = (tier: 1 | 2 | 3): DriverInputReceipt => {
       if (targetPoint && this.config.preserveUserFocus && (action.kind === 'click' || action.kind === 'setValue')) {
@@ -710,19 +731,37 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const combined = this.combineSignal(signal)
     this.assertNotDisposed()
     combined.throwIfAborted()
-    if (this.backend.fullDisplayAvailable === false) {
-      return { screenRecording: false, accessibility: false, listenEvent: false, sessionLocked: null }
-    }
-    const sessionLocked = await this.backend.isSessionLocked(combined)
-    const captureSupported = isWindowsCaptureExclusionSupported(this.buildInfo)
-    if (sessionLocked !== false) return { screenRecording: false, accessibility: false, listenEvent: false, sessionLocked }
-    const access = await this.backend.probeAccess?.(combined)
-    return {
-      screenRecording: captureSupported && (access?.screenRecording ?? true),
-      accessibility: access?.accessibility ?? true,
-      listenEvent: access?.listenEvent ?? true,
+    // Windows grants no capture or input permission: a false flag here always comes with its cause.
+    const stopped = (sessionLocked: boolean | null, code: HostScreenErrorCode, message: string): HostScreenPermissions => ({
+      screenRecording: false,
+      accessibility: false,
+      listenEvent: false,
       sessionLocked,
-    }
+      problem: { code, message, stopsCapture: true },
+    })
+    const captureSupported = isWindowsCaptureExclusionSupported(this.buildInfo)
+    if (!captureSupported) return stopped(null, 'CAPTURE_UNSUPPORTED', WINDOWS_PROBLEMS.unsupported)
+    if (this.backend.fullDisplayAvailable === false) return stopped(null, 'HELPER_UNAVAILABLE', WINDOWS_PROBLEMS.noAdapter)
+    const sessionLocked = await this.backend.isSessionLocked(combined)
+    if (sessionLocked === true) return stopped(true, 'SCREEN_LOCKED', WINDOWS_PROBLEMS.locked)
+    const access = await this.backend.probeAccess?.(combined)
+    const screenRecording = access?.screenRecording ?? true
+    const accessibility = access?.accessibility ?? true
+    const listenEvent = access?.listenEvent ?? true
+    const problem: HostScreenProblem | undefined = sessionLocked === null
+      ? { code: 'LOCK_STATE_UNKNOWN', message: WINDOWS_PROBLEMS.lockUnknown, stopsCapture: true }
+      : !screenRecording
+        ? {
+          code: 'DISPLAY_UNAVAILABLE',
+          message: access?.displayFailure === undefined ? WINDOWS_PROBLEMS.noDisplay : `${WINDOWS_PROBLEMS.noDisplay} (${access.displayFailure})`,
+          stopsCapture: true,
+        }
+        : !accessibility
+          ? { code: 'HELPER_UNAVAILABLE', message: WINDOWS_PROBLEMS.noAutomation, stopsCapture: false }
+          : !listenEvent
+            ? { code: 'HELPER_UNAVAILABLE', message: WINDOWS_PROBLEMS.noActivity, stopsCapture: false }
+            : undefined
+    return { screenRecording, accessibility, listenEvent, sessionLocked, ...(problem === undefined ? {} : { problem }) }
   }
 
   async restart(signal?: AbortSignal): Promise<void> {
@@ -1153,9 +1192,9 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
   }
 
   private async requireActiveDesktop(signal: AbortSignal): Promise<void> {
-    if (await this.backend.isSessionLocked(signal) !== false) {
-      throw new HostScreenDriverError('PERMISSION_DENIED', 'The interactive Windows desktop is unavailable. Unlock it and retry.')
-    }
+    const locked = await this.backend.isSessionLocked(signal)
+    if (locked === true) throw new HostScreenDriverError('SCREEN_LOCKED', WINDOWS_PROBLEMS.locked)
+    if (locked !== false) throw new HostScreenDriverError('LOCK_STATE_UNKNOWN', WINDOWS_PROBLEMS.lockUnknown)
   }
 
   private async assertKeyboardFocus(expected: WindowsUiaElementInfo | undefined, signal: AbortSignal): Promise<void> {
@@ -1165,7 +1204,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     }
     if (!expected?.pid || expected.pid !== focus.pid
       || (expected.hwnd && focus.hwnd && hwndKey(expected.hwnd) !== hwndKey(focus.hwnd))) {
-      throw new HostScreenDriverError('PERMISSION_DENIED', 'Keyboard focus moved. Select the intended input again.')
+      throw new HostScreenDriverError('FOCUS_MOVED', 'Keyboard focus moved. Select the intended input again.')
     }
   }
 
@@ -1173,7 +1212,10 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     signal?.throwIfAborted()
     const sent = await this.backend.sendInputs(records, signal)
     if (sent !== records.length) {
-      throw new HostScreenDriverError('PERMISSION_DENIED', 'Windows accepted ' + String(sent) + ' of ' + String(records.length) + ' input events.')
+      throw new HostScreenDriverError(
+        'INPUT_PARTIAL',
+        'Windows accepted ' + String(sent) + ' of ' + String(records.length) + ' input events. Check the window before repeating it; security software or a window running as administrator can block input.',
+      )
     }
   }
 

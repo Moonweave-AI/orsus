@@ -6,7 +6,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
-import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import { ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
 import { CHAT_REPLY_MODES, ChannelId, ChatMessageId, type ChatChannel, type ChatPreference } from '@moonweaveai/orsus-experimental-space-chat'
 import {
   EntityId, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
@@ -63,6 +63,43 @@ function peerOf(channel: ChatChannel, viewer: MemberRef): MemberRef {
   return channel.members.find(member => idOf(member) !== idOf(viewer)) ?? channel.members[0] as MemberRef
 }
 
+/**
+ * Active agents of a group, the lead first.
+ * @param c - communication context.
+ * @param channel - group channel.
+ * @returns the resident ids.
+ */
+export function activeAgents(c: CommsContext, channel: ChatChannel): ResidentId[] {
+  const lead = channel.group?.lead
+  const active = channel.members.flatMap(member =>
+    member.kind === 'agent' && !isRetired(c, member.resident) ? [member.resident] : [])
+  return [...active.filter(id => id === lead), ...active.filter(id => id !== lead)]
+}
+
+/**
+ * The agents a person's group message reaches when it mentions and names nobody. The group's reply rule decides: `all`
+ * reaches every agent, `mention` none, and `lead` one: the agent addressed alone last, else the one that spoke last,
+ * else the lead, else the first one.
+ * @param c - communication context.
+ * @param channel - group channel.
+ * @param viewer - member whose readable messages say who spoke last.
+ * @returns the resident ids, the lead first; empty in a group without active agents.
+ */
+export function unaddressedRecipients(c: CommsContext, channel: ChatChannel, viewer: MemberRef): ResidentId[] {
+  const active = activeAgents(c, channel)
+  if (channel.group?.replyMode === 'all') return active
+  if (channel.group?.replyMode === 'mention') return []
+  const sticky = active.find(id => id === c.floorController?.lastAddressedAgent(channel.id))
+  if (sticky !== undefined) return [sticky]
+  const messages = c.chat.messages(channel.id, viewer)
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (message === undefined || message.deleted !== undefined) continue
+    if (message.author.kind === 'agent' && active.includes(message.author.resident)) return [message.author.resident]
+  }
+  return active.slice(0, 1)
+}
+
 function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed: boolean): WorkspaceEntity {
   const dm = channel.scope.kind === 'dm'
   const peer = dm ? peerOf(channel, view.ref) : undefined
@@ -92,12 +129,16 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
   const activeWave = live ? c.activeWave?.(channel.id) : undefined
   const floorQueue = live ? c.floorQueue?.(channel.id) : undefined
   const maxMembers = c.chat.groupLimits().maxGroupRecipients + 1
+  const nextRecipients = live && !dm ? unaddressedRecipients(c, channel, view.ref) : undefined
+  const agentSessions = live ? agentSessionsOf(c, channel) : undefined
   return entityOf(c, GROUP_KIND, channel.id, {
     kind: dm ? 'dm' : 'group',
     name: group?.name ?? channel.topic ?? (peer === undefined ? channel.id : nameOf(c, idOf(peer))),
     members: channel.members.map(idOf),
     lead: group?.lead ?? (group?.humanLead !== undefined ? idOf(group.humanLead) : (!dm ? firstMember : undefined)),
     humanLead: group?.humanLead === undefined ? undefined : idOf(group.humanLead),
+    nextRecipients,
+    agentSessions,
     outcome: group?.outcome,
     by: group?.createdBy !== undefined ? idOf(group.createdBy) : (!dm ? firstMember : undefined),
     replyMode: group?.replyMode ?? (group === undefined ? undefined : 'lead'),
@@ -121,7 +162,18 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
     liveActivities: liveActivities.length === 0 ? undefined : plain(liveActivities),
     activeWave: activeWave === undefined ? undefined : plain(activeWave),
     floorQueue: floorQueue === undefined ? undefined : plain(floorQueue),
-  }, view.spaceId)
+  })
+}
+
+/** The Session in which each agent member answers in a conversation, by resident id. */
+function agentSessionsOf(c: CommsContext, channel: ChatChannel): Readonly<Record<string, string>> | undefined {
+  const topic = TopicKey(`chat:${channel.id}`)
+  const found = channel.members.flatMap((member) => {
+    if (member.kind !== 'agent') return []
+    const thread = c.residents.threads?.(member.resident).find(item => item.topicKey === topic)
+    return thread === undefined ? [] : [[member.resident, thread.sessionId] as const]
+  })
+  return found.length === 0 ? undefined : Object.fromEntries(found)
 }
 
 /** Channels one viewer reads as groups or direct messages, with deleted groups last. */
@@ -254,8 +306,15 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
     id: groupIdField,
     through: sk.optional(sk.entityRef('message', { aliases: ['messageId'] })),
   })
+  const conversationField = sk.entityRef(GROUP_KIND, { aliases: ['id', 'group', 'groupId', 'channel', 'channelId'] })
   const stopChannelAgentsInput = sk.object({
-    conv: sk.entityRef(GROUP_KIND, { aliases: ['id', 'group', 'groupId', 'channel', 'channelId'] }),
+    conv: conversationField,
+    resident: sk.optional(sk.string({ min: 1 })),
+  })
+  const continueRoundInput = sk.object({
+    conv: conversationField,
+    round: sk.string({ min: 1 }),
+    resident: sk.optional(sk.string({ min: 1 })),
   })
 
   const disposers = [
@@ -290,14 +349,14 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
               if (humanLead !== undefined) {
                 await guard(() => c.chat.updateGroup(channel.id, { humanLead: personRef(c, humanLead) as Extract<MemberRef, { kind: 'human' }> }, refOf(actor)))
               }
-              return { value: channel.id, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+              return { value: channel.id, patches: [putPatch(c, GROUP_KIND, channel.id)] }
             }
             const channel = await guard(() => c.chat.createChannel({
               scope: { kind: 'group', ref: `group-${randomUUID()}` },
               topic: input.name,
               members: [refOf(actor), ...people.map(person => personRef(c, person))],
             }))
-            return { value: channel.id, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: channel.id, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
           ...(useNativeGroup ? { inverse: (outcome: { readonly value: string }) => ({ action: 'deleteGroup', input: { id: outcome.value } }) } : {}),
         }
@@ -317,7 +376,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           text: { key: 'group.dm-opened', params: { name: nameOf(c, input.with) } },
           async apply() {
             const channel = await guard(() => c.chat.openDirect(refOf(actor), personRef(c, input.with)))
-            return { value: channel.id, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: channel.id, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
           ...(actor.kind === 'human'
             ? { inverse: (outcome: { readonly value: string }) => ({ action: 'setGroupPreference', input: { id: outcome.value, hidden: true } }) }
@@ -345,7 +404,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
               ...(input.hidden === undefined ? {} : { hidden: input.hidden }),
               ...(input.muted === undefined ? {} : { muted: input.muted }),
             }, ref))
-            return { value: null, patches: [bumpPatch(c, GROUP_KIND, found.channel.id, 'put', actor.spaceId)] }
+            return { value: null, patches: [bumpPatch(c, GROUP_KIND, found.channel.id)] }
           },
           inverse: () => ({
             action: 'setGroupPreference',
@@ -385,7 +444,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
             await guard(() => c.chat.setPreference(channel.id, {
               clearedThrough: { at: message.createdAt, id: message.id },
             }, ref))
-            return { value: null, patches: [bumpPatch(c, GROUP_KIND, channel.id, 'put', actor.spaceId)] }
+            return { value: null, patches: [bumpPatch(c, GROUP_KIND, channel.id)] }
           },
         }
       },
@@ -411,7 +470,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
               const clearedThrough = { at: input.at, id: input.through }
               await guard(() => c.chat.setPreference(channel.id, { clearedThrough }, ref))
             }
-            return { value: null, patches: [bumpPatch(c, GROUP_KIND, channel.id, 'put', actor.spaceId)] }
+            return { value: null, patches: [bumpPatch(c, GROUP_KIND, channel.id)] }
           },
         }
       },
@@ -436,10 +495,10 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
               ? ChatMessageId(input.through)
               : c.chat.messages(found.channel.id, ref).at(-1)?.id
             if (through === undefined) {
-              return { value: 0, patches: [bumpPatch(c, GROUP_KIND, found.channel.id, 'put', actor.spaceId)] }
+              return { value: 0, patches: [bumpPatch(c, GROUP_KIND, found.channel.id)] }
             }
             const remaining = await guard(() => c.chat.markRead(found.channel.id, through, ref))
-            return { value: remaining, patches: [bumpPatch(c, GROUP_KIND, found.channel.id, 'put', actor.spaceId)] }
+            return { value: remaining, patches: [bumpPatch(c, GROUP_KIND, found.channel.id)] }
           },
         }
       },
@@ -457,7 +516,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           text: { key: 'group.handoff-stopped', params: { name: channel.group.name } },
           async apply() {
             await guard(() => c.chat.stopHandoff(channel.id, input.threadId, refOf(actor)))
-            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
         }
       },
@@ -478,7 +537,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           ...(actor.kind === 'agent' ? { forbid: { key: 'act.never', params: { action: 'allowHandoffs' } } } : {}),
           async apply() {
             await guard(() => c.chat.allowHandoffs(channel.id, input.threadId, refOf(actor)))
-            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
         }
       },
@@ -505,7 +564,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
             if (input.lead === true && member.kind === 'agent') {
               await guard(() => c.chat.updateGroup(channel.id, { lead: member.resident }, refOf(actor)))
             }
-            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
           inverse: () => ({ action: 'leaveGroup', input: { id: channel.id, person: input.person } }),
         }
@@ -530,7 +589,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
             const member = personRef(c, who)
             if (who === actor.id && member.kind === 'human') await guard(() => c.chat.leaveGroup(channel.id, member))
             else await guard(() => c.chat.removeMember(channel.id, member, refOf(actor)))
-            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
           inverse: () => ({ action: 'inviteToGroup', input: { id: channel.id, person: who, ...(lead ? { lead } : {}) } }),
         }
@@ -549,7 +608,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           text: { key: 'group.renamed', params: { from: channel.group.name, to: input.name } },
           async apply() {
             await guard(() => c.chat.updateGroup(channel.id, { name: input.name }, refOf(actor)))
-            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
           inverse: () => ({ action: 'renameGroup', input: { id: channel.id, name: channel.group.name } }),
         }
@@ -573,7 +632,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
             : {}),
           async apply() {
             await guard(() => c.chat.updateGroup(channel.id, patch, refOf(actor)))
-            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
           // Only what this change wrote, so an undo leaves later changes to the other settings alone.
           inverse: () => ({
@@ -609,7 +668,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
               ? { lead: lead.resident, humanLead: input.humanLead == null ? null : human(input.humanLead) }
               : { humanLead: human(input.lead) }
             await guard(() => c.chat.updateGroup(channel.id, patch, refOf(actor)))
-            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
           inverse: () => ({
             action: 'setGroupLead',
@@ -636,7 +695,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           text: { key: 'group.deleted', params: { name: channel.group.name } },
           async apply() {
             await guard(() => c.chat.deleteGroup(channel.id, refOf(actor)))
-            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
           inverse: () => ({ action: 'restoreGroup', input: { id: channel.id } }),
         }
@@ -657,7 +716,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           text: { key: 'group.restored', params: { name: channel.group.name } },
           async apply() {
             await guard(() => c.chat.restoreGroup(ChannelId(channel.id), refOf(actor)))
-            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)] }
+            return { value: null, patches: [putPatch(c, GROUP_KIND, channel.id)] }
           },
           inverse: () => ({ action: 'deleteGroup', input: { id: channel.id } }),
         }
@@ -667,7 +726,7 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
       authority: 'routine',
       area: 'comms',
       kind: GROUP_KIND,
-      summary: 'Stop all running agents and queued waves in a conversation.',
+      summary: 'Stop the running and queued agents and waves in a conversation, or one of its agents.',
       input: stopChannelAgentsInput,
       plan(input, actor) {
         const found = groupOf(c, input.conv, actor)
@@ -676,18 +735,46 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
           target: target(channel.id, channel.group?.name ?? channel.id),
           text: { key: 'group.stoppedAgents', params: { name: channel.group?.name ?? channel.id } },
           async apply() {
-            const floorStopped = c.floorController !== undefined
-              ? await c.floorController.stopChannel(channel.id, refOf(actor))
+            const resident = input.resident === undefined ? undefined : ResidentId(input.resident)
+            const roundStopped = c.floorController !== undefined
+              ? c.floorController.stopChannel(channel.id, resident)
               : actor.kind === 'human' && typeof c.chat.stopAgents === 'function'
                 ? await c.chat.stopAgents(channel.id, refOf(actor))
                 : []
+            // A mission or wave stops as a whole, so one Agent's stop reaches it only while that Agent speaks in it.
             const missionStopped = c.missionScheduler === undefined
+              || (resident !== undefined && c.missionScheduler.floorQueue(channel.id)?.speaking !== resident)
               ? []
               : await c.missionScheduler.stopChannel(channel.id)
-            const stopped = [...new Set([...floorStopped, ...missionStopped])]
             return {
-              value: { stopped: [...stopped] },
-              patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)],
+              value: { stopped: [...new Set([...roundStopped, ...missionStopped])] },
+              patches: [putPatch(c, GROUP_KIND, channel.id)],
+            }
+          },
+        }
+      },
+    }),
+    workspace.registerAction('continueRound', {
+      authority: 'routine',
+      area: 'comms',
+      kind: GROUP_KIND,
+      summary: 'Start the interrupted, failed, or stopped agents of a conversation round again.',
+      input: continueRoundInput,
+      plan(input, actor) {
+        const found = groupOf(c, input.conv, actor)
+        const channel = found.channel
+        return {
+          target: target(channel.id, channel.group?.name ?? channel.id),
+          text: { key: 'group.continuedAgents', params: { name: channel.group?.name ?? channel.id } },
+          async apply() {
+            if (c.floorController === undefined) refuse('round.nothing-to-continue')
+            const continued = c.floorController.continueRound(
+              channel.id, input.round, input.resident === undefined ? undefined : ResidentId(input.resident),
+            )
+            await c.floorController.flush()
+            return {
+              value: { continued: [...continued] },
+              patches: [putPatch(c, GROUP_KIND, channel.id)],
             }
           },
         }

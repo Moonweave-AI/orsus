@@ -46,6 +46,7 @@ Mount this package with a `ctx.memory` provider, and optionally `ctx.memoryEngin
 | `trustedResultTools` | `[]` | Tool names whose results may support an `internal` fact when `memory_remember` cites them |
 | `retainConversationTurns` | `true` | Save each completed turn of an ordinary Work Session to the memory provider for fact extraction |
 | `recallIntoPrompt` | `true` | Log memory recalled for each prompt of an ordinary Work Session ahead of its request, within `defaultRecallLimit` items and `defaultTokenBudget` estimated tokens |
+| `memoryRecallBudgetMs` | 15000 | Longest a step waits for that recall. When it runs out, the recall is cancelled, the turn logs that it goes without memory, and no further recall runs in that turn |
 
 A `defaultRecallLimit` above `maxRecallLimit`, or a `defaultTokenBudget` above `maxTokenBudget`, fails at load with `MEMORY_TOOL_INVALID_CONFIG`. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-tool-memory) is the exhaustive source for the fields. When `retainConversationTurns` is enabled and the provider lacks `retainConversationTurn`, the plugin logs `MEMORY_TOOL_RETENTION_UNAVAILABLE` at load and disables automatic retention. Recall and explicit tools remain available. Set `retainConversationTurns: false` when using a provider without turn retention by choice.
 

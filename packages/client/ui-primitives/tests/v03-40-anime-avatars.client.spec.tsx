@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { kit } from '../src/index.ts'
+import { drawingOf } from './drawing.client.ts'
 
 const {
   ACTIVITIES,
@@ -34,6 +35,8 @@ const EXPECTED_SERIES_COUNTS: Record<string, number> = {
   makeine: 3,
   oregairu: 4,
 }
+
+const drawings = (container: ParentNode): SVGSVGElement[] => [...container.querySelectorAll('[data-anime-seat]')].map(drawingOf)
 
 afterEach(() => {
   cleanup()
@@ -161,7 +164,10 @@ describe('V03 40-seat character roster integrity and security', () => {
       )}</>
     )
     const { container, rerender } = render(view('idle'))
-    const shapes = (layer: string) => [...container.querySelectorAll('[data-layer="' + layer + '"]')].map(el => el.innerHTML)
+    const shapes = (layer: string) => drawings(container).map((face) => {
+      const part = face.querySelector(`[data-layer="${layer}"]`)!
+      return part.getAttribute('d') ?? part.innerHTML
+    })
     const identities = shapes('bangs')
     const idle = shapes('eyes')
     expect(identities).toHaveLength(40)
@@ -169,7 +175,7 @@ describe('V03 40-seat character roster integrity and security', () => {
     rerender(view('done'))
     expect(shapes('bangs')).toEqual(identities)
     for (const [i, eyes] of shapes('eyes').entries()) expect(eyes).not.toBe(idle[i])
-    expect(container.querySelectorAll('[data-pose="done"]')).toHaveLength(40)
+    expect(drawings(container).filter(face => face.querySelector('[data-pose="done"]') !== null)).toHaveLength(40)
     rerender(view('offline'))
     expect(container.querySelectorAll('[data-anime-motion="still"]')).toHaveLength(40)
     expect(container.querySelector('[data-bot-live]')).toBeNull()
@@ -196,8 +202,8 @@ describe('V03 40-seat character roster integrity and security', () => {
     const eyes = svg.querySelector('[data-layer="eyes"]')!.innerHTML
     const mouth = svg.querySelector('[data-layer="mouth"]')!.getAttribute('d')
     rerender(<AgentAvatar agentId="face" avatar={avatar} size={32} activity="done" live={false} />)
-    const still = container.querySelector('svg[data-anime-seat]')!
-    expect(still.getAttribute('data-anime-motion')).toBe('still')
+    expect(container.querySelector('[data-anime-seat]')!.getAttribute('data-anime-motion')).toBe('still')
+    const still = drawings(container)[0]!
     expect(still.querySelector('[data-layer="eyes"]')!.innerHTML).not.toBe(eyes)
     expect(still.querySelector('[data-layer="mouth"]')!.getAttribute('d')).not.toBe(mouth)
   })
@@ -393,7 +399,7 @@ describe('V03 AgentAvatarPicker 40-seat UX', () => {
     const view = render(picker(true))
     fireEvent.click(screen.getByRole('tab', { name: 'Anime (40)' }))
     const width = () => Number(within(screen.getByRole('radiogroup', { name: 'Anime characters' })).getAllByRole('radio')[0]!
-      .querySelector('svg')!.getAttribute('width'))
+      .querySelector('[data-anime-seat]')!.getAttribute('width'))
     expect(width()).toBe(46)
     view.rerender(picker(false))
     expect(width()).toBe(54)

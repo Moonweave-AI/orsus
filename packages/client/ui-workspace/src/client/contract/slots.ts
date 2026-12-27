@@ -52,7 +52,7 @@ import type { SessionActivity, WorkspaceId, WorkspaceView } from '@moonweaveai/o
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ShortcutCatalogEntry } from '@moonweaveai/orsus-client-shortcuts/client'
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
-import type { StartSessionOptions } from '../navigation.ts'
+import type { MainConversation, StartSessionOptions } from '../navigation.ts'
 import type { SessionHierarchyState } from '../session-hierarchy.ts'
 import type { WorkspaceSpaceScope } from '../space-scope.ts'
 import type {} from './toast.ts'
@@ -242,6 +242,8 @@ export type WorkspaceBrowserInjected = {
     workspaceShortcuts: HostObservable<WorkspaceShortcutState>
     shortcuts: HostObservable<readonly ShortcutCatalogEntry[]>
   }
+  /** Actions of the unreadable-Session panel. */
+  sessionProblems: SessionProblemActions
   /** Retry failed domain hierarchy authorization reads. */
   retrySessionHierarchy: () => void
   /** Open the browser search and focus its input. */
@@ -273,7 +275,7 @@ export type WorkspaceBrowserInjected = {
   searchSessions: (
     query: string,
     signal: AbortSignal,
-  ) => Promise<{ items: readonly SessionSearchResultItem[]; hasMore: boolean }>
+  ) => Promise<{ items: readonly SessionSearchResultItem[]; hasMore: boolean; incomplete?: true }>
   /** Maximum number of merged rows rendered for one search. */
   searchResultLimit: number
   /** Open the Session rename dialog (a row title double-click); the rename action entry raises the same request. */
@@ -534,8 +536,18 @@ export type WorkspacePickerProps =
   & PropsHooks<WorkspacePickerInjected['hooks']>
   & PropsLocale<'workspace'>
 
-/** Commands the unavailable-Session notice receives. */
-export interface UnavailableSessionInjected {
+/** What the unreadable-Session panel can ask of the Host. */
+export interface SessionProblemActions {
+  /** Read the Session list again. */
+  readonly retry: () => Promise<void>
+  /** Whether the Host has a desktop that can show a file in its folder. */
+  readonly canReveal: () => Promise<boolean>
+  /** Show one Host path in its folder; false when the Host refused. */
+  readonly reveal: (path: string) => Promise<boolean>
+}
+
+/** What the unavailable-Session notice receives. */
+export interface UnavailableSessionInjected extends Pick<MainConversation, 'unavailable' | 'opening'> {
   /** Open a new Session in the default Workspace. */
   readonly startSession: () => void
 }

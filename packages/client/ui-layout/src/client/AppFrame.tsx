@@ -13,7 +13,7 @@
  * shares — zero cordis or framework imports, zero self-made hooks.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import {
   DialogTrailContext, EntitySurfaceContext, PagePanelSeatContext, RightPanelContext, kit, useModalLayer,
   type DialogTrail, type EntitySurfaceHost, type EntitySurfaceRef, type RightPanelHost,
@@ -27,6 +27,7 @@ import {
   SESSION_INSET, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN,
 } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
+import { watchFrameMarks } from './frame-marks.ts'
 import { parseHashRoute } from './hash-routing.ts'
 import { HostConnectionBanner, type HostConnectionBannerProps } from './HostConnectionBanner.tsx'
 import { HierarchyBar, type HierarchyBarProps } from './HierarchyBar.tsx'
@@ -58,6 +59,14 @@ export type AppFrameProps =
 /** Center column grid item (session-body building block). */
 function CenterColumn(props: { children?: ReactNode }) {
   return <main id="main" className={css.centerCol}>{props.children}</main>
+}
+
+/** The column and its page wrapper are mounted whenever the frame is. */
+function useFrameMarks(frameRef: RefObject<HTMLDivElement>, centerRef: RefObject<HTMLDivElement>): void {
+  useLayoutEffect(() => {
+    const center = centerRef.current as HTMLDivElement
+    return watchFrameMarks(frameRef.current as HTMLDivElement, center.parentElement as HTMLElement, center)
+  }, [frameRef, centerRef])
 }
 
 /** Panels that render their own header row; the shell hides its breadcrumb bar and floats trailing controls. */
@@ -266,6 +275,8 @@ export function AppFrame({
   const ownHeader = usePanelInfo(info => info.activePanelId !== null && OWN_HEADER_PANELS.has(info.activePanelId))
   const frameRef = useRef<HTMLDivElement | null>(null)
   const noticesRef = useRef<HTMLDivElement | null>(null)
+  const centerRef = useRef<HTMLDivElement>(null)
+  useFrameMarks(frameRef, centerRef)
   const [pagePanelSeat, setPagePanelSeat] = useState<HTMLElement | null>(null)
   const viewport = layoutInfo.viewportWidth
 
@@ -369,6 +380,13 @@ export function AppFrame({
     ? 0
     : layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : layoutInfo.sidebar
   const wide = layoutInfo.rightbarShown && layoutInfo.rightbarWide
+  // The Windows title bar menu stands outside the frame and starts after a collapsed sidebar's controls.
+  useLayoutEffect(() => {
+    if (!sidebarCollapsed) return
+    const root = document.documentElement
+    root.setAttribute('data-frame-sidebar-collapsed', '')
+    return () => { root.removeAttribute('data-frame-sidebar-collapsed') }
+  }, [sidebarCollapsed])
   const drawerOpen = drawer && !sidebarCollapsed && !wide
   const collapsedWidth = rail ? SIDEBAR_COLLAPSED : 0
   // Windows keeps fixed caption controls inside the zero-width column.
@@ -535,6 +553,7 @@ export function AppFrame({
       data-rightbar-beside={dockedBeside || undefined}
       data-rightbar-below={dockedBelow || undefined}
       data-rightbar-fullscreen={wide || undefined}
+      data-own-page-header={ownHeader || undefined}
       data-side-peek-open={sidePeekOpen || undefined}
       data-dragging={dragging || undefined}
       data-animating={animating > 0 || undefined}
@@ -554,7 +573,7 @@ export function AppFrame({
       {drawerOpen && <button type="button" className={css.scrim} tabIndex={-1} aria-label={trailText('drawer.close')}
         onClick={closeDrawer} />}
       <CenterColumn>
-        <div className={css.centerMain} data-own-header={ownHeader || undefined}>
+        <div ref={centerRef} className={css.centerMain} data-own-header={ownHeader || undefined}>
           <div ref={noticesRef} className={css.notices}>
             <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
             {renderSlot('shell.notice', {})}

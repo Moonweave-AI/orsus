@@ -43,9 +43,10 @@ import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRow
 import {
   COMPUTER_GROUP_KEY, computerPlaceOf, deriveComputerGroup, deriveFlat, deriveGroups, deriveSearchResults, groupByKind,
   KIND_GROUP_PREFIX, listedGroupKey, orderByRecency, owningParentFolder, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
-  WORK_KINDS, workKind, type WorkKind,
+  sameBrowserList, WORK_KINDS, workKind, type WorkKind,
 } from '../tree.ts'
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
+import { SessionProblems } from './SessionProblems.tsx'
 import { AnimatedRows } from './AnimatedRows.tsx'
 import { WorkKindIcon } from './WorkKindIcon.tsx'
 import { FLAT_SESSION_ORDER_KEY, followsManualOrder, type SessionGroupBy } from '../stores.ts'
@@ -948,6 +949,7 @@ interface RemoteSearchState {
   status: 'idle' | 'loading' | 'ready' | 'error'
   items: readonly SessionSearchResultItem[]
   hasMore: boolean
+  incomplete?: true
 }
 
 /** Flat search body: local metadata matches plus the current Host result page. */
@@ -1045,6 +1047,9 @@ function SearchResults({
         {currentRemote.status === 'ready' && results.items.length === 0 && (
           <div className={css.empty}>{t('search.noMatches')}</div>
         )}
+        {currentRemote.incomplete && (
+          <div className={css.searchStatus} role="status">{t('search.incomplete')}</div>
+        )}
         {results.hasMore && (
           <div className={css.searchStatus}>
             {t('search.hasMore', { n: resultLimit })}
@@ -1087,6 +1092,7 @@ export function WorkspaceBrowser({
   useSessionHierarchy,
   useSpaceScope,
   retrySessionHierarchy,
+  sessionProblems,
   useShortcuts,
   useWorkspaceShortcuts,
   requestSearch,
@@ -1120,7 +1126,7 @@ export function WorkspaceBrowser({
   const shortcutState = useWorkspaceShortcuts(state => state)
   const searchShortcut = shortcutState.delegatedSearch ? undefined : shortcuts.find(row => row.id === 'session.search')
   // Ordering remains live while the rail or search replaces the list body.
-  const rawList = useSessions(state => state)
+  const rawList = useSessions(state => state, sameBrowserList)
   const hierarchy = useSessionHierarchy(state => state)
   const spaceScope = useSpaceScope(state => state)
   const storedWorkspaces = useWorkspaces(state => state.items)
@@ -1349,6 +1355,7 @@ export function WorkspaceBrowser({
           status: 'ready',
           items: result.items,
           hasMore: result.hasMore,
+          ...(result.incomplete ? { incomplete: true as const } : {}),
         })
       }).catch(() => {
         if (controller.signal.aborted) return
@@ -1672,6 +1679,8 @@ export function WorkspaceBrowser({
               />
             ))}
       </div>
+
+      {wide && <SessionProblems useSessions={useSessions} t={t} actions={sessionProblems} />}
 
       <Modal
         open={renameTarget !== null}

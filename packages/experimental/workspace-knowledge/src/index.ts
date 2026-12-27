@@ -7,7 +7,6 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock } from '@moonweaveai/orsus-util-time'
-import { EntityId, type EntityPatch } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { FsTarget } from '@moonweaveai/orsus-fs'
 import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
@@ -16,11 +15,12 @@ import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import { WorkspaceId } from '@moonweaveai/orsus-workspace'
 import { bridgeAccessRequests } from './access-inbox.ts'
-import { COMMENT_KIND, commentRev, registerComments } from './comments.ts'
+import { SpaceAnnouncements } from './announced.ts'
+import { registerComments } from './comments.ts'
 import { docSpaceLockKey, reconcileSpaceDatabasesFromLedger, registerDb } from './db.ts'
-import { DOC_KIND, docRev, isDoc, isResidentPersonaPage, registerDocs } from './docs.ts'
+import { registerDocs } from './docs.ts'
 import { AgentWrites, recordAgentWrite, textOfWrite, type SpacePath } from './agent-writes.ts'
-import { FILE_ACCESS_KIND, mountFiles } from './files.ts'
+import { mountFiles } from './files.ts'
 import { registerDocTemplates } from './templates.ts'
 import type { KnowledgeLimits, KnowledgePorts, KnowledgeResidentPort } from './ports.ts'
 import { workspaceKnowledgeSpec } from './schema.ts'
@@ -59,6 +59,10 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxInlineBytes: z.number().step(1).min(1).default(1_500_000),
   fileScanLimit: z.number().step(1).min(1).default(5000),
   trashDirectory: z.string().default('.orsus-trash'),
+  unwalkedFolders: z.array(z.string()).default([
+    'node_modules', '.venv', 'venv', 'dist', 'build', 'target', 'out', '.next', '.nuxt', '.output', '.turbo', '.cache', '.gradle',
+    '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.tox', 'Pods', 'DerivedData',
+  ]),
 })
 
 const FILE_SYNC_REASONS = new Set(['mount-attached', 'mount-detached', 'mount-changed', 'space-created'])
@@ -241,33 +245,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       if (disposed) return
       if (ports.rootOf(spaceId) !== undefined) triggerFileSync(spaceId)
     })
+    const announcements = new SpaceAnnouncements(ports)
+    for (const space of ports.space.listSpaces()) {
+      if (!space.deleted) announcements.remember(space.id)
+    }
     yield ctx.on('space/changed', ({ spaceId, reason }) => {
-      const patches: EntityPatch[] = []
-      const pages = ports.space.listPages(spaceId)
-      for (const page of pages) {
-        if (isDoc(page) && !isResidentPersonaPage(ports, page.id)) {
-          const metaRev = ports.domain.table('doc_meta').get(page.id)?.rev ?? 0
-          const dbRev = ports.domain.table('doc_db').get(page.id)?.rev ?? 0
-          patches.push({ kind: DOC_KIND, id: EntityId(page.id), rev: Math.max(docRev(page), metaRev, dbRev), op: 'put' })
-        }
-        if (page.lifecycle !== 'purged') {
-          for (const comment of ports.space.listComments(page.id)) {
-            if (comment.deletedAt !== null) continue
-            const movedRev = ports.domain.table('comment_anchor').get(comment.id)?.rev ?? 0
-            patches.push({ kind: COMMENT_KIND, id: EntityId(comment.id), rev: Math.max(commentRev(comment), movedRev), op: 'put' })
-          }
-        }
-      }
-      if (reason === 'public-comment') {
-        for (const page of pages) {
-          for (const comment of ports.space.publicComments(page.id)) {
-            patches.push({ kind: COMMENT_KIND, id: EntityId(comment.id), rev: comment.createdAt, op: 'put' })
-          }
-        }
-      }
-      for (const member of ports.space.listMembers(spaceId)) {
-        patches.push({ kind: FILE_ACCESS_KIND, id: EntityId(member.principalId), rev: ports.now(), op: 'put' })
-      }
+      const patches = announcements.changed(spaceId, reason)
       if (patches.length > 0) ctx.workspaceDomain.announce(spaceId, patches)
       if ((deleteGuardDepth.get(spaceId) ?? 0) > 0) deferredDbReconcile.add(spaceId)
       else scheduleDbReconcile(spaceId)

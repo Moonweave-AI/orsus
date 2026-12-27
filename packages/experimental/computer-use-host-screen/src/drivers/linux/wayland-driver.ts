@@ -7,7 +7,7 @@
  * - Supports Tier-1 AT-SPI2 (with `password-text` / `ROLE_PASSWORD_TEXT` refusal)
  *   and Tier-3 RemoteDesktop portal (`supportedTiers: [1, 3]`)
  * - Advertises `supportsPersonInputMonitor: false`, no-op `subscribePersonInput`, and a degraded-mode notice
- * - Verifies required portals in `checkPermissions()`, failing cleanly with `DISPLAY_UNAVAILABLE` when absent
+ * - Verifies required portals in `checkPermissions()`, failing cleanly with `HELPER_UNAVAILABLE` when absent
  * @module @moonweaveai/orsus-experimental-computer-use-host-screen/drivers/linux/wayland-driver
  */
 
@@ -600,8 +600,8 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
     if (!portals.remoteDesktop) missing.push('org.freedesktop.portal.RemoteDesktop')
     if (missing.length > 0) {
       throw new HostScreenDriverError(
-        'DISPLAY_UNAVAILABLE',
-        `Required Wayland XDG Desktop Portals are unavailable: ${missing.join(', ')}.`,
+        'HELPER_UNAVAILABLE',
+        `Required Wayland XDG Desktop Portals are unavailable: ${missing.join(', ')}. Install and start xdg-desktop-portal with the backend for this desktop.`,
       )
     }
 
@@ -687,7 +687,7 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
       signal.throwIfAborted()
       if (!portals.screenCast) {
         throw new HostScreenDriverError(
-          'DISPLAY_UNAVAILABLE',
+          'HELPER_UNAVAILABLE',
           'Required Wayland portal org.freedesktop.portal.ScreenCast is unavailable.',
         )
       }
@@ -736,7 +736,7 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
       signal.throwIfAborted()
       if (!portals.remoteDesktop || !portals.screenCast) {
         throw new HostScreenDriverError(
-          'DISPLAY_UNAVAILABLE',
+          'HELPER_UNAVAILABLE',
           'Wayland control requires both RemoteDesktop and ScreenCast portals.',
         )
       }
@@ -780,7 +780,7 @@ export class LinuxWaylandHostScreenDriver extends LinuxScreenDriverBase<'wayland
       this.heldButtons.clear()
       this.heldModifiers.clear()
     }
-    throw new HostScreenDriverError('PERMISSION_DENIED', 'Wayland sharing ended. Share the display again to continue.')
+    throw new HostScreenDriverError('SHARING_DECLINED', 'Wayland sharing ended. Share the display again to continue.')
   }
 
   private handleDisplayChange(displays: readonly DisplayInfo[]): void {

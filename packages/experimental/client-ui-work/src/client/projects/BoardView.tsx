@@ -1,8 +1,8 @@
 /** Board layout: one column per status; cards drag between columns where the status transition is legal. */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CalendarDays, ListChecks, ShieldAlert } from 'lucide-react'
-import { kit, isComposingKey } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, isComposingKey, useRowWindow } from '@moonweaveai/orsus-client-ui-primitives'
 import { canMove, doneByAgent, dueTone, statusLabel, useDueText } from './cells.tsx'
 import type { Ops } from './ListView.tsx'
 import { LabelDot, PrioIcon, StatusIcon, Who } from './parts.tsx'
@@ -12,6 +12,31 @@ import css from './projects.module.css'
 
 const { cx } = kit
 const COLS: Status[] = ['backlog', 'todo', 'progress', 'review', 'done']
+/** Height taken for a card that was not drawn yet. */
+const CARD_HEIGHT = 112
+
+/** The cards of one column; a long column draws only those near the window, and always the dragged one. */
+function ColumnCards({ tasks, dragged, before, after, children }: {
+  tasks: readonly Task[]
+  dragged: string | null
+  before: ReactNode
+  after: ReactNode
+  children: (task: Task) => ReactNode
+}) {
+  const rows = useRowWindow({ keys: tasks.map(x => x.id), estimate: CARD_HEIGHT, pinned: [dragged], threshold: 20 })
+  return (
+    <div className={css['pj-bcards']} ref={rows.ref} role={rows.windowed ? 'list' : undefined}>
+      {before}
+      {rows.segments.map((segment) => {
+        if (segment.index === undefined) return <div key={segment.key} aria-hidden="true" style={{ height: segment.space, flex: 'none' }} />
+        const task = tasks[segment.index] as Task
+        if (!rows.windowed) return children(task)
+        return <div key={task.id} role="listitem" {...rows.row(segment.index)}>{children(task)}</div>
+      })}
+      {after}
+    </div>
+  )
+}
 
 /**
  * The board view.
@@ -48,8 +73,8 @@ BoardView({ tasks, ops, peekId, composing, setComposing }:
               <StatusIcon status={status} size={14} /><span className={cx(css['grow'], css['trunc'])}>{statusLabel(t, status)}</span><span className={cx(css['t-ui-reg'], css['c3'], css['tnum'])}>{list.length}</span>
               {!work.readOnly && <kit.IconButton icon={G.plus} size="xs" label={t('newTask')} onClick={() => { setComposing(status) }} />}
             </div>
-            <div className={css['pj-bcards']}>
-              {composing === status && (
+            <ColumnCards tasks={list} dragged={drag}
+              before={composing === status && (
                 <div className={css['bcard']} data-s="selected">
                   <textarea autoFocus className={css['pj-boardin']} rows={2} value={draft} placeholder={t('taskTitleEnterToCreate')} aria-label={t('newTaskTitle')}
                     onChange={(e) => { setDraft(e.target.value) }}
@@ -59,7 +84,12 @@ BoardView({ tasks, ops, peekId, composing, setComposing }:
                     }} />
                 </div>
               )}
-              {list.map((x) => {
+              after={list.length === 0 && composing !== status && !work.readOnly && (
+                <div className={css['pj-emptyLine']}>
+                  <span className={cx(css['t-caption'], css['c3'])}>{t('dropTasksHere')}</span>
+                </div>
+              )}>
+              {(x) => {
                 const person = personOf(x.assignee)
                 const tone = dueTone(x.due, x.status)
                 return (
@@ -83,13 +113,8 @@ BoardView({ tasks, ops, peekId, composing, setComposing }:
                     </span>
                   </button>
                 )
-              })}
-              {list.length === 0 && composing !== status && !work.readOnly && (
-                <div className={css['pj-emptyLine']}>
-                  <span className={cx(css['t-caption'], css['c3'])}>{t('dropTasksHere')}</span>
-                </div>
-              )}
-            </div>
+              }}
+            </ColumnCards>
           </div>
         )
       })}

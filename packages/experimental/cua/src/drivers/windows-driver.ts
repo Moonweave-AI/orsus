@@ -84,8 +84,20 @@ export const WINDOWS_DRIVER_GUIDANCE = [
  */
 export const WINDOWS_UIA_HELPER_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
+# A PowerShell 7 parent leaves its module folders first in PSModulePath; Windows PowerShell cannot load Get-Acl,
+# Get-FileHash or Get-AuthenticodeSignature from those, so its own folder goes in front.
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
+$languageMode = "$($ExecutionContext.SessionState.LanguageMode)"
+if ($languageMode -ne 'FullLanguage') {
+  # Only cmdlets and literals are available here, and requests cannot be read: say why once, then wait to be closed.
+  Write-Output ('{"type":"fatal","error":{"code":"HELPER_CONSTRAINED","message":"Windows runs PowerShell in ' + $languageMode + ' mode on this computer (an AppLocker or App Control policy), so Computer Use cannot start. No permission is missing. Ask whoever manages this computer to allow PowerShell to run in Full Language mode for Orsus."}}')
+  Start-Sleep -Seconds 600
+  exit 1
+}
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$startupFailure = $null
+try {
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Drawing
@@ -115,6 +127,10 @@ public static class OrsusWin32 {
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
   [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+  [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr desktop);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle file, StringBuilder path, uint max, uint flags);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern int GetPackageFamilyName(IntPtr process, ref uint length, StringBuilder name);
   public static List<IntPtr> ListPidWindows(uint targetPid) {
     var list = new List<IntPtr>();
     EnumWindows((hWnd, _) => {
@@ -138,6 +154,7 @@ public class OrsusOverlayForm : System.Windows.Forms.Form {
   protected override bool ShowWithoutActivation { get { return true; } }
 }
 "@
+} catch { $startupFailure = $_.Exception.Message }
 $apps = @{}
 $snapshots = @{}
 $seq = 0
@@ -167,6 +184,91 @@ function Get-WindowsForPid([int]$targetPid, [string]$appName) {
     }
   }
   return ,$out
+}
+# Identity behind "Always allow". Anything that cannot be read leaves a process-only identity.
+$programFacts = @{}
+$otherAccounts = @('S-1-1-0', 'S-1-5-4', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-32-546')
+function Get-Digest([string]$text) {
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+}
+function Get-StartTicks($proc) { try { return $proc.StartTime.Ticks } catch { return $null } }
+function Get-RealPath([string]$path) {
+  $stream = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite, Delete')
+  try {
+    $buffer = New-Object System.Text.StringBuilder 4096
+    $length = [OrsusWin32]::GetFinalPathNameByHandleW($stream.SafeFileHandle, $buffer, 4096, 0)
+    if ($length -eq 0 -or $length -ge 4096) { return $null }
+    $full = $buffer.ToString()
+    if ($full.StartsWith('\\?\UNC\')) { return $null }
+    if ($full.StartsWith('\\?\')) { $full = $full.Substring(4) }
+    return $full
+  } finally { $stream.Dispose() }
+}
+function Test-OthersMayChange([string]$target, [int]$mask) {
+  $acl = Get-Acl -LiteralPath $target
+  foreach ($rule in $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) {
+    if ("$($rule.AccessControlType)" -ne 'Allow') { continue }
+    if (([int]$rule.PropagationFlags -band 2) -ne 0) { continue }
+    if ($otherAccounts -notcontains $rule.IdentityReference.Value) { continue }
+    if (([int]$rule.FileSystemRights -band $mask) -ne 0) { return $true }
+  }
+  return $false
+}
+# The file and its folder: any change. Folders above: deleting, renaming or changing their permissions.
+function Test-SharedLocation([string]$path) {
+  if (Test-OthersMayChange $path 0x500D0046) { return $true }
+  $folder = [System.IO.Path]::GetDirectoryName($path)
+  if (Test-OthersMayChange $folder 0x500D0046) { return $true }
+  $folder = [System.IO.Path]::GetDirectoryName($folder)
+  while ($folder) {
+    if (Test-OthersMayChange $folder 0x100D0040) { return $true }
+    $folder = [System.IO.Path]::GetDirectoryName($folder)
+  }
+  return $false
+}
+# A valid Authenticode signer survives updates; otherwise the file content is the program.
+function Get-ProgramAuthority([string]$path) {
+  $file = Get-Item -LiteralPath $path -Force
+  $key = "$path|$($file.Length)|$($file.LastWriteTimeUtc.Ticks)"
+  if ($programFacts.ContainsKey($key)) { return $programFacts[$key] }
+  $signature = Get-AuthenticodeSignature -LiteralPath $path
+  if ("$($signature.Status)" -eq 'Valid' -and $null -ne $signature.SignerCertificate) {
+    $authority = "signer:$($signature.SignerCertificate.Subject)"
+  } else {
+    $authority = "sha256:$((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant())"
+  }
+  $programFacts[$key] = $authority
+  return $authority
+}
+# Store apps live in folders only Windows writes; a loosely registered package elsewhere is treated as a file.
+function Get-StorePackage($proc, [string]$path) {
+  $roots = @("$($env:ProgramFiles)\WindowsApps\", "$($env:SystemRoot)\SystemApps\")
+  if (-not ($roots | Where-Object { $path.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) })) { return $null }
+  [uint32]$length = 256
+  $name = New-Object System.Text.StringBuilder 256
+  if ([OrsusWin32]::GetPackageFamilyName($proc.Handle, [ref]$length, $name) -ne 0) { return $null }
+  return $name.ToString()
+}
+function Resolve-Application($proc) {
+  $path = try { $proc.MainModule.FileName } catch { $null }
+  $authority = $null
+  if ($path) {
+    try {
+      $real = Get-RealPath $path
+      if ($real) {
+        $path = $real
+        $package = Get-StorePackage $proc $real
+        if ($package) { $authority = "package|$package" }
+        elseif (-not (Test-SharedLocation $real)) { $authority = "file|$($real.ToLowerInvariant())|$(Get-ProgramAuthority $real)" }
+      }
+    } catch { $authority = $null }
+  }
+  if (-not $path) { $path = $proc.ProcessName }
+  if ($null -eq $authority) {
+    return @{ id = (Get-Digest "process|$($proc.Id)|$(Get-StartTicks $proc)|$path"); executablePath = $path; persistable = $false }
+  }
+  return @{ id = (Get-Digest $authority); executablePath = $path; persistable = $true }
 }
 function Walk-UiaTree($root, [int]$maxElements, [int]$maxDepth) {
   $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
@@ -232,12 +334,19 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
   if ([string]::IsNullOrWhiteSpace($line)) { continue }
   $req = $line | ConvertFrom-Json
   if ($req.type -eq 'cancel') { continue }
+  if ($null -ne $startupFailure) {
+    Send-Reply @{ id = $req.id; error = @{ code = 'HELPER_UNAVAILABLE'; message = "The Windows UI Automation helper could not start: $startupFailure No permission is missing. Check whether PowerShell restrictions or security software block it." } }
+    continue
+  }
   try {
     $method = $req.method
     $p = $req.params
     if ($null -ne $p.appHandle) {
       $app = $apps[$p.appHandle]
       if ($null -eq $app) { throw 'STALE_APP' }
+      # A process id is reused after its program exits; access stays with the process that was selected.
+      $live = Get-Process -Id $app.pid -ErrorAction SilentlyContinue
+      if ($null -eq $live -or (Get-StartTicks $live) -ne $app.started) { throw 'STALE_APP' }
       if ($null -ne $p.windowId) {
         [uint32]$ownerPid = 0
         [void][OrsusWin32]::GetWindowThreadProcessId([IntPtr][int64]$p.windowId, [ref]$ownerPid)
@@ -249,10 +358,15 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
     }
     switch ($method) {
       'getCapabilities' {
+        # DESKTOP_SWITCHDESKTOP is refused while the sign-in screen or a UAC prompt receives input.
+        $desktop = [OrsusWin32]::OpenInputDesktop(0, $false, 0x0100)
+        $locked = $desktop -eq [IntPtr]::Zero
+        if (-not $locked) { [void][OrsusWin32]::CloseDesktop($desktop) }
+        $automation = try { $null -ne [System.Windows.Automation.AutomationElement]::RootElement } catch { $false }
         Send-Reply @{ id = $req.id; result = @{
           platform = 'windows'
-          permissions = @{ accessibility = $true; screenRecording = $true }
-          sessionLocked = $false
+          permissions = @{ accessibility = [bool]($automation -and -not $locked); screenRecording = [bool](-not $locked) }
+          sessionLocked = [bool]$locked
           methods = @('getCapabilities','listApps','findApps','getApp','listWindows','getState','hover','click','setValue','performSecondaryAction','scroll','typeText','pressKey','screenshot','show','activate')
           coordinateSpace = 'window-points'
           browser = $false
@@ -282,16 +396,12 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
         if ($null -eq $proc) { throw "APP_UNAVAILABLE: No running Windows application matched '$sel'" }
         $seq++
         $handle = "win-app-$seq"
-        $path = try { $proc.MainModule.FileName } catch { $proc.ProcessName }
-        if (-not $path) { $path = $proc.ProcessName }
-        $sha = [System.Security.Cryptography.SHA256]::Create()
-        try {
-          $identity = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("$($proc.Id):$path"))).Replace('-', '').ToLowerInvariant()
-        } finally { $sha.Dispose() }
-        $apps[$handle] = @{ pid = $proc.Id; name = $proc.ProcessName; hwnd = $proc.MainWindowHandle }
+        $authorization = Resolve-Application $proc
+        $authorization.name = $proc.ProcessName
+        $apps[$handle] = @{ pid = $proc.Id; name = $proc.ProcessName; hwnd = $proc.MainWindowHandle; started = (Get-StartTicks $proc) }
         Send-Reply @{ id = $req.id; result = @{
           appHandle = $handle; pid = $proc.Id; name = $proc.ProcessName
-          authorization = @{ id = $identity; name = $proc.ProcessName; executablePath = $path; persistable = $false }
+          authorization = $authorization
         }}
       }
       'listWindows' {

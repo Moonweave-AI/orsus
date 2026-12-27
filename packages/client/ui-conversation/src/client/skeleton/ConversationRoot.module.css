@@ -416,7 +416,7 @@ button.sessionState {
 
 /* Views that elect a composer overlay (trajectory etc.) own their full-bleed
    scrollers; the strips would sit over their content and steal clicks. */
-.root:has([data-conversation-full-height-view]) .widthHandle {
+.scrollBody[data-full-height-view] ~ .widthHandle {
   display: none;
 }
 
@@ -443,12 +443,12 @@ button.sessionState {
 }
 
 /* Keep the composer visible below inline approval cards instead of hiding the fallback. */
-.composerSeat:has([data-approval-key]) :global([data-chain-overlay-fallback='conversation.composer']) {
+.composerSeat[data-approval-open] :global([data-chain-overlay-fallback='conversation.composer']) {
   display: block !important;
   order: 2;
 }
 
-.composerSeat:has([data-approval-key]) :global([data-approval-key]) {
+.composerSeat[data-approval-open] :global([data-approval-key]) {
   order: 1;
 }
 
@@ -517,7 +517,7 @@ button.sessionState {
 /* Active Chat reserves the same offset and gutter on both sides so the transcript
    and composer center on the column; the composer clearance gives back what they take.
    The transcript shares the input card's edges and opens 22px below the header. */
-.root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not(:has([data-conversation-full-height-view])) {
+.root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not([data-full-height-view]) {
   margin-inline: 2px;
   scrollbar-gutter: stable both-edges;
   --dsw-composer-side-clearance: calc(22px - var(--dsw-scrollbar-width));
@@ -539,7 +539,7 @@ button.sessionState {
     padding-inline: max(20px, var(--dsw-frame-leading-clearance, 0px)) calc(var(--dsw-bar-end-inset, 16px) + var(--dsw-frame-trailing-clearance, 0px));
   }
 
-  .root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not(:has([data-conversation-full-height-view])),
+  .root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not([data-full-height-view]),
   .root:is([data-phase='active'], [data-phase='hero']) .composerSeat {
     --dsw-composer-side-clearance: calc(14px - var(--dsw-scrollbar-width));
   }
@@ -548,7 +548,7 @@ button.sessionState {
 /* With a right panel open beside or below the Conversation, the header drops its agent line. */
 @container column (max-width: 935px) {
   :global([data-rightbar-below]) .deckMeta,
-  :global(body:has([data-sidebar-right-panel='push'][data-sidebar-right-open])) .deckMeta {
+  :global(body[data-sidebar-right-beside]) .deckMeta {
     display: none;
   }
 }
@@ -558,7 +558,7 @@ button.sessionState {
     display: none;
   }
 
-  .root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not(:has([data-conversation-full-height-view])),
+  .root:is([data-phase='active'], [data-phase='hero']) .scrollBody:not([data-full-height-view]),
   .root:is([data-phase='active'], [data-phase='hero']) .composerSeat {
     --dsw-composer-side-clearance: calc(12px - var(--dsw-scrollbar-width));
     --dsw-composer-bottom-clearance: var(--dsw-space-4);
@@ -592,7 +592,7 @@ button.sessionState {
     --dsw-composer-text-max-height: clamp(32px, 100cqh - 160px, 72px);
   }
 
-  .root[data-phase='active'] .composerSeat:has([data-approval-key]) {
+  .root[data-phase='active'] .composerSeat[data-approval-open] {
     position: static;
   }
 }
@@ -625,26 +625,26 @@ button.sessionState {
    seat above the back-to-bottom control (z-index 8, ui-chat ChatView) while
    the menu is open. The steady state stays 7 so the control keeps painting
    over the card. */
-.root[data-phase='active'] .composerSeat:has([data-trigger-menu]) {
+.root[data-phase='active'] .composerSeat[data-trigger-open] {
   z-index: 9;
 }
 
 /* Full-height views own their scrollports. The Composer stays mounted so
    returning to Chat restores the same input and transient feedback. */
-.scrollBody:has([data-conversation-full-height-view]) {
+.scrollBody[data-full-height-view] {
   position: relative;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: auto;
 }
 
-.scrollBody:has([data-conversation-full-height-view]) > :global([data-slot='conversation.session']) > .viewArea {
+.scrollBody[data-full-height-view] > :global([data-slot='conversation.session']) > .viewArea {
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
 }
 
-.scrollBody:has([data-conversation-full-height-view]) > .composerSeat {
+.scrollBody[data-full-height-view] > .composerSeat {
   position: absolute;
   visibility: hidden;
   pointer-events: none;

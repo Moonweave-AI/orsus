@@ -6,7 +6,7 @@ import {
 } from '@moonweaveai/orsus-api-session-controller/client'
 import type {
   AgentContext, ISessions, ProjectionsFace, SessionBinding, SessionFace, SessionListState,
-  SessionEventLikeEntry, SessionLiveEventEntry, SessionSearchResultItem,
+  SessionEventLikeEntry, SessionSearchResultItem,
   SessionReference, SessionReferenceSource, SessionRetainInfo, SessionRetainOptions,
   SessionSnapshot, SessionSummary, SessionTarget, SubmissionHandle,
 } from '@moonweaveai/orsus-api-session-controller/client'
@@ -456,7 +456,7 @@ export class TestSessions implements ISessions {
    * @param id - Session identity.
    * @param entry - live event entry.
    */
-  async appendEvent(id: string, entry: SessionLiveEventEntry): Promise<void> {
+  async appendEvent(id: string, entry: SessionEventLikeEntry): Promise<void> {
     await this.stabilize(() => {
       this.require(id).session.eventSource.append(entry)
       this.generations.get(id as SessionId)?.session.eventSource.append(entry)

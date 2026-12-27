@@ -167,6 +167,37 @@ export class IntegrationsController extends TypertRemoteService {
   }
 
   /**
+   * Tell the caller when {@link directory} would answer differently, so it keeps the last answer until then. Rejects
+   * unauthenticated callers.
+   * @param signal - ends the stream.
+   * @returns the current revision, then each later one.
+   */
+  @Remote({ mode: 'stream' })
+  async *changes(signal: AbortSignal): AsyncIterable<number> {
+    await this.answer(signal, () => null)
+    let wake = Promise.withResolvers<undefined>()
+    const stop = this.service.onDirectoryChange(() => { wake.resolve(undefined) })
+    const abort = (): void => { wake.resolve(undefined) }
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      let sent: number | undefined
+      while (!signal.aborted) {
+        const current = this.service.directoryRevision
+        if (current !== sent) {
+          sent = current
+          yield current
+          continue
+        }
+        await wake.promise
+        wake = Promise.withResolvers<undefined>()
+      }
+    } finally {
+      stop()
+      signal.removeEventListener('abort', abort)
+    }
+  }
+
+  /**
    * List connected accounts available to the caller; rejects unauthenticated callers.
    * @param signal - cancels the call.
    * @returns the connections the caller may use.

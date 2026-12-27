@@ -415,12 +415,15 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
       remoteWorkdir: '/srv/ml',
     })
     expect(created.hasCredential).toBe(true)
-    expect(created.credentialRef).toMatch(/^ORSUS_SSH_SECRET_/u)
+    expect(created).not.toHaveProperty('credentialRef')
+    expect(created.remembered).toBe(true)
+    const ref = svc.getProfile(created.id)?.credentialRef ?? ''
+    expect(ref).toMatch(/^ORSUS_SSH_BOUND_/u)
     expect(JSON.stringify(created)).not.toContain('top-secret-password-999')
-    expect(vault.get(created.credentialRef ?? '')).toBe('top-secret-password-999')
+    expect(vault.get(ref)).toBe('top-secret-password-999')
     const diskJson = await readFile(jsonPath, 'utf8')
     expect(diskJson).not.toContain('top-secret-password-999')
-    expect(diskJson).toContain(created.credentialRef ?? '')
+    expect(diskJson).toContain(ref)
 
     // An omitted field keeps its saved value; `null` removes it.
     const identity = { id: created.id, alias: 'gpu-1', host: 'gpu1.example.internal' }
@@ -465,9 +468,10 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
     // Fields that are not saved carry their own secret or name a stored one, and change no profile.
     const saved = await readFile(jsonPath, 'utf8')
     const secretOf = async (): Promise<string | undefined> => await probe.mock.lastCall?.[0].resolveSecret?.()
-    await svc.testConnection({ host: 'gpu2.example.internal', credentialRef: created.credentialRef, secret: 'typed-now' })
+    await svc.testConnection({ host: 'gpu2.example.internal', secretOf: created.id, secret: 'typed-now' })
     expect(await secretOf()).toBe('typed-now')
-    await svc.testConnection({ host: 'gpu2.example.internal', credentialRef: created.credentialRef })
+    const own = { host: 'gpu1.example.internal', port: 2222, username: 'ml', authMethod: 'password' as const }
+    await svc.testConnection({ ...own, secretOf: created.id })
     expect(await secretOf()).toBe('top-secret-password-999')
     expect(await readFile(jsonPath, 'utf8')).toBe(saved)
     expect([...vault.values()]).not.toContain('typed-now')
@@ -482,7 +486,8 @@ describe('SshProfilesService Remote controller, credential isolation, and Sessio
     expect(ctx.environmentBindings.current(agent)?.data.provider).toBe('host')
 
     // 5. Delete profile cleans up its managed credential in vault.
-    const managedRef = created.credentialRef ?? ''
+    const managedRef = svc.getProfile(created.id)?.credentialRef ?? ''
+    expect(vault.has(managedRef)).toBe(true)
     expect(await svc.deleteProfile(created.id)).toEqual({ deleted: true })
     expect(vault.has(managedRef)).toBe(false)
     expect(await svc.deleteProfile(created.id)).toEqual({ deleted: false })

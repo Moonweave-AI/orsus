@@ -7,13 +7,14 @@ import {
   Button, ConnectionIndicator, EmptyState, Tooltip, focusWithoutRing, isBehindModal, useClosablePage, useModalLayer,
   IconAppearanceOutlineRegular, IconCloseOutlineRegular, IconGlobeOutlineRegular, IconHistoryOutlineRegular,
   IconKeyboardOutlineRegular, IconLanguageOutlineRegular, IconLockOutlineRegular, IconMonitorOutlineRegular,
-  IconNotificationOutlineRegular, PageFrame, conceptIcons, kit,
+  IconNotificationOutlineRegular, PageFrame, conceptIcons, kit, useContentMarks,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ConnectionIndicatorState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
 import type { SettingsKey } from './locales.ts'
 import css from './SettingsRoot.module.css'
 import { DesktopUpdateIndicator } from './DesktopUpdateIndicator.tsx'
+import { SETTINGS_MARKS, SETTINGS_MARK_ATTRIBUTES } from './settings-marks.ts'
 
 const RECOVERY_CONFIRMATION_MS = 2_000
 
@@ -171,6 +172,7 @@ function SettingsPanel({
   const titleId = useId()
 
   const panel = useRef<HTMLDivElement>(null)
+  useContentMarks(panel, SETTINGS_MARKS, SETTINGS_MARK_ATTRIBUTES)
   useModalLayer(panel, target === null, onClose)
   useClosablePage(panel, target !== null, onClose)
   useLayoutEffect(() => {

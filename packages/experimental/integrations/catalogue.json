@@ -29,7 +29,7 @@
     "cost": "free",
     "upstream": "https://www.activepieces.com/",
     "app": "activepieces",
-    "mark": "generic:workflow"
+    "mark": "activepieces"
   },
   {
     "id": "A010",
@@ -189,7 +189,7 @@
     "cost": "free",
     "upstream": "https://github.com/gotify/server",
     "app": "gotify",
-    "mark": "generic:bell"
+    "mark": "gotify"
   },
   {
     "id": "A030",
@@ -493,7 +493,7 @@
     "cost": "free",
     "upstream": "https://github.com/stalwartlabs/stalwart",
     "app": "mail",
-    "mark": "generic:mail"
+    "mark": "stalwart"
   },
   {
     "id": "A068",
@@ -525,7 +525,7 @@
     "cost": "free",
     "upstream": "https://github.com/mermaid-js/mermaid",
     "app": "kroki",
-    "mark": "mermaid"
+    "mark": "kroki"
   },
   {
     "id": "A086",
@@ -765,7 +765,7 @@
     "cost": "free",
     "upstream": "https://github.com/miniflux/v2",
     "app": "miniflux",
-    "mark": "generic:rss"
+    "mark": "miniflux"
   },
   {
     "id": "A114",
@@ -845,7 +845,7 @@
     "cost": "free",
     "upstream": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
     "app": "llama-cpp",
-    "mark": "generic:model"
+    "mark": "llamacpp"
   },
   {
     "id": "A123",
@@ -925,7 +925,7 @@
     "cost": "own-account",
     "upstream": "https://api.slack.com/",
     "app": "slack",
-    "mark": "generic:chat"
+    "mark": "slack"
   },
   {
     "id": "B002",
@@ -941,7 +941,7 @@
     "cost": "own-account",
     "upstream": "https://learn.microsoft.com/en-us/graph/teams-concept-overview",
     "app": "teams",
-    "mark": "generic:chat"
+    "mark": "teams"
   },
   {
     "id": "B003",
@@ -1181,7 +1181,7 @@
     "cost": "own-account",
     "upstream": "https://learn.microsoft.com/graph/api/resources/onedrive",
     "app": "onedrive",
-    "mark": "generic:files"
+    "mark": "onedrive"
   },
   {
     "id": "B023",
@@ -1293,7 +1293,7 @@
     "cost": "own-account",
     "upstream": "https://learn.microsoft.com/en-us/graph/outlook-mail-concept-overview",
     "app": "outlook",
-    "mark": "generic:mail"
+    "mark": "outlook"
   },
   {
     "id": "B053",
@@ -1341,7 +1341,7 @@
     "cost": "free",
     "upstream": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/",
     "app": "crossref",
-    "mark": "generic:book"
+    "mark": "crossref"
   },
   {
     "id": "B069",
@@ -1372,7 +1372,7 @@
     "license": "Proprietary service; protocol or SDK may be OSS; not fully OSS",
     "cost": "free",
     "upstream": "https://docs.openalex.org/",
-    "mark": "generic:book",
+    "mark": "openalex",
     "app": "openalex"
   },
   {
@@ -1469,7 +1469,7 @@
     "cost": "free",
     "upstream": "https://docs.emqx.com/en/emqx/latest/guides/api.html",
     "app": "emqx",
-    "mark": "generic:workflow"
+    "mark": "emqx"
   },
   {
     "id": "C005",
@@ -1485,7 +1485,7 @@
     "cost": "free",
     "upstream": "https://open-meteo.com/en/docs",
     "app": "open-meteo",
-    "mark": "generic:weather"
+    "mark": "openmeteo"
   },
   {
     "id": "C006",
@@ -1565,7 +1565,7 @@
     "cost": "own-account",
     "upstream": "https://learn.microsoft.com/graph/api/resources/onenote",
     "app": "onenote",
-    "mark": "generic:files"
+    "mark": "onenote"
   },
   {
     "id": "C011",
@@ -1581,7 +1581,7 @@
     "cost": "own-account",
     "upstream": "https://learn.microsoft.com/graph/api/resources/todo-overview",
     "app": "microsoft-todo",
-    "mark": "generic:files"
+    "mark": "microsoft-todo"
   },
   {
     "id": "C012",
@@ -1597,7 +1597,7 @@
     "cost": "own-account",
     "upstream": "https://learn.microsoft.com/graph/api/resources/sharepoint",
     "app": "sharepoint",
-    "mark": "generic:files"
+    "mark": "sharepoint"
   },
   {
     "id": "C013",
@@ -1661,7 +1661,7 @@
     "cost": "free",
     "upstream": "https://slurm.schedmd.com/rest_api.html",
     "app": "slurm",
-    "mark": "generic:terminal"
+    "mark": "slurm"
   },
   {
     "id": "C017",
@@ -1693,7 +1693,7 @@
     "cost": "own-account",
     "upstream": "https://developer.work.weixin.qq.com/",
     "app": "wecom",
-    "mark": "generic:chat"
+    "mark": "wecom"
   },
   {
     "id": "C019",
@@ -1709,7 +1709,7 @@
     "cost": "own-account",
     "upstream": "https://open.feishu.cn/",
     "app": "feishu",
-    "mark": "generic:chat"
+    "mark": "feishu"
   },
   {
     "id": "C020",
@@ -1725,7 +1725,7 @@
     "cost": "own-account",
     "upstream": "https://open.dingtalk.com/",
     "app": "dingtalk",
-    "mark": "generic:chat"
+    "mark": "dingtalk"
   },
   {
     "id": "C021",
@@ -1869,7 +1869,7 @@
     "cost": "own-account",
     "upstream": "https://docs.netbird.io/api/resources/peers",
     "app": "netbird",
-    "mark": "generic:network"
+    "mark": "netbird"
   },
   {
     "id": "C030",
@@ -1901,7 +1901,7 @@
     "cost": "free",
     "upstream": "https://headscale.net/stable/ref/remote-cli/",
     "app": "headscale",
-    "mark": "generic:network"
+    "mark": "headscale"
   },
   {
     "id": "C032",
@@ -1949,7 +1949,7 @@
     "cost": "own-account",
     "upstream": "https://dev.are.na/",
     "app": "arena",
-    "mark": "generic:design"
+    "mark": "arena"
   },
   {
     "id": "C035",
@@ -2125,7 +2125,7 @@
     "cost": "metered",
     "upstream": "https://www.twilio.com/docs/messaging/api",
     "app": "twilio-sms",
-    "mark": "generic:chat"
+    "mark": "twilio"
   },
   {
     "id": "C046",
@@ -2173,7 +2173,7 @@
     "cost": "free",
     "upstream": "https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api-documentation",
     "app": "world-bank",
-    "mark": "generic:finance"
+    "mark": "worldbank"
   },
   {
     "id": "C049",
@@ -2189,7 +2189,7 @@
     "cost": "free",
     "upstream": "https://www.imf.org/external/datamapper/api/help",
     "app": "imf",
-    "mark": "generic:finance"
+    "mark": "imf"
   },
   {
     "id": "C050",
@@ -2205,7 +2205,7 @@
     "cost": "own-account",
     "upstream": "https://fred.stlouisfed.org/docs/api/fred/",
     "app": "fred",
-    "mark": "generic:finance"
+    "mark": "fred"
   },
   {
     "id": "C051",
@@ -2221,7 +2221,7 @@
     "cost": "free",
     "upstream": "https://www.federalregister.gov/developers/documentation/api/v1",
     "app": "federal-register",
-    "mark": "generic:database"
+    "mark": "federalregister"
   },
   {
     "id": "C052",
@@ -2237,7 +2237,7 @@
     "cost": "free",
     "upstream": "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
     "app": "sec-edgar",
-    "mark": "generic:finance"
+    "mark": "sec"
   },
   {
     "id": "C053",
@@ -2253,7 +2253,7 @@
     "cost": "free",
     "upstream": "https://www.gdeltproject.org/",
     "app": "gdelt",
-    "mark": "generic:rss"
+    "mark": "gdelt"
   },
   {
     "id": "C054",
@@ -2269,7 +2269,7 @@
     "cost": "free",
     "upstream": "https://github.com/eclipse/openvsx/wiki/Registry-API",
     "app": "open-vsx",
-    "mark": "generic:package"
+    "mark": "openvsx"
   },
   {
     "id": "C055",
@@ -2317,7 +2317,7 @@
     "cost": "own-account",
     "upstream": "https://data.gov/developers/",
     "app": "data-gov",
-    "mark": "generic:database"
+    "mark": "datagov"
   },
   {
     "id": "C058",
@@ -2349,7 +2349,7 @@
     "cost": "free",
     "upstream": "https://docs.flowiseai.com/api-reference",
     "app": "flowise",
-    "mark": "generic:workflow"
+    "mark": "flowise"
   },
   {
     "id": "C060",
@@ -2397,7 +2397,7 @@
     "cost": "free",
     "upstream": "https://docs.dagster.io/api/graphql",
     "app": "dagster",
-    "mark": "generic:workflow"
+    "mark": "dagster"
   },
   {
     "id": "D001",
@@ -2445,7 +2445,7 @@
       "en": "Check reachability and send a transactional RCS text.",
       "zh": "检查可达性并发送交易类 RCS 文本。"
     },
-    "mark": "generic:chat"
+    "mark": "googlemessages"
   },
   {
     "id": "D004",
@@ -2461,7 +2461,7 @@
       "en": "Read and send text in a WPS Collaboration chat.",
       "zh": "读取和发送 WPS 协作会话文本。"
     },
-    "mark": "generic:chat"
+    "mark": "wps"
   },
   {
     "id": "D005",
@@ -2477,7 +2477,7 @@
       "en": "List and schedule meetings for one enterprise user.",
       "zh": "为指定企业用户查询及预约腾讯会议。"
     },
-    "mark": "generic:video"
+    "mark": "tencent-meeting"
   },
   {
     "id": "D006",
@@ -2541,7 +2541,7 @@
       "en": "Read mail and submit plain text email over JMAP.",
       "zh": "通过 JMAP 读取邮件和发送纯文本邮件。"
     },
-    "mark": "generic:mail"
+    "mark": "jmap"
   },
   {
     "id": "D010",
@@ -2557,7 +2557,7 @@
       "en": "Check Apprise and notify one configured tag.",
       "zh": "查看 Apprise 状态并向指定标签发送通知。"
     },
-    "mark": "generic:bell"
+    "mark": "apprise"
   },
   {
     "id": "D011",
@@ -2621,7 +2621,7 @@
       "en": "Inspect WebRTC connectivity, traffic and loss.",
       "zh": "检查 WebRTC 连接、流量和丢包。"
     },
-    "mark": "webrtc"
+    "mark": "mediamtx"
   },
   {
     "id": "D017",
@@ -2637,7 +2637,7 @@
       "en": "Inspect a public dataset repository by owner and name.",
       "zh": "按所有者和名称查询公开数据集元信息。"
     },
-    "mark": "generic:database"
+    "mark": "opendatalab"
   },
   {
     "id": "D018",
@@ -2653,7 +2653,7 @@
       "en": "List models and send a metered prompt to Cohere.",
       "zh": "列出模型并向 Cohere 发送计费请求。"
     },
-    "mark": "generic:model"
+    "mark": "cohere"
   },
   {
     "id": "D019",
@@ -2669,7 +2669,7 @@
       "en": "Chat with the configured MLX LM server model.",
       "zh": "与 MLX LM 服务启动时指定的模型对话。"
     },
-    "mark": "generic:model"
+    "mark": "mlx"
   },
   {
     "id": "D020",
@@ -2685,7 +2685,7 @@
       "en": "Inspect and run a Triton ONNX model.",
       "zh": "通过 Triton 查看 ONNX 模型并执行小型 FP32 张量推理。"
     },
-    "mark": "generic:model"
+    "mark": "onnx"
   },
   {
     "id": "D021",
@@ -2701,7 +2701,7 @@
       "en": "List models and send a metered prompt to LMArena (Arena API).",
       "zh": "列出模型并向 LMArena (Arena API) 发送计费请求。"
     },
-    "mark": "generic:model"
+    "mark": "lmarena"
   },
   {
     "id": "D022",
@@ -2717,7 +2717,7 @@
       "en": "Browse experiments and runs on the Aim UI server.",
       "zh": "查看 Aim 界面服务中的实验和运行记录。"
     },
-    "mark": "generic:model"
+    "mark": "aim"
   },
   {
     "id": "D023",
@@ -2733,7 +2733,7 @@
       "en": "OECD national accounts and annual GDP by economy.",
       "zh": "查询经合组织国民账户与各经济体年度 GDP。"
     },
-    "mark": "generic:finance"
+    "mark": "oecd"
   },
   {
     "id": "D024",
@@ -2781,7 +2781,7 @@
       "en": "Find EU legislation by CELEX number in the Publications Office catalogue.",
       "zh": "按 CELEX 编号查询欧盟法律文件。"
     },
-    "mark": "generic:database"
+    "mark": "eurlex"
   },
   {
     "id": "D027",
@@ -2797,7 +2797,7 @@
       "en": "UN Sustainable Development Goals, indicators and measurements.",
       "zh": "联合国可持续发展目标、指标与观测数据。"
     },
-    "mark": "generic:database"
+    "mark": "unsdg"
   },
   {
     "id": "D028",
@@ -2813,7 +2813,7 @@
       "en": "Read dated observations with separate results for each dataset.",
       "zh": "按实体、变量和日期查询各数据集的观测值。"
     },
-    "mark": "generic:database"
+    "mark": "datacommons"
   },
   {
     "id": "D029",
@@ -2845,7 +2845,7 @@
       "en": "News from the Stanford Institute for Human-Centered AI.",
       "zh": "斯坦福以人为本人工智能研究院新闻。"
     },
-    "mark": "generic:book"
+    "mark": "hai"
   },
   {
     "id": "D031",
@@ -2861,7 +2861,7 @@
       "en": "DeepSeek API change log by release date.",
       "zh": "按日期查看 DeepSeek API 更新日志。"
     },
-    "mark": "generic:book"
+    "mark": "deepseek"
   },
   {
     "id": "D032",
@@ -2877,7 +2877,7 @@
       "en": "Public models published by Qwen on Hugging Face.",
       "zh": "通义千问团队在 Hugging Face 发布的公开模型。"
     },
-    "mark": "generic:book"
+    "mark": "qwen"
   },
   {
     "id": "D033",
@@ -2893,7 +2893,7 @@
       "en": "GLM model and product release notes.",
       "zh": "智谱 GLM 模型与产品发布记录。"
     },
-    "mark": "generic:book"
+    "mark": "zhipu"
   },
   {
     "id": "D034",
@@ -2909,7 +2909,7 @@
       "en": "Research news from Shanghai AI Laboratory.",
       "zh": "上海人工智能实验室官网科研动态。"
     },
-    "mark": "generic:book"
+    "mark": "shlab"
   },
   {
     "id": "D035",
@@ -2925,7 +2925,7 @@
       "en": "ECCV proceedings indexed by Crossref.",
       "zh": "查询 Crossref 收录的 ECCV 会议论文。"
     },
-    "mark": "generic:book"
+    "mark": "ecva"
   },
   {
     "id": "D036",
@@ -2941,7 +2941,7 @@
       "en": "EMNLP proceedings indexed by OpenAlex.",
       "zh": "查询 OpenAlex 收录的 EMNLP 会议论文。"
     },
-    "mark": "generic:book"
+    "mark": "emnlp"
   },
   {
     "id": "D037",
@@ -2957,7 +2957,7 @@
       "en": "CoRL proceedings indexed by OpenAlex.",
       "zh": "查询 OpenAlex 收录的 CoRL 会议论文。"
     },
-    "mark": "generic:book"
+    "mark": "corl"
   },
   {
     "id": "D038",
@@ -2973,7 +2973,7 @@
       "en": "ICRA proceedings indexed by OpenAlex.",
       "zh": "查询 OpenAlex 收录的 ICRA 会议论文。"
     },
-    "mark": "generic:book"
+    "mark": "icra"
   },
   {
     "id": "D039",
@@ -2989,7 +2989,7 @@
       "en": "Robotics: Science and Systems proceedings indexed by OpenAlex.",
       "zh": "查询 OpenAlex 收录的 Robotics: Science and Systems 会议论文。"
     },
-    "mark": "generic:book"
+    "mark": "rss_conf"
   },
   {
     "id": "D040",
@@ -3005,7 +3005,7 @@
       "en": "Find in-depth reporting from Southern Weekly.",
       "zh": "查找南方周末的深度报道。"
     },
-    "mark": "generic:rss"
+    "mark": "infzm"
   },
   {
     "id": "D041",
@@ -3021,7 +3021,7 @@
       "en": "Browse headlines from Phoenix News.",
       "zh": "浏览凤凰网新闻频道的头条。"
     },
-    "mark": "generic:rss"
+    "mark": "ifeng"
   },
   {
     "id": "D042",
@@ -3053,7 +3053,7 @@
       "en": "Read the official DW News video feed.",
       "zh": "读取德国之声官方新闻视频的标题和链接。"
     },
-    "mark": "generic:rss"
+    "mark": "deutschewelle"
   },
   {
     "id": "D044",
@@ -3069,7 +3069,7 @@
       "en": "Read the Financial Times world news feed.",
       "zh": "读取金融时报的国际新闻订阅。"
     },
-    "mark": "generic:rss"
+    "mark": "ft"
   },
   {
     "id": "D045",
@@ -3085,7 +3085,7 @@
       "en": "Read the latest GameSpot coverage.",
       "zh": "浏览 GameSpot 最新游戏报道。"
     },
-    "mark": "generic:rss"
+    "mark": "gamespot"
   },
   {
     "id": "D046",
@@ -3101,7 +3101,7 @@
       "en": "Authorized video titles, plays and comments.",
       "zh": "已授权账号的视频标题、播放量和评论数。"
     },
-    "mark": "generic:video"
+    "mark": "xigua"
   },
   {
     "id": "D047",
@@ -3117,7 +3117,7 @@
       "en": "Find iOS and web design references by description.",
       "zh": "按描述查找 iOS 和网页设计参考。"
     },
-    "mark": "generic:design"
+    "mark": "mobbin"
   },
   {
     "id": "D048",
@@ -3133,7 +3133,7 @@
       "en": "Main Board issuer filings on the first page of the seven-day index, with Hong Kong release times.",
       "zh": "查看港股主板上市公司近七日披露首页，按香港时间标示发布时间。"
     },
-    "mark": "generic:finance"
+    "mark": "hkex"
   },
   {
     "id": "D049",
@@ -3149,7 +3149,7 @@
       "en": "Recent disclosures featured on CNINFO’s homepage, with security codes.",
       "zh": "查看巨潮资讯首页最新披露、证券代码与公告原文链接。"
     },
-    "mark": "generic:finance"
+    "mark": "cninfo"
   },
   {
     "id": "D050",
@@ -3165,7 +3165,7 @@
       "en": "Public notices from the China Automobile Dealers Association.",
       "zh": "查看中国汽车流通协会公告、行业自律与会员通知。"
     },
-    "mark": "generic:rss"
+    "mark": "cada"
   },
   {
     "id": "D051",
@@ -3181,7 +3181,7 @@
       "en": "Public train and ticketing notices. No live seat inventory or booking.",
       "zh": "读取铁路运行和售票公告，不查询实时余票或办理购票。"
     },
-    "mark": "generic:rss"
+    "mark": "r12306"
   },
   {
     "id": "D052",
@@ -3197,7 +3197,7 @@
       "en": "Discover public Shixiseng listings in Brave’s index. Confirm availability on the original page.",
       "zh": "通过 Brave 公开索引发现实习僧职位。是否仍在招聘请以职位原页为准。"
     },
-    "mark": "generic:globe"
+    "mark": "shixiseng"
   },
   {
     "id": "D053",
@@ -3229,7 +3229,7 @@
       "en": "Follow NVIDIA Research publications or search by topic.",
       "zh": "跟踪 NVIDIA Research 新论文或按主题查询。"
     },
-    "mark": "generic:book"
+    "mark": "nvidia"
   },
   {
     "id": "D055",
@@ -3245,7 +3245,7 @@
       "en": "Search the Europe PMC bibliography and look up citations.",
       "zh": "搜索 Europe PMC 文献索引并查询引文信息。"
     },
-    "mark": "generic:book"
+    "mark": "europepmc"
   },
   {
     "id": "D056",
@@ -3261,7 +3261,7 @@
       "en": "Read run names, scalar tags and time series from TensorBoard.",
       "zh": "读取 TensorBoard 运行名称、标量标签和历史值。"
     },
-    "mark": "generic:book"
+    "mark": "tensorflow"
   },
   {
     "id": "D057",
@@ -3293,7 +3293,7 @@
       "en": "Read the SGLang model type and generate text through its native API.",
       "zh": "查看 SGLang 模型类型并通过原生接口生成文本。"
     },
-    "mark": "generic:model"
+    "mark": "sglang"
   },
   {
     "id": "D061",
@@ -3309,7 +3309,7 @@
       "en": "Check readiness, list models and send a single chat message.",
       "zh": "检查服务就绪状态、列出模型并发送单条对话消息。"
     },
-    "mark": "generic:model"
+    "mark": "localai"
   },
   {
     "id": "D062",
@@ -3325,7 +3325,7 @@
       "en": "Inspect the active model and recent token counts, then continue a prompt.",
       "zh": "查看当前模型和最近的词元用量并续写提示。"
     },
-    "mark": "generic:model"
+    "mark": "koboldcpp"
   },
   {
     "id": "D063",
@@ -3356,7 +3356,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://code.visualstudio.com/",
-    "mark": "generic:code",
+    "mark": "vscode",
     "app": "vscode"
   },
   {
@@ -3372,7 +3372,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://openreview.net/",
-    "mark": "generic:book",
+    "mark": "openreview",
     "app": "openreview"
   },
   {
@@ -3420,7 +3420,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.biorxiv.org/",
-    "mark": "generic:book",
+    "mark": "biorxiv",
     "app": "biorxiv"
   },
   {
@@ -3436,7 +3436,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.medrxiv.org/",
-    "mark": "generic:book",
+    "mark": "medrxiv",
     "app": "medrxiv"
   },
   {
@@ -3500,7 +3500,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://crates.io/",
-    "mark": "rust",
+    "mark": "crates",
     "app": "crates-io"
   },
   {
@@ -3852,7 +3852,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://bgm.tv/",
-    "mark": "generic:video",
+    "mark": "bangumi",
     "app": "bangumi"
   },
   {
@@ -3996,7 +3996,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.bbc.com/news",
-    "mark": "generic:globe",
+    "mark": "bbc",
     "app": "bbc-news"
   },
   {
@@ -4028,7 +4028,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.npr.org/",
-    "mark": "generic:rss",
+    "mark": "npr",
     "app": "npr-news"
   },
   {
@@ -4044,7 +4044,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.nytimes.com/",
-    "mark": "generic:globe",
+    "mark": "newyorktimes",
     "app": "nytimes"
   },
   {
@@ -4060,7 +4060,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://sspai.com/",
-    "mark": "generic:rss",
+    "mark": "sspai",
     "app": "sspai"
   },
   {
@@ -4076,7 +4076,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.ithome.com/",
-    "mark": "generic:rss",
+    "mark": "ithome",
     "app": "ithome"
   },
   {
@@ -4092,7 +4092,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://36kr.com/",
-    "mark": "generic:rss",
+    "mark": "kr36",
     "app": "kr36"
   },
   {
@@ -4108,7 +4108,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.ifanr.com/",
-    "mark": "generic:rss",
+    "mark": "ifanr",
     "app": "ifanr"
   },
   {
@@ -4124,7 +4124,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.qbitai.com/",
-    "mark": "generic:rss",
+    "mark": "qbitai",
     "app": "qbitai"
   },
   {
@@ -4156,7 +4156,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.theverge.com/",
-    "mark": "generic:rss",
+    "mark": "verge",
     "app": "the-verge"
   },
   {
@@ -4204,7 +4204,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.technologyreview.com/",
-    "mark": "generic:book",
+    "mark": "mittr",
     "app": "mit-tech-review"
   },
   {
@@ -4220,7 +4220,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://openai.com/news/",
-    "mark": "generic:model",
+    "mark": "openai",
     "app": "openai-news"
   },
   {
@@ -4236,7 +4236,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://deepmind.google/discover/blog/",
-    "mark": "generic:model",
+    "mark": "deepmind",
     "app": "deepmind-blog"
   },
   {
@@ -4252,7 +4252,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://bair.berkeley.edu/blog/",
-    "mark": "generic:book",
+    "mark": "bair",
     "app": "bair-blog"
   },
   {
@@ -4284,7 +4284,7 @@
     "license": "Public API / Open Feed",
     "cost": "free",
     "upstream": "https://www.nature.com/",
-    "mark": "generic:book",
+    "mark": "nature",
     "app": "nature-news"
   },
   {

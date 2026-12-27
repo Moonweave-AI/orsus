@@ -139,9 +139,18 @@ Cordis 适配器在主机的 `memory_client_acl` 存储域中按租户保存客�
 | `runtime.llm_deadline_ms` / `rerank_deadline_ms` | `180000` / `15000` | 单次 LLM 请求超时与交叉编码器重排超时（毫秒）。 |
 | `runtime.retain_max_output_tokens` / `reflect_max_output_tokens` / `writer_diagnostic_max_rows` | `8192` / `8192` / `64` | 写入与反思结构化输出 token 上限，以及单次诊断追踪采样的写入拒绝条目数。 |
 | `runtime.transient_retry_attempts` / `transient_retry_base_ms` | `3` / `1000` | 带抖动指数退避的重试次数（`0` 表示禁用）与基础退避时长（毫秒）。 |
+| `runtime.invalid_answer_limit` | `5` | 一个来源窗口在被放弃前最多可产生的被拒模型回答数。切成多个分片的窗口，每多一个分片多一次。 |
+| `runtime.model_requests_per_hour` / `model_tokens_per_hour` | `600` / `5000000` | 任意六十分钟内记忆可发出的结构化模型请求数和上报词元数，同一插件实例的所有租户合计。 |
+| `runtime.storage_queue_limit` / `storage_call_timeout_ms` | `2048` / `60000` | 嵌入式存储：可排队等待存储线程的调用数，以及单次调用超时失败前的时间（毫秒）。 |
 | `maintenance.max_replay_jobs_per_run` / `max_replay_token_budget` / `archive_inactive_days` | `25` / `32000` / `90` | 单次重放作业上限、重放 token 预算与非活跃记忆归档天数。 |
 
 在 `cordis.yml` 的 `memory-pipeline` 条目下，通过 `config.pipeline` 设置 `pipeline.recall.max_context_tokens`。默认值为 48,000 token。调用方显式给出的预算优先，覆盖呈现后的记忆内容及其外层标记。搜索请求可用 `budget.memory_tokens` 覆盖读取预算。检索模型拥有独立预算，由 `pipeline.recall.max_retrieval_model_tokens` 或请求中的 `budget.retrieval_model_tokens` 设置，默认值为 48,000 token。通过 `pipeline.retain.source_span_max_codepoints` 限制每段逐字来源证据的 Unicode 码点数。默认值为 8192。来源分段限制适用于新来源和符合条件但尚未切分的历史来源。重试或改变上限时保留既有的精确片段。模型输入窗口受独立限制。
+
+结构化回答被拒后，会把输入对半切开再试，每次先等待一段时间：起点为 `transient_retry_base_ms`，逐次翻倍，最长 30 秒。窗口的次数用完后，不再为它发送任何请求：消息仍然保存并可搜索，该区间记录为未整理。嵌入式存储会列出这些区间；记忆页面显示其数量，并通过 `retry_rejected_pieces` 修复动作一次重试最多 `maintenance.max_replay_jobs_per_run` 个。PostgreSQL 存储只把它们计为未解决，不会列出。
+
+同时在途的相同请求只发送一次。每小时上限用完后，抽取和对账会等待，消息保持待处理，后台进程只领取编码任务，召回在不使用模型的情况下作答。计数保存在内存中，进程重启后重新开始。它限制的是请求数和词元数而非金额，因为服务商不上报价格。
+
+调用方取消或超过 `budget.deadline_ms` 时，召回会结束其模型调用，并返回存储检索与融合在没有模型时找到的结果。查询向量编码与“这个问题问的是哪个时间”两步并行进行。
 
 请求 Retain 时，可搜索的原始文本会单独排入 `encode` 作业。摄入回执通过 `source_embedding_job_id` 提供作业 ID。作业用已记录的说话人和时间归属编码授权作用域内的原文片段，并在写入时校验删除和授权状态。编码器不可用时，片段仍可通过关键词搜索。每页遵守维护作业数量和令牌预算。带归属信息的片段超限时，作业报告部分完成。具有读写权限的受信任维护服务可调用 `drainSourceEncoding`，推进单个命名空间内可处理的编码作业，不领取语义 Retain 作业。返回值区分可处理队列为空与达到步数上限。后台工作器独立处理来源编码和语义写入。它为每个授权命名空间和有效编码器代次安排一个持久的重建索引作业。作业分批处理既有来源片段并复用相匹配的向量。编码器、文档格式或作用域代次改变时，作业使用新的作用域内游标。
 

@@ -112,7 +112,9 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'exec
 
 **隔离默认值。** 每个容器创建时都带有 `Privileged: false`、使用用户自定义内部网络而非宿主网络、`CapDrop: ['ALL']`、`no-new-privileges`、Engine 默认的 seccomp 与 AppArmor 配置（绝不使用 `unconfined`）、只读根文件系统、私有 IPC、init 进程、进程数上限，以及来自规格的内存（无 swap）与 CPU 限制。可写空间只有规格中的具名卷、默认工作区卷和配置的 tmpfs 挂载。挂载的 Host 路径是位于 `/run/orsus-helper` 的每环境辅助程序套接字目录，以及仅在 `sockets` 模式挂载出站接入时以只读方式挂载的出站服务每环境套接字目录；`socketRoot` 以 `0700` 模式创建并经 `lstat` 校验（非符号链接、归 Host 有效 UID 所有、其他用户不可访问），每个环境辅助目录同样在设为可写前校验为归 Host 有效 UID 所有的非符号链接目录，使映射后的无 root 用户能创建套接字，同时经由根目录仍不可被他人访问。
 
-**WSL2 安装期间的代理。** 镜像网络模式下，Windows 回环地址上的代理直接使用。NAT 模式下，在安装结束前由一个中继在 WSL 网络的 Windows 地址上监听。所有 WSL2 发行版共享该网络及地址，因此中继只服务能用本次安装生成的随机密钥登录的客户端（HTTP Basic；SOCKS 代理则用 SOCKS5 用户名和密码）；密钥经 `WSLENV` 传给 Orsus 发行版，不出现在命令行上。
+**WSL2 设置。** 每条命令都指明 Orsus 发行版（`--distribution`、`--exec`），因此默认发行版（常为 `docker-desktop`）与二次 shell 展开都不起作用。数值只从标准输出读取，任何语言或 UTF-16 编码的 `wsl.exe` 提示都不会干扰读取。已有的发行版会被接管：WSL1 转为 WSL2，中断的软件包安装会补完；只有当磁盘已丢失（WSL 在挂载磁盘时报告）且本机从未完成过设置时，才删除并重新创建发行版。失败的步骤会报告问题代码与读到的内容，设置页用使用者的语言说明。
+
+**WSL2 安装期间的代理。** 镜像网络模式下，Windows 回环地址上的代理直接使用。其他情况下，在安装结束前由一个中继在 Windows 回环地址监听，发行版内的 `python3` 监听器经一个 `wsl.exe` 进程的标准输入输出转送；没有任何端口在网络上监听，因此 Windows Defender 防火墙不会弹出询问，也无需管理员权限。向该隧道发出的请求得不到回应且网络不是镜像模式时，中继改在 WSL 网络的 Windows 地址上监听：取发行版的默认网关，否则取网段包含发行版 `eth0` 地址的 Windows 网卡地址。仍然失败时，尝试不经代理下载，错误中写明读到的内容。所有 WSL2 发行版共享同一网络，因此中继只服务能用本次安装生成的随机密钥登录的客户端（HTTP Basic；SOCKS 代理则用 SOCKS5 用户名和密码）；密钥经 `WSLENV` 传给 Orsus 发行版，不出现在命令行上。隧道提前结束或传不过数据时，错误信息附带其错误输出的最后几行，其中不含登录信息。
 
 **网络。** 每个环境拥有一个 `Internal` 桥接网络，它的子网单独取自 `networkSubnetRange`，不启用 IPv6，因此容器没有默认路由，也没有外部 DNS。出站服务通过 `EgressSeam` 接入：创建或重建容器时，它收到网络名称与规格中的策略，返回要添加的环境变量、hosts 条目、挂载与中继，以及一个释放句柄。接入点取自 `createEnvironmentDockerPlugin` 的 `egress` 选项，否则取自已挂载 `@moonweaveai/orsus-experimental-environment-egress` 时的 `ctx.egress` 服务（每次接入时读取，因此与挂载顺序无关）。`network.posture` 不是 `disabled` 却没有接入点时，`create()` 与 `reconfigure()` 会在任何 Engine 对象变化之前以 `ENVIRONMENT_PROVIDER_UNAVAILABLE` 失败；容器绝不会在出站开放或缺失的情况下运行。接入失败（包括 `EGRESS_UPSTREAM_ERROR`）同样使创建失败。Host 与网桥上不存在任何出站监听器。
 

@@ -67,6 +67,8 @@ it('saves edited phases, milestones, blueprints, and completion criteria as one 
   let accepted = false
   const apply = mount({}, () => accepted)
   fireEvent.click(screen.getByRole('button', { name: en['workbench.planEdit'] }))
+  // The narrow-width padding is set on the overlay itself.
+  expect(screen.getByRole('dialog').parentElement?.className).toContain('overlay')
   const dialog = within(screen.getByRole('dialog'))
   const type = (label: string, value: string): void => {
     fireEvent.change(dialog.getByLabelText(label), { target: { value } })

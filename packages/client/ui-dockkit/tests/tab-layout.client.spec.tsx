@@ -214,8 +214,10 @@ it('keeps a superseding gesture marker when an older follower detaches', () => {
   const second = followPointer(element, 2, followers)
   first()
   expect(element.dataset.dockkitPointer).toBe('2')
+  expect(element.ownerDocument.documentElement.dataset.dockkitGestures).toBe('1')
   second()
   expect(element.dataset.dockkitPointer).toBeUndefined()
+  expect(element.ownerDocument.documentElement.dataset.dockkitGestures).toBeUndefined()
 })
 
 it('stacks the panes and resizes them from the keyboard along the stacked axis', () => {

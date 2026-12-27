@@ -14,6 +14,7 @@ import { fileArchive } from './archive.ts'
 import { FIcon, copyText, downloadBlob } from './parts.tsx'
 import { agentDisplayName, createNode, duplicateNode, nameProblem, renameNode, setFsState, isDirty, type FsState } from './store.ts'
 import { FileActions, LinkFile } from './LinkedFiles.tsx'
+import { syncFiles } from './sync.ts'
 import { UploadDialog, useExternalFileDrop, useMountFolder, useProblemText, type ImportEntry } from './Extra.tsx'
 import { ErrorBar, isComposingKey, relativeTimeFormat } from '@moonweaveai/orsus-client-ui-primitives'
 
@@ -28,6 +29,8 @@ export function FolderView({ s, dir, phase, onOpenFile, onEnter, onRetry, onUplo
   const t = useT(); const rt = runtime(); const lang = rt.locale(); const { push } = useToasts()
   const mountFolder = useMountFolder()
   const [view, setView] = useState<'list' | 'grid'>('list'); const [sort, setSort] = useState<Sort>('name'); const [q, setQ] = useState('')
+  const skipped = s.fs.find(f => f.id === dir)?.unwalked === true
+  useEffect(() => { if (skipped && dir !== null) void syncFiles({ folder: dir }) }, [skipped, dir])
   const [sel, setSel] = useState<string | null>(null); const [ren, setRen] = useState<string | null>(null)
   const [droppedEntries, setDroppedEntries] = useState<readonly ImportEntry[] | null>(null)
   const extDrop = useExternalFileDrop<HTMLDivElement>({
@@ -249,6 +252,7 @@ export function FolderView({ s, dir, phase, onOpenFile, onEnter, onRetry, onUplo
           <Button ref={createButton} size="sm" variant="secondary" icon={<FilePlus2 size={16} />} disabled={ro} onClick={() => { startDraft('file') }}>{t('new')}</Button>
           {(items.length > 0 || pending !== null) && <IconButton icon={FolderPlus} label={t('newFolder')} disabled={ro} onClick={() => { startDraft('folder') }} />}
         </div>
+        {skipped && <p className={k('t-ui c2')} role="note">{t('skippedFolder')}</p>}
         {droppedEntries !== null && !ro && (
           <UploadDialog
             s={s}

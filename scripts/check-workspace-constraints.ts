@@ -182,6 +182,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@moonweaveai/orsus-cua': ['lib/api.js', 'lib/bridge.js', 'lib/native-client.js', 'lib/protocol.js', 'lib/tree-diff.js', 'lib/router.js', 'lib/skill-compiler.js', 'lib/mcp-server.js', 'lib/drivers/windows-driver.js', 'lib/drivers/linux-driver.js'],
   '@moonweaveai/orsus-experimental-computer-use-guard': ['runtime/default-app-rules.json'],
   '@moonweaveai/orsus-experimental-environment-images': ['images/images.json', 'images/sbom'],
+  // The thread that owns the memory database is loaded by path beside the package entry.
+  '@moonweaveai/orsus-experimental-memory-embedded': ['lib/worker.cjs'],
   '@moonweaveai/orsus-experimental-memory-models': ['runtime-manifest.json'],
   '@moonweaveai/orsus-experimental-cua-macos': ['native/bin', 'native/Package.swift', 'native/Sources', 'native/tests/swift', 'native/tests/test_swift.py', 'native/LICENSE.cua-driver', 'native/upstream.json', 'native/README.md', 'native/README.zh.md', 'native/protocol.schema.json'],
   // The scholar MCP server is a self-contained bundle that environment MCP entries launch by path.

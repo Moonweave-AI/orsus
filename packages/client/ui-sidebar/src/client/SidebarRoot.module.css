@@ -54,7 +54,7 @@
   --dsw-windows-menu-start: 48px;
 }
 
-:global(html[data-windows-titlebar]:has([data-sidebar-collapsed='true'])) {
+:global(html[data-windows-titlebar][data-frame-sidebar-collapsed]) {
   --dsw-windows-menu-start: 116px;
 }
 

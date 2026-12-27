@@ -3,6 +3,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Avatar, kit } from '../src/index.ts'
+import { drawingOf } from './drawing.client.ts'
 
 const SIZES = [16, 20, 24, 28, 32, 40, 48, 56, 72, 96] as const
 const DPRS = [1, 2, 3] as const
@@ -52,11 +53,12 @@ describe('V04 avatar matrix and 40-seat static render budget', () => {
           expect(container.querySelectorAll('[data-live="true"]')).toHaveLength(0)
           for (const node of nodes) {
             expect(node.getAttribute('data-size')).toBe(String(size))
-            const svg = node.querySelector('svg')
-            expect(svg).not.toBeNull()
-            expect(svg?.getAttribute('width')).toBe(String(Math.round(size * 0.86)))
-            expect(svg?.getAttribute('height')).toBe(String(Math.round(size * 0.86)))
-            expect(svg?.innerHTML ?? '').not.toContain('NaN')
+            const face = node.querySelector('img')
+            expect(face?.getAttribute('width')).toBe(String(Math.round(size * 0.86)))
+            expect(face?.getAttribute('height')).toBe(String(Math.round(size * 0.86)))
+            const drawing = drawingOf(node)
+            expect(drawing.children.length).toBeGreaterThan(0)
+            expect(drawing.innerHTML).not.toContain('NaN')
           }
           unmount()
         }
@@ -93,8 +95,8 @@ describe('V04 avatar matrix and 40-seat static render budget', () => {
         <kit.PersonAvatar kind="agent" id="rename-probe" name="Alpha" size={32} live={false} />
       </>,
     )
-    const beforeHtml = first.container.querySelector('[data-kind="agent"] svg')?.innerHTML
-    expect(beforeHtml).toBeDefined()
+    const beforeHtml = drawingOf(first.container.querySelector('[data-kind="agent"]')!).innerHTML
+    expect(beforeHtml).not.toBe('')
     first.unmount()
 
     const renamed = render(
@@ -103,9 +105,8 @@ describe('V04 avatar matrix and 40-seat static render budget', () => {
         <kit.PersonAvatar kind="agent" id="rename-probe" name="Omega Renamed" size={32} live={false} />
       </>,
     )
-    const afterHtml = renamed.container.querySelector('[data-kind="agent"] svg')?.innerHTML
-    expect(afterHtml).toBeDefined()
-    expect(normalizeUseIds(afterHtml!)).toBe(normalizeUseIds(beforeHtml!))
+    const afterHtml = drawingOf(renamed.container.querySelector('[data-kind="agent"]')!).innerHTML
+    expect(normalizeUseIds(afterHtml)).toBe(normalizeUseIds(beforeHtml))
 
     await act(async () => {
       kit.syncAgentLooks([{ id: 'rename-probe', avatar: 'visor:emerald' }])

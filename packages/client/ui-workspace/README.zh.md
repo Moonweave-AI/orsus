@@ -59,6 +59,8 @@ Session 在首条消息使其列出时即为可拖拽的普通行。折叠分组
 
 折叠搜索是筛选和添加操作旁的一枚区头按钮：激活后输入框会扩展并占据区头。非空白查询会以单一扁平结果列表替代任一浏览模式——不区分大小写的标题和 Workspace 子串匹配项会立即显示，经 250 ms 防抖的 Host 请求则会加入经过排序的当前对话内容匹配项及其摘要片段。每次新查询都会中止前一个请求；内容搜索失败时，标题和工作区匹配项仍会显示，并提供重试。部署未启用内容索引时（`session/search-disabled`），列表仅显示标题和工作区匹配项，不会报错。列表最多显示 20 条结果。选择未归档结果会清空并收起搜索、打开 Session，并在当前浏览模式中将其行滚动到可见区域；分组浏览还会按需展开所属 Workspace 和完整 Session 列表。已归档结果提供取消归档操作，与其他结果一样打开后只读。
 
+当有存储的会话无法读取时，列表下方会有一行说明数量。其面板按标题或 id 列出每一个会话、原因和文件路径，可以重试、复制路径，主机有桌面环境时还可以在文件夹中显示；非所有者的成员只能看到数量。如果搜索未能读取全部会话，会说明结果可能不完整。
+
 <a id="managing-sessions"></a>
 ### 管理会话
 
@@ -98,7 +100,7 @@ Session 行渲染运行时的实时 `pendingInteraction` 分类：审批显示**
 
 `ctx.uiWorkspace.openSession(target, options?)` 会同步替换其拥有的 `mainView` reference，并让主区域返回 Conversation，而不等待 `reference.ready`，因此历史加载会显示在已经选中的 Session 视图内。目标可以是已知 Session id，也可以是持久的直接父子 subagent 地址；显式地址不要求预先加载 parent catalog。`openWorkspace(id, beforeOpen?, options?)` 仅在请求未被后续导航替代时打开工作区空白 Session；显式新会话操作会创建新的 Session。`forkSession(id)` 创建子会话，不导航，也不替代尚未完成的导航。可选的同步准备回调在目标被 retain 后执行，并且仅对仍有效的 Workspace 请求执行，因此过期请求不会搬移 composer 草稿。后续导航或 owner 释放会阻止晚到的 UI 提交，但不取消底层 Session 创建。启动恢复会 retain 主 reference，不改变已选面板，也不取消后续导航。归档主 Session 会释放其 reference 并清除主选择。选择失败时保留当前全局面板。Session 行读取 `usePanelInfo`，在全局面板活跃时不显示 Session 选中样式；仅把焦点移到搜索框或目录选择器不会离开该面板。
 
-会话有自己的网址：`#/session/open/<session id>` 指向一个 Session，`#/session/empty/<workspace id>` 用于尚无消息的 Session。打开另一个 Session 会新增一条历史记录，因此后退和前进可在 Session 之间移动，链接或刷新会重新打开指定的 Session。如果当前 Space 没有列出网址中的 Session，页面显示 `conversation.unavailable`，而不会改开其他 Session；目录之后列出它时会自动打开。应用运行中，指向未知 Workspace 的网址等同于未指定 Workspace 的新建会话请求；启动时则改为恢复已保存的选择。新建 Session 时，网址会在 Host 准备好 Session 之前就指向该 Workspace；准备失败则回到当前对话的网址。
+会话有自己的网址：`#/session/open/<session id>` 指向一个 Session，`#/session/empty/<workspace id>` 用于尚无消息的 Session。打开另一个 Session 会新增一条历史记录，因此后退和前进可在 Session 之间移动，链接或刷新会重新打开指定的 Session。如果当前 Space 没有列出网址中的 Session，页面显示 `conversation.unavailable`，而不会改开其他 Session；目录之后列出它时会自动打开。应用运行中，指向未知 Workspace 的网址等同于未指定 Workspace 的新建会话请求；启动时则改为恢复已保存的选择。新建 Session 时，网址会在 Host 准备好 Session 之前就指向该 Workspace；准备失败则回到当前对话的网址。页面操作在还不知道 Session 时，可用 `beginSessionOpening()` 先把对话区切到前台：该页面随后显示正在打开、无法打开（可重试）或当前 Space 不提供该 Session，显示出 Session 之前网址保持不变。
 
 业务入口调用 `openSession`、`openWorkspace` 或 `startSession` 时，可传入 `source` 返回目标和可选 `label`。会话打开后，原生对话标题栏提供返回来源的操作。带提示词启动时会准备可编辑草稿，由用户自行提交。传入 `fresh: true` 可按请求的预设在独立 Session 中准备草稿，并保留先前的空白 Session。
 

@@ -82,13 +82,89 @@ describe('file classification and disk errors', () => {
     await expect(act(host, 'deleteFile', { id: stuck })).rejects.toThrow('EACCES')
   })
 
-  it('treats a directory that vanished during a sync as empty and rethrows other read failures', async () => {
+  const names = (host: Host) => host.domain.query('file', {}, host.human(host.owner)).items.map(file => typeof file.name === 'string' ? file.name : '').toSorted()
+  const sync = async (host: Host, input: Record<string, unknown> = {}) =>
+    ok<{ problems: unknown[]; problemCount: number; truncated: boolean }>(await act(host, 'syncFiles', input)).value
+
+  it.each([
+    ['EPERM', 'denied'], ['EACCES', 'denied'], ['EBUSY', 'busy'], ['ENOENT', 'missing'], ['ELOOP', 'loop'],
+    ['ENAMETOOLONG', 'too-long'], ['EIO', 'unreadable'],
+  ])('keeps the rows of a folder that fails with %s and reconciles the rest', async (code, reason) => {
     const host = await fixture()
-    await mkdir(join(host.directory, 'docs'))
-    arm('readdir', { code: 'ENOENT', skip: 1 })
-    ok(await act(host, 'syncFiles', {}))
-    arm('readdir', { code: 'EACCES' })
-    await expect(act(host, 'syncFiles', {})).rejects.toThrow('EACCES')
+    await mkdir(join(host.directory, 'held'))
+    await writeDisk(join(host.directory, 'held', 'inside.txt'), 'x')
+    await sync(host)
+    await writeDisk(join(host.directory, 'new.txt'), 'x')
+    arm('readdir', { code, match: 'held' })
+    expect(await sync(host)).toEqual({ problems: [{ path: 'held', reason }], problemCount: 1, truncated: false })
+    expect(names(host)).toEqual(['held', 'inside.txt', 'new.txt'])
+  })
+
+  it('keeps the row of one entry it cannot examine and the rows below it', async () => {
+    const host = await fixture()
+    await mkdir(join(host.directory, 'locked'))
+    await writeDisk(join(host.directory, 'locked', 'inside.txt'), 'x')
+    await writeDisk(join(host.directory, 'free.txt'), 'x')
+    await sync(host)
+    arm('stat', { code: 'EPERM', match: 'locked' })
+    expect((await sync(host)).problems).toEqual([{ path: 'locked', reason: 'denied' }])
+    expect(names(host)).toEqual(['free.txt', 'inside.txt', 'locked'])
+  })
+
+  it('names an entry whose name is not valid Unicode or not allowed', async () => {
+    const host = await fixture()
+    await writeDisk(join(host.directory, 'ok.txt'), 'x')
+    await writeDisk(join(host.directory, 'bad\uFFFD.txt'), 'x')
+    await writeDisk(join(host.directory, 'a:b.txt'), 'x')
+    arm('stat', { code: 'ENOENT', match: 'bad' })
+    expect((await sync(host)).problems.toSorted((l, r) => (l as { path: string }).path.localeCompare((r as { path: string }).path)))
+      .toEqual([{ path: 'a:b.txt', reason: 'bad-name' }, { path: 'bad\uFFFD.txt', reason: 'bad-name' }])
+    expect(names(host)).toEqual(['ok.txt'])
+  })
+
+  it('changes nothing while the directory itself cannot be read, and names it', async () => {
+    const host = await fixture()
+    await writeDisk(join(host.directory, 'a.txt'), 'x')
+    await sync(host)
+    await rm(join(host.directory, 'a.txt'))
+    arm('readdir', { code: 'EPERM' })
+    expect((await sync(host)).problems).toEqual([{ path: '', reason: 'denied' }])
+    // A drive that disappears after the listing makes everything look deleted.
+    arm('readdir', { run: () => undefined })
+    arm('stat', { code: 'ENOENT', skip: 1 })
+    expect((await sync(host)).problems).toEqual([{ path: '', reason: 'missing' }])
+    expect(names(host)).toEqual(['a.txt'])
+  })
+
+  it('lists a dependency folder without reading it, and reads one level of it when asked', async () => {
+    const host = await fixture()
+    await mkdir(join(host.directory, 'dist', 'assets'), { recursive: true })
+    await writeDisk(join(host.directory, 'dist', 'app.js'), 'x')
+    await writeDisk(join(host.directory, 'dist', 'assets', 'logo.svg'), 'x')
+    await sync(host)
+    expect(names(host)).toEqual(['dist'])
+    const dist = host.domain.query('file', {}, host.human(host.owner)).items[0]!
+    expect(dist).toMatchObject({ unwalked: true })
+    await sync(host, { folder: dist.id })
+    expect(names(host)).toEqual(['app.js', 'assets', 'dist'])
+    // A later full reconciliation keeps what was opened and reads nothing below the folder.
+    await rm(join(host.directory, 'dist', 'app.js'))
+    await sync(host)
+    expect(names(host)).toEqual(['app.js', 'assets', 'dist'])
+    await sync(host, { folder: dist.id })
+    expect(names(host)).toEqual(['assets', 'dist'])
+    await rm(join(host.directory, 'dist'), { recursive: true })
+    await sync(host)
+    expect(names(host)).toEqual([])
+    const file = await create(host, 'plain.txt')
+    expect(await act(host, 'syncFiles', { folder: file })).toMatchObject({ status: 'invalid', reason: { key: 'file.not-a-folder' } })
+  })
+
+  it('reports that the entry limit stopped it and drops nothing', async () => {
+    const host = await fixture()
+    for (let index = 0; index < 55; index += 1) await writeDisk(join(host.directory, `f${index}.txt`), 'x')
+    expect((await sync(host)).truncated).toBe(true)
+    expect(names(host)).toHaveLength(50)
   })
 
   it('stops scanning a directory once the plugin is disposed mid-sync', async () => {

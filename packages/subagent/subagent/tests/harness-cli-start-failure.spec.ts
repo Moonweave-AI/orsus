@@ -30,5 +30,7 @@ it('reports the operating system error when the process has no streams', async (
     return child
   })
   const run = ctx.harnessScheduler.dispatch({ prompt: 'Fix tests', label: 'cli-run', preferredHarness: 'cli', allowFailover: false })
-  await expect(ctx.harnessScheduler.waitForRun(run.runId)).resolves.toMatchObject({ status: 'failed', diagnostic: 'spawn EMFILE' })
+  await expect(ctx.harnessScheduler.waitForRun(run.runId)).resolves.toMatchObject({
+    status: 'failed', diagnostic: 'Subagent failure (program: CLI; stage: start; category: process-start)\nError output:\nspawn EMFILE',
+  })
 })

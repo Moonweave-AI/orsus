@@ -295,9 +295,15 @@ export async function setup(
     comms = ctx.isolate('spaceChat')
     comms.provide('spaceChat', chat)
   }
-  await comms.plugin(plugin, plugin.Config({
+  const config = plugin.Config({
     ...options.config, ...options.historyWindow === undefined ? {} : { historyWindow: options.historyWindow },
-  }))
+  })
+  let mounted = await comms.plugin(plugin, config)
+  /** Stop the plugin and start it again over the same storage, as a restarted Host does. */
+  const restart = async (): Promise<void> => {
+    await mounted.dispose()
+    mounted = await comms.plugin(plugin, config)
+  }
   const domain = ctx.workspaceDomain
   const changes: WorkspaceChange[] = []
   domain.watch(change => changes.push(change))
@@ -312,6 +318,7 @@ export async function setup(
   return {
     ctx, registry, space, owner, member, third, other, stranger, resident, residents, inbox, allowances, domain, changes,
     human, agent, act, settle, ref, clock, delivered, answers, questionsOpen, runningSessions, liveAgents, initiator, emitResidentChange,
+    restart,
   }
 }
 

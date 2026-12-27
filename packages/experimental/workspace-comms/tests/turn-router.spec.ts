@@ -143,7 +143,7 @@ describe('multi-party turn router', () => {
 
 describe('end-to-end group routing and bounded peer handoffs', () => {
   it('routes follow-ups and open-floor prompts accurately in live space-chat and executes bounded peer @mention handoffs', async () => {
-    const host = await setup()
+    const host = await setup({ config: { agentsAtOnce: 1 } })
     host.resident('role-a', 'test role A')
     host.resident('role-b', 'test role B')
     host.resident('role-c', 'test role C')
@@ -265,6 +265,16 @@ describe('end-to-end group routing and bounded peer handoffs', () => {
       seq: 6,
       type: 'turn/end',
       data: { turn: 3, reason: { kind: 'completed' } },
+    } as never)
+    await host.settle()
+    // Role C handed this work over, so the result comes back to it; its mention of nobody ends the chain.
+    expect(deliveredTo.map(d => d.resident)).toEqual(['role-c'])
+    expect(deliveredTo[0]?.text).toContain('The teammates you handed work to have finished.')
+    deliveredTo.length = 0
+    host.ctx.emit('session/event', { id: SessionId('sess-role-c') } as never, {
+      seq: 7,
+      type: 'turn/end',
+      data: { turn: 4, reason: { kind: 'completed' } },
     } as never)
     await host.settle()
     expect(deliveredTo).toEqual([])

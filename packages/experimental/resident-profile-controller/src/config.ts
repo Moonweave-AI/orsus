@@ -104,5 +104,6 @@ export const Config: z<ConfigInput, Config> = z.object({
   agentStates: z.object({
     quietRunLimitMs: z.natural().min(1000).default(30 * 60_000),
     failedShownMs: z.natural().min(0).default(15 * 60_000),
+    shownTextChars: z.natural().min(1).default(200),
   }),
 })

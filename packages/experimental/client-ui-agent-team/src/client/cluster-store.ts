@@ -6,7 +6,7 @@
  */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import type { SessionId } from '@moonweaveai/orsus-session/types'
+import { SessionId } from '@moonweaveai/orsus-session/types'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SwarmTrace, SwarmWorkSearch, SwarmWorkSet } from './work-types.ts'
@@ -107,6 +107,22 @@ function unwrapEnvelope<T>(raw: RemoteEnvelope<T>): T {
     throw new Error(raw.error.message ?? 'Remote request failed')
   }
   return raw
+}
+
+const brandedActivities = new WeakMap<readonly kit.LiveActivity[], readonly ClusterAgentActivity[]>()
+
+/** The pushed activities, or undefined without a frame. One frame always gives the same list. */
+function liveActivities(): readonly ClusterAgentActivity[] | undefined {
+  const live = kit.getLiveWork()?.activities
+  if (live === undefined) return undefined
+  const held = brandedActivities.get(live)
+  if (held !== undefined) return held
+  // The shared store keeps ids as plain text; these are the Session ids of the Host's frame.
+  const activities = live.map(({ sessionId, ...activity }) => (
+    sessionId === undefined ? activity : { ...activity, sessionId: SessionId(sessionId) }
+  ))
+  brandedActivities.set(live, activities)
+  return activities
 }
 
 function isAbortError(error: unknown, signal: AbortSignal): boolean {
@@ -464,7 +480,10 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
         : (async () => {
           const rp = remotes.residentProfile
           if (rp === undefined) return {}
-          const [resR, resA] = await Promise.allSettled([rp.listRoster(signal), rp.agentActivity(signal)])
+          // The pushed frame already holds the activities; the Host is asked only while there is none.
+          const [resR, resA] = await Promise.allSettled([
+            rp.listRoster(signal), liveActivities() ?? rp.agentActivity(signal),
+          ])
           if (signal.aborted) return {}
           let roster: ClusterRosterSnapshot | undefined
           let activities: readonly ClusterAgentActivity[] | undefined
@@ -553,7 +572,7 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
       const spaceScope = deps.spaceScopeStore.getSnapshot()
       const cur = store.getSnapshot()
       const roster = residentResult.roster ?? cur.roster
-      const activities = residentResult.activities ?? cur.activities
+      const activities = liveActivities() ?? residentResult.activities ?? cur.activities
       const fleet = nextFleet ?? cur.fleet
       const timeline = deps.timeline.store.getSnapshot()
       const flags = computeWorkspaceFlags(getWs(), org, roster)
@@ -620,9 +639,14 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
     }, WORK_EVENT_MS)
   }
 
+  /** Whether a push announces every change of a running item: a live Session frame, or the CLI fleet stream. */
+  const isPushed = (itemId: string): boolean => itemId.startsWith('worker:')
+    ? watchedSignal !== null
+    : kit.getLiveWork()?.sessions.some(session => `session:${session.sessionId}` === itemId) === true
+
   /**
-   * Read again without an event only while older logs are still unread or something runs: a running trace grows
-   * without a change the page is told about.
+   * Read again without an event only while older logs are still unread, or while something runs that no push
+   * announces, such as an automation run: its trace grows without a change the page is told about.
    */
   const followWork = (): void => {
     clearTimeout(workTimer)
@@ -630,7 +654,8 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
     const { work, visible } = store.getSnapshot()
     if (!visible || work === null) return
     const wait = work.pending ? WORK_FILL_MS
-      : work.items.some(item => item.state === 'running' || item.state === 'waiting') ? work.refreshMs : undefined
+      : work.items.some(item => (item.state === 'running' || item.state === 'waiting') && !isPushed(item.id))
+        ? work.refreshMs : undefined
     if (wait !== undefined) workTimer = setTimeout(() => { void readWork() }, wait)
   }
 
@@ -703,9 +728,17 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
     void fetchVisibleData(controller.signal)
   }
 
-  /** Re-read what every agent is doing, after the shared state or the organization changed. */
+  /**
+   * Show what every agent is doing, after the shared state or the organization changed. The pushed frame answers;
+   * without one, one read per burst asks the Host.
+   */
   const refreshActivity = (): void => {
     if (!store.getSnapshot().visible || activeAbort === null || inFlightBatchCount > 0) return
+    const live = liveActivities()
+    if (live !== undefined) {
+      if (store.getSnapshot().activities !== live) patch({ activities: live })
+      return
+    }
     const signal = activeAbort.signal
     const rp = getRemotes().residentProfile
     if (rp === undefined || activityRefreshTimer !== undefined) return
@@ -728,6 +761,10 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
       refreshActivity()
       scheduleWork()
     })
+    const unsubLive = kit.subscribeLiveWork(() => {
+      refreshActivity()
+      scheduleWork()
+    })
     const unsubSessions = getSessions()?.list?.subscribe?.(scheduleWork)
     const unsubSpace = deps.spaceScopeStore.subscribe(syncMirrors)
     const unsubTimeline = deps.timeline.store.subscribe(syncMirrors)
@@ -738,6 +775,7 @@ export function createClusterPageController(ctx: ClientContext, deps: ClusterCon
       stopActiveReads()
       unsubOrg()
       unsubActivity()
+      unsubLive()
       unsubSessions?.()
       unsubSpace()
       unsubTimeline()

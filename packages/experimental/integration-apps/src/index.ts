@@ -5,17 +5,19 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-experimental-integrations'
-import { apps } from './apps.ts'
+import { createApps } from './apps.ts'
+import { resolveLocalMessageHost } from './apps/local-message-bridge.ts'
 
-export { apps } from './apps.ts'
+export { apps, createApps } from './apps.ts'
 
 /** Services the plugin needs. */
 export const inject = ['integrations']
 
 /**
- * Add every app.
+ * Add every app, binding local WeChat/QQ runtime bridges lazily from the Host Cordis context.
  * @param ctx - Host context.
  */
 export function apply(ctx: Context): void {
-  for (const app of apps) ctx.effect(() => ctx.integrations.registerApp(app), `integration app ${app.id}`)
+  const bound = createApps(() => resolveLocalMessageHost(ctx))
+  for (const app of bound) ctx.effect(() => ctx.integrations.registerApp(app), `integration app ${app.id}`)
 }

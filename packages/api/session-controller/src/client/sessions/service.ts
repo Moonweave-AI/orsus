@@ -5,6 +5,7 @@ import { SessionSeq, type SessionId } from '@moonweaveai/orsus-session/types'
 import { formatReadableSessionTitle } from '../../readable-names.ts'
 import {
   SESSION_SEARCH_RESULT_LIMIT, type SessionCreateRequest, type SessionForWorkRequest, type SessionForWorkValue,
+  type SessionListProblems,
 } from '../../types.ts'
 import type { SessionProjectionMap } from '@moonweaveai/orsus-session-projection/types'
 import {
@@ -64,6 +65,8 @@ export interface SessionListState {
   phase: SessionListPhase
   /** Shared projection values and explicit-read state, including unopened Sessions. */
   projectionsBySession: Readonly<Record<SessionId, SessionProjectionSnapshot>>
+  /** Stored Sessions the Host could not read; absent when every one was read. */
+  problems?: SessionListProblems
 }
 
 /** Structured session-create failure. */
@@ -363,7 +366,7 @@ export class ClientSessions implements ISessions {
   search(
     query: string,
     signal: AbortSignal,
-  ): Promise<RemoteResult<{ items: SessionSearchResultItem[]; hasMore: boolean }>> {
+  ): Promise<RemoteResult<{ items: SessionSearchResultItem[]; hasMore: boolean; incomplete?: true }>> {
     return this.manager.search(query, signal)
   }
 
@@ -623,7 +626,7 @@ export class ClientSessions implements ISessions {
   private projectList(): void {
     const previousById = this.list.getSnapshot().byId
     const {
-      items, phase, projectionsBySession,
+      items, phase, projectionsBySession, problems,
     } = this.manager.getListSnapshot()
     const ids: SessionId[] = []
     const byId: Record<SessionId, SessionSummary> = {}
@@ -692,7 +695,7 @@ export class ClientSessions implements ISessions {
         ...(title === undefined ? {} : { title, displayTitle: formatReadableSessionTitle(title) }),
       }
     }
-    this.list.set({ ids, byId, phase, projectionsBySession })
+    this.list.set({ ids, byId, phase, projectionsBySession, ...(problems === undefined ? {} : { problems }) })
   }
 
   private startScopeDrop(

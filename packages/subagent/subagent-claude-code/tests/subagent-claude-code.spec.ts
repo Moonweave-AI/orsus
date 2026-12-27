@@ -433,7 +433,7 @@ describe('task admission and package contracts', () => {
         cwd: resolve('missing-parent-' + randomUUID()),
       }))).rejects.toThrow(cancelled
         ? 'request was aborted before SDK startup'
-        : 'stage: query-start; category: unknown')
+        : 'stage: query-start; category: configuration')
       expect(spawn).not.toHaveBeenCalled()
     } finally { await ctx.fiber.dispose() }
   })
@@ -738,7 +738,7 @@ describe('official spawn projection', () => {
     expect(spawnSpec).toMatchObject({
       argv: ['/official/claude', '--one', 'two'],
       cwd: '/parent/workspace',
-      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
+      stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       graceMs: 321,
       signal,
     })
@@ -1427,7 +1427,7 @@ describe('run publication, cancellation, and settlement', () => {
     })
     await expect(factoryFailure).rejects.toThrow(expectedFailureDiagnostic(
       'query-start',
-      'unknown',
+      'process-exit',
       { exitCode: 17, signal: null },
     ))
     await expect(factoryFailure).rejects.not.toThrow('query construction failed')

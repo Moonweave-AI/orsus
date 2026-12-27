@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en, zh } from '../src/messages/locales.ts'
-import { messageText } from '../src/messages/notice.ts'
+import { failureText } from '../src/messages/failure.ts'
+import { messageText, stepSummaryText, turnNoticeText } from '../src/messages/notice.ts'
 
 const t = makeTranslate(en)
 
@@ -19,5 +20,35 @@ describe('message text', () => {
       .toBe('@Mira Please review and confirm before proceeding: ship')
     expect(messageText(makeTranslate(zh), { text: 'stored', notice: { verb: 'waveRequest', actor: 'Mira', title: '选日期' } }))
       .toBe('@Mira 选日期')
+  })
+})
+
+describe('the line for a turn that ended early', () => {
+  it('reads in the reader\'s language and says what to do', () => {
+    const z = makeTranslate(zh)
+    expect(turnNoticeText(z, 'Reply was cancelled before completion.')).toBe(zh['turnNotice.cancelled'])
+    expect(turnNoticeText(z, 'Reply was interrupted before completion.')).toBe(zh['turnNotice.interrupted'])
+    expect(turnNoticeText(z, 'Stopped after reaching the maximum number of steps before finishing the reply.'))
+      .toBe(zh['turnNotice.stepLimit'])
+    expect(turnNoticeText(z, 'Unable to reply: 401 bad key')).toContain('无法回复（401 bad key）')
+    expect(turnNoticeText(t, 'Unable to reply: 401 bad key')).toContain('Could not reply (401 bad key).')
+  })
+
+  it('leaves an ordinary reply alone', () => {
+    expect(turnNoticeText(t, 'constructor')).toBe('constructor')
+    expect(turnNoticeText(t, 'The reply was cancelled before completion.')).toBe('The reply was cancelled before completion.')
+  })
+})
+
+describe('a recorded step summary', () => {
+  it('reads in the reader\'s language and leaves other replies alone', () => {
+    const z = makeTranslate(zh)
+    expect(turnNoticeText(z, 'Completed bash: Error: no such file')).toMatch(/出错：no such file$/u)
+    expect(turnNoticeText(z, 'Completed bash: ok')).not.toContain('Completed')
+    expect(turnNoticeText(z, 'Presented deliverables: a.md')).toBe('已交付：a.md')
+    expect(stepSummaryText(z, 'bash: three files', 'bash')).not.toContain('bash:')
+    expect(turnNoticeText(z, 'Note: this is my reply')).toBe('Note: this is my reply')
+    expect(failureText(z, { ok: false, status: 'invalid', reason: { key: 'collab.too-many-agents', params: { max: 4 } } } as never))
+      .toContain('最多点名 4 个')
   })
 })

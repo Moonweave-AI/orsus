@@ -12,6 +12,7 @@ export type EmbeddedMemoryErrorCode =
   | 'VALIDATION_FAILED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
+  | 'STORAGE_UNAVAILABLE'
 
 const STATUS_BY_CODE: Readonly<Record<EmbeddedMemoryErrorCode, number>> = {
   IDEMPOTENCY_CONTENT_CONFLICT: 409,
@@ -24,6 +25,7 @@ const STATUS_BY_CODE: Readonly<Record<EmbeddedMemoryErrorCode, number>> = {
   VALIDATION_FAILED: 422,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
+  STORAGE_UNAVAILABLE: 503,
 }
 
 /** Deterministic typed failure raised by `@moonweaveai/orsus-experimental-memory-embedded`. */

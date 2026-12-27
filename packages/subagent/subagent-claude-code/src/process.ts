@@ -55,7 +55,7 @@ export function claudeSpawnSpec(
     // A Windows `.cmd` shim is started through the program it names.
     argv: process.platform === 'win32' ? hostArgv(options.command, options.args) : [options.command, ...options.args],
     cwd: options.cwd,
-    stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
+    stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
     graceMs,
     signal: options.signal,
     env: sdkEnvironmentOverlay(options.env),

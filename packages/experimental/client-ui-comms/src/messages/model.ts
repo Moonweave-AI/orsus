@@ -232,3 +232,86 @@ export function visibleMessages(items: readonly MessageEntity[], groups: readonl
     return standalone
   })
 }
+
+const EVERYONE = /(?:^|(?<=[\s(（【「『,，.。!！?？:：;；]))@(?:everyone|all|所有人|全员|全体成员)(?=$|[\s)）】」』,，.。!！?？:：;；])/iu
+
+/** A member a draft can address. */
+export interface Addressable {
+  readonly id: string
+  readonly name: string
+}
+
+/** Whom a draft of a group message will reach. */
+export type DraftRecipients = { readonly kind: 'all' } | { readonly kind: 'agents'; readonly ids: readonly string[] }
+
+/**
+ * Whole-word matches of member names in a text, in order of appearance; a longer name claims its span first. As on
+ * the Host, a second agent of a named family ("Test A" and B) is also found by its last word alone.
+ * @param text - text to search.
+ * @param people - members to look for.
+ * @param prefix - text each name follows, `@` for mentions.
+ * @returns the member ids.
+ */
+function namesIn(text: string, people: readonly Addressable[], prefix: '' | '@'): string[] {
+  let rest = text
+  const hits: { id: string; index: number }[] = []
+  const take = (id: string, word: string, flags: string): void => {
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+    const bounded = /^[@A-Za-z0-9._\-\s]+$/u.test(word) ? `(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_-])` : escaped
+    const match = new RegExp(bounded, flags).exec(rest)
+    if (match === null) return
+    hits.push({ id, index: match.index })
+    rest = rest.slice(0, match.index) + ' '.repeat(match[0].length) + rest.slice(match.index + match[0].length)
+  }
+  const named = people.filter(person => person.name.trim() !== '')
+  for (const person of [...named].sort((a, b) => b.name.length - a.name.length)) {
+    take(person.id, `${prefix}${person.name.trim()}`, 'iu')
+  }
+  if (prefix === '' && hits.length > 0) {
+    const family = (name: string) => {
+      const words = name.trim().split(/\s+/u)
+      return words.length < 2 ? undefined : { head: words.slice(0, -1).join(' ').toLowerCase(), last: words.at(-1) as string }
+    }
+    const heads = new Set(hits.flatMap(hit => family(named.find(person => person.id === hit.id)?.name ?? '')?.head ?? []))
+    const related = named.flatMap((person) => {
+      const parts = family(person.name)
+      return parts !== undefined && heads.has(parts.head) ? [{ id: person.id, last: parts.last }] : []
+    })
+    for (const { id, last } of related) {
+      const unique = related.filter(other => other.last.toLowerCase() === last.toLowerCase()).length === 1
+      if (unique && !hits.some(hit => hit.id === id)) take(id, last, 'u')
+    }
+  }
+  return hits.sort((a, b) => a.index - b.index).map(hit => hit.id)
+}
+
+/**
+ * Whom a group message will reach, by the Host's routing: mentions and the chosen agent first, then the whole room,
+ * then an agent named in the text, then the Host's next recipients.
+ * @param draft - message text, members picked from the mention list, the chosen agent, active agents and other
+ * members, and the Host's next recipients.
+ * @returns the recipients; an empty list when the message reaches no agent.
+ */
+export function draftRecipients(draft: {
+  readonly text: string
+  readonly picked: readonly string[]
+  readonly chosen?: string | undefined
+  readonly agents: readonly Addressable[]
+  readonly humans: readonly Addressable[]
+  readonly next: readonly string[]
+}): DraftRecipients {
+  const plain = draft.text.replace(/```[\s\S]*?```|`[^`\r\n]+`|^[ \t]*>.*$/gmu, ' ')
+  const pickedAgents = draft.picked.filter(id => draft.agents.some(agent => agent.id === id))
+  const route = pickedAgents.length > 0 ? pickedAgents : draft.chosen === undefined ? [] : [draft.chosen]
+  const combined = [...new Set([...namesIn(plain, draft.agents, '@'), ...route])]
+  const person = draft.picked.some(id => draft.humans.some(human => human.id === id))
+    || namesIn(plain, draft.humans, '@').length > 0
+  // A person mentioned beside agents asks exactly those agents, whatever else the text says.
+  if (person && combined.length > 0) return { kind: 'agents', ids: combined }
+  if (EVERYONE.test(plain)) return { kind: 'all' }
+  if (combined.length > 0) return { kind: 'agents', ids: combined }
+  if (person) return { kind: 'agents', ids: [] }
+  const named = namesIn(draft.text, draft.agents, '')[0]
+  if (named !== undefined) return { kind: 'agents', ids: [named] }
+  return draft.next.length > 1 ? { kind: 'all' } : { kind: 'agents', ids: draft.next }
+}

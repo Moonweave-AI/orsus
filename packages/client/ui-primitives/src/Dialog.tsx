@@ -222,6 +222,7 @@ export function Dialog(props: DialogProps) {
       title={question?.labels.title ?? title}
       onClose={request}
       className={dialogClass}
+      maskClassName={soft === true ? css.softScrim : undefined}
       style={style}
       onKeyDownCapture={onKeyDownCapture}
     >

@@ -513,6 +513,8 @@ describe('BashRow terminal card', () => {
     const view = render(<BashRow {...rowProps(settled({ meta: { sandboxDenied: true } }))} />)
     expect(view.container.querySelector('[data-sample="bash"]')?.getAttribute('data-state')).toBe('error')
     expect(view.container.querySelector('[data-expandable]')?.getAttribute('aria-expanded')).toBe('true')
+    // The refused row's glyph styles hang on the row itself.
+    expect(view.container.querySelector('[data-sample="bash"]')?.className).toContain('denied')
     expect(view.container.textContent).toContain('被沙箱拦截')
   })
 

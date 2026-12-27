@@ -89,6 +89,8 @@ export interface Config {
   maxResidents: number
   /** Minutes a work thread may stay idle before it closes. */
   threadIdleCloseMinutes: number
+  /** Longest a resident's model request waits for its memory lookup before it goes without, in milliseconds. */
+  memoryRecallBudgetMs: number
   /** Require a mounted tool policy before bound resident calls can run. */
   requireToolPolicy: boolean
   /** Refuse every resident tool call while no sandbox policy enforces read isolation; requires `requireToolPolicy`. */
@@ -110,6 +112,7 @@ export type ConfigInput = Partial<Omit<Config, 'episodeExtraction'>> & {
 export const Config: z<ConfigInput, Config> = z.object({
   maxResidents: z.number().step(1).min(1).default(24),
   threadIdleCloseMinutes: z.number().step(1).min(1).default(120),
+  memoryRecallBudgetMs: z.number().step(1).min(100).default(15_000),
   requireToolPolicy: z.boolean().default(false),
   requireReadIsolation: z.boolean().default(false),
   requireBudgetAdmission: z.boolean().default(false),
@@ -271,6 +274,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     bindings,
     resident: id => registry.get(id),
     idleCloseMs: config.threadIdleCloseMinutes * 60_000,
+    memoryRecallBudgetMs: config.memoryRecallBudgetMs,
     clock: options.clock,
     humanDisplayName: options.humanDisplayName,
     extractionEnabled: extraction !== undefined,

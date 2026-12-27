@@ -11,6 +11,7 @@ import {
   beginPendingUpdateVerification,
   completePendingUpdateVerification,
   createPreUpdateBackup,
+  deferPendingUpdateVerification,
   markPendingUpdateFailed,
   pruneUpdateBackups,
   readPendingUpdateVerification,
@@ -68,6 +69,16 @@ describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () =>
     } finally {
       restored.close()
     }
+  })
+
+  it('does not roll back after a start that failed for a reason outside the update', async () => {
+    const home = await makeHome()
+    await createPreUpdateBackup({ orsusHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
+    expect((await beginPendingUpdateVerification(home)).status).toBe('verifying')
+
+    await deferPendingUpdateVerification(home)
+
+    expect((await beginPendingUpdateVerification(home)).status).toBe('verifying')
   })
 
   it('creates a checksum-verified snapshot and writes pending-update-verification.json', async () => {

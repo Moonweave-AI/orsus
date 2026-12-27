@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-environment-ssh/types
  */
 
-import type { SshProblem } from '@moonweaveai/orsus-ssh'
+import type { SshProblem, SshRuntimeLimit, SshSetupProgress } from '@moonweaveai/orsus-ssh'
 import type {} from '@moonweaveai/orsus-typert-protocol'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 
@@ -63,7 +63,10 @@ export interface SshProfile {
   readonly authMethod: SshAuthMethod
   /** Optional path to a local private key file (`-i`). */
   readonly identityFile?: string | undefined
-  /** Vault reference name in `ctx.credentials` for passphrase or password; never holds plaintext. */
+  /**
+   * Vault entry in `ctx.credentials` of the passphrase or password, written only by Orsus and bound to this
+   * profile's server, login and sign-in; never holds plaintext.
+   */
   readonly credentialRef?: string | undefined
   /** Optional OpenSSH ProxyJump bastion target (`-J`). */
   readonly proxyJump?: string | undefined
@@ -94,11 +97,17 @@ export interface SshProfile {
 }
 
 /** Sanitized SSH profile representation returned over the `sshProfiles` Remote API. */
-export interface SshProfileView extends SshProfile {
-  /** Whether a non-empty secret is configured in `ctx.credentials` for `credentialRef`. */
+export interface SshProfileView extends Omit<SshProfile, 'credentialRef'> {
+  /** Whether a secret for this profile's server and login is stored or held in memory. */
   readonly hasCredential: boolean
+  /** Whether that secret is kept in the credential vault. */
+  readonly remembered: boolean
   /** Current live link state when an environment using this profile is connected. */
   readonly connectionState: SshProfileConnectionState
+  /** The step a connection being opened is at. */
+  readonly setup?: SshSetupProgress | undefined
+  /** Why the open connection serves files only. */
+  readonly limit?: SshRuntimeLimit | undefined
 }
 
 /** Input payload for creating or updating an SSH profile via `sshProfiles.upsertProfile`. */
@@ -117,13 +126,13 @@ export interface SshProfileUpsertInput {
   readonly authMethod?: SshAuthMethod | undefined
   /** Optional local private key path; `null` removes the saved one. */
   readonly identityFile?: string | null | undefined
-  /** Existing credential vault reference name (`[A-Za-z_][A-Za-z0-9_]*`). */
-  readonly credentialRef?: string | undefined
   /**
    * Transient passphrase or password stored directly into `ctx.credentials` and immediately
    * discarded from the profile record; never written to profile storage.
    */
   readonly secret?: string | undefined
+  /** `false` keeps `secret` in memory until the Host ends instead of storing it in the credential vault. */
+  readonly remember?: boolean | undefined
   /** Optional OpenSSH ProxyJump bastion target; `null` removes the saved one. */
   readonly proxyJump?: string | null | undefined
   /** Optional default remote working directory; `null` removes the saved one. */
@@ -210,10 +219,15 @@ export interface SshAdHocOptions {
   readonly identityFile?: string | undefined
   /** Ad-hoc ProxyJump specification. */
   readonly proxyJump?: string | undefined
-  /** Ad-hoc credential vault reference name. */
-  readonly credentialRef?: string | undefined
-  /** Password or key passphrase for this request only; it is not stored and goes before `credentialRef`. */
+  /**
+   * Saved profile whose secret may be used, only while this request names the server, port, login, sign-in and
+   * key file the secret was stored for.
+   */
+  readonly secretOf?: string | undefined
+  /** Password or key passphrase for this request only; it is not stored and goes before `secretOf`. */
   readonly secret?: string | undefined
+  /** Sign-in the person chose for this request. */
+  readonly authMethod?: SshAuthMethod | undefined
   /** Ad-hoc host key policy (`'yes'` or `'accept-new'`). */
   readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined
   /** Ad-hoc SSH agent forwarding toggle. */
@@ -232,6 +246,21 @@ export interface SshTestConnectionInput extends SshAdHocOptions {
   readonly helperPath?: string | undefined
   /** Probe timeout in milliseconds. */
   readonly timeoutMs?: number | undefined
+  /** Fingerprint from `hostKey` that the person accepted; the server's key is stored before the test. */
+  readonly trustFingerprint?: string | undefined
+}
+
+/** Outcome of `sshProfiles.testConnection`. */
+export interface SshTestConnectionResult extends SshProfileHealth {
+  /** Key of a server this computer does not know yet, for the person to accept or reject. */
+  readonly hostKey?: {
+    /** Server name as OpenSSH prints it. */
+    readonly host: string
+    /** Key type, for example `ED25519`. */
+    readonly keyType: string
+    /** `SHA256:` fingerprint. */
+    readonly fingerprint: string
+  } | undefined
 }
 
 /** Parsed quick-paste SSH connection command or URI extracted by {@link parseSshCommandString}. */
@@ -316,10 +345,14 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'ssh-profiles/invalid-input': { readonly field?: string; readonly message: string }
     /** The profile alias conflicts with an existing SSH profile. */
     'ssh-profiles/duplicate-alias': { readonly alias: string }
+    /** A request named a vault reference; SSH uses only the secrets it stored itself. */
+    'ssh-profiles/secret-reference-refused': { readonly message: string }
     /** A credential vault operation failed because `ctx.credentials` is unavailable. */
     'ssh-profiles/credentials-unavailable': { readonly message: string }
     /** Binding a session requires `ctx.environmentBindings` and the `ssh` provider. */
     'ssh-profiles/binding-unavailable': { readonly message: string }
+    /** OpenSSH or the remote helper could not connect; `reason` holds the client's own words. */
+    'ssh-profiles/connect-failed': { readonly alias: string; readonly problem: SshProblem; readonly reason: string }
     /** Listing remote directories over SSH failed. */
     'ssh-profiles/browse-failed': { readonly message: string }
   }

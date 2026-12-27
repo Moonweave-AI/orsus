@@ -208,6 +208,11 @@ export function useMemoryEngineSettings(options: EngineSettingsOptions): MemoryE
     repair?: MemoryExplorerDoctorRemediationAction,
   ): boolean {
     publish(next)
+    if (repair === 'retry_rejected_pieces') {
+      if ((next.doctor.rejectedPieces ?? 0) > 0) return false
+      showToast(t('memory.toast.piecesOrganised'), 'success')
+      return true
+    }
     const model = next.localModel
     if (repair === 'reindex_storage' ? !next.doctor.indexes.ready : model.state === 'error') return false
     if (repair === 'provision_runtime' && !model.runtimeInstalled) return false
@@ -251,7 +256,9 @@ export function useMemoryEngineSettings(options: EngineSettingsOptions): MemoryE
     onRepairEngine: (action: MemoryExplorerDoctorRemediationAction) =>
       run(
         action === 'install_tier1_eco' || action === 'install_tier1_balanced' || action === 'provision_runtime' ? 'download' : 'repair',
-        signal => port.repairEngine({ action }, signal), 'memory.settings.repairError', next => acceptModel(next, undefined, action),
+        signal => port.repairEngine({ action }, signal),
+        action === 'retry_rejected_pieces' ? 'memory.page.retryPiecesFailed' : 'memory.settings.repairError',
+        next => acceptModel(next, undefined, action),
       ),
     onCreateBackup: () =>
       run('backup', signal => port.createBackup({}, signal), 'memory.settings.backupError', (receipt) => {

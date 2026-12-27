@@ -63,7 +63,8 @@ const REMOTE_EVENT_NEXT = Symbol('api-gateway.remote-event.next')
 export class ClientRemoteEvents {
   private readonly eventPrefix = `internal/api-gateway/remote-event/${randomUUID()}/`
   private readonly unregisterGeneration: () => void
-  private activeGeneration: Promise<void> | undefined
+  /** Generations and listener deliveries still running; a dropped generation is not awaited by its replacement. */
+  private readonly unfinished = new Set<Promise<void>>()
 
   /**
    * @param ownerCtx - Client Gateway root used for Agent Context resolution.
@@ -100,15 +101,16 @@ export class ClientRemoteEvents {
   /** Withdraw the generation source and wait for active listener work to quiesce. */
   async dispose(): Promise<void> {
     this.unregisterGeneration()
-    await Promise.allSettled([this.activeGeneration])
+    // A generation that ends now may still leave deliveries behind, so settle until none remain.
+    while (this.unfinished.size > 0) await Promise.allSettled([...this.unfinished])
   }
 
   /** Track the current generation so plugin disposal waits for listener work to stop. */
-  private readonly runGeneration: ConnectionGenerationSource = (signal, ready) => {
-    const tracked = this.pumpEvents(signal, ready).finally(() => {
-      if (this.activeGeneration === tracked) this.activeGeneration = undefined
-    })
-    this.activeGeneration = tracked
+  private readonly runGeneration: ConnectionGenerationSource = (signal, ready) => this.track(this.pumpEvents(signal, ready))
+
+  private track(work: Promise<void>): Promise<void> {
+    const tracked = work.finally(() => { this.unfinished.delete(tracked) })
+    this.unfinished.add(tracked)
     return tracked
   }
 
@@ -128,7 +130,6 @@ export class ClientRemoteEvents {
     const failed = new AbortController()
     const generationSignal = AbortSignal.any([signal, failed.signal])
     const active = new Map<string, AbortController>()
-    const tasks = new Set<Promise<void>>()
     const source = this.openStream(
       REMOTE_EVENT_STREAM_ENDPOINT,
       REMOTE_EVENT_STREAM_PAYLOAD,
@@ -160,20 +161,17 @@ export class ClientRemoteEvents {
           .catch((error: unknown) => {
             if (!deliverySignal.aborted) failed.abort(error)
           })
-          .finally(() => {
-            active.delete(frame.eventId)
-            tasks.delete(task)
-          })
-        tasks.add(task)
+          .finally(() => { active.delete(frame.eventId) })
+        void this.track(task)
       }
     } catch (error) {
       streamFailed = true
       streamError = error
     } finally {
+      // Not awaited: the loss must reach Connection even while a listener or its reply never settles.
       for (const controller of active.values()) {
         controller.abort(new Error('client api: Remote event generation ended'))
       }
-      await Promise.allSettled(tasks)
     }
     if (failed.signal.aborted) {
       throw toError(failed.signal.reason, 'client api: Remote event result delivery failed')

@@ -33,8 +33,27 @@ describe('Windows non-intrusive Host CUA driver', () => {
     expect(buildWindowsHelperArgv()).toEqual([
       'powershell.exe', '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_UIA_HELPER_SCRIPT,
     ])
-    expect(WINDOWS_UIA_HELPER_SCRIPT).toContain('persistable = $false')
+    // Windows refuses a command line of 32767 characters or more, quoting included.
+    const quoted = WINDOWS_UIA_HELPER_SCRIPT.replaceAll(/(\\*)"/gu, '$1$1\\"')
+    expect(quoted.length).toBeLessThan(32_000)
+    // Constrained Language Mode is answered before the first statement it would refuse.
+    expect(WINDOWS_UIA_HELPER_SCRIPT.indexOf("-ne 'FullLanguage'")).toBeGreaterThan(0)
+    expect(WINDOWS_UIA_HELPER_SCRIPT.indexOf("-ne 'FullLanguage'")).toBeLessThan(WINDOWS_UIA_HELPER_SCRIPT.indexOf('[Console]::'))
+    // Windows PowerShell started below PowerShell 7 must still find its own security and utility modules.
+    const ownModules = WINDOWS_UIA_HELPER_SCRIPT.indexOf('$env:PSModulePath = "$PSHOME\\Modules;$env:PSModulePath"')
+    expect(ownModules).toBeGreaterThan(0)
+    expect(ownModules).toBeLessThan(WINDOWS_UIA_HELPER_SCRIPT.indexOf('Write-Output'))
+    expect(WINDOWS_UIA_HELPER_SCRIPT).toContain('OpenInputDesktop(0, $false, 0x0100)')
+    expect(WINDOWS_UIA_HELPER_SCRIPT).toContain('sessionLocked = [bool]$locked')
+    expect(WINDOWS_UIA_HELPER_SCRIPT).not.toContain('sessionLocked = $false')
+    // A lasting identity is the signer or file content of a protected file, or a system-installed package.
+    for (const step of ['Get-AuthenticodeSignature', 'Get-FileHash', 'Test-SharedLocation', 'GetFinalPathNameByHandleW',
+      'GetPackageFamilyName', "throw 'STALE_APP' }\n      if ($null -ne $p.windowId)"]) {
+      expect(WINDOWS_UIA_HELPER_SCRIPT).toContain(step)
+    }
     expect(WINDOWS_UIA_HELPER_SCRIPT).toContain('UNSUPPORTED_METHOD')
+    // A helper whose assemblies do not load keeps answering, with the cause, instead of exiting.
+    expect(WINDOWS_UIA_HELPER_SCRIPT).toMatch(/try \{\nAdd-Type[^]*\} catch \{ \$startupFailure = [^]*code = 'HELPER_UNAVAILABLE'/u)
     expect(packWin32Point(120, 45)).toBe((45 << 16) | 120)
 
     const coordClick = Request.parse({
@@ -92,7 +111,7 @@ describe('Windows non-intrusive Host CUA driver', () => {
 describe('Linux Host non-intrusive CUA driver', () => {
   it('detects Wayland wlroots virtual pointer vs X11 targeted window delivery', () => {
     expect(LINUX_HOST_HELPER_SCRIPT).toContain('Atspi')
-    expect(LINUX_HOST_HELPER_SCRIPT).toContain("'persistable': False")
+    expect(LINUX_HOST_HELPER_SCRIPT).toContain('application_identity(match[\'pid\'])')
     expect(LINUX_HOST_HELPER_SCRIPT).toContain('UNSUPPORTED_METHOD')
 
     const wayland = detectLinuxDisplayBackend({ WAYLAND_DISPLAY: 'wayland-1', SWAYSOCK: '/run/sway.sock' })

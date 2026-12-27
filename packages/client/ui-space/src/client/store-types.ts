@@ -9,7 +9,7 @@ import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, Space
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { ProjectLinkRefusal } from './project-links.ts'
 import type { DataContent, DataObject, DataPage, DataReference, DataResult, DataSnapshot, DataSnapshotRequest, DataTarget, DataVersion } from '@moonweaveai/orsus-data-tree/types'
-import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, StructuredPlanState, TaskRelationsRequest, TaskRelations } from '@moonweaveai/orsus-space/types'
+import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, StructuredPlanState, TaskRelationsRequest, TaskRelations, SnapshotUpdate } from '@moonweaveai/orsus-space/types'
 import type { ProjectWorkbenchState, ProjectEntry } from './project.ts'
 
 /** Database property type names accepted by the Space snapshot. */
@@ -94,7 +94,11 @@ export interface SpaceApi {
     title: string
     mountWorkspaceId?: string | null
   }) => Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
-  snapshot: (request: { spaceId: string; actorId?: string | null }) => Promise<RemoteResult<SpaceSnapshot>>
+  snapshot: (request: { spaceId: string; actorId?: string | null; track?: boolean }) =>
+  Promise<RemoteResult<SpaceSnapshot & { readonly cursor?: string }>>
+  /** Differences from a held view; absent where the Host serves whole snapshots only. */
+  snapshotChanges?: (request: { spaceId: string; actorId?: string | null; since: string | null }) =>
+  Promise<RemoteResult<SnapshotUpdate>>
   createPage: (request: SpacePageCreateRequest) => Promise<RemoteResult<SpacePageValue>>
   updatePage: (request: {
     actorId: string

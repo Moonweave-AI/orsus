@@ -9,6 +9,7 @@ import {
   type ConnectionState,
 } from './connection.ts'
 import { createWebConnectionRpc, pageRpcFetch, type RpcFetch, type RpcStreamOpen, type UnaryAuthorization } from './rpc.ts'
+import { CarrierRequests, type CarrierLimits } from './carrier.ts'
 import { isLoopbackHostname } from '../loopback-hostname.ts'
 import type { ClientConnectionRpc } from '../rpc.ts'
 import { resolveConnectionConfig } from '../recovery-config.ts'
@@ -17,6 +18,7 @@ import { openConnectionWebSocket, type ConnectionWebSocket, type ConnectionWebSo
 
 export type { ConnectionInteractions } from '../connect-protocol.ts'
 export type { ConnectionWebSocket, ConnectionWebSocketFactory } from './socket.ts'
+export { ConnectionLostError } from './carrier.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Events {
@@ -166,6 +168,8 @@ export interface ConnectionHandle {
   readonly generation: ConnectionGenerationState
   /** Current recovery lifecycle for connection-specific consumers. */
   readonly state: ConnectionStateSource
+  /** How long this page leaves a lost connection unannounced, for consumers that keep their own state of it. */
+  readonly lossNoticeMs?: number
   /** Generic logical RPC channels over the same Connection transport. */
   readonly rpc: ClientConnectionRpc
   /** Fetch-backed facilities, when the installed carrier supports them. */
@@ -214,16 +218,28 @@ interface BrowserNetworkTarget {
   removeEventListener(type: 'online' | 'offline', listener: () => void): void
 }
 
-function watchBrowserNetwork(controller: ConnectionController): () => void {
+/** Longest pause between two looks at the clock that tell sleep apart from running. */
+const WAKE_TICK_MS = 5000
+
+function watchBrowserNetwork(controller: ConnectionController, wakeGapMs: number): () => void {
   const browser = (globalThis as { readonly window?: BrowserNetworkTarget }).window
   const initiallyAvailable = browser?.navigator?.onLine
   if (browser === undefined || initiallyAvailable === undefined) return () => {}
-  const online = (): void => { controller.setNetworkAvailable(true) }
+  const online = (): void => { controller.resume() }
   const offline = (): void => { controller.setNetworkAvailable(false) }
   controller.setNetworkAvailable(initiallyAvailable)
   browser.addEventListener('online', online)
   browser.addEventListener('offline', offline)
+  let seen = Date.now()
+  const wake = wakeGapMs === 0 ? undefined : setInterval(() => {
+    const now = Date.now()
+    const slept = now - seen > wakeGapMs
+    seen = now
+    // Connections from before the sleep may be silent for good, and no event says so.
+    if (slept) controller.reconnect()
+  }, Math.min(WAKE_TICK_MS, Math.ceil(wakeGapMs / 2)))
   return () => {
+    clearInterval(wake)
     browser.removeEventListener('online', online)
     browser.removeEventListener('offline', offline)
   }
@@ -241,7 +257,13 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
   const interactions = options.interactions ?? (pageLocation === undefined ? 'none' : 'answer')
   const fetch = transport?.fetch ?? pageRpcFetch
   const unaryAuthorizations = new Map<string, UnaryAuthorization>()
-  const rpc = transport?.rpc ?? createWebConnectionRpc(fetch, transport?.openStream, endpoint => unaryAuthorizations.get(endpoint))
+  let limits: CarrierLimits | undefined
+  const requests = new CarrierRequests(fetch, () => limits, () => {
+    console.warn('[connection] the Host stopped answering; replacing the connection')
+    handle.reconnect()
+  })
+  const rpc = transport?.rpc
+    ?? createWebConnectionRpc(requests.fetch, transport?.openStream, endpoint => unaryAuthorizations.get(endpoint))
   let generationSource: ConnectionGenerationSource | undefined
   let owner: ConnectionOwner | undefined
   let generationId = 0
@@ -260,7 +282,25 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
       }
     }
   }
+  let lossNotice: ReturnType<typeof setTimeout> | undefined
+  let unannounced: ConnectionState | undefined
+  /** Hold a loss back until it has lasted `graceMs`; recovery within that time is never announced. */
+  const announceState = (next: ConnectionState, graceMs: number): void => {
+    if (next !== 'connected' && state === 'connected' && graceMs > 0) {
+      unannounced = next
+      lossNotice ??= setTimeout(() => {
+        lossNotice = undefined
+        publishState(unannounced)
+      }, graceMs)
+      return
+    }
+    publishState(next)
+  }
   const publishState = (next: ConnectionState | undefined): void => {
+    if (next === 'connected' || next === undefined) {
+      clearTimeout(lossNotice)
+      lossNotice = undefined
+    }
     if (state === next) return
     state = next
     for (const listener of [...stateListeners]) {
@@ -274,6 +314,7 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
   const releaseOwner = (current: ConnectionOwner): void => {
     if (owner !== current) return
     owner = undefined
+    limits = undefined
     current.stopNetworkWatch()
     current.controller.stop()
     publishGeneration(undefined)
@@ -281,6 +322,7 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
   }
   const handle: ConnectionHandle = {
     interactions,
+    get lossNoticeMs() { return resolveConnectionConfig(recovery).lossNoticeMs },
     openWebSocket: path => openConnectionWebSocket(path, transport?.createWebSocket, transport?.streamBaseUrl),
     isLoopback: transport?.ownsHost === true || pageLocation === undefined || isLoopbackHostname(pageLocation.hostname),
     generation: {
@@ -300,7 +342,7 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
     rpc,
     ...transport?.rpc === undefined ? {
       http: {
-        fetch,
+        fetch: requests.fetch,
         authorizeUnary(endpoints, authorization) {
           const owned = new Set(endpoints)
           for (const endpoint of owned) {
@@ -317,7 +359,10 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
       },
     } : {},
     reconnect() {
-      owner?.controller.reconnect()
+      if (owner === undefined) return
+      // Without a generation no state change reports the drop.
+      if (generation === undefined) requests.drop()
+      owner.controller.reconnect()
     },
     registerGenerationSource(source) {
       if (generationSource !== undefined) {
@@ -336,6 +381,8 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
       const source = generationSource
       if (source === undefined) throw new Error('connection: no generation source is registered')
       const token = {}
+      const timing = { ...recovery, ...config }
+      const { lossNoticeMs, requestStallMs, requestCheckTimeoutMs, wakeGapMs } = resolveConnectionConfig(timing)
       const ownsGeneration = (): boolean => owner?.token === token
       const controller = new ConnectionController(source, {
         ...sinks,
@@ -346,16 +393,24 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
           sinks.onConnected?.(host)
         },
         onStateChange: (state) => {
+          // Before any listener: what listeners send for the new state must not be ended with the old one.
           if (state !== 'connected') {
+            if (generation !== undefined) requests.drop()
             publishGeneration(undefined)
+          } else if (generationId > 0) {
+            requests.endUnanswered()
           }
           if (!ownsGeneration()) return
-          publishState(state)
+          announceState(state, lossNoticeMs)
           sinks.onStateChange?.(state)
         },
-      }, { ...recovery, ...config })
-      const current = { token, source, controller, stopNetworkWatch: watchBrowserNetwork(controller) }
+      }, timing)
+      const current = { token, source, controller, stopNetworkWatch: watchBrowserNetwork(controller, wakeGapMs) }
       owner = current
+      // A worker-local carrier has no network connection that could go silent.
+      if (transport?.openStream === undefined && transport?.rpc === undefined) {
+        limits = { stallMs: requestStallMs, checkTimeoutMs: requestCheckTimeoutMs }
+      }
       controller.start()
       return {
         stop: () => { releaseOwner(current) },

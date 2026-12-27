@@ -53,6 +53,7 @@ export interface CodexWireFailureFacts {
     | 'access-policy'
     | 'service'
     | 'transport'
+    | 'sign-in'
     | 'product-error'
     | 'invalid-result'
     | 'unknown'
@@ -178,6 +179,7 @@ function objectFailureInfo(value: JsonObject): ParsedFailureInfo {
     case 'responseTooManyFailedAttempts':
     {
       const httpStatus = numericHttpStatus(fields.httpStatusCode)
+      if (httpStatus === 401) return { category: 'sign-in', httpStatus }
       return httpStatus === undefined
         ? { category: 'transport' }
         : { category: 'transport', httpStatus }
@@ -206,9 +208,10 @@ function failureInfo(turn: JsonObject): ParsedFailureInfo {
       case 'serverOverloaded':
       case 'internalServerError':
         return { category: 'service' }
+      case 'unauthorized':
+        return { category: 'sign-in' }
       case 'cyberPolicy':
       case 'misalignmentPolicyViolation':
-      case 'unauthorized':
         return { category: 'access-policy' }
       case 'badRequest':
       case 'threadRollbackFailed':
@@ -296,6 +299,7 @@ export class CodexAppServerWire {
     readonly reason: string
   } | undefined
   private inputEnded = false
+  private outputFailed = false
   private terminalObserved = false
   private closed = false
   private streamedDelta = false
@@ -332,6 +336,14 @@ export class CodexAppServerWire {
   /** Start reading app-server frames. */
   start(): void {
     this.transport.start()
+  }
+
+  /**
+   * Whether a protocol pipe ended or failed.
+   * @returns `true` when the app-server can no longer be reached.
+   */
+  disconnected(): boolean {
+    return this.inputEnded || this.outputFailed
   }
 
   /**
@@ -569,6 +581,7 @@ export class CodexAppServerWire {
   }
 
   private readonly onOutputError = (error: Error): void => {
+    this.outputFailed = true
     this.fail(error)
   }
 

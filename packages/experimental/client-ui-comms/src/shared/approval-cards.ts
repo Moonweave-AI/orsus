@@ -12,6 +12,8 @@ export interface ApprovalCards {
   readonly words: (request: InboxRequest) => { readonly title: string; readonly detail?: string }
   /** The values a request carries, one `name: value` line each; an approver reads them before allowing. */
   readonly values: (args: string | undefined) => string | undefined
+  /** The approval with its sandbox note in the reader's language. */
+  readonly worded: (item: InboxEntity) => InboxEntity
   /** Opens the live view where a human completes the step of an approval; the action shows only with it. */
   readonly onOpenTakeover?: ((item: InboxEntity) => void) | undefined
 }

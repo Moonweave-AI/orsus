@@ -119,6 +119,7 @@
     "verify-md-wrap": "tsx scripts/verify-md-wrap.ts",
     "verify-changed-coverage": "tsx scripts/verify-changed-coverage.ts",
     "verify-md-links": "tsx scripts/verify-md-links.ts",
+    "verify-readme-images": "tsx scripts/verify-readme-images.ts",
     "verify-doc-site-fragments": "tsx scripts/verify-doc-site-fragments.ts",
     "verify-public-repository-links": "tsx scripts/verify-public-repository-links.ts",
     "verify-repository-references": "tsx scripts/verify-repository-references.ts",

@@ -2,7 +2,8 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { CircleCheck, Plug } from 'lucide-react'
-import { ErrorBar, AppMark, Button, Dialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, Dialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { BrandAppMark } from '../BrandAppMark.tsx'
 import { CheckedDialogFooter } from '../CheckedDialogFooter.tsx'
 import type { InstallPluginOptions, Outcome } from '../controller.ts'
 import {
@@ -132,7 +133,7 @@ export function AddConnectorDialog({
       title={title}
       head={initialTemplate === undefined ? undefined : (
         <div className={dir.dialogHead}>
-          <AppMark name={initialTemplate.name} mark={connectorMark(initialTemplate.slug)} />
+          <BrandAppMark name={initialTemplate.name} mark={connectorMark(initialTemplate.slug)} />
           <div>
             <h2 className={dir.blockTitle}>{title}</h2>
             <div className={dir.meta}>{t(initialTemplate.descKey)}</div>

@@ -49,7 +49,7 @@ import {
   readSpaceRoot,
   resolveSpaceCaller,
 } from './space-rights.ts'
-import { collectUsage } from './usage-report.ts'
+import { collectUsage, type FoldedSession } from './usage-report.ts'
 import {
   formatReadableSessionTitle,
   formatReadableWorkspaceName,
@@ -150,10 +150,12 @@ export interface Config {
   readonly listWorkSliceMs?: number
   /** Most side chats open at once across all Sessions. */
   readonly maxSideChats?: number
+  /** Milliseconds one usage report spends reading stored Sessions before it answers with what it has. */
+  readonly usageReadBudgetMs?: number
 }
 
 /** Deployment policy after schema defaults have been applied. */
-type ResolvedConfig = Config & { readonly listWorkSliceMs: number; readonly maxSideChats: number }
+type ResolvedConfig = Config & { readonly listWorkSliceMs: number; readonly maxSideChats: number; readonly usageReadBudgetMs: number }
 
 /** Host integrations replaceable by direct unit tests. */
 export interface SessionControllerInternals {
@@ -190,6 +192,7 @@ export class SessionController extends TypertRemoteService {
     nativeOpen: z.boolean(),
     listWorkSliceMs: z.natural().min(1).default(16),
     maxSideChats: z.natural().min(1).default(4),
+    usageReadBudgetMs: z.natural().min(1).default(1000),
   })
 
   private readonly agents: ApiSessionAgentController
@@ -202,6 +205,9 @@ export class SessionController extends TypertRemoteService {
   private readonly excerpts: SessionExcerpts
   private readonly sideChats: SessionSideChats
   private readonly storage: SessionStorage
+  /** Usage folded from stored logs, so a report reads only the Sessions that changed. */
+  private readonly foldedUsage = new Map<string, FoldedSession>()
+  private readonly usageReadBudgetMs: number
   private readonly openPath: (path: string, signal: AbortSignal) => Promise<void>
   private readonly fileApplications: typeof nativeFileApplications
   private readonly openFileApplication: typeof openNativeFileApplication
@@ -223,6 +229,7 @@ export class SessionController extends TypertRemoteService {
     this.agents = new ApiSessionAgentController(ctx)
     this.excerpts = new SessionExcerpts(ctx)
     this.sideChats = new SessionSideChats(ctx, this.agents, resolved.maxSideChats)
+    this.usageReadBudgetMs = resolved.usageReadBudgetMs
     this.commands = new SessionCommandController(ctx, this.agents, process.cwd())
     this.checkpoints = new SessionCheckpointController(ctx)
     this.workSessions = new SessionWorkSessions(ctx, this.commands, async (sessionId) => {
@@ -361,14 +368,18 @@ export class SessionController extends TypertRemoteService {
    * Fold token, cache, tool, and message usage from recent local sessions.
    * @param _request - window end in Unix milliseconds.
    * @param signal - cancellation for the session listing and each log read.
-   * @returns usage from the last 30 days.
+   * @returns usage from the last 30 days; `pending` counts the Sessions a further request adds.
    */
   @Remote('usageReport')
   async usageReport(_request: { readonly now: number }, signal: AbortSignal): Promise<UsageReport> {
     const listed = await this.ctx.sessionQuery.listSessions(signal)
     const visible = await visibleSessionIds(this.ctx, listed.map(record => record.header.id))
+    const stored = await this.ctx.get('sessionPersistence')?.list({ signal }) ?? []
     return collectUsage(this.ctx.sessionQuery, _request.now, signal, {
       visible: id => Promise.resolve(visible.has(id)),
+      revisions: new Map(stored.map(snapshot => [snapshot.header.id, snapshot.revision])),
+      folded: this.foldedUsage,
+      budgetMs: this.usageReadBudgetMs,
       resolveTitle: (sessionId, header, events) => resolveUsageSessionTitle(this.ctx, sessionId as SessionId, header, events),
     })
   }
@@ -408,7 +419,16 @@ export class SessionController extends TypertRemoteService {
     return {
       items: items.filter(item => !this.sideChats.owns(item.sessionId) && visible.has(item.sessionId)
         && this.ctx.remoteAccess.allows({ kind: 'session', id: item.sessionId })),
+      ...this.listProblems(),
     }
+  }
+
+  /** What the listing left out: paths for the Host owner, the number alone for everyone else. */
+  private listProblems(): Pick<SessionListValue, 'problems'> {
+    const persistence = this.ctx.get('sessionPersistence')
+    const entries = typeof persistence?.problems === 'function' ? persistence.problems() : []
+    if (entries.length === 0) return {}
+    return { problems: { count: entries.length, ...(this.calledByOwner('list') ? { entries } : {}) } }
   }
 
   /**
@@ -862,7 +882,7 @@ export class SessionController extends TypertRemoteService {
    * A Peer limited to listed endpoints (a Space sign-in or the watchdog) carries the owner principal and does
    * not qualify.
    */
-  private calledByOwner(method: 'prompt' | 'updateQueue' | 'restore' | 'prune'): boolean {
+  private calledByOwner(method: 'list' | 'prompt' | 'updateQueue' | 'restore' | 'prune'): boolean {
     const invocation = this.ctx.invocation
     if (invocation === undefined || invocation.service !== 'sessionController' || invocation.request.method !== method) return false
     // Widened so a Principal kind added later is excluded by this comparison.

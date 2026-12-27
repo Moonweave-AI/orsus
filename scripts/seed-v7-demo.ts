@@ -1152,8 +1152,13 @@ export async function seedV7Demo(
     await ctx.plugin(plugin, plugin.Config({}))
   }
   // Seeded demos persist schedules, automations, and runs in real SQLite via `automations`; `duties` is stubbed for offline seeding.
+  // A seeded message counts as already handled, so its round shows finished instead of asking a model that is not there.
+  const handled = (eventId: string) => Promise.resolve({ decision: 'dropped', eventId, reason: 'duplicate', message: 'seeded demo' })
   ctx.provide('duties' as never, {
-    deliver: () => Promise.resolve({ decision: 'deferred', reason: 'seeded-demo' }),
+    deliver: (event: { readonly id: string }) => event.id.startsWith('chat:')
+      ? handled(event.id)
+      : Promise.resolve({ decision: 'deferred', reason: 'seeded-demo' }),
+    deliverDirectMessage: (message: { readonly eventId: string }) => handled(message.eventId),
     isPaused: () => false,
     pause: () => Promise.resolve(),
     resume: () => Promise.resolve(),

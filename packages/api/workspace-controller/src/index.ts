@@ -135,7 +135,7 @@ export class WorkspaceController extends TypertRemoteService {
   /**
    * Read the git status of one Workspace directory for the Session workspace line.
    * @param request - Workspace to read.
-   * @param signal - caller lifetime; aborting terminates the git command.
+   * @param signal - caller lifetime; requests for one directory share a git command, which ends once all of them abort.
    * @returns branch, upstream distance, and change counts, or `repository: false` outside a git work tree.
    */
   @Remote('gitStatus')

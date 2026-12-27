@@ -25,6 +25,9 @@ import css from './app-views.module.css'
 
 export type { LiveViewsRemote, RemoteAnswer }
 
+/** Background silent refresh interval for live messaging views (conversations, groups, friends, recent messages). */
+export const LIVE_MESSAGING_REFRESH_MS = 5_000
+
 /** Props of {@link LiveViews}. */
 export interface LiveViewsProps {
   /** App definition carrying `presentation.views` and `presentation.results`. */
@@ -124,6 +127,7 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
   }, [])
 
   const [turn, setTurn] = useState(0)
+  const [silentTurn, setSilentTurn] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [answer, setAnswer] = useState<ReadView | null>(null)
@@ -135,6 +139,8 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
   const moreAbort = useRef<AbortController | null>(null)
   const running = useRef<Set<AbortController>>(new Set())
   const runsStarted = useRef(0)
+  const lastManualTurn = useRef(0)
+  const lastViewKey = useRef('')
 
   const setRowState = useCallback((index: number, next: RowActionState | undefined): void => {
     setRowStates((prev) => {
@@ -181,31 +187,60 @@ export function LiveViews(props: LiveViewsProps): ReactNode {
       setFailure({ reason: 'transport', message: '', uncertain: false })
       return
     }
+    const viewKey = `${connection.id}:${activeView.id}`
+    const isSilent = silentTurn > 0 && lastViewKey.current === viewKey && lastManualTurn.current === turn
+    lastViewKey.current = viewKey
+    lastManualTurn.current = turn
+
     const controller = new AbortController()
     const runsBefore = runsStarted.current
-    setLoading(true)
-    setFailure(null)
+    if (!isSilent) {
+      setLoading(true)
+      setFailure(null)
+    }
     void callRemote(() => remote.read({
       id: connection.id,
       operation: activeView.operation,
       input: activeView.input,
     }, controller.signal)).then((outcome) => {
       if (controller.signal.aborted) return
-      setLoading(false)
+      if (!isSilent) setLoading(false)
       if (runsStarted.current !== runsBefore) return
       if (outcome.ok) {
-        // Row states and paging belong to the rows being replaced.
-        clearActions()
-        setMoreStep(0)
-        setVisibleRows(DEFAULT_RESULT_ROW_LIMIT)
+        if (!isSilent) {
+          // Row states and paging belong to the rows being replaced.
+          clearActions()
+          setMoreStep(0)
+          setVisibleRows(DEFAULT_RESULT_ROW_LIMIT)
+        }
         setAnswer(outcome.value)
         setFailure(null)
-      } else {
+      } else if (!isSilent) {
         setFailure(outcome)
       }
     })
     return () => { controller.abort() }
-  }, [activeView, clearActions, connection.id, connection.status, docVisible, remote, turn])
+  }, [activeView, clearActions, connection.id, connection.status, docVisible, remote, silentTurn, turn])
+
+  // Silently keep live messaging views (conversations, groups, friends) fresh while visible and idle on page 1.
+  useEffect(() => {
+    if (
+      app.family !== 'messages'
+      || activeView === undefined
+      || !docVisible
+      || connection.status !== 'ready'
+      || remote === undefined
+      || moreStep > 0
+      || loadingMore
+      || rowStates.size > 0
+    ) {
+      return
+    }
+    const timer = setInterval(() => {
+      if (running.current.size === 0) setSilentTurn(value => value + 1)
+    }, LIVE_MESSAGING_REFRESH_MS)
+    return () => { clearInterval(timer) }
+  }, [activeView, app.family, connection.status, docVisible, loadingMore, moreStep, remote, rowStates.size])
 
   const refresh = (): void => {
     clearActions()

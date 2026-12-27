@@ -241,10 +241,46 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
       list: () => [{ id: eid('env_b825'), provider: 'ssh', isolation: 'remote', state: 'running', image: sshImageRef('devbox') }],
       listProviders: () => ['host', 'ssh'],
     }).service)
-    envCtx.provide('sshProfiles' as never, { listProfiles: async () => [{ alias: 'devbox' }] } as never)
+    const step = { setup: { stage: 'download', percent: 7 }, limit: { reason: 'noexec' } }
+    envCtx.provide('sshProfiles' as never, { listProfiles: async () => [{ alias: 'devbox', ...step }] } as never)
     const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
     const plane = await controller.controlPlane(fake.agent, new AbortController().signal)
-    expect(plane.targets.filter(item => item.label === 'devbox').map(item => item.id)).toEqual(['env_b825'])
+    expect(plane.targets.filter(item => item.label === 'devbox').map(item => item.id)).toEqual(['ssh:devbox'])
+    expect(plane.targets.find(item => item.label === 'devbox')).toMatchObject(step)
+  })
+
+  it('connects a host again after a failed connection, also from a list that named its record', async () => {
+    const clock = createFakeClock(new Date('2026-12-07T00:00:00Z'))
+    const fake = agentOf('s-ssh-retry')
+    const envCtx = new Context()
+    ctx = envCtx
+    const bindSsh = vi.fn(async () => 'applied' as const)
+    envCtx.provide('environmentBindings', Object.assign(bindingsOf(new Map<Agent, Place>()), { bindSsh }))
+    provideRequestContext(envCtx)
+    envCtx.provide('environments', environmentsOf(clock, {
+      list: () => [
+        { id: eid('env_failed'), provider: 'ssh', isolation: 'remote', state: 'failed', image: sshImageRef('sys01') },
+        { id: eid('env_gone'), provider: 'ssh', isolation: 'remote', state: 'destroyed', image: sshImageRef('retired') },
+      ],
+      listProviders: () => ['host', 'ssh'],
+    }).service)
+    const bindSessionToSsh = vi.fn(async () => ({}))
+    envCtx.provide('sshProfiles' as never, {
+      listProfiles: async () => { throw new Error('the profile store is locked') },
+      listConfigHosts: async () => ['sys01', 'other'],
+      bindSessionToSsh,
+    } as never)
+    const controller = new EnvironmentViewController(envCtx, Config({}), { clock })
+    const signal = new AbortController().signal
+
+    const { targets } = await controller.controlPlane(fake.agent, signal)
+    expect(targets.filter(item => item.kind === 'ssh').map(item => [item.id, item.health]))
+      .toEqual([['ssh:sys01', 'offline'], ['ssh:other', 'degraded']])
+
+    await controller.switchTarget(fake.agent, 'ssh:sys01', signal)
+    await controller.switchTarget(fake.agent, 'env_failed', signal)
+    expect(bindSessionToSsh.mock.calls).toEqual([[fake.agent, 'sys01', signal], [fake.agent, 'sys01', signal]])
+    expect(bindSsh).not.toHaveBeenCalled()
   })
 
   it('passes the exact selected desktop id when two records share the same owner and image', async () => {

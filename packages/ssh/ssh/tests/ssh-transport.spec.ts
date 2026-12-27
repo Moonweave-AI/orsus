@@ -84,7 +84,11 @@ describe.skipIf(process.platform === 'win32')('SshTransport as HelperTransport',
 
     mocks.mkdtemp.mockResolvedValue('/virtual/ssh-transport-test')
     mocks.rm.mockResolvedValue(undefined)
-    mocks.spawn.mockReturnValue(child)
+    mocks.spawn.mockImplementation((_binary: string, args: string[]) => {
+      // The server's shell prints the start marker before the helper's first frame.
+      child.stdout.write(`${/echo (\S+);/u.exec(args.at(-1) ?? '')?.[1] ?? ''}\n`)
+      return child
+    })
     mocks.execFile.mockImplementation((_file: string, _args: string[], _opts: unknown, callback: (error: Error | null) => void) => {
       const command = new FakeChild()
       queueMicrotask(() => { callback(null); command.kill() })

@@ -2,7 +2,8 @@
 
 import { useContext, type KeyboardEvent, type ReactNode } from 'react'
 import { Ellipsis } from 'lucide-react'
-import { AppMark, IconButton, Skeleton, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconButton, Skeleton, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { BrandAppMark } from '../BrandAppMark.tsx'
 import { safeWebUrl } from '../app-views/fields.ts'
 import { ViewOnly } from '../view-only.ts'
 import css from './directory.module.css'
@@ -54,7 +55,7 @@ export interface DirectoryRowProps {
 export function DirectoryRow({ name, summary, mark, glyph, tags, dim, onOpen, href, end }: DirectoryRowProps): ReactNode {
   const content = (
     <>
-      {glyph ?? <AppMark name={name} mark={mark} className={css.markTile} />}
+      {glyph ?? <BrandAppMark name={name} mark={mark} className={css.markTile} />}
       <span className={css.text}>
         <span className={css.name}><span className={css.nameText}>{name}</span>{tags}</span>
         <span className={css.desc}>{summary}</span>

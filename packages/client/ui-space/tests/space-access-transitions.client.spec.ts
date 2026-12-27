@@ -102,9 +102,10 @@ it('withholds a card from an access change until a refresh succeeds under the ne
 it.each(['listSpaces', 'snapshot'] as const)('keeps a card withheld when %s refuses access', async (command) => {
   let refuse = false
   const forbidden = async () => ({ ok: false as const, error: new RemoteError('space/forbidden', 'Access withdrawn', {}) })
-  const { host, store, card } = await cardFixture(base => ({
-    [command]: (request: never) => refuse ? forbidden() : (base[command] as (value: never) => unknown)(request),
-  }))
+  // A later snapshot read asks for differences, so a refused snapshot refuses both.
+  const commands = command === 'snapshot' ? ['snapshot', 'snapshotChanges'] as const : [command]
+  const { host, store, card } = await cardFixture(base => Object.fromEntries(commands.map(name => [name,
+    (request: never) => refuse ? forbidden() : (base[name] as (value: never) => unknown)(request)])))
   try {
     refuse = true
     await store.refresh()

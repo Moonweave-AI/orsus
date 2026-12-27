@@ -1,45 +1,49 @@
 /**
- * Host transport for Web client graph changes and rebuilt bundles. One interval
- * stat-polls every graph row's client bundle (polling by design: network mounts
- * deliver no inotify events), reports changes through
- * `clientModules.rebuilt(id)`, and serves the `/plugins/events` SSE channel
- * broadcasting graph/rebuilt frames to the browser half (src/client/).
- * The Web composition mounts this transport for live graph updates;
- * a development rebuild watcher also supplies bundle changes.
+ * Host half of client plugin change delivery. Graph changes and rebuilt bundles
+ * become the `client-hmr/graph-changed` and `client-hmr/rebuilt` events, which
+ * the page's forwarded-event stream delivers; `GET /api/plugins/graph` answers
+ * the current graph. Bundle files are checked when the graph gains a row and
+ * when plugin management reports a change. With `watch`, filesystem events on
+ * the bundle files also report rebuilds.
  */
-import { statSync } from 'node:fs'
-import type { ServerResponse } from 'node:http'
+import { statSync, watch as watchFile, type FSWatcher } from 'node:fs'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
-// Type imports carry the clientModules/webServer Context merges.
+// Type imports carry the clientModules, connection and plugin-manager merges.
 import type { ClientArtifactBaseline } from '@moonweaveai/orsus-client-modules'
-import type {} from '@moonweaveai/orsus-host-webserver'
-import type { PluginsEventFrame } from './events.ts'
-import { EVENTS_ENDPOINT } from './events.ts'
+import type {} from '@moonweaveai/orsus-client-connection'
+import type {} from '@moonweaveai/orsus-plugin-manager/types'
+import type {} from './types.ts'
+import { GRAPH_ENDPOINT } from './events.ts'
 
-export type { PluginsEventFrame } from './events.ts'
-export { EVENTS_ENDPOINT } from './events.ts'
+export { GRAPH_ENDPOINT } from './events.ts'
 
 /** Cordis plugin name. */
 export const name = 'client-hmr'
 
-/** Required services: the client graph and Web route registry. */
-export const inject = ['clientModules', 'webServer']
+/** Required services: the client graph and the authenticated route registry. */
+export const inject = ['clientModules', 'connection']
+
+/** Quiet time after a filesystem event before bundles are checked, so one build is read once. */
+const SETTLE_MS = 50
+/** Delay before a missing bundle or a failed watcher is looked at again. */
+const RETRY_MS = 500
 
 /** Plugin config, validated by the same-named schemastery schema. */
 export interface Config {
-  /** Bundle stat-poll interval in milliseconds (default 500, the build-side watcher's polling default). */
+  /** Watch bundle files and reload open pages when a build rewrites a bundle. For development. */
+  watch?: boolean
+  /**
+   * With `watch`, also check every bundle on this interval in milliseconds, for filesystems that
+   * deliver no change events (some network mounts). Unset means events only.
+   */
   pollIntervalMs?: number
 }
 
 export const Config: z<Config> = z.object({
-  pollIntervalMs: z.number().step(1).min(1).default(500),
+  watch: z.boolean().default(false),
+  pollIntervalMs: z.number().step(1).min(1),
 })
-
-/** Serialize one frame as an SSE data line. */
-function sseData(frame: PluginsEventFrame): string {
-  return `data: ${JSON.stringify(frame)}\n\n`
-}
 
 type WatchedBundleStat = Omit<ClientArtifactBaseline, 'path'>
 
@@ -61,15 +65,11 @@ function sameBundleStat(left: WatchedBundleStat, right: WatchedBundleStat): bool
 }
 
 /**
- * Mount bundle watches and graph/rebuilt SSE delivery.
- * @param ctx - host plugin context carrying clientModules and webServer.
+ * Publish graph changes and rebuilt bundles, and serve the current graph.
+ * @param ctx - host plugin context carrying clientModules and connection.
  * @param config - validated {@link Config}.
  */
 export function apply(ctx: Context, config: Config): void {
-  // schemastery's .default() guarantees the field is set after validation.
-  const pollIntervalMs = config.pollIntervalMs as number
-
-  // --- bundle watch: one HMR-owned stat poll ------------------------------
   const watched = new Map<string, WatchedBundle>()
 
   const publish = (id: string, watch: WatchedBundle, current: WatchedBundleStat): void => {
@@ -89,120 +89,148 @@ export function apply(ctx: Context, config: Config): void {
     watch.dirty = false
   }
 
-  const watchRow = (id: string, baseline: ClientArtifactBaseline): void => {
-    const watch: WatchedBundle = { ...baseline, dirty: false }
-    watched.set(id, watch)
+  const checkRow = (id: string, watch: WatchedBundle): void => {
     let current: WatchedBundleStat
     try {
-      current = bundleStat(baseline.path)
+      current = bundleStat(watch.path)
     } catch (error) {
       watch.dirty = true
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') ctx.logger.warn(error)
       return
     }
-    // The module host captured its baseline before reading the bytes in the
-    // startup batch. Only a mismatch crosses into generation publication.
-    if (!sameBundleStat(current, watch)) publish(id, watch, current)
+    // Stat-before-publication preserves a detectable older baseline for writes
+    // that land during the read. The preset stamps the entry after sibling
+    // chunks, so a completed build supplies the final change.
+    if (watch.dirty || !sameBundleStat(current, watch)) publish(id, watch, current)
   }
 
-  const pollWatches = (): void => {
-    for (const [id, watch] of watched) {
-      let current: WatchedBundleStat
-      try {
-        current = bundleStat(watch.path)
-      } catch (error) {
-        watch.dirty = true
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') ctx.logger.warn(error)
-        continue
-      }
-      if (!watch.dirty && sameBundleStat(current, watch)) continue
-      // Stat-before-publication preserves a detectable older baseline for
-      // writes that land during the read. The preset stamps the entry after
-      // sibling chunks, so a completed build supplies the final stat change.
-      publish(id, watch, current)
-    }
+  const checkRows = (): void => {
+    for (const [id, watch] of watched) checkRow(id, watch)
   }
 
-  // Diff the watch set against the current graph: drop watches for removed
-  // rows (or rows whose bundle path moved), add watches for new rows.
-  const syncWatches = (): void => {
+  // Diff the rows against the current graph: forget removed rows (or rows whose
+  // bundle path moved), and check each new row once. The module host captured
+  // its baseline before reading the bytes, so only a mismatch publishes.
+  const syncRows = (): void => {
     const rows = new Map<string, ClientArtifactBaseline>()
     for (const row of ctx.clientModules.graph().entries) {
-      const watch = ctx.clientModules.artifactBaseline(row.id)
-      if (watch !== undefined) rows.set(row.id, watch)
+      const baseline = ctx.clientModules.artifactBaseline(row.id)
+      if (baseline !== undefined) rows.set(row.id, baseline)
     }
     for (const [id, watch] of watched) {
       if (rows.get(id)?.path === watch.path) continue
       watched.delete(id)
     }
-    for (const [id, watch] of rows) {
-      if (!watched.has(id)) watchRow(id, watch)
+    for (const [id, baseline] of rows) {
+      if (watched.has(id)) continue
+      const watch: WatchedBundle = { ...baseline, dirty: false }
+      watched.set(id, watch)
+      checkRow(id, watch)
     }
   }
 
   ctx.effect(() => {
-    // Initial sync covers rows already in the graph; the subscription covers
-    // rows arriving later (boot-window activations, including this plugin's
-    // own row; bootstrap revisions also reach page diagnostics).
-    syncWatches()
-    const unsubscribe = ctx.clientModules.onGraphChanged(syncWatches)
-    const timer = setInterval(pollWatches, pollIntervalMs)
-    timer.unref()
+    // One watcher per bundle file, bound to the inode it opened.
+    const watchers = new Map<string, { watcher: FSWatcher; ino: number }>()
+    let pending: NodeJS.Timeout | undefined
+    let disposed = false
+
+    const schedule = (delayMs: number): void => {
+      if (disposed || pending !== undefined) return
+      pending = setTimeout(() => {
+        pending = undefined
+        checkRows()
+        syncWatchers()
+      }, delayMs)
+    }
+
+    const close = (path: string): void => {
+      watchers.get(path)?.watcher.close()
+      watchers.delete(path)
+    }
+
+    const open = (path: string, ino: number): void => {
+      const failed = (error: unknown): void => {
+        ctx.logger.warn(`client-hmr: cannot watch ${path}; rebuilding it reloads no page. `
+          + `Set pollIntervalMs on client-hmr if this filesystem delivers no change events. ${String(error)}`)
+      }
+      try {
+        const watcher = watchFile(path, () => { schedule(SETTLE_MS) })
+        watcher.on('error', (error) => {
+          failed(error)
+          close(path)
+          schedule(RETRY_MS)
+        })
+        watchers.set(path, { watcher, ino })
+        // A write between the last check and this watcher produced no event.
+        schedule(SETTLE_MS)
+      } catch (error) {
+        failed(error)
+      }
+    }
+
+    function syncWatchers(): void {
+      if (config.watch !== true) return
+      const wanted = new Set<string>()
+      for (const { path } of watched.values()) {
+        wanted.add(path)
+        let ino: number
+        try {
+          ino = statSync(path).ino
+        } catch (error) {
+          // A build removes a bundle for a moment; look again until it is back.
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') ctx.logger.warn(error)
+          close(path)
+          schedule(RETRY_MS)
+          continue
+        }
+        // A replaced file has another inode, and its old watcher hears nothing.
+        if (watchers.get(path)?.ino === ino) continue
+        close(path)
+        open(path, ino)
+      }
+      for (const path of [...watchers.keys()]) {
+        if (!wanted.has(path)) close(path)
+      }
+    }
+
+    const graphChanged = (): void => {
+      syncRows()
+      syncWatchers()
+      ctx.emit('client-hmr/graph-changed')
+    }
+    // The initial sync covers rows already in the graph; the subscription
+    // covers rows arriving later, this plugin's own row included.
+    syncRows()
+    syncWatchers()
+    const unsubscribeRebuilt = ctx.clientModules.onRebuilt((id, rev) => { ctx.emit('client-hmr/rebuilt', id, rev) })
+    const unsubscribeGraph = ctx.clientModules.onGraphChanged(graphChanged)
+    // An update can rewrite a bundle in place, which leaves the graph rows unchanged.
+    const unsubscribeManager = ctx.on('plugin-manager/changed', checkRows)
+    const poll = config.watch === true && config.pollIntervalMs !== undefined
+      ? setInterval(() => {
+        checkRows()
+        syncWatchers()
+      }, config.pollIntervalMs)
+      : undefined
+    poll?.unref()
+
     return () => {
-      unsubscribe()
-      clearInterval(timer)
+      disposed = true
+      unsubscribeRebuilt()
+      unsubscribeGraph()
+      unsubscribeManager()
+      clearTimeout(pending)
+      clearInterval(poll)
+      for (const path of [...watchers.keys()]) close(path)
       watched.clear()
     }
-  }, 'client-hmr: bundle watches')
+  }, 'client-hmr: bundle changes')
 
-  // --- /plugins/events SSE channel ----------------------------------------
-  const connections = new Set<ServerResponse>()
-
-  const publishGraph = (): void => {
-    const line = sseData({ type: 'graph', graph: ctx.clientModules.graph() })
-    for (const res of connections) res.write(line)
-  }
-
-  const connect = (res: ServerResponse): void => {
-    res.writeHead(200, {
-      'content-type': 'text/event-stream',
-      'cache-control': 'no-cache',
-      'connection': 'keep-alive',
-    })
-    // Comment line on open so clients/proxies see a live channel even when
-    // no rebuild ever happens; EventSource frame parsing skips it naturally.
-    res.write(': connected\n\n')
-    connections.add(res)
-    res.write(sseData({ type: 'graph', graph: ctx.clientModules.graph() }))
-    res.on('close', () => { connections.delete(res) })
-  }
-
-  ctx.effect(() => {
-    const disposeRoute = ctx.webServer.register({
-      kind: 'exact',
-      path: EVENTS_ENDPOINT,
-      handler: (req, res) => {
-        // Named routes match ahead of the carrier's method gate; keep the old
-        // global 405 semantics for non-GET hits on this endpoint.
-        if (req.method !== 'GET' && req.method !== 'HEAD') {
-          res.writeHead(405)
-          res.end()
-          return
-        }
-        connect(res)
-      },
-    })
-    const unsubscribeGraph = ctx.clientModules.onGraphChanged(publishGraph)
-    const unsubscribe = ctx.clientModules.onRebuilt((id, rev) => {
-      const line = sseData({ type: 'rebuilt', id, rev })
-      for (const res of connections) res.write(line)
-    })
-    return () => {
-      unsubscribeGraph()
-      unsubscribe()
-      disposeRoute()
-      for (const res of connections) res.destroy()
-      connections.clear()
-    }
-  }, 'client-hmr: /plugins/events channel')
+  ctx.connection.fetch.register({
+    path: GRAPH_ENDPOINT,
+    methods: ['GET'],
+    requestBody: 'buffered',
+    fetch: () => Promise.resolve(Response.json(ctx.clientModules.graph(), { headers: { 'cache-control': 'no-store' } })),
+  })
 }

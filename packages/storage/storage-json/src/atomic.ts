@@ -4,6 +4,7 @@
  * Publish protocol: write a same-directory temp file, fsync it, then
  * `rename()` over the target. Rename is an atomic replace on POSIX and on
  * Windows (libuv maps it to `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING)`),
+ * where {@link renameWithRetry} waits out another program that holds the target,
  * and replacement is the intended semantic here — unlike the session-log
  * backend's link()+unlink() no-clobber protocol, a unit file has exactly one
  * writer per process and last-write-wins is correct. After the rename the
@@ -11,9 +12,10 @@
  * @module @moonweaveai/orsus-storage-json/src/atomic
  */
 
-import { open, rename, rm } from 'node:fs/promises'
+import { open, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { StorageError } from '@moonweaveai/orsus-storage'
 
 /**
@@ -35,7 +37,7 @@ export async function writeAtomic(path: string, data: string, beforeRename?: () 
       await handle.close()
     }
     await beforeRename?.()
-    await rename(tmp, path)
+    await renameWithRetry(tmp, path)
     published = true
     await fsyncDirectory(dirname(path))
   } catch (error) {

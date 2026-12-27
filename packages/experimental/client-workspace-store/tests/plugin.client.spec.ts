@@ -31,6 +31,22 @@ function boot(): { fake: FakeRemote; access: Access; unmount: ReturnType<typeof 
 }
 
 describe('workspace store plugin', () => {
+  it('asks the Connection for a new one when the change stream never answers', async () => {
+    const { fake, access } = boot()
+    const reconnect = vi.fn()
+    ctx!.provide('connection' as never, { reconnect } as never)
+    fake.autoReady = false
+    await ctx!.plugin({ inject, apply }).await()
+    vi.useFakeTimers()
+    try {
+      access.set({ signal: new AbortController().signal })
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(reconnect).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('mounts the Remote, provides the store, and follows the member lease', async () => {
     const { fake, access, unmount, mounted } = boot()
     const fiber = ctx!.plugin({ inject, apply })

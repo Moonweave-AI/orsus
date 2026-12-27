@@ -2,8 +2,9 @@
 
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 
 /** Default number of pre-update backup snapshots retained under `<orsusHome>/backups/`. */
 export const DEFAULT_UPDATE_BACKUP_RETENTION = 5
@@ -142,7 +143,7 @@ async function writeJsonAtomically(filePath: string, payload: unknown): Promise<
   const tempPath = `${filePath}.tmp-${String(process.pid)}-${randomUUID()}`
   try {
     await writeFile(tempPath, `${JSON.stringify(payload, undefined, 2)}\n`, { mode: 0o600 })
-    await rename(tempPath, filePath)
+    await renameWithRetry(tempPath, filePath)
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined)
     throw error
@@ -155,7 +156,7 @@ async function copyFileAtomically(source: string, destination: string): Promise<
   try {
     await copyFile(source, tempPath)
     if (process.platform !== 'win32') await chmod(tempPath, 0o600)
-    await rename(tempPath, destination)
+    await renameWithRetry(tempPath, destination)
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined)
     throw error
@@ -366,7 +367,7 @@ export async function createPreUpdateBackup(options: CreatePreUpdateBackupOption
       files,
     }
     await writeJsonAtomically(join(stagingDir, UPDATE_BACKUP_MANIFEST_FILE), manifest)
-    await rename(stagingDir, backupDir)
+    await renameWithRetry(stagingDir, backupDir)
 
     const markerPath = join(backupsRoot, PENDING_UPDATE_VERIFICATION_FILE)
     const marker: PendingUpdateVerification = {
@@ -505,6 +506,22 @@ export async function beginPendingUpdateVerification(orsusHome: string): Promise
   }
   await writeJsonAtomically(markerPath, nextMarker)
   return { status: 'verifying', marker: nextMarker }
+}
+
+/**
+ * Take back the launch attempt of a start that failed for a reason outside the update, for example another program
+ * using the data folder. Without this the next start would restore the pre-update backup over the current data.
+ * @param orsusHome - Orsus user-data home directory.
+ * @returns Updated marker, or `undefined` if no update verification was pending.
+ */
+export async function deferPendingUpdateVerification(
+  orsusHome: string,
+): Promise<PendingUpdateVerification | undefined> {
+  const marker = await readPendingUpdateVerification(orsusHome)
+  if (marker === undefined) return undefined
+  const updated: PendingUpdateVerification = { ...marker, launchAttempts: Math.max(0, marker.launchAttempts - 1) }
+  await writeJsonAtomically(join(updateBackupsRoot(orsusHome), PENDING_UPDATE_VERIFICATION_FILE), updated)
+  return updated
 }
 
 /**

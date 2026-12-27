@@ -6,8 +6,9 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { cp, lstat, mkdir, readdir, readFile, readlink, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { cp, lstat, mkdir, readdir, readFile, readlink, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 
 /** Pinned Agent Plugins specification version implemented by this module. */
 export const AGENT_PLUGINS_VERSION = '1.1.0'
@@ -1239,7 +1240,7 @@ export async function loadAgentPlugin(
 async function writePointerAtomic(pointerPath: string, pointerTmp: string, pointer: AgentPluginPointer): Promise<void> {
   await mkdir(dirname(pointerPath), { recursive: true })
   await writeFile(pointerTmp, `${JSON.stringify(pointer, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
-  await rename(pointerTmp, pointerPath)
+  await renameWithRetry(pointerTmp, pointerPath)
 }
 
 function isOptionalString(value: unknown): value is string | undefined {
@@ -1521,7 +1522,7 @@ export async function stageAndActivateAgentPlugin(
       }
     }
     options.signal?.throwIfAborted()
-    await rename(stagingDir, finalReleaseDir)
+    await renameWithRetry(stagingDir, finalReleaseDir)
     const activeLoaded = await loadAgentPlugin(finalReleaseDir, { ...options, pluginDataDir: dataDir })
     if (!activeLoaded.ok) {
       await cleanup()

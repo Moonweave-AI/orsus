@@ -835,7 +835,7 @@ describe('CU-5 Linux Wayland degraded driver: restore tokens, portals, tiers [1,
       .rejects.toMatchObject({ code: 'SECURE_FIELD_REFUSED' })
   })
 
-  it('checks Wayland portal availability in checkPermissions() and fails with DISPLAY_UNAVAILABLE when portals are missing', async () => {
+  it('checks Wayland portal availability in checkPermissions() and fails with HELPER_UNAVAILABLE when portals are missing', async () => {
     const png = await makeQuadrantPng()
     const { backend, state } = createMockWaylandBackend(png)
     const driver = createLinuxHostScreenDriver(resolveConfig({}), {
@@ -852,16 +852,16 @@ describe('CU-5 Linux Wayland degraded driver: restore tokens, portals, tiers [1,
       sessionLocked: false,
     })
 
-    // Missing ScreenCast portal -> DISPLAY_UNAVAILABLE.
+    // Missing ScreenCast portal -> HELPER_UNAVAILABLE.
     state.portals = { ...state.portals, screenCast: false }
-    await expect(driver.checkPermissions()).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
-    await expect(driver.captureDisplay()).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+    await expect(driver.checkPermissions()).rejects.toMatchObject({ code: 'HELPER_UNAVAILABLE' })
+    await expect(driver.captureDisplay()).rejects.toMatchObject({ code: 'HELPER_UNAVAILABLE' })
 
-    // Missing RemoteDesktop portal -> DISPLAY_UNAVAILABLE.
+    // Missing RemoteDesktop portal -> HELPER_UNAVAILABLE.
     state.portals = { ...state.portals, screenCast: true, remoteDesktop: false }
-    await expect(driver.checkPermissions()).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+    await expect(driver.checkPermissions()).rejects.toMatchObject({ code: 'HELPER_UNAVAILABLE' })
     await expect(driver.dispatchInput(DisplayId('wayland-1'), { kind: 'pressKey', key: 'Return' }))
-      .rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+      .rejects.toMatchObject({ code: 'HELPER_UNAVAILABLE' })
   })
 })
 
@@ -921,7 +921,7 @@ describe('CU-5 Linux native-adapter pure parsers and scrubbed child env', () => 
     await x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'hover', x: 5, y: 6 })
     await x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'pressKey', key: 'Return', modifiers: ['control'] })
     await expect(x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'typeText', text: 'unverified' }))
-      .rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+      .rejects.toMatchObject({ code: 'TARGET_UNVERIFIED' })
     expect(x11State.xtestLog).not.toContain('type:unverified')
     x11State.focusedTarget = { app: { name: 'Editor' }, role: 'text', isSecureField: false }
     await x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'typeText', text: 'hello' })
@@ -1006,7 +1006,7 @@ describe('CU-5 Linux native-adapter pure parsers and scrubbed child env', () => 
     expect(state.xSendCalls.map(call => call.windowId)).toEqual([agentWindowId, agentWindowId, agentWindowId])
     state.xSendAccepts = false
     await expect(driver.dispatchInput(DisplayId('DP-1'), { kind: 'typeText', text: 'wrong destination' }))
-      .rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+      .rejects.toMatchObject({ code: 'FOCUS_MOVED' })
     expect(state.xtestLog).toHaveLength(0)
 
     await driver.dispose()
@@ -1162,7 +1162,7 @@ describe('Linux driver held inputs and display subscriptions', () => {
           // The person ends sharing while the first modifier is going down; a second action notices it.
           sharing.abort()
           await expect(driver.dispatchInput(DisplayId('wayland-1'), { kind: 'click', x: 1, y: 1 }))
-            .rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+            .rejects.toMatchObject({ code: 'SHARING_DECLINED' })
         },
       },
       restoreTokenStore: new InMemoryRestoreTokenStore(),
@@ -1198,5 +1198,15 @@ describe('Linux driver held inputs and display subscriptions', () => {
     await driver.dispose()
     driver.subscribeDisplayChanges(() => {})()
     expect(state.randrHandlers.size).toBe(0)
+  })
+  it.skipIf(process.platform === 'win32')('names the missing X11 program instead of reporting a missing permission', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orsus-noxrandr-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const backend = createLiveX11NativeBackend(resolveConfig({}), { env: { PATH: root } })
+    onTestFinished(async () => { await backend.dispose?.() })
+    expect(await backend.checkPermissions()).toMatchObject({
+      screenRecording: false,
+      problem: { code: 'HELPER_UNAVAILABLE', stopsCapture: true, message: expect.stringContaining('"xrandr" is not installed') as string },
+    })
   })
 })

@@ -85,6 +85,8 @@ function formatRoles({ roleTitle, roleTitles }: ResidentIdentityFields): string 
  * @param selfSummary - reads untrusted memory at preparation; controls are stripped and text is bounded to 8000 characters and 200 words.
  * @param readMessage - reads experiment fields from a user message. Omit it to render only the live charter.
  * @param roleTitles - reads the resident's current role titles. Omit it to render the charter's `role`.
+ * @param memoryBudgetMs - longest a request waits for the memory lookup; after one lookup runs out, the rest of that
+ * turn goes without memory. Omit to wait for the lookup.
  * @returns the disposer of the Agent-scoped context.
  */
 export function registerResidentIdentity(
@@ -95,9 +97,11 @@ export function registerResidentIdentity(
   selfSummary: () => string = () => '',
   readMessage?: ResidentIdentityMessageReader,
   roleTitles?: ResidentRoleTitleSource,
+  memoryBudgetMs?: number,
 ): () => void {
   const { systemPrompt } = agent.ctx
   let latest = ''
+  let memoryOverdue = false
   let claimed = false
   let claimedFields: ResidentIdentityFields | undefined
   const removeClaimed = agent.ctx.on('agent/inbox/claimed', ({ message }) => {
@@ -109,6 +113,7 @@ export function registerResidentIdentity(
     if (session !== agent.session || event.type !== 'turn/end') return
     claimed = false
     claimedFields = undefined
+    memoryOverdue = false
   })
   const removeInstructions = systemPrompt.section({
     name: 'resident:instructions',
@@ -135,13 +140,21 @@ export function registerResidentIdentity(
       return latest
     },
   })
+  const giveUpOnMemory = (): void => {
+    memoryOverdue = true
+    agent.ctx.logger.warn('Resident memory lookup did not answer within %d ms; this turn goes on without it.', memoryBudgetMs)
+  }
   const removeLayeredMemory = agent.ctx.on('system-prompt/assemble', async (assembly, request, next) => {
     if (request.agent === agent && !assembly.contexts.some(entry => entry.name === 'memory:layered')) {
       const memory = agent.ctx.get('memory')
       const view = current()
-      if (memory !== undefined && view !== undefined) {
+      if (memory !== undefined && view !== undefined && !memoryOverdue) {
         const turnQuery = latestResidentTurnQuery(agent)
         if (turnQuery.query !== '' && !turnQuery.isConsolidation) {
+          const budget = memoryBudgetMs === undefined ? undefined : AbortSignal.timeout(memoryBudgetMs)
+          const signal = budget === undefined || request.signal === undefined
+            ? budget ?? request.signal
+            : AbortSignal.any([request.signal, budget])
           try {
             const meta = (agent.session as { readonly meta?: { readonly cwd?: string } }).meta
             const search = memory.compileLayered({
@@ -154,8 +167,11 @@ export function registerResidentIdentity(
               limit: 12,
               recordUse: false,
               includeProcedures: true,
+              signal,
+              deadlineMs: memoryBudgetMs,
             })
-            const bundle = await unlessAborted(search, request.signal)
+            const bundle = await unlessAborted(search, signal)
+            if (budget?.aborted === true) giveUpOnMemory()
             const memoryText = bundle === undefined ? '' : formatCompiledMemoryPrompt(bundle)
             if (memoryText !== '') {
               assembly.contexts.push({
@@ -166,7 +182,8 @@ export function registerResidentIdentity(
             }
           } catch (error) {
             if (error instanceof Error && 'code' in error && error.code === 'LLM_NOT_CONFIGURED') throw error
-            agent.ctx.logger.warn('Resident memory lookup failed during prompt assembly.', error)
+            if (budget?.aborted === true) giveUpOnMemory()
+            else agent.ctx.logger.warn('Resident memory lookup failed during prompt assembly.', error)
           }
         }
       }

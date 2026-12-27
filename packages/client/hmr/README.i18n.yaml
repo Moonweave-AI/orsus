@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/hmr/README.md
 /:
-  en: dbe480205dbca85a
-  zh: 850b3210c588960c
+  en: 9c63aeb59a27aba1
+  zh: d0e4d9a81e9d17f6
 /moonweaveai-orsus-client-hmr:
   en: 02da8b1ec47017c5
   zh: 7721799c056e015c
@@ -15,17 +15,17 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-orsus-client-hmr/use-this-package:
-  en: be71f36f66f316cb
-  zh: 63cd12c0ad40bd88
+  en: f2ecd7a2bf7292d3
+  zh: c25062198b8508c6
 /moonweaveai-orsus-client-hmr/use-this-package/starting-the-reload-chain:
-  en: e1c5d886bc7da5bc
-  zh: da8f0c309e178b74
+  en: 4e361e3566dfc69b
+  zh: 37c4bc8f1a315821
 /moonweaveai-orsus-client-hmr/use-this-package/what-a-reload-does:
   en: d3ac81d404b2d6c6
   zh: ea64c022192c3202
 /moonweaveai-orsus-client-hmr/use-this-package/configuration:
-  en: 3133dd52a56c3aa3
-  zh: fac6ad8aee382938
+  en: 1a78eb7be5d6f982
+  zh: ad5823590432dd0a
 /moonweaveai-orsus-client-hmr/use-this-package/observing-success:
   en: 751c7ff7f8a4e70d
   zh: 34da8830a069f7f5
@@ -33,20 +33,20 @@
   en: e5cdd3f10a344b10
   zh: 70c8efd12531039d
 /moonweaveai-orsus-client-hmr/understand-the-implementation/design-concept:
-  en: 90f8d06719b177bd
-  zh: c5a770ddcacc0f87
+  en: ae7c1c3913bd3e58
+  zh: cd983aeb5870516e
 /moonweaveai-orsus-client-hmr/understand-the-implementation/the-browser-swap:
   en: 269ff43822114dc8
   zh: 8604c39c8050858a
 /moonweaveai-orsus-client-hmr/understand-the-implementation/cascade-and-self-reload:
-  en: 191b6aa1dfd7de08
-  zh: f7a4e65bea2e2bd8
+  en: ca0925a6eead43bf
+  zh: 77340feed8f04266
 /moonweaveai-orsus-client-hmr/understand-the-implementation/failure-policy:
   en: b02127d8ef4e5410
   zh: 72a10f6decdd6333
 /moonweaveai-orsus-client-hmr/understand-the-implementation/source-map:
-  en: f4636d0485ab9b1f
-  zh: c18a3928f67bc923
+  en: 964474a6c56ac11d
+  zh: 4ff48e8df7264dfc
 /moonweaveai-orsus-client-hmr/further-exploration:
   en: 994d1ea58947b58f
   zh: 857104d074f3beaa
@@ -57,8 +57,8 @@
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
 /moonweaveai-orsus-client-hmr/known-limitations-and-deferred-work:
-  en: 0003a3d701a7f7b1
-  zh: 9be135531742cf86
+  en: 8df684bc1cc72072
+  zh: f087df33c6562695
 /moonweaveai-orsus-client-hmr/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

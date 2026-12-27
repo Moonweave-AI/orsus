@@ -506,12 +506,13 @@
   flex: none;
   color: var(--dsw-text-3);
 }
-.titleCell > div > span:has(> input) {
+/* The first child of the title's row is the input's wrapper. */
+.titleCell > div > span:where(:first-child) {
   width: 100%;
   min-width: 80px;
   padding-inline: 3px;
 }
-.titleCell > div > span:has(> input):not(:hover, :focus-within) {
+.titleCell > div > span:where(:first-child):not(:hover, :focus-within) {
   background: transparent;
 }
 .titleCell input {

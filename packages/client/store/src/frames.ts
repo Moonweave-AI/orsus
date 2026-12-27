@@ -53,3 +53,34 @@ export function requestNextFrame(callback: (time: number) => void): () => void {
   }
   return () => { if (!settled) cancelExcept(undefined) }
 }
+
+/** How long a publication waits for a frame; a hidden window delivers none. */
+const NO_FRAME_WAIT_MS = 100
+
+/**
+ * Run a publication once: on the next animation frame, after a short wait where no frame arrives (a hidden
+ * window), or in a microtask where the runtime has no frame clock.
+ * @param publish - publication to run.
+ * @returns the disposer that cancels a publication that has not run.
+ */
+export function requestPublication(publish: () => void): () => void {
+  let settled = false
+  let cancelFrame: (() => void) | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const cancel = (): void => {
+    settled = true
+    cancelFrame?.()
+    if (timer !== undefined) clearTimeout(timer)
+  }
+  const run = (): void => {
+    if (settled) return
+    cancel()
+    publish()
+  }
+  if (typeof requestAnimationFrame !== 'function') queueMicrotask(run)
+  else {
+    cancelFrame = requestNextFrame(run)
+    timer = setTimeout(run, NO_FRAME_WAIT_MS)
+  }
+  return cancel
+}

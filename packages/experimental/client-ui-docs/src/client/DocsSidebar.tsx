@@ -22,6 +22,16 @@ import css from './Docs.module.css'
 
 const { Menu, IconButton } = kit
 
+/** The buttons at a tree row's end. They stay shown while their menu is open, wherever the pointer is. */
+function RowActions({ children }: { readonly children: (onOpenChange: (open: boolean) => void) => ReactNode }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  return (
+    <span className={css.sideActs} data-menu-open={menuOpen || undefined} onClick={(event) => { event.stopPropagation() }}>
+      {children(setMenuOpen)}
+    </span>
+  )
+}
+
 /** Left padding in px of a top-level sidebar row. */
 export const SIDEBAR_BASE_INDENT_PX = 6
 
@@ -114,11 +124,12 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
   }
 
   const renderRowActions = (doc: DocEntity): ReactNode => (
-    <span className={css.sideActs} onClick={(event) => { event.stopPropagation() }}>
+    <RowActions>{onOpenChange => <>
       {doc.kind !== 'db' && (
         <IconButton size="xs" icon={Plus} label={t('sidebar.newChild')} onClick={() => { openCreate(doc.id) }} />
       )}
       <Menu
+        onOpenChange={onOpenChange}
         align="end"
         label={t('sidebar.more')}
         trigger={p => <IconButton ref={p.ref} size="xs" icon={Ellipsis} label={t('sidebar.more')} aria-expanded={p.open} onClick={p.onClick} />}
@@ -150,7 +161,7 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
           },
         ]}
       />
-    </span>
+    </>}</RowActions>
   )
 
   const renderNode = (node: TreeNode, depth: number): ReactNode => {

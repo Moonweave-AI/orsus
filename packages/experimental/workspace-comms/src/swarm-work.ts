@@ -31,6 +31,8 @@ export interface SwarmWorkLimits {
   readonly swarmWorkRefreshMs: number
   /** Most stored Session logs one read opens; the rest follow in further reads. */
   readonly swarmWorkReadBatch: number
+  /** Milliseconds after which one read opens no further stored log; it opens at least one. */
+  readonly swarmWorkReadMs: number
   /** Matches of one page of the search. */
   readonly swarmSearchLimit: number
 }
@@ -224,14 +226,6 @@ export class SwarmWorkReader {
     return { agentId, ...(spaceId === undefined ? {} : { spaceId }) }
   }
 
-  /**
-   * Assemble the set the viewer may read.
-   * @param actor - human viewer.
-   * @param sinceMs - oldest change to include.
-   * @param signal - ends the Session list read.
-   * @param batch - most unread logs of stopped Sessions this answer reads, newest first.
-   * @returns items, newest first.
-   */
   private isHostViewer(actor: WorkspaceActor): boolean {
     if (this.c.registry.hasLeftSpace?.(actor.spaceId, actor.id) === true) return false
     const account = this.c.registry.getAccountScope?.()
@@ -271,6 +265,15 @@ export class SwarmWorkReader {
     return starterIsLocalOwner && actorIsLocalOwner
   }
 
+  /**
+   * Assemble the set the viewer may read.
+   * @param actor - human viewer.
+   * @param sinceMs - oldest change to include.
+   * @param signal - ends the Session list read.
+   * @param batch - most unread logs of stopped Sessions this answer reads, newest first; an unlimited batch has no
+   *   time limit either.
+   * @returns items, newest first.
+   */
   async read(
     actor: WorkspaceActor, sinceMs: number, signal: AbortSignal, batch = this.limits.swarmWorkReadBatch,
   ): Promise<SwarmWorkSet> {
@@ -302,11 +305,12 @@ export class SwarmWorkReader {
     const unreadWork = new Set<string>()
     let room = batch
     let pending = false
+    const readUntil = batch === Number.POSITIVE_INFINITY ? batch : performance.now() + this.limits.swarmWorkReadMs
     for (const { session, owner } of readable.slice(0, this.limits.swarmWorkSessions)) {
       signal.throwIfAborted()
       // Running logs are in memory; a stopped Session's log is read from storage, a batch at a time.
       if (!session.running && this.kept(session) === undefined) {
-        if (room <= 0) {
+        if (room <= 0 || (room < batch && performance.now() >= readUntil)) {
           pending = true
           const { kind, ref } = workOf(session)
           if (kind !== undefined && ref !== undefined) unreadWork.add(`${kind}:${ref}`)

@@ -16,6 +16,23 @@ export interface ConnectionRecoveryConfig {
   generationReadyWarnMs?: number
   /** Deadline in ms for readiness, including physical connection setup. Default: 15000. */
   generationReadyTimeoutMs?: number
+  /**
+   * How long a lost connection stays unannounced, so a short interruption shows nothing. `state` keeps reading
+   * `connected` that long. Default: 5000.
+   */
+  lossNoticeMs?: number
+  /**
+   * A request still without response headers after this long makes the Client check that the Host answers. The request
+   * is not cut while the check succeeds; a failed check replaces the connection. Default: 15000.
+   */
+  requestStallMs?: number
+  /** Time such a check, and each request that discards idle connections after a loss, may take. Default: 10000. */
+  requestCheckTimeoutMs?: number
+  /**
+   * A browser timer later than this means the computer slept, and the connection is replaced at once. Keep it above
+   * the minute by which a browser may delay timers of a hidden page. 0 turns this off. Default: 90000.
+   */
+  wakeGapMs?: number
 }
 
 // Browsers and Node share this maximum signed 32-bit timer delay.
@@ -28,6 +45,10 @@ export const ConnectionRecoveryConfigSchema: z<ConnectionRecoveryConfig> = z.obj
   backoffMaxMs: z.natural().min(1).max(MAX_TIMER_MS).default(10_000),
   generationReadyWarnMs: z.natural().min(1).max(MAX_TIMER_MS).default(3_000),
   generationReadyTimeoutMs: z.natural().min(1).max(MAX_TIMER_MS).default(15_000),
+  lossNoticeMs: z.natural().min(0).max(MAX_TIMER_MS).default(5_000),
+  requestStallMs: z.natural().min(1).max(MAX_TIMER_MS).default(15_000),
+  requestCheckTimeoutMs: z.natural().min(1).max(MAX_TIMER_MS).default(10_000),
+  wakeGapMs: z.natural().min(0).max(MAX_TIMER_MS).default(90_000),
 })
 
 /**

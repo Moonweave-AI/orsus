@@ -42,7 +42,7 @@ function loggedRecallTexts(agent: Agent): string[] {
 
 describe('conversation memory', () => {
   it('enables saving and recall by default', () => {
-    expect(Config({})).toMatchObject({ retainConversationTurns: true, recallIntoPrompt: true })
+    expect(Config({})).toMatchObject({ retainConversationTurns: true, recallIntoPrompt: true, memoryRecallBudgetMs: 15_000 })
   })
 
   it('publishes a completed owner turn to the owner global scope', async () => {
@@ -124,6 +124,23 @@ describe('conversation memory', () => {
     await ownerTurn(fixture.agent, 'When is the deployment freeze window?')
 
     expect(loggedRecallSources(fixture.agent).map(source => source.trust)).toEqual(['untrusted'])
+  })
+
+  it('goes without memory after a recall that does not answer, says so once, and asks again next turn', async () => {
+    const fixture = await setup([textResponse('ok'), textResponse('again')], { memoryRecallBudgetMs: 100 }, false)
+    const compile = vi.spyOn(fixture.memory, 'compileLayered').mockReturnValue(new Promise<MemoryBundle>(() => {}))
+
+    await ownerTurn(fixture.agent, 'When is the deployment freeze window?')
+
+    expect(fixture.adapter.requests).toHaveLength(1)
+    expect(loggedRecallTexts(fixture.agent)).toEqual(['[memory] Memory did not answer within 0.1 s. This turn goes on without recalled memory.'])
+    const request = compile.mock.calls[0]![0]
+    expect(request.deadlineMs).toBe(100)
+    expect(request.signal?.aborted).toBe(true)
+
+    compile.mockResolvedValue(bundle)
+    await ownerTurn(fixture.agent, 'And now?')
+    expect(loggedRecallTexts(fixture.agent).at(-1)).toBe(RECALLED)
   })
 
   it('continues the turn when recall or saving fails', async () => {

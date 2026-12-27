@@ -296,6 +296,12 @@ describe('host-written text', () => {
     })
     expect(localizedItem(call, chinese)).toMatchObject({ title: '“Report”想使用一个工具', body: '调用 MCP 服务器“mail”上的工具“Send”，内容：{"to":"{name}"}' })
     expect(localizedItem(call, t).title).toBe('“Report” wants to use a tool')
+    const note = 'The Session sandbox is read-only: the call cannot modify files.'
+    const sandboxed = item('s', { kind: 'approval', consequence: note, risk: { level: 'low', sandboxMode: 'read-only', note } })
+    expect(localizedItem(sandboxed, chinese)).toMatchObject({
+      consequence: '会话沙箱为只读：这次调用不能修改文件。', risk: { note: '会话沙箱为只读：这次调用不能修改文件。' },
+    })
+    expect(localizedItem({ ...sandboxed, consequence: 'Merges review 7' }, chinese).consequence).toBe('Merges review 7')
     const request = item('e', { title: 'English', body: 'GET https://example.com/', wording: { title: { key: 'automation.http', params: { name: 'Report' } } } })
     expect(localizedItem(request, chinese)).toMatchObject({ title: '“Report”想发送一个网络请求', body: 'GET https://example.com/' })
     // A key this version does not know keeps the stored English text.

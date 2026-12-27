@@ -3,8 +3,8 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, sy
 import { renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
-import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, mediaTypeFor, readProjectFile, resolveInside,
+import { afterEach, expect, it, onTestFinished } from 'vitest'
+import { browseProjectDirectory, listProjectFiles, readProjectSnapshot, digestProjectFile, mediaTypeFor, readProjectFile, resolveInside,
   createProjectText, isProjectText, projectCreateTarget, type ProjectCreateHooks } from '../src/mount.ts'
 
 const directories: string[] = []
@@ -274,4 +274,29 @@ it('admits only content the editor can read back as text', () => {
     expect(isProjectText(text, 'text/plain')).toBe(false)
   }
   expect(isProjectText('<svg/>', 'image/svg+xml')).toBe(false)
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('names an entry it cannot examine and lists the others', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orsus-browse-faults-'))
+  onTestFinished(async () => { await chmod(join(root, 'sealed'), 0o700); await rm(root, { recursive: true, force: true }) })
+  await writeFile(join(root, 'ok.md'), 'ok')
+  await mkdir(join(root, 'sealed'))
+  await writeFile(join(root, 'sealed', 'a.md'), 'a')
+  // Listable but not searchable: the names are read and each stat is refused.
+  await chmod(join(root, 'sealed'), 0o400)
+  const sealed = await browseProjectDirectory(root, 'sealed', 10)
+  expect(sealed.entries).toMatchObject([{ name: 'a.md', kind: 'file', byteSize: null, problem: 'denied' }])
+  expect((await browseProjectDirectory(root, '', 10)).entries.map(entry => entry.name)).toEqual(['ok.md', 'sealed'])
+  await expect(browseProjectDirectory(root, 'gone', 10)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('lists the other files when one folder cannot be read', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orsus-list-faults-'))
+  onTestFinished(async () => { await chmod(join(root, 'locked'), 0o700); await rm(root, { recursive: true, force: true }) })
+  await writeFile(join(root, 'ok.md'), 'ok')
+  await mkdir(join(root, 'locked'))
+  await writeFile(join(root, 'locked', 'a.md'), 'a')
+  await chmod(join(root, 'locked'), 0o000)
+  await expect(listProjectFiles(root, 10)).resolves.toEqual({ paths: ['ok.md'], unreadable: [{ relativePath: 'locked', problem: 'denied' }] })
+  await expect(listProjectFiles(join(root, 'gone'), 10)).rejects.toMatchObject({ code: 'ENOENT' })
 })

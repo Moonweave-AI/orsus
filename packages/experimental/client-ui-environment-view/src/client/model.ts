@@ -12,6 +12,7 @@ import type {
   ViewSurface, VirtualCursorState,
 } from '../types.ts'
 import { nextComputerDockSize } from './dock-layout.ts'
+import { sshConnectErrorOf, type SshConnectError } from './ssh-profiles.ts'
 
 /** Time between reads of a running engine setup. */
 const SETUP_POLL_MS = 2000
@@ -210,6 +211,8 @@ export interface EnvironmentViewState {
   readonly busy: boolean
   /** Why the last action did not go through. */
   readonly notice: ViewNotice | undefined
+  /** Why the latest `switch-failed` could not connect to an SSH host. */
+  readonly switchFailure?: SshConnectError | undefined
   /** Structured availability status of the Host desktop stream when viewing `This computer`. */
   readonly hostDesktopStatus: { readonly code: HostDesktopStatusCode; readonly message: string } | undefined
   /** Active three-size Computer Dock posture (`'chip'`, `'docked'`, or `'expanded'`). */
@@ -282,6 +285,8 @@ export function hasNativeSignIn(state: EnvironmentViewState): boolean {
 }
 
 const CONTROL_PLANE_CACHE_TTL_MS = 15_000
+/** How often the target list is read while an SSH host connects. */
+const SSH_SETUP_POLL_MS = 700
 const MAX_PENDING_INPUTS = 32
 
 /** State and commands of one Session's Environment tab. */
@@ -932,11 +937,34 @@ export class EnvironmentViewModel {
    * @param targetId - target identifier from `controlPlane.targets`.
    * @returns why the Host refused the switch, or `undefined` when it did not.
    */
-  async switchTarget(targetId: string): Promise<string | undefined> {
+  async switchTarget(targetId: string): Promise<string | SshConnectError | undefined> {
+    const followed = targetId.startsWith('ssh:') && !this.state.getSnapshot().controlBusy ? this.followSshConnect() : undefined
+    try {
+      return await this.requestSwitch(targetId)
+    } finally {
+      void followed?.()
+    }
+  }
+
+  /**
+   * Read the target list again and again while an SSH host connects, so that the step it is at shows.
+   * @returns stops reading and reads the list once more.
+   */
+  followSshConnect(): () => Promise<void> {
+    const timer = setInterval(() => { void this.refreshControlPlane(true) }, SSH_SETUP_POLL_MS)
+    return async () => {
+      clearInterval(timer)
+      // A read still in flight may be older than the outcome.
+      await this.controlPlaneInFlight
+      await this.refreshControlPlane(true)
+    }
+  }
+
+  private async requestSwitch(targetId: string): Promise<string | SshConnectError | undefined> {
     if (this.lifetime === undefined) this.start()
     const lifetime = this.lifetime
     if (lifetime === undefined || this.remote.switchTarget === undefined || this.state.getSnapshot().controlBusy) return undefined
-    this.patch({ controlBusy: true, notice: undefined })
+    this.patch({ controlBusy: true, notice: undefined, switchFailure: undefined })
     try {
       const result = await this.remote.switchTarget(this.sessionId, targetId, lifetime.signal)
       if (this.lifetime !== lifetime) return undefined
@@ -945,8 +973,11 @@ export class EnvironmentViewModel {
         this.patch({ controlBusy: false, controlPlane: result.value, paused: result.value.paused })
         this.reload()
       } else {
-        this.patch({ controlBusy: false, notice: 'switch-failed' })
-        return result.error.message
+        const failure = sshConnectErrorOf(result.error)
+        this.patch({ controlBusy: false, notice: 'switch-failed', switchFailure: failure })
+        // A failed connection changes what the host list shows.
+        void this.refreshControlPlane(true)
+        return failure ?? result.error.message
       }
     } catch (error) {
       if (this.lifetime === lifetime) this.patch({ controlBusy: false, notice: 'switch-failed' })

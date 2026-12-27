@@ -264,12 +264,15 @@
     - id: harness-dev-context
       name: '@moonweaveai/orsus-harness-dev-context'
 
-    # The client-plugin reload chain, always mounted: it is idle until a
-    # rebuild watcher (pnpm run dev:web) actually rewrites client bundles. It
-    # is a row rather than a child of web-runtime because its node half is a
-    # client-side package, which a host-side bundle cannot import.
+    # Client plugin change delivery, always mounted: open pages learn of
+    # installed, updated and removed plugins over their existing connection.
+    # Bundle files are watched only for development (pnpm run dev:web sets the
+    # variable). It is a row rather than a child of web-runtime because its node
+    # half is a client-side package, which a host-side bundle cannot import.
     - id: client-hmr
       name: '@moonweaveai/orsus-client-hmr'
+      config:
+        watch: !!js process.env.ORSUS_DEV_CLIENT_WATCH === '1'
 
     # ── browser plugin roster (orsus.client rows; node halves are layer-2 hosts) ──
 

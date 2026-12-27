@@ -45,6 +45,9 @@ function unknownKind(kind: string): RemoteError<'workspace/unknown-kind'> {
   return new RemoteError('workspace/unknown-kind', `No owner serves the workspace kind '${kind}'.`, { kind })
 }
 
+/** How long an idle change stream stays quiet before a beat; the confirmation tells the Client. */
+const WATCH_HEARTBEAT_MS = 10_000
+
 /** Controller of the `workspace` namespace. */
 export class WorkspaceController extends TypertRemoteService {
   static readonly inject = workspaceControllerInject
@@ -132,7 +135,8 @@ export class WorkspaceController extends TypertRemoteService {
 
   /**
    * Stream the Space's changes while the call stays open. The first frame has `seq: 0` and confirms that the Host is
-   * subscribed. A `put` carries the entity as this caller may read it. A patch for an unreadable entity is left out, unless
+   * subscribed. While nothing changes, a `beat` frame follows every `heartbeatMs`, so a Client notices a connection that
+   * died without an error. A `put` carries the entity as this caller may read it. A patch for an unreadable entity is left out, unless
    * the change also changed who may read it: then the caller receives a `drop`.
    * @param signal - ends the stream.
    * @returns the subscription confirmation followed by batches in commit order.
@@ -156,14 +160,20 @@ export class WorkspaceController extends TypertRemoteService {
     })
     signal.addEventListener('abort', onAbort, { once: true })
     try {
-      yield { spaceId: member.spaceId, epoch: '', seq: 0, patches: [] }
+      yield { spaceId: member.spaceId, epoch: '', seq: 0, patches: [], heartbeatMs: WATCH_HEARTBEAT_MS }
       while (!signal.aborted) {
         const current = this.ctx.verifiedSpaceMember(peer)
         if (current?.spaceId !== member.spaceId || current.principalId !== member.principalId) return
         const next = queue.shift()
         if (next === undefined) {
-          await new Promise<void>((resolve) => { wake = resolve })
+          let beat: ReturnType<typeof setTimeout> | undefined
+          const quiet = await new Promise<boolean>((resolve) => {
+            wake = () => { resolve(false) }
+            beat = setTimeout(() => { resolve(true) }, WATCH_HEARTBEAT_MS)
+          })
+          clearTimeout(beat)
           wake = undefined
+          if (quiet) yield { spaceId: member.spaceId, epoch: streamEpoch, seq: streamSeq, patches: [], beat: true }
           continue
         }
         const patches = this.hydrate(next.patches, { kind: 'human', id: member.principalId, spaceId: member.spaceId })

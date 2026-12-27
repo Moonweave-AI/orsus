@@ -77,7 +77,7 @@ The plugin requires `computerUse`, `tools`, `systemPrompt`, and `agents` (plus `
 | `subscribePersonInput(handler)` | Streams genuine non-synthetic person pointer and keyboard events (ignoring `syntheticEventTag`). |
 | `subscribeDisplayChanges(handler)` | Notifies listeners when displays are added, removed, moved, or resized. |
 | `releaseHeldInputs(signal?)` | Releases any mouse buttons or modifier keys left depressed by Tier-3 synthetic sequences. |
-| `checkPermissions(signal?)` | Preflights Screen Recording, Accessibility, and Input Monitoring permissions without prompting. |
+| `checkPermissions(signal?)` | Preflights Screen Recording, Accessibility, and Input Monitoring without prompting. Only macOS grants these; elsewhere a `false` flag comes with `problem`, the cause and next step. `PERMISSION_DENIED` is raised for a missing macOS permission alone; a locked or unknown session, no display, a protected or changed target, partial input, and a missing or slow helper each have their own code. |
 
 <a id="architecture-decision"></a>
 ## Architecture Decision

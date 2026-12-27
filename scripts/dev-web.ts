@@ -12,8 +12,8 @@
  * previous artifact, so an edit appears to do nothing; any stage exiting on its
  * own therefore stops the loop with exit code 1.
  *
- * Reload signaling is not this script's business — the host webserver
- * stat-polls the bundles it serves and broadcasts `rebuilt` frames itself, so
+ * Reload signaling is `client-hmr`'s: this script starts `orsus web` with
+ * `ORSUS_DEV_CLIENT_WATCH=1`, which makes it watch the bundle directories, so
  * any process that rewrites `lib/client.js` files triggers reloads.
  *
  * MUST NOT run beside `pnpm run build` or `build:artifacts`: they write the same `lib/` and
@@ -23,7 +23,7 @@
  * `--skip-build` requires the artifact tree from a prior `build` or `build:artifacts`: every
  * watcher is incremental over the previous stage's output and none of them
  * bootstraps a missing tree. `--no-serve` keeps only the watchers, for a
- * `orsus web` started elsewhere. `--poll` switches the source watchers to polling
+ * `orsus web` started elsewhere with `ORSUS_DEV_CLIENT_WATCH=1`. `--poll` switches the source watchers to polling
  * (default 500ms): network mounts (weka) deliver no inotify events, so native
  * watching sees the initial build only and never a source change. Polling has
  * to reach tsc too — a native-watching tsc never re-emits `lib/types`, which
@@ -420,6 +420,8 @@ if (isMain) {
     // The same launch vector as the root `orsus` script, so the served Host runs
     // from source exactly as `pnpm orsus web` would.
     if (options.serve) {
+      // The served Host watches the bundles these watchers rewrite and reloads open pages.
+      process.env.ORSUS_DEV_CLIENT_WATCH = '1'
       const baseWebBundles = PROFILE_TEMPLATES.web?.bundles
       if (process.env.ORSUS_WEB_MINIMAL !== '1' && baseWebBundles !== undefined) {
         const orgBundle = '@moonweaveai/orsus-experimental-org-system-profile'

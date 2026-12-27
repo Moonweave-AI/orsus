@@ -39,7 +39,8 @@ async function attachCoordinator(host: Host) {
     workspace: host.domain,
     deliverAnswer: () => true,
     now: () => host.clock.now().getTime(),
-    limits: { sessionExcerptChars: 8192, historyWindow: 200, inboxWindow: 500 },
+    limits: { sessionExcerptChars: 8192, historyWindow: 200, inboxWindow: 500,
+      agentsAtOnce: 3, turnSilenceMs: 180_000, toolSilenceMs: 1_800_000 },
   }
   const coordinator = createMissionScheduler(host.ctx, c)
   return {

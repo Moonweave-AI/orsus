@@ -93,6 +93,8 @@ it('edits a task in a sheet, refuses to close it over unsaved input, and discard
   mount({ onCreateSchedule: vi.fn(async () => ({ code: 'unavailable' as const })), onSetSchedulePaused })
   fireEvent.click(screen.getByRole('button', { name: 'Review release' }))
   const sheet = await screen.findByRole('dialog')
+  // The sheet style fills the dialog body through `:last-child`, so the body that holds the editor comes last.
+  expect(sheet.querySelector('[class*="editBody"] > :last-child > [class*="editFrame"]')).not.toBeNull()
   fireEvent.click(within(sheet).getByRole('switch', { name: en['editor.enabled'] }))
   expect(onSetSchedulePaused).toHaveBeenCalledExactlyOnceWith(task, true)
   fireEvent.change(within(sheet).getByRole('textbox', { name: en['detail.name'] }), { target: { value: 'Review the release' } })

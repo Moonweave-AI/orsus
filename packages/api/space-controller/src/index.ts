@@ -45,7 +45,8 @@ import type { AccessRequestRecord, BlockAuthor } from '@moonweaveai/orsus-space/
 import type { CommentMentioned } from '@moonweaveai/orsus-space'
 import { contentReferenceLink, spaceContentReference } from '@moonweaveai/orsus-space/references'
 import type { SpaceContentAnchor, SpaceContentReference } from '@moonweaveai/orsus-space/references'
-import { teamMembers } from '@moonweaveai/orsus-space/types'
+import { snapshotView, SnapshotViews, teamMembers } from '@moonweaveai/orsus-space/types'
+import type { SnapshotUpdate } from '@moonweaveai/orsus-space/types'
 import type { BulkTaskRequest, BulkTaskResult, PropertyOptionMergeRequest, PropertyOptionRemoveRequest, PropertyOptionResult,
   PropertyOptionSaveRequest, StopAttemptRequest, TaskActivityPage, TaskOutcomeFacts } from '@moonweaveai/orsus-space/types'
 import type { TaskOutputHistoryPage, VerificationTargetView, VerificationHistory, ReferenceSourceGroup } from '@moonweaveai/orsus-space/types'
@@ -54,8 +55,8 @@ import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, Property
   PageRevisionsPage, AgentRecord, DatabaseRecord, PageRecord, ProseBlock, RevisionRecord, RunRecord,
   ViewRecord, WorkSetRecord, ProjectApplyRequest, ProjectOverview, PlanApplyRequest, StructuredPlanState,
   TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig, SpaceSettings } from '@moonweaveai/orsus-space/types'
-import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile,
-  resolveInside, createProjectText, isProjectText, parentChain, projectCreateTarget, ProjectCreateError, isProtectedProjectPath } from './mount.ts'
+import { browseProjectDirectory, projectReadFailure, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor,
+  readProjectFile, resolveInside, createProjectText, isProjectText, parentChain, projectCreateTarget, ProjectCreateError, isProtectedProjectPath } from './mount.ts'
 import { recordProjectSave, type ProjectSaveRecord } from './project-save.ts'
 import { intersectPreset } from './gates.ts'
 import { installDirectoryRunTools, installSpaceTools } from './execution.ts'
@@ -153,7 +154,7 @@ import type {
   SpaceSearchRequest,
   SpaceSearchValue,
   SpaceSnapshot,
-  SpaceSnapshotRequest,
+  SpaceSnapshotRequest, SpaceSnapshotChangesRequest, SpaceSnapshotValue,
   SpaceTransitionRequest,
   SpaceValue,
 } from './types.ts'
@@ -175,6 +176,12 @@ export interface Config {
   projectListLimit?: number
   /** Maximum content references or session events inspected by one discovery request. */
   referenceListLimit?: number
+  /** Most operation receipts one client snapshot carries, newest first. Stored receipts are not removed. */
+  snapshotReceiptLimit?: number
+  /** Oldest operation receipt, in days, a client snapshot carries. */
+  snapshotReceiptMaxAgeDays?: number
+  /** Client snapshot views kept to answer with differences; a caller whose view was evicted receives a whole one. */
+  snapshotViewLimit?: number
   /** Maximum concurrently active task attempts per authorized project. */
   projectMaxParallel?: number
   /** Maximum execution attempts for one task in a project run. */
@@ -237,6 +244,11 @@ interface ProjectSaveReport {
   readonly forbidden: () => Error
 }
 
+/** Held views are kept apart by the Space and viewer they were authorized for. */
+function snapshotKey(request: SpaceSnapshotRequest): string {
+  return `${request.spaceId}\0${request.actorId ?? 'owner'}`
+}
+
 /**
  * Remote namespace `space`.
  * Disk writes happen on this host, which owns the mounted directory.
@@ -247,6 +259,9 @@ export class SpaceController extends TypertRemoteService {
     replyTimeoutMs: z.natural().min(1).default(120_000),
     projectListLimit: z.natural().min(1).default(400),
     referenceListLimit: z.natural().min(1).default(100),
+    snapshotReceiptLimit: z.natural().min(1).default(200),
+    snapshotReceiptMaxAgeDays: z.natural().min(1).default(90),
+    snapshotViewLimit: z.natural().min(1).default(16),
     teamPageLimit: z.natural().min(1).default(5),
     projectMaxParallel: z.natural().min(1).default(2),
     projectMaxAttemptsPerTask: z.natural().min(1).default(3),
@@ -273,6 +288,7 @@ export class SpaceController extends TypertRemoteService {
   })
 
   private readonly config: ResolvedConfig
+  private readonly snapshotViews: SnapshotViews
   private readonly runtime: ReplyRuntime
   private readonly taskPlanning: TaskPlanningSessions
   /** Durable Agent-authored node scheduling decisions. */
@@ -310,6 +326,7 @@ export class SpaceController extends TypertRemoteService {
     }
     super(ctx, 'spaceController', { namespace: 'space' })
     this.config = SpaceController.Config(config)
+    this.snapshotViews = new SnapshotViews(this.config.snapshotViewLimit)
     this.trashLocation = resolveTrashLocation(this.config.projectTrashDirectory, platform(), homedir(), process.env['XDG_DATA_HOME'] ?? '')
     this.registry = ctx.spaceRegistry
     this.executionSessions = new ExecutionSessions(ctx)
@@ -843,7 +860,23 @@ export class SpaceController extends TypertRemoteService {
    * @returns the durable projection.
    */
   @Remote('snapshot')
-  async snapshot(request: SpaceSnapshotRequest): Promise<SpaceSnapshot> {
+  async snapshot(request: SpaceSnapshotRequest): Promise<SpaceSnapshotValue> {
+    const view = await this.clientSnapshot(request)
+    return request.track === true ? { ...view, cursor: this.snapshotViews.remember(snapshotKey(request), view) } : view
+  }
+
+  /**
+   * Read one space again as differences from a view the caller holds, so a change sends only what moved.
+   * @param request - space, viewer, and the cursor of the held view.
+   * @returns a new cursor with the differences, or with the whole view when the cursor is unknown.
+   */
+  @Remote('snapshotChanges')
+  async snapshotChanges(request: SpaceSnapshotChangesRequest): Promise<SnapshotUpdate> {
+    const view = await this.clientSnapshot(request)
+    return this.snapshotViews.update(snapshotKey(request), request.since, view)
+  }
+
+  private async clientSnapshot(request: SpaceSnapshotRequest): Promise<SpaceSnapshot> {
     const viewer = request.actorId ?? 'owner'
     const existing = this.registry.getSpace(request.spaceId)
     const spaceRoot = this.ctx.get('spaceRoot')
@@ -854,7 +887,9 @@ export class SpaceController extends TypertRemoteService {
       await spaceRoot.ensure(request.spaceId)
     }
     await this.registry.statsFor(request.spaceId, viewer, new Date().toISOString())
-    return this.registry.snapshot(request.spaceId, viewer)
+    return snapshotView(this.registry.snapshot(request.spaceId, viewer), {
+      limit: this.config.snapshotReceiptLimit, maxAgeMs: this.config.snapshotReceiptMaxAgeDays * 86_400_000,
+    }, Date.now())
   }
 
   /**
@@ -1621,10 +1656,11 @@ export class SpaceController extends TypertRemoteService {
   async project(request: SpaceProjectRequest): Promise<SpaceProjectValue> {
     const mountId = request.mountId ?? null
     const root = this.authorizedProjectRoot({ ...request, mountId, relativePath: '' }, 'read')
-    const paths = await listProjectFiles(root, this.config.projectListLimit)
+    const { paths, unreadable } = await listProjectFiles(root, this.config.projectListLimit)
     const pages = this.registry.snapshot(request.spaceId, request.actorId).pages.filter(page => this.pageMount(page.id) === mountId)
     return { paths: paths.map(relativePath => ({ relativePath,
-      pageId: pages.find(page => page.mountRelativePath === relativePath)?.id ?? null })) }
+      pageId: pages.find(page => page.mountRelativePath === relativePath)?.id ?? null })),
+    ...(unreadable.length === 0 ? {} : { unreadable }) }
   }
 
   /**
@@ -1637,8 +1673,9 @@ export class SpaceController extends TypertRemoteService {
     const root = this.authorizedProjectRoot(request, 'read')
     try { return await browseProjectDirectory(root, request.relativePath, this.config.projectListLimit) }
     catch (cause) {
+      const reason = projectReadFailure(cause)
       throw new RemoteError('space-project/invalid-path', 'The project directory is unavailable or outside its linked root.',
-        { relativePath: request.relativePath }, { cause })
+        { relativePath: request.relativePath, ...reason === undefined ? {} : { reason } }, { cause })
     }
   }
 
@@ -4262,8 +4299,10 @@ export class SpaceController extends TypertRemoteService {
    */
   @Remote('watchMount')
   async watchMount(request: { readonly spaceId: string }): Promise<{ changed: number }> {
-    this.ensureWatch(request.spaceId)
+    const unobserved = this.ensureWatch(request.spaceId)
     const changed = await this.scanMount(request.spaceId)
+    // oxlint-disable-next-line typescript/only-throw-error -- Rethrows the caught watch failure unchanged.
+    if (unobserved !== undefined) throw unobserved
     const failure = this.watcherFailures.get(request.spaceId)
     if (failure !== undefined) throw new Error(failure)
     return { changed }
@@ -5174,7 +5213,8 @@ export class SpaceController extends TypertRemoteService {
     return previewOfficeFile(this.ctx.get('officeToPdf'), revisionId, fileName, body, signal ? AbortSignal.any([signal, deadline]) : deadline)
   }
 
-  private ensureWatch(spaceId: string): void {
+  /** Observe each active mount; returns the failure of one that could not be opened. */
+  private ensureWatch(spaceId: string): unknown {
     const mounts = this.registry.snapshot(spaceId).mounts.filter(mount => mount.status === 'active' && mount.writerHost === hostname())
     const keys = new Set(mounts.map(mount => `${spaceId}\0${mount.id}`))
     for (const [key, watcher] of this.watchers) {
@@ -5185,20 +5225,23 @@ export class SpaceController extends TypertRemoteService {
       this.watcherFailures.set(spaceId, message)
       this.ctx.logger.error('space mounted project observation failed; refresh the project after resolving the filesystem error', error)
     }
+    let failure: unknown
     for (const mount of mounts) {
       const key = `${spaceId}\0${mount.id}`
       if (this.watchers.has(key)) continue
-      const watcher = watchProjectDirectory(this.projectRoot(spaceId, mount.id), {
-        changed: () => { void this.scanMount(spaceId).catch(report) },
-        failed: (error) => {
-          report(error)
-          watcher.close()
-          this.watchers.delete(key)
-        },
-      })
-      this.watchers.set(key, watcher)
+      try {
+        this.watchers.set(key, watchProjectDirectory(this.projectRoot(spaceId, mount.id), {
+          changed: () => { void this.scanMount(spaceId).catch(report) },
+          failed: report,
+        }))
+      } catch (error: unknown) {
+        // One folder that cannot be observed leaves the others observed; the next call tries it again.
+        failure = error
+      }
     }
     this.watcherFailures.delete(spaceId)
+    if (failure !== undefined) report(failure)
+    return failure
   }
 
   private scanMount(spaceId: string): Promise<number> {

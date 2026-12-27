@@ -10,6 +10,10 @@ describe('connection recovery configuration', () => {
       backoffMaxMs: 10_000,
       generationReadyWarnMs: 3_000,
       generationReadyTimeoutMs: 15_000,
+      lossNoticeMs: 5_000,
+      requestStallMs: 15_000,
+      requestCheckTimeoutMs: 10_000,
+      wakeGapMs: 90_000,
     })
   })
 

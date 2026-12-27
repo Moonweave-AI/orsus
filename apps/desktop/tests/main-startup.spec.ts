@@ -2389,6 +2389,37 @@ describe('desktop main startup', () => {
     expect(signal?.aborted).toBe(true)
   })
 
+  it('shows the window with its boot page when the start takes long, and reveals it once', async () => {
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    const window = harness.windows[0]!
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(window.show).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(window.show).toHaveBeenCalledOnce()
+    harness.app.emit('second-instance')
+    expect(window.show).toHaveBeenCalledTimes(2)
+  })
+
+  it('starts the Host on the announced search address without waiting for the search service to listen', async () => {
+    const stop = vi.fn(async () => {})
+    const listening = Promise.withResolvers<{ origin: string; stop: typeof stop }>()
+    vi.doMock('../src/searxng-service.ts', () => ({
+      DESKTOP_SEARXNG_ORIGIN: 'http://127.0.0.1:8080',
+      startDesktopSearxng: (options: { onOrigin: (origin: string) => void }) => {
+        options.onOrigin('http://127.0.0.1:49999')
+        return listening.promise
+      },
+    }))
+    onTestFinished(() => { vi.doUnmock('../src/searxng-service.ts') })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    expect(harness.hosts[0]!.environment?.ORSUS_SEARXNG_BASE_URL).toBe('http://127.0.0.1:49999')
+    listening.resolve({ origin: 'http://127.0.0.1:49999', stop })
+  })
+
   it('prepares recovery offscreen and starts one Host before choosing the first visible window', async () => {
     await import('../src/main.ts')
     await harness.preparing.promise

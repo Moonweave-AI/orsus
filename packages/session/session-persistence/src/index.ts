@@ -120,6 +120,28 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
+/**
+ * Why a stored entry was left out of {@link SessionPersistence.list}:
+ * `denied` — the system refused to read it; `busy` — another program holds it; `io` — any other read failure;
+ * `empty` — the log has no bytes; `damaged` — the log or its header cannot be decoded;
+ * `unsupported` — a format this build cannot read; `duplicate` — the same Session is stored a second time;
+ * `misplaced` — the folder does not match the stored header; `mixed-encoding` — a log in the encoding this
+ * backend is not configured for; `legacy-layout` — a log outside a Session folder.
+ */
+export type SessionPersistenceProblemReason =
+  | 'denied' | 'busy' | 'io' | 'empty' | 'damaged' | 'unsupported'
+  | 'duplicate' | 'misplaced' | 'mixed-encoding' | 'legacy-layout'
+
+/** One stored entry a listing left out. The entry itself is not changed. */
+export interface SessionPersistenceProblem {
+  /** Absolute path of the affected file or folder. */
+  readonly path: string
+  /** Why it was left out. */
+  readonly reason: SessionPersistenceProblemReason
+  /** Affected Session, when the folder name or the header identifies it. */
+  readonly sessionId?: SessionId
+}
+
 /** The part of an unopenable log that can still be read. */
 export interface SessionSalvage {
   /** Messages people and agents wrote, in log order, newest ones kept when the log is very long. */
@@ -157,6 +179,15 @@ export abstract class SessionPersistence extends Service {
    */
   salvage(_id: SessionId): Promise<SessionSalvage | undefined> {
     return Promise.resolve(undefined)
+  }
+
+  /**
+   * Entries the latest completed {@link SessionPersistence.list} left out. A backend without
+   * per-Session files has none.
+   * @returns the affected entries, in no promised order.
+   */
+  problems(): readonly SessionPersistenceProblem[] {
+    return []
   }
 
   /** Process-local instance identity, stable through Context proxies and distinct after service replacement. */
@@ -220,9 +251,10 @@ export abstract class SessionPersistence extends Service {
   abstract stat(id: SessionId, options?: SessionPersistenceStatOptions): Promise<SessionPersistenceSnapshot | undefined>
 
   /**
-   * List every stored session visible to this process, in no promised order.
+   * List every stored session visible to this process, in no promised order. One entry that cannot be read is
+   * left out and reported by {@link SessionPersistence.problems}; it never fails the listing.
    * @param options - optional cancellation.
-   * @returns one snapshot per stored session.
+   * @returns one snapshot per readable stored session.
    */
   abstract list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]>
 

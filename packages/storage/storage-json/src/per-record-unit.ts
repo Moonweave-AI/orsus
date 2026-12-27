@@ -26,9 +26,10 @@
  * @module @moonweaveai/orsus-storage-json/src/per-record-unit
  */
 
-import { mkdir, readFile, readdir, rename, rm } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Dirent } from 'node:fs'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { StorageError } from '@moonweaveai/orsus-storage'
 import type { KvUnit, KvUnitDescriptor } from '@moonweaveai/orsus-storage'
 import { writeAtomic } from './atomic.ts'
@@ -240,7 +241,7 @@ export class PerRecordJsonUnit implements KvUnit {
     assertSafeKey(this.descriptor.name, key)
     const path = join(this.tableDir(table), `${key}.json`)
     const moved = `${path}.bak.${backupStamp(new Date())}`
-    await this.tracked(rename(path, moved))
+    await this.tracked(renameWithRetry(path, moved))
     return moved
   }
 

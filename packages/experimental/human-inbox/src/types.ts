@@ -195,8 +195,11 @@ export interface InboxQuestionItem {
   readonly header?: string | undefined
   readonly options?: readonly { readonly label: string; readonly description?: string | undefined }[] | undefined
   readonly multiSelect?: boolean | undefined
-  /** A plan review names the option that approves the plan. */
-  readonly intent?: { readonly kind: 'plan-review'; readonly approve: string; readonly callId?: ToolCallId | undefined } | undefined
+  /** A plan review names the option that approves the plan; an application consent names the application. */
+  readonly intent?:
+    | { readonly kind: 'plan-review'; readonly approve: string; readonly callId?: ToolCallId | undefined }
+    | { readonly kind: 'app-access'; readonly app: string; readonly path: string; readonly allApps: boolean; readonly delegate?: string | undefined }
+    | undefined
 }
 
 /** The answer to one {@link InboxQuestionItem}. */

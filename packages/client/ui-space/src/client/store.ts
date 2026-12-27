@@ -8,6 +8,7 @@ import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, Space
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, TaskRelationsRequest, ViewConfig } from '@moonweaveai/orsus-space/types'
+import { applySnapshotChanges } from '@moonweaveai/orsus-space/types'
 import { surfaceForNextActor } from './navigation.ts'
 import { contentReferenceAccessChanged } from './reference-access.ts'
 import { projectLinkRefusal } from './project-links.ts'
@@ -244,9 +245,31 @@ export class SpaceScreenStore {
   }
 
   /** Reload spaces, the open snapshot, and session bindings. */
-  async refresh(): Promise<void> {
+  refresh(): Promise<void> {
     // The final selection refreshes after the Host has bound the requested Space.
-    if (this.bindingSelection !== undefined) return
+    if (this.bindingSelection !== undefined) return Promise.resolve()
+    const scope = `${this.identityGeneration}\0${this.screen.spaceId ?? ''}`
+    const running = this.refreshRun
+    // A read for another account or Space answers nothing this call needs, so it is not waited for.
+    if (running === null || running.scope !== scope) return this.startRefresh(scope)
+    // Calls during a read share one following read, which sees every change they were told about.
+    this.refreshQueued ??= running.done.then(() => {
+      this.refreshQueued = null
+      return this.refresh()
+    })
+    return this.refreshQueued
+  }
+
+  private startRefresh(scope: string): Promise<void> {
+    const run = { scope, done: Promise.resolve() }
+    this.refreshRun = run
+    run.done = this.readScreen().finally(() => {
+      if (this.refreshRun === run) this.refreshRun = null
+    })
+    return run.done
+  }
+
+  private async readScreen(): Promise<void> {
     const generation = ++this.refreshGeneration
     let catalogLoaded = false
     try {
@@ -269,7 +292,7 @@ export class SpaceScreenStore {
       }
       if (this.memberPeerLease !== undefined && !listed.value.spaces.some(space => space.id === this.screen.spaceId)) {
         this.clearMemberSignIn()
-        await this.refresh()
+        await this.readScreen()
         return
       }
       const currentStillListed = this.screen.spaceId !== null && listed.value.spaces.some(space => space.id === this.screen.spaceId)
@@ -285,7 +308,7 @@ export class SpaceScreenStore {
       }
       await this.api.watchMount({ spaceId })
       if (generation !== this.refreshGeneration) return
-      const snapshot = await this.api.snapshot({ spaceId, actorId: this.screen.actorId })
+      const snapshot = await this.loadSnapshot(spaceId, this.screen.actorId)
       if (generation !== this.refreshGeneration) return
       if (!snapshot.ok) {
         this.failRefresh(snapshot.error)
@@ -295,7 +318,7 @@ export class SpaceScreenStore {
         member.spaceId === spaceId && member.principalId === this.screen.actorId && member.status === 'active',
       )) {
         this.clearMemberSignIn()
-        await this.refresh()
+        await this.readScreen()
         return
       }
       for (const page of snapshot.value.pages) this.documentPages.set(page.id, page)
@@ -304,7 +327,10 @@ export class SpaceScreenStore {
           ? this.screen.pageId
           : (snapshot.value.pages[0]?.id ?? null)
       const selected = snapshot.value.pages.find(page => page.id === pageId)
-      const bodyResult = selected === undefined ? null : await this.read(selected.id, selected.headRevisionId)
+      this.failedBodies.clear()
+      const [bodyResult, blocksError] = selected === undefined ? [null, null] : await Promise.all([
+        this.read(selected.id, selected.headRevisionId), this.loadOpenBodies(snapshot.value, selected.id),
+      ])
       if (generation !== this.refreshGeneration) return
       const body = bodyResult !== null && bodyResult.ok ? bodyResult.value : null
       const readFailed = bodyResult !== null && !bodyResult.ok
@@ -340,7 +366,7 @@ export class SpaceScreenStore {
         titleDrafts: this.screen.titleDrafts,
         cellDrafts: this.screen.cellDrafts,
         agreementDrafts: this.screen.agreementDrafts,
-        error: readFailed ? bodyResult.error.message : null,
+        error: readFailed ? bodyResult.error.message : blocksError,
         spaces: listed.value.spaces,
         spaceId,
         snapshot: snapshot.value,
@@ -425,7 +451,10 @@ export class SpaceScreenStore {
 
   private async loadReferenceSelectSpace(spaceId: string): Promise<void> {
     const changed = spaceId !== this.screen.spaceId
-    if (changed) this.clearMemberSignIn()
+    if (changed) {
+      this.clearMemberSignIn()
+      this.heldView = null
+    }
     ++this.refreshGeneration
     // A return to the still-leased Space must follow the outstanding Host switch.
     const bind = async (): Promise<void> => { await this.memberPeer?.onSelectSpace?.(spaceId) }
@@ -562,7 +591,7 @@ export class SpaceScreenStore {
     const spaceId = this.screen.spaceId
     if (spaceId === null) return
     this.replace({ ...this.screen, pageId, body: null, view: 'page' })
-    const snapshot = await this.api.snapshot({ spaceId, actorId: this.screen.actorId })
+    const snapshot = await this.loadSnapshot(spaceId, this.screen.actorId)
     if (generation !== this.refreshGeneration) return
     if (!snapshot.ok) {
       this.fail(snapshot.error.message)
@@ -570,7 +599,10 @@ export class SpaceScreenStore {
     }
     const selected = snapshot.value.pages.find(page => page.id === pageId)
     if (selected === undefined) return
-    const bodyResult = await this.read(pageId, selected.headRevisionId)
+    this.failedBodies.clear()
+    const [bodyResult, blocksError] = await Promise.all([
+      this.read(pageId, selected.headRevisionId), this.loadOpenBodies(snapshot.value, pageId),
+    ])
     if (generation !== this.refreshGeneration) return
     for (const page of snapshot.value.pages) this.documentPages.set(page.id, page)
     if (!bodyResult.ok) {
@@ -588,7 +620,7 @@ export class SpaceScreenStore {
     const body = bodyResult.value
     const resources = await this.resourcesFor(body)
     if (generation !== this.refreshGeneration) return
-    this.replace({ ...this.screen, status: 'ready', error: null, snapshot: snapshot.value, pageId, body,
+    this.replace({ ...this.screen, status: 'ready', error: blocksError, snapshot: snapshot.value, pageId, body,
       resources: { ...resources, ...this.screen.resources }, view: 'page' })
     const visited = await this.api.visitPage({ pageId, principalId: this.screen.actorId ?? 'owner' })
     if (!visited.ok) this.fail(visited.error.message)
@@ -2337,6 +2369,10 @@ export class SpaceScreenStore {
     }
     ++this.identityGeneration
     ++this.refreshGeneration
+    this.heldView = null
+    this.bodies.clear()
+    this.bodyLoads.clear()
+    this.failedBodies.clear()
     const documentDrafts = this.abandonConfirmations()
     this.actorDrafts.set(this.screen.actorId ?? 'owner', {
       documentDrafts: Object.fromEntries(Object.entries(documentDrafts).map(([id, draft]) =>
@@ -3475,8 +3511,15 @@ export class SpaceScreenStore {
     if (page === undefined) return
     const block = slashBlock(command, page.id)
     if (block === null) return
+    const head = this.screen.snapshot?.revisions.find(item => item.id === page.headRevisionId)
+    if (head?.bodyOmitted === true) {
+      const error = await this.loadBody(head)
+      if (error !== null) this.fail(error)
+      // Appending to an unread body would save the new block in place of the whole page.
+      if (!this.bodies.has(head.id)) return
+    }
     const blocks = [
-      ...(this.screen.snapshot?.revisions.find(item => item.id === page.headRevisionId)?.blocks ?? []),
+      ...(head === undefined ? [] : this.bodies.get(head.id)?.blocks ?? head.blocks),
       block,
     ]
     await this.replaceBlocks(blocks)
@@ -3652,6 +3695,128 @@ export class SpaceScreenStore {
     return avatars
   }
 
+  /**
+   * Read the snapshot. After the first one, only what changed since it is sent.
+   * @param spaceId - Space to read.
+   * @param actorId - viewer, or null for the local owner.
+   */
+  private async loadSnapshot(spaceId: string, actorId: string | null): Promise<RemoteResult<SpaceSnapshot>> {
+    const key = `${spaceId}\0${actorId ?? ''}`
+    const held = this.heldView?.key === key ? this.heldView : null
+    let view: SpaceSnapshot
+    if (held !== null && this.api.snapshotChanges !== undefined) {
+      const result = await this.api.snapshotChanges({ spaceId, actorId, since: held.cursor })
+      if (!result.ok) return result
+      const { cursor, snapshot, changes } = result.value
+      // A failed application leaves no held view, so the next read asks for a whole one.
+      this.heldView = null
+      view = snapshot ?? applySnapshotChanges(held.view, changes ?? '')
+      this.heldView = { key, cursor, view }
+    } else {
+      const result = await this.api.snapshot({ spaceId, actorId, track: true })
+      if (!result.ok) return result
+      view = result.value
+      this.heldView = result.value.cursor === undefined ? null : { key, cursor: result.value.cursor, view }
+    }
+    const current = new Set(view.revisions.map(revision => revision.id))
+    for (const id of this.bodies.keys()) if (!current.has(id)) this.bodies.delete(id)
+    return { ok: true, value: view }
+  }
+
+  /**
+   * Load page bodies a view left out, for readers that show them.
+   * @param revisionIds - revisions of the open snapshot.
+   */
+  async loadRevisionBodies(revisionIds: readonly string[]): Promise<void> {
+    const rows = this.screen.snapshot?.revisions.filter(row => revisionIds.includes(row.id)
+      && row.bodyOmitted === true && !this.failedBodies.has(row.id)) ?? []
+    if (rows.length === 0) return
+    const errors = await Promise.all(rows.map(row => this.loadBody(row)))
+    const error = errors.find(item => item !== null)
+    if (error === undefined) this.replace(this.screen)
+    else this.fail(error)
+  }
+
+  /**
+   * Load the current body of a page another page copies from.
+   * @param pageId - source page.
+   */
+  async loadPageBody(pageId: string): Promise<void> {
+    const head = this.screen.snapshot?.pages.find(page => page.id === pageId)?.headRevisionId
+    if (head !== undefined) await this.loadRevisionBodies([head])
+  }
+
+  /** Read one left-out body once; concurrent readers share the request. Resolves to the failure message, or null. */
+  private loadBody(row: { readonly id: string; readonly pageId: string }): Promise<string | null> {
+    if (this.bodies.has(row.id)) return Promise.resolve(null)
+    let load = this.bodyLoads.get(row.id)
+    if (load === undefined) {
+      load = this.fetchBody(row.pageId, row.id).finally(() => { this.bodyLoads.delete(row.id) })
+      this.bodyLoads.set(row.id, load)
+    }
+    return load
+  }
+
+  private async fetchBody(pageId: string, revisionId: string): Promise<string | null> {
+    const identity = this.identityGeneration
+    try {
+      const result = await this.api.pageRevision({ pageId, revisionId, actorId: this.screen.actorId ?? 'owner' })
+      if (identity !== this.identityGeneration) return null
+      if (result.ok) {
+        this.bodies.set(revisionId, { text: result.value.revision.text, blocks: result.value.revision.blocks })
+        return null
+      }
+      this.failedBodies.add(revisionId)
+      return result.error.message
+    } catch (error) {
+      if (identity !== this.identityGeneration) return null
+      this.failedBodies.add(revisionId)
+      return error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  /** Left-out bodies the open page shows: its own and those of the pages its synced blocks copy. */
+  private missingBodies(snapshot: SpaceSnapshot, pageId: string): SpaceSnapshot['revisions'] {
+    const missing: SpaceSnapshot['revisions'] = []
+    const seen = new Set<string>()
+    const visit = (id: string): void => {
+      if (seen.has(id)) return
+      seen.add(id)
+      const head = snapshot.pages.find(page => page.id === id)?.headRevisionId
+      const row = snapshot.revisions.find(revision => revision.id === head)
+      if (row === undefined) return
+      if (row.bodyOmitted === true && !this.bodies.has(row.id)) {
+        if (!this.failedBodies.has(row.id)) missing.push(row)
+        return
+      }
+      for (const source of syncedSources(this.bodies.get(row.id)?.blocks ?? row.blocks)) visit(source)
+    }
+    visit(pageId)
+    return missing
+  }
+
+  /** Load until the open page has every body it shows. Resolves to the first failure message, or null. */
+  private async loadOpenBodies(snapshot: SpaceSnapshot, pageId: string): Promise<string | null> {
+    const identity = this.identityGeneration
+    for (;;) {
+      const rows = this.missingBodies(snapshot, pageId)
+      if (rows.length === 0 || identity !== this.identityGeneration) return null
+      const errors = await Promise.all(rows.map(row => this.loadBody(row)))
+      const error = errors.find(item => item !== null)
+      if (error !== undefined) return error
+    }
+  }
+
+  private withBodies(snapshot: SpaceSnapshot): SpaceSnapshot {
+    const revisions = snapshot.revisions.map((row) => {
+      const body = row.bodyOmitted === true ? this.bodies.get(row.id) : undefined
+      if (body === undefined) return row
+      const { bodyOmitted: _omitted, ...record } = row
+      return { ...record, ...body }
+    })
+    return revisions.every((row, index) => row === snapshot.revisions[index]) ? snapshot : { ...snapshot, revisions }
+  }
+
   private async read(pageId: string, revisionId: string): Promise<RemoteResult<SpaceBodyValue>> {
     return this.api.readBody({ pageId, revisionId })
   }
@@ -3662,6 +3827,15 @@ export class SpaceScreenStore {
 
   private searchGeneration = 0
   private refreshGeneration = 0
+  private refreshRun: { readonly scope: string; done: Promise<void> } | null = null
+  private refreshQueued: Promise<void> | null = null
+  /** The snapshot exactly as received, which the next differences apply to. */
+  private heldView: { readonly key: string; readonly cursor: string; readonly view: SpaceSnapshot } | null = null
+  /** Bodies of immutable revisions, read on demand. */
+  private readonly bodies = new Map<string, Pick<SpaceSnapshot['revisions'][number], 'text' | 'blocks'>>()
+  private readonly bodyLoads = new Map<string, Promise<string | null>>()
+  private readonly failedBodies = new Set<string>()
+  private completingBodies = false
 
   private failRefresh(error: { readonly code: string; readonly message: string }): void {
     if (error.code === 'space/forbidden') this.screen = { ...this.screen, accessStale: true }
@@ -3682,7 +3856,8 @@ export class SpaceScreenStore {
     this.replace(this.screen)
   }
 
-  private replace(screen: SpaceScreen, beforeNotify?: () => void): void {
+  private replace(input: SpaceScreen, beforeNotify?: () => void): void {
+    const screen = input.snapshot === null ? input : { ...input, snapshot: this.withBodies(input.snapshot) }
     const { membersRelocated: _previous, localOwnerAttached: _prevAttached, localOwnerPrincipalId: _prevPrincipal, ...base } = screen
     const lo = this.memberPeer?.localOwner
     const attached = lo !== undefined && (lo.isAttached?.() ?? true)
@@ -3694,7 +3869,29 @@ export class SpaceScreenStore {
     this.screen = this.memberPage === undefined ? next : { ...next, membersRelocated: true }
     beforeNotify?.()
     for (const listener of this.listeners) listener()
+    this.completeOpenBodies()
   }
+
+  /** A page opened from a held snapshot reads the bodies it shows; refresh and page selection read them first. */
+  private completeOpenBodies(): void {
+    const { snapshot, pageId } = this.screen
+    if (snapshot === null || pageId === null || this.completingBodies || this.missingBodies(snapshot, pageId).length === 0) return
+    this.completingBodies = true
+    void this.loadOpenBodies(snapshot, pageId).then((error) => {
+      this.completingBodies = false
+      if (error === null) this.replace(this.screen)
+      else this.fail(error)
+    })
+  }
+}
+
+/** Source pages of every synced block, however deeply nested. */
+function syncedSources(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(syncedSources)
+  if (typeof value !== 'object' || value === null) return []
+  const own = 'type' in value && value.type === 'synced' && 'sourcePageId' in value && typeof value.sourcePageId === 'string'
+    ? [value.sourcePageId] : []
+  return [...own, ...Object.values(value).flatMap(syncedSources)]
 }
 
 /** Plain commands injected into the space presentation. */

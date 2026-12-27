@@ -178,3 +178,11 @@
 .previewHead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .previewTitle { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
 .previewList { display: flex; flex-wrap: wrap; gap: 6px; }
+.brandMark { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); border: var(--dsw-border-width) solid var(--dsw-border-subtle); box-sizing: border-box; color: var(--dsw-text-1); }
+.brandMark :is(svg, img) { width: 24px; height: 24px; display: block; }
+.brandMark[data-size='56'] { width: 56px; height: 56px; border-radius: var(--dsw-radius-12); }
+.brandMark[data-size='56'] :is(svg, img) { width: 40px; height: 40px; }
+.brandMark[data-size='20'] { width: 20px; height: 20px; border: 0; background: none; border-radius: var(--dsw-radius-4); }
+.brandMark[data-size='20'] :is(svg, img) { width: 18px; height: 18px; }
+.brandMark[data-size='16'] { width: 16px; height: 16px; border: 0; background: none; border-radius: var(--dsw-radius-4); }
+.brandMark[data-size='16'] :is(svg, img) { width: 16px; height: 16px; }

@@ -260,6 +260,7 @@ const extraZh = {
   'err.blockRange': '结束时间必须晚于开始时间。',
   'err.forbidden': '你没有执行此操作的权限。',
   'err.unavailable': '暂时无法连接到工作区，请稍后重试。',
+  'err.hostFailed': '操作失败：{detail}。请重试',
   'entity.task': '任务',
   'entity.project': '项目',
   'entity.milestone': '里程碑',
@@ -294,6 +295,7 @@ const extraZh = {
   'projectRestored': '项目已恢复',
   'forMember': '代 {name}',
   'continueRun': '继续推进',
+  'startingRun': '正在开始…',
 } as const
 
 const extraEn: Record<keyof typeof extraZh, string> = {
@@ -359,6 +361,7 @@ const extraEn: Record<keyof typeof extraZh, string> = {
   'err.blockRange': 'The end must be later than the start.',
   'err.forbidden': 'You do not have permission for this action.',
   'err.unavailable': 'Cannot reach the workspace right now. Try again.',
+  'err.hostFailed': 'That failed: {detail}. Try again.',
   'entity.task': 'Task',
   'entity.project': 'Project',
   'entity.milestone': 'Milestone',
@@ -393,6 +396,7 @@ const extraEn: Record<keyof typeof extraZh, string> = {
   'projectRestored': 'Project restored',
   'forMember': 'for {name}',
   'continueRun': 'Continue',
+  'startingRun': 'Starting…',
 }
 
 /** Simplified Chinese dictionary and key source. */

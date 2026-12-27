@@ -25,7 +25,7 @@ export function TextField({ label, value, onChange, placeholder, hint, error, ic
   const common = { id, value, placeholder, disabled, maxLength, 'data-autofocus': autoFocus === true || undefined, onBlur, 'aria-invalid': error ? true : undefined, 'aria-describedby': error || hint ? `${id}-m` : undefined, className: mono ? css.mono : undefined }
   return (
     <FieldShell id={id} label={label} hint={maxLength ? <>{hint}{hint ? ' · ' : ''}{value.length}/{maxLength}</> : hint} error={error} optional={optional}>
-      <div className={css.input} data-s={disabled ? 'disabled' : error ? 'error' : undefined} data-size={size} data-multi={multiline || undefined}>
+      <div className={css.input} data-s={disabled ? 'disabled' : error ? 'error' : undefined} data-size={size} data-multi={multiline || undefined} data-rows={multiline ? rows : undefined}>
         {icon && <I icon={icon} />}
         {multiline ? <textarea {...common} rows={rows} onChange={(e) =>{  onChange(e.target.value) }} /> : <input {...common} type={type} onChange={(e) =>{  onChange(e.target.value) }} />}
         {suffix}

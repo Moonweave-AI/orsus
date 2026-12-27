@@ -42,7 +42,10 @@ export type RemoteHelperPtcLaunch =
 /** Transport-agnostic remote-helper connection consumed by remote fs, subprocess and sandbox providers. */
 export interface RemoteHelperConnection {
   /** Verified remote helper coordinates; callers must await this before launch. */
-  readonly ready: Promise<HelperHello>
+  readonly ready: Promise<HelperHello & {
+    /** A limit of this connection that an Agent must know before its first command. Set locally, never by the server. */
+    readonly notice?: string
+  }>
   /** Verified remote PTC launch configuration; script deployments require a verified bootstrap. */
   readonly ptcLaunch: RemoteHelperPtcLaunch
   /**
@@ -294,11 +297,19 @@ export class RemoteHelperClient implements RemoteHelperConnection {
     const launch = this.config.launch
     const bootstrapPath = launch.kind === 'node-script' ? launch.bootstrapPath : undefined
     const bootstrapHash = launch.kind === 'node-script' ? launch.bootstrapHash : undefined
-    const hello = await rpc.request('hello', {
-      protocol: SSH_PROTOCOL_VERSION, workspace: this.config.workspace, leaseMs: this.config.leaseMs,
-      ...(bootstrapPath === undefined ? {} : { bootstrapPath }),
-      ...(channel.socketRoot === undefined ? {} : { socketRoot: channel.socketRoot }),
-    }, helloSchema, AbortSignal.timeout(this.config.requestTimeoutMs))
+    let hello: HelperHello
+    try {
+      hello = await rpc.request('hello', {
+        protocol: SSH_PROTOCOL_VERSION, workspace: this.config.workspace, leaseMs: this.config.leaseMs,
+        ...(bootstrapPath === undefined ? {} : { bootstrapPath }),
+        ...(channel.socketRoot === undefined ? {} : { socketRoot: channel.socketRoot }),
+      }, helloSchema, AbortSignal.timeout(this.config.requestTimeoutMs))
+    } catch (error) {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- dispose() can set it while the request is pending
+      const fault = this.closed ? undefined : channel.startupFault?.()
+      if (fault === undefined || !(error instanceof Error)) throw error
+      throw new RemoteHelperTransportError(`${fault}\n${error.message}`, 'TRANSPORT_PROTOCOL_ERROR', { cause: error })
+    }
     verifyHelperArtifact(hello, {
       transportKind: this.transport.kind, helperHash: this.config.helperHash, kind: launch.kind,
       ...(bootstrapHash === undefined ? {} : { bootstrapHash }),

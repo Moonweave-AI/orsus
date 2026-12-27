@@ -35,7 +35,7 @@ import { deriveUnifiedSwarmModel, mergeSwarmHistoryIntoModel } from './swarm-dat
 import type { SwarmTimelineActions, SwarmTimelineState } from './swarm-timeline-store.ts'
 import { EMPTY_HARNESS_FLEET_STATE, type HarnessFleetReadActions, type HarnessFleetState } from './harness-fleet-store.ts'
 import { INITIAL_CLUSTER_PAGE_STATE, resolveClusterTabTarget } from './cluster-store.ts'
-import { scopeWork } from './work-set.ts'
+import { scopeWork, withLiveSessions } from './work-set.ts'
 import { deriveClusterView, sameClusterSessionProjections, selectClusterSessionProjections } from './cluster-model.ts'
 import type {
   ClusterDetailsSection,
@@ -313,7 +313,12 @@ export function SwarmPage({
   }, [activeRun, org, scope, admittedRuns, statusRunningById, sessionProjections, timeline, t])
 
   // The scoped work set: the live view, the queue, the graph, and every number read these items and no other.
-  const work = useMemo(() => scopeWork(clusterSnap?.work?.items ?? [], {
+  const live = kit.useLiveWork()?.sessions
+  const liveTitles = useSessions(list => Object.fromEntries((live ?? []).flatMap(({ sessionId }) => {
+    const title = list.byId[sessionId as SessionId]?.displayTitle
+    return title === undefined ? [] : [[sessionId, title]]
+  })), shallowEqual)
+  const work = useMemo(() => scopeWork(withLiveSessions(clusterSnap?.work?.items ?? [], live, liveTitles), {
     foreignSessionIds: spaceScope.foreignSessionIds,
     ...(scope.kind === 'org' && scope.agentIds === undefined ? {} : {
       ...(scope.kind === 'session' ? {
@@ -322,7 +327,7 @@ export function SwarmPage({
         agentIds: new Set(swarmModel.agents.flatMap(agent => [agent.residentId ?? agent.id])),
       }),
     }),
-  }), [clusterSnap?.work, spaceScope.foreignSessionIds, scope, activeRun, swarmModel.agents])
+  }), [clusterSnap?.work, live, liveTitles, spaceScope.foreignSessionIds, scope, activeRun, swarmModel.agents])
 
   const derived = useMemo(() => deriveClusterView({
     model: swarmModel, org, sessionProjections, statusRunningById,

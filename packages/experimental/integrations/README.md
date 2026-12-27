@@ -67,6 +67,8 @@ A connection view reports `lastUsedAt` and the agents that used it.
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+The stream `integrations/changes` yields a directory revision when it opens and after each change of a connection, a registered app, or the settings, so a client keeps a `directory` answer until the revision moves.
+
 HTTP 403 with `X-RateLimit-Remaining: 0` or a valid `Retry-After` reports a rate limit. Other 403 responses report denied access. The HTTP client never retries a 403 automatically.
 
 The Host imports the same `IntegrationError` constructor as the `/errors` and `/http` exports. The bundle keeps that module external so app failures retain their status and outcome when the Host handles them.

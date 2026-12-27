@@ -866,6 +866,25 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
     const activeRecall = await ctx.memory.recall({ resident, text: 'zero Docker', limit: 5 })
     expect(activeRecall.some(f => f.id === factId)).toBe(true)
 
+    // A caller's time budget reaches the search in whole milliseconds, and a cancelled caller gets no result.
+    const search = vi.spyOn(MemoryPipeline.prototype, 'search')
+    await ctx.memory.recall({ resident, text: 'zero Docker', limit: 5, deadlineMs: 20_000.5 })
+    expect(search.mock.lastCall?.[1].budget).toEqual({ deadline_ms: 20_000 })
+    await ctx.memory.recall({ resident, text: 'zero Docker', limit: 5, deadlineMs: 20 }).catch((error: unknown) => error)
+    expect(search.mock.lastCall?.[1].budget).toEqual({ deadline_ms: 100 })
+    search.mockClear()
+    await expect(ctx.memory.recall({ resident, text: 'zero Docker', limit: 5, signal: AbortSignal.abort() }))
+      .rejects.toMatchObject({ name: 'AbortError' })
+    expect(search).not.toHaveBeenCalled()
+
+    // A layered compile carries the same budget and cancellation.
+    const request = { principalId: 'owner', query: 'zero Docker' }
+    const live = new AbortController().signal
+    await ctx.memory.compileLayered({ ...request, deadlineMs: 20_000.5, signal: live }).catch((error: unknown) => error)
+    expect(search.mock.lastCall?.[1].budget).toMatchObject({ deadline_ms: 20_000 })
+    expect(search.mock.lastCall?.[2]?.signal).toBe(live)
+    search.mockRestore()
+
     const engine = ctx.memoryEngine
     expect(engine).toBeDefined()
     if (engine === undefined) throw new Error('expected ctx.memoryEngine')

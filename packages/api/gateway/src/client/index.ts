@@ -824,13 +824,15 @@ function withdrawn(endpoint: string): Extract<RemoteResult<never>, { readonly ok
 
 /**
  * The error branch a carrier throw (offline, transport fault) folds into: `gateway/internal` naming the endpoint and
- * the thrown message. Exported so a stand-in for this face folds identically.
+ * the thrown message, with the throw as `cause`: a call that got no answer can be told from a refusal. Exported so a
+ * stand-in for this face folds identically.
  * @param endpoint - `<namespace>/<method>` that was called.
  * @param error - what the carrier threw.
  * @returns the failed result.
  */
 export function carrierFailure(endpoint: string, error: unknown): Extract<RemoteResult<never>, { readonly ok: false }> {
-  return internalFailure(`client api: ${endpoint} failed: ${error instanceof Error ? error.message : String(error)}`)
+  const message = `client api: ${endpoint} failed: ${error instanceof Error ? error.message : String(error)}`
+  return { ok: false, error: new RemoteError('gateway/internal', message, {}, { cause: error }) }
 }
 
 /**

@@ -12,10 +12,10 @@ const entry = fileURLToPath(new URL('../src/index.ts', import.meta.url))
 const preload = new URL('./fixtures/disconnect-profile.mjs', import.meta.url).href
 
 it.each([
-  { behavior: 'handle-remains', code: 0, log: 'dispose\ndisposed\n' },
-  { behavior: 'disposal-hangs', code: 1, log: 'dispose\n' },
-  { behavior: 'startup-hangs', code: 1, log: 'startup\n' },
-  { behavior: 'shutdown-message', code: 0, log: 'dispose\ndisposed\nnatural exit\n' },
+  { behavior: 'handle-remains', code: 0, log: 'compile cache\ndispose\ndisposed\n' },
+  { behavior: 'disposal-hangs', code: 1, log: 'compile cache\ndispose\n' },
+  { behavior: 'startup-hangs', code: 1, log: 'compile cache\nstartup\n' },
+  { behavior: 'shutdown-message', code: 0, log: 'compile cache\ndispose\ndisposed\nnatural exit\n' },
 ])('exits with code $code ($behavior)', { timeout: 30_000 }, async ({ behavior, code, log }) => {
   const root = await mkdtemp(join(tmpdir(), 'desktop-host-ipc-'))
   try {

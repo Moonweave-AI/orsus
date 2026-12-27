@@ -150,6 +150,11 @@
 .sshHostRow { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: 8px; }
 .sshFooterSpace { flex: 1; }
 .sshFormActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.sshFieldError { margin: 0; font-size: var(--dsw-font-size-12); color: var(--dsw-danger-fg); overflow-wrap: anywhere; }
+.sshHostKey { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--dsw-radius-8); border: var(--dsw-border-width) solid var(--dsw-border-default); font-size: var(--dsw-font-size-13); color: var(--dsw-text-1); }
+.sshHostKey p { margin: 0; }
+.sshHostKey code { overflow-wrap: anywhere; user-select: all; }
+.sshProgress { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--dsw-radius-8); border: var(--dsw-border-width) solid var(--dsw-border-default); color: var(--dsw-text-1); }
 
 /* Codex-style portaled searchable execution target switcher pill (header + composer). */
 .targetPillWrap { position: relative; display: inline-flex; min-width: 0; max-width: 200px; align-items: center; -webkit-app-region: no-drag; }
@@ -273,7 +278,8 @@
 .tab:has([data-native-signin]) .signInShell { display: flex; flex-direction: column; }
 .signInCard { width: 100%; }
 .signInCard > div { border: 1px solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-12); box-shadow: initial; }
-.signInCard div:has(> button) { justify-content: flex-end; gap: 8px; }
+/* The card's last row holds its buttons. */
+.signInCard > div > div:last-child { justify-content: flex-end; gap: 8px; }
 .signInCard div > button { height: 30px; min-height: 30px; margin: 0; padding-block: 0; }
 /* The card draws no key hints; each hint is the first element of its button, before the label text. */
 .signInCard button > span:first-child { display: none; }
@@ -421,7 +427,7 @@
 
 /* Computer use settings rows sit on the Settings page, separated by hairlines instead of a card. */
 .flat.flat { overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: initial; }
-.flat.flat > div:has(> div > span:first-child) { padding: var(--dsw-space-3) 0; }
+.flat.flat > .flatRow { padding: var(--dsw-space-3) 0; }
 
 /* The result of a completed computer task. */
 .outcome {

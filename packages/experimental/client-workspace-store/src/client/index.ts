@@ -9,6 +9,7 @@ import { randomRequestId } from './request-id.ts'
 import { createWorkspaceStore, type WorkspaceStore } from './store.ts'
 
 export type { WorkspaceStore } from './store.ts'
+export { randomRequestId } from './request-id.ts'
 export { isSpaceViewer, viewerSessionGrants } from './viewer.ts'
 export {
   readDocumentPreview, type DocumentPreviewFormat, type DocumentPreviewSheet, type DocumentPreviewSlide, type DocumentPreviewView,
@@ -42,7 +43,13 @@ export const inject = ['remote']
 export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(workspaceRemote)
   ctx.inject(['remote.workspace', 'uiSpaceMemberAccess'], (scope) => {
-    const store = createWorkspaceStore(scope.remote, randomRequestId, { preloadKinds: ['person'] })
+    const connection = (scope as { get(name: string): unknown }).get('connection') as
+      { reconnect(): void; readonly lossNoticeMs?: number } | undefined
+    const store = createWorkspaceStore(scope.remote, randomRequestId, {
+      preloadKinds: ['person'],
+      reconnect: connection === undefined ? undefined : () => { connection.reconnect() },
+      lossNoticeMs: connection?.lossNoticeMs,
+    })
     const access = scope.uiSpaceMemberAccess
     let lease: AbortSignal | undefined
     // The Space of the cached entities, and whether they are held without a lease.

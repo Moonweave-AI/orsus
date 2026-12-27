@@ -397,7 +397,8 @@ describe('work client entry', () => {
     const openChannel = vi.fn()
     const closeSidePeek = vi.fn()
     ctx.provide('layout', { selectPanel })
-    ctx.provide('uiWorkspace', { openSession })
+    const unavailable = vi.fn()
+    ctx.provide('uiWorkspace', { openSession, beginSessionOpening: () => ({ unavailable }) })
     ctx.provide('uiCommsOpenChannel', openChannel)
     ctx.provide('sidePeek', { close: closeSidePeek, register: () => () => {}, open: () => true } as never)
     ctx.provide('workspaceStore', store)
@@ -426,6 +427,12 @@ describe('work client entry', () => {
     await injected?.openTaskSession({ task: 'CAN-11', project: 'p1', title: 'Earlier run', runId: 'previous-run', createIfMissing: false })
     expect(openSession).toHaveBeenLastCalledWith('resident-old-thread', { highlightText: 'CAN-11' })
     expect(store.act).not.toHaveBeenCalled()
+
+    // With no Session to open, the click still shows a notice.
+    selectPanel.mockClear()
+    await injected?.openTaskSession({ task: '', project: 'p1', title: 'Nothing linked', createIfMissing: false })
+    expect(unavailable).toHaveBeenCalledOnce()
+    expect(selectPanel).toHaveBeenCalledWith(null)
   })
 
   it('tracks ctx.weekStartPreference reactively via hooks.weekStartsOnSunday (P1-36)', async () => {

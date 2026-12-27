@@ -52,6 +52,7 @@ kind: "package-reference"
 |---|---|---|
 | `maxResidents` | `24` | 未归档常驻 agent 的数量上限；再创建一个会以 `ResidentLimitReached` 失败。已归档的不计入。 |
 | `threadIdleCloseMinutes` | `120` | 工作线程关闭前可空闲的分钟数。 |
+| `memoryRecallBudgetMs` | `15000` | 工作线程的一次模型请求等待记忆查询的最长时间（毫秒）。超时后，该回合余下部分不带记忆继续。 |
 | `requireBudgetAdmission` | `false` | 在没有已加载插件注册 `budget` 准入前置条件时拒绝常驻 agent。 |
 | `requireWorkforceAdmission` | `false` | 对 `workforce` 准入前置条件同样如此。 |
 

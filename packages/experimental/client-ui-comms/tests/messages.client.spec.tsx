@@ -144,7 +144,7 @@ describe('Messages page conversations', () => {
     box.textContent = '  ship it  '
     fireEvent.input(box)
     fireEvent.click(screen.getByRole('button', { name: en.send }))
-    await waitFor(() => { expect(act).toHaveBeenCalledWith('sendMessage', { conv: 'q4', text: 'ship it' }) })
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('sendMessage', { conv: 'q4', text: 'ship it', requestId: expect.any(String) as string }) })
     await waitFor(() => { expect(box.textContent).toBe('') })
   })
 
@@ -249,7 +249,35 @@ describe('Messages page message actions', () => {
     const input = panel.getByRole('textbox', { name: en.replyInThread })
     fireEvent.change(input, { target: { value: 'Second reply' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => { expect(act).toHaveBeenCalledWith('replyMessage', { id: 'm1', text: 'Second reply' }) })
+    await waitFor(() => { expect(act).toHaveBeenCalledWith('replyMessage', { id: 'm1', text: 'Second reply', requestId: expect.any(String) as string }) })
+  })
+})
+
+describe('a thread reply the Host does not answer', () => {
+  it('reads as not delivered after the same time as a message and is retried with its request id', async () => {
+    const sent: unknown[] = []
+    const act = vi.fn<ActFn>((name, input) => {
+      if (name === 'replyMessage') sent.push((input as { requestId?: unknown }).requestId)
+      return name === 'replyMessage' ? new Promise<ActOutcome>(() => {}) : Promise.resolve({ ok: true, value: undefined })
+    })
+    mount({ messages: [message('m1'), message('r1', { replyTo: 'm1', from: 'scout', text: 'First reply' })], act })
+    fireEvent.click(screen.getByRole('button', { name: /1 reply/ }))
+    const panel = within(screen.getByRole('complementary', { name: en.thread }))
+    vi.useFakeTimers()
+    try {
+      const input = panel.getByRole('textbox', { name: en.replyInThread })
+      fireEvent.change(input, { target: { value: 'Second reply' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(panel.getByRole('alert').textContent).toContain(en.notDelivered)
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      fireEvent.click(panel.getByRole('button', { name: en.retry }))
+      expect(sent).toHaveLength(2)
+      expect(sent[0]).toEqual(expect.any(String))
+      expect(sent[1]).toBe(sent[0])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -547,6 +575,8 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
             position: 1,
             total: 3,
             waiting: ['scout', 'maker'],
+            agents: [],
+            round: 'round-1',
           },
         }),
       ]),
@@ -658,7 +688,7 @@ describe('Messages composer attachments', () => {
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() => {
       expect(run).toHaveBeenCalledWith('sendMessage', {
-        conv: 'q4', text: 'see file', files: [{ name: 'note.txt', mediaType: 'text/plain', data: 'aGk=' }],
+        conv: 'q4', text: 'see file', requestId: expect.any(String) as string, files: [{ name: 'note.txt', mediaType: 'text/plain', data: 'aGk=' }],
       })
     })
   })
@@ -700,7 +730,7 @@ describe('Messages composer references', () => {
     fireEvent.click(picker.getByRole('button', { name: /Relay/ }))
     fireEvent.click(screen.getByRole('button', { name: en.send }))
     await waitFor(() => {
-      expect(run).toHaveBeenCalledWith('sendMessage', { conv: 'q4', text: 'Reference · Relay', refs: [{ kind: 'person', id: 'relay' }] })
+      expect(run).toHaveBeenCalledWith('sendMessage', { conv: 'q4', text: 'Reference · Relay', requestId: expect.any(String) as string, refs: [{ kind: 'person', id: 'relay' }] })
     })
   })
 })

@@ -491,6 +491,17 @@ describe('math, code and callout', () => {
   })
 })
 
+describe('callout rows', () => {
+  it('carry the tone of their callout on the editor row', () => {
+    const block = { id: 'b1', type: 'callout' as Block['type'], text: 'Read', tone: 'tip' }
+    const view = render(<div data-be-row="" data-type="rich_callout"><Page initial={block} spy={vi.fn()} readOnly /></div>)
+    const row = view.container.firstElementChild as HTMLElement
+    expect(row.getAttribute('data-callout-row-tone')).toBe('tip')
+    view.unmount()
+    expect(row.hasAttribute('data-callout-row-tone')).toBe(false)
+  })
+})
+
 describe('toggles', () => {
   it('opens and closes for a viewer without writing', () => {
     for (const [kind, payload] of [['toggle', 'Sum'], ['toggle_h1', { title: 'Sum', body: '', open: false }]] as const) {

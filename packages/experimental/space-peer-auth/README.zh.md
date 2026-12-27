@@ -55,7 +55,7 @@ kind: "package-reference"
 
 当 Host 的 Connection 不接受任何远程权限（`allowsRemoteAuthorities` 为 false，例如桌面端和回环 Web Host）时，未受限的所有者 Peer 调用 `verifiedSpaceMember` 会得到该空间的人类所有者成员，这些页面无需登录。若挂载了 Web 服务器，它还必须绑定在回环地址：绑定到局域网地址的 Host 即使 `trustedHosts` 为空也不会绑定，配置了非回环 `trustedHosts` 的 Host 同样不会绑定。因此远程 Web 用户仍需显式的密码或 SAML 登录。没有 Web 服务器的 Host 没有网络监听，视为本机。绑定在每次调用时读取，所以之后把 Web 服务器绑定到局域网地址会立即结束绑定。
 
-在这样的本机 Host 上，任何已认证的 API 凭据都以该所有者身份行事：Host 接纳的每个未受限所有者 Peer（桌面窗口、同机浏览器，以及 Connection 认证的其他凭据持有者）在这些页面中都是该空间的所有者成员。请把本机 Host 凭据视为该空间的所有者访问权限。连接中断时，调用租约失效。Client 可在恢复期间保留原所有者的只读显示标记。授权遭拒、新连接建立或成员权限变化时撤回该标记。
+在这样的本机 Host 上，任何已认证的 API 凭据都以该所有者身份行事：Host 接纳的每个未受限所有者 Peer（桌面窗口、同机浏览器，以及 Connection 认证的其他凭据持有者）在这些页面中都是该空间的所有者成员。请把本机 Host 凭据视为该空间的所有者访问权限。连接中断时，调用租约失效。Client 可在恢复期间保留原所有者的只读显示标记。授权遭拒、新连接建立或成员权限变化时撤回该标记。到达不了任何 Host 的检查，或 Client 因丢弃连接而结束的检查请求，保留该标记。
 
 ```yaml
 - name: '@moonweaveai/orsus-experimental-space-peer-auth'

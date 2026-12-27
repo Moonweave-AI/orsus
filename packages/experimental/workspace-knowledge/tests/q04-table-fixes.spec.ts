@@ -199,7 +199,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
     expect(reconciled).toHaveLength(0)
     expect(readRows(domain, dbId, actor)).toHaveLength(2)
@@ -213,7 +213,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
     expect(knowledge().table('doc_trash').get(pageId)).toBeUndefined()
     expect(readRows(domain, dbId, actor)).toHaveLength(2)
@@ -408,7 +408,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
     expect(knowledge().table('doc_trash').get(pageId)).toBeUndefined()
     const rows = readRows(domain, dbId, actor)
@@ -432,7 +432,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
     expect(secondRun).toHaveLength(0)
 
@@ -561,7 +561,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
         domain: knowledge(),
         now: () => Date.now(),
         rootOf: () => undefined,
-        limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+        limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
       }, actor.spaceId, dbId, { id: otherId, rowPageId: pageId })
     }).toThrow()
     // Re-insert snapshot if the queued observer already reconciled, then verify actions never let otherId claim pageId.
@@ -585,7 +585,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
     expect(knowledge().table('doc_trash').get(pageId)).toBeUndefined()
     expect(readRows(domain, dbId, actor).find(row => row.id === rowId)).toMatchObject({
@@ -609,7 +609,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       domain: knowledge(),
       now: () => Date.now(),
       rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
 
     const rows = readRows(domain, dbId, actor)
@@ -801,7 +801,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     await new Promise(resolve => setImmediate(resolve))
     await reconcileSpaceDatabasesFromLedger({
       space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
     expect(readRows(domain, db1, actor).find(row => row.id === 'r-agent')?.rowPageId).toBeUndefined()
     expect(readRows(domain, db1, actor).find(row => row.id === 'r-human')?.rowPageId).toBe(child.page.id)
@@ -811,7 +811,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     await new Promise(resolve => setImmediate(resolve))
     await reconcileSpaceDatabasesFromLedger({
       space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
     expect(readRows(domain, db1, actor).find(row => row.id === 'r-human')?.rowPageId).toBe(child.page.id)
     expect(readRows(domain, db2, actor).some(row => row.rowPageId === child.page.id)).toBe(false)
@@ -827,7 +827,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     expect(knowledge().table('doc_db').get(db2)?.unlinkedPageIds).toContain(v1Child.page.id)
     await reconcileSpaceDatabasesFromLedger({
       space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
     expect(readRows(domain, db2, actor).some(row => row.rowPageId === v1Child.page.id)).toBe(false)
   })
@@ -847,7 +847,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     await new Promise(resolve => setImmediate(resolve))
     await reconcileSpaceDatabasesFromLedger({
       space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
-      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash' },
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.orsus-trash', unwalkedFolders: [] },
     }, actor.spaceId)
     expect(knowledge().table('doc_trash').get(rootPage)).toBeUndefined()
     expect(readRows(domain, db1, actor).find(row => row.id === rowId)).toMatchObject({

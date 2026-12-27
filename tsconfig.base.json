@@ -108,6 +108,7 @@
       "@moonweaveai/orsus-experimental-claude-code-mods/types": ["./packages/experimental/claude-code-mods/src/types.ts"],
       // The example mods are source-only plugin entries; a source launch resolves the package subpath here.
       "@moonweaveai/orsus-experimental-claude-code-mods/examples/*": ["./packages/experimental/claude-code-mods/examples/*"],
+      "@moonweaveai/orsus/compile-cache": ["./apps/cli/src/compile-cache.ts"],
       "@moonweaveai/orsus/profile-boot": ["./apps/cli/src/profile-boot.ts"],
       "@moonweaveai/orsus/lib/bin.js": ["./apps/cli/src/bin.ts"],
       "@moonweaveai/orsus-browser-use": ["./packages/browser-use/browser-use/src/index.ts"],
@@ -343,6 +344,7 @@
       "@moonweaveai/orsus-api-remotes": ["./packages/api/remotes/src"],
       "@moonweaveai/orsus-api-remotes/client": ["./packages/api/remotes/src/client/index.ts"],
       "@moonweaveai/orsus-client-hmr": ["./packages/client/hmr/src"],
+      "@moonweaveai/orsus-client-hmr/types": ["./packages/client/hmr/src/types.ts"],
       "@moonweaveai/orsus-client-modules": ["./packages/client/modules/src"],
       "@moonweaveai/orsus-cordis-client-runner": ["./packages/extensions/cordis-client-runner/src"],
       "@moonweaveai/orsus-cordis-client-runner/client": ["./packages/extensions/cordis-client-runner/src/client"],

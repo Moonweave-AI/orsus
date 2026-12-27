@@ -24,8 +24,9 @@ describe('StateDot', () => {
     expect(spinner.getAttribute('viewBox')).toBe('0 0 24 24')
     expect(spinner.querySelector('g')).not.toBeNull()
     const rings = spinner.querySelectorAll('circle')
-    expect(rings).toHaveLength(2)
-    expect([...rings].map(ring => ring.getAttribute('r'))).toEqual(['9.5', '9.5'])
+    // Track, then the two arcs that turn apart to lengthen the visible arc.
+    expect(rings).toHaveLength(3)
+    expect([...rings].map(ring => ring.getAttribute('r'))).toEqual(['9.5', '9.5', '9.5'])
   })
 
   it('sizes via the size prop in both shapes', () => {

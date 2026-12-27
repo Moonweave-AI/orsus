@@ -728,7 +728,7 @@ describe('task admission and package contracts', () => {
         cwd: resolve('missing-parent-' + randomUUID()),
       }))).rejects.toThrow(cancelled
         ? 'request was aborted before app-server startup'
-        : 'stage: initialize; category: unknown')
+        : 'stage: initialize; category: configuration')
       expect(spawn).not.toHaveBeenCalled()
     } finally { await ctx.fiber.dispose() }
   })
@@ -1652,7 +1652,7 @@ describe('run lifecycle and quiescence', () => {
     const scenarios = [
       ['contextWindowExceeded', 'limit', 'max-tokens', undefined],
       ['sessionBudgetExceeded', 'limit', 'error', undefined],
-      ['unauthorized', 'access-policy', 'error', undefined],
+      ['unauthorized', 'sign-in', 'error', undefined],
       ['internalServerError', 'service', 'error', undefined],
       [{ httpConnectionFailed: { httpStatusCode: 503 } }, 'transport', 'error', 503],
       [{ activeTurnNotSteerable: { turnKind: 'review' } }, 'product-error', 'error', undefined],
@@ -1944,7 +1944,7 @@ describe('run lifecycle and quiescence', () => {
       spawn: () => { throw new Error('SECRET_TOKEN spawn failure') },
     })
     await expect(spawnFailure)
-      .rejects.toThrow(expectedFailureDiagnostic('initialize', 'unknown'))
+      .rejects.toThrow(expectedFailureDiagnostic('initialize', 'process-start'))
     await expect(spawnFailure).rejects.not.toThrow('SECRET_TOKEN')
 
     const asyncSpawnFailureChild = fakeChild({
@@ -1955,7 +1955,7 @@ describe('run lifecycle and quiescence', () => {
       runSpec(asyncSpawnFailureChild),
     )
     await expect(asyncSpawnFailure)
-      .rejects.toThrow(expectedFailureDiagnostic('initialize', 'unknown'))
+      .rejects.toThrow(expectedFailureDiagnostic('initialize', 'process-start'))
     await expect(asyncSpawnFailure).rejects.not.toThrow('SECRET_TOKEN')
     expect(asyncSpawnFailureChild.terminate).toHaveBeenCalledOnce()
     expect(asyncSpawnFailureChild.waitForExit).toHaveBeenCalledOnce()
@@ -1965,7 +1965,7 @@ describe('run lifecycle and quiescence', () => {
     const initialize = await child.peer.nextMethod('initialize')
     child.peer.respond(initialize, null)
     await expect(starting)
-      .rejects.toThrow(expectedFailureDiagnostic('initialize', 'unknown'))
+      .rejects.toThrow(expectedFailureDiagnostic('initialize', 'protocol'))
     await expect(starting).rejects.not.toThrow('invalid initialize response')
     expect(child.terminate).toHaveBeenCalledTimes(1)
 
@@ -1985,7 +1985,7 @@ describe('run lifecycle and quiescence', () => {
     )
     expect(cleanupError).toBeInstanceOf(AggregateError)
     expect(String(cleanupError)).toContain(
-      expectedFailureDiagnostic('initialize', 'unknown'),
+      expectedFailureDiagnostic('initialize', 'protocol'),
     )
     expect(String(cleanupError)).toContain(expectedFailureDiagnostic(
       'teardown',
@@ -2016,7 +2016,7 @@ describe('run lifecycle and quiescence', () => {
     const invalidThread = await threadChild.peer.nextMethod('thread/start')
     threadChild.peer.respond(invalidThread, { thread: { id: '', ephemeral: true } })
     await expect(threadStarting)
-      .rejects.toThrow(expectedFailureDiagnostic('thread-start', 'unknown'))
+      .rejects.toThrow(expectedFailureDiagnostic('thread-start', 'protocol'))
     await expect(threadStarting).rejects.not.toThrow('thread/start thread id')
 
     const exitedThreadChild = fakeChild({ exitOnTerminate: false })
@@ -2033,7 +2033,7 @@ describe('run lifecycle and quiescence', () => {
     exitedThreadChild.settle({ exitCode: null, signal: 'SIGABRT' })
     await expect(exitedThreadStarting).rejects.toThrow(expectedFailureDiagnostic(
       'thread-start',
-      'unknown',
+      'process-exit',
       { outcome: { exitCode: null, signal: 'SIGABRT' } },
     ))
 
@@ -2054,7 +2054,7 @@ describe('run lifecycle and quiescence', () => {
       eofBeforeCloseChild.settle({ exitCode: 23, signal: null })
     })
     await expect(eofBeforeCloseStarting).rejects.toThrow(
-      expectedFailureDiagnostic('thread-start', 'unknown', {
+      expectedFailureDiagnostic('thread-start', 'process-exit', {
         outcome: { exitCode: 23, signal: null },
       }),
     )

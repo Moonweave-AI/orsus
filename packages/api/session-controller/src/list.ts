@@ -422,6 +422,7 @@ export class ApiSessionList {
       let cursor: SessionSearchCursor | undefined
       let providerCalls = 0
       let pageLimit = SESSION_SEARCH_RESULT_LIMIT
+      let incomplete = false
       while (authorized.length <= SESSION_SEARCH_RESULT_LIMIT) {
         signal.throwIfAborted()
         if (providerCalls >= SEARCH_PROVIDER_CALL_LIMIT) {
@@ -465,6 +466,7 @@ export class ApiSessionList {
         if (page.items.length > requestedLimit) {
           throw new Error(`session search provider returned ${String(page.items.length)} items; maximum is ${String(requestedLimit)}`)
         }
+        incomplete ||= page.incomplete === true
         for (const hit of page.items) {
           if (authorized.length > SESSION_SEARCH_RESULT_LIMIT) continue
           if (!visibleIds.has(hit.header.id)
@@ -490,6 +492,7 @@ export class ApiSessionList {
       return {
         items: authorized.slice(0, SESSION_SEARCH_RESULT_LIMIT),
         hasMore: authorized.length > SESSION_SEARCH_RESULT_LIMIT,
+        ...(incomplete ? { incomplete: true as const } : {}),
       }
     } catch (error: unknown) {
       signal.throwIfAborted()

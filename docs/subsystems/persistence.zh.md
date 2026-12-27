@@ -360,6 +360,13 @@ Freshness: once an `append` or `flush` resolves, reads started afterwards on thi
 salvage(_id: SessionId): Promise<SessionSalvage | undefined>
 
 /**
+ * Entries the latest completed {@link SessionPersistence.list} left out. A backend without
+ * per-Session files has none.
+ * @returns the affected entries, in no promised order.
+ */
+problems(): readonly SessionPersistenceProblem[]
+
+/**
  * Create a new stored session and take its write ownership.
  * @param header - the immutable header (id, version, cwd, lineage) to store.
  * @param options - optional cancellation.
@@ -413,9 +420,10 @@ abstract flush(): Promise<void>
 abstract stat(id: SessionId, options?: SessionPersistenceStatOptions): Promise<SessionPersistenceSnapshot | undefined>
 
 /**
- * List every stored session visible to this process, in no promised order.
+ * List every stored session visible to this process, in no promised order. One entry that cannot be read is
+ * left out and reported by {@link SessionPersistence.problems}; it never fails the listing.
  * @param options - optional cancellation.
- * @returns one snapshot per stored session.
+ * @returns one snapshot per readable stored session.
  */
 abstract list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]>
 

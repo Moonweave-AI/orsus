@@ -32,10 +32,13 @@ Mount the package after `workspace-domain`, with `ctx.storageDomain` and `ctx.sp
   config:
     maxInlineBytes: 1500000
     fileScanLimit: 5000
+    unwalkedFolders: [node_modules, .venv, venv, dist, build, target, out, .next, __pycache__]
     trashDirectory: .orsus-trash
 ```
 
-`maxInlineBytes` is the largest text file that `get` serves and `writeFile` and `createFile` accept. `fileScanLimit` is the most entries one `syncFiles` run adopts. `trashDirectory` is the hidden directory inside the mounted directory that holds deleted files; it must be one name that starts with a dot.
+`maxInlineBytes` is the largest text file that `get` serves and `writeFile` and `createFile` accept. `fileScanLimit` is the most entries one `syncFiles` run adopts. `trashDirectory` is the hidden directory inside the mounted directory that holds deleted files; it must be one name that starts with a dot. `unwalkedFolders` names dependency and build folders (the default also covers `.nuxt`, `.output`, `.turbo`, `.cache`, `.gradle`, tool caches, `Pods` and `DerivedData`). `syncFiles` lists such a folder and marks it `unwalked` but reads its contents only when called with that folder's id, one level at a time; rows already stored below it are kept.
+
+An entry that cannot be read (refused, held by another program, gone during the walk, a name that is not valid Unicode, a path that is too long) costs only itself: its stored rows are kept, the rest of the folder is reconciled, and the action's value names it under `problems` with a `reason`. Each Space has its own queue, so a slow drive delays only its own Space.
 
 ### Kinds
 
@@ -48,7 +51,7 @@ Mount the package after `workspace-domain`, with `ctx.storageDomain` and `ctx.sp
 | `comment` | `on` (`doc`, `task`, or `goal`), `by`, `text`, `at`, `edited`, `resolved`, `anchor`, `detached`, `parent` | Space comments on readable pages; the `goal_comment` table for goals |
 | `attachment` | `on` (`doc`, `task`, or `goal`), `name`, `size`, `by`, `at` | the `attachment` table |
 
-A `list` omits `body`; a `get` and the patches of the change stream carry it. Titles are plain strings.
+A `list` omits `body`; a `get` and the patches of the change stream carry it. Titles are plain strings. A Space change announces only the docs, comments, and file-access entries whose revision or content differs from the last announcement; a change of members, grants, or page audience announces all of them again.
 
 ### Actions
 

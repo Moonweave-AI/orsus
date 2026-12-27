@@ -77,10 +77,11 @@ export function ConversationSessionHeader({
   const active = resolveActiveView(tabs, selectedId)
   const ancestry = useSessions(s => deriveAncestry(s, sessionId), equalBreadcrumbs)
   const status = useSessionStatus(snapshot => snapshot.get(sessionId))
-  const summary = useSessions(list => list.byId[sessionId])
+  // Only these facts of the summary are shown: its statistics change on every Step.
+  const summaryBlank = useSessions(list => list.byId[sessionId]?.blank)
   const stopped = useProjection('turnEnding') === true
-  const isBlank = summary?.blank === true
-  const idle = useSession(session => session.openState) === 'open' && summary !== undefined && !isBlank
+  const isBlank = summaryBlank === true
+  const idle = useSession(session => session.openState) === 'open' && summaryBlank !== undefined && !isBlank
   const chatTab = useRef<HTMLButtonElement>(null)
   const showTabs = !hideChrome && tabs.length > 1
   const headerAgent = renderSlot('conversation.session.header.agent', { isBlank }, { fallback: null })
@@ -97,10 +98,7 @@ export function ConversationSessionHeader({
                       const last = index === ancestry.length - 1
                       const label = last && isBlank
                         ? t('session.newSession')
-                        : formatReadableSessionTitle(
-                          item.displayTitle,
-                          last ? t('session.newSession') : t('session.untitled'),
-                        )
+                        : formatReadableSessionTitle(item.displayTitle, t('session.untitled'))
                       const title = last
                         ? (
                           <span className={clsx(css.crumb, item.subagent && css.crumbSubagent, css.crumbCurrent)}>

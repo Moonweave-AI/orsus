@@ -94,6 +94,8 @@ export interface Config {
   disposeEofGraceMs?: number | undefined
   /** Failure-observation and termination-escalation grace (ms); must not exceed `MAX_TIMER_DELAY_MS`. */
   disposeGraceMs?: number | undefined
+  /** Time (ms) allowed for the child to start its session (default 120000). */
+  startTimeoutMs?: number | undefined
 }
 
 export const Config = z.object({
@@ -106,6 +108,7 @@ export const Config = z.object({
   env: z.dict(z.string()).default({}),
   disposeEofGraceMs: z.number().default(DEFAULT_DISPOSE_EOF_GRACE_MS),
   disposeGraceMs: z.number().default(DEFAULT_DISPOSE_GRACE_MS),
+  startTimeoutMs: z.number(),
 })
 
 /** A process grace must fit every Node timer that observes or terminates the child. */
@@ -124,6 +127,7 @@ interface ResolvedAcpConfig {
   readonly env: Record<string, string>
   readonly disposeEofGraceMs: number
   readonly disposeGraceMs: number
+  readonly startTimeoutMs: number | undefined
 }
 
 function resolveAcpConfig(config: Config): ResolvedAcpConfig {
@@ -149,6 +153,7 @@ function resolveAcpConfig(config: Config): ResolvedAcpConfig {
     env: { ...(config.env ?? {}) },
     disposeEofGraceMs: config.disposeEofGraceMs ?? DEFAULT_DISPOSE_EOF_GRACE_MS,
     disposeGraceMs: config.disposeGraceMs ?? DEFAULT_DISPOSE_GRACE_MS,
+    startTimeoutMs: config.startTimeoutMs,
   }
 }
 
@@ -189,6 +194,7 @@ class AcpProvider implements SubagentProvider {
       env: this.config.env,
       disposeEofGraceMs: this.config.disposeEofGraceMs,
       disposeGraceMs: this.config.disposeGraceMs,
+      startTimeoutMs: this.config.startTimeoutMs,
       harnessId: this.config.harnessId,
       spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
       requestApproval: this.config.permission === 'orsus-approval'
@@ -222,6 +228,7 @@ export function apply(ctx: Context, config: Config): void {
   const resolved = resolveAcpConfig(config)
   assertPositiveFinite('disposeEofGraceMs', resolved.disposeEofGraceMs)
   assertPositiveFinite('disposeGraceMs', resolved.disposeGraceMs)
+  if (resolved.startTimeoutMs !== undefined) assertPositiveFinite('startTimeoutMs', resolved.startTimeoutMs)
   ctx.subagents.registerProvider(new AcpProvider(resolved.providerName, ctx, resolved))
 
   ctx.inject(['harnessRegistry'], (scope: Context) => {

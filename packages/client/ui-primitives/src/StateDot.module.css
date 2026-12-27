@@ -59,27 +59,29 @@
 
 .spinnerArc {
   stroke-dasharray: 12 150;
-  animation: orsus-state-dot-dash 1.5s ease-in-out infinite;
+  transform-origin: center;
+  animation: orsus-state-dot-lead 1.5s ease-in-out infinite;
+}
+
+/* Two equal arcs that turn apart draw one arc of twice the length, without repainting the stroke. */
+.spinnerTail {
+  animation-name: orsus-state-dot-tail;
 }
 
 @keyframes orsus-state-dot-spin {
   to { transform: rotate(360deg); }
 }
 
-@keyframes orsus-state-dot-dash {
-  0% {
-    stroke-dasharray: 12 150;
-    stroke-dashoffset: 0;
-  }
-
+/* 6 and 18 units of the 59.69 circumference. */
+@keyframes orsus-state-dot-lead {
   50% {
-    stroke-dasharray: 24 150;
-    stroke-dashoffset: -6;
+    transform: rotate(36.19deg);
   }
+}
 
-  100% {
-    stroke-dasharray: 12 150;
-    stroke-dashoffset: 0;
+@keyframes orsus-state-dot-tail {
+  50% {
+    transform: rotate(108.57deg);
   }
 }
 

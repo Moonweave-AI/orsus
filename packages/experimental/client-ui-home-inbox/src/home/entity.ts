@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-home-inbox/home/entity
  */
 
-import type { InboxActivity } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { InboxActivity, InboxRiskMode } from '@moonweaveai/orsus-experimental-human-inbox/types'
 
 /** Name of the Home aggregate kind on the workspace domain. */
 export const HOME_KIND = 'home'
@@ -67,6 +67,8 @@ export type HomeNeed = {
   readonly at: number
   /** One-line consequence of approving or acting, when recorded on the inbox item. */
   readonly consequence?: string
+  /** Present when `consequence` is Orsus' sentence about this sandbox mode; the reader words it instead. */
+  readonly sandboxMode?: InboxRiskMode
   /** Short body text of the inbox item, when recorded. */
   readonly body?: string
   /** Whether an approval offers session/hour scope choices beyond `once`. */

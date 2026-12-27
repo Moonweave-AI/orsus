@@ -203,6 +203,19 @@ function mapNativeError(error: unknown): Error {
     if (error.code === 'PERMISSION_DENIED') {
       return new HostScreenDriverError('PERMISSION_DENIED', error.message, { cause: error })
     }
+    if (error.code === 'NATIVE_TIMEOUT') {
+      return new HostScreenDriverError('HELPER_TIMEOUT', `The macOS screen helper was too slow: ${error.message}. Try again; if it repeats, restart Orsus.`, { cause: error })
+    }
+    if (error.code === 'NATIVE_STARTUP' || error.code === 'NATIVE_CONNECT' || error.code === 'NATIVE_CONNECT_TIMEOUT'
+      || error.code === 'NATIVE_RUNTIME_DIRECTORY' || error.code === 'NATIVE_PROTOCOL') {
+      return new HostScreenDriverError('HELPER_UNAVAILABLE', `The macOS screen helper could not start: ${error.message}. Restart Orsus; if it repeats, reinstall it.`, { cause: error })
+    }
+    if (error.code === 'SESSION_LOCKED') {
+      return new HostScreenDriverError('SCREEN_LOCKED', 'The Mac is locked. Unlock it and try again.', { cause: error })
+    }
+    if (error.code === 'SESSION_UNAVAILABLE') {
+      return new HostScreenDriverError('LOCK_STATE_UNKNOWN', 'macOS did not report a usable desktop session. Sign in at the screen and try again.', { cause: error })
+    }
     if (CRASH_NATIVE_CODES.has(error.code)) {
       return new HostScreenDriverError('HELPER_CRASHED', error.message, { cause: error })
     }
@@ -299,6 +312,8 @@ class MacosHostScreenDriver implements HostScreenDriver {
   private monitorPollTimer: TimerHandle | undefined
   private monitorPollingInFlight: Promise<void> | undefined
   private monitorDenied = false
+  /** A running helper keeps the permissions it started with, so a missing one is re-read from a new helper. */
+  private permissionMissingSince: number | undefined
   private lastReconfigurationCount: number | undefined
   private disposed = false
 
@@ -555,8 +570,29 @@ class MacosHostScreenDriver implements HostScreenDriver {
   }
 
   async checkPermissions(signal?: AbortSignal): Promise<HostScreenPermissions> {
+    const missingSince = this.permissionMissingSince
+    if (missingSince !== undefined && this.clock.now().getTime() - missingSince >= this.config.displayPollIntervalMs) {
+      this.permissionMissingSince = undefined
+      await this.releaseClients()
+    }
     const raw = await this.requestOps('checkScreenPermissions', {}, signal)
-    return PermissionsSchema.parse(raw)
+    const permissions = PermissionsSchema.parse(raw)
+    if (permissions.screenRecording && permissions.accessibility) this.permissionMissingSince = undefined
+    else this.permissionMissingSince ??= this.clock.now().getTime()
+    return permissions
+  }
+
+  /** Disconnect from the helper; it exits with its last client, and the next request starts or joins a new one. */
+  private async releaseClients(): Promise<void> {
+    await this.opsQueue
+    const ops = this.opsClient
+    this.opsClient = undefined
+    if (ops !== undefined) await ops.dispose().catch(() => {})
+    const monitor = this.monitorClient
+    this.monitorClient = undefined
+    this.monitorRunning = false
+    this.monitorDenied = false
+    if (monitor !== undefined) await monitor.dispose().catch(() => {})
   }
 
   subscribePersonInput(handler: PersonInputHandler): () => void {
@@ -582,17 +618,8 @@ class MacosHostScreenDriver implements HostScreenDriver {
   }
 
   async restart(signal?: AbortSignal): Promise<void> {
-    const previousOps = this.opsClient
-    this.opsClient = undefined
-    if (previousOps !== undefined) {
-      await previousOps.dispose().catch(() => {})
-    }
-    const previousMonitor = this.monitorClient
-    this.monitorClient = undefined
-    this.monitorRunning = false
-    if (previousMonitor !== undefined) {
-      await previousMonitor.dispose().catch(() => {})
-    }
+    this.permissionMissingSince = undefined
+    await this.releaseClients()
     await this.checkPermissions(signal)
     if (this.personListeners.size > 0 || this.displayChangeListeners.size > 0) {
       this.ensureMonitorLoop()

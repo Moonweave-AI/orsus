@@ -58,6 +58,8 @@ Set `maxActiveSubagents` on the host plugin to limit live and materializing chil
 
 The current `maxActiveSubagents` value is sampled before every new or cold-resumed Activation. Raising it admits more children in existing trees; lowering it leaves resident children running and refuses further admissions until usage is below the limit.
 
+Whether each command-line agent is installed and signed in is checked by running its programs, and the answers are kept for `harnessProbeCacheTtlMs` (default `600000`; `0` keeps nothing). The fleet page's request answers at once from kept answers and checks outdated ones afterwards, sending the results on its live stream; its **Check** action checks again immediately. Before work is given to one agent, an answer other than ready is checked again.
+
 At capacity, creation or cold resume rejects with `ACTIVATION_LIMIT_REACHED` (browser prompts receive `subagent/delivery-unavailable`): wait for a child to finish or continue using the existing agents. Admission does not queue, because a parent waiting for descendants must not wait for its own occupied slot. Slots are process-local and do not constrain cumulative Session history or token usage.
 
 ### Local and external children

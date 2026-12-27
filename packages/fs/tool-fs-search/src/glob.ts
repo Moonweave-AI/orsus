@@ -10,7 +10,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { sep } from 'node:path'
+import { sep as hostSeparator } from 'node:path'
 import { defineTool } from '@moonweaveai/orsus-tools'
 import type { GenericCallView, SearchResultView, ToolResult } from '@moonweaveai/orsus-tools'
 import type { SpillRef } from '@moonweaveai/orsus-spill'
@@ -120,12 +120,12 @@ export interface GlobSample {
 }
 
 /** Remove the displayed search-root prefix before choosing a top-level group. */
-function relativeToSearchRoot(path: string, root: string): string {
+function relativeToSearchRoot(path: string, root: string, sep: string): string {
   if (root === '.') return path.startsWith(`.${sep}`) ? path.slice(2) : path
   let rootEnd = root.length
   while (rootEnd > 0 && root[rootEnd - 1] === sep) rootEnd -= 1
   const trimmedRoot = root.slice(0, rootEnd)
-  if (trimmedRoot.length === 0) return stripLeadingSeparators(path)
+  if (trimmedRoot.length === 0) return stripLeadingSeparators(path, sep)
   if (path === trimmedRoot) return ''
   if (path.startsWith(`${trimmedRoot}${sep}`)) {
     return path.slice(trimmedRoot.length + 1)
@@ -134,7 +134,7 @@ function relativeToSearchRoot(path: string, root: string): string {
 }
 
 /** Strip only separators recognized by the execution platform. */
-function stripLeadingSeparators(path: string): string {
+function stripLeadingSeparators(path: string, sep: string): string {
   let start = 0
   while (path[start] === sep) start += 1
   return path.slice(start)
@@ -148,8 +148,8 @@ function stripLeadingSeparators(path: string): string {
  * groups by its first real name instead of collapsing every such path into one
  * empty group.
  */
-function topLevelSegment(path: string): string {
-  const trimmed = stripLeadingSeparators(path)
+function topLevelSegment(path: string, sep: string): string {
+  const trimmed = stripLeadingSeparators(path, sep)
   const cut = trimmed.indexOf(sep)
   return cut === -1 ? trimmed : trimmed.slice(0, cut)
 }
@@ -170,9 +170,11 @@ function topLevelSegment(path: string): string {
 export function sampleAcrossTopLevel(paths: readonly string[], maxItems: number, root = '.'): GlobSample {
   type ActiveGroup = { key: string; items: string[]; index: number; current: string }
   const groups = new Map<string, string[]>()
+  // Results from a container or a Linux server carry no backslash, also when Orsus runs on Windows.
+  const sep = paths.some(path => path.includes(hostSeparator)) ? hostSeparator : '/'
   let active: ActiveGroup[] = []
   for (const path of paths) {
-    const key = topLevelSegment(relativeToSearchRoot(path, root))
+    const key = topLevelSegment(relativeToSearchRoot(path, root, sep), sep)
     const group = groups.get(key)
     if (group === undefined) {
       const items = [path]
@@ -336,14 +338,14 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
     async execute(args, exec) {
       const input = parseGlobArgs(args)
       const run = await runRipgrep(ctx, exec, 'glob', buildGlobCommand(input), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes)
-      const root = input.path === undefined ? '.' : toWorkdirRelative(input.path, run.workdir)
+      const root = input.path === undefined ? '.' : toWorkdirRelative(input.path, run.workdir, run.paths)
       if (run.noMatches) return { root, paths: [] }
 
       const all: string[] = []
       for (const line of run.stdout.split('\n')) {
         if (line.length === 0) continue
         if (!run.mayShow(line)) continue
-        const displayPath = toWorkdirRelative(line, run.workdir)
+        const displayPath = toWorkdirRelative(line, run.workdir, run.paths)
         all.push(displayPath)
       }
       return { root, paths: all }

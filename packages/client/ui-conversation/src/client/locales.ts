@@ -1,6 +1,6 @@
 /** `conversation` namespace dictionaries. */
 
-import { toolTitlesEn, toolTitlesZh } from '@moonweaveai/orsus-client-ui-primitives'
+import { cliFailureEn, cliFailureZh, toolTitlesEn, toolTitlesZh } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'conversation'
@@ -170,6 +170,7 @@ export const zh = {
   'todo.status.inProgress': '进行中',
   'todo.status.pending': '待处理',
   ...toolTitlesZh,
+  ...cliFailureZh,
   'tool.preparing.content': '{kilobytes}KB',
   'detail.state': '状态',
   'detail.todo.completed': '已完成',
@@ -602,6 +603,7 @@ export const en = {
   'todo.status.inProgress': 'In progress',
   'todo.status.pending': 'Pending',
   ...toolTitlesEn,
+  ...cliFailureEn,
   'tool.preparing.content': '{kilobytes}KB',
   'detail.state': 'Status',
   'detail.todo.completed': 'Completed',

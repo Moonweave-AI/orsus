@@ -345,6 +345,11 @@ export interface PostMessageRequest {
   readonly traceSteps?: readonly ChatTraceStep[]
   /** Typed form of `content` for a Host-written request to a person. */
   readonly notice?: ChatNotice
+  /**
+   * The author's id of this send, the same on a retry. A second post with the same id in the same channel by the
+   * same author returns the stored message and stores nothing.
+   */
+  readonly requestId?: string
 }
 
 /**
@@ -370,6 +375,8 @@ export interface ChatDelivered {
   /** `direct` when this package wrote the `chat` user message; `duty` when duty admission delivered it. */
   readonly via: 'direct' | 'duty'
   readonly sessionId: string
+  /** Set when memory did not answer in time, so the turn starts without recalled memory. */
+  readonly withoutMemory?: boolean | undefined
 }
 
 /** The resident was deliberately not delivered to. The stored message is unaffected. */
@@ -411,6 +418,10 @@ export interface PostedChat {
   readonly trigger: TriggerEvent
   /** One entry per target resident, in target order. */
   readonly deliveries: readonly ChatDelivery[]
+  /** Set when the post asked for no delivery: the residents the message is for, in target order. */
+  readonly pending?: readonly { readonly resident: ResidentId; readonly mentioned: boolean }[] | undefined
+  /** Set when `requestId` named a message that was already stored. */
+  readonly repeated?: boolean | undefined
 }
 
 /** Space task created from a chat message. */

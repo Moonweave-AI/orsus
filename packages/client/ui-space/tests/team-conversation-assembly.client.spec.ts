@@ -31,10 +31,12 @@ async function teamFixture(mock: ClientTestFixtures['mock']) {
   const reader = await host.space.inviteMember(space.id, null, 'Ada', 'member', 'fixture-ada')
   const task = await host.space.createPage({ spaceId: space.id, title: 'Review the baseline', kind: 'task',
     bodyKind: 'prose', mediaType: 'text/plain', text: 'Baseline data' })
-  const snapshots = vi.fn(host.api.snapshot)
+  // Whole reads without a cursor, so one mock sees every read.
+  const snapshots = vi.fn((request: Parameters<typeof host.api.snapshot>[0]) => host.api.snapshot({ ...request, track: false }))
   mock.load({ unary: {
     'space/listSpaces': ok({ spaces: [space] }), 'space/watchMount': ok({ changed: 0 }),
     'space/snapshot': snapshots, 'space/readBody': host.api.readBody,
+    'space/pageRevision': host.api.pageRevision,
     'space/bindings': ok({ bindings: [], managedSessionIds: ['managed-run'], executionSessionIds: ['managed-run'] }),
   } })
   return { host, space, reader, task, snapshots }

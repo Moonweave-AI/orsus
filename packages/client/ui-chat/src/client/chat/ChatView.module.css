@@ -34,7 +34,7 @@
 }
 
 .root[data-chat-following-tail] .scroll,
-:global([data-conversation-scroll]):has(.root[data-chat-following-tail]) {
+:global([data-conversation-scroll][data-chat-tail-followed]) {
   overflow-anchor: none;
 }
 
@@ -65,10 +65,10 @@
 /* The flow slot's display:contents anchor preserves layout but not selector ancestry.
    `hidden="until-found"` retains a searchable zero-height box; hidden and empty
    Seats do not contribute spacing. */
-:is(.column, :global([data-slot="conversation.chat.flow"])) > :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty)))
-  ~ :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))),
-.column:has(> .older) > :global([data-slot="conversation.chat.flow"])
-  > :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))) {
+:is(.column, :global([data-slot="conversation.chat.flow"])) > :not([hidden]):not(.flowItem:is(:empty, .flowItem[data-chat-node-empty]))
+  ~ :not([hidden]):not(.flowItem:is(:empty, .flowItem[data-chat-node-empty])),
+.column[data-chat-older] > :global([data-slot="conversation.chat.flow"])
+  > :not([hidden]):not(.flowItem:is(:empty, .flowItem[data-chat-node-empty])) {
   margin-top: var(--dsw-chat-flow-gap, 7px);
 }
 
@@ -77,12 +77,12 @@
 .flowItem:is([data-chat-flow-kind="turn-process"], [data-chat-flow-kind="user"], [data-chat-flow-kind="steering"], [data-chat-flow-kind="turn-trigger"]),
 :is(.column, :global([data-slot="conversation.chat.flow"])) > :is([data-submission-echo], [data-pending-steering]),
 :is(.column, :global([data-slot="conversation.chat.flow"])) > :is([data-chat-flow-kind="user"], [data-chat-flow-kind="steering"], [data-chat-flow-kind="turn-trigger"], [data-submission-echo], [data-pending-steering]):not([hidden])
-  + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))) {
+  + :not([hidden]):not(.flowItem:is(:empty, .flowItem[data-chat-node-empty])) {
   --dsw-chat-flow-gap: 18px;
 }
 
 /* A Turn that names no agent and folds nothing has a zero-height row; its own distance is the only one. */
-.flowItem[data-chat-flow-kind="turn-process"]:not(:has([data-chat-turn-header] > :global([data-slot]) > *, [data-turn-process])) + :not([hidden]) {
+.flowItem.flowItem[data-chat-flow-kind="turn-process"][data-chat-turn-silent] + :not([hidden]) {
   --dsw-chat-flow-gap: 0px;
 }
 
@@ -93,7 +93,7 @@
 }
 
 /* While a Turn names its agent, its rows align under the name: 28px avatar + 12px gap. */
-.column:has([data-chat-turn-header] > :global([data-slot]) > *) {
+.column[data-chat-named] {
   --dsw-agent-indent: 40px;
 }
 
@@ -139,7 +139,7 @@
 
 /* Empty Seats, including retained empty slot anchors, preserve Turn lookup
    without contributing height or the sibling gap. */
-.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty)) {
+.flowItem:is(:empty, .flowItem[data-chat-node-empty]) {
   height: 0;
 }
 
@@ -226,19 +226,19 @@
   --dsw-chat-flow-gap: var(--dsw-message-flow-gap);
 }
 
-:global(body[data-message-display='compact']) .column:has([data-chat-turn-header] > :global([data-slot]) > *) {
+:global(body[data-message-display='compact']) .column[data-chat-named] {
   --dsw-agent-indent: 0px;
 }
 
 :global(body[data-message-display='compact']) .flowItem[data-chat-group-part="response"],
 :global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-group-part="response"]:not([hidden]):not(:empty)
-  + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))) {
+  + :not([hidden]):not(.flowItem:is(:empty, .flowItem[data-chat-node-empty])) {
   --dsw-chat-flow-gap: var(--dsw-message-response-gap);
 }
 
 :global(body[data-message-display='compact']) .flowItem[data-chat-flow-kind="turn-process"],
 :global(body[data-message-display='compact']) .flowItem[data-turn-process-answer],
-:global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-flow-kind="turn-process"] + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))) {
+:global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-flow-kind="turn-process"] + :not([hidden]):not(.flowItem:is(:empty, .flowItem[data-chat-node-empty])) {
   --dsw-chat-flow-gap: var(--dsw-message-turn-gap);
 }
 

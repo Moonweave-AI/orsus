@@ -16,7 +16,7 @@ import type {
 } from './contract.ts'
 import { requestNextFrame } from './frames.ts'
 
-export { addFrameWindow, requestNextFrame } from './frames.ts'
+export { addFrameWindow, requestNextFrame, requestPublication } from './frames.ts'
 
 // Store contract types are ui-slots authority; re-exported beside the engine
 // so store consumers get one import path.

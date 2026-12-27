@@ -1,5 +1,5 @@
 import {
-  Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ClipboardEvent, type KeyboardEvent, type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -11,12 +11,12 @@ import { ErrorBar,
   IntelligentMarkdown, MarkdownDelegateProvider, Menu, kit,
   type MarkdownLabels, isComposingKey,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import { Badge, Button, EmptyState, IconButton } from './ui.ts'
+import { Badge, Button, EmptyState, IconButton, Skeleton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
 import type { CliMentionRow } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { GroupWaveStepView } from '../kinds.ts'
-import { dayKey, dayLabel, dmPeer, hhmm, leadOf, personText, repliesOf, type Directory, isOpenHandoff } from './model.ts'
+import { dayKey, dayLabel, dmPeer, draftRecipients, hhmm, leadOf, personText, repliesOf, type Directory, isOpenHandoff } from './model.ts'
 import { ConvFace, PersonAvatar } from './Faces.tsx'
 import {
   EditBox, ElicitationGateCard, ExecutionTraceBar, LiveStreamBubble, messageMenu, MsgActions, MsgMarks, Reactions,
@@ -27,7 +27,8 @@ import { AttachPicker, MAX_ATTACHMENT_BYTES, SessionKindIcon, type DraftReferenc
 import type { CommsMessagesKey } from './locales.ts'
 import { AttachmentCard, formatBytesSpaced, type AttachmentItem } from './Attachments.tsx'
 import { failureText } from './failure.ts'
-import { OutboxList, type Outbox } from './outbox.tsx'
+import { OutboxList, type Outbox, type SendFailure } from './outbox.tsx'
+import { ThreadRows } from './ThreadRows.tsx'
 import css from './Messages.module.css'
 
 export { failureText, renderTextWithMentions }
@@ -132,6 +133,8 @@ export interface ThreadBodyProps {
   readonly messages: readonly MessageEntity[]
   /** Every cached message, for thread replies. */
   readonly all: readonly MessageEntity[]
+  /** Set while the messages have not arrived, so the thread is not read as empty. */
+  readonly pending?: 'loading' | 'failed' | undefined
   /** Id of the message being edited. */
   readonly editing: string | undefined
   /** Id of a message momentarily highlighted after a deep-link jump. */
@@ -239,7 +242,19 @@ export function ThreadBody(props: ThreadBodyProps) {
   const allowed = capped !== undefined ? undefined
     : listed.filter(handoff => handoff.granted > 0 && (isOpenHandoff(handoff) || pressed.get(handoff.threadId) === 'allow')).at(-1)
   const activeHandoffs = (group.handoffs ?? []).filter(isOpenHandoff)
-  const shownMessages = props.highlightedMessageId === undefined ? messages.slice(-limit) : messages
+  // A jump to an older message keeps it and everything after it in the thread.
+  const target = props.highlightedMessageId === undefined ? -1 : messages.findIndex(row => row.id === props.highlightedMessageId)
+  if (target >= 0 && messages.length - target > limit) setLimit(messages.length - target)
+  const shownMessages = messages.slice(-limit)
+  // What the reader just sent is shown, wherever they had scrolled to.
+  const scroller = useRef<HTMLDivElement>(null)
+  const sending = props.outbox?.items.filter(item => item.message.conv === group.id && item.message.replyTo === undefined).length ?? 0
+  const sent = useRef({ conv: group.id, count: sending })
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (element !== null && sent.current.conv === group.id && sending > sent.current.count) element.scrollTop = element.scrollHeight
+    sent.current = { conv: group.id, count: sending }
+  }, [group.id, sending])
   const menuFor = (target: HTMLElement): kit.MenuEntry[] => {
     // Inputs and shared excerpts keep the browser's copy menu.
     if (target.closest('textarea,input,[contenteditable],[data-session-excerpt]') !== null) return []
@@ -328,7 +343,7 @@ export function ThreadBody(props: ThreadBodyProps) {
           )}
         </div>
       )}
-      <div className={css.scroll} data-thread-scroll>
+      <div className={css.scroll} data-thread-scroll ref={scroller}>
         <div className={css.chat}>
           {group.readOnly && <div className={css.tomb}>{t('readOnlyHistoryAMember')}</div>}
           {(group.sessionLinks ?? []).filter(link => isUserWorkSessionId(link.sessionId)).map(link => (
@@ -348,36 +363,39 @@ export function ThreadBody(props: ThreadBodyProps) {
                 <Button size="xs" onClick={() => { setLimit(limit + EARLIER_PAGE) }}>{t('loadEarlier')}</Button>
               </div>
             )}
-            <kit.ContextMenu items={menuFor} width={264}>{shownMessages.map((message, index) => {
-              const attachedSteps = elicitationByMessage.get(message.id)
-              const prevMessage = index > 0 ? shownMessages[index - 1] : undefined
-              const showDay = prevMessage === undefined || dayKey(prevMessage.at) !== dayKey(message.at)
-              return (
-                <Fragment key={message.id}>
-                  {showDay && <div className={css.day}>{dayLabel(t, message.at)}</div>}
-                  <Selectable t={t} id={message.id} selection={message.deleted || message.card ? undefined : props.selection}
-                    onSelect={props.onSelectMessage}>
-                    <Bubble
-                      {...props}
-                      message={message}
-                      replies={repliesOf(all, message.id)}
-                      mine={message.from === self}
-                      highlighted={props.highlightedMessageId === message.id}
-                    />
-                  </Selectable>
-                  {activeWave !== undefined && attachedSteps !== undefined && attachedSteps.map(step => (
-                    <ElicitationGateCard
-                      key={`${activeWave.waveId}:${step.stepId}`}
-                      t={t}
-                      dir={dir}
-                      waveId={activeWave.waveId}
-                      step={step}
-                      onRespond={onRespondCollabStep}
-                    />
-                  ))}
-                </Fragment>
-              )
-            })}</kit.ContextMenu>
+            <kit.ContextMenu items={menuFor} width={264}>
+              <ThreadRows key={group.id} messages={shownMessages} highlighted={props.highlightedMessageId} editing={props.editing}
+                render={(message, index) => {
+                  const attachedSteps = elicitationByMessage.get(message.id)
+                  const prevMessage = index > 0 ? shownMessages[index - 1] : undefined
+                  const showDay = prevMessage === undefined || dayKey(prevMessage.at) !== dayKey(message.at)
+                  return (
+                    <>
+                      {showDay && <div className={css.day}>{dayLabel(t, message.at)}</div>}
+                      <Selectable t={t} id={message.id} selection={message.deleted || message.card ? undefined : props.selection}
+                        onSelect={props.onSelectMessage}>
+                        <Bubble
+                          {...props}
+                          message={message}
+                          replies={repliesOf(all, message.id)}
+                          mine={message.from === self}
+                          highlighted={props.highlightedMessageId === message.id}
+                        />
+                      </Selectable>
+                      {activeWave !== undefined && attachedSteps !== undefined && attachedSteps.map(step => (
+                        <ElicitationGateCard
+                          key={`${activeWave.waveId}:${step.stepId}`}
+                          t={t}
+                          dir={dir}
+                          waveId={activeWave.waveId}
+                          step={step}
+                          onRespond={onRespondCollabStep}
+                        />
+                      ))}
+                    </>
+                  )
+                }} />
+            </kit.ContextMenu>
             {activeWave !== undefined && trailingElicitationSteps.map(step => (
               <ElicitationGateCard
                 key={`${activeWave.waveId}:${step.stepId}`}
@@ -438,8 +456,14 @@ export function ThreadBody(props: ThreadBodyProps) {
             <OutboxList t={t} outbox={props.outbox} conv={group.id} scope={conversationScope(self, group)}
               disabled={group.readOnly || props.viewer === true} />
           )}
-          {messages.length === 0
-            && !(props.outbox?.items.some(item => item.message.conv === group.id) ?? false)
+          {props.pending === 'loading' && (
+            <div className={`${css.col} ${css.gap1}`} role="status" aria-busy="true" aria-label={t('loadingMessages')}>
+              <Skeleton width="72%" height={14} delayMs={0} />
+              <Skeleton width="56%" height={14} delayMs={0} />
+            </div>
+          )}
+          {props.pending === undefined && messages.length === 0
+            && !(props.outbox?.items.some(item => item.message.conv === group.id && item.message.replyTo === undefined) ?? false)
             && remainingTyping.length === 0
             && visibleActivities.length === 0
             && openElicitationSteps.length === 0
@@ -732,6 +756,7 @@ export interface ThreadComposerProps {
   /** Send a message; `route` is the agent list chosen to answer, absent for automatic routing. */
   readonly onSend: (
     conv: string, text: string, route?: readonly string[], files?: readonly ComposerFile[], refs?: readonly DraftReference[],
+    requestId?: string,
   ) => Promise<ActOutcome>
   /** Open the session behind a session reference. */
   readonly onOpenReference?: ((id: string) => void) | undefined
@@ -990,11 +1015,6 @@ export function ThreadComposer({
   const [route, setRoute] = useState('auto')
   const [routeOpen, setRouteOpen] = useState(false)
   const chosen = activeAgentMembers.includes(route) ? route : 'auto'
-  const replier = chosen === 'auto' ? leadOf(group) : chosen
-  const routeLabel = chosen !== 'auto'
-    ? dir.name(chosen)
-    : group.replyMode === 'mention' ? t('routeMentioned')
-      : group.replyMode === 'all' ? t('routeAll') : t('routeLead', { p1: dir.name(replier) })
   const mentionQuery = mentionMatch === null ? '' : mentionMatch.query.toLowerCase()
   const mentionable = useMemo(() => {
     if (mentionMatch === null) return []
@@ -1025,6 +1045,20 @@ export function ThreadComposer({
     ? dir.all.find(person => person.status === 'active' && !group.members.includes(person.id)
       && (serialized.mentionedIds.includes(person.id) || addressedText.includes(`@${person.name}`)))
     : undefined
+  const addressable = (ids: readonly string[]) => ids.filter(id => id !== self).map(id => ({ id, name: dir.name(id) }))
+  const recipients = draftRecipients({
+    text: addressedText,
+    picked: serialized.mentionedIds,
+    chosen: chosen === 'auto' ? undefined : chosen,
+    agents: addressable(activeAgentMembers),
+    humans: addressable(group.members.filter(id => dir.human(id))),
+    next: group.nextRecipients ?? activeAgentMembers.filter(id => id === leadOf(group)),
+  })
+  const repliers = recipients.kind === 'agents' ? recipients.ids : activeAgentMembers
+  const replierNames = recipients.kind === 'all' ? t('routeAll')
+    : recipients.ids.length === 0 ? t('routeNone') : recipients.ids.map(id => dir.name(id)).join(', ')
+  const routeLabel = recipients.kind === 'agents' && recipients.ids.length === 1 && repliers[0] === leadOf(group) && chosen === 'auto'
+    ? t('routeLead', { p1: replierNames }) : replierNames
   const activeHandoffs = (group.handoffs ?? []).filter(isOpenHandoff)
   const locked = group.readOnly || viewer
   const held = locked
@@ -1227,7 +1261,7 @@ export function ThreadComposer({
     const linked = references
     const chips = mountedChips
     const body = text || linked.map(({ name }) => t('referenceLine', { name })).join('\n')
-    const post = async (): Promise<{ reason: string } | undefined> => {
+    const post = async (requestId: string): Promise<SendFailure | undefined> => {
       let attached: readonly ComposerFile[] | undefined
       try {
         if (selected.length > 0) attached = await Promise.all(selected.map(readComposerFile))
@@ -1237,14 +1271,13 @@ export function ThreadComposer({
       }
       if (liveScope.current !== scope) return { reason: t('retryChanged') }
       try {
-        const outcome = await (linked.length > 0
-          ? onSend(group.id, body, sendRoute, attached, linked)
-          : attached === undefined ? onSend(group.id, body, sendRoute) : onSend(group.id, body, sendRoute, attached))
+        const outcome = await onSend(group.id, body, sendRoute, attached, linked.length > 0 ? linked : undefined, requestId)
         if (outcome.ok) return undefined
-        return { reason: outcome.status === 'unavailable' ? t('cannotReach', { name: recipient }) : failureText(t, outcome) }
+        const lost = outcome.status === 'unavailable' && outcome.reason.params?.['hostError'] === undefined
+        return { reason: lost ? t('cannotReach', { name: recipient }) : failureText(t, outcome), lost }
       } catch (failure) {
         void failure // A lost connection rejects the call.
-        return { reason: t('cannotReach', { name: recipient }) }
+        return { reason: t('cannotReach', { name: recipient }), lost: true }
       }
     }
     const restore = (): void => {
@@ -1557,8 +1590,8 @@ export function ThreadComposer({
                   onSelect={(id) => { setRouteOpen(false); setRoute(id) }}
                   anchor={(
                     <Button size="sm" variant="ghost" className={css.rchip} aria-haspopup="menu" aria-expanded={routeOpen}
-                      aria-label={t('replyWho', { p1: dir.name(replier) })} onClick={() => { setRouteOpen(!routeOpen) }}>
-                      <PersonAvatar dir={dir} id={replier} size={18} />
+                      aria-label={t('replyWho', { p1: replierNames })} onClick={() => { setRouteOpen(!routeOpen) }}>
+                      {repliers.slice(0, 3).map(id => <PersonAvatar key={id} dir={dir} id={id} size={18} />)}
                       <span className={css.rchipPrefix}>{t('reply')}</span>
                       <span className={css.trunc}>{routeLabel}</span>
                       <IconChevronDownOutlineMedium size={12} />

@@ -100,7 +100,9 @@ export interface TriggerEvent {
 /** Options controlling who retries quiet-hours deferrals. */
 export interface DutyDeliveryOptions {
   /** `caller` suppresses Duty timers; omission leaves redelivery with Duty. */
-  readonly deferredRedelivery: 'caller'
+  readonly deferredRedelivery?: 'caller' | undefined
+  /** Aborted when the caller no longer wants the turn; admission then queues nothing. */
+  readonly signal?: AbortSignal | undefined
 }
 
 /**
@@ -150,6 +152,8 @@ export interface ActivatedDecision {
   readonly dutyId: DutyId
   readonly topicKey: TopicKey
   readonly sessionId: SessionId
+  /** Memory did not answer within the budget, so the turn starts without recalled memory. Not in the ledger. */
+  readonly withoutMemory?: true | undefined
 }
 
 /** Admitted trigger coalesced into an already-running thread's inbox. */
@@ -160,6 +164,8 @@ export interface CoalescedDecision {
   readonly dutyId: DutyId
   readonly topicKey: TopicKey
   readonly sessionId: SessionId
+  /** See {@link ActivatedDecision.withoutMemory}. */
+  readonly withoutMemory?: true | undefined
 }
 
 /** Trigger was deferred due to active quiet hours; will be re-evaluated at `until`. */
@@ -221,6 +227,8 @@ export interface DirectMessage {
   readonly content: string
   /** The exact user message queued on the work thread; its `source` identifies the conversation. */
   readonly message: UserMessage
+  /** Aborted when the caller no longer wants the turn; admission then queues nothing. */
+  readonly signal?: AbortSignal | undefined
 }
 
 /** Fields every decision of the built-in direct-message route carries instead of a duty id. */
@@ -240,11 +248,15 @@ export interface DirectMessageThread extends DirectMessageRoute {
 /** The message started an idle work thread. */
 export interface DirectMessageActivated extends DirectMessageThread {
   readonly decision: 'activated'
+  /** See {@link ActivatedDecision.withoutMemory}. */
+  readonly withoutMemory?: true | undefined
 }
 
 /** The message joined a work thread that was already running. */
 export interface DirectMessageCoalesced extends DirectMessageThread {
   readonly decision: 'coalesced'
+  /** See {@link ActivatedDecision.withoutMemory}. */
+  readonly withoutMemory?: true | undefined
 }
 
 /** The resident is in quiet hours. Nothing is queued or retried; the sender sends again after `until`. */

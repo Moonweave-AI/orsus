@@ -1,6 +1,7 @@
 /** Every surface of CLI workers: chat line, dock, tab, `@` list, "+" row, Session marks and settings page. */
 import type { Context } from '@moonweaveai/cordis'
 import type { ResourceProvider } from '@moonweaveai/orsus-client-resources/client'
+import { cliFailureWords } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {} from '@moonweaveai/orsus-client-ui-commands/client'
@@ -14,7 +15,7 @@ import { CliReference, cliReferenceRule, followAgentNames } from './user-text.ts
 import { AgentsSection, type AgentsSectionInjected } from './AgentsSection.tsx'
 import { ChannelMarks, SidebarMarks } from './SidebarMarks.tsx'
 import { WorkerDock, type WorkerDockInjected } from './WorkerDock.tsx'
-import { WorkerCallRow, WorkerLine, type WorkerLineInjected } from './WorkerLine.tsx'
+import { WorkerCallRow, WorkerLine, type WorkerCallInjected, type WorkerLineInjected } from './WorkerLine.tsx'
 import { WorkerTab, type WorkerTabInjected } from './WorkerTab.tsx'
 
 const TAB_ID = '@moonweaveai/orsus-client-ui-subagent/worker'
@@ -46,10 +47,23 @@ export function registerWorkers(ctx: Context, t: TranslateNS<typeof NS>): void {
   const openWorker = (runId: string): void => {
     if (runId !== '') ctx.sidebarRight.openResource(`${ADDRESS}${encodeURIComponent(runId)}`, { kind: 'cliworker', preferNewPane: true })
   }
-  const lineInjected = () => ({ hooks, openWorker }) satisfies WorkerLineInjected
+  const lineInjected = () => ({
+    hooks,
+    openWorker,
+    explain: (recorded, name) => cliFailureWords(recorded, name, t),
+    detailsLabel: () => t('worker.failure.details'),
+  }) satisfies WorkerLineInjected
 
   ctx.slots.inject('tool.call.toolview', function* () {
-    yield ctx.slots.register({ name: 'tool.call.toolview', key: 'dispatch_harness' }, WorkerCallRow)
+    yield ctx.slots.register({
+      name: 'tool.call.toolview',
+      key: 'dispatch_harness',
+      inject: (): WorkerCallInjected => ({
+        explain: (recorded, name) => cliFailureWords(recorded, name, t),
+        detailsLabel: () => t('worker.failure.details'),
+        nameOf: id => store.getSnapshot().agents.find(agent => agent.id === id)?.displayName ?? id,
+      }),
+    }, WorkerCallRow)
   })
   ctx.effect(() => ctx.slots.registerFactory({
     name: 'conversation.chat.worker', scope: 'root', locale: 'chat', inject: lineInjected,

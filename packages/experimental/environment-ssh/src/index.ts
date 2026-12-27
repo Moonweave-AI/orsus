@@ -16,12 +16,14 @@ import { SshProfilesService, type SshProfilesServiceOptions } from './profiles-s
 import { SshEnvironmentProvider } from './provider.ts'
 
 export * from './alias.ts'
+export * from './key-file.ts'
 export { SSH_IMAGE_DIGEST, SSH_IMAGE_REPOSITORY_PREFIX } from './types.ts'
 export * from './link.ts'
 export * from './provider.ts'
 export * from './ssh-config-parser.ts'
 export * from './profile-store.ts'
 export * from './profiles-service.ts'
+export * from './profile-target.ts'
 export type * from './types.ts'
 
 /** Cordis plugin name. */
@@ -220,6 +222,7 @@ function start(ctx: Context, config: ConfigInput, options: EnvironmentSshPluginO
   const profileLinks = options.profileLinks ?? createProfileSshLinkFactory({
     hostCtx: ctx,
     knownHostsFile: config.knownHostsFile,
+    sshConfigFile: config.sshConfigPath ?? options.profiles?.defaultSshConfigPath,
     platform,
     executor: options.profiles?.executor,
   })

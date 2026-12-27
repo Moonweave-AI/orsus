@@ -37,6 +37,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../client/hmr/tsconfig.client.json"
+    },
+    {
       "path": "../../extensions/cordis-host-runner"
     },
     {

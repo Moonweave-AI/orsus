@@ -66,6 +66,59 @@ export const checkpointRecordSchema = z.object({
 /** Stored value of {@link checkpointRecordSchema}. */
 export type CheckpointRecord = z.infer<typeof checkpointRecordSchema>
 
+/** One delivery of a stored message to an Agent in a round. */
+export const roundJobSchema = z.object({
+  messageId: z.string().min(1),
+  /** The message asked this Agent, rather than reaching it through a duty that covers the channel. */
+  mentioned: z.boolean(),
+  /** Set when the message was handed over by an Agent, naming the hand-over the turn answers. */
+  handOver: z.string().min(1).optional(),
+  /** Set when the turn brings the results of a hand-over back to the Agent that made it. */
+  returnOf: z.string().min(1).optional(),
+  /** Distinguishes a repeated delivery of the same message to the same Agent. */
+  turnKey: z.string().min(1).optional(),
+})
+
+/** Stored value of {@link roundJobSchema}. */
+export type RoundJob = z.infer<typeof roundJobSchema>
+
+const roundPhaseSchema = z.enum(['queued', 'starting', 'running', 'waiting-approval', 'done', 'failed', 'stopped', 'interrupted'])
+const roundReasonSchema = z.enum(['person-stopped', 'no-answer', 'start-failed', 'model-failed', 'process-lost', 'restarted', 'not-allowed'])
+
+/** The current round of one conversation: who was asked, where each turn stands, and what is still to be delivered. */
+export const roundRecordSchema = z.object({
+  channelId: z.string().min(1),
+  round: z.string().min(1),
+  /** Principal id of the person the round runs for. */
+  sponsor: z.string().min(1).optional(),
+  humanNames: z.record(z.string(), z.string()).optional(),
+  agents: z.array(z.object({
+    resident: z.string().min(1),
+    phase: roundPhaseSchema,
+    since: z.number().int().nonnegative(),
+    sessionId: z.string().min(1).optional(),
+    reason: roundReasonSchema.optional(),
+    detail: z.string().optional(),
+    withoutMemory: z.boolean().optional(),
+    /** Agent whose running turn this turn waits for. */
+    after: z.string().min(1).optional(),
+    jobs: z.array(roundJobSchema),
+    /** Delivery made last, repeated by `continueRound`. */
+    last: roundJobSchema.optional(),
+  })),
+  handOvers: z.array(z.object({
+    id: z.string().min(1),
+    by: z.string().min(1),
+    messageId: z.string().min(1),
+    members: z.array(z.string().min(1)),
+    /** The results went back, or a stop cancelled them. */
+    closed: z.enum(['returned', 'stopped']).optional(),
+  })),
+})
+
+/** Stored value of {@link roundRecordSchema}. */
+export type RoundRecord = z.infer<typeof roundRecordSchema>
+
 /** Storage domain of the communication kinds. `rev` holds the revision of every entity this package serves. */
 export const workspaceCommsSpec = defineDomain({
   name: 'workspace_comms',
@@ -79,5 +132,7 @@ export const workspaceCommsSpec = defineDomain({
     allowance_unstored: domainTable<string, true>(z.literal(true)),
     /** Message id of a forwarded copy to the message id it quotes. */
     forward: domainTable<string, string>(z.string().min(1)),
+    /** Channel id to the current round of that conversation. */
+    round: domainTable<string, RoundRecord>(roundRecordSchema),
   },
 })

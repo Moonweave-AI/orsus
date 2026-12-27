@@ -9,8 +9,9 @@ import type { PluginsSubject } from '@moonweaveai/orsus-client-ui-plugin-manager
 import { ErrorBar,
   IconDownloadOutlineRegular,
   IconRefreshOutlineRegular, MarkdownText, kit,
-  AppMark, Tabs, Button, EmptyState,
+  Tabs, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { BrandAppMark } from './BrandAppMark.tsx'
 import { AppExamples } from './directory/AppPage.tsx'
 import { connectorMark, familyKey, type AppRow } from './directory/model.ts'
 import dir from './directory/directory.module.css'
@@ -424,7 +425,7 @@ export function PluginPage({
       <PageFrame width="wide" className={css.in}>
         {back}
         <div className={dir.appHead}>
-          {connector ? <AppMark name={copy.name} mark={connectorMark(connectorBrandOf(item))} size={56} className={dir.appHeadMark} /> : (
+          {connector ? <BrandAppMark name={copy.name} mark={connectorMark(connectorBrandOf(item))} size={56} className={dir.appHeadMark} /> : (
             <SquircleGlyph
               icon={pluginIcon(item)}
               src={item.icon}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import {
+  CLI_AGENT_TOOLS, cliFailureWords, CliMark,
   IconApiOutlineRegular, IconBrowseOutlineRegular, IconCodeOutlineRegular, IconEditOutlineRegular, IconSearchOutlineRegular,
   IconSparkleRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -49,21 +50,25 @@ export function GenericToolCard({ toolName, block, cwd, home, openFile, loadImag
     ? 'error'
     : model.state
   const singleFile = model.filePath !== undefined
+  const cli = Object.hasOwn(CLI_AGENT_TOOLS, toolName) ? CLI_AGENT_TOOLS[toolName] : undefined
+  const failure = cli === undefined || model.output === null || state !== 'error'
+    ? undefined
+    : cliFailureWords(model.output, cli.name, t)
   return (
     <ToolRow
       useDisclosure={useDisclosure}
       t={t}
       variant={model.variant}
       toolName={toolName}
-      icon={VARIANT_ICONS[model.variant]}
+      icon={cli === undefined ? VARIANT_ICONS[model.variant] : <CliMark id={cli.id} size={14} />}
       title={t(model.titleKey)}
-      summary={model.summary}
+      summary={cli === undefined ? model.summary : [cli.name, model.summary].filter(Boolean).join(' · ')}
       // Single-file tools never expose an args body — the path link is the only
       // args interaction. A card is not an args body: a read/write/edit row is
       // single-file AND carries a card, so the card expands under the path link.
       bodyRaw={singleFile || autoReview !== null ? null : model.bodyRaw}
       output={autoReview?.output ?? model.output}
-      errorSummary={autoReview?.summary ?? model.errorSummary}
+      errorSummary={autoReview?.summary ?? failure?.text ?? model.errorSummary}
       terminal={terminal}
       diff={diff}
       read={read}

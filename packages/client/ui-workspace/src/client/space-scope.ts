@@ -285,6 +285,23 @@ interface SpaceScopeIndex {
   readonly foreignWorkspaceSessionIds: ReadonlySet<SessionId>
 }
 
+/** Indexes by their two inputs: every Session of a list is classified against the same pair. */
+const spaceScopeIndexes = new WeakMap<readonly WorkspaceView[], WeakMap<WorkspaceSpaceScope, SpaceScopeIndex>>()
+
+function spaceScopeIndex(allWorkspaces: readonly WorkspaceView[], scope: WorkspaceSpaceScope): SpaceScopeIndex {
+  let byScope = spaceScopeIndexes.get(allWorkspaces)
+  if (byScope === undefined) {
+    byScope = new WeakMap()
+    spaceScopeIndexes.set(allWorkspaces, byScope)
+  }
+  let index = byScope.get(scope)
+  if (index === undefined) {
+    index = buildSpaceScopeIndex(allWorkspaces, scope)
+    byScope.set(scope, index)
+  }
+  return index
+}
+
 function buildSpaceScopeIndex(
   allWorkspaces: readonly WorkspaceView[],
   scope: WorkspaceSpaceScope,
@@ -414,7 +431,7 @@ export function isSessionAdmittedInSpace(
   if (resident && (!includeResident || scope.activeSpaceId === null)) return false
   if (scope.activeSpaceId === null) return true
   const summary = list.byId[sessionId]
-  const index = buildSpaceScopeIndex(allWorkspaces, scope)
+  const index = spaceScopeIndex(allWorkspaces, scope)
   const classification = classifySessionForSpace(sessionId, list, index, scope, new Set())
   if (classification === 'admitted') return true
   if (classification === 'foreign') return false
@@ -447,7 +464,7 @@ export function filterSessionsForSpace(
     )
     return { ...list, ids, byId }
   }
-  const index = buildSpaceScopeIndex(allWorkspaces, scope)
+  const index = spaceScopeIndex(allWorkspaces, scope)
   const allowLegacy = scope.primarySpaceId != null && scope.primarySpaceId === scope.activeSpaceId
   const cache = new Map<SessionId, boolean>()
   const admitted = (id: SessionId): boolean => {

@@ -128,7 +128,7 @@ export function bindWin32Automation(ffi: KoffiModule, width: 4 | 8): {
       const perform = (self: bigint) => {
         const hr = value === undefined ? call(self, 3, noArgs) : call(self, 3, setValue, value)
         if (hr !== 0) {
-          throw new HostScreenDriverError('PERMISSION_DENIED', 'UI Automation did not confirm delivery. Check the window before retrying.')
+          throw new HostScreenDriverError('INPUT_PARTIAL', 'UI Automation did not confirm delivery. Check the window before retrying.')
         }
         return true
       }

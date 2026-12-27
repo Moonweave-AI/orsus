@@ -48,7 +48,8 @@ kind: "package-reference"
 | `channels(actor)` | 列出 `actor` 所属的频道。 |
 | `openDirect(caller, peer)` | 返回这一无序成员对的私信，没有时创建一个。同一对成员的调用依次执行。两者是同一成员时以 `members-invalid` 拒绝。 |
 | `directs(actor)` | 按对方成员列出 `actor` 当前的私信。 |
-| `postMessage(author, { channelId, content, refs? })` | 存储一条消息，然后投递给被提及或被职责覆盖的常驻智能体。每个常驻智能体返回一个投递结果，消息存储后绝不抛出。 |
+| `postMessage(author, { channelId, content, refs? })` | 存储一条消息，然后投递给被提及或被职责覆盖的常驻智能体。每个常驻智能体返回一个投递结果，消息存储后绝不抛出。带 `requestId` 时，同一作者在同一频道的重复调用返回已存储的消息并标记 `repeated`。带 `deliver: false` 时不投递，并在 `pending` 中列出消息所针对的常驻智能体。 |
+| `deliverFloorTurn({ channelId, messageId, resident, floorState?, mentioned?, signal?, turnKey? })` | 把一条已存储的消息作为轮次回合投递给一个常驻智能体。`signal` 已中止时不排入任何内容；`turnKey` 使同一消息的重复投递成为独立的一次投递。 |
 | `messages(channelId, actor)` | 列出频道中的消息，最早的在前。`actor` 必须是成员。 |
 | `message(messageId, actor)` | 读取单条消息，已删除时隐去内容；`actor` 不能读其频道时为 `undefined`。 |
 | `unreadCounts(actor)` | 统计该成员的已读位置之后由其他作者发布的消息。 |
@@ -111,6 +112,8 @@ channel: <channel id>
 references_json: []
 content_json: "<content>"
 ```
+
+与队友同属一个轮次的回合还带有 `<floor_control>`：该常驻智能体在轮次中的位置、谁已回复、谁在同时工作、谁在排队、谁接收它的结果。把结果带回给交接方的回合则改为逐一列出队友：`replied`、`ended without a reply` 或 `was stopped by a person`。
 
 #### Token 影响
 

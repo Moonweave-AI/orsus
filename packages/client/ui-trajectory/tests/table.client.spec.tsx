@@ -756,6 +756,8 @@ describe('TrajectoryTable', () => {
 
     await waitFor(() => {
       expect(view.container.querySelector('tr[data-virtual-position]')).toBeTruthy()
+      // Record rows are named; the boundary-control hover rule asks only them.
+      expect(view.container.querySelector('tr[data-virtual-position]')?.className).toContain('eventRow')
     })
   })
 

@@ -6,7 +6,7 @@
 
 import { createHash } from 'node:crypto'
 import { compareStringsDeterministic } from '@moonweaveai/orsus-experimental-memory-math'
-import { MemoryPipelineError } from './errors.ts'
+import { HOURLY_LIMIT_REASON, MemoryPipelineError, RECALL_ENDED_REASON } from './errors.ts'
 import type {
   AuthorizedScope,
   NormalizedTimestamp,
@@ -342,6 +342,8 @@ const REJECTED_REQUEST_STATUSES: ReadonlySet<number> = new Set([400, 413, 422])
 export function isTransientModelError(err: unknown): boolean {
   if (isLlmNotConfiguredError(err)) return false
   if (err instanceof MemoryPipelineError) {
+    // Asking again within the hour cannot succeed, so the caller defers the work instead; a recall that ended asks no more.
+    if (err.details?.['reason'] === HOURLY_LIMIT_REASON || err.details?.['reason'] === RECALL_ENDED_REASON) return false
     if (
       err.code === 'VALIDATION_FAILED'
       || err.code === 'FORBIDDEN_SCOPE'
@@ -371,6 +373,7 @@ export function isTransientModelError(err: unknown): boolean {
 export function pendingDerivationCode(err: unknown): RetainDerivationFailure['code'] | undefined {
   if (isLlmNotConfiguredError(err)) return 'LLM_NOT_CONFIGURED'
   if (err instanceof MemoryPipelineError) {
+    if (err.details?.['reason'] === HOURLY_LIMIT_REASON) return 'MODEL_UNAVAILABLE'
     return isTransientModelError(err) && err.details?.['repeat_later'] !== false ? 'MODEL_UNAVAILABLE' : undefined
   }
   const code = readObjectField(err, 'code')

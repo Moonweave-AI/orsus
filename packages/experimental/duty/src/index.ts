@@ -89,6 +89,11 @@ export interface Config {
   ledgerRetentionDays: number
   /** Maximum relevant memory items to recall and inject on cold activation. */
   memoryRecallLimit: number
+  /**
+   * Time memory recall may delay a turn. After it the recall is aborted, and the turn starts without recalled
+   * memory and says so.
+   */
+  memoryRecallBudgetMs: number
 }
 
 /** Config input as written in cordis.yml. */
@@ -108,6 +113,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxConcurrentThreads: z.number().step(1).min(1).default(2),
   ledgerRetentionDays: z.number().step(1).min(1).default(90),
   memoryRecallLimit: z.number().step(1).min(1).default(10),
+  memoryRecallBudgetMs: z.number().step(1).min(100).default(15_000),
 })
 
 /** Same-process dependencies for creating a duty plugin with custom options. */
@@ -272,6 +278,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       automationRunsPerDay: config.automationRunsPerDay,
       maxConcurrentThreads: config.maxConcurrentThreads,
       memoryRecallLimit: config.memoryRecallLimit,
+      memoryRecallBudgetMs: config.memoryRecallBudgetMs,
       ledgerRetentionDays: config.ledgerRetentionDays,
       triggerLimits: options.triggerLimits ?? ((session, limits) => bindTriggerLimits(ctx, session, limits)),
       isOwnerPrincipal: options.isOwnerPrincipal ?? ((principal, spaceId) => verifyHostOwnerPrincipal(ctx, principal, spaceId)),

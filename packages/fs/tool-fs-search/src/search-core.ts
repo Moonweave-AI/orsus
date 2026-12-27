@@ -20,14 +20,17 @@
  */
 
 import { existsSync } from 'node:fs'
-import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
+import nodePath, { join, parse, posix, win32, type PlatformPath } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import { HarnessError } from '@moonweaveai/orsus-llm'
 import { canonicalPath, isReadDenied } from '@moonweaveai/orsus-sandbox'
 import type {} from '@moonweaveai/orsus-sandbox-policy'
 import { ItemRetainer, TextRetainer } from '@moonweaveai/orsus-output-retention'
 import type { RetainedItems } from '@moonweaveai/orsus-output-retention'
-import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
+import {
+  SubprocessExecutableNotFoundError,
+  type SubprocessHandle, type SubprocessOutcome, type SubprocessOutputRead, type SubprocessRuntime, type SubprocessSpawnSpec,
+} from '@moonweaveai/orsus-subprocess'
 import type { SaveTextSpill, SpillRef } from '@moonweaveai/orsus-spill'
 import type { ToolExecution } from '@moonweaveai/orsus-tools'
 
@@ -106,6 +109,8 @@ export interface RipgrepRun {
   noMatches: boolean
   /** The resolved working directory the command ran in (the display-relativization base). */
   workdir: string
+  /** Path rules of the computer the command ran on. */
+  paths: PlatformPath
   /** Whether the calling Session may see one result path as `rg` printed it. */
   mayShow: (path: string) => boolean
 }
@@ -187,9 +192,37 @@ export function resolveRgPath(): Promise<string> {
   return rgPathPromise
 }
 
+/** The search program of one computer and the path rules there. */
+interface SearchProgram {
+  readonly program: string
+  readonly paths: PlatformPath
+}
+
 /**
- * Run the packaged ripgrep binary with a plain argv vector and return its
- * complete raw stdout. The working directory is the calling agent's session
+ * The program to run: the packaged one on this computer, and `rg` from the PATH of a container or another computer, where
+ * no packaged path exists.
+ */
+async function searchProgram(subprocess: SubprocessRuntime, toolName: string, signal: AbortSignal): Promise<SearchProgram> {
+  if (subprocess.onThisComputer) return { program: await resolveRgPath(), paths: nodePath }
+  try {
+    const [program, { platform }] = await Promise.all([
+      subprocess.resolveExecutable('rg', undefined, signal), subprocess.terminalEnvironment(signal),
+    ])
+    return { program, paths: platform === 'windows' ? win32 : posix }
+  } catch (error) {
+    if (!(error instanceof SubprocessExecutableNotFoundError)) throw error
+    throw new SearchError(
+      `${toolName} needs ripgrep (rg), which is not installed on the computer this session works on. `
+      + 'Search with its shell instead, for example with find or grep -rn.',
+      'SEARCH_FAILED', { cause: error },
+    )
+  }
+}
+
+/**
+ * Run ripgrep with a plain argv vector and return its
+ * complete raw stdout. A session on this computer uses the packaged binary; a
+ * session in a container or on another computer uses the `rg` found there. The working directory is the calling agent's session
  * current directory when available, else
  * `process.cwd()`. `exec.signal` is forwarded so the cooperative tool timeout
  * (`@moonweaveai/orsus-tool-call-timeout-policy`) and caller cancellation terminate the
@@ -241,22 +274,35 @@ export async function runRipgrep(
   // ripgrep runs unconfined, so a restricted Session's search root is checked here and every result
   // path is checked again. Ripgrep does not follow symlinks it meets while walking a directory.
   const deny = exec.agent === undefined ? undefined : ctx.get('sandboxPolicy')?.fileReadDenyOf(exec.agent.session)
+  let search: SearchProgram
+  try {
+    search = await searchProgram(ctx.subprocess, toolName, exec.signal)
+  } catch (error: unknown) {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort during the await
+    if (exec.signal.aborted) {
+      throw new SearchError(`${toolName} was aborted before completion (tool timeout or caller cancellation)`, 'SEARCH_ABORTED')
+    }
+    if (error instanceof SearchError) throw error
+    throw new SearchError(`${toolName} could not start its search command (ripgrep launch failed)`, 'SEARCH_FAILED', { cause: error })
+  }
+  const { program, paths } = search
   let searchArgv = argv
   if (deny !== undefined) {
     const separator = argv.indexOf('--')
-    const root = resolve(workdir, (separator === -1 ? undefined : argv[separator + 1]) ?? '.')
+    const root = paths.resolve(workdir, (separator === -1 ? undefined : argv[separator + 1]) ?? '.')
     if (isReadDenied(root, deny)) {
       throw new SearchError(`${toolName} may not search Harness secret or state files`, 'SEARCH_FAILED')
     }
     // Searching the resolved root keeps a symlinked root from being repointed through its spelled path.
-    if (separator !== -1) searchArgv = [...argv.slice(0, separator + 1), canonicalPath(root)]
+    // A root on another computer cannot be resolved with this computer's file system.
+    if (separator !== -1) searchArgv = [...argv.slice(0, separator + 1), ctx.subprocess.onThisComputer ? canonicalPath(root) : root]
   }
   const visible = new Map<string, boolean>()
   const mayShow = (path: string): boolean => {
     if (deny === undefined) return true
     let shown = visible.get(path)
     if (shown === undefined) {
-      shown = !isReadDenied(resolve(workdir, path), deny)
+      shown = !isReadDenied(paths.resolve(workdir, path), deny)
       visible.set(path, shown)
     }
     return shown
@@ -264,7 +310,7 @@ export async function runRipgrep(
   let handle: SubprocessHandle
   try {
     handle = ctx.subprocess.spawn({
-      argv: [await resolveRgPath(), '--no-config', ...searchArgv],
+      argv: [program, '--no-config', ...searchArgv],
       cwd: workdir,
       stdio: {
         stdin: 'ignore',
@@ -310,7 +356,7 @@ export async function runRipgrep(
     throw classifyRunFailure(toolName, outcome.exitCode, stderr.text, stderr.lossy)
   }
   const text = completeStdout(toolName, stdout, rawOutputMaxBytes)
-  return { stdout: text, noMatches: outcome.exitCode === 1, workdir, mayShow }
+  return { stdout: text, noMatches: outcome.exitCode === 1, workdir, paths, mayShow }
 }
 
 /**
@@ -323,13 +369,14 @@ export async function runRipgrep(
  *
  * @param path - one path as ripgrep printed it.
  * @param workdir - the resolved workdir the command ran in.
+ * @param paths - path rules of the computer the command ran on.
  * @returns the workdir-relative display path when possible, else `path` unchanged.
  */
-export function toWorkdirRelative(path: string, workdir: string): string {
-  if (!isAbsolute(path)) return path
-  const rel = relative(workdir, path)
+export function toWorkdirRelative(path: string, workdir: string, paths: PlatformPath = nodePath): string {
+  if (!paths.isAbsolute(path)) return path
+  const rel = paths.relative(workdir, path)
   if (rel.length === 0) return '.'
-  if (rel === '..' || rel.startsWith(`..${sep}`)) return path
+  if (rel === '..' || rel.startsWith(`..${paths.sep}`)) return path
   return rel
 }
 

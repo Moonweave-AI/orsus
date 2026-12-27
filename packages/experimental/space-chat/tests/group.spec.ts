@@ -311,8 +311,8 @@ describe('reply routing', () => {
       .join('\n')
 
     expect(text).toContain('<floor_control>')
-    expect(text).toContain('Speaker 2 of 2 in this group turn.')
-    expect(text).toContain('Already spoke earlier in this round: Ada.')
+    expect(text).toContain('You are agent 2 of 2 in this group turn.')
+    expect(text).toContain('Already replied earlier in this round: Ada.')
     expect(text).toContain('output ONLY (pass)')
     expect(text).toContain('final speaker in this sequence')
     expect(text).toContain('<room_blackboard>')
@@ -742,5 +742,81 @@ describe('what automations hear', () => {
       messageId: posted.message.id, groupId: channel.id, groupName: 'Launch', authorId: h.human.principal, text: 'Ship it?',
       at: posted.message.createdAt, memberIds: [h.human.principal, h.agentA.resident, h.agentB.resident],
     }])
+  })
+})
+
+describe('a send that is retried', () => {
+  it('stores one message per request id, also while the first is still being stored', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const spaceChat = h.chat as SpaceChat
+    const post = () => spaceChat.postMessage(h.human, { channelId: channel.id, content: '@Ada go', deliver: false, requestId: 'req-1' })
+    const [first, second] = await Promise.all([post(), post()])
+    const third = await post()
+    expect(first.repeated).toBeUndefined()
+    expect([second.repeated, third.repeated]).toEqual([true, true])
+    expect(new Set([first.message.id, second.message.id, third.message.id]).size).toBe(1)
+    expect(spaceChat.messages(channel.id, h.human)).toHaveLength(1)
+    // The retry still learns whom the message is for, so a send that stopped half way can be finished.
+    expect(third.pending).toEqual(first.pending)
+    expect(first.pending).toEqual([{ resident: lead, mentioned: true }])
+    const other = await spaceChat.postMessage(h.human, { channelId: channel.id, content: 'next', deliver: false, requestId: 'req-2' })
+    expect(other.message.id).not.toBe(first.message.id)
+  })
+})
+
+describe('one round turn', () => {
+  async function delivered(extra: Partial<Parameters<SpaceChat['deliverFloorTurn']>[0]>) {
+    const h = await boot()
+    const channel = await group(h)
+    const spaceChat = h.chat as SpaceChat
+    const trigger = await spaceChat.postMessage(h.human, { channelId: channel.id, content: '@Ada go', deliver: false })
+    h.directMessages.length = 0
+    const result = await spaceChat.deliverFloorTurn({
+      channelId: channel.id, messageId: trigger.message.id, resident: lead, sponsorHuman: h.human, ...extra,
+    })
+    const message = h.directMessages.at(-1)!
+    return { result, message, text: message.message.content.map(part => ('text' in part ? part.text : '')).join('\n') }
+  }
+
+  it('carries the cancel signal, gives a repeated turn its own message id, and omits floor control for a lone turn', async () => {
+    const signal = new AbortController().signal
+    const { message, text } = await delivered({ signal, turnKey: 'again-1' })
+    expect(message.signal).toBe(signal)
+    expect(message.messageId.endsWith(':floor:again-1')).toBe(true)
+    expect(text).not.toContain('<floor_control>')
+  })
+
+  it('tells an Agent who works beside it and who gets its result', async () => {
+    const { text } = await delivered({ floorState: {
+      turnPosition: 2, turnTotal: 3, previousSpeakers: [], upcomingSpeakers: ['Cy'], concurrentSpeakers: ['Bea'],
+      handedOverBy: 'Ada', allowPass: false,
+    } })
+    expect(text).toContain('Working at the same time as you: Bea.')
+    expect(text).toContain('Queued to start after you: Cy.')
+    expect(text).toContain('When you finish, the results go back to Ada, who handed this work to you.')
+  })
+
+  it('tells the Agent that handed work over how each teammate ended', async () => {
+    const { text } = await delivered({ floorState: {
+      turnPosition: 1, turnTotal: 3, previousSpeakers: [], upcomingSpeakers: [],
+      returned: [{ name: 'Bea', outcome: 'replied' }, { name: 'Cy', outcome: 'no-reply' }, { name: 'Dee', outcome: 'stopped' }],
+    } })
+    expect(text).toContain('- Bea: replied')
+    expect(text).toContain('- Cy: ended without a reply')
+    expect(text).toContain('- Dee: was stopped by a person')
+    expect(text).not.toContain('You are agent')
+  })
+
+  it('says when the turn starts without memory', async () => {
+    const h = await boot()
+    const channel = await group(h)
+    const admit = h.admitDirect.current
+    h.admitDirect.current = async message => ({ ...await admit(message), withoutMemory: true }) as never
+    const spaceChat = h.chat as SpaceChat
+    const trigger = await spaceChat.postMessage(h.human, { channelId: channel.id, content: '@Ada go', deliver: false })
+    await expect(spaceChat.deliverFloorTurn({
+      channelId: channel.id, messageId: trigger.message.id, resident: lead, sponsorHuman: h.human,
+    })).resolves.toMatchObject({ status: 'delivered', withoutMemory: true })
   })
 })

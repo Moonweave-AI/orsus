@@ -374,6 +374,7 @@ export function AgentAvatar({
   activity: forced,
   presence = true,
   online = false,
+  holdsAtRest = false,
 }: {
   agentId: string
   name?: string | undefined
@@ -383,6 +384,8 @@ export function AgentAvatar({
   activity?: Activity | undefined
   presence?: boolean | undefined
   online?: boolean | undefined
+  /** The face holds its pose while the agent is idle or waits for approval; the presence dot keeps its pulse. */
+  holdsAtRest?: boolean | undefined
 }) {
   // Static avatars show the same state as animated ones; `live` only decides whether they move.
   const snap = useAgentActivity(agentId)
@@ -411,7 +414,9 @@ export function AgentAvatar({
   const a: Activity = forced ?? snap.activity
   const spec = ACTIVITY[a]
   const canPlay = live && !reduced && pageVisible && inView && spec.still !== true
-  const granted = useHeavySlot(canPlay)
+  // A moving face repaints every frame, so a page that lists many agents rests the ones doing nothing.
+  const resting = holdsAtRest && snap.react === null && (a === 'idle' || a === 'approval')
+  const granted = useHeavySlot(canPlay && !resting)
   const isAnimating = canPlay && (anime || a !== 'idle' || snap.react !== null)
   const reactName = isAnimating ? snap.react : null
   const look = isAnimating ? (snap.look ?? spec.look ?? null) : null
@@ -428,8 +433,8 @@ export function AgentAvatar({
           activity={a}
           mood={spec.mood}
           lookAt={look}
-          still={still}
-          live={canPlay ? granted : false}
+          still={still || resting}
+          live={canPlay && !resting ? granted : false}
         />
       </span>
       {/* A waiting agent keeps the presence dot alone; rings mark activity. */}

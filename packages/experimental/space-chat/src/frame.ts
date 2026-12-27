@@ -73,7 +73,16 @@ export interface ChatFloorState {
   readonly previousSpeakers: readonly string[]
   /** Display names of teammates queued to speak after this resident. */
   readonly upcomingSpeakers: readonly string[]
-  /** When true on follow-up slots (`turnPosition > 1`), the resident may output `(pass)` if nothing distinct remains to add. */
+  /** Display names of teammates whose turns run at the same time as this one. */
+  readonly concurrentSpeakers?: readonly string[] | undefined
+  /** Display name of the teammate who handed this work over and gets its result. */
+  readonly handedOverBy?: string | undefined
+  /** Set when this turn brings back the results of work this resident handed over. */
+  readonly returned?: readonly {
+    readonly name: string
+    readonly outcome: 'replied' | 'no-reply' | 'stopped'
+  }[] | undefined
+  /** When true, the resident may output `(pass)` if teammates who already spoke left nothing to add. */
   readonly allowPass?: boolean | undefined
   /** When true on the final slot of a multi-speaker sequence, wrap up open threads briefly after contributing. */
   readonly isFinalTurn?: boolean | undefined
@@ -208,26 +217,51 @@ function formatWaveAssignment(
   return lines
 }
 
+const RETURN_OUTCOMES = {
+  replied: 'replied',
+  'no-reply': 'ended without a reply',
+  stopped: 'was stopped by a person',
+} as const
+
 function formatFloorControl(floorState: ChatFloorState | undefined): string[] {
   if (floorState === undefined) return []
   const pos = Math.max(1, Math.trunc(floorState.turnPosition))
   const total = Math.max(pos, Math.trunc(floorState.turnTotal))
-  const previous = floorState.previousSpeakers.map(name => sanitizeBlackboardText(name, 80)).filter(name => name !== '')
-  const upcoming = floorState.upcomingSpeakers.map(name => sanitizeBlackboardText(name, 80)).filter(name => name !== '')
+  const names = (list: readonly string[]): string[] =>
+    list.map(name => sanitizeBlackboardText(name, 80)).filter(name => name !== '')
+  if (floorState.returned !== undefined) {
+    return [
+      '<floor_control>',
+      'The teammates you handed work to have finished. Their replies are in <room_blackboard>.',
+      ...floorState.returned.map(item => `- ${sanitizeBlackboardText(item.name, 80)}: ${RETURN_OUTCOMES[item.outcome]}`),
+      'Use their results, say what is missing, and report the combined result. Do not ask them again for work they already did.',
+      '</floor_control>',
+    ]
+  }
+  const previous = names(floorState.previousSpeakers)
+  const concurrent = names(floorState.concurrentSpeakers ?? [])
+  const upcoming = names(floorState.upcomingSpeakers)
   const lines: string[] = [
     '<floor_control>',
-    `Speaker ${pos} of ${total} in this group turn.`,
+    `You are agent ${pos} of ${total} in this group turn.`,
   ]
   if (previous.length > 0) {
-    lines.push(`Already spoke earlier in this round: ${previous.join(', ')}.`)
-    lines.push('Read their freshly posted replies in <room_blackboard>. NEVER repeat points they already covered — build on, verify, refine, or respectfully challenge them by name.')
+    lines.push(`Already replied earlier in this round: ${previous.join(', ')}.`)
+    lines.push('Read their replies in <room_blackboard>. NEVER repeat points they already covered — build on, verify, refine, or respectfully challenge them by name.')
+  }
+  if (concurrent.length > 0) {
+    lines.push(`Working at the same time as you: ${concurrent.join(', ')}.`)
+    lines.push('You cannot see their replies until they finish. Cover your own part and do not wait for them.')
   }
   if (upcoming.length > 0) {
-    lines.push(`Queued to speak after you: ${upcoming.join(', ')}.`)
-    lines.push('Stay concise and leave room for upcoming teammates unless you directly own a specific question.')
+    lines.push(`Queued to start after you: ${upcoming.join(', ')}.`)
+    lines.push('Stay concise and leave room for them unless you directly own a specific question.')
   }
-  if (floorState.allowPass === true && pos > 1) {
-    lines.push('If earlier speakers already completely answered the user and you have nothing distinct to add, output ONLY (pass) and nothing else.')
+  if (floorState.allowPass === true) {
+    lines.push('If earlier replies already completely answered the user and you have nothing distinct to add, output ONLY (pass) and nothing else.')
+  }
+  if (floorState.handedOverBy !== undefined) {
+    lines.push(`When you finish, the results go back to ${sanitizeBlackboardText(floorState.handedOverBy, 80)}, who handed this work to you.`)
   }
   if (floorState.isFinalTurn === true && total >= 2) {
     lines.push('You are the final speaker in this sequence: after contributing your own distinct point, briefly tie together any open threads.')

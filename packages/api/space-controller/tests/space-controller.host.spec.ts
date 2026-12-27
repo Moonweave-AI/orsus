@@ -1636,6 +1636,8 @@ it('browses and edits linked sources without materializing pages and rejects sta
   ])
   expect((await controller.browseProject({ ...request, relativePath: 'nested' })).entries)
     .toMatchObject([{ relativePath: 'nested/inside.txt', kind: 'file' }])
+  await expect(controller.browseProject({ ...request, relativePath: 'gone' }))
+    .rejects.toMatchObject({ code: 'space-project/invalid-path', details: { reason: 'missing' } })
   const source = { ...request, relativePath: 'notes.md' }
   const loaded = await controller.readProject(source)
   expect(loaded).toMatchObject({ writable: true, body: { kind: 'text', text: 'Initial source' } })

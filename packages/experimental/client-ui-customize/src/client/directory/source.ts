@@ -11,12 +11,13 @@ import type {
   ConnectInput, ConnectionChange, ConnectionView, ReceiptView, SelectionTarget,
 } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { LiveViewsRemote } from '../app-views/index.ts'
+import { SharedDirectory, type DirectoryChanges } from './shared-directory.ts'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** The Remote namespace as the browser calls it: the abort signal is optional and failures are answers. */
-export type IntegrationsClientRemote = {
-  readonly [K in keyof IntegrationsRemote]: IntegrationsRemote[K] extends (signal: AbortSignal) => Promise<infer R>
+export type IntegrationsClientRemote = DirectoryChanges & {
+  readonly [K in Exclude<keyof IntegrationsRemote, 'changes'>]: IntegrationsRemote[K] extends (signal: AbortSignal) => Promise<infer R>
     ? (signal?: AbortSignal) => Promise<RemoteResult<R>>
     : IntegrationsRemote[K] extends (request: infer A, signal: AbortSignal) => Promise<infer R>
       ? (request: A, signal?: AbortSignal) => Promise<RemoteResult<R>>
@@ -113,8 +114,9 @@ export class IntegrationsSource implements AppsCommands {
 
   /**
    * @param remote - the mounted `integrations` namespace.
+   * @param shared - the directory reads this source joins.
    */
-  constructor(private readonly remote: IntegrationsClientRemote) {}
+  constructor(private readonly remote: IntegrationsClientRemote, private readonly shared = new SharedDirectory()) {}
 
   /** Stop: later answers change nothing. */
   dispose(): void {
@@ -124,7 +126,8 @@ export class IntegrationsSource implements AppsCommands {
   /** Read the directory; only the newest read is kept. */
   async reload(): Promise<void> {
     const turn = ++this.latest
-    const answer = await this.settle(() => this.remote.directory(this.lifetime.signal))
+    // The read is shared, so disposing this source must not cancel it for the other readers.
+    const answer = await this.settle(() => this.shared.read(() => this.remote.directory()))
     if (turn !== this.latest || this.lifetime.signal.aborted) return
     const { data } = this.store.getSnapshot()
     this.store.set(answer.ok
@@ -154,7 +157,10 @@ export class IntegrationsSource implements AppsCommands {
 
   async signInState(flow: string): Promise<AppsOutcome<SignInState>> {
     const answer = await this.settle(() => this.remote.signInState({ flow }, this.lifetime.signal))
-    if (answer.ok && answer.value.status === 'connected') await this.reload()
+    if (answer.ok && answer.value.status === 'connected') {
+      this.shared.invalidate()
+      await this.reload()
+    }
     return answer
   }
 
@@ -189,6 +195,7 @@ export class IntegrationsSource implements AppsCommands {
   /** A change reads the directory again, also when it failed: the Host may have marked the connection. */
   private async change<T>(call: () => Promise<RemoteResult<T>>): Promise<AppsOutcome<T>> {
     const answer = await this.settle(call)
+    this.shared.invalidate()
     await this.reload()
     return answer
   }

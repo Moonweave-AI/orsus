@@ -14,6 +14,12 @@ export type StorageErrorCode =
   | 'malformed-medium'
   | 'commit-uncertain'
   | 'closed'
+  /** Another process keeps the medium locked beyond the configured waiting time. */
+  | 'busy'
+  /** The medium cannot be read as what it should be, for example a zero-filled file. */
+  | 'damaged'
+  /** Another program owns the medium for as long as it runs. */
+  | 'in-use'
 
 /**
  * Error thrown by the hub and by backend implementations. The `code` is the

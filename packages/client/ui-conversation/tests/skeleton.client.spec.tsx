@@ -687,6 +687,36 @@ describe('ConversationRoot resident composer', () => {
     expect(seat?.contains(fallback)).toBe(true)
   })
 
+  it('marks the composer seat and the scrollport with what their styles depend on', async () => {
+    const b = mount(sessionSnapshotOf())
+    const seat = b.view.container.querySelector('[data-composer-seat]') as HTMLElement
+    const scrollport = b.view.container.querySelector('[data-conversation-scroll]') as HTMLElement
+    const area = scrollport.querySelector('[class*="viewArea"]') as HTMLElement
+    const marks = () => [
+      seat.hasAttribute('data-approval-open'), seat.hasAttribute('data-trigger-open'),
+      scrollport.hasAttribute('data-full-height-view'),
+    ]
+    expect(marks()).toEqual([false, false, false])
+    const approval = document.createElement('div')
+    approval.setAttribute('data-approval-key', 'a')
+    const menu = document.createElement('div')
+    menu.setAttribute('data-trigger-menu', '')
+    const anchor = document.createElement('div')
+    anchor.setAttribute('data-slot', 'conversation.view')
+    anchor.innerHTML = '<div data-conversation-full-height-view=""></div>'
+    await act(async () => {
+      seat.append(approval, menu)
+      area.append(anchor)
+    })
+    expect(marks()).toEqual([true, true, true])
+    await act(async () => {
+      approval.remove()
+      menu.remove()
+      anchor.remove()
+    })
+    expect(marks()).toEqual([false, false, false])
+  })
+
   it('hero phase: keeps the 2-deck session header and sidebar controls accessible while hiding chat view', () => {
     const b = mount(
       sessionSnapshotOf({ blank: true }),

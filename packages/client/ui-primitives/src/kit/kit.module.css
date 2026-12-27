@@ -273,7 +273,7 @@
 
 /* ===== Avatar ===== */
 
-.bot { display: block; line-height: 0; } .bot svg, .bot canvas { width: 100%; height: 100%; display: block; }
+.bot { display: block; line-height: 0; } .bot svg, .bot img, .bot canvas { width: 100%; height: 100%; display: block; }
 /* ===== Rows ===== */
 .list { display: flex; flex-direction: column; }
 .lrow { box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; margin: 0 -12px; border-radius: var(--dsw-radius-8); transition: background var(--dsw-dur-color); width: calc(100% + 24px); text-align: left; }
@@ -361,7 +361,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .popoverPortal { box-sizing: border-box; display: flex; flex-direction: column; max-height: min(440px, calc(100vh - 20px)); overflow-x: hidden; overflow-y: auto; }
 .popoverPortal:has(> .selList) { overflow: hidden; }
 /* The lead column exists to line rows up: a menu where no row has an icon or a check does not keep it. */
-:is(.popoverPortal, [role='menu']):not(:has(.menuLead:not(:empty))) .menuLead { display: none; }
+.popoverPortal:not(:has(.menuLead:not(:empty))) .menuLead { display: none; }
 .menuItem:focus, .menuItem:focus-visible { outline: none; box-shadow: none; }
 .menuItem:focus-visible { background: var(--dsw-state-hover); }
 
@@ -466,7 +466,13 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .prsWrap { position: relative; display: inline-grid; flex: none; } .prsRing { position: absolute; inset: -3px; border-radius: 32%; pointer-events: none; opacity: 0; }
 .prsRing[data-ring='sweep'], .prsRing[data-k='halo'], .prsRing[data-k='spin'] { opacity: 1; padding: 1.5px; background: conic-gradient(from 0deg, color-mix(in oklch, var(--pc) 15%, transparent), var(--pc)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: prs-spin 2.2s linear infinite; }
 .prsRing[data-ring='pulse'], .prsRing[data-ring='slow'], .prsRing[data-ring='shake'], .prsRing[data-ring='flash'] { opacity: 1; box-shadow: 0 0 0 1.5px var(--pc); }
-.prsRing[data-ring='pulse'] { animation: prs-halo 1.4s ease-out infinite; } .prsRing[data-ring='slow'] { animation: prs-halo 2.6s ease-out infinite; } .prsRing[data-ring='flash'] { animation: prs-halo .9s ease-out 2; } .prsRing[data-ring='shake'] { animation: prs-shake 2.4s ease-in-out infinite; }
+.prsRing[data-ring='pulse'], .prsRing[data-ring='slow'] { box-shadow: none; } .prsRing[data-ring='flash'] { animation: prs-halo .9s ease-out 2; } .prsRing[data-ring='shake'] { animation: prs-shake 2.4s ease-in-out infinite; }
+/* A lasting halo is a fading ring under a ripple, so it runs on the compositor alone. */
+.prsRing[data-ring='pulse']::before, .prsRing[data-ring='pulse']::after, .prsRing[data-ring='slow']::before, .prsRing[data-ring='slow']::after { content: ''; position: absolute; inset: 0; border-radius: inherit; animation: prs-fade 1.4s ease-out infinite; }
+.prsRing[data-ring='pulse']::before, .prsRing[data-ring='slow']::before { box-shadow: 0 0 0 1.5px var(--pc); }
+.prsRing[data-ring='pulse']::after, .prsRing[data-ring='slow']::after { box-shadow: 0 0 0 3px color-mix(in oklch, var(--pc) 45%, transparent); animation-name: prs-ripple; }
+.prsRing[data-ring='slow']::before, .prsRing[data-ring='slow']::after { animation-duration: 2.6s; }
+@keyframes prs-fade { to { opacity: 0; } } @keyframes prs-ripple { to { transform: scale(1.3); opacity: 0; } }
 .agav { position: relative; display: inline-grid; place-items: center; width: var(--s); height: var(--s); flex: none; flex-shrink: 0; transition: opacity .3s, filter .3s; }
 .agavTile { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 30%; background: var(--dsw-state-hover); }
 .agav[data-tinted='true'] .agavTile { background: color-mix(in oklch, var(--dsw-bg-elevated) 84%, var(--bot-accent, var(--dsw-state-hover))); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--bot-accent, var(--dsw-border-subtle)) 32%, transparent); }
@@ -483,7 +489,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
 @keyframes rx-nod { 0%, 100% { transform: none; } 30% { transform: translateY(3px) rotate(-3deg); } 60% { transform: translateY(0) rotate(0); } 80% { transform: translateY(2px); } }
 @keyframes rx-glance { 0%, 100% { transform: none; } 35%, 65% { transform: translateX(3px) rotate(4deg); } } @keyframes rx-shake { 0%, 100% { transform: none; } 15%, 55% { transform: translateX(-4px); } 35%, 75% { transform: translateX(4px); } }
 @keyframes rx-hop { 0% { transform: none; } 35% { transform: translateY(-7px) scaleY(1.06); } 70% { transform: translateY(0) scaleY(.94); } 100% { transform: none; } } @keyframes rx-tick { 50% { transform: scale(1.06); } }
-@media (prefers-reduced-motion: reduce) { .prsDot, .prsRing, .agavTile { animation: none !important; } .prsDot[data-ring='sweep'] { background: var(--pc); } .prsRing[data-ring='sweep'] { background: var(--pc); } }
+@media (prefers-reduced-motion: reduce) { .prsDot, .prsRing, .agavTile { animation: none !important; } .prsRing::before { animation: none !important; } .prsRing::after { display: none; } .prsDot[data-ring='sweep'] { background: var(--pc); } .prsRing[data-ring='sweep'] { background: var(--pc); } }
 .mono { font-family: var(--dsw-font-family-code); }
 
 /* Menus and fields */
@@ -631,7 +637,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .ovp { top: var(--ovp-top, 0px); }
 .ovp[data-docked='true'] { top: 0; }
 /* A narrow page shows the panel below the list it belongs to. The repeated class outranks a page's own panel styles. */
-:has(> .ovp[data-compact='true']) { flex-direction: column; }
+[data-ovp-stacked][data-ovp-stacked] { flex-direction: column; }
 .ovp.ovp[data-compact='true'] { position: relative; inset: auto; flex: 0 0 50%; max-width: 100%; min-height: 0; border: 0; border-block-start: 1px solid var(--dsw-border-subtle); border-radius: 0; box-shadow: none; }
 .ovp[data-compact='true'] > .rz, .ovp[data-compact='true'] > * > [role='separator'][aria-orientation='vertical'] { display: none; }
 .ovp[data-docked='true'], .ovp[data-compact='true'] { animation: fade-in var(--dsw-dur-move-fast) var(--dsw-ease-out); }

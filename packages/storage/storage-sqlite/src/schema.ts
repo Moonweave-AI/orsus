@@ -10,8 +10,9 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { chmod, copyFile, mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, open, readFile, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { StorageError, UNIT_NAME_RE } from '@moonweaveai/orsus-storage'
 
 /**
@@ -49,6 +50,23 @@ export interface OpenDatabaseOptions {
   readonly targetVersion?: number
   /** Ordered migration registry; defaults to {@link STORAGE_SQLITE_MIGRATIONS}. */
   readonly migrations?: readonly StorageSqliteMigration[]
+  /** How long every connection waits for another connection's lock; defaults to {@link DEFAULT_BUSY_TIMEOUT_MS}. */
+  readonly busyTimeoutMs?: number
+}
+
+/** Lock waiting time of a connection whose caller states none. */
+export const DEFAULT_BUSY_TIMEOUT_MS = 5_000
+
+/** Open one connection that waits for another connection's lock instead of failing at once. */
+function connect(path: string, busyTimeoutMs: number): DatabaseSync {
+  const db = new DatabaseSync(path)
+  try {
+    db.exec(`PRAGMA busy_timeout = ${String(Math.trunc(busyTimeoutMs))}`)
+  } catch (error) {
+    db.close()
+    throw error
+  }
+  return db
 }
 
 /**
@@ -109,7 +127,7 @@ async function atomicCopyFile(source: string, destination: string): Promise<void
   try {
     await copyFile(source, tempPath)
     if (process.platform !== 'win32') await chmod(tempPath, 0o600)
-    await rename(tempPath, destination)
+    await renameWithRetry(tempPath, destination)
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined)
     throw error
@@ -285,9 +303,9 @@ function stampMigrationMarker(db: DatabaseSync, marker: string): void {
 }
 
 /** Best-effort WAL checkpoint so sibling database reads observe all committed WAL frames. */
-function tryCheckpointDatabase(databasePath: string): boolean {
+function tryCheckpointDatabase(databasePath: string, busyTimeoutMs: number): boolean {
   try {
-    const handle = new DatabaseSync(databasePath)
+    const handle = connect(databasePath, busyTimeoutMs)
     try {
       handle.exec('PRAGMA wal_checkpoint(TRUNCATE)')
       return true
@@ -304,7 +322,7 @@ function tryCheckpointDatabase(databasePath: string): boolean {
  * Migrate a populated sibling `cantilune.sqlite` or `dsh.sqlite` into a missing `orsus.sqlite` before opening it.
  * Checkpoints any active WAL frames first so all committed data travels intact; preserves the legacy file as backup.
  */
-async function migrateLegacyCantiluneDatabase(actual: string): Promise<void> {
+async function migrateLegacyCantiluneDatabase(actual: string, busyTimeoutMs: number): Promise<void> {
   if (basename(actual) !== 'orsus.sqlite' || existsSync(actual)) return
   const storageDir = dirname(actual)
   for (const siblingName of LEGACY_SQLITE_SIBLINGS) {
@@ -312,7 +330,7 @@ async function migrateLegacyCantiluneDatabase(actual: string): Promise<void> {
     if (!existsSync(legacyPath)) continue
     const legacyStat = await stat(legacyPath)
     if (legacyStat.size === 0) continue
-    const checkpointed = tryCheckpointDatabase(legacyPath)
+    const checkpointed = tryCheckpointDatabase(legacyPath, busyTimeoutMs)
     await atomicCopyFile(legacyPath, actual)
     if (!checkpointed) {
       const legacyWal = `${legacyPath}-wal`
@@ -409,7 +427,7 @@ function siblingHasMissingRows(
  * Runs at most once per sibling `(size, mtimeMs)` watermark recorded in `schema_migrations`, creates
  * `<actual>.pre-merge.bak` before writing when missing rows exist, and never overwrites existing primary keys.
  */
-async function mergeLegacySiblingDatabases(actual: string, db: DatabaseSync): Promise<void> {
+async function mergeLegacySiblingDatabases(actual: string, db: DatabaseSync, busyTimeoutMs: number): Promise<void> {
   if (basename(actual) !== 'orsus.sqlite') return
   const storageDir = dirname(actual)
   for (const siblingName of LEGACY_SQLITE_SIBLINGS) {
@@ -420,7 +438,7 @@ async function mergeLegacySiblingDatabases(actual: string, db: DatabaseSync): Pr
     const marker = `legacy-sqlite-merge:${siblingName}:${String(legacyStat.size)}:${String(Math.trunc(legacyStat.mtimeMs))}`
     if (hasMigrationMarker(db, marker)) continue
 
-    tryCheckpointDatabase(legacyPath)
+    tryCheckpointDatabase(legacyPath, busyTimeoutMs)
     let attached = false
     try {
       db.prepare('ATTACH DATABASE ? AS legacy_merge').run(legacyPath)
@@ -823,13 +841,14 @@ export async function openDatabase(
 ): Promise<DatabaseSync> {
   const targetVersion = options.targetVersion ?? STORAGE_SQLITE_SCHEMA_VERSION
   const migrations = options.migrations ?? STORAGE_SQLITE_MIGRATIONS
+  const busyTimeoutMs = options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS
   const actual = path === ':memory:' ? path : resolve(path)
   if (actual !== ':memory:') {
     await mkdir(dirname(actual), { recursive: true, mode: 0o700 })
-    await migrateLegacyCantiluneDatabase(actual)
+    await migrateLegacyCantiluneDatabase(actual, busyTimeoutMs)
     await createDatabaseFile(actual)
   }
-  let db = new DatabaseSync(actual)
+  let db = connect(actual, busyTimeoutMs)
   let backupPath: string | undefined
   let onDisk: number
   try {
@@ -853,7 +872,7 @@ export async function openDatabase(
         db.exec(`PRAGMA user_version = ${String(targetVersion)}`)
       }
       if (actual !== ':memory:' && basename(actual) === 'orsus.sqlite' && targetVersion >= 2) {
-        await mergeLegacySiblingDatabases(actual, db)
+        await mergeLegacySiblingDatabases(actual, db, busyTimeoutMs)
         await importLegacyJsonStorages(dirname(actual), db)
         reconcileWorkspaceUnitInvariants(db)
       }
@@ -869,7 +888,7 @@ export async function openDatabase(
       db.close()
       backupPath = preMigrationBackupPath(actual, onDisk)
       await atomicCopyFile(actual, backupPath)
-      db = new DatabaseSync(actual)
+      db = connect(actual, busyTimeoutMs)
     }
     applyPragmas(db, journalMode)
     db.exec('BEGIN IMMEDIATE')
@@ -910,7 +929,7 @@ export async function openDatabase(
       )
     }
     if (actual !== ':memory:' && basename(actual) === 'orsus.sqlite' && targetVersion >= 2) {
-      await mergeLegacySiblingDatabases(actual, db)
+      await mergeLegacySiblingDatabases(actual, db, busyTimeoutMs)
       await importLegacyJsonStorages(dirname(actual), db)
       reconcileWorkspaceUnitInvariants(db)
     }

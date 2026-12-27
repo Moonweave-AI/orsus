@@ -70,6 +70,7 @@ kind: "package-reference"
 |---|---|
 | [`src/client/index.ts`](src/client/index.ts) | 注册面板、设置分区、侧栏入口、面包屑和 `ctx.pluginNavigation` |
 | [`src/client/controller.ts`](src/client/controller.ts) | 基于存储的自定义页模型和命令 |
+| [`src/client/directory/shared-directory.ts`](src/client/directory/shared-directory.ts) | 插件各部分共用的一次 `integrations.directory` 读取，在 Host 报告变化期间保留结果 |
 | [`src/client/settings-controller.ts`](src/client/settings-controller.ts) | 基于存储的设置页模型和命令 |
 | [`src/client/Customize.tsx`](src/client/Customize.tsx) | 插件页：标签、搜索、筛选、地址和对话框 |
 | [`src/client/directory/`](src/client/directory) | 应用标签、应用页面、连接对话框、设置 › 应用，以及 `integrations` 数据源 |
@@ -78,9 +79,12 @@ kind: "package-reference"
 | [`src/client/Automations.tsx`](src/client/Automations.tsx) | 自动化页 |
 | [`src/client/automations/`](src/client/automations) | 带模板和智能体草稿的创建页、规则页、运行记录与 Webhook 密钥 |
 | [`src/client/reminders.ts`](src/client/reminders.ts) | 从 Schedule Remote 读取的会话提醒 |
+| [`src/client/BrandAppMark.tsx`](src/client/BrandAppMark.tsx) | 应用标志：来自 `brand-artwork.json` 和 `brand-ink-marks.tsx` 的绘图，其余用 `client-ui-primitives` 的 `AppMark` |
 | [`src/client/InternetInstallDialog.tsx`](src/client/InternetInstallDialog.tsx) | 从互联网添加和添加插件市场对话框 |
 | [`src/client/types.ts`](src/client/types.ts) | 合并进 `WorkspaceKinds` 的实体类型 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 中英文文案 |
+
+应用或目录条目的 `mark` 指明其标志。`simple-icons` 没有的标志，是按厂商公开的标志自行绘制的矢量图，使用 24 单位网格，不含文字元素、脚本或外部链接。原本为黑色的标志采用文字颜色，因此在深色模式下仍然可见。没有标志的标准沿用 `generic:*` 符号。这些标志用于识别产品，归各自所有者所有。
 
 </details>
 

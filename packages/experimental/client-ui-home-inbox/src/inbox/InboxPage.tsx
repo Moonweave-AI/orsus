@@ -386,6 +386,7 @@ export function InboxPage(props: InboxPageProps) {
                       title={<Highlight text={item.title} needle={needle} />}
                       subtitle={`${personName(byId, item.agent, t)} · ${kindLabel(item.kind, t)}`}
                       meta={<span data-inbox-meta="">{snoozed && item.snoozedUntil !== undefined ? reminderLabel(item.snoozedUntil, locale) : agoLabel(item.at, now, t)}</span>}
+                      badgesClassName={css.rowBadges}
                       badges={
                         <span data-inbox-badges="">
                           {item.status === 'open' && risk !== undefined && risk !== 'low' && <span className={css.st} data-v={RISK_TONE[risk]}>{riskLabel(risk, t)}</span>}

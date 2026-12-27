@@ -7,7 +7,7 @@
  */
 
 import type { ChatNotice, ChatTraceStep } from '@moonweaveai/orsus-experimental-space-chat/notice'
-import type { ApprovalSource, InboxActivity, InboxRequest, InboxWording } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { ApprovalSource, InboxActivity, InboxRequest, InboxRiskMode, InboxWording } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
 /** Section of the Messages rail a group sits in for the viewing member. */
@@ -87,16 +87,42 @@ export interface GroupActiveWave {
   readonly updatedAt: number
 }
 
-/** Live sequential speaker-queue state projected onto a `group` entity. */
+/** Where one agent stands in the current round of a conversation. */
+export type RoundAgentPhase = 'queued' | 'starting' | 'running' | 'waiting-approval' | 'done' | 'failed' | 'stopped' | 'interrupted'
+
+/** Why an agent failed, was stopped or was interrupted: a stable code the page translates, never a raw error text. */
+export type RoundReason = 'person-stopped' | 'no-answer' | 'start-failed' | 'model-failed' | 'process-lost' | 'restarted' | 'not-allowed'
+
+/** One agent's turn in the current round. */
+export interface RoundAgentState {
+  readonly resident: string
+  readonly phase: RoundAgentPhase
+  /** Epoch milliseconds at which this phase began. */
+  readonly since: number
+  /** Session of the turn, once it exists. */
+  readonly sessionId?: string
+  /** Why it failed, was stopped or was interrupted. */
+  readonly reason?: RoundReason
+  /** The turn started without memory because recall did not answer in time. */
+  readonly withoutMemory?: boolean
+  /** What the delivery said when the turn could not start, for a person to act on. Not translated. */
+  readonly detail?: string
+}
+
+/** Live round of a conversation projected onto a `group` entity. */
 export interface GroupFloorQueue {
-  /** Resident id currently holding the floor, when one is actively running. */
+  /** First running agent of the round, when one is running. */
   readonly speaking?: string
-  /** 1-based position of the active speaker in the current round. */
+  /** 1-based position of the first active agent in the round. */
   readonly position: number
-  /** Total speakers scheduled in the current round. */
+  /** Total agents in the round. */
   readonly total: number
-  /** Ordered resident ids waiting to speak next after the current speaker finishes. */
+  /** Queued agents in the order they were named. */
   readonly waiting: readonly string[]
+  /** Every agent of the round in the order they were named; terminal phases stay until the next round starts. */
+  readonly agents: readonly RoundAgentState[]
+  /** Identity of the round, for stop, retry and continue. */
+  readonly round: string
 }
 
 /** Fields of the `group` kind: a direct message or a group, as the viewing member sees it. */
@@ -110,6 +136,10 @@ export interface GroupFields {
   readonly lead?: string
   /** Human member who leads the group. Groups only. */
   readonly humanLead?: string
+  /** Agents a message that mentions and names nobody reaches next, by the reply rule. Groups only. */
+  readonly nextRecipients?: readonly string[]
+  /** Session in which each agent answers here, by agent id; absent while none has one. */
+  readonly agentSessions?: Readonly<Record<string, string>>
   /** One-line outcome of the group. */
   readonly outcome?: string
   /** Person id of the creator. */
@@ -323,8 +353,13 @@ export interface InboxFields {
   readonly questions: readonly InboxQuestion[]
   /** Whether a question was answered, and what. */
   readonly answer?: { readonly text: string; readonly choice?: string }
-  /** Sandbox risk of an approval. */
-  readonly risk?: { readonly level: 'low' | 'medium' | 'high'; readonly note: string; readonly tier?: 0 | 1 | 2 | 3 }
+  /** Sandbox risk of an approval. `sandboxMode` is present when `note` is the fixed English sentence about that mode. */
+  readonly risk?: {
+    readonly level: 'low' | 'medium' | 'high'
+    readonly note: string
+    readonly sandboxMode?: InboxRiskMode
+    readonly tier?: 0 | 1 | 2 | 3
+  }
   /** The tool call an approval decides. */
   readonly toolCall?: {
     readonly toolName: string

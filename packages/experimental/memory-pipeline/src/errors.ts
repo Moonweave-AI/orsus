@@ -6,6 +6,12 @@
 
 import { EmbeddedMemoryError, type EmbeddedMemoryErrorCode } from '@moonweaveai/orsus-experimental-memory-embedded'
 
+/** Value of `details.reason` on the failure raised while memory's hourly model limit is used up. */
+export const HOURLY_LIMIT_REASON = 'memory_hourly_limit'
+
+/** Value of `details.reason` on the failure of a model call whose recall was cancelled or ran out of time. */
+export const RECALL_ENDED_REASON = 'memory_recall_ended'
+
 /** Exhaustive machine-readable failure codes mapped to HTTP statuses in Section 20.2. */
 export type MemoryPipelineErrorCode =
   | 'INVALID_REQUEST'
@@ -104,6 +110,7 @@ const PIPELINE_CODE_BY_EMBEDDED_CODE: Readonly<Record<EmbeddedMemoryErrorCode, M
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   FORBIDDEN: 'FORBIDDEN_SCOPE',
   NOT_FOUND: 'NOT_FOUND',
+  STORAGE_UNAVAILABLE: 'DEPENDENCY_UNAVAILABLE',
 }
 
 /** Serialized error envelope returned over the HTTP REST API. */

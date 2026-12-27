@@ -8,6 +8,7 @@ import { ArchiveRestore, ChevronRight, ChevronsDownUp, Columns2, Copy, CopyPlus,
 import { ancestors, pathStr, type FNode } from './data.ts'
 import { extractTransferEntries, FilesTrash, FileVersionsDialog, hasExternalFiles, useMountFolder, useProblemText, type ImportEntry } from './Extra.tsx'
 import { FIcon, copyText } from './parts.tsx'
+import { syncFiles } from './sync.ts'
 import { type DeleteBindings, type FsState, createNode, deleteNode, restoreNode, duplicateNode, nameProblem, undoDelete, isDirty, moveNode, openFileOp, openRight, openTab, renameNode, setFsState, tabOf, useFs, useOpenDirs, useWb } from './store.ts'
 import { isComposingKey, formatUiPrimitiveText } from '@moonweaveai/orsus-client-ui-primitives'
 
@@ -117,6 +118,16 @@ export function FilesExplorer({ panelActive = true, onOpened, onRequestImport, o
   const mountFolder = useMountFolder()
   const spaceKey = currentSpaceId()
   useEffect(() => { setFsState({ tree: true }); return () => { setFsState({ tree: false }) } }, [])
+  // A skipped folder is read each time it is opened.
+  const read = useRef(new Set<string>())
+  useEffect(() => {
+    for (const id of read.current) if (!open.has(id)) read.current.delete(id)
+    for (const node of s.fs) {
+      if (!node.unwalked || node.kind !== 'folder' || !open.has(node.id) || read.current.has(node.id)) continue
+      read.current.add(node.id)
+      void syncFiles({ folder: node.id })
+    }
+  }, [open, s.fs])
   const go = () => { runtime().openFilesPage(); onOpened?.() }
 
   const { byId, childrenByParent } = useMemo(() => {
@@ -346,7 +357,7 @@ export function FilesExplorer({ panelActive = true, onOpened, onRequestImport, o
         ...news,
         ...(canMount ? [{ id: 'mount', label: t('mountFolder'), icon: FolderSymlink, disabled: s.role === 'viewer', onSelect: () => { void mountFolder() } } as MenuEntry] : []),
         { type: 'sep' },
-        { id: 'refresh', label: t('refreshFiles'), icon: RefreshCw, onSelect: () => { void rt.ws.act('syncFiles', {}) } },
+        { id: 'refresh', label: t('refreshFiles'), icon: RefreshCw, onSelect: () => { void syncFiles({ asked: true }) } },
         { id: 'collapse', label: t('collapseAll'), icon: ChevronsDownUp, onSelect: () => { setDirs([]) } },
         { id: 'trash', label: t('recentlyDeleted'), icon: ArchiveRestore, onSelect: () => setFsState({ dlg: { kind: 'trash', id: '' } }) },
       ]
@@ -502,6 +513,7 @@ export function FilesExplorer({ panelActive = true, onOpened, onRequestImport, o
           {!hasArrow && <span className={k('tree-gap')} aria-hidden="true" />}
           <FIcon file={n} open={isOpen} />
           {editing ? input(n.name, (v, restore) => { commitRename(v, n.id, restore) }, undefined, (v) => { const p = nameProblem(s.fs, n.parent, v, n.id); return p ? ptext(p) : null }) : <span className={k('grow trunc')}>{n.name}</span>}
+          {folder && n.unwalked && !editing && <span className={k('t-ui c2')} title={t('skippedFolder')}>{t('skippedMark')}</span>}
           {!editing && isDirty(s, n.id) && <span className={k('fl-dot fl-tr-dot')} role="img" aria-label={t('unsaved')} />}
           {showGuides && Array.from({ length: depth }, (_, lv) => (
             <i key={lv} aria-hidden="true" className={k('fl-tr-guide')} style={{ left: BASE_INDENT_PX + GUIDE_OFFSET_PX + lv * LEVEL_INDENT_PX }} />

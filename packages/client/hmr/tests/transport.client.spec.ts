@@ -1,127 +1,109 @@
-/** Web transport delegates module and entry changes to the page-owned controller. */
+/** The page follows the graph through forwarded events and one short read per change. */
 import { Context } from '@moonweaveai/cordis'
 import type { ClientModuleLoader } from '@moonweaveai/orsus-client-modules/client'
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
-/** Provide the module system face this transport drives: its entry controller's sync and reload. */
-function provideModules(ctx: Context, sync: (...args: never[]) => unknown, reload: (...args: never[]) => unknown): void {
-  ctx.provide('modules', { entries: { sync, reload } } as unknown as ClientModuleLoader)
+interface Options {
+  interactions?: 'answer' | 'passive'
+  connected?: boolean
+  fetch?: ((input: string, init: RequestInit) => Promise<Response>) | null
 }
 
-it('forwards full graphs and rebuilt frames, contains wire errors and closes its EventSource', async () => {
+async function mount(options: Options = {}) {
   const ctx = new Context()
-  const sync = vi.fn(async () => {})
+  const sync = vi.fn(async (_graph: unknown) => {})
   const reload = vi.fn(async () => {})
-  provideModules(ctx, sync, reload)
-  const warnings = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
-  const errors = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
-  let receive!: (event: { data: string }) => void
-  const close = vi.fn()
-  vi.stubGlobal('EventSource', class {
-    close = close
-    addEventListener(_name: string, listener: typeof receive) { receive = listener }
-  })
-  const fiber = ctx.plugin({ apply, inject })
-  try {
-    await fiber.await()
-    const graph = { rev: 'r', entries: [], batches: [] }
-    receive({ data: JSON.stringify({ type: 'graph', graph }) })
-    receive({ data: JSON.stringify({ type: 'rebuilt', id: 'a', rev: 'r1' }) })
-    await vi.waitFor(() => { expect(sync).toHaveBeenCalledWith(graph) })
-    expect(reload).toHaveBeenCalledWith('a', 'r1')
-    receive({ data: '{' })
-    receive({ data: JSON.stringify({ type: 'graph', graph: null }) })
-    receive({ data: JSON.stringify({ type: 'future' }) })
-    expect(warnings).toHaveBeenCalledTimes(2)
-    sync.mockRejectedValueOnce(new Error('invalid graph'))
-    receive({ data: JSON.stringify({ type: 'graph', graph: {} }) })
-    await vi.waitFor(() => { expect(errors).toHaveBeenCalledWith(expect.objectContaining({ message: 'invalid graph' })) })
-  } finally {
-    await fiber.dispose()
-    await ctx.fiber.dispose()
-  }
-  expect(close).toHaveBeenCalledOnce()
-})
-
-it('reads the event stream through the page transport when the shell provides one', async () => {
-  const ctx = new Context()
-  const sync = vi.fn(async () => {})
-  const reload = vi.fn(async () => {})
-  provideModules(ctx, sync, reload)
-  const graph = { rev: 'r', entries: [], batches: [] }
-  const encoder = new TextEncoder()
-  let signal: AbortSignal | undefined
-  const fetch = vi.fn((_input: string, init: RequestInit) => {
-    signal = init.signal ?? undefined
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode(': connected\n\n'))
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'graph', graph })}\n\n`))
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'rebuilt', id: 'a', rev: 'r1' })}\n\n`))
-        // The tunnel ends the body when the caller aborts.
-        init.signal?.addEventListener('abort', () => { controller.close() })
-      },
-    })
-    return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }))
-  })
-  vi.stubGlobal('__ORSUS_TRANSPORT__', { fetch })
+  const fetch = options.fetch === undefined
+    ? vi.fn(async () => Response.json({ rev: 'r' }))
+    : options.fetch
+  const listeners = new Map<string, (...args: unknown[]) => void>()
   const eventSource = vi.fn()
   vi.stubGlobal('EventSource', eventSource)
+  ctx.provide('modules', { entries: { sync, reload } } as unknown as ClientModuleLoader)
+  ctx.provide('connection', {
+    interactions: options.interactions ?? 'answer',
+    generation: { getSnapshot: () => options.connected === true ? {} : undefined },
+    ...fetch === null ? {} : { http: { fetch } },
+  } as never)
+  ctx.provide('remote', {
+    $on: (event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener)
+      return () => {}
+    },
+  } as never)
   const errors = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
-  const fiber = ctx.plugin({ apply, inject })
-  try {
-    await fiber.await()
-    await vi.waitFor(() => { expect(sync).toHaveBeenCalledWith(graph) })
-    await vi.waitFor(() => { expect(reload).toHaveBeenCalledWith('a', 'r1') })
-    expect(fetch).toHaveBeenCalledWith('plugins/events', expect.objectContaining({ method: 'GET' }))
-    expect(eventSource).not.toHaveBeenCalled()
-    expect(signal?.aborted).toBe(false)
-  } finally {
-    await fiber.dispose()
-    await ctx.fiber.dispose()
-  }
-  expect(signal?.aborted).toBe(true)
-  await Promise.resolve()
-  expect(errors).not.toHaveBeenCalled()
-})
-
-it.each([
-  ['a refused stream', () => new Response('missing', { status: 404 }), 'plugins/events answered 404'],
-  ['a stream without a body', () => new Response(null, { status: 200 }), 'plugins/events answered 200'],
-  ['a stream that ends while the plugin runs', () => new Response(': connected\n\n', { status: 200 }), 'plugins/events closed'],
-])('reports %s on the page transport', async (_label, respond, message) => {
-  const ctx = new Context()
-  provideModules(ctx, vi.fn(), vi.fn())
-  const errors = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
-  vi.stubGlobal('__ORSUS_TRANSPORT__', { fetch: () => Promise.resolve(respond()) })
-  const fiber = ctx.plugin({ apply, inject })
-  try {
-    await fiber.await()
-    await vi.waitFor(() => {
-      expect(errors).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining(message) as string }))
-    })
-  } finally {
-    await fiber.dispose()
-    await ctx.fiber.dispose()
-  }
-})
-
-it('stays silent when disposal aborts a page-transport request in flight', async () => {
-  const ctx = new Context()
-  provideModules(ctx, vi.fn(), vi.fn())
-  const errors = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
-  const fetch = vi.fn((_input: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
-    init.signal?.addEventListener('abort', () => { reject(new DOMException('aborted', 'AbortError')) })
-  }))
-  vi.stubGlobal('__ORSUS_TRANSPORT__', { fetch })
   const fiber = ctx.plugin({ apply, inject })
   await fiber.await()
-  await vi.waitFor(() => { expect(fetch).toHaveBeenCalledOnce() })
-  await fiber.dispose()
-  await ctx.fiber.dispose()
-  await Promise.resolve()
-  expect(errors).not.toHaveBeenCalled()
+  return { ctx, fiber, sync, reload, fetch, listeners, errors, eventSource }
+}
+
+it('reads the graph after each connection and change, and reloads rebuilt bundles, holding no request open', async () => {
+  const page = await mount()
+  expect(page.fetch).not.toHaveBeenCalled()
+  page.ctx.emit('connection/reset')
+  await vi.waitFor(() => { expect(page.sync).toHaveBeenCalledWith({ rev: 'r' }) })
+  expect(page.fetch).toHaveBeenCalledWith('api/plugins/graph', expect.objectContaining({ method: 'GET' }))
+  page.listeners.get('client-hmr/graph-changed')!()
+  await vi.waitFor(() => { expect(page.sync).toHaveBeenCalledTimes(2) })
+  page.listeners.get('client-hmr/rebuilt')!('a', 'r1')
+  expect(page.reload).toHaveBeenCalledWith('a', 'r1')
+  expect(page.eventSource).not.toHaveBeenCalled()
+  await page.fiber.dispose()
+})
+
+it('turns changes during a read into one more read and applies only the newest answer', async () => {
+  const answers: ((response: Response) => void)[] = []
+  const fetch = vi.fn(() => new Promise<Response>((resolve) => { answers.push(resolve) }))
+  const page = await mount({ connected: true, fetch })
+  const changed = page.listeners.get('client-hmr/graph-changed')!
+  changed()
+  changed()
+  changed()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  answers[0]!(Response.json({ rev: 'old' }))
+  await vi.waitFor(() => { expect(fetch).toHaveBeenCalledTimes(2) })
+  answers[1]!(Response.json({ rev: 'new' }))
+  await vi.waitFor(() => { expect(page.sync).toHaveBeenCalledWith({ rev: 'new' }) })
+  expect(page.sync).toHaveBeenCalledTimes(1)
+  await page.fiber.dispose()
+})
+
+it('reads once on a page without an event stream, and not at all without an HTTP carrier', async () => {
+  const passive = await mount({ interactions: 'passive' })
+  await vi.waitFor(() => { expect(passive.sync).toHaveBeenCalledOnce() })
+  expect(passive.listeners.size).toBe(0)
+  await passive.fiber.dispose()
+  const worker = await mount({ connected: true, fetch: null })
+  await settle()
+  expect(worker.sync).not.toHaveBeenCalled()
+  await worker.fiber.dispose()
+})
+
+it('reports a refused read and reads again at the next change', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response('no', { status: 503 }))
+    .mockResolvedValue(Response.json({ rev: 'r' }))
+  const page = await mount({ connected: true, fetch })
+  await vi.waitFor(() => {
+    expect(page.errors).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('answered 503') as string }))
+  })
+  page.listeners.get('client-hmr/graph-changed')!()
+  await vi.waitFor(() => { expect(page.sync).toHaveBeenCalledOnce() })
+  await page.fiber.dispose()
+})
+
+it('aborts its read on disposal without reporting it', async () => {
+  let signal: AbortSignal | undefined
+  const fetch = vi.fn((_input: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    signal = init.signal ?? undefined
+    signal?.addEventListener('abort', () => { reject(new DOMException('aborted', 'AbortError')) })
+  }))
+  const page = await mount({ connected: true, fetch })
+  await page.fiber.dispose()
+  await settle()
+  expect(signal?.aborted).toBe(true)
+  expect(page.errors).not.toHaveBeenCalled()
 })

@@ -32,7 +32,7 @@ describe('pinned collapsible headers', () => {
 
   it('ranks the pinned compaction header above the code-block banner', () => {
     expect(
-      declarationsFrom(read('MessageItem.module.css'), '.compactionRow:has(.compactionBody) .compactionButton'),
+      declarationsFrom(read('MessageItem.module.css'), '.compactionRow[data-compaction-open] .compactionButton'),
     ).toEqual(expect.arrayContaining([
       'position: sticky',
       'top: 0',
@@ -57,14 +57,14 @@ describe('pinned collapsible headers', () => {
     expect(declarationsFrom(css, '.compactionButton')).toEqual(expect.arrayContaining([
       'height: var(--dsw-compaction-header-height)',
     ]))
-    expect(declarationsFrom(css, '.compactionBody :has(> [data-code-block-banner])')).toEqual(expect.arrayContaining([
+    expect(declarationsFrom(css, '.compactionBody :where(:global(.md-code-block)) > :not([data-code-block-content])')).toEqual(expect.arrayContaining([
       'top: var(--dsw-compaction-header-height)',
     ]))
   })
 
   it('keeps the pinned compaction header opaque under hover', () => {
     expect(
-      declarationsFrom(read('MessageItem.module.css'), '.compactionRow:has(.compactionBody) .compactionButton:hover'),
+      declarationsFrom(read('MessageItem.module.css'), '.compactionRow[data-compaction-open] .compactionButton:hover'),
     ).toEqual(expect.arrayContaining([
       // The hover layer is translucent, so the canvas stays under it to keep the pinned header opaque.
       'background: linear-gradient(var(--dsw-state-hover), var(--dsw-state-hover)), var(--dsw-bg-canvas)',

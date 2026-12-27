@@ -94,12 +94,23 @@ function stringField(record: Readonly<Record<string, unknown>>, key: string): st
   return typeof value === 'string' ? value : ''
 }
 
+function formatMatrixBody(content: z.infer<typeof EventContent>): string {
+  const body = content.body?.trim() ?? ''
+  const msgtype = content.msgtype ?? 'm.text'
+  if (msgtype === 'm.image') return body !== '' ? `[图片: ${body}]` : '[图片]'
+  if (msgtype === 'm.audio') return body !== '' ? `[语音: ${body}]` : '[语音]'
+  if (msgtype === 'm.video') return body !== '' ? `[视频: ${body}]` : '[视频]'
+  if (msgtype === 'm.file') return body !== '' ? `[文件: ${body}]` : '[文件]'
+  if (msgtype === 'm.location') return body !== '' ? `[位置: ${body}]` : '[位置]'
+  return body
+}
+
 function formatMessage(event: z.infer<typeof RoomEvent>) {
   return {
     eventId: event.event_id,
     sender: event.sender,
     type: event.content.msgtype ?? event.type,
-    body: clip(event.content.body),
+    body: clip(formatMatrixBody(event.content)),
     at: new Date(event.origin_server_ts).toISOString(),
   }
 }
@@ -250,14 +261,18 @@ const operations: readonly OperationDefinition[] = [
   operation({
     id: 'messages.send',
     title: { en: 'Send a message', zh: '发送消息' },
-    description: 'Send a plain text or notice message to a Matrix room, optionally replying to an earlier event. Returns the new event id.',
+    description: 'Send a plain text or notice message to a Matrix room (accepts `roomId`/`body` or `chat`/`text`), optionally replying to an earlier event. Returns the new event id.',
     effect: 'send',
     input: z.strictObject({
-      roomId,
-      body: z.string().min(1).describe('Plain text message body'),
+      roomId: roomId.optional(),
+      chat: roomId.optional().describe('Alias for roomId used by automated chat bridges'),
+      body: z.string().min(1).optional().describe('Plain text message body'),
+      text: z.string().min(1).optional().describe('Alias for body used by automated chat bridges'),
       msgtype: z.enum(['m.text', 'm.notice']).default('m.text').describe('Matrix message type: m.text or m.notice'),
       replyTo: eventId.optional().describe('Event id to reply to'),
-    }),
+    })
+      .refine(input => (input.roomId !== undefined || input.chat !== undefined) && (input.body !== undefined || input.text !== undefined), 'Provide roomId/chat and body/text')
+      .transform(input => ({ ...input, roomId: input.roomId ?? input.chat ?? '', body: input.body ?? input.text ?? '' })),
     preview: input => [
       `Send ${input.msgtype === 'm.notice' ? 'notice' : 'message'} to ${input.roomId}`,
       ...input.replyTo === undefined ? [] : [`Reply to: ${input.replyTo}`],
@@ -265,18 +280,20 @@ const operations: readonly OperationDefinition[] = [
       input.body,
     ].join('\n'),
     async run({ http }, input) {
+      const targetRoom = input.roomId
+      const contentBody = input.body
       const payload = {
         msgtype: input.msgtype,
-        body: input.body,
+        body: contentBody,
         ...input.replyTo === undefined ? {} : { 'm.relates_to': { 'm.in_reply_to': { event_id: input.replyTo } } },
       }
       const { event_id } = await http.json(EventIdResponse, {
         method: 'PUT',
         path: '_matrix/client/v3/rooms/{roomId}/send/{eventType}/{txnId}',
-        params: { roomId: input.roomId, eventType: 'm.room.message', txnId: randomUUID() },
+        params: { roomId: targetRoom, eventType: 'm.room.message', txnId: randomUUID() },
         json: payload,
       })
-      return { data: { roomId: input.roomId, eventId: event_id } }
+      return { data: { roomId: targetRoom, eventId: event_id } }
     },
   }),
   operation({
@@ -412,7 +429,7 @@ async function pollMatrix(
   for (const [joinedRoomId, room] of Object.entries(sync.rooms?.join ?? {})) {
     for (const item of room.timeline?.events ?? []) {
       if (item.type !== 'm.room.message') continue
-      const body = item.content.body ?? ''
+      const body = formatMatrixBody(item.content)
       const msgtype = item.content.msgtype ?? 'm.text'
       events.push({
         id: `message.received/${item.event_id}`,
@@ -421,7 +438,10 @@ async function pollMatrix(
         subject: joinedRoomId,
         at: item.origin_server_ts,
         actor: item.sender,
-        data: { roomId: joinedRoomId, eventId: item.event_id, sender: item.sender, body: clip(body), msgtype },
+        data: {
+          roomId: joinedRoomId, chat: joinedRoomId, eventId: item.event_id, sender: item.sender,
+          body: clip(body), text: clip(body), msgtype,
+        },
       })
     }
   }
@@ -486,8 +506,8 @@ export const matrix = defineApp({
   server: { kind: 'self-hosted', placeholder: 'https://matrix.example.com' },
   auth: [tokenAuth({
     help: {
-      en: 'Copy an access token for your account or bot from your Matrix client settings or homeserver administration and paste it here.',
-      zh: '从 Matrix 客户端设置或主服务器管理页面复制你的账户或机器人访问令牌并粘贴到这里。',
+      en: '1. Sign in to your Matrix homeserver (Element, Cinny, Synapse, Conduit).\n2. Open Settings -> Help & About -> Access Token (or create a bot account token) and paste it below.\n3. Orsus syncs all joined rooms, all message types (text, image, audio, video, file, location), and sends replies in real time.',
+      zh: '1. 登录你的 Matrix 服务器（Element、Synapse、Conduit 等）。\n2. 在「设置 -> 帮助与关于 -> 访问令牌」复制账号或机器人令牌并粘贴下方。\n3. Orsus 将实时同步全部房间、全类型消息（文字/图片/语音/视频/文件/位置）并支持自动回复。',
     },
   })],
   operations,

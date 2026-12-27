@@ -874,11 +874,12 @@ describe('MessageItem arms', () => {
       }}
       />,
     )
-    // Collapsed there is no body sibling, so the rule's `:has(.compactionBody)`
-    // gate never matches.
+    // The pinned-toggle rules select the row only while its summary is shown.
+    expect(view.container.querySelector('[data-compaction-open]')).toBeNull()
     expect(view.container.querySelector('[class*="compactionRow"] [class*="compactionBody"]')).toBeNull()
     fireEvent.click(view.getByRole('button', { name: /上下文已压缩/ }))
     expect(view.container.querySelector('[class*="compactionRow"] [class*="compactionBody"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-compaction-open]')).not.toBeNull()
   })
 
   it('a marker whose cited summary event fell outside the window is not expandable', () => {

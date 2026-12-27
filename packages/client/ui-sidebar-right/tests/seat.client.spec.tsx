@@ -612,6 +612,25 @@ describe('RightbarSeat presentation', () => {
     expect(h.frame.openRightbar).toHaveBeenCalledExactlyOnceWith(false)
   })
 
+  it('marks the body only while an expanded panel stands beside the page', async () => {
+    const h = await mountSeat()
+    const beside = () => document.body.hasAttribute('data-sidebar-right-beside')
+    h.open()
+    expect(beside()).toBe(true)
+    fireEvent.click(element(h.view.container, '[data-sidebar-right-mode]'))
+    expect(beside()).toBe(false)
+    act(() => { h.controller.toggleExpanded() })
+    expect(beside()).toBe(false)
+    act(() => { h.controller.toggleExpanded() })
+    expect(beside()).toBe(true)
+    h.view.update({ width: 420, below: true })
+    expect(beside()).toBe(false)
+    h.view.update({ width: 420, below: false })
+    expect(beside()).toBe(true)
+    await h.runtime.dispose()
+    expect(beside()).toBe(false)
+  })
+
   it('expands the bottom row with the presentation control and keeps the panel open', async () => {
     const h = await mountSeat({ below: true })
     h.open()

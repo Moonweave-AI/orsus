@@ -1,16 +1,65 @@
 /** A Windows proxy made reachable for an installation inside WSL2, with local stand-ins. */
-import { createServer as createHttpServer } from 'node:http'
+import { spawn } from 'node:child_process'
+import { createServer as createHttpServer, request } from 'node:http'
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net'
-import { expect, it, onTestFinished } from 'vitest'
-import { reachFromWsl, type WslShell } from '../src/wsl-proxy.ts'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { reachFromWsl, WslProxyError, type WslShell } from '../src/wsl-proxy.ts'
+import { openWslTunnel } from '../src/wsl-tunnel.ts'
 
-const shell = (loopbackReachable: boolean, gateway: string): WslShell => async argv => argv[0] === 'bash'
-  ? { code: loopbackReachable ? 0 : 1, output: '' }
-  : { code: 0, output: `${gateway}\n` }
+// What the reporter's machine printed: a Chinese notice from wsl.exe around the values of the distribution.
+const NOTICE = 'wsl: 检测到 localhost 代理配置，但未镜像到 WSL。NAT 模式下的 WSL 不支持 localhost 代理。\n'
+const ROUTE = 'default via 172.31.176.1 dev eth0 proto kernel\n'
+const ADDRESS = '2: eth0    inet 172.31.183.214/20 brd 172.31.191.255 scope global eth0\\       valid_lft forever\n'
+const adapter = (address: string) =>
+  [{ family: 'IPv4' as const, internal: false, address, netmask: '255.255.240.0', mac: '', cidr: null }]
+const ADAPTERS = {
+  'vEthernet (WSL (Hyper-V firewall))': adapter('172.31.176.1'),
+  Tailscale: adapter('100.101.102.103'),
+}
+
+interface Machine {
+  mode?: string
+  route?: string
+  address?: string
+  /** Addresses the distribution can connect to. */
+  reachable?: readonly string[]
+}
+
+/** The check that a request gets through the tunnel runs here with this computer's bash. */
+const bash = (script: string): Promise<number> => new Promise((resolve) => {
+  spawn('bash', ['-c', script], { stdio: 'ignore' }).on('close', (code) => { resolve(code ?? 1) })
+})
+
+function shell(machine: Machine, calls: string[] = []): WslShell {
+  return async (argv) => {
+    calls.push(argv.join(' '))
+    const say = (code: number, stdout: string) => ({ code, stdout, output: NOTICE + stdout })
+    if (argv[0] === 'wslinfo') return say(0, machine.mode === undefined ? '' : `${machine.mode}\n`)
+    if (argv[0] === 'timeout') {
+      if (argv.at(-1)?.startsWith('exec 3<>') === true) return say(await bash(argv.at(-1) ?? ''), '')
+      const address = /\/dev\/tcp\/(.+)\/\d+$/u.exec(argv.at(-1) ?? '')?.[1] ?? ''
+      return say(machine.reachable?.includes(address) === true ? 0 : 124, '')
+    }
+    return say(0, (argv.includes('route') ? machine.route : machine.address) ?? '')
+  }
+}
+
+// The listener script runs here with this computer's Python, as it runs inside the distribution.
+const start = (argv: readonly string[]) => spawn(argv[0] ?? '', argv.slice(1), { stdio: ['pipe', 'pipe', 'ignore'] })
+const noTunnel = () => spawn(process.execPath, ['-e', 'process.stdout.write("python3: not found\\n"); process.exitCode = 127'],
+  { stdio: ['pipe', 'pipe', 'ignore'] })
+/** A listener that fails as Python does: everything it says is on the error output. */
+const crashing = () => spawn(process.execPath, ['-e', `process.stderr.write('wsl: notice\\nTraceback (most recent call last):\\n'
+  + 'proxy http://ann:s3cret@127.0.0.1:9\\nOSError: [Errno 98] Address already in use\\n'); process.exitCode = 1`],
+{ stdio: ['pipe', 'pipe', 'pipe'] })
+const none = () => ({})
 
 it('passes a proxy on another computer and a mirrored loopback as they are', async () => {
-  for (const [proxy, mirrored] of [['http://proxy.example:8080', false], ['socks5h://127.0.0.1:1080', true]] as const) {
-    const reached = await reachFromWsl(proxy, shell(mirrored, ''))
+  const mirrored = { mode: 'mirrored', reachable: ['127.0.0.1'] }
+  for (const [proxy, machine] of [['http://proxy.example:8080', {}], ['socks5h://127.0.0.1:1080', mirrored]] as const) {
+    const calls: string[] = []
+    const reached = await reachFromWsl(proxy, shell(machine, calls), { start })
+    expect(calls.some(call => call.includes('route'))).toBe(false)
     expect(reached.env).toEqual({ http_proxy: proxy, https_proxy: proxy })
     await reached.close()
   }
@@ -43,7 +92,8 @@ it('relays a loopback HTTP proxy only for the client that has the secret, until 
     socket.pipe(socket)
   })
   // 127.0.0.1 stands for the Windows address of the WSL network.
-  const reached = await reachFromWsl(`http://127.0.0.1:${String(await listen(upstream))}`, shell(false, '127.0.0.1'))
+  const reached = await reachFromWsl(`http://127.0.0.1:${String(await listen(upstream))}`, shell({ mode: 'nat', route: 'default via 127.0.0.1 dev eth0\n', reachable: ['127.0.0.1'] }),
+    { start: noTunnel, interfaces: none })
   const relay = new URL(reached.env['http_proxy'] ?? '')
   expect(relay.password).toMatch(/^[0-9a-f]{48}$/u)
   const secret = `Proxy-Authorization: Basic ${Buffer.from(`${relay.username}:${relay.password}`).toString('base64')}\r\n`
@@ -67,7 +117,62 @@ it('relays a loopback HTTP proxy only for the client that has the secret, until 
   expect(seen).toEqual([undefined, 'http://archive.invalid/x', undefined, 'archive.invalid:443'])
   await reached.close()
   await closed(Number(relay.port), relay.hostname)
-  await expect(reachFromWsl('http://127.0.0.1:9', shell(false, 'nothing'))).rejects.toThrow('could not be read')
+})
+
+it('reads the gateway and the adapter of the eth0 network from the reported outputs, whatever surrounds them', async () => {
+  const calls: string[] = []
+  const failure = await reachFromWsl('http://127.0.0.1:7890',
+    shell({ mode: 'nat', route: ROUTE, address: ADDRESS }, calls),
+    { start: noTunnel, interfaces: () => ADAPTERS }).catch((error: unknown) => error)
+  expect(failure).toBeInstanceOf(WslProxyError)
+  const { detail } = failure as WslProxyError
+  expect(detail).toContain('default route: default via 172.31.176.1 dev eth0')
+  expect(detail).toContain('eth0: 172.31.183.214/20')
+  expect(detail).toContain('Tailscale=100.101.102.103')
+  // This computer has no such address, so listening on the gateway fails here and is reported.
+  expect(detail).toContain('172.31.176.1: listen')
+  expect(detail).not.toContain('100.101.102.103:')
+  expect(detail).toContain('tunnel: The tunnel process ended with code 127. python3: not found')
+  expect(calls).toContain('ip -4 route show default')
+  expect(calls.join()).not.toContain('$')
+})
+
+it('takes the adapter of the eth0 network when there is no default route', async () => {
+  const upstream = createHttpServer((_req, res) => { res.end() })
+  const reached = await reachFromWsl(`http://127.0.0.1:${String(await listen(upstream))}`,
+    shell({ mode: 'nat', address: '2: eth0 inet 127.0.0.9/8 scope global eth0\n', reachable: ['127.0.0.1'] }),
+    { start: noTunnel, interfaces: () => ({ 'vEthernet (other name)': adapter('127.0.0.1') }) })
+  expect(new URL(reached.env['http_proxy'] ?? '').hostname).toBe('127.0.0.1')
+  await reached.close()
+})
+
+it('tries the tunnel over the process streams before any listener on the WSL address', async () => {
+  const upstream = createHttpServer((_req, res) => { res.end('package'.repeat(100_000)) })
+  const calls: string[] = []
+  const interfaces = vi.fn(() => ADAPTERS)
+  // Also a WSL that could connect to Windows gets the tunnel: it makes Windows ask the person nothing.
+  const reached = await reachFromWsl(`http://127.0.0.1:${String(await listen(upstream))}`,
+    shell({ mode: 'nat', route: ROUTE, address: ADDRESS, reachable: ['172.31.176.1'] }, calls), { start, interfaces })
+  expect(interfaces).not.toHaveBeenCalled()
+  expect(calls.some(call => call.includes('route'))).toBe(false)
+  // `wsl.exe` gets each argument as it is only when it holds nothing the quoting on the way changes.
+  expect(calls.join()).not.toMatch(/[$\\"]/u)
+  const relay = new URL(reached.env['http_proxy'] ?? '')
+  expect(relay.hostname).toBe('127.0.0.1')
+  const authorization = `Basic ${Buffer.from(`${relay.username}:${relay.password}`).toString('base64')}`
+  const download = () => new Promise<number>((resolve, reject) => {
+    const headers = { 'proxy-authorization': authorization }
+    request({ host: '127.0.0.1', port: Number(relay.port), path: 'http://archive.invalid/x', headers, agent: false }, (response) => {
+      let length = 0
+      response.on('data', (chunk: Buffer) => { length += chunk.length })
+      response.on('end', () => { resolve(length) })
+    }).on('error', reject).end()
+  })
+  expect(await Promise.all([download(), download()])).toEqual([700_000, 700_000])
+  await reached.close()
+  await expect.poll(() => new Promise<boolean>((resolve) => {
+    connect(Number(relay.port), '127.0.0.1', () => { resolve(true) }).once('error', () => { resolve(false) })
+  })).toBe(false)
 })
 
 it('asks the same secret of a client of a relayed SOCKS proxy', async () => {
@@ -79,7 +184,8 @@ it('asks the same secret of a client of a relayed SOCKS proxy', async () => {
       socket.pipe(socket)
     })
   })
-  const reached = await reachFromWsl(`socks5h://127.0.0.1:${String(await listen(upstream))}`, shell(false, '127.0.0.1'))
+  const reached = await reachFromWsl(`socks5h://127.0.0.1:${String(await listen(upstream))}`, shell({ mode: 'nat', route: 'default via 127.0.0.1 dev eth0\n', reachable: ['127.0.0.1'] }),
+    { start: noTunnel, interfaces: none })
   const relay = new URL(reached.env['https_proxy'] ?? '')
   const stranger = connect(Number(relay.port), relay.hostname)
   expect([...await ask(stranger, Buffer.from([5, 1, 0]))]).toEqual([5, 0xff])
@@ -107,4 +213,45 @@ it('asks the same secret of a client of a relayed SOCKS proxy', async () => {
   curl.destroy()
   await reached.close()
   await closed(Number(relay.port), relay.hostname)
+})
+
+it('listens on the WSL address when the tunnel starts but carries nothing', async () => {
+  // Stands for a `wsl.exe` that does not pass the bytes on: the port accepts and answers no request.
+  const deaf = () => spawn(process.execPath, ['-e', `const server = require('net').createServer(socket => socket.destroy())
+    server.listen(0, '127.0.0.1', () => process.stdout.write('ORSUS-TUNNEL ' + server.address().port + '\\n'))
+    process.stdin.on('end', () => process.exit()).resume()`], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const upstream = createHttpServer((_req, res) => { res.end() })
+  const calls: string[] = []
+  const reached = await reachFromWsl(`http://127.0.0.1:${String(await listen(upstream))}`,
+    shell({ mode: 'nat', route: 'default via 127.0.0.1 dev eth0\n', reachable: ['127.0.0.1'] }, calls),
+    { start: deaf, interfaces: none })
+  expect(calls).toContain('ip -4 route show default')
+  await reached.close()
+})
+
+it('carries a SOCKS proxy through the tunnel', async () => {
+  const upstream = createServer((socket) => { socket.once('data', () => { socket.write(Buffer.from([5, 0])) }) })
+  const calls: string[] = []
+  const reached = await reachFromWsl(`socks5h://127.0.0.1:${String(await listen(upstream))}`,
+    shell({ mode: 'nat' }, calls), { start, interfaces: none })
+  expect(calls.some(call => call.includes('route'))).toBe(false)
+  await reached.close()
+})
+
+it('stops at a setup that was cancelled instead of trying other ways', async () => {
+  const silent = () => spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const cancel = new AbortController()
+  cancel.abort(new Error('cancelled by the person'))
+  const calls: string[] = []
+  await expect(reachFromWsl('http://127.0.0.1:7890', shell({ mode: 'nat' }, calls),
+    { start: silent, interfaces: none, signal: cancel.signal })).rejects.toThrow('cancelled by the person')
+  expect(calls.some(call => call.includes('route'))).toBe(false)
+})
+
+it('says what the tunnel wrote to its error output, without sign-in data', async () => {
+  const failed = await openWslTunnel(crashing(), 9, new AbortController().signal).catch((error: unknown) => String(error))
+  expect(failed).toContain('OSError: [Errno 98] Address already in use')
+  expect(failed).toContain('proxy http://127.0.0.1:9')
+  expect(failed).not.toContain('s3cret')
+  expect(failed).not.toContain('wsl: notice')
 })

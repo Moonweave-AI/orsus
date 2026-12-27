@@ -9,6 +9,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
+import { useState } from 'react'
 import {
   SlotCore, StaleAuthorizationError, type PropsRenderSlots, type SlotRendererHost,
   type SlotScopeAdapter, type StandardSourceBinding,
@@ -141,5 +142,37 @@ describe('createSlotRenderer over the real SlotCore', () => {
     view.unmount()
     dispose()
     expect(() => captured!('spec.single', {})).toThrow(StaleAuthorizationError)
+  })
+})
+
+describe('an owner that renders again', () => {
+  it('renders the entries again only when the owner props or options change', async () => {
+    const core = new SlotCore()
+    let again = (_next: string): void => {}
+    const { view } = mountFrame(core, renderSlot => <Owner renderSlot={renderSlot} />)
+    function Owner({ renderSlot }: { renderSlot: FrameSlots['renderSlot'] }) {
+      const [label, setLabel] = useState('first')
+      const [, setTick] = useState(0)
+      again = (next) => {
+        setLabel(next)
+        setTick(tick => tick + 1)
+      }
+      return <>{renderSlot('spec.single', { label }, { fallback: 'none' })}</>
+    }
+    const rendered = vi.fn()
+    await act(async () => {
+      core.register({ name: 'spec.single' }, ({ label }: { label?: string }) => {
+        rendered(label)
+        return <b>{label}</b>
+      })
+    })
+    rendered.mockClear()
+
+    act(() => { again('first') })
+    expect(rendered).not.toHaveBeenCalled()
+
+    act(() => { again('second') })
+    expect(rendered).toHaveBeenCalledExactlyOnceWith('second')
+    expect(view.container.textContent).toBe('second')
   })
 })

@@ -1,11 +1,12 @@
-/** Enterprise communication APIs and explicitly configured, owner-operated messaging bridges. */
+/** Enterprise communication APIs and owner-operated messaging bridges with live polling, contacts, and rich message reception. */
 import { createHash, createHmac, randomInt, randomUUID } from 'node:crypto'
 import { clip, defineApp, operation, tokenAuth } from '@moonweaveai/orsus-experimental-integrations/define'
 import { IntegrationError } from '@moonweaveai/orsus-experimental-integrations/errors'
 import type {
-  AppContext, AppCost, AppDefinition, AuthField, AuthMethod, LocalText, OutgoingRequest,
+  AppContext, AppCost, AppDefinition, AppEvent, AuthField, AuthMethod, EventSource, LocalText, OperationDefinition, OutgoingRequest,
 } from '@moonweaveai/orsus-experimental-integrations/types'
 import { z } from 'zod'
+import { buildInboundEvent, parseTimestampMs, readChatWebhook } from './messaging-protocol.ts'
 
 const label = (en: string, zh: string): LocalText => ({ en, zh })
 const field = (key: string, en: string, zh: string, kind: AuthField['kind'] = 'text', required = true): AuthField =>
@@ -15,6 +16,14 @@ const phone = z.string().regex(/^\+[1-9]\d{6,14}$/u)
 const chatId = z.string().regex(/^[\w-]{1,256}$/u)
 const imessageId = z.string().regex(/^iMessage;[-+];[^;\s/\\]{1,256}$/u)
 const signalId = z.string().regex(/^(?:\+[1-9]\d{6,14}|group\.[\w+/=-]{1,256})$/u)
+
+const messageTriggerFields: Readonly<Record<string, LocalText>> = {
+  chat: label('Conversation ID', '会话 ID'),
+  text: label('Message text', '消息正文'),
+  author: label('Sender', '发送人'),
+  messageId: label('Message ID', '消息 ID'),
+  messageType: label('Message type', '消息类型'),
+}
 
 function invalid(message: string): never {
   throw new IntegrationError(message, 'INTEGRATION_INVALID_INPUT')
@@ -26,12 +35,12 @@ function configured(context: AppContext, key: string, schema: z.ZodType<string>)
   return parsed.data
 }
 
-function requestPath(request: OutgoingRequest) {
+function requestPath(request: OutgoingRequest): string {
   const url = new URL(request.url)
   return url.pathname + url.search
 }
 
-function checkBridge(request: OutgoingRequest) {
+function checkBridge(request: OutgoingRequest): void {
   const url = new URL(request.url)
   if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
     invalid('Use HTTPS for remote messaging bridges or connect through loopback.')
@@ -54,13 +63,28 @@ interface Channel {
   binding?: string
   read(context: AppContext): Promise<Entry[]>
   send(context: AppContext, to: string, text: string): Promise<string>
+  extraOps?: readonly OperationDefinition[]
+  extraResults?: Readonly<Record<string, { readonly kind: 'items'; readonly title: string; readonly details?: readonly string[] }>>
+  extraViews?: readonly {
+    readonly id: string
+    readonly title: LocalText
+    readonly operation: string
+    readonly input: Readonly<Record<string, never>>
+    readonly empty: LocalText
+  }[]
+  poll?: NonNullable<EventSource['poll']>
 }
 
 function channel(spec: Channel): AppDefinition {
   const { name, binding } = spec
+  const hasPoll = spec.poll !== undefined
   return defineApp({
-    id: spec.id, name, family: 'messages', cost: spec.cost, summary: spec.summary,
-    server: spec.url ? { kind: 'fixed', url: spec.url } : { kind: 'self-hosted', placeholder: 'https://bridge.example.org' },
+    id: spec.id,
+    name,
+    family: 'messages',
+    cost: spec.cost,
+    summary: spec.summary,
+    server: spec.url ? { kind: 'fixed', url: spec.url, editable: true } : { kind: 'self-hosted', placeholder: 'https://bridge.example.org' },
     auth: [spec.auth],
     operations: [
       operation({
@@ -73,21 +97,44 @@ function channel(spec: Channel): AppDefinition {
           return { data: rows.slice(0, limit), more: rows.length >= limit }
         },
       }),
+      ...(spec.extraOps ?? []),
       operation({
         id: 'messages.send', effect: 'send', title: label('Send text', '发送文本'),
-        description: 'Send approved text via ' + name + ' to ' + spec.target.en + (binding ? '. The ID must match the configured destination.' : '.'),
-        input: z.strictObject({ to: spec.schema.describe(spec.target.en), text: id.max(spec.limit).regex(/\S/u) }),
-        preview: ({ to, text }) => name + ' · ' + to + '\n\n' + text,
-        async run(context, { to, text }) {
-          if (binding && to !== configured(context, binding, spec.schema)) invalid('Use the destination configured for this connection.')
-          return { data: { to, receipt: await spec.send(context, to, text) } }
+        description: 'Send approved text via ' + name + ' to ' + spec.target.en + (binding ? '. The ID must match the configured destination.' : '.') + ' Accepts `to` or `chat`.',
+        input: z.strictObject({
+          to: spec.schema.optional().describe(spec.target.en),
+          chat: spec.schema.optional().describe('Alias for destination (`to`) used by automated chat bridges'),
+          text: id.max(spec.limit).regex(/\S/u),
+        }).refine(input => input.to !== undefined || input.chat !== undefined, 'Provide `to` or `chat`'),
+        preview: ({ to, chat, text }) => name + ' · ' + (to ?? chat ?? '') + '\n\n' + text,
+        async run(context, { to, chat, text }) {
+          const recipient = to ?? chat
+          if (recipient === undefined) invalid('Provide a destination.')
+          if (binding && recipient !== configured(context, binding, spec.schema)) invalid('Use the destination configured for this connection.')
+          return { data: { to: recipient, chat: recipient, receipt: await spec.send(context, recipient, text) } }
         },
       }),
     ],
+    events: {
+      triggers: [{
+        id: 'message.received',
+        title: label(`New ${name} message`, `收到 ${name} 新消息`),
+        fields: messageTriggerFields,
+        ...(hasPoll ? {} : { deliveryOnly: true }),
+      }],
+      webhook: readChatWebhook(name),
+      ...(spec.poll === undefined ? {} : { poll: spec.poll }),
+    },
     presentation: {
       accent: spec.accent,
-      views: [{ id: 'recent', title: spec.list, operation: 'connection.list', input: {}, empty: label('No results', '暂无结果') }],
-      results: { 'connection.list': { kind: 'items', title: 'name', details: ['id'], ...spec.id === 'rcs' || !binding ? {} : { person: 'author' } } },
+      views: [
+        { id: 'recent', title: spec.list, operation: 'connection.list', input: {}, empty: label('No results', '暂无结果') },
+        ...(spec.extraViews ?? []),
+      ],
+      results: {
+        'connection.list': { kind: 'items', title: 'name', details: ['id'], ...spec.id === 'rcs' || !binding ? {} : { person: 'author' } },
+        ...(spec.extraResults ?? {}),
+      },
       drafts: { 'messages.send': { kind: 'message', to: ['to'], text: 'text' } },
     },
     examples: [
@@ -104,11 +151,14 @@ function channel(spec: Channel): AppDefinition {
 
 const signal = channel({
   id: 'signal', name: 'Signal', cost: 'free', accent: '#3a76f0',
-  summary: label('List groups and send via signal-cli-rest-api', '通过 signal-cli-rest-api 列出群组并发消息'),
+  summary: label('Live Signal groups, contacts, inbound messages & sends via signal-cli-rest-api', '通过 signal-cli-rest-api 实时读取 Signal 群组、联系人、消息与自动发送'),
   auth: {
     id: 'bridge', kind: 'fields', label: label('Linked bridge', '已关联桥接器'),
     fields: [field('number', 'Linked E.164 phone number', '已关联的 E.164 号码'), field('token', 'Gateway bearer token', '网关令牌', 'secret', false)],
-    help: label('Use your linked signal-cli-rest-api instance. Remote bridges require an HTTPS bearer gateway.', '使用已关联的 signal-cli-rest-api 实例。远程连接需要 HTTPS 令牌网关。'),
+    help: label(
+      '1. Run signal-cli-rest-api locally (e.g. http://127.0.0.1:8080) and link your Signal account via QR code.\n2. Enter your linked E.164 phone number (+1...). Remote bridges require HTTPS + bearer token.\n3. Orsus lists groups & contacts, polls v1/receive for text and media attachments, and sends via v2/send.',
+      '1. 本地运行 signal-cli-rest-api（如 http://127.0.0.1:8080）并扫码关联 Signal 账号。\n2. 填写已关联的 E.164 号码（如 +86...）；远程连接需 HTTPS 及网关令牌。\n3. 支持读取群组与好友联系人、实时轮询文本与附件消息及自动发送。',
+    ),
     authorize(request, values) {
       checkBridge(request)
       const token = values['token']
@@ -126,6 +176,65 @@ const signal = channel({
       { path: 'v1/groups/{number}', params: { number: configured(context, 'number', phone) } })
     return groups.map(group => ({ id: group.id, name: group.name || group.id }))
   },
+  extraOps: [
+    operation({
+      id: 'contacts.list', effect: 'read', title: label('Signal contacts', 'Signal 联系人'),
+      description: 'List Signal contacts linked to this phone number via signal-cli-rest-api.',
+      input: z.strictObject({}),
+      async run(context) {
+        const rows = await context.http.json(z.array(z.object({
+          number: z.string().optional(), uuid: z.string().optional(), name: z.string().optional(), profile_name: z.string().optional(),
+        })), { path: 'v1/contacts/{number}', params: { number: configured(context, 'number', phone) } })
+        return {
+          data: rows.slice(0, context.maxItems).map(c => ({
+            id: c.number || c.uuid || 'unknown',
+            name: c.name || c.profile_name || c.number || c.uuid || 'Signal Contact',
+          })),
+        }
+      },
+    }),
+  ],
+  extraResults: { 'contacts.list': { kind: 'items', title: 'name', details: ['id'] } },
+  extraViews: [{ id: 'contacts', title: label('Contacts', '联系人'), operation: 'contacts.list', input: {}, empty: label('No Signal contacts', '暂无 Signal 联系人') }],
+  async poll(context, cursor) {
+    const raw = await context.http.json(z.array(z.object({
+      envelope: z.object({
+        sourceNumber: z.string().optional(),
+        sourceName: z.string().optional(),
+        timestamp: z.number().optional(),
+        dataMessage: z.object({
+          timestamp: z.number().optional(),
+          message: z.string().nullish(),
+          groupInfo: z.object({ groupId: z.string() }).optional(),
+          attachments: z.array(z.object({ contentType: z.string().optional(), filename: z.string().nullish() })).optional(),
+        }).optional(),
+      }).optional(),
+    })), { path: 'v1/receive/{number}', params: { number: configured(context, 'number', phone) } })
+    const emitted: AppEvent[] = []
+    for (const item of raw) {
+      const env = item.envelope
+      const dm = env?.dataMessage
+      if (!env || !dm) continue
+      const at = parseTimestampMs(dm.timestamp ?? env.timestamp)
+      const groupId = dm.groupInfo?.groupId
+      const from = env.sourceNumber || 'signal-user'
+      const chat = groupId ? (groupId.startsWith('group.') ? groupId : `group.${groupId}`) : from
+      const attPart = (dm.attachments ?? []).map(a => `[附件: ${a.filename ?? a.contentType ?? 'media'}]`).join(' ')
+      const text = [dm.message ?? '', attPart].filter(Boolean).join(' ') || '[Signal消息]'
+      emitted.push(...buildInboundEvent({
+        id: `signal:${chat}:${String(at)}`,
+        chat,
+        author: from,
+        ...(env.sourceName ? { authorName: env.sourceName } : {}),
+        text,
+        messageType: attPart && !dm.message ? 'media' : 'text',
+        at,
+        messageId: String(at),
+        group: groupId !== undefined,
+      }))
+    }
+    return { events: emitted, cursor: String(emitted.at(-1)?.at ?? (cursor || Date.now())) }
+  },
   async send(context, to, message) {
     const result = await context.http.json(z.object({ timestamp: z.union([z.string().regex(/^\d+$/u), z.number().int().positive()]) }),
       { method: 'POST', path: 'v2/send', json: { number: configured(context, 'number', phone), recipients: [to], message } })
@@ -135,11 +244,14 @@ const signal = channel({
 
 const imessage = channel({
   id: 'imessage', name: 'iMessage', cost: 'free', accent: '#007aff',
-  summary: label('Read and reply in one existing BlueBubbles iMessage chat', '通过 BlueBubbles 读取和回复一个已有的 iMessage 会话'),
+  summary: label('Live BlueBubbles iMessage conversations, contacts, attachments & auto-reply', '通过 BlueBubbles 实时同步 iMessage 会话、联系人、附件消息并自动回复'),
   auth: {
     id: 'bluebubbles', kind: 'fields', label: label('BlueBubbles Server', 'BlueBubbles 服务器'),
     fields: [field('password', 'Server password', '服务器密码', 'secret'), field('chat', 'iMessage chat GUID', 'iMessage 会话 GUID')],
-    help: label('Enter the server root and an existing iMessage GUID. AppleScript mode requires authorized Messages access on your Mac.', '填写服务器根地址及已有的 iMessage 会话 GUID。AppleScript 模式需在 Mac 上获得信息应用授权。'),
+    help: label(
+      '1. Run BlueBubbles Server on your Mac and enable API access.\n2. Enter the server URL (e.g. http://127.0.0.1:1234), server password, and target chat GUID (iMessage;-;+1...).\n3. Supports listing all chats & handles, polling messages & attachments, BlueBubbles webhooks, and sending via AppleScript.',
+      '1. 在 Mac 上运行 BlueBubbles Server 并开启接口访问。\n2. 填写服务器地址（如 http://127.0.0.1:1234）、服务器密码和 iMessage 会话 GUID（iMessage;-;+86...）。\n3. 支持读取全部会话与联系人、实时轮询文字/附件消息、BlueBubbles Webhook 与 AppleScript 自动回复。',
+    ),
     authorize(request, values) {
       checkBridge(request)
       const url = new URL(request.url)
@@ -158,6 +270,76 @@ const imessage = channel({
     return result.data.filter(item => item.text).map(item => ({
       id: item.guid, name: clip(item.text), author: item.isFromMe ? 'self' : item.handle?.address ?? 'iMessage',
     }))
+  },
+  extraOps: [
+    operation({
+      id: 'chats.list', effect: 'read', title: label('All iMessage chats', '全部 iMessage 会话'),
+      description: 'Query all iMessage direct and group chats from BlueBubbles Server.',
+      input: z.strictObject({}),
+      async run(context) {
+        const res = await context.http.json(z.object({
+          status: z.literal(200),
+          data: z.array(z.object({ guid: id, displayName: z.string().nullish(), chatIdentifier: z.string().nullish() })),
+        }), { method: 'POST', path: 'api/v1/chat/query', json: { limit: Math.min(50, context.maxItems), offset: 0, sort: 'lastmessage' } })
+        return { data: res.data.map(c => ({ id: c.guid, name: c.displayName || c.chatIdentifier || c.guid })) }
+      },
+    }),
+    operation({
+      id: 'contacts.list', effect: 'read', title: label('iMessage contacts', 'iMessage 联系人'),
+      description: 'Query iMessage handles and addresses from BlueBubbles Server.',
+      input: z.strictObject({}),
+      async run(context) {
+        const res = await context.http.json(z.object({
+          status: z.literal(200),
+          data: z.array(z.object({ address: id, originalROWID: z.number().optional() })),
+        }), { method: 'POST', path: 'api/v1/handle/query', json: { limit: Math.min(50, context.maxItems), offset: 0 } })
+        return { data: res.data.map(h => ({ id: h.address, name: h.address })) }
+      },
+    }),
+  ],
+  extraResults: {
+    'chats.list': { kind: 'items', title: 'name', details: ['id'] },
+    'contacts.list': { kind: 'items', title: 'name', details: ['id'] },
+  },
+  extraViews: [
+    { id: 'chats', title: label('All chats', '全部会话'), operation: 'chats.list', input: {}, empty: label('No iMessage chats', '暂无 iMessage 会话') },
+    { id: 'contacts', title: label('Contacts', '联系人'), operation: 'contacts.list', input: {}, empty: label('No handles', '暂无联系人') },
+  ],
+  async poll(context, cursor) {
+    const chat = configured(context, 'chat', imessageId)
+    const row = z.object({
+      guid: id, text: z.string().nullish(), isFromMe: z.boolean(), dateCreated: z.number().optional(),
+      handle: z.object({ address: id }).nullish(),
+      attachments: z.array(z.object({ transferName: z.string().nullish(), mimeType: z.string().nullish() })).optional(),
+    })
+    const res = await context.http.json(z.object({ status: z.literal(200), data: z.array(row) }), {
+      path: 'api/v1/chat/{chat}/message', params: { chat },
+      query: { sort: 'DESC', limit: 30, with: 'handle,attachment' },
+    })
+    const prev = cursor ? z.object({ keys: z.array(z.string()) }).safeParse(JSON.parse(cursor)) : undefined
+    const isSeed = prev === undefined || !prev.success
+    const seen = new Set(prev?.success ? prev.data.keys : [])
+    const nextKeys: string[] = []
+    const emitted: AppEvent[] = []
+    for (const item of [...res.data].reverse()) {
+      nextKeys.push(item.guid)
+      if (isSeed || seen.has(item.guid) || item.isFromMe) continue
+      seen.add(item.guid)
+      const att = (item.attachments ?? []).map(a => `[附件: ${a.transferName ?? a.mimeType ?? 'media'}]`).join(' ')
+      const text = [item.text ?? '', att].filter(Boolean).join(' ') || '[iMessage]'
+      emitted.push(...buildInboundEvent({
+        id: `imessage:${item.guid}`,
+        chat,
+        author: item.handle?.address ?? 'iMessage',
+        text,
+        messageType: att && !item.text ? 'media' : 'text',
+        at: parseTimestampMs(item.dateCreated),
+        messageId: item.guid,
+        group: chat.includes(';+;'),
+      }))
+    }
+    const keys = [...new Set([...nextKeys, ...(prev?.success ? prev.data.keys : [])])].slice(0, 400)
+    return { events: emitted, cursor: JSON.stringify({ keys }) }
   },
   async send({ http }, chatGuid, message) {
     const result = await http.json(z.object({ status: z.literal(200), data: z.object({ guid: id }) }), {
@@ -220,7 +402,7 @@ const wpsAuth: AuthMethod = {
 
 const wps = channel({
   id: 'wps-collaboration', name: 'WPS 365', cost: 'own-account', url: 'https://openapi.wps.cn/v7', accent: '#e8323a',
-  auth: wpsAuth, summary: label('Read and send text in a WPS Collaboration chat', '读取和发送 WPS 协作会话文本'),
+  auth: wpsAuth, summary: label('Live WPS Collaboration chat messages, members & replies', '实时读取 WPS 协作群消息、成员列表并自动回复'),
   list: label('Recent WPS chat messages', '近期协作消息'), target: label('WPS chat ID', 'WPS 会话 ID'),
   binding: 'chat', schema: chatId, limit: 2000,
   async read(context) {
@@ -234,6 +416,57 @@ const wps = channel({
     })
     return result.data.items.filter(row => row.chat_id === chat && row.type === 'text' && row.content?.text)
       .map(row => ({ id: row.id, name: clip(row.content?.text?.content), author: row.sender.id }))
+  },
+  extraOps: [
+    operation({
+      id: 'groups.members', effect: 'read', title: label('Chat members', 'WPS 群成员'),
+      description: 'List members in the configured WPS Collaboration chat.',
+      input: z.strictObject({}),
+      async run(context) {
+        const chat = configured(context, 'chat', chatId)
+        const res = await context.http.json(z.object({
+          code: z.literal(0),
+          data: z.object({ items: z.array(z.object({ id, name: z.string().optional() })).optional() }),
+        }), { path: 'chats/{chat}/members', params: { chat }, query: { page_size: Math.min(50, context.maxItems) } })
+        return { data: (res.data.items ?? []).map(m => ({ id: m.id, name: m.name || m.id })) }
+      },
+    }),
+  ],
+  extraResults: { 'groups.members': { kind: 'items', title: 'name', details: ['id'] } },
+  extraViews: [{ id: 'members', title: label('Members', '群成员'), operation: 'groups.members', input: {}, empty: label('No members', '暂无成员') }],
+  async poll(context, cursor) {
+    const chat = configured(context, 'chat', chatId)
+    const item = z.object({
+      id, chat_id: id, type: id, sender: z.object({ id }), create_time: z.union([z.number(), z.string()]).optional(),
+      content: z.object({ text: z.object({ content: z.string() }).optional() }).nullish(),
+    })
+    const result = await context.http.json(z.object({ code: z.literal(0), data: z.object({ items: z.array(item) }) }), {
+      path: 'chats/{chat}/messages', params: { chat }, query: { page_size: 30, order: 'desc' },
+    })
+    const prev = cursor ? z.object({ keys: z.array(z.string()) }).safeParse(JSON.parse(cursor)) : undefined
+    const isSeed = prev === undefined || !prev.success
+    const seen = new Set(prev?.success ? prev.data.keys : [])
+    const nextKeys: string[] = []
+    const emitted: AppEvent[] = []
+    for (const row of [...result.data.items].reverse()) {
+      if (row.chat_id !== chat) continue
+      nextKeys.push(row.id)
+      if (isSeed || seen.has(row.id)) continue
+      seen.add(row.id)
+      const text = row.type === 'text' && row.content?.text?.content ? row.content.text.content : `[${row.type}]`
+      emitted.push(...buildInboundEvent({
+        id: `wps:${row.id}`,
+        chat,
+        author: row.sender.id,
+        text,
+        messageType: row.type,
+        at: parseTimestampMs(row.create_time),
+        messageId: row.id,
+        group: true,
+      }))
+    }
+    const keys = [...new Set([...nextKeys, ...(prev?.success ? prev.data.keys : [])])].slice(0, 400)
+    return { events: emitted, cursor: JSON.stringify({ keys }) }
   },
   async send({ http }, to, text) {
     const result = await http.json(z.object({ code: z.literal(0), data: z.object({ message_id: id }) }), {

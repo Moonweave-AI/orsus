@@ -121,6 +121,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     closeAddWorkspace: controls.closeAdd,
     setDirectoryBusy: controls.directoryBusy,
     requestSessionRename: controls.rename,
+    sessionProblems: { retry: vi.fn(async () => {}), canReveal: vi.fn(async () => false), reveal: vi.fn(async () => false) },
     wide: true,
     expandSidebar: vi.fn(),
     useSessions: hook(sessionState([])),
@@ -1438,6 +1439,7 @@ describe('WorkspaceBrowser', () => {
       const searchSessions = vi.fn(async () => ({
         items: [{ sessionId: sid('body-hit'), snippet: '…the waterfall token appears here…' }],
         hasMore: true,
+        incomplete: true as const,
       }))
       const b = mount({
         useSessions: hook(sessionState([
@@ -1469,6 +1471,7 @@ describe('WorkspaceBrowser', () => {
       expect(screen.getByText('Research Workspace')).toBeTruthy()
       expect(screen.getByText('…the waterfall token appears here…')).toBeTruthy()
       expect(screen.getByText('仅显示前 20 条结果，请缩小搜索范围。')).toBeTruthy()
+      expect(screen.getByText('有些会话无法读取，搜索结果可能不完整。')).toBeTruthy()
       fireEvent.click(rowControl())
       expect(open).toHaveBeenCalledWith(sid('body-hit'))
       expect(input.value).toBe('')
@@ -2826,4 +2829,27 @@ it('lists authorized project executions with their kind and keeps private sessio
   fireEvent.change(screen.getByPlaceholderText('会话、工作区或智能体'), { target: { value: 'Research' } })
   await waitFor(() => { expect(screen.getByText('Research execution')).toBeTruthy() })
   expect(screen.queryByText('Research private')).toBeNull()
+})
+
+describe('a running Session\'s statistics', () => {
+  it('renders nothing in the browser until a shown fact changes', () => {
+    const items = [summary('one', 2), summary('two', 1)]
+    const store = createSnapshotStore(sessionState(items))
+    const translate = vi.fn(t)
+    mount({ useSessions: bindSnapshotSelector(store), useWorkspaces: hook(workspaceState([workspace('QA', ['one', 'two'])])), t: translate })
+    translate.mockClear()
+
+    const statistics = (tokens: number): void => {
+      store.set(sessionState([items[0]!, { ...items[1]! }], {
+        projectionsBySession: { [sid('one')]: { values: { tokenUsage: { total: tokens } }, state: 'ready', error: null } as never },
+      }))
+    }
+    act(() => { statistics(10) })
+    translate.mockClear()
+    act(() => { statistics(20) })
+    expect(translate).not.toHaveBeenCalled()
+
+    act(() => { store.set(sessionState([summary('one', 2, { displayTitle: 'renamed' }), items[1]!])) })
+    expect(translate).toHaveBeenCalled()
+  })
 })

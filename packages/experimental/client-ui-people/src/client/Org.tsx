@@ -6,7 +6,7 @@ import {
   Button, EmptyState, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
   IconNetworkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular,
   IconUserOutlineRegular, SearchField, Skeleton, Spark, StatCard, StatRow, Tabs, TrayCard,
-  isComposingKey, kit, popupSelector, type ChangeChipProps, type FigurePart, type WeekFigure,
+  isComposingKey, kit, popupSelector, useRowWindow, type ChangeChipProps, type FigurePart, type WeekFigure,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity } from './Activity.tsx'
@@ -358,6 +358,7 @@ function PresenceAvatar({
       online={person.kind === 'human' && state === 'online'}
       presence={person.kind === 'agent' && !isInactivePerson(person)}
       {...(activeAgent ? { live: true } : live === false ? { live: false } : {})}
+      holdsAtRest
       size={size}
     />
   )
@@ -613,6 +614,25 @@ function OrgStatRow({
   )
 }
 
+/** Height taken for a card that was not drawn yet. */
+const CARD_HEIGHT = 56
+
+/** The cards of one group of a team; a long group draws only those near the window. */
+function CardRows<T extends { readonly id: string }>({ items, children }: {
+  readonly items: readonly T[]
+  readonly children: (item: T) => ReactNode
+}): ReactNode {
+  const rows = useRowWindow({ keys: items.map(item => item.id), estimate: CARD_HEIGHT, threshold: 24 })
+  if (!rows.windowed) return items.map(children)
+  return (
+    <div ref={rows.ref} className={css.cardGroup} role="list">
+      {rows.segments.map(segment => segment.index === undefined
+        ? <div key={segment.key} aria-hidden="true" style={{ height: segment.space, flex: 'none' }} />
+        : <div key={segment.key} role="listitem" {...rows.row(segment.index)}>{children(items[segment.index] as T)}</div>)}
+    </div>
+  )
+}
+
 function Chart({
   t, locale, people, teams, roles, runs, filters, viewer, escalations, openInbox, onAssign, onOpen, onAddRole, onMessage,
 }: ListProps): ReactNode {
@@ -713,6 +733,7 @@ function Chart({
                   name={item.fromName}
                   avatar={item.fromAvatar}
                   live={item.fromKind === 'agent'}
+                  holdsAtRest
                   size={20}
                 />
                 <span className={`${css.sub} ${css.grow} ${css.trunc}`}>
@@ -787,27 +808,33 @@ function Chart({
 
               {(heldRows.length > 0 || foldedFree.length > 0) && (
                 <div className={css.cardGroup}>
-                  {heldRows.map((role) => {
-                    const holder = person(role.holder)
-                    if (holder === undefined) return null
-                    const isLead = owner !== undefined && holder.id === owner.id
-                    return (
-                      <HeldRoleCard
-                        key={role.id}
-                        t={t}
-                        locale={locale}
-                        role={role}
-                        holder={holder}
-                        isLead={isLead}
-                        waitingCount={isLead ? teamWaitingCount : undefined}
-                        spark={holder.kind === 'agent' ? agentSparks.get(holder.id) : undefined}
-                        now={now}
-                        onOpen={onOpen}
-                        onMessage={onMessage}
-                      />
-                    )
-                  })}
-                  {foldedFree.map(freeCard)}
+                  <CardRows items={[
+                    ...heldRows.map(role => ({ id: role.id, role, free: undefined })),
+                    ...foldedFree.map(free => ({ id: free.id, role: undefined, free })),
+                  ]}>
+                    {(entry) => {
+                      if (entry.free !== undefined) return freeCard(entry.free)
+                      const role = entry.role
+                      const holder = person(role.holder)
+                      if (holder === undefined) return null
+                      const isLead = owner !== undefined && holder.id === owner.id
+                      return (
+                        <HeldRoleCard
+                          key={role.id}
+                          t={t}
+                          locale={locale}
+                          role={role}
+                          holder={holder}
+                          isLead={isLead}
+                          waitingCount={isLead ? teamWaitingCount : undefined}
+                          spark={holder.kind === 'agent' ? agentSparks.get(holder.id) : undefined}
+                          now={now}
+                          onOpen={onOpen}
+                          onMessage={onMessage}
+                        />
+                      )
+                    }}
+                  </CardRows>
                 </div>
               )}
 
@@ -816,7 +843,7 @@ function Chart({
                   {(heldRows.length > 0 || foldedFree.length > 0 || showLeadRow) && (
                     <div className={css.groupLabel}>{t('open.roles')}</div>
                   )}
-                  {vacantRows.map(role => (
+                  <CardRows items={vacantRows}>{role => (
                     <div key={role.id} className={css.ocard} data-vacant>
                       <button
                         type="button"
@@ -837,7 +864,7 @@ function Chart({
                         </span>
                       )}
                     </div>
-                  ))}
+                  )}</CardRows>
                 </div>
               )}
 
@@ -871,7 +898,7 @@ function Chart({
               </header>
               <div className={css.caption}>{fallbackHint}</div>
               <div className={css.cardGroup}>
-                {freePeople.map(freeCard)}
+                <CardRows items={freePeople}>{freeCard}</CardRows>
               </div>
               {freePeople.length === 0 && <div className={`${css.caption} ${css.colNote}`}>{t('unassigned.empty')}</div>}
               {fallbackAsDefault && !viewer && (

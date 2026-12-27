@@ -68,11 +68,13 @@ export function elapsedWorkText(t: HomeTranslate, startedAt: number | undefined,
  * @param locale - active BCP 47 locale tag.
  * @param t - Home translator for localized meta strings.
  * @param busy - agents the shared agent state reports as working; only they are listed as working.
+ * @param live - running Sessions of the shared live state, which name what an agent without a stored run does.
  * @returns derived snapshot for Home sections.
  */
 export function deriveHomeLiveSnapshot(
   home: HomeFields | undefined, slices: HomeWorkspaceSlices, recents: readonly HomeRecent[], locale: string | undefined, t: HomeTranslate,
   busy: readonly string[],
+  live: readonly kit.LiveSession[] = [],
 ): HomeLiveSnapshot {
   const now = home?.now && home.now > 0 ? home.now : Date.now()
   const todayDay = localDayOf(now)
@@ -159,7 +161,14 @@ export function deriveHomeLiveSnapshot(
   // The shared agent state decides who is working; the records above only say on what.
   for (const id of busy) {
     const meta = agentMap.get(id)
-    if (meta !== undefined) setWorking({ id, name: meta.name, avatar: meta.avatar, what: meta.role ?? meta.name })
+    if (meta === undefined) continue
+    const session = live.find(entry => entry.agentId === id)
+    const doing = session?.task?.title
+      ?? (session?.tool === undefined ? session?.text : toolDisplayName(session.tool))
+    setWorking({
+      id, name: meta.name, avatar: meta.avatar, what: doing ?? meta.role ?? meta.name,
+      ...(session === undefined ? {} : { startedAt: session.since, sessionId: session.sessionId }),
+    })
   }
   const busyIds = new Set(busy)
   const workingAgents = [...workingMap.values()].filter(row => busyIds.has(row.id))

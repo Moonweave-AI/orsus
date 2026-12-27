@@ -74,6 +74,7 @@ describe('resident harness binding & directive resolution', () => {
       resident: id => residents.get(id),
       bindings: { boundResidentId: () => undefined },
       idleCloseMs: 120_000,
+      memoryRecallBudgetMs: 15_000,
       clock: host.clock,
       humanDisplayName: undefined,
       extractionEnabled: false,
@@ -282,6 +283,47 @@ describe('resident live 5-layer prompt-compile memory injection', () => {
     }))
     const injected = assembly.contexts.find(entry => entry.name === 'memory:layered')
     expect(injected?.text).toContain('Team deploys every Wednesday morning.')
+
+    dispose()
+    await ctx.fiber.dispose()
+  })
+
+  it.each<[string, (request: { signal?: AbortSignal | undefined }) => Promise<MemoryBundle>]>([
+    ['never answers', () => Promise.withResolvers<MemoryBundle>().promise],
+    ['stops its own work at the time limit', ({ signal }) => {
+      const pending = Promise.withResolvers<MemoryBundle>()
+      signal?.addEventListener('abort', () => { pending.reject(new Error('stopped')) })
+      return pending.promise
+    }],
+  ])('lets a request go on when memory %s, and stops asking for the rest of that turn', async (_case, answer) => {
+    const ctx = new Context()
+    const compileLayered = vi.fn(answer)
+    ctx.provide('memory' as never, { compileLayered } as never)
+    ctx.provide('systemPrompt' as never, {
+      section: () => () => {}, context: () => () => {}, getContextOrder: () => 50, getSectionOrder: () => 50,
+    } as never)
+    const session = Session.create(SessionId('ses-res-slow'))
+    const inbox = { nextTurn: [createUserMessage({ source: { kind: 'user' } as never, content: [{ type: 'text', text: 'Hello' }] })] }
+    const agent = { id: session.id, session, ctx, inbox } as never
+    const view = {
+      id: ResidentId('res-1'), name: 'Ada', state: 'active',
+      charter: { role: 'Engineer', purpose: 'Ship', personaPage: { spaceId: 'space-1', pageId: 'p-1' }, duties: [], escalation: [] },
+    } as never
+    const dispose = registerResidentIdentity(agent, () => view, () => view, undefined, undefined, undefined, undefined, 100)
+    const assemble = async () => {
+      const assembly = { sections: [], contexts: [] as { name: string }[], tools: [], variables: {} }
+      const assembling = ctx as Context & {
+        waterfall(name: string, value: unknown, meta: unknown, next: () => Promise<unknown>): Promise<unknown>
+      }
+      await assembling.waterfall('system-prompt/assemble', assembly, { agent, session }, () => Promise.resolve(assembly))
+      return assembly.contexts
+    }
+
+    expect(await assemble()).toEqual([])
+    expect(await assemble()).toEqual([])
+    expect(compileLayered).toHaveBeenCalledTimes(1)
+    expect(compileLayered).toHaveBeenCalledWith(expect.objectContaining({ deadlineMs: 100 }))
+    expect(compileLayered.mock.calls[0]?.[0].signal?.aborted).toBe(true)
 
     dispose()
     await ctx.fiber.dispose()

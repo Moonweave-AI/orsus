@@ -293,6 +293,19 @@ jobs:
             packages/util/http-proxy/tests/follow.spec.ts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Windows PowerShell, koffi, ssh.exe, wsl.exe and cmd.exe for real; these files skip themselves elsewhere.
+      - name: Computer use, SSH sign-in, wsl.exe and command-line agents on this Windows
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          pnpm exec vitest run `
+            packages/experimental/cua/tests/windows-real.spec.ts `
+            packages/experimental/computer-use-host-screen/tests/windows-real.spec.ts `
+            packages/experimental/environment-ssh/tests/windows-real-ssh.spec.ts `
+            packages/experimental/environment-docker/tests/windows-real.spec.ts `
+            packages/subagent/subagent-codex/tests/windows-real.spec.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   computer-e2e-windows:
     name: Agent computer (Windows, WSL2)
     needs: [computer-e2e-linux, computer-windows-wsl2-probe]

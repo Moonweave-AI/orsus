@@ -46,6 +46,7 @@ kind: "package-reference"
 | `trustedResultTools` | `[]` | `memory_remember` 引用其结果时，结果可支持 `internal` 事实的工具名 |
 | `retainConversationTurns` | `true` | 把普通工作会话每个完成的回合交给记忆提供方以提取事实 |
 | `recallIntoPrompt` | `true` | 在普通工作会话每条提示词的请求之前，把召回的记忆记入日志，条数与估算 token 分别受 `defaultRecallLimit` 和 `defaultTokenBudget` 限制 |
+| `memoryRecallBudgetMs` | 15000 | 一个步骤等待该召回的最长时间。超时后召回被取消，回合记录本次不带记忆继续，同一回合内不再召回 |
 
 `defaultRecallLimit` 大于 `maxRecallLimit`，或 `defaultTokenBudget` 大于 `maxTokenBudget` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-tool-memory)是这些字段的完整来源。启用 `retainConversationTurns` 时，如果提供方缺少 `retainConversationTurn`，插件会在加载时记录 `MEMORY_TOOL_RETENTION_UNAVAILABLE` 并关闭自动保留。召回和显式工具仍可用。若有意使用不支持回合保留的提供方，请设置 `retainConversationTurns: false`。
 

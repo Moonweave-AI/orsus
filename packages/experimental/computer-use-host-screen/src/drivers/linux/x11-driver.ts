@@ -530,7 +530,7 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
         ? current.windowId === remembered.windowId
         : current?.app.pid !== undefined && current.app.pid === remembered.app.pid
       if (!matches) {
-        throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'The original keyboard destination is no longer focused. Select it again.')
+        throw new HostScreenDriverError('FOCUS_MOVED', 'The original keyboard destination is no longer focused. Select it again.')
       }
     }
     if (action.kind === 'typeText' || (action.kind === 'setValue' && point === undefined)) {
@@ -674,7 +674,7 @@ export class LinuxX11HostScreenDriver extends LinuxScreenDriverBase<'x11'> imple
 
   private requireTextTarget(target: X11TargetInfo | undefined, id: DisplayId, kind: 'typeText' | 'setValue'): void {
     if (target === undefined) {
-      throw new HostScreenDriverError('PERMISSION_DENIED', 'Cannot verify the focused text field. Enable AT-SPI and focus an editable control.')
+      throw new HostScreenDriverError('TARGET_UNVERIFIED', 'Cannot verify the focused text field. Enable AT-SPI and focus an editable control.')
     }
     assertNotSecureField(normalizeTargetInspection(target, id), kind)
   }

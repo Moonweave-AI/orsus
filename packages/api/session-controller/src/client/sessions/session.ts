@@ -28,7 +28,7 @@ import { MutableSessionEventSource } from '../contract/events.ts'
 import type {
   SessionEventLike, SessionEventLikeEntry, SessionLiveEventEntry,
 } from '../contract/events.ts'
-import { requestNextFrame } from '@moonweaveai/orsus-client-store'
+import { requestNextFrame, requestPublication, shallowEqual } from '@moonweaveai/orsus-client-store'
 import { Notifier } from './notifier.ts'
 import { isRemoteFailure } from '@moonweaveai/orsus-api-gateway/client'
 import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
@@ -168,6 +168,9 @@ export class Session implements SessionFace {
   readonly eventSource = new MutableSessionEventSource()
   private snapshotCache: SessionSnapshot
   private readonly notifier: Notifier
+  /** Live Assistant chunks accepted since the last publication into {@link eventSource}. */
+  private unpublishedChunks: SessionEventLikeEntry[] = []
+  private cancelChunkPublication: (() => void) | undefined
   /**
    * Agent-scoped cordis context, bound once by ClientSessions when it
    * mints the scope (the client mirror of the host Agent's loopCtx). The
@@ -191,7 +194,9 @@ export class Session implements SessionFace {
     this.address = options.address
     this.parentAvailable = options.parentAvailable
     this.notifier = new Notifier(() => {
-      this.snapshotCache = this.buildSnapshot()
+      const next = this.buildSnapshot()
+      // Subscribers select from this object, so an unchanged state keeps its identity.
+      if (!sameSnapshot(this.snapshotCache, next)) this.snapshotCache = next
     })
     this.snapshotCache = this.buildSnapshot()
     this.stopObservingInbox = this.projections.faceOf('inbox').subscribe(() => {
@@ -606,6 +611,7 @@ export class Session implements SessionFace {
       else this.retireFailedSubmission(requestId)
     }
     this.openGeneration++
+    this.discardUnpublishedChunks()
     const events = this.events
     this.events = undefined
     await events?.dispose()
@@ -676,6 +682,8 @@ export class Session implements SessionFace {
     // attempts makes a held notification reopen follow once for an atomic
     // page/baseline pair instead of applying it to an unrelated repair cut.
     const visible = this.assistantStream.replace(entries, assistantStream)
+    // The new window and its baseline already hold everything that still counts.
+    this.discardUnpublishedChunks()
     this.baseSeq = SessionLogOffset(entries[0]?.event.seq ?? 0)
     this.hasMore = hasMore
     if (this.pendingHistory !== null) {
@@ -713,6 +721,13 @@ export class Session implements SessionFace {
       })
       return
     }
+    if (result?.type === 'transient') {
+      this.unpublishedChunks.push(result.entry)
+      this.cancelChunkPublication ??= requestPublication(() => { this.publishChunks() })
+      return
+    }
+    // A durable fact follows every chunk received before it, and does not wait for a frame.
+    this.publishChunks()
     if (result?.type === 'settlement') {
       this.eventSource.settleAssistant(result.attemptId, result.entry)
       this.observeSubmissionEvent(result.entry.event)
@@ -728,10 +743,19 @@ export class Session implements SessionFace {
       const changed = this.appendLive(result.entry)
       if (result.retireAttemptId !== undefined) this.eventSource.settleAssistant(result.retireAttemptId)
       if (changed || result.retireAttemptId !== undefined) this.notifier.markDirty()
-    } else if (result?.type === 'transient') {
-      this.eventSource.append(result.entry)
-      this.notifier.markDirty()
     }
+  }
+
+  private publishChunks(): void {
+    const chunks = this.unpublishedChunks
+    this.discardUnpublishedChunks()
+    if (chunks.length > 0) this.eventSource.appendAll(chunks)
+  }
+
+  private discardUnpublishedChunks(): void {
+    this.cancelChunkPublication?.()
+    this.cancelChunkPublication = undefined
+    this.unpublishedChunks = []
   }
 
   /** Prepend one stream-validated history page. */
@@ -918,6 +942,19 @@ export class Session implements SessionFace {
       ? { kind: 'session', sessionId: this.sessionId }
       : { kind: 'subagent', ...this.address }
   }
+}
+
+/** Whether two snapshots describe the same state; `subagent` is rebuilt per read, so its fields are compared. */
+function sameSnapshot(left: SessionSnapshot, right: SessionSnapshot): boolean {
+  const keys = Object.keys(right) as (keyof SessionSnapshot)[]
+  return keys.every(key => key === 'subagent'
+    ? sameSubagent(left.subagent, right.subagent)
+    : Object.is(left[key], right[key]))
+}
+
+function sameSubagent(left: SessionSnapshot['subagent'], right: SessionSnapshot['subagent']): boolean {
+  if (left === null || right === null) return left === right
+  return left.parentAvailable === right.parentAvailable && shallowEqual(left.address, right.address)
 }
 
 /** Run one callback on the next animation frame, or a macrotask where no frame clock exists. */

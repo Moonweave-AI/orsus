@@ -16,7 +16,9 @@ const screenshotPrefix = '[cua-screenshot] '
 const ScreenshotDiagnostic = z.object({
   requestId: z.string(), stage: z.string(), elapsedMs: z.number().nonnegative(), errorCode: z.string().optional(),
 })
-const WireReply = z.union([Reply, ScreenshotDiagnostic.extend({ type: z.literal('diagnostic') })])
+/** A helper that cannot serve any request says why once, without a request id. */
+const Fatal = z.object({ type: z.literal('fatal'), error: z.object({ code: z.string().min(1), message: z.string() }).strict() }).strict()
+const WireReply = z.union([Reply, ScreenshotDiagnostic.extend({ type: z.literal('diagnostic') }), Fatal])
 
 /** Native refusal or transport failure with a stable machine-readable code. */
 export class NativeError extends Error {
@@ -270,6 +272,10 @@ export class NativeClient {
       this.chunks.length = 0
       this.bufferedBytes = 0
       if ('type' in reply) {
+        if (reply.type === 'fatal') {
+          this.fail(new NativeError(reply.error.code, reply.error.message))
+          return
+        }
         this.retainDiagnostic(reply)
         return
       }

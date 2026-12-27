@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { watchContent } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ConversationSessionSlotProps } from '../contract/slots.ts'
 import { conversationPhase } from '../contract/snapshot.ts'
 import { resolveActiveView } from '../view-selection.ts'
@@ -28,7 +29,7 @@ export function DefaultConversationViews({
   const selectedId = useStore(s => s.view)
   const active = resolveActiveView(tabs, selectedId)
   const session = useSession(s => s)
-  const conversation = useConversation(s => s)
+  const hidden = useConversation(conversation => session.blank && conversationPhase(session, conversation) === 'blank')
   const viewRequest = useStore(s => s.viewRequest ?? null)
 
   useEffect(() => {
@@ -39,10 +40,26 @@ export function DefaultConversationViews({
     // The Session input owns content before this persistence writer is attached.
   }, [inputActions, chatOrigin])
 
-  if (session.blank && conversationPhase(session, conversation) === 'blank') return null
+  // The scrollport lays itself out differently around a view that owns the full height.
+  const area = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = area.current
+    const scrollport = element?.closest('[data-conversation-scroll]')
+    if (element === null || scrollport === null || scrollport === undefined) return
+    const stop = watchContent(element, () => {
+      scrollport.toggleAttribute('data-full-height-view',
+        element.querySelector(':scope > [data-slot] > [data-conversation-full-height-view]') !== null)
+    })
+    return () => {
+      stop()
+      scrollport.removeAttribute('data-full-height-view')
+    }
+  }, [hidden])
+
+  if (hidden) return null
   const viewId = view ?? active?.id
   return (
-    <div className={css.viewArea}>
+    <div ref={area} className={css.viewArea}>
       {viewId !== undefined && renderSlot('conversation.view', {
         inspectCall: chatOrigin === undefined ? inspectCall : undefined,
         viewRequest: chatOrigin === undefined ? viewRequest : null,

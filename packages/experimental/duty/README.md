@@ -56,6 +56,7 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | `maxConcurrentThreads` | `2` | Maximum work threads one resident works on at the same time before triggers for another thread are dropped. An open thread whose Agent is idle takes no place. |
 | `ledgerRetentionDays` | `90` | Number of days admission ledger entries are retained before pruning. |
 | `memoryRecallLimit` | `10` | Maximum facts recalled when an idle thread receives a trigger. |
+| `memoryRecallBudgetMs` | `15000` | Time recall may delay a turn. After it the recall is aborted and the turn starts without recalled memory. |
 
 ### Using the service
 
@@ -64,7 +65,7 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | Method | Purpose |
 |---|---|
 | `registerSource(source)` | Registers an external or timer-based `TriggerSource`, returning a disposer to stop it. |
-| `deliver(event, options?)` | Runs admission. Omit options for Duty-owned quiet-hours timers; `{ deferredRedelivery: 'caller' }` returns the deferral without a timer, leaving retry and recovery to the caller. |
+| `deliver(event, options?)` | Runs admission. Omit options for Duty-owned quiet-hours timers; `{ deferredRedelivery: 'caller' }` returns the deferral without a timer, leaving retry and recovery to the caller. An aborted `signal`, here or on a direct message, queues nothing and drops the event with `lifecycle`. |
 | `deliverDirectMessage(message)` | Admits and queues a person's message through the [direct-message route](#direct-message-route). |
 | `pause(target, reason, actor)` | Stores a pause for `'all'`, a resident, or a circle on behalf of `actor`. A pause that covers a resident also makes `ctx.residents.openThread` and daily triage reject that resident with `ResidentAdmissionDenied` until it is resumed; open turns continue. From the start of Duty loading until the stored pauses are read, those calls reject every resident. Before the Duty plugin starts loading, no pause check is registered. |
 | `resume(target, actor)` | Deletes the stored pause for the target. |
@@ -163,7 +164,7 @@ Indirectly, through framed trigger messages, direct messages framed by the calle
 
 #### KV Cache effect
 
-When recall returns facts, the package adds a separate logged message headed `[resident:memory]`. The trigger frame and recalled facts contribute to request tokens and can affect cache reuse. The message has source `memory-recall` with trust `internal`, or `untrusted` when any recalled fact is untrusted, and never counts as owner input.
+When recall returns facts, the package adds a separate logged message headed `[resident:memory]`. The trigger frame and recalled facts contribute to request tokens and can affect cache reuse. The message has source `memory-recall` with trust `internal`, or `untrusted` when any recalled fact is untrusted, and never counts as owner input. When recall exceeds `memoryRecallBudgetMs`, that message instead says `Memory did not answer within <n> s. This turn starts without recalled memory.`, and the decision carries `withoutMemory`.
 
 ## Known Limitations and Deferred Work
 

@@ -117,7 +117,7 @@ export const BashRow = memo(function BashRow({
   return (
     <div className={css.card} data-sandbox-refusal={folder === undefined ? undefined : ''}>
       <div
-        className={css.root}
+        className={clsx(css.root, denied !== null && css.denied)}
         data-sample="bash"
         data-variant="bash"
         data-state={state}

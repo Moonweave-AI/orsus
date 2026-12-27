@@ -6,7 +6,7 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { INBOX_ACTIVITY_VERBS, InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { INBOX_ACTIVITY_VERBS, INBOX_RISK_MODES, InboxItemId, type HumanInboxItem, type InboxRiskMode, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import type { MemberPreferences } from '@moonweaveai/orsus-member-preferences'
@@ -107,6 +107,7 @@ export interface HomeInboxEntity {
   readonly agent: string
   readonly title: string
   readonly consequence?: string | undefined
+  readonly sandboxMode?: InboxRiskMode | undefined
   readonly body?: string | undefined
   readonly repeatable?: boolean | undefined
   readonly questions?: HomeNeedQuestion[] | undefined
@@ -238,11 +239,15 @@ function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
     ?? (requestOf(title, undefined) === undefined ? undefined : { action: '', text: { key: '' } })
   const wording = asWording(row['wording'], title, body, toolName)
   const parsedConsequence = typeof consequence === 'string' && consequence.trim() !== '' ? consequence.trim() : undefined
+  const sandboxMode = consequence !== undefined && consequence === riskObj?.['note']
+    ? INBOX_RISK_MODES.find(mode => mode === riskObj['sandboxMode'])
+    : undefined
   const parsedBody = typeof body === 'string' && body.trim() !== '' ? body.trim().slice(0, NEED_TEXT_CHARS) : undefined
   const questions = asQuestions(row['questions'])
   return {
     id, kind, agent, title, status, at,
     ...(parsedConsequence === undefined ? {} : { consequence: parsedConsequence }),
+    ...(sandboxMode === undefined ? {} : { sandboxMode }),
     ...(parsedBody === undefined ? {} : { body: parsedBody }),
     ...(typeof repeatable === 'boolean' ? { repeatable } : {}),
     ...(questions === undefined ? {} : { questions }),
@@ -525,6 +530,7 @@ export class HomeDomain {
     return {
       id: item.id, title: item.title, kind: item.kind, from: this.who(item.agent, people), at: item.at,
       ...item.consequence === undefined ? {} : { consequence: item.consequence },
+      ...item.sandboxMode === undefined ? {} : { sandboxMode: item.sandboxMode },
       ...item.body === undefined ? {} : { body: item.body },
       ...item.repeatable === undefined ? {} : { repeatable: item.repeatable },
       ...item.questions === undefined ? {} : { questions: item.questions },

@@ -3,14 +3,13 @@ import type { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ModelAvailability } from '../Automations.tsx'
-import { NO_APPS, connectionsOf, type AppsModel, type DirectorySlice } from './apps.ts'
+import { NO_APPS, connectionsOf, type AppsModel } from './apps.ts'
+import { SharedDirectory, type DirectoryAnswer } from '../directory/shared-directory.ts'
 import { createProposer, namingReads, type ProposalSessions, type Proposer, type WorkReader } from './proposal.ts'
 
 /** The part of `remote.integrations` this page reads. */
 interface DirectoryRemote {
-  directory(signal: AbortSignal): Promise<
-    { readonly ok: true; readonly value: DirectorySlice } | { readonly ok: false }
-  >
+  directory(signal?: AbortSignal): Promise<DirectoryAnswer>
   read?(
     request: { readonly id: string; readonly operation: string; readonly input: Record<string, never> }, signal: AbortSignal,
   ): Promise<{ readonly ok: true; readonly value: { readonly data: unknown } } | { readonly ok: false }>
@@ -32,9 +31,10 @@ interface ModelRemote {
  * connected on the Plugins page shows without a reload.
  * @param ctx - browser context.
  * @param title - name given to a drafting Session.
+ * @param shared - directory reads shared with the other parts of the plugin.
  * @returns the page's stores and a reader of the drafting function.
  */
-export function automationServices(ctx: Context, title: () => string): {
+export function automationServices(ctx: Context, title: () => string, shared = new SharedDirectory()): {
   readonly apps: ReturnType<typeof createSnapshotStore<AppsModel>>
   readonly models: ReturnType<typeof createSnapshotStore<ModelAvailability>>
   readonly propose: () => Proposer | undefined
@@ -51,7 +51,7 @@ export function automationServices(ctx: Context, title: () => string): {
       const load = async (): Promise<void> => {
         if (remote === undefined) return
         const ticket = ++latest
-        const answer = await remote.directory(controller.signal).catch(() => ({ ok: false as const }))
+        const answer = await shared.read(() => remote.directory()).catch(() => ({ ok: false as const }))
         if (controller.signal.aborted || ticket !== latest) return
         if (answer.ok) apps.set({ status: 'ready', connections: connectionsOf(answer.value) })
         // A failed refresh keeps the connections already read.
@@ -62,7 +62,9 @@ export function automationServices(ctx: Context, title: () => string): {
       void load()
       window.addEventListener('hashchange', onHash)
       const stopReset = scope.on('connection/reset', () => { void load() })
+      const stopChanges = shared.subscribe(() => { void load() })
       return () => {
+        stopChanges()
         controller.abort()
         window.removeEventListener('hashchange', onHash)
         stopReset()

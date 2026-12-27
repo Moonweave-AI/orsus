@@ -245,7 +245,7 @@ function resolution(
   ctx: Context, latest: RuntimeResolution, replace: () => void = () => {},
   published = table('/packages/addon', 'gone'),
 ) {
-  const source = { installAnchor: '', home: '', profileDir: undefined }
+  const source = { installAnchor: '', home: '', profileDir: undefined, cacheDir: undefined }
   let current: RuntimeResolution = new ProfileRuntimeResolution(source, published)
   const compute = vi.spyOn(ProfileRuntimeResolution.prototype, 'computeLatestResolution')
     .mockResolvedValue(new ProfileRuntimeResolution(source, latest))

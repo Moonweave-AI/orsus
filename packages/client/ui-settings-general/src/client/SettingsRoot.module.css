@@ -312,8 +312,9 @@
   min-width: 0;
 }
 
-/* Flatten registered general-item slot hosts so Settings rows sit directly on canvas. */
-:is(.pageLayout, .panel) :global(:has(> [data-slot='settings.general.item'])) {
+/* Flatten registered general-item slot hosts so Settings rows sit directly on canvas. The panel marks them
+   and the other elements it styles by their content (settings-marks.ts). */
+:is(.pageLayout, .panel) :global([data-setting-item-host]) {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -325,12 +326,12 @@
   min-width: 0;
 }
 
-:is(.pageLayout, .panel) :global([data-slot='settings.general.item']) > div:has([role='switch']) {
+:is(.pageLayout, .panel) :global([data-slot='settings.general.item']) > div[data-setting-switch] {
   flex-wrap: nowrap;
   align-items: center;
 }
 
-:is(.pageLayout, .panel) :global([data-slot='settings.general.item']) > div:has([role='switch']) > :first-child {
+:is(.pageLayout, .panel) :global([data-slot='settings.general.item']) > div[data-setting-switch] > :first-child {
   min-width: 0;
   flex: 1;
 }
@@ -355,7 +356,7 @@
 }
 
 /* The permission modes on Agents end in a radio ring. */
-:is(.pageLayout, .panel)[data-section='agents'] section [role='group']:has(> button[data-selected='true']) > button[aria-pressed] {
+:is(.pageLayout, .panel)[data-section='agents'] section [role='group'][data-setting-choice] > button[aria-pressed] {
   position: relative;
   padding: var(--dsw-space-3) 48px var(--dsw-space-3) var(--dsw-space-3);
   gap: 2px;
@@ -366,11 +367,11 @@
   box-shadow: none;
 }
 
-:is(.pageLayout, .panel)[data-section='agents'] section [role='group']:has(> button[data-selected='true']) > button[aria-pressed]:hover {
+:is(.pageLayout, .panel)[data-section='agents'] section [role='group'][data-setting-choice] > button[aria-pressed]:hover {
   background: var(--dsw-state-hover);
 }
 
-:is(.pageLayout, .panel)[data-section='agents'] section [role='group']:has(> button[data-selected='true']) > button[aria-pressed]::after {
+:is(.pageLayout, .panel)[data-section='agents'] section [role='group'][data-setting-choice] > button[aria-pressed]::after {
   content: '';
   position: absolute;
   inset-inline-end: var(--dsw-space-3);
@@ -418,7 +419,7 @@
   justify-content: flex-start;
 }
 
-:is(.pageLayout, .panel) :global([data-settings-memory-section]) > :first-child > div:has(> h2) {
+:is(.pageLayout, .panel) :global([data-settings-memory-section]) > :first-child > div[data-setting-title] {
   display: none;
 }
 
@@ -434,7 +435,7 @@
   overflow: visible;
 }
 
-:is(.pageLayout, .panel)[data-section='computer-use'] section:has([data-cu-shortcut-value], [data-cu-default-source]) {
+:is(.pageLayout, .panel)[data-section='computer-use'] section[data-setting-cu-card] {
   container-type: inline-size;
 }
 
@@ -485,15 +486,13 @@
 }
 
 @container (max-width: 560px) {
-  :is(.pageLayout, .panel) div:has(> div > [data-cu-default-source]),
-  :is(.pageLayout, .panel) div:has(> div > div > [data-cu-shortcut-value]) {
+  :is(.pageLayout, .panel) div[data-setting-cu-row] {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
   }
 
-  :is(.pageLayout, .panel) div:has(> [data-cu-default-source]),
-  :is(.pageLayout, .panel) div:has(> [data-cu-shortcut-value]) {
+  :is(.pageLayout, .panel) div[data-setting-cu-cell] {
     max-width: 100%;
     min-width: 0;
     flex-wrap: wrap;
@@ -513,14 +512,14 @@
 }
 
 @container (max-width: 530px) {
-  :is(.pageLayout, .panel) :global([data-settings-memory-section]) dl > div:has(> dt + dd) {
+  :is(.pageLayout, .panel) :global([data-settings-memory-section]) dl > div[data-setting-pair] {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
   }
 
-  :is(.pageLayout, .panel)[data-section='agents'] section div:has(> :global([data-setting-lead])):has(> div > button[aria-haspopup]) {
+  :is(.pageLayout, .panel)[data-section='agents'] section div[data-setting-lead-menu] {
     flex-wrap: wrap;
     gap: 10px;
   }
@@ -544,7 +543,7 @@
     margin-inline-start: auto;
   }
 
-  :is(.pageLayout, .panel)[data-section='models'] ul > li span:has(> span + span) {
+  :is(.pageLayout, .panel)[data-section='models'] ul > li span[data-setting-twin] {
     white-space: normal;
     flex-wrap: wrap;
   }

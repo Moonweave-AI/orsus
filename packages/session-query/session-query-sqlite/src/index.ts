@@ -106,6 +106,8 @@ export interface Config extends SessionQueryConfig {
   openAt?: OpenAt
   /** SQLite journal mode. Defaults to `wal`. */
   journalMode?: JournalMode
+  /** How long, in milliseconds, the connection waits for a lock another process holds. Defaults to 5000. */
+  busyTimeoutMs?: number
   /** Page size when a request omits `limit`. At most `Number.MAX_SAFE_INTEGER - 1`; defaults to 20. */
   defaultLimit?: number
   /** Largest accepted page size. At most `Number.MAX_SAFE_INTEGER - 1`; defaults to 100. */
@@ -122,6 +124,7 @@ interface ResolvedConfig {
   path: string
   openAt: OpenAt
   journalMode: JournalMode
+  busyTimeoutMs: number
   defaultLimit: number
   maxLimit: number
   snippetChars: number
@@ -141,6 +144,8 @@ interface ObservedPersistedSession {
   header: SessionHeader
   revision: SessionPersistenceRevision
   loaded?: ObservedSession
+  /** The stored log could not be read, so nothing of it may stay in the index. */
+  unreadable?: boolean
 }
 
 interface PersistenceBinding {
@@ -152,6 +157,8 @@ interface Observation {
   persistenceBinding: PersistenceBinding
   persisted: Map<SessionId, ObservedPersistedSession>
   live: Map<SessionId, ObservedSession>
+  /** Why each listed stored Session that could not be read was left out. */
+  skipped: Map<SessionId, unknown>
 }
 
 interface IndexedPersistedRow {
@@ -199,6 +206,9 @@ interface CursorPayload {
   offset: number
 }
 
+/** Lock waiting time when the config states none. */
+const DEFAULT_BUSY_TIMEOUT_MS = 5_000
+
 /** Concrete SQLite owner of the combined `ctx.sessionQuery` service. */
 export class SqliteSessionQueryEngine extends SessionQueryEngine {
   static override inject = ['sessions']
@@ -207,6 +217,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     path: z.string().required(),
     openAt: z.union(['startup', 'first-search', 'never'] as const).default('startup'),
     journalMode: z.union(['wal', 'delete', 'truncate', 'persist'] as const).default('wal'),
+    busyTimeoutMs: z.number().step(1).min(0).default(DEFAULT_BUSY_TIMEOUT_MS),
     defaultLimit: z.number().step(1).min(1).max(SQLITE_MAX_PAGE_LIMIT).default(SESSION_QUERY_SQLITE_DEFAULT_LIMIT),
     maxLimit: z.number().step(1).min(1).max(SQLITE_MAX_PAGE_LIMIT).default(SESSION_QUERY_SQLITE_MAX_LIMIT),
     snippetChars: z.number().step(1).min(1).default(SESSION_QUERY_SQLITE_SNIPPET_CHARS),
@@ -233,6 +244,10 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   private _lastPersistenceIdentity: symbol | undefined
   private _persistenceEpoch = 0
   private _globalGeneration = 0
+  /** Logs that failed to decode, by the revision that failed; they are read again once it changes. */
+  private readonly _damaged = new Map<SessionId, { revision: SessionPersistenceRevision; error: unknown }>()
+  private _skipped: ReadonlyMap<SessionId, unknown> = new Map()
+  private _incomplete = false
   private _localGeneration = 0
   private _tail: Promise<void> = Promise.resolve()
   private _closed = false
@@ -282,7 +297,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
         ? 0
         : decodeCursor(normalized.cursor, this._instance, 'sessions', fingerprint, generation)
       const rows = this._querySessions(normalized, offset, persistenceBinding)
-      return page(rows, normalized.limit, row => this._sessionHit(row), cursorOffset => encodeCursor({
+      const found = page(rows, normalized.limit, row => this._sessionHit(row), cursorOffset => encodeCursor({
         version: 1,
         instance: this._instance,
         scope: 'sessions',
@@ -290,6 +305,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
         generation,
         offset: cursorOffset,
       }), offset)
+      return this._incomplete ? { ...found, incomplete: true } : found
     })
   }
 
@@ -304,6 +320,14 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       await this._ensureReady(signal)
       const persistenceBinding = await this._reconcile(signal)
       assertNotAborted(signal)
+      if (this._skipped.has(normalized.sessionId)) {
+        const cause = this._skipped.get(normalized.sessionId)
+        throw new SessionQueryError(
+          `session-search could not read session "${normalized.sessionId}": ${errorMessage(cause)}`,
+          'SESSION_QUERY_PERSISTENCE_FAILED',
+          { cause },
+        )
+      }
       const target = this._targetObservation(normalized.sessionId, persistenceBinding)
       const fingerprint = requestFingerprint(normalized)
       const offset = normalized.cursor === undefined
@@ -358,7 +382,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
   }
 
   private async _open(): Promise<void> {
-    this._db = await openSearchDatabase(this.config.path, this.config.journalMode)
+    this._db = await openSearchDatabase(this.config.path, this.config.journalMode, this.config.busyTimeoutMs)
     const state = this._db.prepare(
       'SELECT global_generation FROM search_state WHERE singleton = 1',
     ).get() as { global_generation: number }
@@ -422,7 +446,10 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       : [...observation.persisted.values()].filter(entry => entry.loaded !== undefined)
     const persistentDeletes = observation.persistenceBinding.service === undefined
       ? []
-      : persistedRows.filter(row => !observation.persisted.has(row.id as SessionId))
+      : persistedRows.filter((row) => {
+        const stored = observation.persisted.get(row.id as SessionId)
+        return stored === undefined || stored.unreadable === true
+      })
     const liveChanges = [...observation.live.values()].filter((entry) => {
       const indexed = liveById.get(entry.header.id)
       const persisted = observation.persisted.has(entry.header.id) ? 1 : 0
@@ -489,6 +516,9 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     if (pointerChanged) this._persistenceEpoch += 1
     this._localGeneration = nextLocalGeneration
     this._lastPersistenceIdentity = observation.persistenceBinding.identity
+    this._skipped = observation.skipped
+    this._incomplete = observation.skipped.size > 0
+      || (observation.persistenceBinding.service?.problems().length ?? 0) > 0
     return observation.persistenceBinding
   }
 
@@ -502,6 +532,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       const persistence = persistenceBinding.service
       const initiallyLive = new Set(this.ctx.sessions.list().map(session => session.id))
       let persisted = new Map<SessionId, ObservedPersistedSession>()
+      const skipped = new Map<SessionId, unknown>()
       if (persistence !== undefined) {
         try {
           const canReuseIndexed = this._lastPersistenceIdentity === undefined
@@ -519,10 +550,31 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
             // live-preferred.
             if (initiallyLive.has(entry.header.id) || this.ctx.sessions.get(entry.header.id) !== undefined) continue
             assertNotAborted(signal)
-            const loaded = await readColdSessionLog(persistence, entry.header.id, signal)
+            const id = entry.header.id
+            const damaged = canReuseIndexed ? this._damaged.get(id) : undefined
+            if (damaged?.revision === entry.revision) {
+              entry.unreadable = true
+              skipped.set(id, damaged.error)
+              continue
+            }
+            let loaded: Awaited<ReturnType<typeof readColdSessionLog>>
+            let observed: ObservedSession
+            try {
+              loaded = await readColdSessionLog(persistence, id, signal)
+              observed = observeSession(loaded.header, loaded.inheritedEventCount, loaded.events)
+            } catch (error: unknown) {
+              if (isAbort(error) || signal?.aborted || this._persistenceBinding !== persistenceBinding) throw error
+              entry.unreadable = true
+              skipped.set(id, error)
+              // A refused or locked file can become readable without changing, so only decoding failures are kept.
+              if (!isSystemFailure(error)) this._damaged.set(id, { revision: entry.revision, error })
+              this.ctx.logger.warn(`session-search: left out unreadable session "${id}": ${errorMessage(error)}`)
+              continue
+            }
+            this._damaged.delete(id)
             assertNotAborted(signal)
             assertSessionHeadersCompatible(entry.header, loaded.header)
-            entry.loaded = observeSession(loaded.header, loaded.inheritedEventCount, loaded.events)
+            entry.loaded = observed
           }
           assertNotAborted(signal)
           const afterSnapshots = await persistence.list(listOptions)
@@ -553,7 +605,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
         live.set(session.id, observed)
       }
       if (!sameSessionIds(initiallyLive, live)) continue
-      return { persistenceBinding, persisted, live }
+      return { persistenceBinding, persisted, live, skipped }
     }
     throw new SessionQueryError(
       'session-search persistence observation did not stabilize after one retry',
@@ -890,6 +942,11 @@ function observeSession(
   }
 }
 
+/** Whether the operating system refused or failed the read, as opposed to the bytes failing to decode. */
+function isSystemFailure(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string' && /^E[A-Z]+$/.test(error.code)
+}
+
 function materializePersistenceSnapshots(
   snapshots: readonly SessionPersistenceSnapshot[],
 ): Map<SessionId, ObservedPersistedSession> {
@@ -1022,6 +1079,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     path: config.path,
     openAt: config.openAt ?? 'startup',
     journalMode: config.journalMode ?? 'wal',
+    busyTimeoutMs: config.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS,
     defaultLimit: config.defaultLimit ?? SESSION_QUERY_SQLITE_DEFAULT_LIMIT,
     maxLimit: config.maxLimit ?? SESSION_QUERY_SQLITE_MAX_LIMIT,
     snippetChars: config.snippetChars ?? SESSION_QUERY_SQLITE_SNIPPET_CHARS,
@@ -1039,6 +1097,9 @@ function resolveConfig(config: Config): ResolvedConfig {
   assertPageLimit('defaultLimit', resolved.defaultLimit)
   assertPageLimit('maxLimit', resolved.maxLimit)
   assertPositiveInteger('snippetChars', resolved.snippetChars)
+  if (!Number.isSafeInteger(resolved.busyTimeoutMs) || resolved.busyTimeoutMs < 0) {
+    throw invalidConfig('busyTimeoutMs must be a non-negative integer')
+  }
   if (!Number.isInteger(resolved.readWindowMax) || resolved.readWindowMax < 0) {
     throw invalidConfig('readWindowMax must be a non-negative integer')
   }

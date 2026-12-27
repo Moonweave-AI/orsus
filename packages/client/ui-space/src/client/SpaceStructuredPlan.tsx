@@ -152,7 +152,7 @@ export function SpaceStructuredPlan(props: PlanProps) {
       : !taskPlan || draft === undefined ? null : <TaskPlanContents plan={draft.plan} t={t} />}
     {error === null ? null : <ErrorBar>{error}</ErrorBar>}
     <Modal open={editing} headless title={t('workbench.planEdit')} onClose={() => { if (!editorBusy) setEditing(false) }}
-      className={editorCss.dialog ?? ''}>
+      className={editorCss.dialog ?? ''} rootClassName={editorCss.overlay ?? ''}>
       {editing ? <PlanEditor {...props} plan={draft?.plan ?? active?.plan ?? {
         goal: defaultGoal, phases: [], milestones: [], acceptanceRules: [], taskBlueprints: [],
       }}

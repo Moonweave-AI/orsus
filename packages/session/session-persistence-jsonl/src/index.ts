@@ -15,7 +15,7 @@ import {
 } from '@moonweaveai/orsus-session-format-catalog'
 import { readdirSync, type Dirent } from 'node:fs'
 import { readFile, open, mkdir, readdir, realpath, link, rm, stat, truncate } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
 import { createHash, randomBytes } from 'node:crypto'
@@ -32,7 +32,7 @@ import {
   type SessionPersistenceSnapshot, type SessionPersistenceStatOptions,
   type SessionPersistenceRevision as PersistenceRevision,
 } from '@moonweaveai/orsus-session-persistence'
-import type { SessionSalvage } from '@moonweaveai/orsus-session-persistence'
+import type { SessionPersistenceProblem, SessionPersistenceProblemReason, SessionSalvage } from '@moonweaveai/orsus-session-persistence'
 import { salvageLog } from './salvage.ts'
 import { JsonlBackendTracker, JsonlSessionHandle, type StorageHandleState } from './storage.ts'
 import { LEASE_FILENAME, SessionWriteLease } from './lease.ts'
@@ -209,6 +209,36 @@ function fileRevision(identity: JsonlPhysicalIdentity): PersistenceRevision {
   ].join(':'))
 }
 
+/** A stored header that identifies another place than the one its log was read from. */
+class MisplacedLogError extends Error {
+  constructor(message: string, readonly sessionId: SessionId) {
+    super(message)
+  }
+}
+
+/** A Session directory that also holds a log in the encoding this backend is not configured for. */
+class MixedEncodingError extends Error {}
+
+/** Why one stored entry was left out of a listing, from the failure met while reading it. */
+function problemReason(error: unknown): SessionPersistenceProblemReason {
+  if (error instanceof MisplacedLogError) return 'misplaced'
+  if (error instanceof MixedEncodingError) return 'mixed-encoding'
+  if (error instanceof SessionFormatUnsupportedError) return 'unsupported'
+  if (error instanceof SessionPersistenceCorruptionError || !isErrnoException(error)) return 'damaged'
+  if (error.code === 'EACCES' || error.code === 'EPERM') return 'denied'
+  return error.code === 'EBUSY' ? 'busy' : 'io'
+}
+
+/** The problem record of one entry. */
+function problemAt(path: string, reason: SessionPersistenceProblemReason, sessionId?: SessionId): SessionPersistenceProblem {
+  return { path, reason, ...sessionId === undefined ? {} : { sessionId } }
+}
+
+/** The Session a Session directory is named for; the inverse of `encodeSegment`. */
+function sessionIdOfDirectory(dir: string): SessionId {
+  return makeSessionId(basename(dir).replace(/~([0-9A-F]{4})/g, (_match, code: string) => String.fromCharCode(Number.parseInt(code, 16))))
+}
+
 /** Whether a filesystem error means absence; every non-ENOENT failure must surface. */
 function isENOENT(error: unknown): boolean {
   return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
@@ -317,7 +347,10 @@ class JsonlSessionPersistence extends SessionPersistence {
     readonly revision: PersistenceRevision
     readonly sourceVersion: number
     readonly metadata: GenerationHeader | undefined
+    readonly problem?: SessionPersistenceProblem | undefined
   }>()
+  /** Entries the latest completed listing left out. */
+  private lastProblems: readonly SessionPersistenceProblem[] = []
   /** One joinable decode/migration operation per selected historical Session file revision. */
   private readonly migrationPreparations = new Map<SessionId, MigrationPreparation>()
 
@@ -381,7 +414,7 @@ class JsonlSessionPersistence extends SessionPersistence {
     const inheritedEventCount = SessionLogOffset(options?.inheritedEventCount ?? 0)
     await this.ensureRootEncoding()
     options?.signal?.throwIfAborted()
-    if (this.tracker.hasPending(snapshot.id) || await this.findLog(snapshot.id, options?.signal) !== undefined) {
+    if (this.tracker.hasPending(snapshot.id) || await this.findLog(snapshot.id, options?.signal, 'ignore-unreadable') !== undefined) {
       throw new SessionAlreadyExistsError(snapshot.id)
     }
     options?.signal?.throwIfAborted()
@@ -542,7 +575,8 @@ class JsonlSessionPersistence extends SessionPersistence {
     // append lands mid-scan is then still in this snapshot (its artifact may
     // predate the scan), so create-to-list visibility never has a hole.
     const pending = [...this.tracker.pendingEntries()]
-    const artifacts = await this.listArtifacts(signal)
+    const problems: SessionPersistenceProblem[] = []
+    const artifacts = await this.listArtifacts(signal, problems)
     const corpusRevision = artifacts.some(artifact => artifact.sourceVersion < SESSION_FORMAT_VERSION)
       ? await this.historicalCorpusRevision(signal) : undefined
     const statted = settledValues(await settleLimited(this.listLimit, artifacts, async (artifact) => {
@@ -553,7 +587,7 @@ class JsonlSessionPersistence extends SessionPersistence {
         return { artifact, identity }
       } catch (error: unknown) {
         signal?.throwIfAborted()
-        if (!isENOENT(error)) throw error
+        if (!isENOENT(error)) problems.push(problemAt(artifact.path, problemReason(error), artifact.header.id))
         return undefined
       }
     }))
@@ -575,7 +609,12 @@ class JsonlSessionPersistence extends SessionPersistence {
       if (!listed.has(id)) snapshots.push({ header: entry.header, revision: entry.revision })
     }
     signal?.throwIfAborted()
+    this.lastProblems = problems
     return snapshots
+  }
+
+  override problems(): readonly SessionPersistenceProblem[] {
+    return this.lastProblems
   }
 
   /**
@@ -804,6 +843,7 @@ class JsonlSessionPersistence extends SessionPersistence {
     const migration = stored.publication
     let identity: JsonlPhysicalIdentity
     try {
+      await this.assertEveryHeaderReadable()
       identity = await migration.value.publish()
     } catch (error: unknown) {
       /* v8 ignore else -- a newer preparation may have replaced this stale cache entry. */
@@ -822,6 +862,21 @@ class JsonlSessionPersistence extends SessionPersistence {
     }
     this.memoizeStoredLog(id, published)
     return published
+  }
+
+  /**
+   * A published successor records its child Sessions for good. A header that cannot be read for now may belong to
+   * one, so publication waits until every entry can be read.
+   */
+  private async assertEveryHeaderReadable(): Promise<void> {
+    const problems: SessionPersistenceProblem[] = []
+    await this.listArtifacts(undefined, problems)
+    const blocked = problems.find(problem => problem.reason === 'denied' || problem.reason === 'busy' || problem.reason === 'io')
+    if (blocked === undefined) return
+    throw Object.assign(
+      new Error(`cannot upgrade a stored session while "${blocked.path}" cannot be read (${blocked.reason})`),
+      { code: blocked.reason === 'denied' ? 'EACCES' : blocked.reason === 'busy' ? 'EBUSY' : 'EIO' },
+    )
   }
 
   /** Translate generation-layer failures into the persistence seam's error vocabulary. */
@@ -1133,117 +1188,160 @@ class JsonlSessionPersistence extends SessionPersistence {
   }
 
   /** Enumerate selected physical generations without interpreting their headers or bodies. */
-  private async listGenerations(signal?: AbortSignal): Promise<ResolvedJsonlGeneration[]> {
+  private async listGenerations(
+    signal?: AbortSignal,
+    problems: SessionPersistenceProblem[] = [],
+  ): Promise<ResolvedJsonlGeneration[]> {
     const selected = await this.mapSessionDirectories((dir) => {
       signal?.throwIfAborted()
       return this.resolveGenerationInDirectory(dir, signal)
-    }, signal)
+    }, problems, signal)
     return selected.filter(source => source !== undefined)
   }
 
   /**
    * Apply `task` to every Session directory through the shared listing
-   * limiter. Results and the first failure follow the sequential
-   * project-then-directory order; a project whose listing fails ends the
-   * traversal after the directories of the projects before it.
+   * limiter. Results follow the sequential project-then-directory order. A
+   * project or directory that cannot be read is reported and passed over, so
+   * it costs only itself.
    * @param task - per-directory operation; must not wait on the listing limiter.
+   * @param problems - receives each entry passed over.
    * @param signal - optional cancellation for directory listings.
-   * @returns per-directory results in traversal order.
+   * @returns results of the directories that could be read, in traversal order.
    */
   private async mapSessionDirectories<R>(
     task: (dir: string) => Promise<R>,
+    problems: SessionPersistenceProblem[],
     signal?: AbortSignal,
   ): Promise<R[]> {
     const limit = this.listLimit
     // The root read counts against the same bound as every other listing read.
     const projectDirs = await limit(() => this.listProjectDirs(signal))
-    const projects = await settleLimited(limit, projectDirs, project => this.listSessionDirs(project, signal))
+    const projects = await settleLimited(limit, projectDirs, project => this.listSessionDirs(project, problems, signal))
+    signal?.throwIfAborted()
     const dirs: string[] = []
-    let projectFailure: PromiseRejectedResult | undefined
-    for (const outcome of projects) {
+    for (const [index, outcome] of projects.entries()) {
       if (outcome.status === 'rejected') {
-        projectFailure = outcome
-        break
+        // One outcome per project directory.
+        // oxlint-disable-next-line typescript/no-non-null-assertion
+        if (!isENOENT(outcome.reason)) problems.push(problemAt(projectDirs[index]!, problemReason(outcome.reason)))
+        continue
       }
       // Appended one by one: spreading a large project as call arguments exceeds the engine's argument limit.
       for (const dir of outcome.value) dirs.push(dir)
     }
-    const results = settledValues(await settleLimited(limit, dirs, task))
-    if (projectFailure !== undefined) throw projectFailure.reason
+    const outcomes = await settleLimited(limit, dirs, task)
+    signal?.throwIfAborted()
+    const results: R[] = []
+    for (const [index, outcome] of outcomes.entries()) {
+      if (outcome.status === 'fulfilled') {
+        results.push(outcome.value)
+        continue
+      }
+      // One outcome per Session directory.
+      // oxlint-disable-next-line typescript/no-non-null-assertion
+      const dir = dirs[index]!
+      problems.push(problemAt(dir, problemReason(outcome.reason), sessionIdOfDirectory(dir)))
+    }
     return results
   }
 
   /** Historical logical events depend on the corpus, including members with unreadable headers. */
   private async historicalCorpusRevision(signal?: AbortSignal): Promise<string> {
-    const paths = (await this.listGenerations(signal)).map(source => source.sourcePath).sort()
+    const problems: SessionPersistenceProblem[] = []
+    const paths = (await this.listGenerations(signal, problems)).map(source => source.sourcePath).sort()
     const entries = settledValues(await settleLimited(this.listLimit, paths, async (path) => {
       signal?.throwIfAborted()
       try {
         return { path, revision: fileRevision(await stat(path, { bigint: true })) }
       } catch (error: unknown) {
-        if (!isENOENT(error)) throw error
-        return { path, revision: 'missing' }
+        return { path, revision: isENOENT(error) ? 'missing' : problemReason(error) }
       }
     }))
     const hash = createHash('sha256')
     for (const { path, revision } of entries) hash.update(JSON.stringify([path, revision]))
+    for (const { path, reason } of problems.sort((left, right) => left.path.localeCompare(right.path))) {
+      hash.update(JSON.stringify([path, reason]))
+    }
     signal?.throwIfAborted()
     return hash.digest('hex')
   }
 
   private async listArtifacts(
     signal?: AbortSignal,
+    problems: SessionPersistenceProblem[] = [],
   ): Promise<Array<GenerationHeader & { path: string; sourceVersion: number }>> {
     signal?.throwIfAborted()
     await this.ensureRootEncoding()
     signal?.throwIfAborted()
-    const generations = await this.listGenerations(signal)
+    const generations = await this.listGenerations(signal, problems)
     const activePaths = new Set(generations.map(selected => selected.sourcePath))
     for (const cachedPath of this.headerCache.keys()) {
       if (!activePaths.has(cachedPath)) this.headerCache.delete(cachedPath)
     }
     const headers = await settleLimited(this.listLimit, generations, async (selected) => {
       signal?.throwIfAborted()
+      const path = selected.sourcePath
+      const unlisted = (error: unknown) => ({
+        selected,
+        metadata: undefined,
+        problem: problemAt(path, problemReason(error), error instanceof MisplacedLogError
+          ? error.sessionId : sessionIdOfDirectory(dirname(path))),
+      })
       let identity: JsonlPhysicalIdentity
       try {
-        identity = await stat(selected.sourcePath, { bigint: true })
+        identity = await stat(path, { bigint: true })
       } catch (error: unknown) {
         signal?.throwIfAborted()
-        if (isENOENT(error)) {
-          this.headerCache.delete(selected.sourcePath)
-          return { selected, metadata: undefined }
-        }
-        throw error
+        if (!isENOENT(error)) return unlisted(error)
+        this.headerCache.delete(path)
+        return { selected, metadata: undefined }
       }
       signal?.throwIfAborted()
       const revision = fileRevision(identity)
-      const cached = this.headerCache.get(selected.sourcePath)
+      const cached = this.headerCache.get(path)
       if (cached !== undefined && cached.revision === revision && cached.sourceVersion === selected.sourceVersion) {
-        return { selected, metadata: cached.metadata }
+        return { selected, metadata: cached.metadata, problem: cached.problem }
       }
       try {
         const metadata = await this.readGenerationHeader(selected, undefined, signal)
-        this.headerCache.set(selected.sourcePath, { revision, sourceVersion: selected.sourceVersion, metadata })
-        return { selected, metadata }
+        const problem = metadata !== undefined || !await this.exists(path) ? undefined
+          : problemAt(path, identity.size === 0n ? 'empty' : 'damaged', sessionIdOfDirectory(dirname(path)))
+        this.headerCache.set(path, { revision, sourceVersion: selected.sourceVersion, metadata, problem })
+        return { selected, metadata, problem }
       } catch (error: unknown) {
-        if (error instanceof SessionFormatUnsupportedError || error instanceof SessionPersistenceCorruptionError) {
-          this.headerCache.set(selected.sourcePath, { revision, sourceVersion: selected.sourceVersion, metadata: undefined })
-          return { selected, metadata: undefined }
+        signal?.throwIfAborted()
+        const failed = unlisted(error)
+        // A refused or locked file may be readable on the next listing without changing on disk.
+        if (!isErrnoException(error)) {
+          this.headerCache.set(path, { revision, sourceVersion: selected.sourceVersion, metadata: undefined, problem: failed.problem })
         }
-        throw error
+        return failed
       }
     })
-    const artifacts: Array<GenerationHeader & { path: string; sourceVersion: number }> = []
-    const ids = new Set<SessionId>()
+    const found = new Map<SessionId, Array<GenerationHeader & { path: string; sourceVersion: number }>>()
+    const unlisted: SessionPersistenceProblem[] = []
     for (const outcome of headers) {
+      // Only cancellation rejects a header task.
       if (outcome.status === 'rejected') throw outcome.reason
-      const { selected, metadata } = outcome.value
+      const { selected, metadata, problem } = outcome.value
+      if (problem !== undefined) unlisted.push(problem)
       if (metadata === undefined) continue
-      if (ids.has(metadata.header.id)) {
-        throw new Error(`duplicate JSONL session id "${metadata.header.id}" appears in multiple project directories`)
-      }
-      ids.add(metadata.header.id)
-      artifacts.push({ ...metadata, path: selected.sourcePath, sourceVersion: selected.sourceVersion })
+      const artifact = { ...metadata, path: selected.sourcePath, sourceVersion: selected.sourceVersion }
+      const same = found.get(metadata.header.id)
+      if (same === undefined) found.set(metadata.header.id, [artifact])
+      else same.push(artifact)
+    }
+    const artifacts: Array<GenerationHeader & { path: string; sourceVersion: number }> = []
+    for (const [id, copies] of found) {
+      const [only, second] = copies
+      if (only !== undefined && second === undefined) artifacts.push(only)
+      // Nothing tells which of two complete copies is the conversation, so neither is served.
+      else for (const copy of copies) problems.push(problemAt(copy.path, 'duplicate', id))
+    }
+    for (const problem of unlisted) {
+      const copy = problem.reason === 'misplaced' && problem.sessionId !== undefined && found.has(problem.sessionId)
+      problems.push(copy ? { ...problem, reason: 'duplicate' } : problem)
     }
     signal?.throwIfAborted()
     return artifacts
@@ -1638,7 +1736,7 @@ class JsonlSessionPersistence extends SessionPersistence {
         opposite.push(join(dir, entry.name))
       }
     }
-    if (opposite.length > 0) throw this.encodingMismatch(opposite[0] as string)
+    if (opposite.length > 0) throw new MixedEncodingError(this.encodingMismatch(opposite[0] as string).message)
     const latest = generations.sort((left, right) => right.version - left.version)[0]
     if (latest === undefined) return undefined
     return {
@@ -1651,22 +1749,58 @@ class JsonlSessionPersistence extends SessionPersistence {
     }
   }
 
-  /** Find the unique authoritative generation for an id across project directories. */
-  private async findLog(id: SessionId, signal?: AbortSignal): Promise<ResolvedJsonlGeneration | undefined> {
+  /**
+   * Find the unique authoritative generation for an id across project directories. A project directory that cannot
+   * be read is passed over; `unreadable` decides whether its failure is reported when the id is found nowhere else.
+   */
+  private async findLog(
+    id: SessionId,
+    signal?: AbortSignal,
+    unreadable: 'refuse-unreadable' | 'ignore-unreadable' = 'refuse-unreadable',
+  ): Promise<ResolvedJsonlGeneration | undefined> {
     const matches: ResolvedJsonlGeneration[] = []
+    let failure: NodeJS.ErrnoException | undefined
     for (const project of await this.listProjectDirs(signal)) {
       signal?.throwIfAborted()
-      await this.rejectLegacyFlatArtifact(project, id, signal)
-      signal?.throwIfAborted()
-      const dir = join(project, encodeSegment(id))
-      const selected = await this.resolveGenerationInDirectory(dir, signal)
-      if (selected !== undefined) matches.push(selected)
+      try {
+        await this.rejectLegacyFlatArtifact(project, id, signal)
+        signal?.throwIfAborted()
+        const selected = await this.resolveGenerationInDirectory(join(project, encodeSegment(id)), signal)
+        if (selected !== undefined) matches.push(selected)
+      } catch (error: unknown) {
+        signal?.throwIfAborted()
+        if (!isErrnoException(error)) throw error
+        failure ??= error
+      }
     }
-    if (matches.length > 1) {
+    const candidates = matches.length > 1 ? await this.rightlyPlaced(matches, id, signal) : matches
+    if (candidates.length > 1) {
       throw new Error(`duplicate JSONL session id "${id}" appears in multiple project directories`)
     }
     signal?.throwIfAborted()
-    return matches[0]
+    if (candidates.length === 0 && failure !== undefined && unreadable === 'refuse-unreadable') throw failure
+    return candidates[0]
+  }
+
+  /** Drop copies whose header names another folder than the one they lie in. */
+  private async rightlyPlaced(
+    matches: readonly ResolvedJsonlGeneration[],
+    id: SessionId,
+    signal?: AbortSignal,
+  ): Promise<ResolvedJsonlGeneration[]> {
+    const placed: ResolvedJsonlGeneration[] = []
+    for (const match of matches) {
+      try {
+        await this.readGenerationHeader(match, id, signal)
+        placed.push(match)
+      } catch (error: unknown) {
+        signal?.throwIfAborted()
+        // A copy that cannot be read may be the conversation itself and stays a candidate.
+        if (!(error instanceof MisplacedLogError)) placed.push(match)
+      }
+    }
+    // Copies that are all misplaced stay, so that the open names them instead of reporting an absent Session.
+    return placed.length === 0 ? [...matches] : placed
   }
 
   /** Require an existing configured root to be a readable directory. */
@@ -1704,7 +1838,7 @@ class JsonlSessionPersistence extends SessionPersistence {
       throw new Error(`corrupt session log "${path}": header id cannot name a storage path`, { cause: error })
     }
     if (path !== expectedPath && !await this.sameFile(path, expectedPath, signal)) {
-      throw new Error(`corrupt session log "${path}": header id "${meta.id}" and cwd identify "${expectedPath}"`)
+      throw new MisplacedLogError(`corrupt session log "${path}": header id "${meta.id}" and cwd identify "${expectedPath}"`, meta.id)
     }
     signal?.throwIfAborted()
   }
@@ -1761,28 +1895,42 @@ class JsonlSessionPersistence extends SessionPersistence {
     }
   }
 
-  /** List session-owned directories and reject the obsolete flat-file layout. */
-  private async listSessionDirs(project: string, signal?: AbortSignal): Promise<string[]> {
+  /** List session-owned directories and report logs left in the obsolete flat-file layout. */
+  private async listSessionDirs(project: string, problems: SessionPersistenceProblem[], signal?: AbortSignal): Promise<string[]> {
     signal?.throwIfAborted()
     const entries = await readdir(project, { withFileTypes: true })
     signal?.throwIfAborted()
-    const legacy = entries.find(entry =>
-      entry.isFile() && (entry.name.endsWith('.jsonl') || entry.name.endsWith('.jsonl.zstd')))
-    if (legacy !== undefined) throw this.legacyLayout(join(project, legacy.name))
+    for (const entry of entries) {
+      if (!entry.isFile() || !(entry.name.endsWith('.jsonl') || entry.name.endsWith('.jsonl.zstd'))) continue
+      problems.push(problemAt(join(project, entry.name), 'legacy-layout'))
+    }
     return entries.filter(entry => entry.isDirectory()).map(entry => join(project, entry.name))
   }
 
   /** Reject a root that already belongs to the other physical encoding. */
   private ensureRootEncoding(): Promise<void> {
-    this.rootEncodingCheck ??= this.checkRootEncoding()
+    this.rootEncodingCheck ??= this.checkRootEncoding().catch((error: unknown) => {
+      // The next call reads the root again, so a passing failure does not last until restart.
+      this.rootEncodingCheck = undefined
+      throw error
+    })
     return this.rootEncodingCheck
   }
 
+  /**
+   * Refuse a root that holds logs of the other encoding only, which means the configured compression is wrong. A
+   * root with logs of both leaves the other-encoding ones to the per-Session checks.
+   */
   private async checkRootEncoding(): Promise<void> {
-    await this.mapSessionDirectories(async (dir) => {
-      const incompatible = await this.findOppositeGenerationInDirectory(dir)
-      if (incompatible !== undefined) throw this.encodingMismatch(incompatible)
-    })
+    const surveys = await this.mapSessionDirectories(async (dir) => {
+      const names = await this.sessionDirectoryNames(dir)
+      return {
+        own: names.some(name => parseGenerationLogFilename(name, this.compression) !== undefined),
+        foreign: this.oppositeGeneration(dir, names),
+      }
+    }, [])
+    const foreign = surveys.find(survey => survey.foreign !== undefined)?.foreign
+    if (foreign !== undefined && !surveys.some(survey => survey.own)) throw this.encodingMismatch(foreign)
   }
 
   private async rejectLegacyFlatArtifact(
@@ -1807,17 +1955,23 @@ class JsonlSessionPersistence extends SessionPersistence {
 
   /** Return the highest canonical generation encoded with the other configured suffix. */
   private async findOppositeGenerationInDirectory(dir: string): Promise<string | undefined> {
-    let entries: Dirent[]
+    return this.oppositeGeneration(dir, await this.sessionDirectoryNames(dir))
+  }
+
+  private async sessionDirectoryNames(dir: string): Promise<string[]> {
     try {
-      entries = await readdir(dir, { withFileTypes: true })
+      return (await readdir(dir, { withFileTypes: true })).map(entry => entry.name)
     } catch (error: unknown) {
-      if (isENOENT(error)) return undefined
+      if (isENOENT(error)) return []
       throw error
     }
+  }
+
+  private oppositeGeneration(dir: string, names: readonly string[]): string | undefined {
     const generations: Array<{ readonly name: string; readonly version: number }> = []
-    for (const entry of entries) {
-      const version = parseGenerationLogFilename(entry.name, this.oppositeCompression())
-      if (version !== undefined) generations.push({ name: entry.name, version })
+    for (const name of names) {
+      const version = parseGenerationLogFilename(name, this.oppositeCompression())
+      if (version !== undefined) generations.push({ name, version })
     }
     const latest = generations.sort((left, right) => right.version - left.version)[0]
     return latest === undefined ? undefined : join(dir, latest.name)

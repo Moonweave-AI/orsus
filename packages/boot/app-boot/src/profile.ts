@@ -28,10 +28,11 @@ import type { EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import { applyEntryPatches, type PatchOptions } from '@moonweaveai/cordis-plugin-include'
 import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import type { OrsusBundleManifest, OrsusPackageManifest } from '@moonweaveai/orsus-package-manifest'
-import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugin-compatibility.ts'
+import { evaluatePluginCompatibility, getOrsusRuntimeVersion, pluginCompatibilityWarning } from './plugin-compatibility.ts'
 import { readProfileVersionExemptions } from './profile-compatibility.ts'
 import { loadOverlayPatches } from './index.ts'
 import { realModuleDirectory } from './profile-resolution/legacy-links.ts'
+import { readScopeRecord, ScopeInputs, writeScopeRecord, type ScopePackage } from './profile-resolution/scope-cache.ts'
 
 /** Directory under the Harness home holding every profile. */
 export const PROFILES_DIR = 'profiles'
@@ -418,7 +419,7 @@ function profileDependencyNames(manifest: ProfileManifest): string[] {
 
 /** Resolve the installation packages that the runtime resolver supplies to every profile. */
 function collectInstallationScopePackages(
-  installAnchor: string, skippedBundles: ReadonlySet<string>,
+  installAnchor: string, skippedBundles: ReadonlySet<string>, inputs?: ScopeInputs,
 ): {
   packageNames: ReadonlySet<string>
   packageDirs: ReadonlyMap<string, string>
@@ -427,6 +428,7 @@ function collectInstallationScopePackages(
 } {
   // Real declaring paths keep workspace symlinks under node_modules from disabling tsx path mappings.
   const canonicalAnchor = join(realModuleDirectory(dirname(installAnchor)), basename(installAnchor))
+  inputs?.add(canonicalAnchor)
   const appManifest = readPackageManifest(canonicalAnchor)
   const links = new Map<string, string>()
   const declarers = new Map<string, string>()
@@ -449,7 +451,7 @@ function collectInstallationScopePackages(
     /* v8 ignore next -- a real app manifest always declares dependencies */
     for (const dep of profileDependencyNames(next.manifest)) {
       if (links.has(dep)) continue
-      const dir = packageDirFromAnchor(next.anchor, dep)
+      const dir = packageDirFromAnchor(next.anchor, dep, inputs)
       // A declared-but-uninstalled dependency cannot be a loader-visible
       // plugin; skip it rather than fail the whole boot.
       if (dir === undefined) continue
@@ -470,6 +472,30 @@ function collectInstallationScopePackages(
   return { packageNames: new Set(links.keys()), packageDirs: links, declarers, versions }
 }
 
+/** The installation graph, taken from the record under `cacheDir` while everything it was read from is unchanged. */
+async function installationScopePackages(
+  installAnchor: string, skippedBundles: ReadonlySet<string>, cacheDir: string | undefined,
+): Promise<readonly ScopePackage[]> {
+  const key = cacheDir === undefined ? undefined : {
+    anchor: installAnchor,
+    canonical: join(realModuleDirectory(dirname(installAnchor)), basename(installAnchor)),
+    skipped: [...skippedBundles].sort(),
+    version: getOrsusRuntimeVersion(),
+  }
+  if (cacheDir !== undefined && key !== undefined) {
+    const kept = readScopeRecord(cacheDir, key)
+    if (kept !== undefined) return kept
+  }
+  const inputs = key === undefined ? undefined : new ScopeInputs()
+  const { packageDirs, declarers, versions } = collectInstallationScopePackages(installAnchor, skippedBundles, inputs)
+  const packages = [...packageDirs].map(([name, packageDir]): ScopePackage =>
+    [name, packageDir, declarers.get(name) as string, versions.get(name) ?? null])
+  if (cacheDir !== undefined && key !== undefined && inputs !== undefined) {
+    await writeScopeRecord(cacheDir, key, inputs, packages)
+  }
+  return packages
+}
+
 /** Inputs for {@link createRuntimeResolution}. */
 export interface RuntimeResolutionOptions {
   /** Absolute package.json path of the running orsus installation. */
@@ -478,22 +504,25 @@ export interface RuntimeResolutionOptions {
   profile?: Profile
   /** Harness home; defaults to {@link resolveOrsusHome}. */
   home?: string
+  /** Directory that keeps the installation package graph between computations; omitted, it is read every time. */
+  cacheDir?: string
 }
 
 /**
  * Compute the runtime resolution without writing module-resolution files.
- * @param options - installation anchor, optional loaded profile, and Harness home.
+ * @param options - installation anchor, optional loaded profile, Harness home, and cache directory.
  * @returns the complete immutable runtime resolution.
  */
 export async function createRuntimeResolution(
   options: RuntimeResolutionOptions,
 ): Promise<ProfileRuntimeResolution> {
-  const { installAnchor, profile, home = resolveOrsusHome() } = options
+  const { installAnchor, profile, home = resolveOrsusHome(), cacheDir } = options
   const profilesDir = join(home, PROFILES_DIR)
   const manifest = readOptionalProfileManifest(profile)
-  const { packageDirs, declarers, versions } = collectInstallationScopePackages(
-    installAnchor, new Set(profile?.skippedBundles.map(skipped => skipped.packageName)),
+  const installation = await installationScopePackages(
+    installAnchor, new Set(profile?.skippedBundles.map(skipped => skipped.packageName)), cacheDir,
   )
+  const packageDirs = new Map(installation.map(([name, packageDir]) => [name, packageDir]))
   const profileDeclarers = new Map<string, string>()
   const profileVersions = new Map<string, string | undefined>()
   const localPackageNames = profile === undefined ? [] : installedProfilePackageNames(profile, manifest)
@@ -501,23 +530,21 @@ export async function createRuntimeResolution(
     ? new Map<string, string>()
     : collectProfileScopePackages(profile, packageDirs, profileDeclarers, profileVersions)
   const linkedRoots = profile === undefined ? [] : linkedProfileRoots(profile, profilesDir)
-  // The Promise return type is the pre-stable API; construction has no asynchronous step.
-  return await Promise.resolve(new ProfileRuntimeResolution({ installAnchor, profileDir: profile?.dir, home }, {
+  return new ProfileRuntimeResolution({ installAnchor, profileDir: profile?.dir, home, cacheDir }, {
     profilesDir,
     profileDir: profile?.dir,
     localPackageNames: Object.freeze(localPackageNames),
     linkedRoots: Object.freeze(linkedRoots.map(root => Object.freeze(root))),
     entries: Object.freeze([
-      ...[...packageDirs].map(([name, packageDir]) => Object.freeze({
-        name, packageDir, version: versions.get(name),
-        declarer: declarers.get(name) as string, scope: 'installation' as const,
+      ...installation.map(([name, packageDir, declarer, version]) => Object.freeze({
+        name, packageDir, version: version ?? undefined, declarer, scope: 'installation' as const,
       })),
       ...[...profilePackages].map(([name, packageDir]) => Object.freeze({
         name, packageDir, version: profileVersions.get(name),
         declarer: profileDeclarers.get(name) as string, scope: 'profile' as const,
       })),
     ]),
-  }))
+  })
 }
 
 /** Inputs a {@link ProfileRuntimeResolution} reuses to compute its successor. */
@@ -525,6 +552,7 @@ interface ResolutionSource {
   installAnchor: string
   home: string
   profileDir: string | undefined
+  cacheDir: string | undefined
 }
 
 /**
@@ -560,9 +588,9 @@ export class ProfileRuntimeResolution implements RuntimeResolution {
    * @returns a new resolution for the latest generation.
    */
   computeLatestResolution(): Promise<ProfileRuntimeResolution> {
-    const { installAnchor, home, profileDir } = this.#source
+    const { installAnchor, home, profileDir, cacheDir } = this.#source
     return createRuntimeResolution({
-      installAnchor, home,
+      installAnchor, home, ...cacheDir === undefined ? {} : { cacheDir },
       ...profileDir === undefined ? {} : { profile: loadProfileDirectory('orsus', profileDir, installAnchor) },
     })
   }
@@ -813,12 +841,19 @@ function dropRetiredBundles(dir: string, manifest: ProfileManifest): ProfileMani
  * it. This is the lookup of Node's module `import`, so the result matches what
  * the Loader would import from the same anchor. `NODE_PATH` takes no part in
  * it: pnpm's command wrappers set that variable, and `import` ignores it.
- * `existsSync` follows the symlinks pnpm's isolated layout uses.
+ * `existsSync` follows the symlinks pnpm's isolated layout uses. `inputs`
+ * receives the manifest found and, for each place without one, the directory
+ * in which an entry would have to appear.
  */
-function packageDirFromAnchor(anchor: string, packageName: string): string | undefined {
+function packageDirFromAnchor(anchor: string, packageName: string, inputs?: ScopeInputs): string | undefined {
   for (let directory = dirname(anchor); ; directory = dirname(directory)) {
     const candidate = join(directory, 'node_modules', packageName)
-    if (existsSync(join(candidate, 'package.json'))) return candidate
+    const manifest = join(candidate, 'package.json')
+    if (existsSync(manifest)) {
+      inputs?.add(manifest)
+      return candidate
+    }
+    inputs?.add(existsSync(candidate) ? candidate : dirname(candidate))
     if (dirname(directory) === directory) return undefined
   }
 }

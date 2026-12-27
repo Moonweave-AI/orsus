@@ -25,6 +25,8 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     saveSpaceIdentity: store.saveSpaceIdentity.bind(store),
     selectSpace: store.selectSpace.bind(store),
     selectPage: store.selectPage.bind(store),
+    loadRevisionBodies: store.loadRevisionBodies.bind(store),
+    loadPageBody: store.loadPageBody.bind(store),
     beginReferenceNavigation: () => store.beginReferenceNavigation(),
     isReferenceNavigationCurrent: token => store.isReferenceNavigationCurrent(token),
     referenceRevision: pageId => store.referenceRevision(pageId),

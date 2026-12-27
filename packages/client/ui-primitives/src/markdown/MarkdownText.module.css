@@ -391,7 +391,7 @@
   color: inherit;
 }
 
-.compact :global(.md-code-block) > :has(> [data-code-block-banner]) {
+.compact :global(.md-code-block) > :not([data-code-block-content]) {
   position: static;
   z-index: auto;
 }

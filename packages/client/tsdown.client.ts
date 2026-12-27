@@ -749,6 +749,9 @@ function clientConfig(
       },
       footer: 'return module.exports; } });',
       intro: 'var exports = module.exports;',
+      // A page downloads and parses every plugin bundle, so only licence comments stay. Minifying would also
+      // rewrite the registration and chunk requests the module system reads from the text.
+      comments: { legal: true, annotation: false, jsdoc: false },
     },
   }
 }

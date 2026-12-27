@@ -31,10 +31,17 @@ const values: ApprovalCards['values'] = args => args === undefined ? undefined :
 
 function bar(current: InboxEntity, cards: Partial<ApprovalCards> & Pick<ApprovalCards, 't'> | undefined): void {
   render(<InlineApprovalBar current={current} agentName="Scout" pendingCount={1} dataAttr="data-session-approval"
-    act={() => Promise.resolve({ ok: true })} labels={labels} cards={cards && { words, values, ...cards }} />)
+    act={() => Promise.resolve({ ok: true })} labels={labels} cards={cards && { words, values, worded: item => item, ...cards }} />)
 }
 
 describe('approval bar cards', () => {
+  it('shows the sandbox note in the words of the page', () => {
+    const current = { ...entry('bash', { command: 'ls' }), consequence: 'The Session sandbox is read-only: the call cannot modify files.' }
+    bar(current, { t: cardT, worded: item => ({ ...item, consequence: '会话沙箱为只读' }) })
+    expect(screen.getByText('会话沙箱为只读')).toBeTruthy()
+    expect(screen.queryByText(current.consequence)).toBeNull()
+  })
+
   it('shows a compact preview by default and reveals the exact change card on Details toggle', () => {
     bar(entry('egress_policy', { add: ['api.example.com'] }), { t: cardT })
     expect(screen.getByText('+ api.example.com')).toBeTruthy()

@@ -23,6 +23,8 @@ import { AutomationsIcon, CustomizeIcon } from './CustomizeIcon.tsx'
 import { CustomizeController } from './controller.ts'
 import { AppsSettings } from './directory/AppsSettings.tsx'
 import { connectApps } from './directory/connect-apps.ts'
+import type { LocalWechatClient, LocalWechatSetupState } from './directory/ConnectDialog.tsx'
+import { SharedDirectory } from './directory/shared-directory.ts'
 import { en, NS, zh, type CustomizeKey } from './locales.ts'
 import { AgentsSettings, CredentialsSettings, WorkspaceSettings } from './Settings.tsx'
 import { SettingsController } from './settings-controller.ts'
@@ -341,6 +343,52 @@ function readItemSlotIds(ctx: Context): readonly string[] {
   })
 }
 
+function unwrapSetupState(raw: unknown): LocalWechatSetupState {
+  if (typeof raw === 'object' && raw !== null) {
+    if ('ok' in raw && typeof (raw as { readonly ok?: unknown }).ok === 'boolean') {
+      const envelope = raw as { readonly ok: boolean; readonly value?: unknown }
+      if (!envelope.ok) return { status: 'unavailable', reason: 'setup-failed' }
+      return unwrapSetupState(envelope.value)
+    }
+    if ('status' in raw && typeof (raw as { readonly status?: unknown }).status === 'string') {
+      return raw as LocalWechatSetupState
+    }
+  }
+  return { status: 'unavailable', reason: 'setup-failed' }
+}
+
+function createLocalWechatClient(ctx: Context): LocalWechatClient {
+  const resolveMessagesRemote = (): {
+    readonly wechatDiscover?: (signal: AbortSignal) => Promise<unknown>
+    readonly wechatConnect?: (candidate: string, signal: AbortSignal) => Promise<unknown>
+  } | undefined => {
+    const direct: unknown = kit.optionalService(ctx, 'remote.messages')
+    if (typeof direct === 'object' && direct !== null) {
+      return direct
+    }
+    const container: unknown = kit.optionalService(ctx, 'remote')
+    if (typeof container === 'object' && container !== null && 'messages' in container) {
+      const nested = (container as { readonly messages?: unknown }).messages
+      if (typeof nested === 'object' && nested !== null) {
+        return nested
+      }
+    }
+    return undefined
+  }
+  return {
+    async discover(signal: AbortSignal): Promise<LocalWechatSetupState> {
+      const remote = resolveMessagesRemote()
+      if (typeof remote?.wechatDiscover !== 'function') return { status: 'unavailable', reason: 'provider-disabled' }
+      return unwrapSetupState(await remote.wechatDiscover(signal))
+    },
+    async connect(candidateId: string, signal: AbortSignal): Promise<LocalWechatSetupState> {
+      const remote = resolveMessagesRemote()
+      if (typeof remote?.wechatConnect !== 'function') return { status: 'unavailable', reason: 'provider-disabled' }
+      return unwrapSetupState(await remote.wechatConnect(candidateId, signal))
+    },
+  }
+}
+
 /**
  * Register the Automations and Customize panels, their sidebar entries, breadcrumbs, Settings sections, and `pluginNavigation`.
  * @param ctx - browser context with the declared services.
@@ -358,10 +406,14 @@ export function apply(ctx: Context): void {
     activationKeys: readSlotKeys(ctx, 'plugins.bundle.activation'),
   })
   const market = createMarketClient(ctx)
+  const localWechat = createLocalWechatClient(ctx)
   const getConfigForm = (namespace: string) => ctx.get('configForms')?.get<Record<string, unknown>>(namespace)
   const loadModels = (): Promise<readonly ModelOption[]> => fetchModelOptions(ctx)
-  const connected = connectApps(ctx)
-  void ctx.plugin(connectorToolView)
+  const directory = new SharedDirectory()
+  // Registered before any reader's own reset listener, so their reads after a reconnect join one new request.
+  ctx.on('connection/reset', () => { directory.invalidate() })
+  const connected = connectApps(ctx, directory)
+  void ctx.plugin(connectorToolView, { directory })
   registerAgentWindow(ctx, {
     controller: customize,
     integrations: connected,
@@ -421,6 +473,7 @@ export function apply(ctx: Context): void {
       hooks: { model: customize.source, integrations: connected.source, nav: navStore, configSlots },
       commands: customize,
       apps: connected.commands,
+      localWechat,
       market,
       getConfigForm,
       openSession,
@@ -462,7 +515,7 @@ export function apply(ctx: Context): void {
   })
 
   const drafts = new Map<string, AutomationPanelState>()
-  const automations = automationServices(ctx, () => t('au.draftTitle'))
+  const automations = automationServices(ctx, () => t('au.draftTitle'), directory)
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: AUTOMATIONS_PANEL_ID,

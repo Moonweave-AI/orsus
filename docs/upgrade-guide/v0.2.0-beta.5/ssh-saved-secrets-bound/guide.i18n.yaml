@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.5/ssh-saved-secrets-bound/guide.md
+/:
+  en: 4df715ab246e03e8
+  zh: 35ccfe6ff37f1a95
+/enter-ssh-secrets-again-after-changing-a-login:
+  en: 4078bcc4a393bb40
+  zh: ae892f31d9299d35
+/enter-ssh-secrets-again-after-changing-a-login/change:
+  en: 716d4a7b75515b9a
+  zh: 5947fb7d0d19d87c
+/enter-ssh-secrets-again-after-changing-a-login/migration:
+  en: f3d66730946bac99
+  zh: 2747f9790673de3c

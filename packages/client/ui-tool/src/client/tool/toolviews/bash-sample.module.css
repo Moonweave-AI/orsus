@@ -279,7 +279,7 @@
   color: var(--dsw-text-1);
 }
 
-.root:has(.deniedStatus) .leading svg:not([data-state]) {
+.root.denied .leading svg:not([data-state]) {
   width: calc(var(--dsw-space-4) + var(--dsw-content-font-delta));
   height: calc(var(--dsw-space-4) + var(--dsw-content-font-delta));
 }

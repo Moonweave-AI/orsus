@@ -84,6 +84,47 @@ export function isDraftingSession(list: SessionListState, sessionId: SessionId):
   return values?.['agentPreset'] === 'automation-rule'
 }
 
+/**
+ * Whether two Session lists show the same in the Workspace browser. A Session's statistics change on every Step
+ * of a running Agent; the browser must not render for them. Keep the compared projections in step with what this
+ * module reads from `projectionsBySession`.
+ * @param left - list on screen.
+ * @param right - newer list.
+ * @returns false when a fact the browser shows, orders, or groups by differs.
+ */
+export function sameBrowserList(left: SessionListState, right: SessionListState): boolean {
+  if (left === right) return true
+  if (left.phase !== right.phase || left.ids.length !== right.ids.length
+    || left.ids.some((id, index) => id !== right.ids[index])) return false
+  return sameRecords(left.byId, right.byId, sameSummary)
+    && sameRecords(left.projectionsBySession, right.projectionsBySession, (a, b) => sameProjections(a.values, b.values))
+}
+
+function sameRecords<Row>(
+  left: Readonly<Record<string, Row>>, right: Readonly<Record<string, Row>>, same: (a: Row, b: Row) => boolean,
+): boolean {
+  if (left === right) return true
+  const keys = Object.keys(right)
+  return keys.length === Object.keys(left).length && keys.every((key) => {
+    const before = left[key]
+    return before !== undefined && (before === right[key] || same(before, right[key] as Row))
+  })
+}
+
+/** Every summary field except the projection values, which are compared by the facts read from them. */
+function sameSummary(left: SessionSummary, right: SessionSummary): boolean {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)] as (keyof SessionSummary)[])
+  keys.delete('projectionValues')
+  return [...keys].every(key => Object.is(left[key], right[key]))
+}
+
+function sameProjections(left: Readonly<Record<string, unknown>>, right: Readonly<Record<string, unknown>>): boolean {
+  const kind = (value: unknown): unknown => (value as { readonly kind?: unknown } | null | undefined)?.kind
+  return left === right || (kind(left['sessionWork']) === kind(right['sessionWork'])
+    && (left['goal'] == null) === (right['goal'] == null)
+    && ['automationWork', 'computerUse', 'agentPreset', 'subagentCatalog'].every(key => Object.is(left[key], right[key])))
+}
+
 /** Group key for Sessions outside every Workspace. */
 export const UNGROUPED_KEY = ''
 

@@ -58,6 +58,17 @@ describe('sidebar page tree', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: action }))
   }
 
+  it('marks a row\'s actions only while their menu is open', async () => {
+    mount()
+    const trigger = screen.getAllByRole('button', { name: en['sidebar.more'] })[0]!
+    const actions = trigger.closest('span[class*="sideActs"]') as HTMLElement
+    expect(actions.hasAttribute('data-menu-open')).toBe(false)
+    fireEvent.click(trigger)
+    await vi.waitFor(() => { expect(actions.hasAttribute('data-menu-open')).toBe(true) })
+    fireEvent.click(trigger)
+    await vi.waitFor(() => { expect(actions.hasAttribute('data-menu-open')).toBe(false) })
+  })
+
   it('renders nothing on the icon rail', () => {
     const { view } = mount({ wide: false })
     expect(view.container.textContent).toBe('')

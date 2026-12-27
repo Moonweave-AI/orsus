@@ -19,10 +19,34 @@ import type {
 const IDLE: KindView = Object.freeze({ status: 'idle', refreshing: false, items: [], byId: new Map() })
 const PERSON_KIND = 'person'
 
+/** How long an opening change stream may stay silent before it counts as dead. */
+const OPEN_LIMIT_MS = 30_000
+/** Beats the Host may miss before an open stream counts as dead. */
+const MISSED_BEATS = 3
+/** Longest multiple of a silence limit after repeated dead streams. */
+const SILENCE_GROWTH = 8
+/** First and longest pause before a change stream that failed is opened again. */
+const REOPEN_FIRST_MS = 1000
+const REOPEN_LIMIT_MS = 30_000
+/** Time the Host has to answer the read that tells a failed call apart from a lost connection. */
+const PROBE_LIMIT_MS = 5000
+/** Pause before an action that did not reach the Host is sent again, while the loss is not yet shown. */
+const ACT_RETRY_MS = 1000
+/** Times a returning member is looked up again when the Host was not reached, before the cache is given up. */
+const MEMBER_READS = 5
+
 /** Options for {@link createWorkspaceStore}. */
 export interface WorkspaceStoreOptions {
   /** Entity kinds requested automatically whenever a member lease attaches. */
   readonly preloadKinds?: readonly string[]
+  /** Replace the connection to the Host, when its change stream went silent or a call found the Host unreachable. */
+  readonly reconnect?: (() => void) | undefined
+  /**
+   * How long a lost connection stays unannounced: `link` reads `live` that long, an action waits while no member lease
+   * is held, and one carrying a `requestId` that did not reach the Host is sent again. Default 0, which reports every
+   * loss at once.
+   */
+  readonly lossNoticeMs?: number | undefined
 }
 
 function extractAgentLook(entity: EntityBase): { readonly id: string; readonly avatar?: string | undefined } | undefined {
@@ -46,7 +70,7 @@ interface Session {
   readonly controller: AbortController
   /** Aborts when the lease ends or the session is detached. */
   readonly signal: AbortSignal
-  readonly stream: SupervisedStream<WorkspaceChange>
+  stream: SupervisedStream<WorkspaceChange>
   pump: Promise<void>
 }
 
@@ -69,6 +93,12 @@ function unavailable(error: StoreFailure): Unavailable {
 
 const CLOSED: Unavailable = unavailable({ code: 'workspace/store-closed', message: 'The workspace store is closed.' })
 const OFFLINE: Unavailable = unavailable({ code: 'workspace/offline', message: 'The connection to the workspace is lost.' })
+
+/** Whether an action failed because the Host was not reached, as opposed to an answer or an error of the Host. */
+function unreached(result: StoreResult): boolean {
+  return !result.ok && result.status === 'unavailable' && result.reason.params?.['hostError'] === undefined
+    && (result.error.code === 'gateway/internal' || result.error.code === OFFLINE.error.code)
+}
 
 function viewOf(items: readonly EntityBase[]): Pick<KindView, 'items' | 'byId'> {
   return { items, byId: new Map(items.map(entity => [entity.id, entity])) }
@@ -107,6 +137,10 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   private readonly requests = new Map<string, string>()
   private kinds: Record<string, KindView> = {}
   private link: LinkStatus = 'idle'
+  /** The link readers were last told. */
+  private shownLink: LinkStatus = 'idle'
+  private lossTimer: ReturnType<typeof setTimeout> | undefined
+  private readonly lossNoticeMs: number
   private linkError: StoreFailure | undefined
   private version = 0
   private session: Session | undefined
@@ -120,6 +154,14 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   private held = false
   /** The lease of the latest {@link attach} or {@link hold} call. */
   private requested: AbortSignal | undefined
+  private readonly reconnect: (() => void) | undefined
+  /** Fires when the current stream generation has been silent for too long. */
+  private watchdog: ReturnType<typeof setTimeout> | undefined
+  /** Silence the Host's beats allow; absent for a Host that sends none. */
+  private beatLimit: number | undefined
+  private silences = 0
+  private reopening: ReturnType<typeof setTimeout> | undefined
+  private reopens = 0
 
   /**
    * @param remote - the Client Remote carrying the `workspace` namespace.
@@ -132,6 +174,8 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     options?: WorkspaceStoreOptions,
   ) {
     for (const kind of options?.preloadKinds ?? []) this.wanted.add(kind)
+    this.reconnect = options?.reconnect
+    this.lossNoticeMs = options?.lossNoticeMs ?? 0
   }
 
   /**
@@ -300,8 +344,10 @@ export class WorkspaceStore implements Source<WorkspaceState> {
    */
   async act(name: string, input: JsonValue, options: ActOptions = {}): Promise<StoreResult> {
     if (this.disposed) return CLOSED
-    if (this.held) return OFFLINE
-    const session = this.session
+    // Only an action the Host can recognize as a repeat is sent again: the first attempt may have arrived.
+    const repeatable = typeof input === 'object' && input !== null && !Array.isArray(input) && typeof input['requestId'] === 'string'
+    if (this.held && this.lossNoticeMs === 0) return OFFLINE
+    const resendUntil = Date.now() + this.lossNoticeMs
     const edits = options.optimistic ?? []
     const overlay = {}
     if (edits.length > 0) {
@@ -310,9 +356,20 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     }
     try {
       const request = { name, input, ...options.force === undefined ? {} : { force: options.force } }
-      const result = await this.remote.workspace.act(request, this.lifetime.signal)
-      if (!result.ok) return unavailable(failureOf(result.error))
-      return await this.finish(result.value, session)
+      const attempt = async (): Promise<StoreResult> => {
+        if (this.held) return OFFLINE
+        const session = this.session
+        const result = await this.remote.workspace.act(request, this.lifetime.signal)
+        if (!result.ok) return this.failedCall(failureOf(result.error), session)
+        return this.finish(result.value, session)
+      }
+      let answer = await attempt()
+      // While held nothing was sent, so any action may wait.
+      while ((answer === OFFLINE || (repeatable && unreached(answer))) && Date.now() + ACT_RETRY_MS <= resendUntil) {
+        await new Promise<void>((resolve) => { setTimeout(resolve, ACT_RETRY_MS) })
+        answer = await attempt()
+      }
+      return answer
     } finally {
       if (this.overlays.delete(overlay)) this.publish()
     }
@@ -336,7 +393,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
       const result = await this.remote.workspace.undo({ activityId: id, requestId }, this.lifetime.signal)
       if (!result.ok) {
         if (this.session === session) this.undos.delete(id)
-        return unavailable(failureOf(result.error))
+        return this.failedCall(failureOf(result.error), session)
       }
       return this.finish(result.value, session)
     })()
@@ -408,18 +465,15 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     this.held = false
     const usable = lease !== undefined && !lease.aborted && !this.disposed
     const keep = held && usable && await this.sameMember(lease)
+    if (held && this.requested !== lease) {
+      // The connection dropped again during the check: the queued call decides, and the rows stay until then.
+      this.held = true
+      return
+    }
     await this.detach(keep)
     if (lease === undefined || lease.aborted || this.disposed) return
     const controller = new AbortController()
-    const stream = this.remote.$stream<WorkspaceChange>({
-      name: 'workspace changes',
-      open: (signal) => {
-        this.opened()
-        return this.remote.workspace.watch(signal)
-      },
-      ended: () => new Error('The workspace change stream ended.'),
-      carrierFailed: () => { this.setLink('reconnecting') },
-    })
+    const stream = this.changeStream()
     const session: Session = { controller, signal: AbortSignal.any([controller.signal, lease]), stream, pump: Promise.resolve() }
     this.session = session
     // Deferred so the access notification that reports a lost connection can hold the cache first.
@@ -430,19 +484,95 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     this.setLink('connecting')
   }
 
+  private changeStream(): SupervisedStream<WorkspaceChange> {
+    return this.remote.$stream<WorkspaceChange>({
+      name: 'workspace changes',
+      open: (signal) => {
+        this.opened()
+        return this.remote.workspace.watch(signal)
+      },
+      ended: () => new Error('The workspace change stream ended.'),
+      carrierFailed: () => { this.setLink('reconnecting') },
+    })
+  }
+
+  /** Open a failed stream again after a pause that doubles with each failure; the confirmation reloads every kind. */
+  private reopenLater(session: Session): void {
+    const pause = Math.min(REOPEN_LIMIT_MS, REOPEN_FIRST_MS * 2 ** this.reopens++)
+    this.reopening = setTimeout(() => {
+      this.background((async () => {
+        await session.stream.dispose()
+        if (this.session !== session) return
+        this.linkError = undefined
+        session.stream = this.changeStream()
+        // Before the pump: opening the stream moves the link on to `connecting`.
+        this.setLink('reconnecting')
+        session.pump = this.pump(session)
+      })())
+    }, pause)
+  }
+
+  /** (Re)start the silence watchdog; without a limit the stream is not watched. */
+  private watchSilence(limit: number | undefined): void {
+    clearTimeout(this.watchdog)
+    this.watchdog = limit === undefined
+      ? undefined
+      : setTimeout(() => { this.silent() }, limit * Math.min(SILENCE_GROWTH, 2 ** this.silences))
+  }
+
+  /** A half-open connection reports no error, so silence is the only sign of it. */
+  private silent(): void {
+    const session = this.session
+    if (session === undefined) return
+    this.silences++
+    this.setLink('reconnecting')
+    this.watchSilence(OPEN_LIMIT_MS)
+    if (this.reconnect === undefined) session.stream.restart?.()
+    else this.reconnect()
+  }
+
+  /**
+   * Describe a call the Host did not decide. Only an unreachable Host reads as a lost connection: a Host that answers a
+   * following read ran into its own error, which the reason carries.
+   */
+  private async failedCall(error: StoreFailure, session: Session | undefined): Promise<Unavailable> {
+    const failed = unavailable(error)
+    // The call was sent and the connection it used was dropped before the answer, so the Host may have acted on it.
+    if (!this.disposed && error.code === 'gateway/internal' && (this.held || this.session !== session)) {
+      return { ...failed, reason: { key: 'workspace.unavailable', params: { code: error.code, resultUnknown: 'true' } } }
+    }
+    if (this.disposed || this.held || this.link === 'reconnecting' || error.code === 'gateway/cancelled') return failed
+    if (error.code === 'gateway/internal') {
+      const probe = await this.remote.workspace.query(
+        { kind: PERSON_KIND, filter: {} }, AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(PROBE_LIMIT_MS)]),
+      )
+      if (!probe.ok && (probe.error.code === 'gateway/internal' || probe.error.code === 'gateway/cancelled')) {
+        this.reconnect?.()
+        return failed
+      }
+    }
+    return { ...failed, reason: { key: 'workspace.unavailable', params: { code: error.code, hostError: error.message } } }
+  }
+
   /** Whether the lease belongs to the member and Space whose entities are cached. */
   private async sameMember(lease: AbortSignal): Promise<boolean> {
     const isSelf = (entity: EntityBase): boolean => 'self' in entity && entity.self === true
     const cached = this.kinds[PERSON_KIND]?.items.find(isSelf)
     if (cached === undefined) return false
     let cursor: string | undefined
-    do {
+    let unanswered = 0
+    for (;;) {
       const result = await this.remote.workspace.query({ kind: PERSON_KIND, filter: cursor === undefined ? {} : { cursor } }, lease)
-      if (!result.ok) return false
+      if (!result.ok) {
+        const unreachedHost = result.error.code === 'gateway/internal' || result.error.code === 'gateway/cancelled'
+        if (!unreachedHost || this.requested !== lease || lease.aborted || ++unanswered >= MEMBER_READS) return false
+        await new Promise<void>((resolve) => { setTimeout(resolve, ACT_RETRY_MS) })
+        continue
+      }
       if (result.value.items.some(entity => entity.id === cached.id && isSelf(entity))) return true
       cursor = result.value.nextCursor ?? undefined
-    } while (cursor !== undefined)
-    return false
+      if (cursor === undefined) return false
+    }
   }
 
   private async detach(keep: boolean): Promise<void> {
@@ -454,6 +584,11 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     this.undos.clear()
     this.requests.clear()
     this.again = false
+    this.watchSilence(undefined)
+    clearTimeout(this.reopening)
+    this.beatLimit = undefined
+    this.silences = 0
+    this.reopens = 0
     if (!keep) {
       this.kinds = {}
       this.syncPersonLooks()
@@ -480,11 +615,14 @@ export class WorkspaceStore implements Source<WorkspaceState> {
       const failure = failureOf(error)
       // The Host binds a signed-in member to single calls only, so it refuses that member's stream but answers reads.
       if (failure.code === 'workspace/unauthenticated') {
+        this.watchSilence(undefined)
         this.background(this.loadWithoutStream(session))
         return
       }
+      this.watchSilence(undefined)
       this.linkError = failure
       this.setLink('closed')
+      this.reopenLater(session)
     }
   }
 
@@ -497,14 +635,27 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   /** A stream generation began opening. The Host confirms its subscription before the initial reload. */
   private opened(): void {
     this.position = undefined
+    this.watchSilence(OPEN_LIMIT_MS)
     this.setLink('connecting')
   }
 
   /** Load a baseline once the Host is subscribed, then apply batches in order and reload after a gap. */
   private changed(change: WorkspaceChange, session: Session): void {
     const previous = this.position
-    if (change.seq === 0) {
+    const confirmation = change.seq === 0 && change.beat !== true
+    if (confirmation) this.beatLimit = change.heartbeatMs === undefined ? undefined : change.heartbeatMs * MISSED_BEATS
+    else {
+      this.silences = 0
+      this.reopens = 0
+    }
+    this.watchSilence(this.beatLimit)
+    // A frame on a generation given up as silent shows that it lives after all.
+    if (this.link === 'reconnecting' && this.position !== undefined) this.setLink('live')
+    if (change.beat === true) return
+    if (confirmation) {
       this.position = { epoch: change.epoch, seq: change.seq }
+      // The Host may have restarted and counts revisions from the start again, so the reload is taken as it comes.
+      this.seen.clear()
       this.background(this.resync())
       return
     }
@@ -718,10 +869,29 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     return seen
   }
 
+  /**
+   * The link to tell readers: a lost one stays `live` until the loss has lasted {@link lossNoticeMs}. A closed or
+   * released store is told at once.
+   */
+  private announcedLink(): LinkStatus {
+    if (this.link === 'live' || this.link === 'closed' || this.link === 'idle') {
+      clearTimeout(this.lossTimer)
+      this.lossTimer = undefined
+    } else if (this.link === 'reconnecting' && this.shownLink === 'live' && this.lossNoticeMs > 0) {
+      this.lossTimer ??= setTimeout(() => {
+        this.lossTimer = undefined
+        this.shownLink = this.link
+        this.publish()
+      }, this.lossNoticeMs)
+    }
+    if (this.lossTimer === undefined) this.shownLink = this.link
+    return this.shownLink
+  }
+
   private publish(): void {
     this.version++
     this.state.set({
-      link: this.link,
+      link: this.announcedLink(),
       ...this.linkError === undefined ? {} : { linkError: this.linkError },
       kinds: this.overlays.size === 0 ? this.kinds : this.overlaid(),
     })

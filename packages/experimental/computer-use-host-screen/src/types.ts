@@ -33,7 +33,20 @@ export type HostScreenErrorCode =
   | 'DISPLAY_UNAVAILABLE'
   | 'APP_PROVIDER_UNAVAILABLE'
   | 'COMPUTER_ENV_UNSUPPORTED'
+  /** An operating-system permission is missing. Only macOS grants such permissions. */
   | 'PERMISSION_DENIED'
+  | 'SCREEN_LOCKED'
+  | 'LOCK_STATE_UNKNOWN'
+  | 'CAPTURE_UNSUPPORTED'
+  | 'TARGET_ELEVATED'
+  | 'TARGET_UNVERIFIED'
+  | 'WINDOW_CHANGED'
+  | 'NO_WINDOW_AT_TARGET'
+  | 'FOCUS_MOVED'
+  | 'INPUT_PARTIAL'
+  | 'SHARING_DECLINED'
+  | 'HELPER_UNAVAILABLE'
+  | 'HELPER_TIMEOUT'
   | 'INVALID_ARGUMENT'
 
 /** Typed structured failure raised by host-screen drivers and `ctx.hostScreen`. */
@@ -72,6 +85,16 @@ export interface HostScreenCapabilities {
   readonly supportedTiers: readonly (1 | 2 | 3)[]
 }
 
+/** A state other than a missing permission that stops the screen from being used. */
+export interface HostScreenProblem {
+  /** Stable failure class. */
+  readonly code: HostScreenErrorCode
+  /** What happened and the person's next step. */
+  readonly message: string
+  /** True when no picture of the screen can be taken in this state. */
+  readonly stopsCapture: boolean
+}
+
 /** Live OS permission preflight flags reported without opening system permission dialogs. */
 export interface HostScreenPermissions {
   /** Whether Screen Recording / display capture permission is granted. */
@@ -82,6 +105,8 @@ export interface HostScreenPermissions {
   readonly listenEvent: boolean
   /** Console session lock state (`true` locked, `false` unlocked, `null` unverifiable). */
   readonly sessionLocked: boolean | null
+  /** Set when a `false` flag or a refusal has a cause other than a missing permission. */
+  readonly problem?: HostScreenProblem | undefined
 }
 
 /** Target application and Accessibility metadata resolved at display coordinates before input dispatch. */

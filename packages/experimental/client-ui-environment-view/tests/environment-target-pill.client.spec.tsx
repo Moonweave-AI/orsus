@@ -7,7 +7,7 @@ import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-t
 import { EnvironmentTargetPill } from '../src/client/EnvironmentTargetPill.tsx'
 import { en } from '../src/client/locales.ts'
 import { EnvironmentViewModel, type EnvironmentViewState } from '../src/client/model.ts'
-import type { SshProfilesRemote } from '../src/client/ssh-profiles.ts'
+import { SshConnectError, type SshProfilesRemote } from '../src/client/ssh-profiles.ts'
 import type { DeskListSnapshot, EnvironmentControlPlane, ExecutionTargetSummary } from '../src/types.ts'
 import { BOTH, FakeRemote, SESSION } from './support/client-fakes.client.ts'
 
@@ -130,6 +130,26 @@ describe('saved SSH hosts', () => {
     expect(t.view.getByRole('alert').textContent).toBe('quota')
   })
 
+  it('reconnects the host in use when its connection is gone, and states what the SSH client said', async () => {
+    const t = setup({ controlPlane: plane(target('ssh:sys01', 'ssh', 'sys01', { active: true, health: 'offline' })) })
+    t.switchTarget.mockResolvedValueOnce(new SshConnectError('failed', 'refused', 'ssh: connect to host sys01 port 22: Connection refused'))
+    t.open()
+    t.pick('SSH')
+    await act(async () => { t.pick(/sys01/) })
+    expect(t.switchTarget).toHaveBeenCalledWith('ssh:sys01')
+    expect(t.view.getByRole('alert').textContent).toContain(en['ssh.problem.refused'])
+    expect(t.view.getByRole('alert').textContent).toContain('port 22: Connection refused')
+  })
+
+  it('binds a host that has no profile to save through the target switch', async () => {
+    const importAlias = vi.fn(async () => undefined)
+    const t = setup({ controlPlane: hosts }, { sshProfiles: sshProfiles({ importAlias }) })
+    t.open()
+    t.pick('SSH')
+    await act(async () => { t.pick('build-box') })
+    expect(t.switchTarget).toHaveBeenCalledWith('ssh:b')
+  })
+
   it('opens the SSH host dialog where no profile service is mounted, and binds through the target switch', () => {
     const t = setup({ controlPlane: hosts })
     t.open()
@@ -137,6 +157,42 @@ describe('saved SSH hosts', () => {
     t.pick(en['targetPill.connectSsh'])
     expect(t.view.queryByRole('menu')).toBeNull()
     expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  })
+})
+
+describe('preparing an SSH host', () => {
+  it('shows the step while a host connects and lets the person cancel without an error', async () => {
+    let refuse: (error: Error) => void = () => {}
+    const cancelConnect = vi.fn(async () => { refuse(new Error('released while its helper link was opening')) })
+    const bindSession = vi.fn(() => new Promise<void>((_resolve, reject) => { refuse = reject }))
+    const importAlias = vi.fn(async () => ({ id: 'p8', name: 'box', host: 'box', port: 22, username: 'dev' }))
+    const t = setup({ controlPlane: plane(target('ssh:box', 'ssh', 'box')) },
+      { sshProfiles: sshProfiles({ importAlias, bindSession, cancelConnect }) })
+    const stop = vi.fn(async () => {})
+    const followed = vi.spyOn(t.model, 'followSshConnect').mockReturnValue(stop)
+    t.open()
+    t.pick('SSH')
+    await act(async () => { t.pick(/box/) })
+    expect(followed).toHaveBeenCalled()
+    act(() => {
+      t.model.state.set({ ...t.model.state.getSnapshot(),
+        controlPlane: plane(target('ssh:box', 'ssh', 'box', { setup: { stage: 'send', percent: 40 } })) })
+    })
+    expect(document.querySelector('[data-ssh-setup="send"]')?.textContent)
+      .toContain('box: Sending Node.js to the server 40%')
+    await act(async () => { fireEvent.click(within(document.body).getByRole('button', { name: en['ssh.setup.cancel'] })) })
+    expect(cancelConnect).toHaveBeenCalledWith('box')
+    expect(stop).toHaveBeenCalled()
+    expect(t.view.queryByRole('alert')).toBeNull()
+  })
+
+  it('says on the pill and in the device list that a host serves files only, and why', () => {
+    const t = setup({ controlPlane: plane(target('ssh:alpine', 'ssh', 'alpine', { active: true, limit: { reason: 'musl' } })) })
+    expect(t.view.container.querySelector('[data-ssh-files-only]')?.textContent).toBe(en['ssh.filesOnlyShort'])
+    expect(t.trigger().title).toContain('musl')
+    t.open()
+    t.pick('SSH')
+    expect(document.querySelector('[data-ssh-limit="musl"]')?.textContent).toContain('apk add nodejs')
   })
 })
 

@@ -157,7 +157,7 @@ describe('SSH host health probe', () => {
       expect(args).toContain('jump.example')
       return {
         exitCode: 0,
-        stdout: 'orsus-ok\nLinux x86_64\n/usr/bin/node\norsus-helper-ok\n',
+        stdout: 'orsus-ok\nLinux x86_64\norsus-node v24.1.0 /usr/bin/node\norsus-helper-ok\n',
         stderr: '',
       }
     })
@@ -205,7 +205,7 @@ describe('automatic remote helper bootstrap', () => {
   it('selects pre-installed helper when verified, uploads Node helper when absent, and falls back to POSIX without Node', async () => {
     const preinstalledExec: SshCommandExecutor = async () => ({
       exitCode: 0,
-      stdout: 'orsus-ok\nLinux x86_64\n/usr/bin/node\norsus-helper-ok\n',
+      stdout: 'orsus-ok\nLinux x86_64\norsus-node v24.1.0 /usr/bin/node\norsus-helper-ok\n',
       stderr: '',
     })
     const installed = await bootstrapRemoteHelper({
@@ -220,11 +220,11 @@ describe('automatic remote helper bootstrap', () => {
       expect(installed.helperHash).toBe('b'.repeat(64))
     }
 
-    const calls: { args: readonly string[]; stdin?: string | undefined }[] = []
+    const calls: { args: readonly string[]; stdin?: string | Uint8Array | undefined }[] = []
     const nodeUploadExec: SshCommandExecutor = async (_bin, args, opts) => {
       calls.push({ args, stdin: opts.stdin })
       if (calls.length === 1) {
-        return { exitCode: 0, stdout: 'orsus-ok\nLinux x86_64\n/usr/local/bin/node\n', stderr: '' }
+        return { exitCode: 0, stdout: 'orsus-ok\nLinux x86_64\norsus-node v24.1.0 /usr/local/bin/node\n', stderr: '' }
       }
       return { exitCode: 0, stdout: `/home/alice/.orsus/helper-${REMOTE_NODE_HELPER_HASH.slice(0, 16)}.mjs\n`, stderr: '' }
     }
@@ -242,9 +242,9 @@ describe('automatic remote helper bootstrap', () => {
 
     const uploads: string[] = []
     const withWorker = await bootstrapRemoteHelper({ host: 'host-b', ptcBootstrap: 'export {}' }, undefined, async (_bin, args, opts) => {
-      if (opts.stdin !== undefined) uploads.push(opts.stdin)
+      if (typeof opts.stdin === 'string' && args.at(-1) !== '/bin/sh -s') uploads.push(opts.stdin)
       const name = /\$dir\/([\w-]+\.mjs)/u.exec(args.at(-1) ?? '')?.[1]
-      return { exitCode: 0, stderr: '', stdout: name === undefined ? 'orsus-ok\nLinux x86_64\n/usr/local/bin/node\n' : `/home/alice/.cache/orsus/${name}\n` }
+      return { exitCode: 0, stderr: '', stdout: name === undefined ? 'orsus-ok\nLinux x86_64\norsus-node v24.1.0 /usr/local/bin/node\n' : `/home/alice/.cache/orsus/${name}\n` }
     })
     const workerHash = createHash('sha256').update('export {}').digest('hex')
     expect(uploads).toEqual([REMOTE_NODE_HELPER_SOURCE, 'export {}'])
@@ -261,7 +261,7 @@ describe('automatic remote helper bootstrap', () => {
     const installedScript = async (node: string) => {
       const target = { host: 'host-a', remoteWorkdir: '/srv/work', helperPath: '/opt/orsus/helper.mjs', helperHash: 'b'.repeat(64) }
       return (await bootstrapRemoteHelper(target, undefined, async () => ({
-        exitCode: 0, stdout: `orsus-ok\nLinux x86_64\n${node}\norsus-helper-ok\n`, stderr: '',
+        exitCode: 0, stdout: `orsus-ok\nLinux x86_64\n${node === '' ? '' : `orsus-node v24.1.0 ${node}`}\norsus-helper-ok\n`, stderr: '',
       })))
     }
     expect(await installedScript('/usr/local/bin/node')).toMatchObject({
@@ -269,8 +269,8 @@ describe('automatic remote helper bootstrap', () => {
     })
     expect(await installedScript('')).toMatchObject({ mode: 'installed', launch: { kind: 'node-script', node: '/usr/bin/node' } })
 
-    await expect(bootstrapRemoteHelper({ host: 'host-b', remoteWorkdir: '/home/alice' }, undefined, async (_bin, _args, opts) => ({
-      exitCode: 0, stderr: '', stdout: opts.stdin === undefined ? 'orsus-ok\nLinux x86_64\n/usr/local/bin/node\n' : 'Welcome\n',
+    await expect(bootstrapRemoteHelper({ host: 'host-b', remoteWorkdir: '/home/alice' }, undefined, async (_bin, args) => ({
+      exitCode: 0, stderr: '', stdout: args.at(-1) === '/bin/sh -s' ? 'orsus-ok\nLinux x86_64\norsus-node v24.1.0 /usr/local/bin/node\n' : 'Welcome\n',
     }))).rejects.toThrow('did not return an absolute remote script path')
 
     const posixOnlyExec: SshCommandExecutor = async () => ({

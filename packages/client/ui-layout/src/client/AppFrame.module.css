@@ -11,7 +11,8 @@
   --dsw-frame-trailing-clearance: max(36px, calc(var(--dsw-right-chrome-measured, 148px) + 8px));
 }
 
-.frame[data-rightbar-collapsed]:has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)) {
+/* The attributes on the frame and its column that these rules select are kept by frame-marks.ts. */
+.frame[data-rightbar-collapsed]:where([data-bare-right-chrome]) {
   --dsw-frame-trailing-clearance: max(36px, calc(var(--dsw-right-chrome-measured, 28px) + 8px));
 }
 
@@ -112,7 +113,7 @@
   --dsw-panel-header-trailing: max(10px, calc(var(--dsw-bar-end-inset, 14px) + var(--dsw-frame-trailing-clearance, 0px) + 2px));
 }
 
-.centerCol:has(> .pagePanelSeat > [data-compact='true']) {
+.centerCol[data-compact-panel] {
   flex-direction: column;
 }
 
@@ -134,11 +135,11 @@
 
 /* A page that opens a panel of its own marks the toggle `data-page-panel-toggle`. The toggle takes the corner of the
    page bar, after a line; the shared controls of the closed right panel move to the left of it. */
-.centerMain[data-own-header]:has(:global([data-page-panel-toggle])) {
+.centerMain[data-own-header][data-has-page-toggle] {
   --dsw-page-toggle-size: 49px;
 }
 
-.frame[data-rightbar-collapsed]:has(.centerMain[data-own-header] :global([data-page-panel-toggle])) {
+.frame[data-rightbar-collapsed][data-own-page-header][data-has-page-toggle] {
   --dsw-right-chrome-shift: 49px;
 }
 
@@ -273,8 +274,8 @@
   animation: dsw-enter var(--dsw-dur-md) var(--dsw-ease-emph) both;
 }
 
-.centerMain:has([data-shell-hide-trail]) > .trailBar,
-.frame:has(.mainPanel [data-shell-hide-bottom]) > .bottomRow {
+.centerMain[data-hides-trail] > .trailBar,
+.frame[data-hides-bottom] > .bottomRow {
   display: none;
 }
 
@@ -333,7 +334,7 @@
   --dsw-hero-trail-inset: var(--dsw-trail-row-size);
 }
 
-.centerMain:not(:has([data-shell-hide-trail])) > .trailBar + .mainPanel {
+.centerMain:not([data-hides-trail]) > .trailBar + .mainPanel {
   --dsw-frame-trailing-clearance: 0px;
   --dsw-frame-leading-clearance: 0px;
 }
@@ -645,7 +646,7 @@
 
 /* A page bar that wraps to a second row centers the reopen control on its first row. */
 @media (max-width: 839px) {
-  :global(html:not([data-platform='darwin'])) .frame[data-drawer]:has(:global([data-page-bar-wraps])) .leadingSeat {
+  :global(html:not([data-platform='darwin'])) .frame[data-drawer][data-has-wrapping-bar] .leadingSeat {
     top: calc(var(--dsw-frame-chrome-top, 0px) + var(--dsw-frame-notice-height, 0px) + 16px);
   }
 }

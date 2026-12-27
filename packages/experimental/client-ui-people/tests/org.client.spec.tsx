@@ -757,6 +757,17 @@ describe('team and role rows', () => {
     expect(screen.getByRole('button', { name: /Relay/ }).textContent).toContain('Thinking')
   })
 
+  it('moves the face of an agent on a card only while it works', () => {
+    page(model)
+    const face = (name: string): Element | null => screen.getByRole('button', { name }).querySelector('[data-bot-live]')
+    act(() => { kit.setAgentActivity('relay', 'approval') })
+    expect(face('Relay')).toBeNull()
+    act(() => { kit.setAgentActivity('relay', 'thinking') })
+    expect(face('Relay')).not.toBeNull()
+    act(() => { kit.setAgentActivity('relay', 'idle') })
+    expect(face('Relay')).toBeNull()
+  })
+
   it('excludes removed Space members from active counts, unassigned chart cards, rosters, and role pickers', () => {
     const withRemoved: OrgModel = {
       ...model,

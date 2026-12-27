@@ -42,6 +42,7 @@ kind: "package-reference"
 | `env` | `{}` | 叠加在已清理凭据的父环境之上的显式子环境 |
 | `disposeEofGraceMs` | `6000` | stdin EOF 之后、平台终止之前的宽限 |
 | `disposeGraceMs` | `3000` | 失败后观察结构化进程事实的时限；在 POSIX 上也是 SIGTERM 到 SIGKILL 的宽限 |
+| `startTimeoutMs` | `120000` | 程序建立线程或会话的时限，超过后运行以 `time-limit` 失败 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-subagent-acp)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
@@ -66,11 +67,11 @@ Orsus 子进程使用产品启动器和一个显式的绝对路径 `ORSUS_HOME`�
 
 ### 失败与恢复
 
-spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 managed range 已经完全停稳。如果清理也失败，拒绝会保留有序、安全的启动与拆卸事实，但不会声称整个 range 已经停稳。非取消错误只暴露固定的提供方、阶段与类别事实；原始失败保留在内部 cause 链与 Host 诊断中。发布后，提示词、传输或进程提前退出会以携带安全诊断的 `error` 结算；本地取消则以不带失败详情的 `aborted` 结算。
+spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 managed range 已经完全停稳。如果清理也失败，拒绝会保留有序、安全的启动与拆卸事实，但不会声称整个 range 已经停稳。非取消错误暴露固定的提供方、阶段与类别事实，以及子进程错误输出中去除密钥后的最后几行；原始失败保留在内部 cause 链与 Host 诊断中。发布后，提示词、传输或进程提前退出会以携带安全诊断的 `error` 结算；本地取消则以不带失败详情的 `aborted` 结算。
 
 ### 安全诊断
 
-通用诊断使用固定的一行：`Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`。可选的停止原因、退出码与信号只来自封闭协议或受管进程事实。stderr、异常文本、任务内容、工具输入、路径、环境值、凭据与协议载荷绝不会进入诊断；代理以 ACP 代码 `-32000`（需要登录）回应时，类别为 `sign-in`；共享结果边界把诊断限制在 4096 个 UTF-8 字节内。请求过权限且未完成的运行可以增加一行固定的策略、工具种类与决定。成功运行和本地取消不包含该行。
+通用诊断使用固定的一行：`Subagent failure (provider: ACP; stage: <stage>; category: <category>; ...)`。可选的停止原因、退出码与信号只来自封闭协议或受管进程事实。启动失败归为 `not-installed`、`too-old`、`sign-in`、`process-start`（附操作系统的 `code`）、`process-exit`、`protocol`、`time-limit`（在 `startTimeoutMs` 内没有建立会话，默认 120000 毫秒）或 `transport`。启动失败或提前退出会附上子进程错误输出的至多八行并替换其中的密钥，被拒绝的请求还会附上代理的回应消息。异常文本、任务内容、工具输入、环境值与协议载荷绝不会进入诊断；代理以 ACP 代码 `-32000`（需要登录）回应时，类别为 `sign-in`；共享结果边界把诊断限制在 4096 个 UTF-8 字节内。请求过权限且未完成的运行可以增加一行固定的策略、工具种类与决定。成功运行和本地取消不包含该行。
 
 -----
 
@@ -98,7 +99,7 @@ spawn、初始化或新建会话失败会在发布前拒绝，通常先证明 ma
 
 ### 进程边界
 
-子进程经子进程 seam spawn：先清除疑似凭据的环境变量，再合并显式 `config.env` 值。stderr 继承到父级流，dispose 先应用本提供方的 EOF 窗口，再执行共享的逐级终止。
+子进程经子进程 seam spawn：先清除疑似凭据的环境变量，再合并显式 `config.env` 值。stderr 转发到父级流，其末尾保留给失败报告，dispose 先应用本提供方的 EOF 窗口，再执行共享的逐级终止。
 
 </details>
 

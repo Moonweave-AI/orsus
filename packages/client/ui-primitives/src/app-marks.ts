@@ -2,6 +2,15 @@
  * Bundled simple-icons artwork (CC0) re-exported so {@link AppMark} reads one table without bundling unused icons.
  */
 export {
+  siDeepmind,
+  siDeepseek,
+  siDeutschewelle,
+  siGooglemessages,
+  siNewyorktimes,
+  siNvidia,
+  siOnnx,
+  siQwen,
+  siTensorflow,
   siForgejo,
   siGitea,
   siGitlab,

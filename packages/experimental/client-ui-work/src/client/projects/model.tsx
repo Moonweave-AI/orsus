@@ -644,7 +644,11 @@ export interface UseDo {
 export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: Translate): string {
   if (result.status === 'pending') return t('sentToTheInbox')
   if (result.status === 'forbidden') return t('err.forbidden')
-  if (result.status === 'unavailable') return t('err.unavailable')
+  if (result.status === 'unavailable') {
+    // With a Host error the connection works: say what failed instead of reporting it lost.
+    const hostError = result.reason.params?.['hostError']
+    return typeof hostError === 'string' ? t('err.hostFailed', { detail: hostError }) : t('err.unavailable')
+  }
   if ('reason' in result) {
     const params = result.reason.params
     const message = params?.['message']

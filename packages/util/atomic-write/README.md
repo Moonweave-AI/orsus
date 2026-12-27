@@ -36,7 +36,7 @@ declare const text: string
 await writeFileAtomic('/home/u/.orsus/cordis.patch.yml', text, { mode: 0o600 })
 ```
 
-Parent directories are created as needed, and readers observe either the old or the new complete content. On Windows, transient replacement interference reported as `EACCES`, `EBUSY`, or `EPERM` is retried for a bounded interval; any remaining failure removes the temporary file and leaves the target untouched. `renameWithRetry(from, to)` gives a plain rename the same retry, for example to move a directory or a file that is already staged.
+Parent directories are created as needed, and readers observe either the old or the new complete content. On Windows, transient replacement interference reported as `EACCES`, `EBUSY`, or `EPERM` is retried for a bounded interval; any remaining failure removes the temporary file and leaves the target untouched. `renameWithRetry(from, to)` gives a plain rename the same retry, for example to move a directory or a file that is already staged, and `renameSyncWithRetry` does so for a synchronous store. When Windows still refuses after the last retry, the error keeps the filesystem code and says that another program holds the target, that nothing was changed, and to close that program.
 
 ### Coordinating writers
 

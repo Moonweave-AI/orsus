@@ -6,12 +6,13 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Context } from '@moonweaveai/cordis'
 import { ResidentId } from '@moonweaveai/orsus-experimental-memory'
-import { EmbeddedMemoryStorage } from '@moonweaveai/orsus-experimental-memory-embedded'
+import { WorkerEmbeddedStorage } from '@moonweaveai/orsus-experimental-memory-embedded'
 import { OrsusLocalModelManager } from '@moonweaveai/orsus-experimental-memory-models'
 import { PgMemoryEngine } from '@moonweaveai/orsus-experimental-memory-pg'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrsusMemoryEnginePlugin } from '../src/cordis-bridge.ts'
+import { MemoryPipeline } from '../src/pipeline.ts'
 
 async function openEngine() {
   const root = mkdtempSync(join(tmpdir(), 'orsus-settings-'))
@@ -38,7 +39,7 @@ it('checks the local catalog and probes health once per engine status, with no d
   const inventory = vi.spyOn(OrsusLocalModelManager.prototype, 'inspectAssets')
   const doctor = vi.spyOn(OrsusLocalModelManager.prototype, 'runLocalDoctor')
   const usage = { input_tokens: 30, output_tokens: 5, estimated_usd: 0.002 }
-  const runs = vi.spyOn(EmbeddedMemoryStorage.prototype, 'listModelRuns').mockResolvedValue([{
+  const runs = vi.spyOn(WorkerEmbeddedStorage.prototype, 'listModelRuns').mockResolvedValue([{
     run_id: 'fixture', tenant_id: 'local', task_type: 'retain', model_id: 'fixture', model_revision: 'v1',
     served_name: 'local', prompt_version: '1', schema_version: '1', input_source_ids: [], input_hash: '', temperature: null,
     max_output_tokens: 16, attempt: 1, status: 'succeeded', validation_status: 'validated', usage,
@@ -153,7 +154,7 @@ it('reindexes only admitted Residents after activation and cancels a switch betw
 
 it('waits for storage before taking a conversation turn and stores nothing for a turn without sources', async () => {
   await using host = await openEngine()
-  const commit = vi.spyOn(EmbeddedMemoryStorage.prototype, 'commitObservation')
+  const commit = vi.spyOn(WorkerEmbeddedStorage.prototype, 'commitObservation')
 
   await host.memory.retainConversationTurn?.({ layer: 'space', id: 'research' }, SessionId('conversation-plugin'), [])
 
@@ -215,6 +216,8 @@ it.each(['pack', 'runtime'])('keeps an aborted %s installation exclusive until i
 
 it('rebuilds the postings of every FTS index without losing documents', async () => {
   await using host = await openEngine()
+  // The database is created on the storage thread; wait until it answers.
+  await host.engine.getEngineStatus()
   const db = new DatabaseSync(host.path)
   try {
     const tables = db.prepare("SELECT name FROM sqlite_schema WHERE sql LIKE 'CREATE VIRTUAL TABLE % USING fts5%'").all()
@@ -233,4 +236,25 @@ it('rebuilds the postings of every FTS index without losing documents', async ()
   } finally {
     db.close()
   }
+})
+
+it('reports intervals left unorganised and retries them for their own scopes from the settings action', async () => {
+  await using host = await openEngine()
+  const list = vi.spyOn(WorkerEmbeddedStorage.prototype, 'listRejectedPieces').mockResolvedValue([{
+    tenant_id: 'local', job_id: 'job-1', namespace: 'project:research', session_id: 'chat', seq_start: 1, seq_end: 2,
+  }])
+  const retry = vi.spyOn(MemoryPipeline.prototype, 'retryRejectedPieces').mockResolvedValue({ organised: 1, rejected: 0 })
+  expect((await host.engine.getEngineStatus()).doctor.rejectedPieces).toBe(1)
+
+  await host.engine.repairEngine?.({ action: 'retry_rejected_pieces' })
+  expect(retry).toHaveBeenCalledWith(expect.objectContaining({
+    actor_type: 'service', allowed_namespaces: ['project:research'], writable_namespaces: ['project:research'],
+    deletable_namespaces: [],
+  }))
+
+  retry.mockResolvedValue({ organised: 0, rejected: 0, stopped: 'MODEL_UNAVAILABLE' })
+  await expect(host.engine.repairEngine?.({ action: 'retry_rejected_pieces' }))
+    .rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' })
+  list.mockResolvedValue([])
+  expect((await host.engine.getEngineStatus()).doctor.rejectedPieces).toBeUndefined()
 })

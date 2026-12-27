@@ -149,3 +149,32 @@ describe('Workspace gitStatus Remote', () => {
     await expect(aborted.controller.gitStatus({ workspaceId: aborted.workspaceId }, abort.signal)).rejects.toThrow()
   })
 })
+
+describe('concurrent git status requests', () => {
+  it('shares one git program per directory and ends it only when every caller has left', async () => {
+    const { controller, workspaceId, specs } = await harness('hang')
+    const first = new AbortController()
+    const second = new AbortController()
+    const one = controller.gitStatus({ workspaceId }, first.signal)
+    const two = controller.gitStatus({ workspaceId }, second.signal)
+    await vi.waitFor(() => { expect(specs).toHaveLength(1) })
+    first.abort()
+    await expect(one).rejects.toThrow()
+    expect(specs[0]!.signal?.aborted).toBe(false)
+    second.abort()
+    await expect(two).rejects.toThrow()
+    expect(specs[0]!.signal?.aborted).toBe(true)
+  })
+
+  it('reads again for a request made after the shared one finished', async () => {
+    const { controller, workspaceId, specs } = await harness({ exitCode: 0, stdout: PORCELAIN })
+    const signal = new AbortController().signal
+    const [one, two] = await Promise.all([
+      controller.gitStatus({ workspaceId }, signal), controller.gitStatus({ workspaceId }, signal),
+    ])
+    expect(one).toEqual(two)
+    expect(specs).toHaveLength(1)
+    await controller.gitStatus({ workspaceId }, signal)
+    expect(specs).toHaveLength(2)
+  })
+})

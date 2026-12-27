@@ -1,0 +1,4 @@
+.opening {
+  display: flex; flex: 1; align-items: center; justify-content: center; gap: var(--dsw-space-2);
+  min-height: 40vh; color: var(--dsw-text-2);
+}

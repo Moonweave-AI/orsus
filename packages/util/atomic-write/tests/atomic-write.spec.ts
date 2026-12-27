@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { renameWithRetry, withFileLock, writeFileAtomic } from '../src/index.ts'
+import { renameSyncWithRetry, renameWithRetry, withFileLock, writeFileAtomic } from '../src/index.ts'
 
 const state = vi.hoisted(() => ({
   afterClaim: undefined as ((claim: string) => Promise<void>) | undefined,
@@ -17,6 +17,19 @@ const state = vi.hoisted(() => ({
   renameAttempts: 0,
   renameFailures: [] as string[],
 }))
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...actual,
+    renameSync: ((...args: Parameters<typeof actual.renameSync>) => {
+      state.renameAttempts += 1
+      const code = state.renameFailures.shift()
+      if (code !== undefined) throw Object.assign(new Error(`${code}: injected rename failure`), { code })
+      actual.renameSync(...args)
+    }),
+  }
+})
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
@@ -190,7 +203,12 @@ describe('writeFileAtomic', () => {
     const replacement = writeFileAtomic(target, 'new', { mode: 0o600 })
     await vi.waitFor(() => { expect(state.renameAttempts).toBeGreaterThan(0) })
     await vi.runAllTimersAsync()
-    await expect(replacement).rejects.toMatchObject({ code: 'EPERM' })
+    await expect(replacement).rejects.toMatchObject({
+      code: 'EPERM',
+      syscall: 'rename',
+      path: target,
+      message: expect.stringContaining(`could not replace "${target}" because another program`) as string,
+    })
 
     expect(state.renameAttempts).toBe(9)
     expect(await readFile(target, 'utf8')).toBe('old')
@@ -211,6 +229,19 @@ describe('writeFileAtomic', () => {
 
     expect(state.renameAttempts).toBe(2)
     expect(await readdir(dir)).toEqual(['archive'])
+  })
+
+  it('retries a synchronous publication while Windows refuses it', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const dir = await scratch()
+    await writeFile(join(dir, 'staged'), 'new')
+    await writeFile(join(dir, 'document'), 'old')
+    state.renameFailures.push('EPERM', 'EBUSY')
+
+    renameSyncWithRetry(join(dir, 'staged'), join(dir, 'document'))
+
+    expect(state.renameAttempts).toBe(3)
+    expect(await readFile(join(dir, 'document'), 'utf8')).toBe('new')
   })
 
   it('does not retry a Windows rename failure without a transient code', async () => {

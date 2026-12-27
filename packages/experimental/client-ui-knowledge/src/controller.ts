@@ -3658,6 +3658,7 @@ const VALID_REMEDIATION_ACTIONS: ReadonlySet<string> = new Set([
   'start_runtime',
   'restart_runtime',
   'reindex_storage',
+  'retry_rejected_pieces',
   'stay_tier0_low_ram',
   'stay_tier0_low_disk',
   'stay_tier0_unsupported_platform',
@@ -4012,6 +4013,8 @@ function sanitizeDoctorReport(report: EngineStatusSnapshot['doctor']): MemoryExp
       ? {}
       : { retainFlush: { ...report.retainFlush, detail: cleanEngineDetail(report.retainFlush.detail) } }),
     ...(report.remediationAction === undefined ? {} : { remediationAction: report.remediationAction }),
+    ...(report.rejectedPieces === undefined ? {} : { rejectedPieces: report.rejectedPieces }),
+    ...(report.modelLimitResumesInMs === undefined ? {} : { modelLimitResumesInMs: report.modelLimitResumesInMs }),
   }
 }
 

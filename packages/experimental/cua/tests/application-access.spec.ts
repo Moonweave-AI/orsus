@@ -3,7 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import { Context } from '@moonweaveai/cordis'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
 import { SessionId } from '@moonweaveai/orsus-session'
-import UserQuestions, { UserQuestionError, type AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions'
+import UserQuestions, { UserQuestionError, type AskUserQuestionAnswer, type AskUserQuestionRequest } from '@moonweaveai/orsus-user-questions'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { ApplicationAuthorizationResult, ApplicationAccess } from '../src/application-access.ts'
 import type { CuaApplicationGrant } from '../src/application-types.ts'
@@ -44,7 +44,7 @@ async function setup(choice = 'Allow for this task', options: { writable?: boole
   await mountAgentLoopTestHarness(ctx)
   if (options.questions !== false) await ctx.plugin(UserQuestions)
   const owner = await ctx.agents.create({ sessionId: SessionId('cua-access-test') })
-  const answer = vi.fn<() => Promise<AskUserQuestionAnswer>>(async () => ({ answers: [{ id: 'cua-app-access', selected: [choice] }] }))
+  const answer = vi.fn<(request: AskUserQuestionRequest) => Promise<AskUserQuestionAnswer>>(async () => ({ answers: [{ id: 'cua-app-access', selected: [choice] }] }))
   ctx.on('user-questions/request', answer)
   let grants: readonly CuaApplicationGrant[] = options.initial ?? []
   const save = vi.fn(async (next: readonly CuaApplicationGrant[]) => { grants = next })
@@ -185,7 +185,9 @@ it('merges a concurrently saved decision using the latest grant list', async () 
   await f.save([{ id: identity.id, name: 'Old label', executablePath: '/old' }])
   answer.resolve({ answers: [{ id: 'cua-app-access', selected: ['Always allow'] }] })
   await selected
-  expect(f.grants()).toEqual([{ id: identity.id, name: identity.name, executablePath: identity.executablePath }])
+  const { persistable: _persistable, ...selectedGrant } = identity
+  expect(f.grants()).toMatchObject([selectedGrant])
+  expect(f.grants()[0]?.grantedAt).toBeGreaterThan(0)
 })
 
 it('refuses queued persistence when the profile writer disappears', async () => {
@@ -352,4 +354,112 @@ it('keeps an active task operation running when a different task denies the same
     release.resolve(null)
     await expect(pending).resolves.toBeNull()
   } finally { release.resolve(null); await pending }
+})
+
+it('asks the owning conversation for a delegated agent, naming it', async () => {
+  const f = await setup('Allow for this task')
+  const child = await f.ctx.agents.create({
+    sessionId: SessionId('cua-access-child'), parentAgent: f.agent,
+    meta: { parentSession: f.agent.session.id, origin: 'subagent' },
+  })
+  child.agent.session.append('subagent/descriptor' as never, { label: 'Fill in the form' } as never)
+  await f.access.select(child.agent, f.client, handle, identity, signal)
+  expect(f.answer).toHaveBeenCalledOnce()
+  const request = f.answer.mock.calls[0]![0]
+  expect(request.agent === f.agent).toBe(true)
+  expect(request.questions[0]?.question).toContain('Test application for the delegated agent “Fill in the form”')
+  await expect(f.access.run(f.client, handle, signal, async () => 'read')).resolves.toBe('read')
+})
+
+interface Source {
+  kind: string
+  rpcId?: string
+  author?: string
+  trust?: string
+  messageId?: string
+  principal?: { kind: string; principalId?: string }
+}
+
+function write(agent: Awaited<ReturnType<typeof setup>>['agent'], id: string, source: Source): void {
+  agent.session.append('user/message', { role: 'user', id: id as never, content: [{ type: 'text', text: 'try again' }], source: source as never }, { surfaceOp: 'append' })
+}
+
+async function refused() {
+  const f = await setup('Deny')
+  const select = () => f.access.select(f.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector), handle, identity, signal)
+  await expect(select()).rejects.toThrow('APP_ACCESS_DENIED')
+  await expect(select()).rejects.toThrow('writing in the conversation')
+  expect(f.answer).toHaveBeenCalledOnce()
+  return { ...f, select }
+}
+
+it.each<Source>([
+  { kind: 'user', rpcId: 'prompt-1' },
+  { kind: 'chat', author: 'human:ada', trust: 'verified', messageId: 'm1' },
+])('asks again for a refused application after the person writes: %j', async (source) => {
+  const f = await refused()
+  write(f.agent, 'u1', source)
+  await expect(f.select()).rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledTimes(2)
+})
+
+it.each<Source>([
+  { kind: 'chat', author: 'agent:helper', trust: 'internal', messageId: 'm1' },
+  { kind: 'chat', trust: 'verified', messageId: 'm1' },
+  { kind: 'user' },
+  { kind: 'user', rpcId: 'canti-ancestor-recovery:1' },
+  { kind: 'schedule' },
+  { kind: 'webhook' },
+])('keeps a refusal through a message no person wrote: %j', async (source) => {
+  const f = await refused()
+  write(f.agent, 'u1', source)
+  await expect(f.select()).rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledOnce()
+})
+
+it('does not count a redelivered chat message as the person writing again', async () => {
+  const f = await setup('Deny')
+  const chat = { kind: 'chat', author: 'human:ada', trust: 'verified', messageId: 'm1' }
+  write(f.agent, 'u1', chat)
+  const select = () => f.access.select(f.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector), handle, identity, signal)
+  await expect(select()).rejects.toThrow('APP_ACCESS_DENIED')
+  write(f.agent, 'u2', chat)
+  await expect(select()).rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledOnce()
+})
+
+it('lets another person bring back only a refusal from their own request, and never from another conversation', async () => {
+  const f = await setup('Deny')
+  const select = () => f.access.select(f.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector), handle, identity, signal)
+  const member = (id: string): Source => ({ kind: 'user', rpcId: `prompt-${id}`, principal: { kind: 'member', principalId: id } })
+  write(f.agent, 'u1', member('ada'))
+  await expect(select()).rejects.toThrow('APP_ACCESS_DENIED')
+  write(f.agent, 'u2', member('grace'))
+  write(f.agent, 'u3', { kind: 'chat', author: 'human:grace', messageId: 'm3' })
+  const elsewhere = await f.ctx.agents.create({ sessionId: SessionId('another-conversation') })
+  write(elsewhere.agent, 'u4', { kind: 'user', rpcId: 'prompt-owner' })
+  await expect(select()).rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledOnce()
+  write(f.agent, 'u5', member('ada'))
+  await expect(select()).rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  'C:\\Windows\\System32\\cmd.exe', '/usr/bin/python3.12',
+])('neither offers nor honours "Always allow" for %s, which runs other programs', async (executablePath) => {
+  const shell = { ...identity, executablePath }
+  const { persistable: _persistable, ...grant } = shell
+  const f = await setup('Allow for this task', { initial: [grant] })
+  await f.access.select(f.agent, f.client, handle, shell, signal)
+  expect(f.answer).toHaveBeenCalledOnce()
+  expect(f.answer.mock.calls[0]![0].questions[0]?.options?.map(option => option.label)).not.toContain('Always allow')
+})
+
+it('tells the question surface what it asks and saves when a decision was made', async () => {
+  const f = await setup('Always allow')
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  expect(f.answer.mock.calls[0]![0].questions[0]?.intent)
+    .toEqual({ kind: 'app-access', app: identity.name, path: identity.executablePath, allApps: false })
+  expect(f.grants()[0]?.grantedAt).toBeGreaterThan(0)
 })

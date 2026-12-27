@@ -379,7 +379,17 @@ export interface AnimeAvatarProps {
  * @param props - Seat definition, pixel size, theme, activity state, motion flags, and optional gaze/tint overrides.
  * @returns Sanitized declarative SVG portrait element.
  */
-export function AnimeAvatar({
+export function AnimeAvatar(props: AnimeAvatarProps): ReactElement {
+  return drawAnimeAvatar(props, useId().replace(/[^a-zA-Z0-9_-]/g, ''))
+}
+
+/**
+ * Draw the portrait.
+ * @param props - props of {@link AnimeAvatar}.
+ * @param prefix - start of the `<defs>` identifiers, unique in the document that shows the drawing.
+ * @returns the drawing, made of plain SVG elements only.
+ */
+export function drawAnimeAvatar({
   seat,
   size,
   theme,
@@ -389,8 +399,7 @@ export function AnimeAvatar({
   lookAt = null,
   still = false,
   accentOverride,
-}: AnimeAvatarProps): ReactElement {
-  const prefix = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+}: AnimeAvatarProps, prefix: string): ReactElement {
   const safe = validateAnimeAvatarDef(seat)
   const bg = theme === 'dark' ? seat.palette.backdropDark : seat.palette.backdropLight
   const accent = accentOverride ?? seat.palette.trim

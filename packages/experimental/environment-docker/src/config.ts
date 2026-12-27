@@ -212,7 +212,7 @@ export interface Config {
   wslDistribution: string
   /** Windows: distribution downloaded under that name. */
   wslSource: string
-  /** Windows: time allowed for one whole setup, downloads included. */
+  /** Windows: longest time a setup step may make no progress; a download that keeps printing has no limit. */
   wslSetupTimeoutMs: number
   /** Seconds a container gets to stop before it is killed. */
   stopTimeoutSeconds: number

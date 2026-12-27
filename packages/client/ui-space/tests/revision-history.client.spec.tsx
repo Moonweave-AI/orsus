@@ -51,8 +51,11 @@ it('discards a real historical response when its dialog closes before the transp
   const acquired = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
   try {
+    // The open page's own body is read the same way, so only the history dialog's read is held.
+    let holding = false
     const store = new SpaceScreenStore({ ...host.api, pageRevision: async (request) => {
       const response = await host.api.pageRevision(request)
+      if (!holding) return response
       acquired.resolve(undefined)
       await release.promise
       return response
@@ -63,6 +66,7 @@ it('discards a real historical response when its dialog closes before the transp
     await store.save('Authorized historical content')
     await store.loadRevisionHistory(pageId)
     const revisionId = store.getSnapshot().revisionHistory!.items[0]!.id
+    holding = true
     const loading = store.loadRevisionDetail(pageId, revisionId)
     await acquired.promise
     store.closeRevisionHistory()

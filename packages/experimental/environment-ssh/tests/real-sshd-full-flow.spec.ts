@@ -166,6 +166,7 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
       `HostKey ${hostKeyPath}`,
       `PidFile ${pidFile}`,
       `AuthorizedKeysFile ${authKeysPath}`,
+      `Banner ${join(rootDir, 'banner')}`,
       'PubkeyAuthentication yes',
       'PasswordAuthentication no',
       'KbdInteractiveAuthentication no',
@@ -176,6 +177,21 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
       `SetEnv PATH=${remotePath} HOME=${rootDir}`,
       'Subsystem sftp internal-sftp',
     ].join('\n') + '\n', 'utf8')
+
+    await writeFile(join(rootDir, 'banner'), '# 欢迎 banner line\n'.repeat(200), 'utf8')
+    // A host as a person writes it: known by its alias only to this file, with forwardings and a command of its own.
+    await writeFile(join(rootDir, 'person_hosts'), [
+      'Host person-host',
+      '  HostName 127.0.0.1',
+      `  Port ${String(port)}`,
+      `  User ${username}`,
+      `  IdentityFile ${plainKeyPath}`,
+      `  UserKnownHostsFile ${join(rootDir, 'known_hosts')}`,
+      `  RemoteForward 127.0.0.1:${String(port)} 127.0.0.1:1`,
+      '  ExitOnForwardFailure yes',
+      '  RemoteCommand echo not-the-helper',
+    ].join('\n') + '\n', 'utf8')
+    await writeFile(join(rootDir, 'person_config'), `Include ${join(rootDir, 'person_hosts')}\n`, 'utf8')
 
     sshConfigPath = join(rootDir, 'ssh_config')
     await writeFile(sshConfigPath, [
@@ -215,6 +231,48 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
       await rm(rootDir, { recursive: true, force: true })
     }
   }, 15_000)
+
+  it('connects a host of the config file by its alias, over its banner and failing forwardings', async () => {
+    const ctx = new Context()
+    const configPath = join(rootDir, 'person_config')
+    const provider = new SshEnvironmentProvider({
+      aliases: new Map(),
+      links: { open: () => Promise.reject(new Error('unused')) },
+      profileLinks: createProfileSshLinkFactory({ hostCtx: ctx, sshConfigFile: configPath, ptcBootstrap: async () => 'export {}' }),
+    })
+    const profiles = new SshProfilesService(ctx, {
+      store: new SshProfileStore({ jsonPath: join(rootDir, 'person-profiles.json') }),
+      provider,
+      defaultSshConfigPath: configPath,
+      homeDir: rootDir,
+    })
+    try {
+      await profiles.importSshConfig({ alias: 'person-host' })
+      const health = await profiles.testConnection('person-host')
+      expect(health.ok, `probe error: ${health.error ?? ''}\nsshd log:\n${sshdLog}`).toBe(true)
+      const created = await provider.create({
+        provider: 'ssh',
+        isolation: 'remote',
+        image: sshImageRef('person-host'),
+        resources: { cpus: 1, memoryMiB: 512, gpus: 0 },
+        network: { posture: 'balanced' },
+        volumes: [],
+        idleSuspendMinutes: 30,
+        destroyAfterDays: 7,
+        guiIdleStopMinutes: 15,
+      }, EnvironmentId('env-person-host'))
+      await provider.start(created.instanceId)
+      expect(provider.connectionStateOf('person-host')).toBe('connected')
+      // A released host connects again when it is chosen again.
+      await provider.stop(created.instanceId)
+      await provider.start(created.instanceId)
+      expect(provider.connectionStateOf('person-host')).toBe('connected')
+    } finally {
+      await provider.dispose()
+      await ctx.fiber.dispose()
+    }
+  // A probe and two helper starts, each over several new ssh connections and Node processes.
+  }, 20_000)
 
   it('runs the full real SSH flow: quick-paste, config import, vault askpass, probe, directory browse, helper bootstrap, exec, sandbox, fs CRUD, and PTY terminal', async () => {
     // 1. Quick-paste parser
@@ -273,8 +331,8 @@ describe.skipIf(!shouldRun)('real live sshd full-lifecycle E2E', () => {
         autoReconnect: false,
       })
       expect(passProfile.hasCredential).toBe(true)
-      expect(passProfile.credentialRef).toBeTruthy()
-      expect(vault.get(passProfile.credentialRef ?? '')).toBe(keyPassphrase)
+      expect(passProfile.remembered).toBe(true)
+      expect(vault.get(profiles.getProfile(passProfile.id)?.credentialRef ?? '')).toBe(keyPassphrase)
 
       // 4. Real SSH health probe using passphrase-protected key via SSH_ASKPASS
       const health = await profiles.testConnection(passProfile.id)

@@ -146,7 +146,7 @@ The `environment-binding` row (`@moonweaveai/orsus-experimental-environment/bind
 
 #### What the model sees
 
-The `ctx.environments` service layer registers no prompt text or tool schemas directly. The `environment-binding` row adds the runtime-context section `environment:facts`: environment id, provider, isolation, operating system, workspace, image, display, and network egress counts, rendered from the live binding, which the logged `environment/bound` and `environment/changed` events record, so the text names an environment only while the Agent holds it.
+The `ctx.environments` service layer registers no prompt text or tool schemas directly. The `environment-binding` row adds the runtime-context section `environment:facts`: environment id, provider, isolation, operating system, workspace, image, display, and network egress counts, rendered from the live binding, which the logged `environment/bound` and `environment/changed` events record, so the text names an environment only while the Agent holds it. A connection that has a limit, such as an SSH host that serves files only, adds one sentence naming it and what to do.
 
 #### Token effect
 

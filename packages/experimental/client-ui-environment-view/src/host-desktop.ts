@@ -1,8 +1,8 @@
 /**
  * Live Host-mode desktop (CUA) frame stream for the Computer Dock.
  * Streams real CUA preview frames (`cua/preview-frame`) and delegates cached host-display sampling to
- * `ctx.hostScreen`, reporting structured English status codes when the host-screen provider or OS Screen
- * Recording permission is unavailable.
+ * `ctx.hostScreen`, reporting a structured status code for each reason the screen cannot be shown: a missing
+ * macOS permission, a locked or unknown session, no display, or a missing or slow helper.
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view/host-desktop
  */
 
@@ -17,12 +17,16 @@ const DEFAULT_HEIGHT = 800
 
 /** Structural contract for `ctx.hostScreen` (`HostScreenService`). */
 export interface HostScreenServiceLike {
+  /** The mounted driver's platform; only macOS has a Screen Recording permission. */
+  readonly driverCapabilities?: { readonly platform?: string }
   /** Check OS capture and accessibility permissions without opening permission prompts. */
   checkPermissions(signal?: AbortSignal): Promise<{
     readonly screenRecording: boolean
     readonly accessibility: boolean
     readonly listenEvent: boolean
     readonly sessionLocked: boolean | null
+    /** A cause other than a missing permission, as the driver found it. */
+    readonly problem?: { readonly code: string; readonly stopsCapture: boolean } | undefined
   }>
   /** Enumerate attached displays with logical bounds and scale factor. */
   listDisplays(signal?: AbortSignal): Promise<readonly {
@@ -108,6 +112,78 @@ export function resolveHostScreenService(ctx: Context): HostScreenServiceLike | 
   return candidate as HostScreenServiceLike
 }
 
+/** Host-screen and native failure codes that have their own status; each is a different next step for the person. */
+const STATUS_OF_FAILURE: ReadonlyMap<string, HostDesktopStatusCode> = new Map([
+  ['SCREEN_LOCKED', 'HOST_SCREEN_LOCKED'],
+  ['SESSION_LOCKED', 'HOST_SCREEN_LOCKED'],
+  ['LOCK_STATE_UNKNOWN', 'HOST_SCREEN_LOCK_UNKNOWN'],
+  ['SESSION_UNAVAILABLE', 'HOST_SCREEN_LOCK_UNKNOWN'],
+  ['DISPLAY_UNAVAILABLE', 'HOST_SCREEN_NO_DISPLAY'],
+  ['DISPLAY_NOT_FOUND', 'HOST_SCREEN_NO_DISPLAY'],
+  ['CAPTURE_UNSUPPORTED', 'HOST_SCREEN_UNSUPPORTED'],
+  ['SHARING_DECLINED', 'HOST_SCREEN_SHARING_DECLINED'],
+  ['HELPER_UNAVAILABLE', 'HOST_SCREEN_HELPER_UNAVAILABLE'],
+  ['HELPER_CRASHED', 'HOST_SCREEN_HELPER_UNAVAILABLE'],
+  ['HELPER_RESTART_EXHAUSTED', 'HOST_SCREEN_HELPER_UNAVAILABLE'],
+  ['HELPER_TIMEOUT', 'HOST_SCREEN_HELPER_TIMEOUT'],
+  ['NATIVE_TIMEOUT', 'HOST_SCREEN_HELPER_TIMEOUT'],
+])
+
+const STATUS_MESSAGES = {
+  HOST_SCREEN_READY: 'Host screen provider is ready.',
+  HOST_SCREEN_UNAVAILABLE: 'Host screen capture could not read a display frame.',
+  HOST_SCREEN_PERMISSION_REQUIRED: 'Screen Recording permission is required to preview this computer.',
+  HOST_SCREEN_LOCKED: 'This computer is locked. Unlock it to see its screen.',
+  HOST_SCREEN_LOCK_UNKNOWN: 'The system did not say whether this computer is locked.',
+  HOST_SCREEN_NO_DISPLAY: 'No usable display was found.',
+  HOST_SCREEN_UNSUPPORTED: 'This Windows version does not support screen capture.',
+  HOST_SCREEN_SHARING_DECLINED: 'Screen sharing was declined or has ended.',
+  HOST_SCREEN_HELPER_UNAVAILABLE: 'The screen helper is missing or did not start.',
+  HOST_SCREEN_HELPER_TIMEOUT: 'The screen helper did not answer in time.',
+} as const satisfies Record<HostDesktopStatusCode, string>
+
+function status(code: HostDesktopStatusCode): HostDesktopAvailability {
+  return { code, message: STATUS_MESSAGES[code] }
+}
+
+/** A refused capture means a missing permission only where the system has one to grant. */
+function refusedStatus(hostScreen: HostScreenServiceLike): HostDesktopAvailability {
+  const platform = hostScreen.driverCapabilities?.platform
+  return status(platform === 'windows' || platform === 'linux' ? 'HOST_SCREEN_UNAVAILABLE' : 'HOST_SCREEN_PERMISSION_REQUIRED')
+}
+
+/**
+ * The one status that describes a permission answer.
+ * @param hostScreen - Service that answered; its platform decides whether a permission can be missing.
+ * @param permissions - Its `checkPermissions` answer.
+ * @param previewOnly - Ignore causes that leave the screen visible, such as missing UI Automation.
+ * @returns Why the screen or its control is not usable, or `HOST_SCREEN_READY`.
+ */
+export function classifyHostScreen(
+  hostScreen: HostScreenServiceLike,
+  permissions: Awaited<ReturnType<HostScreenServiceLike['checkPermissions']>>,
+  previewOnly: boolean,
+): HostDesktopStatusCode {
+  const problem = permissions.problem
+  if (problem !== undefined && (problem.stopsCapture || !previewOnly)) {
+    return STATUS_OF_FAILURE.get(problem.code) ?? 'HOST_SCREEN_UNAVAILABLE'
+  }
+  if (permissions.sessionLocked === true) return 'HOST_SCREEN_LOCKED'
+  return permissions.screenRecording ? 'HOST_SCREEN_READY' : refusedStatus(hostScreen).code
+}
+
+/**
+ * The status of a failed host-screen call.
+ * @param hostScreen - Service that failed.
+ * @param error - What it threw.
+ * @returns The failure's own status, or `HOST_SCREEN_UNAVAILABLE`.
+ */
+export function classifyHostScreenFailure(hostScreen: HostScreenServiceLike, error: unknown): HostDesktopStatusCode {
+  const code = (error as { readonly code?: unknown } | null)?.code
+  if (code === 'PERMISSION_DENIED') return refusedStatus(hostScreen).code
+  return (typeof code === 'string' ? STATUS_OF_FAILURE.get(code) : undefined) ?? 'HOST_SCREEN_UNAVAILABLE'
+}
+
 /**
  * Probe `ctx.hostScreen` availability and optionally read the latest cached host display frame.
  * @param ctx - Host Cordis context.
@@ -137,12 +213,8 @@ export async function probeHostDesktopAvailability(
         message: 'Host screen probe cancelled.',
       }
     }
-    if (!permissions.screenRecording) {
-      return {
-        code: 'HOST_SCREEN_PERMISSION_REQUIRED',
-        message: 'Screen Recording permission is required to preview this computer.',
-      }
-    }
+    const state = classifyHostScreen(hostScreen, permissions, true)
+    if (state !== 'HOST_SCREEN_READY') return status(state)
     const displays = await hostScreen.listDisplays(signal)
     if (isSignalAborted(signal)) {
       return {
@@ -187,22 +259,13 @@ export async function probeHostDesktopAvailability(
         message: 'Host screen probe cancelled.',
       }
     }
-    if (code === 'PERMISSION_DENIED') {
-      return {
-        code: 'HOST_SCREEN_PERMISSION_REQUIRED',
-        message: 'Screen Recording permission is required to preview this computer.',
-      }
-    }
     if (code === 'FRAME_NOT_CACHED' || code === 'NATIVE_BUSY') {
       return {
         code: 'HOST_SCREEN_READY',
         message: 'Host screen provider is ready and awaiting the next capture frame.',
       }
     }
-    return {
-      code: 'HOST_SCREEN_UNAVAILABLE',
-      message: 'Host screen capture could not read a display frame.',
-    }
+    return status(classifyHostScreenFailure(hostScreen, error))
   }
 }
 

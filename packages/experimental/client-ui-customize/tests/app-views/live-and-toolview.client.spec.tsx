@@ -12,7 +12,7 @@ import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import type { AppView, DirectoryView, ReadView } from '@moonweaveai/orsus-experimental-integrations'
 import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
 import {
-  appViewsEn, connectorToolView, LiveViews, type ConnectorToolRowProps, type LiveViewsRemote,
+  appViewsEn, connectorToolView, LIVE_MESSAGING_REFRESH_MS, LiveViews, type ConnectorToolRowProps, type LiveViewsRemote,
 } from '../../src/client/app-views/index.ts'
 import { parseConnectorSlice } from '../../src/client/app-views/connector-model.ts'
 import { appendMoreData } from '../../src/client/app-views/live-remote.ts'
@@ -497,5 +497,28 @@ describe('connectorToolView', () => {
 
     await handle.dispose()
     expect(runtime.slots.entries('tool.call.toolview')).toHaveLength(0)
+  })
+
+  it('silently refreshes live messaging views every 5s without flashing a loading skeleton', async () => {
+    vi.useFakeTimers()
+    try {
+      let tick = 0
+      const read = vi.fn(async (): Promise<ReadView> => {
+        tick += 1
+        return { data: [{ id: String(tick), title: tick === 1 ? 'Old message' : 'Fresh message' }], more: false, at: Date.now() }
+      })
+      const messagingApp: AppView = { ...makeVikunjaApp(), id: 'wechat', name: 'WeChat', family: 'messages' }
+      render(<LiveViews app={messagingApp} connection={makeConnection({ app: 'wechat' as ConnectionView['app'] })} remote={{ read }} />)
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByText('Old message')).toBeTruthy()
+      expect(read).toHaveBeenCalledTimes(1)
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_MESSAGING_REFRESH_MS) })
+      expect(read).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Fresh message')).toBeTruthy()
+      expect(screen.queryByLabelText(appViewsEn['view.loading'])).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

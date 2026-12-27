@@ -81,6 +81,7 @@ const HOST_SCREEN_GUIDANCE = `Host full-screen computer use (\`cua\`) is active 
 - Check the selected display and target before input. Depending on the platform, input may move the pointer or change focus. Stop if the user takes over.
 - Use \`annotate\` to draw numbered overlay callouts without dispatching OS input.
 - ${CUA_BURST_GUIDANCE}
+- Only \`PERMISSION_DENIED\` means an operating-system permission is missing, which happens on macOS alone. For any other refusal tell the user the stated cause and next step in their language, and never ask them to grant a permission; Windows has none to grant.
 - Never type into password or secure fields. Ask the user to enter credentials.`
 
 const CRASH_NATIVE_CODES: ReadonlySet<string> = new Set([
@@ -519,6 +520,7 @@ export async function mountHostScreenProvider(
         },
         listenEvent: perms.listenEvent,
         sessionLocked: perms.sessionLocked,
+        ...(perms.problem === undefined ? {} : { problem: { code: perms.problem.code, message: perms.problem.message } }),
         methods: [
           'getCapabilities',
           'screenshot',

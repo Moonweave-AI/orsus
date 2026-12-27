@@ -42,6 +42,18 @@ body {
   text-autospace: normal;
 }
 
+/* Before a theme names its scheme the system's decides, so a dark system never flashes white. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-ds-theme-source]) {
+    color-scheme: dark;
+  }
+
+  :root:not([data-ds-theme-source]) body {
+    color: #f2f2f6;
+    background: #0b0b0d;
+  }
+}
+
 /* macOS desktop (the Electron preload sets data-platform): the window's
    sidebar vibrancy shows only through a transparent page background. */
 html[data-platform='darwin'],

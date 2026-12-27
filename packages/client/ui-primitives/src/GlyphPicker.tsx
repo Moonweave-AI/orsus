@@ -10,6 +10,7 @@ import { Input } from './Input.tsx'
 import { SearchField } from './ds/SearchField.tsx'
 import { Tabs } from './ds/Tabs.tsx'
 import { isComposingKey } from './keyboard-composition.ts'
+import { scrollOnMainThread } from './main-thread-scroll.ts'
 import css from './GlyphPicker.module.css'
 
 /** Tab of {@link GlyphPicker}. */
@@ -229,6 +230,9 @@ export function GlyphPicker(props: GlyphPickerProps): ReactNode {
   const [urlError, setUrlError] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => scrollRef.current === null ? undefined : scrollOnMainThread(scrollRef.current), [tab])
 
   useEffect(() => {
     // A portaled menu stays hidden until it is placed, and hidden fields refuse focus.
@@ -370,7 +374,7 @@ export function GlyphPicker(props: GlyphPickerProps): ReactNode {
             </div>
           )}
           {search(labels.searchIcons)}
-          <div className={css.scroll} onKeyDown={moveInGrid}>
+          <div key="icons" ref={scrollRef} className={css.scroll} onKeyDown={moveInGrid}>
             {matches.length === 0 ? <p className={css.empty}>{labels.noIcons}</p> : iconGroups === undefined || q !== ''
               ? iconGrid('all', labels.icons, matches, false)
               : iconGroups.slice(0, expanded ? undefined : 1).map(group => iconGrid(
@@ -409,7 +413,7 @@ export function GlyphPicker(props: GlyphPickerProps): ReactNode {
               ))}
             </div>
           )}
-          <div className={css.scroll} onKeyDown={moveInGrid} onScroll={onScroll}>{emojiBody()}</div>
+          <div key="emoji" ref={scrollRef} className={css.scroll} onKeyDown={moveInGrid} onScroll={onScroll}>{emojiBody()}</div>
         </>
       )}
 

@@ -17,7 +17,7 @@ import { SessionId } from '@moonweaveai/orsus-session/types'
 afterEach(cleanup)
 
 const t = makeTranslate(en)
-const cards = { t: makeTranslate(approvalEn), words: () => ({ title: 'Delete task CAN-12' }), values: () => undefined }
+const cards = { t: makeTranslate(approvalEn), words: () => ({ title: 'Delete task CAN-12' }), values: () => undefined, worded: (item: InboxEntity) => item }
 const allowOnce = approvalEn.allowOnce
 
 function approvalItem(patch: Partial<InboxEntity> = {}): InboxEntity {
@@ -95,6 +95,13 @@ describe('ChannelApprovalBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
     await waitFor(() => { expect(act).toHaveBeenCalledWith('denyRequest', { id: 'in-1' }) })
     view.unmount()
+  })
+
+  it('names the gated tool in the reader\'s language instead of the Host\'s title', () => {
+    render(<ChannelApprovalBar channelId="ch-1" memberIds={['scout']} agentNames={new Map([['scout', 'Scout']])}
+      inboxItems={[approvalItem({ title: 'Approve bash' })]} act={vi.fn()} t={t} />)
+    expect(screen.getByText(t('approval.needsPermission', { agent: 'Scout', title: toolDisplayName('bash') }))).toBeTruthy()
+    expect(screen.queryByText(/Approve bash/)).toBeNull()
   })
 
   it('shows how many further approvals are waiting behind the current one', () => {

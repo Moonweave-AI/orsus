@@ -1,5 +1,5 @@
 /** Token use recorded on this computer: four figures, what the tokens were for, when they were used, and by what. */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
   EmptyState, ErrorState,
   HourGrid, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, kit, ProgressTrack, RankBars, SegmentedControl,
@@ -7,6 +7,7 @@ import {
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import { rankedChats, usageHours, usageWindow, type UsageDaily, type UsageReport } from './usage-view.ts'
+import { useUsage } from './use-usage.ts'
 import css from './UsageBoard.module.css'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -36,15 +37,7 @@ const ICONS = {
  * @returns the usage board.
  */
 export function UsageBoard({ loadUsage, t }: { loadUsage: () => Promise<UsageReport>; t: UsageTranslate }): ReactNode {
-  const [report, setReport] = useState<UsageReport | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let current = true
-    setFailed(false)
-    void loadUsage().then((value) => { if (current) setReport(value) }, () => { if (current) setFailed(true) })
-    return () => { current = false }
-  }, [loadUsage, attempt])
+  const { report, reading, failed, retry } = useUsage(loadUsage)
   if (failed) return (
     <ErrorState
       compact
@@ -52,11 +45,16 @@ export function UsageBoard({ loadUsage, t }: { loadUsage: () => Promise<UsageRep
       title={t('usageFailed')}
       desc={t('usageFailedBody')}
       retryLabel={t('usageRetry')}
-      onRetry={() => { setReport(null); setAttempt(value => value + 1) }}
+      onRetry={retry}
     />
   )
   if (report === null) return <SkeletonRows rows={3} label={t('usageLoading')} />
-  return <Board report={report} t={t} />
+  return (
+    <>
+      {reading && <p className={css.reading} role="status">{t('usageReading')}</p>}
+      <Board report={report} t={t} />
+    </>
+  )
 }
 
 function Board({ report, t }: { report: UsageReport; t: UsageTranslate }): ReactNode {

@@ -496,7 +496,7 @@ div.pj-sh > h3 { margin: 0; }
 .pj-subchk { display: grid; place-items: center start; width: 20px; height: 24px; flex: none; }
 .pj-subm { display: inline-flex; flex: none; opacity: 0; transition: opacity var(--dsw-dur-color); }
 .pj-act .pj-subm { position: absolute; top: 0; right: 0; }
-.pj-subrow:is(:hover, :has(:focus-visible), :has([aria-expanded='true'])) .pj-subm, .pj-act li:is(:hover, :has(:focus-visible), :has([aria-expanded='true'])) .pj-subm { opacity: 1; }
+.pj-subrow:is(:hover, :has(:focus-visible), :has([aria-expanded='true'])) .pj-subm, .pj-act li:where(.pj-actitem):is(:hover, :has(:focus-visible), :has([aria-expanded='true'])) .pj-subm { opacity: 1; }
 .pj-att[data-over] { box-shadow: inset 0 0 0 2px var(--dsw-accent); border-radius: var(--dsw-radius-8); }
 .pj-date { width: 148px; height: 32px; padding: 0 8px; color-scheme: dark light; }
 .pj-pwrap { position: relative; display: flex; flex-direction: column; } .pj-pwrap > .pj-pcard { flex: 1; }

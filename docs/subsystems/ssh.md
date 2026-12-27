@@ -297,7 +297,7 @@ Source: [`packages/ssh/ssh/src/index.ts`](../../packages/ssh/ssh/src/index.ts)
 
 ### `ctx.sshProfiles` — `SshProfilesService`
 
-Dynamic SSH profile registry and Typert `@Remote` controller exposed on `ctx.sshProfiles`. Isolates SSH passphrases and passwords in `ctx.credentials` (storing only `credentialRef`), syncs live profiles into SshEnvironmentProvider, and binds Sessions to SSH targets.
+Dynamic SSH profile registry and Typert `@Remote` controller exposed on `ctx.sshProfiles`. Isolates SSH passphrases and passwords in `ctx.credentials`, each bound to its profile and target, syncs live profiles into SshEnvironmentProvider, and binds Sessions to SSH targets.
 
 ```ts cordis-catalog
 /**
@@ -320,13 +320,6 @@ syncProfiles(profiles: readonly SshProfile[]): void
 getProfile(idOrAlias: string): SshProfile | undefined
 
 /**
- * Build a lazy secret resolver backed by `ctx.credentials` for a profile's `credentialRef`.
- * @param refName - optional credential reference name.
- * @returns resolver returning the current vault secret, or `undefined` when no reference is configured.
- */
-secretResolverFor(refName?: string): SshSecretResolver | undefined
-
-/**
  * List all saved SSH profiles with credential-presence and live connection-state metadata.
  * Never returns raw secret values.
  * @param signal - optional cancellation signal.
@@ -335,9 +328,18 @@ secretResolverFor(refName?: string): SshSecretResolver | undefined
 @Remote async listProfiles(signal?: AbortSignal): Promise<readonly SshProfileView[]>
 
 /**
+ * Cancel a connection to a saved host that is still being opened, including a transfer of Node.js.
+ * @param idOrAlias - profile id or OpenSSH alias.
+ * @param signal - optional cancellation signal.
+ * @returns whether a saved profile was named.
+ */
+@Remote async cancelConnection(idOrAlias: string, signal?: AbortSignal): Promise<{ readonly cancelled: boolean }>
+
+/**
  * Create or update a durable SSH profile.
- * Any transient `secret` is stored exclusively in `ctx.credentials` under a `credentialRef`
- * and is never persisted to profile storage.
+ * Any transient `secret` is stored exclusively in `ctx.credentials`, in an entry bound to the profile's
+ * server, login and sign-in, and is never persisted to profile storage. Changing one of them needs the
+ * secret again.
  * @param input - profile fields and optional transient `secret`.
  * @param signal - optional cancellation signal.
  * @returns the saved, sanitized profile view.
@@ -375,7 +377,7 @@ async listConfigHosts(signal?: AbortSignal): Promise<readonly string[]>
  * @param signal - optional cancellation signal.
  * @returns measured reachability, latency, remote OS, Node availability, and helper presence.
  */
-@Remote async testConnection(input: SshTestConnectionInput | string, signal?: AbortSignal): Promise<SshProfileHealth>
+@Remote async testConnection(input: SshTestConnectionInput | string, signal?: AbortSignal): Promise<SshTestConnectionResult>
 
 /**
  * List direct child subdirectories of a remote path over SSH for remote working-directory browsing.
@@ -406,7 +408,7 @@ async listConfigHosts(signal?: AbortSignal): Promise<readonly string[]>
 @Remote async unbindSessionSsh(agent: Agent, signal?: AbortSignal): Promise<SshSessionUnbindResult>
 ```
 
-Types: [Agent](core.md) · [SshBrowseDirectoriesInput](environments.md) · [SshBrowseDirectoriesResult](environments.md) · [SshConfigImportOptions](environments.md) · [SshConfigImportResult](environments.md) · [SshProfile](environments.md) · [SshProfileHealth](environments.md) · [SshProfileUpsertInput](environments.md) · [SshProfileView](environments.md) · [SshSecretResolver](environments.md) · [SshSessionBindingResult](environments.md) · [SshSessionUnbindResult](environments.md) · [SshTestConnectionInput](environments.md)
+Types: [Agent](core.md) · [SshBrowseDirectoriesInput](environments.md) · [SshBrowseDirectoriesResult](environments.md) · [SshConfigImportOptions](environments.md) · [SshConfigImportResult](environments.md) · [SshProfile](environments.md) · [SshProfileUpsertInput](environments.md) · [SshProfileView](environments.md) · [SshSessionBindingResult](environments.md) · [SshSessionUnbindResult](environments.md) · [SshTestConnectionInput](environments.md) · [SshTestConnectionResult](environments.md)
 
 Source: [`packages/experimental/environment-ssh/src/profiles-service.ts`](../../packages/experimental/environment-ssh/src/profiles-service.ts)
 

@@ -12,6 +12,7 @@ import type { InboxEntity } from '../kinds.ts'
 import { defaultConversation, hasLeft, visibleMessages } from './model.ts'
 import { isSpaceViewer } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { needTitlesOf } from './MessagesPage.tsx'
+import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { useMessagesContext } from './use-messages-context.ts'
 import { failureText } from './failure.ts'
 import { Rail } from './Rail.tsx'
@@ -33,6 +34,8 @@ export interface MessagesSidebarViewProps extends Partial<PropsRenderSlots<'mess
   readonly onOpenChannel: (channelId: string) => void
   /** Inbox items, for the preview of a direct message that needs the viewer. */
   readonly useInbox?: UseKindView<InboxEntity> | undefined
+  /** Words a workspace action an agent asks for, for that preview. */
+  readonly cards?: ApprovalCards | undefined
   readonly act: ActFn
 }
 
@@ -44,7 +47,7 @@ export interface MessagesSidebarViewProps extends Partial<PropsRenderSlots<'mess
  */
 export function MessagesSidebarView({
   t, self, activePanelId, panelId, dismissDrawer, useGroups, useMessages, usePeople,
-  useRailState, railState, onOpenChannel, useInbox, act, renderSlot,
+  useRailState, railState, onOpenChannel, useInbox, act, renderSlot, cards,
 }: MessagesSidebarViewProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
@@ -79,7 +82,7 @@ export function MessagesSidebarView({
     return out
   }, [messagesView.items, groups])
   const inboxItems = useInbox === undefined ? [] : useInbox(view => view.items)
-  const needTitles = useMemo(() => needTitlesOf(inboxItems), [inboxItems])
+  const needTitles = useMemo(() => needTitlesOf(inboxItems, cards?.words), [inboxItems, cards?.words])
   const activeGroupId = useMemo(() => {
     if (activePanelId !== panelId) return ''
     if (selectedChannelId !== '') return listed.find(group => group.id === selectedChannelId)?.id ?? ''
@@ -112,6 +115,7 @@ export function MessagesSidebarView({
   return (
     <Rail
       t={t}
+      pending={groupsView.status === 'ready' || groupsView.items.length > 0 ? undefined : groupsView.status === 'error' ? 'failed' : 'loading'}
       badge={renderSlot === undefined ? undefined : channelId => renderSlot('messages.row.badge', { channelId })}
       footer={renderSlot?.('messages.sidebar.footer', { dismissDrawer })}
       dir={dir}

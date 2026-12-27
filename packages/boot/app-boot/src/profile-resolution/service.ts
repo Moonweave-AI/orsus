@@ -13,6 +13,7 @@ import {
 } from './resolver.ts'
 import { ProfileRuntimeResolution, type RuntimeResolution } from '../profile.ts'
 import { readPluginMeta } from '../package-meta.ts'
+import type {} from '../index.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -59,12 +60,15 @@ function readPackage(dir: string, fallbackName: string): PluginPackage | undefin
 /** Package lookup shared by metadata consumers in one profile process. */
 export class PluginPackages extends Service {
   private packages = new Map<string, PluginPackage | undefined>()
+  private metadata = new Map<string, PluginLocalizedMeta | undefined>()
   private readonly interception: RuntimeInterception | undefined
   private disposeWorkerResolution: (() => void) | undefined
   private current: RuntimeResolution | undefined
 
   constructor(ctx: Context, config: PluginPackagesConfig = {}) {
     super(ctx, 'pluginPackages')
+    // A reload may follow an edit of the files a plugin's display text comes from.
+    ctx.on('app-boot/config-reload', () => { this.metadata = new Map() })
     if (config.resolution === undefined) return
     this.current = config.resolution
     const interception = installRuntimeInterception(config.resolution)
@@ -93,6 +97,7 @@ export class PluginPackages extends Service {
     this.interception.replace(successor)
     this.current = successor
     this.packages = new Map()
+    this.metadata = new Map()
     this.disposeWorkerResolution?.()
     this.disposeWorkerResolution = registerWorkerResolution(successor)
   }
@@ -129,13 +134,16 @@ export class PluginPackages extends Service {
   }
 
   /**
-   * Read display metadata without loading or activating the target plugin.
+   * Read display metadata without loading or activating the target plugin. The answer is kept until the next
+   * {@link replace} or profile reload.
    * @param specifier - configured package module, including package subpaths.
    * @param parentURL - owning Loader tree's resolution base.
    * @returns local display metadata or its diagnostic; undefined for non-package requests or absent metadata.
    */
   metaOf(specifier: string, parentURL: string): PluginLocalizedMeta | undefined {
-    return readPluginMeta(specifier, parentURL)
+    const key = JSON.stringify([specifier, parentURL])
+    if (!this.metadata.has(key)) this.metadata.set(key, readPluginMeta(specifier, parentURL))
+    return this.metadata.get(key)
   }
 }
 

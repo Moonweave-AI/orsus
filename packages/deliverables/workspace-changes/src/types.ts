@@ -204,8 +204,9 @@ declare module '@moonweaveai/orsus-session/types' {
      */
     'workspace/changes': { turn: number }
     /**
-     * A restorable workspace state was recorded: the turn-start snapshot of a top-level turn, appended when
-     * that turn stops, or the state saved before a restore. Ignorable log-only event; the snapshot stays on
+     * A restorable workspace state was recorded: the baseline snapshot of a top-level turn, appended when
+     * that turn stops, or the state saved before a restore. The first turn of a live Session takes one; a later
+     * turn takes one only when something in it may change files. Ignorable log-only event; the snapshot stays on
      * the Host and is served by `workspaceChanges.restorePoints` while the Session lives. The event's own
      * sequence names the point; `cutSeq` is the last event the captured state includes.
      */

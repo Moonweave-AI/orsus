@@ -9,7 +9,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -20,6 +20,7 @@ import {
   type Tool,
   type Transport,
 } from '@modelcontextprotocol/client'
+import { renameSyncWithRetry } from '@moonweaveai/orsus-atomic-write'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Branded } from '@moonweaveai/orsus-brand'
@@ -389,7 +390,7 @@ export function createFileUnreconciledTaskStore(filePath: string): McpUnreconcil
     mkdirSync(dirname(filePath), { recursive: true })
     const tmpPath = `${filePath}.tmp-${process.pid}-${randomUUID()}`
     writeFileSync(tmpPath, `${JSON.stringify(entries, null, 2)}\n`, 'utf8')
-    renameSync(tmpPath, filePath)
+    renameSyncWithRetry(tmpPath, filePath)
   }
   return {
     list: serverName => loadAll().filter(entry => entry.serverName === serverName),

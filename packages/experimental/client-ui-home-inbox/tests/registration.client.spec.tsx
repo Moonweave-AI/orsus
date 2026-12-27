@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import * as clientEntry from '../src/client/index.ts'
 import { pagesInject as inject, registerPages as apply } from '../src/client/pages.ts'
 import { HomeIcon } from '../src/home/HomeIcon.tsx'
@@ -208,6 +209,24 @@ describe('home shell commands', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('refetches the home kind when a Session starts or ends, and not for each step of one', async () => {
+    const { store, handle } = await setup()
+    const frame = (...sessionIds: string[]) => ({
+      revision: 1, activities: [],
+      sessions: sessionIds.map(sessionId => ({ sessionId, agentId: 'scout', state: 'thinking' as const, since: 1 })),
+    })
+    store.refetch.mockClear()
+    act(() => { kit.setLiveWork(frame('live-1')) })
+    expect(store.refetch).toHaveBeenCalledTimes(1)
+    act(() => { kit.setLiveWork(frame('live-1')) })
+    expect(store.refetch).toHaveBeenCalledTimes(1)
+    act(() => { kit.setLiveWork(frame()) })
+    expect(store.refetch).toHaveBeenCalledTimes(2)
+    await handle.dispose()
+    kit.setLiveWork(undefined)
+    expect(store.refetch).toHaveBeenCalledTimes(2)
   })
 
   it('refetches the home kind when the Inbox announces a change and when the page reloads after an error', async () => {

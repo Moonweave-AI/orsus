@@ -5,7 +5,7 @@
   gap: 8px;
 }
 
-.refusal > div:has(> button) {
+.refusal > .action {
   display: flex;
 }
 

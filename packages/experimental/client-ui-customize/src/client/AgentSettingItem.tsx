@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AutonomyRow } from './settings-controller.ts'
+import css from './Settings.module.css'
 
 const { PersonAvatar, SettingItem } = kit
 
@@ -14,6 +15,7 @@ const { PersonAvatar, SettingItem } = kit
 export function AgentSettingItem({ agent, control }: { readonly agent: AutonomyRow; readonly control: ReactNode }): ReactNode {
   return (
     <SettingItem
+      className={css.flatRow}
       lead={<PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={24} />}
       label={agent.name}
       control={control}

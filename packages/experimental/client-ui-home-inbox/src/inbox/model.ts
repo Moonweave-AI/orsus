@@ -9,7 +9,7 @@ import type { InboxActivity } from '@moonweaveai/orsus-experimental-human-inbox/
 import type { InboxEntity } from './kinds.ts'
 import type { CommsInboxKey, NS } from './locales.ts'
 import { isAck, isInboxItemDone, isSnoozed, requestOf, tabOf, type InboxTab } from './priority.ts'
-import { requestWords, wordedText } from './request.ts'
+import { requestWords, withSandboxWords, wordedText } from './request.ts'
 
 export { isRuntimePermissionItem, scopesOf, type AllowScope }
 export { isAck, isInboxItemDone, isSnoozed, tabOf, type InboxTab }
@@ -353,15 +353,16 @@ function activityBody(activity: InboxActivity, t: InboxTranslate): string {
 
 /**
  * An item with host-written title and body in the reader's language: notices with an activity and tool approvals.
- * Workspace requests are worded from their keys. Other items keep their stored text.
- * @param item - Inbox item.
+ * Workspace requests are worded from their keys, the sandbox note from its mode. Other items keep their stored text.
+ * @param stored - Inbox item.
  * @param t - Inbox translate.
  * @param nameOf - name of a person or agent id, when the page can resolve it.
  * @returns the item to show.
  */
 export function localizedItem(
-  item: InboxEntity, t: InboxTranslate, nameOf?: (id: string) => string | undefined,
+  stored: InboxEntity, t: InboxTranslate, nameOf?: (id: string) => string | undefined,
 ): InboxEntity {
+  const item = withSandboxWords(stored, t)
   const { activity, toolCall } = item
   if (activity !== undefined) return { ...item, title: activityTitle(activity, t), body: activityBody(activity, t) }
   const request = requestOf(item.title, item.request)

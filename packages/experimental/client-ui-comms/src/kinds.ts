@@ -8,10 +8,12 @@ import type { EntityBase } from '@moonweaveai/orsus-experimental-client-workspac
 import type {
   AllowanceFields, CheckpointFields, GroupActiveWave, GroupFields, GroupFloorQueue, GroupLiveActivity, GroupLiveActivityPhase,
   GroupWaveStatus, GroupWaveStepView, InboxFields, MessageFields, MessageTraceStep, PersonFields, SessionFields,
+  RoundAgentPhase, RoundAgentState, RoundReason,
 } from '@moonweaveai/orsus-experimental-workspace-comms/types'
 
 export type {
   GroupActiveWave, GroupFloorQueue, GroupLiveActivity, GroupLiveActivityPhase, GroupWaveStatus, GroupWaveStepView,
+  RoundAgentPhase, RoundAgentState, RoundReason,
   MessageTraceStep,
 }
 

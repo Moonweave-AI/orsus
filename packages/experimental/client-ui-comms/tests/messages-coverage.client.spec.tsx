@@ -497,7 +497,7 @@ describe('Thread components and MessagesPage interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Reply · / }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Nova' }))
     fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'Hey @Echo', ['a2']) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledWith('g1', 'Hey @Echo', ['a2'], undefined, undefined, expect.any(String)) })
 
     // A typed mention of someone outside the group offers to invite them.
     cleanup()
@@ -632,7 +632,7 @@ describe('Thread components and MessagesPage interactions', () => {
     // Plain Enter sends serialized multi-line text with both explicit mentioned route targets
     fireEvent.keyDown(box, { key: 'Enter' })
     await waitFor(() => {
-      expect(onSend).toHaveBeenCalledWith('g1', 'Ping @test role 2 and @test role 3 review PR\nline two', ['r2', 'r3'])
+      expect(onSend).toHaveBeenCalledWith('g1', 'Ping @test role 2 and @test role 3 review PR\nline two', ['r2', 'r3'], undefined, undefined, expect.any(String))
     })
     expect(rendered.container.querySelector('[data-mention-chip]')).toBeNull()
     expect(box.getAttribute('data-empty')).toBe('true')
@@ -790,7 +790,7 @@ describe('Thread components and MessagesPage interactions', () => {
       box.appendChild(msgNode)
       fireEvent.input(box)
       fireEvent.keyDown(box, { key: 'Enter' })
-      await waitFor(() => { expect(actFn).toHaveBeenCalledWith('sendMessage', { conv: 'g1', text: 'Routed msg', route: ['a2'] }) })
+      await waitFor(() => { expect(actFn).toHaveBeenCalledWith('sendMessage', { conv: 'g1', text: 'Routed msg', requestId: expect.any(String) as string, route: ['a2'] }) })
 
       // Create human-only group (agent === undefined branch in MessagesPage:167)
       const twoHumans = [person('me', 'Chika', 'human', true), person('h2', 'Alex', 'human'), person('h3', 'Sam', 'human')]
@@ -967,7 +967,7 @@ describe('Thread components and MessagesPage interactions', () => {
       fireEvent.click(screen.getByRole('option', { name: /Alex/ }))
       fireEvent.keyDown(box, { key: 'Enter' })
       await waitFor(() => {
-        expect(onSend).toHaveBeenCalledWith('g-wave', '@Alex', undefined)
+        expect(onSend).toHaveBeenCalledWith('g-wave', '@Alex', undefined, undefined, undefined, expect.any(String))
       })
     } finally {
       window.removeEventListener('orsus:open-swarm-wave', onSwarmEvent)

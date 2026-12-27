@@ -160,7 +160,7 @@ export function FeedSearch({
         <Button type="button" variant="secondary" size="sm" disabled={desktopPending} onClick={onDesktopSignIn}>{t('desktopLogin')}</Button>
       </div>}
       {state.rows.length === 0 ? <p>{t('noMatches')}</p> : <ul className={css.items}>
-        {state.rows.map(({ hit, via }) => <li key={`${via}:${hit.ref}`}><FeedItem item={hit.item} itemRef={hit.ref}
+        {state.rows.map(({ hit, via }) => <li key={`${via}:${hit.ref}`} className={css.itemRow}><FeedItem item={hit.item} itemRef={hit.ref}
           readItem={via === 'desktop' ? desktopReadItem : readItem} askAgent={askAgent}
           origin={`${sources.find(source => source.id === hit.source)?.name ?? hit.source} · ${t(hit.origin === 'crossref' ? 'crossrefIndex' : hit.origin === 'discovery' || hit.origin === 'live' ? 'liveDiscoveryBadge' : hit.flow ?? 'webSearch')}`} t={t} /></li>)}
       </ul>}

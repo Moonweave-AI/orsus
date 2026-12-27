@@ -172,7 +172,8 @@ export function InlineApprovalBar({
   const risk = readApprovalRiskMetadata(current)
   const riskTone = riskToneOf(risk.riskLevel)
   const asked = current.request === undefined ? undefined : cards?.words(current.request)
-  const rawSummary = asked === undefined ? current.consequence?.trim() || current.body.trim() : asked.detail ?? ''
+  const consequence = (cards?.worded(current) ?? current).consequence?.trim()
+  const rawSummary = asked === undefined ? consequence || current.body.trim() : asked.detail ?? ''
   const reasonText = cleanSummaryText(rawSummary)
   // A requested workspace action shows its values as lines, open from the start: the headline only sums them up.
   const values = current.request === undefined ? undefined : cards?.values(current.toolCall?.arguments)

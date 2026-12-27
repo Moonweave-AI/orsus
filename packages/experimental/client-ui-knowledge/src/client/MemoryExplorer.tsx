@@ -45,6 +45,7 @@ import { MemoryCommandPalette } from './memory/components/MemoryCommandPalette.t
 import { MemoryCreateDialog } from './memory/components/MemoryCreateDialog.tsx'
 import { MemorySettingsDialog } from './memory/components/MemorySettingsDialog.tsx'
 import { downloadMemoryExport, useMemoryEngineSettings } from './memory/state/engine-settings.ts'
+import { OrganisingBacklog } from './memory/page/OrganisingBacklog.tsx'
 import css from './memory/components/MemoryWorkspace.module.css'
 import pageCss from './memory/page/MemoryPage.module.css'
 import { HistoryView } from './memory/page/HistoryTab.tsx'
@@ -1239,6 +1240,15 @@ export function MemoryExplorer({
     </div>
   ), [doctorStatus, t])
   const listEnd = degraded ? undefined : healthLine
+  const backlog = (
+    <OrganisingBacklog
+      t={t}
+      doctor={engineStatus?.doctor}
+      retrying={engine.pending === 'repair'}
+      error={engine.actionError?.action === 'repair' ? engine.actionError.message : undefined}
+      onRetry={() => { void engine.onRepairEngine('retry_rejected_pieces').then(() => { void fetchSnapshot() }) }}
+    />
+  )
 
   const toolbarTitle = useMemo((): string => {
     const sec = filters.section
@@ -1546,7 +1556,7 @@ export function MemoryExplorer({
                 onOpenReceipt={setLastDeletionReceipt}
                 onOpenSource={openSource}
                 limited={degraded}
-                banner={<>{degraded && healthLine}{refreshErrorBanner}{detailsErrorBanner}{receiptBanner}</>}
+                banner={<>{degraded && healthLine}{backlog}{refreshErrorBanner}{detailsErrorBanner}{receiptBanner}</>}
               />
             )}
             {mapGraph !== undefined && loadError === null && (
@@ -1588,6 +1598,7 @@ export function MemoryExplorer({
                 />
 
                 {degraded && <div className={css.healthTop}>{healthLine}</div>}
+                <div className={css.healthTop}>{backlog}</div>
                 {refreshErrorBanner !== null && <div className={css.healthTop}>{refreshErrorBanner}</div>}
                 {detailsErrorBanner !== null && <div className={css.healthTop}>{detailsErrorBanner}</div>}
                 <div className={css.stage}>

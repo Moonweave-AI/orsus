@@ -177,6 +177,20 @@ describe('Session Controller access', () => {
     expect(owner.items.map(item => item.sessionId).sort()).toEqual([PRIVATE, SHARED].sort())
   })
 
+  it('names unreadable Sessions and their files to the owner, and gives everyone else the number only', async () => {
+    const { ctx, as } = await harness()
+    await ctx.plugin(TypertGatewayService)
+    guestPolicy(ctx, LIST_CALLS)
+    const entries = [{ path: '/data/sessions/p/s1/session.v4.jsonl', reason: 'damaged' as const, sessionId: SessionId('s1') }]
+    const persistence = ctx.get('sessionPersistence')
+    if (persistence === undefined) ctx.provide('sessionPersistence', { list: async () => [], problems: () => entries } as never)
+    else vi.spyOn(persistence, 'problems').mockReturnValue(entries)
+
+    const owner = await as(OWNER, 'list').sessionController.list({}, new AbortController().signal)
+    expect(owner.problems).toEqual({ count: 1, entries })
+    await expect(guestCall(ctx, 'list', { _request: {} })).resolves.toEqual({ items: [], problems: { count: 1 } })
+  })
+
   it('returns a non-owner only the session/search hits whose Session a Session role admits', async () => {
     const { ctx, as } = await harness()
     await ctx.plugin(TypertGatewayService)

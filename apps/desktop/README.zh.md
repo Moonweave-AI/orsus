@@ -142,7 +142,7 @@ Windows 签名打包按 PE 文件内容扫描第一方运行时和应用生产�
 
 Desktop 携带独立的 Python、Node.js 和 pnpm 分发包。Python 包含 numpy、pandas、python-docx、python-pptx、openpyxl、Pillow、lxml、XlsxWriter 及其完整依赖。`load_workspace_dependencies` 工具首次使用时，将该产物离线安装到 `$ORSUS_HOME/orsus-runtimes/orsus-primary-runtime`（通常为 `~/.orsus/orsus-runtimes/orsus-primary-runtime`），并返回解释器、pnpm 脚本和库目录的绝对路径，以及记录内置分发包名称与版本的 `pythonDistributions`。版本报告不包含用户自行安装的包。Office 任务默认使用这些库，用户或工作区指令指定其他环境时遵循其要求。pnpm 脚本通过返回的 Node 可执行文件运行。返回的 Node 库目录为随包交付的库预留，不是 pnpm 的全局安装目录。
 
-网页搜索使用 `resources/runtime/searxng` 中的 SearXNG。准备运行时时，若目标平台和架构与正在准备的机器一致，会把该目录安装到 primary-runtime 旁边，打包时随 `runtime` 的其余内容一起复制。其 Python 依赖取自 [`searxng-requirements.txt`](scripts/searxng-requirements.txt)，其中每个包都按版本和校验和锁定。应用启动时在应用数据目录写入已启用 JSON 的配置，改写各 profile patch 中保存的 `orsus-official` 或 `orsus-search-api` 搜索提供方，并用随包的 Python 解释器启动 `http://127.0.0.1:8080`。该端口上已有实例时保持其运行。`ORSUS_DESKTOP_SEARXNG=0` 会跳过这次启动。桌面配置在启动时排除不可用的 ahmia 和 torch 搜索引擎。
+网页搜索使用 `resources/runtime/searxng` 中的 SearXNG。准备运行时时，若目标平台和架构与正在准备的机器一致，会把该目录安装到 primary-runtime 旁边，打包时随 `runtime` 的其余内容一起复制。其 Python 依赖取自 [`searxng-requirements.txt`](scripts/searxng-requirements.txt)，其中每个包都按版本和校验和锁定。应用启动时在应用数据目录写入已启用 JSON 的配置，改写各 profile patch 中保存的 `orsus-official` 或 `orsus-search-api` 搜索提供方，并用随包的 Python 解释器启动 `http://127.0.0.1:8080`。该端口上已有实例时保持其运行。搜索地址确定后 Host 立即启动，不等待 SearXNG 开始接受连接。`ORSUS_DESKTOP_SEARXNG=0` 会跳过这次启动。桌面配置在启动时排除不可用的 ahmia 和 torch 搜索引擎。
 
 Desktop 展示精简的 `office` 路由及可具名调用的创作／操作子技能。创作使用内置 Python 库；操作技能调用配置的 Node 和 CLI 路径。技能位于 ASAR 外的 `runtime/office-skills`。渐进加载与限制见 [Office 技能包](../../packages/skill/skill-office/README.zh.md)。
 
@@ -214,7 +214,7 @@ macOS 上自定义菜单保留 Electron 的标准 Window 菜单及应用隐藏�
 
 [Web 插件 UI](../../packages/client/ui-plugin-manager/README.zh.md)负责管理界面。Desktop profile 初始化和恢复保留已安装插件文件。
 
-主窗口创建、主文档加载、preload、渲染器、Web 初始化或后端的致命失败，会在每个应用进程中打开一次原生恢复对话框。对话框在长度预算内优先显示首次错误的摘要和原因，并标明详情缩短的情况，并提供退出、重启、禁用第三方插件、备份 profile patch 并重启。启动失败保留 Web 加载页和动画；运行中失败保留当前页面。预期关闭、取消导航和普通请求错误不会触发恢复。共享 Web 插件管理器报告包操作错误；插件变更后的 Host 启动失败会进入原生恢复。不通过启动超时推断故障。 包含 `listen EADDRINUSE` 的监听失败以退出其他正在运行的 Orsus 实例的提示替代诊断和重装建议，仅提供退出和重启。
+主窗口创建、主文档加载、preload、渲染器、Web 初始化或后端的致命失败，会在每个应用进程中打开一次原生恢复对话框。对话框在长度预算内优先显示首次错误的摘要和原因，并标明详情缩短的情况，并提供退出、重启、禁用第三方插件、备份 profile patch 并重启。启动失败保留 Web 加载页和动画；运行中失败保留当前页面。预期关闭、取消导航和普通请求错误不会触发恢复。共享 Web 插件管理器报告包操作错误；插件变更后的 Host 启动失败会进入原生恢复。不通过启动超时推断故障。 包含 `listen EADDRINUSE` 的监听失败以退出其他正在运行的 Orsus 实例的提示替代诊断和重装建议，仅提供退出和重启。另一个程序占用数据文件夹，或数据库一直被锁住或已损坏时，对话框以外壳语言说明情况、处理步骤和报告路径（或日志文件夹），并提供“退出”和“重试”；损坏的数据库存在完好备份时还提供“恢复备份”，持有者是本机 Web 服务时还提供“在浏览器中打开正在运行的版本”。这类启动不计入待验证的更新，因此不会触发更新回滚。
 
 原生弹窗详情最多使用 1,200 个 UTF-16 代码单元和八行诊断。已写入崩溃报告时，弹窗会附上其路径，过长的路径会缩短显示。Host 错误诊断仅保留 stderr 输出的最后 64 Ki 个字符。更早的输出会被丢弃，避免长期运行的 Host 使壳的诊断缓冲区无限增长。
 
@@ -256,7 +256,7 @@ Web 侧的对应命令是 `pnpm run dev:web` 与 `pnpm run start:web`，见[开�
 
 API Key 输入框初始为空，并通过 `autocomplete="new-password"` 请求 Chromium 不要自动填入已保存的登录密码。
 
-重复启动和 `orsus://open` 会保持工作区隐藏，直到启动凭据检查或欢迎页操作允许进入。从 Welcome 进入时，键盘焦点落在文档上，不选中侧边栏控件；Tab 导航仍可使用。
+重复启动和 `orsus://open` 会保持工作区隐藏，直到启动凭据检查或欢迎页操作允许进入。启动超过两秒时，主窗口会带着启动页显示出来，说明 Orsus 正在加载；此后再次启动应用会聚焦该窗口；需要引导时由欢迎窗口取代它。从 Welcome 进入时，键盘焦点落在文档上，不选中侧边栏控件；Tab 导航仍可使用。
 
 Desktop 在 Host 启动后、打开工作区前检查已配置的模型密钥引用。欢迎窗口可使用填写的密钥测试选中的服务商，列出该服务商返回的模型，测试过程不保存密钥。“保存并继续”写入当前凭据存储，在已选择模型时将其设为默认模型，然后打开工作区。“稍后配置”直接打开工作区，不写入密钥或完成设置。
 

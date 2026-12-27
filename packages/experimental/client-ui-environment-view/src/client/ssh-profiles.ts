@@ -5,6 +5,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view/client/ssh-profiles
  */
 
+import type { ExecutionTargetSummary } from '../types.ts'
 import type { Context } from '@moonweaveai/cordis'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
 
@@ -30,8 +31,10 @@ export interface SshProfileItem {
   readonly authMethod?: SshAuthMethod | undefined
   /** Whether a password or key passphrase is stored in the credentials vault (secret value is never returned). */
   readonly hasSecret?: boolean | undefined
-  /** Vault reference of the stored password or passphrase, never its value. */
-  readonly credentialRef?: string | undefined
+  /** Whether that secret is kept in the vault rather than only until Orsus ends. */
+  readonly remembered?: boolean | undefined
+  /** The step a connection being opened is at. */
+  readonly setup?: ExecutionTargetSummary['setup']
   /** Optional path to private key file. */
   readonly identityFile?: string | undefined
   /** Optional OpenSSH ProxyJump bastion specification. */
@@ -61,6 +64,8 @@ export interface SshProfileInput {
   readonly authMethod?: SshAuthMethod | undefined
   /** Transient password or key passphrase stored securely via `ctx.credentials`. */
   readonly secret?: string | undefined
+  /** Whether `secret` is stored in the credentials vault; `false` keeps it until Orsus ends. */
+  readonly remember?: boolean | undefined
   /** Optional private key path. */
   readonly identityFile?: string | null | undefined
   /** Optional ProxyJump target. */
@@ -77,9 +82,69 @@ export interface SshProfileInput {
 export type SshProblem = typeof SSH_PROBLEMS[number]
 
 const SSH_PROBLEMS = ['unknown-host-key', 'changed-host-key', 'auth', 'key-file', 'unknown-host', 'refused', 'timeout',
-  'no-route', 'no-client', 'other'] as const
+  'no-route', 'no-client', 'old-node', 'other'] as const
 
 const isSshProblem = (value: unknown): value is SshProblem => SSH_PROBLEMS.some(problem => problem === value)
+
+const isHostKey = (value: unknown): value is SshHostKey => typeof value === 'object' && value !== null
+  && 'host' in value && typeof value.host === 'string' && 'keyType' in value && typeof value.keyType === 'string'
+  && 'fingerprint' in value && typeof value.fingerprint === 'string'
+
+/** A connection the Host could not make, with the SSH client's own words in `error`. */
+export class SshConnectError extends Error {
+  /**
+   * @param message - Host diagnostic.
+   * @param problem - cause named for localized guidance.
+   * @param error - output of the SSH client.
+   */
+  constructor(message: string, readonly problem: SshProblem | undefined, readonly error: string | undefined) {
+    super(message)
+    this.name = 'SshConnectError'
+  }
+}
+
+/** A profile name the Host refused: another profile has it, or it holds characters an alias cannot. */
+export class SshNameError extends Error {
+  /**
+   * @param message - Host diagnostic.
+   * @param reason - which of the two, for localized guidance.
+   */
+  constructor(message: string, readonly reason: 'taken' | 'invalid') {
+    super(message)
+    this.name = 'SshNameError'
+  }
+}
+
+/**
+ * Read a refused name out of a failed Remote result.
+ * @param failure - error of the result.
+ * @returns the refusal, or `undefined` for any other error.
+ */
+function sshNameErrorOf(
+  failure: { readonly code?: unknown; readonly message: string; readonly details?: unknown },
+): SshNameError | undefined {
+  if (failure.code === 'ssh-profiles/duplicate-alias') return new SshNameError(failure.message, 'taken')
+  const { details } = failure
+  return failure.code === 'ssh-profiles/invalid-input' && typeof details === 'object' && details !== null
+    && 'field' in details && details.field === 'alias' ? new SshNameError(failure.message, 'invalid') : undefined
+}
+
+/**
+ * Read a connection failure out of a failed Remote result.
+ * @param failure - error of the result.
+ * @returns the connection failure, or `undefined` for any other error.
+ */
+export function sshConnectErrorOf(
+  failure: { readonly code?: unknown; readonly message: string; readonly details?: unknown },
+): SshConnectError | undefined {
+  if (failure.code !== 'ssh-profiles/connect-failed') return undefined
+  const details = typeof failure.details === 'object' && failure.details !== null ? failure.details as Record<string, unknown> : {}
+  return new SshConnectError(
+    failure.message,
+    isSshProblem(details.problem) ? details.problem : undefined,
+    typeof details.reason === 'string' ? details.reason : undefined,
+  )
+}
 
 /** Result of testing connectivity to one SSH profile. */
 export interface SshProfileTestResult {
@@ -97,6 +162,18 @@ export interface SshProfileTestResult {
   readonly error?: string | undefined
   /** Cause of the failure, for localized guidance. */
   readonly problem?: SshProblem | undefined
+  /** Key of a server this computer does not know yet. */
+  readonly hostKey?: SshHostKey | undefined
+}
+
+/** Identity a server presented on first contact. */
+export interface SshHostKey {
+  /** Server name as OpenSSH prints it. */
+  readonly host: string
+  /** Key type, for example `ED25519`. */
+  readonly keyType: string
+  /** `SHA256:` fingerprint. */
+  readonly fingerprint: string
 }
 
 /** One remote subdirectory returned by SSH remote directory browsing. */
@@ -118,8 +195,12 @@ export interface SshDraftConnection {
   readonly strictHostKeyChecking: SshStrictHostKeyChecking
   /** Password or passphrase typed for this request; the Host does not store it. */
   readonly secret?: string | undefined
-  /** Vault reference of the stored password or passphrase of the edited profile. */
-  readonly credentialRef?: string | undefined
+  /** Edited profile whose saved secret the Host may use, while these fields name what it was stored for. */
+  readonly secretOf?: string | undefined
+  /** Sign-in the person chose. */
+  readonly authMethod?: SshAuthMethod | undefined
+  /** Fingerprint the person accepted, stored before the connection test. */
+  readonly trustFingerprint?: string | undefined
 }
 
 /** Input fields accepted when browsing remote directories over SSH. */
@@ -193,9 +274,10 @@ export interface SshProfilesRemote {
    * Probe SSH connectivity and measure latency.
    * @param id - profile identifier.
    * @param signal - cancels the probe.
+   * @param trustFingerprint - server key the person accepted, stored before the probe.
    * @returns connectivity outcome and latency.
    */
-  test(id: string, signal?: AbortSignal): Promise<SshProfileTestResult>
+  test(id: string, signal?: AbortSignal, trustFingerprint?: string): Promise<SshProfileTestResult>
   /**
    * Probe connection fields that are not saved, and leave every saved profile as it is.
    * @param connection - fields to connect with.
@@ -218,6 +300,8 @@ export interface SshProfilesRemote {
    * @returns current remote path, optional parent path, and child directory entries.
    */
   browseDirectories?(input: SshBrowseDirectoriesInput, signal?: AbortSignal): Promise<SshBrowseDirectoriesResult>
+  /** Cancel a connection still being opened, including a transfer of Node.js to the host. */
+  cancelConnect?(profileIdOrAlias: string, signal?: AbortSignal): Promise<void>
   /**
    * Bind an active Session to an SSH profile by profile id or alias.
    * @param sessionId - Session identifier to bind.
@@ -319,46 +403,43 @@ export function parseSshCommandString(raw: string): ParsedSshCommand | undefined
   let forwardAgent = false
   let destination: string | undefined
 
-  const flagsWithValue = new Set(['-p', '-i', '-J', '-l', '-o', '-F', '-L', '-R', '-D', '-W', '-b', '-c', '-e', '-m', '-S'])
+  // The options of `ssh(1)` that take a value, which may be attached or be the next word.
+  const flagsWithValue = 'BbcDEeFIiJLlmOoPpQRSWw'
   while (cursor < tokens.length) {
     const token = tokens[cursor]
     cursor += 1
     if (token === undefined) break
     if (token === '--') {
-      destination = tokens[cursor]
+      destination ??= tokens[cursor]
       break
-    }
-    if (token === '-A') {
-      forwardAgent = true
-      continue
     }
     if (token.startsWith('-') && token.length > 1) {
-      const flag = token.slice(0, 2)
-      if (flagsWithValue.has(flag)) {
-        const inlineValue = token.length > 2 ? token.slice(2) : undefined
-        const value = inlineValue ?? tokens[cursor]
-        if (inlineValue === undefined) cursor += 1
-        if (value === undefined) continue
-        if (flag === '-p') {
+      // Letters can be joined, as in `-Av` or `-tp2222`; the first that takes a value ends the group.
+      for (let index = 1; index < token.length; index += 1) {
+        const flag = token.charAt(index)
+        if (flag === 'A') forwardAgent = true
+        if (!flagsWithValue.includes(flag)) continue
+        const inlineValue = token.slice(index + 1)
+        const value = inlineValue === '' ? tokens[cursor] : inlineValue
+        if (inlineValue === '') cursor += 1
+        if (value === undefined) break
+        if (flag === 'p') {
           const parsedPort = Number(value)
           if (Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535) port = parsedPort
-        } else if (flag === '-i') {
+        } else if (flag === 'i') {
           identityFile = value
-        } else if (flag === '-J') {
+        } else if (flag === 'J') {
           proxyJump = value
-        } else if (flag === '-l') {
+        } else if (flag === 'l') {
           username = value
         }
-        continue
+        break
       }
-      // Single-letter boolean flags (e.g. -v, -N, -T, -t, -4, -6, or clustered -Av).
-      if (token.includes('A')) forwardAgent = true
       continue
     }
-    if (destination === undefined) {
-      destination = token
-      break
-    }
+    // Options may follow the destination; the next word after it starts the remote command.
+    if (destination !== undefined) break
+    destination = token
   }
 
   if (destination === undefined || destination.trim() === '') return undefined
@@ -423,10 +504,13 @@ function unwrapResult(raw: unknown): unknown {
   if (typeof raw === 'object' && raw !== null && 'ok' in raw) {
     const res = raw as RemoteResult<unknown>
     if (res.ok) return res.value
-    throw new Error(res.error.message)
+    throw sshConnectErrorOf(res.error) ?? sshNameErrorOf(res.error) ?? new Error(res.error.message)
   }
   return raw
 }
+
+const isSetup = (value: unknown): value is NonNullable<SshProfileItem['setup']> => typeof value === 'object'
+  && value !== null && 'stage' in value && ['examine', 'download', 'send', 'start'].some(stage => stage === value.stage)
 
 function normalizeProfile(raw: unknown): SshProfileItem | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
@@ -462,7 +546,8 @@ function normalizeProfile(raw: unknown): SshProfileItem | undefined {
     ...(typeof obj.hasCredential === 'boolean'
       ? { hasSecret: obj.hasCredential }
       : typeof obj.hasSecret === 'boolean' ? { hasSecret: obj.hasSecret } : {}),
-    ...(typeof obj.credentialRef === 'string' && obj.credentialRef !== '' ? { credentialRef: obj.credentialRef } : {}),
+    ...(obj.remembered === true ? { remembered: true } : {}),
+    ...(isSetup(obj.setup) ? { setup: obj.setup } : {}),
     ...(typeof obj.identityFile === 'string' && obj.identityFile !== '' ? { identityFile: obj.identityFile } : {}),
     ...(typeof obj.proxyJump === 'string' && obj.proxyJump !== '' ? { proxyJump: obj.proxyJump } : {}),
     ...(workspace !== undefined ? { workspace } : {}),
@@ -493,6 +578,7 @@ function toUpsertProfilePayload(input: SshProfileInput): Record<string, unknown>
     username: input.username,
     ...(input.authMethod !== undefined ? { authMethod: input.authMethod } : {}),
     ...(input.secret !== undefined && input.secret.length > 0 ? { secret: input.secret } : {}),
+    ...(input.remember === undefined ? {} : { remember: input.remember }),
     ...(input.identityFile !== undefined && input.identityFile !== '' ? { identityFile: input.identityFile } : {}),
     ...(input.proxyJump !== undefined && input.proxyJump !== '' ? { proxyJump: input.proxyJump } : {}),
     ...(input.workspace !== undefined && input.workspace !== '' ? { remoteWorkdir: input.workspace } : {}),
@@ -524,7 +610,11 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
   const importMethod = methodOf(target, ['importSshConfig', 'importConfig', 'importFromConfig'])
   const browseMethod = methodOf(target, ['listRemoteDirectories', 'browseDirectories'])
   const bindMethod = methodOf(target, ['bindSessionToSsh', 'bindSession'])
-  const probe = async (subject: string | SshDraftConnection, signal: AbortSignal | undefined): Promise<SshProfileTestResult> => {
+  const cancelMethod = methodOf(target, ['cancelConnection'])
+  const probe = async (
+    subject: string | SshDraftConnection | { readonly profileId: string; readonly trustFingerprint: string },
+    signal: AbortSignal | undefined,
+  ): Promise<SshProfileTestResult> => {
     if (testMethod === undefined) throw new Error('SSH profile test is unavailable')
     const value = unwrapResult(await testMethod.fn(subject, signal))
     if (typeof value !== 'object' || value === null) return { ok: Boolean(value) }
@@ -537,6 +627,7 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       ...(typeof obj.hasHelper === 'boolean' ? { hasHelper: obj.hasHelper } : {}),
       ...(typeof obj.error === 'string' ? { error: obj.error } : {}),
       ...(isSshProblem(obj.problem) ? { problem: obj.problem } : {}),
+      ...(isHostKey(obj.hostKey) ? { hostKey: obj.hostKey } : {}),
     }
   }
 
@@ -576,7 +667,8 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
       if (deleteMethod === undefined) throw new Error('SSH profile delete is unavailable')
       unwrapResult(await deleteMethod.fn(id, signal))
     },
-    test: (id, signal) => probe(id, signal),
+    test: (id, signal, trustFingerprint) => probe(
+      trustFingerprint === undefined ? id : { profileId: id, trustFingerprint }, signal),
     testDraft: (connection, signal) => probe(connection, signal),
     ...(importMethod?.name === 'importSshConfig' ? {
       async importAlias(alias: string, signal?: AbortSignal) {
@@ -635,6 +727,11 @@ export function resolveSshProfilesRemote(ctx: Context): SshProfilesRemote | unde
           }
         }
         return { path: input.path ?? '/', entries: [] }
+      },
+    }),
+    ...(cancelMethod === undefined ? {} : {
+      async cancelConnect(profileIdOrAlias: string, signal?: AbortSignal) {
+        unwrapResult(await cancelMethod.fn(profileIdOrAlias, signal))
       },
     }),
     ...(bindMethod === undefined ? {} : {

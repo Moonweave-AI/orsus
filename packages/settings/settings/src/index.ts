@@ -1,9 +1,10 @@
 /** Config-schema projection and form edits over Cordis profile patches. */
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse } from 'yaml'
+import { renameWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { Context, FiberState, Service, resolveConfig, type Fiber } from '@moonweaveai/cordis'
 import type z from '@moonweaveai/schemastery'
 import { interpolate, type Entry } from '@moonweaveai/cordis-plugin-loader'
@@ -264,7 +265,7 @@ async function writePrincipalVault(
   const temp = `${path}.${String(process.pid)}.${randomBytes(6).toString('hex')}.tmp`
   try {
     await writeFile(temp, `${JSON.stringify(vault, null, 2)}\n`, { mode: 0o600 })
-    await rename(temp, path)
+    await renameWithRetry(temp, path)
   } catch (error) {
     try { await unlink(temp) } catch (_cleanupError) {
       // Best-effort cleanup of the partial temp file; surface the original write failure.
@@ -322,7 +323,7 @@ export class SettingsForms extends Service {
     const path = join(profile.home, 'settings.yaml')
     if (!existsSync(path)) return
     const imported = `${path}.imported`
-    await rename(path, imported)
+    await renameWithRetry(path, imported)
     const sections = parse(await readFile(imported, 'utf8')) as Record<string, object> | null
     for (const [section, values] of Object.entries(sections ?? {})) {
       const ns = LEGACY_SECTION_ENTRIES[section] ?? section

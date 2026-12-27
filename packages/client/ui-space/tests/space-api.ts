@@ -24,7 +24,7 @@ import { SpaceScreenStore, type SpaceApi } from '../src/client/store.ts'
  * @returns the authorized API, registry, locale catalog loader, and resource disposer.
  */
 export async function api(config: ConstructorParameters<typeof SpaceController>[1] = {}): Promise<{
-  api: SpaceApi
+  api: SpaceApi & Required<Pick<SpaceApi, 'snapshotChanges'>>
   ctx: Context
   space: SpaceRegistry
   loadPermissionPresets: () => Promise<PermissionCatalog>
@@ -73,6 +73,7 @@ export async function api(config: ConstructorParameters<typeof SpaceController>[
       deleteSpace: request => call(() => controller.deleteSpace(request)),
       restoreDeletedSpace: request => call(() => controller.restoreDeletedSpace(request)),
       snapshot: request => call(() => controller.snapshot(request)),
+      snapshotChanges: request => call(() => controller.snapshotChanges(request)),
       createPage: request => call(() => controller.createPage(request)),
       updatePage: request => call(() => controller.updatePage(request)),
       saveMount: request => call(() => controller.saveMount(request)),

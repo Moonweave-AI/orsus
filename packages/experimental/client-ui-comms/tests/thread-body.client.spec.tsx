@@ -81,6 +81,18 @@ describe('conversation header', () => {
   })
 })
 
+describe('a thread whose messages have not arrived', () => {
+  it('shows that it is loading instead of saying that there are none', () => {
+    const view = render(<ThreadBody {...body({ messages: [], pending: 'loading' })} />)
+    expect(view.queryByText(en.noMessagesYet)).toBeNull()
+    expect(view.getByRole('status', { name: en.loadingMessages })).toBeTruthy()
+    view.rerender(<ThreadBody {...body({ messages: [], pending: 'failed' })} />)
+    expect(view.queryByText(en.noMessagesYet)).toBeNull()
+    view.rerender(<ThreadBody {...body({ messages: [] })} />)
+    expect(view.getByText(en.noMessagesYet)).toBeTruthy()
+  })
+})
+
 describe('calendar day dividers', () => {
   it('omits date dividers in empty threads and renders one divider per calendar day', () => {
     const empty = render(<ThreadBody {...body({ messages: [] })} />)
@@ -412,7 +424,9 @@ describe('message content', () => {
     const view = render(<ThreadBody {...body({ messages })} />)
     expect(screen.queryByText('Text m0')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.loadEarlier }))
-    expect(screen.getByText('Text m0')).toBeTruthy()
+    // All 201 are part of the thread now; without a layout only the newest are drawn.
+    expect(screen.queryByRole('button', { name: en.loadEarlier })).toBeNull()
+    expect(screen.getByText('Text m200').closest('[data-window-row]')?.getAttribute('aria-setsize')).toBe('201')
     view.unmount()
     render(<ThreadBody {...body({ messages, highlightedMessageId: 'm0' })} />)
     expect(screen.getByText('Text m0').closest('[data-mid]')?.getAttribute('data-highlighted')).toBe('true')

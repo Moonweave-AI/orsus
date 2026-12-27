@@ -4,7 +4,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { brandString, type Branded } from '@moonweaveai/orsus-brand'
-import type { MemoryExplorerFact, MemoryExplorerListRequest, MemoryExplorerSnapshot } from '../src/types.ts'
+import type {
+  MemoryExplorerEngineStatus, MemoryExplorerFact, MemoryExplorerListRequest, MemoryExplorerSnapshot,
+} from '../src/types.ts'
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import {
   contestedFactIds, formatMemoryDate, parseMemoryRoute, pendingClaimIds, scopeLabel, shortDate, shortDateTime,
@@ -15,7 +17,7 @@ import { MemoryExplorer } from '../src/client/MemoryExplorer.tsx'
 import type { KnowledgePort } from '../src/client/port.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
 import { latelyEntries } from '../src/client/memory/page/Lately.tsx'
-import { makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
+import { DEFAULT_STUB_ENGINE_STATUS, makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
 
 afterEach(cleanup)
 
@@ -749,5 +751,43 @@ describe('Engine and settings panels', () => {
     expect(usage.textContent).not.toContain('0.0085')
     expect(document.querySelector('[data-settings-section="doctor"]')?.textContent).toContain('3 ms')
 
+  })
+})
+
+describe('conversations memory saved but did not organise', () => {
+  const stuck = (doctor: Partial<MemoryExplorerEngineStatus['doctor']>): MemoryExplorerEngineStatus => ({
+    ...DEFAULT_STUB_ENGINE_STATUS, doctor: { ...DEFAULT_STUB_ENGINE_STATUS.doctor, ...doctor },
+  })
+  const answer = (value: MemoryExplorerEngineStatus) => vi.fn(async () => ({ ok: true as const, value }))
+
+  async function open(status: MemoryExplorerEngineStatus, overrides: Partial<KnowledgePort> = {}) {
+    const port = makeStubKnowledgePort({ getEngineStatus: answer(status), ...overrides })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    const banner = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-memory-backlog]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    return { port, banner }
+  }
+
+  it('says how many, keeps saying so when the retry is rejected again, and clears once they are organised', async () => {
+    const repairEngine = answer(stuck({ rejectedPieces: 2 }))
+    const { banner } = await open(stuck({ rejectedPieces: 2 }), { repairEngine })
+    expect(banner.textContent).toContain(t('memory.page.rejectedPieces', { count: 2 }))
+
+    fireEvent.click(within(banner).getByRole('button', { name: en['memory.page.retryPieces'] }))
+    await waitFor(() => { expect(screen.getByText(en['memory.page.retryPiecesFailed'])).toBeTruthy() })
+    expect(repairEngine).toHaveBeenCalledWith({ action: 'retry_rejected_pieces' }, expect.any(AbortSignal))
+
+    repairEngine.mockImplementation(async () => ({ ok: true as const, value: DEFAULT_STUB_ENGINE_STATUS }))
+    fireEvent.click(screen.getByRole('button', { name: en['memory.page.retryPieces'] }))
+    await waitFor(() => { expect(document.querySelector('[data-memory-backlog]')).toBeNull() })
+  })
+
+  it('says when organising continues while the hourly model allowance is used up, with nothing to press', async () => {
+    const { banner } = await open(stuck({ modelLimitResumesInMs: 90_000 }))
+    expect(banner.textContent).toBe(t('memory.page.modelLimit', { minutes: 2 }))
+    expect(within(banner).queryByRole('button')).toBeNull()
   })
 })

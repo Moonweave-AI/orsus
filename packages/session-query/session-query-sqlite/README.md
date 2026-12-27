@@ -45,6 +45,7 @@ Choose it when you want full-text recall over prior sessions with ranking and pa
 | `path` | required | Dedicated derived-index SQLite path, or `:memory:`; missing paths are created owner-only on POSIX |
 | `openAt` | `startup` | `startup` opens at activation; `first-search` defers the SQLite module until the first search; `never` disables full-text search while inherited reads stay available |
 | `journalMode` | `wal` | `wal`, `delete`, `truncate`, or `persist` |
+| `busyTimeoutMs` | `5000` | How long the connection waits for a lock another process holds |
 | `defaultLimit` | `20` | Page size when a request omits `limit` |
 | `maxLimit` | `100` | Largest accepted request page size |
 | `snippetChars` | `240` | Maximum snippet length in Unicode code points |
@@ -57,6 +58,8 @@ The generated [configuration catalog](../../../docs/config-catalog.md#moonweavea
 ### Search behavior
 
 `searchSessions` searches the whole corpus and groups results by each session's strongest matching event; `searchEvents` searches one logical session. Queries are literal phrases: they are trimmed and whitespace-normalized, and FTS5 syntax such as quotes, `OR`, `NEAR`, and `*` is treated as data, never as executable query syntax. Metadata filters (session id, cwd, created-at, parent, availability, event seq/time/type/surface) narrow results before ranking. All `current`, `shadowed`, and `log-only` events are searchable by default; pass a surface filter to narrow.
+
+A stored Session whose log cannot be read costs only itself: it is left out of the index, `searchSessions` marks the page `incomplete`, and `searchEvents` on that Session fails with `SESSION_QUERY_PERSISTENCE_FAILED`. A log that fails to decode is read again only after its revision changes; one the operating system refused is retried by the next search.
 
 Ranking is deterministic: more actual FTS5 highlighted-match spans first, then shorter documents, with event time, session id, and seq breaking ties. Results carry plain-text snippets bounded by `snippetChars` Unicode code points, with no provider-specific numeric score. Pages continue through an opaque `SessionSearchCursor` bound to the exact normalized request; a cursor becomes stale when its relevant corpus changes (`SESSION_QUERY_STALE_CURSOR`), and a within-session cursor survives changes to unrelated sessions while a cross-session cursor does not.
 

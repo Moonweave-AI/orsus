@@ -7,7 +7,7 @@ import type { SubprocessHandle, SubprocessRuntime, SubprocessSpawnSpec } from '@
 import { boundResidentOfAgent } from '../src/action-fields.ts'
 import { createLinuxNativeChannelFactory } from '../src/drivers/linux-driver.ts'
 import { createWindowsNativeChannelFactory } from '../src/drivers/windows-driver.ts'
-import type { NativeClientConfig } from '../src/native-client.ts'
+import { NativeClient, type NativeClientConfig } from '../src/native-client.ts'
 
 const CONFIG: NativeClientConfig = {
   helperPath: 'unused',
@@ -55,7 +55,10 @@ describe('helper channel', () => {
     })
     expect(f.specs[0]?.argv.slice(0, 3)).toEqual(['/usr/bin/python3', '-u', '-c'])
     expect(channel.stdin).toBe(f.child.stdin)
-    expect(channel.stdout).toBe(f.child.stdout)
+    const answers: string[] = []
+    channel.stdout.on('data', (chunk: Buffer) => { answers.push(chunk.toString('utf8')) })
+    ;(f.child.stdout as PassThrough).write('{"id":"1","result":null}\n')
+    expect(answers.join('')).toBe('{"id":"1","result":null}\n')
     expect(f.stderr.readableFlowing).toBe(true)
     await expect(channel.done).resolves.toBeUndefined()
 
@@ -90,4 +93,39 @@ it('treats an empty or non-text resident binding as unbound', () => {
   expect(boundResidentOfAgent(ctx, agent)).toBe('resident-1')
   expect(boundResidentOfAgent(ctx, agent)).toBeUndefined()
   expect(boundResidentOfAgent(ctx, agent)).toBeUndefined()
+})
+
+describe('a helper that cannot serve requests', () => {
+  const signal = new AbortController().signal
+
+  function client(end: (f: ReturnType<typeof scripted>, finish: (exitCode: number) => void) => void) {
+    const done = Promise.withResolvers<Awaited<SubprocessHandle['done']>>()
+    const f = scripted(true)
+    Object.defineProperty(f.child, 'done', { value: done.promise })
+    f.exit.resolve(true)
+    const native = new NativeClient({ subprocess: f.subprocess }, CONFIG, createWindowsNativeChannelFactory())
+    const reply = native.request('getCapabilities', {}, signal)
+    end(f, (exitCode) => {
+      ;(f.child.stdout as PassThrough).end()
+      done.resolve({ exitCode, signal: null })
+    })
+    return reply
+  }
+
+  it('reports the reason PowerShell prints in Constrained Language Mode', async () => {
+    const line = '{"type":"fatal","error":{"code":"HELPER_CONSTRAINED","message":"Windows runs PowerShell in ConstrainedLanguage mode."}}\r\n'
+    await expect(client((f) => { ;(f.child.stdout as PassThrough).write(line) })).rejects.toThrow('HELPER_CONSTRAINED: Windows runs PowerShell in ConstrainedLanguage')
+  })
+
+  it('quotes the error output when the helper is blocked before it answers', async () => {
+    await expect(client((f, finish) => {
+      f.stderr.write('This script contains malicious content and has been blocked by your antivirus software.')
+      finish(1)
+    })).rejects.toThrow(
+      /HELPER_BLOCKED: .*powershell\.exe ended with exit code 1 before answering: This script contains.*No permission is missing/u)
+  })
+
+  it('stays a closed connection when a helper ends without an error', async () => {
+    await expect(client((_f, finish) => { finish(0) })).rejects.toThrow(/NATIVE_(?:EXITED|EOF)/u)
+  })
 })

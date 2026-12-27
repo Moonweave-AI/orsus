@@ -34,12 +34,11 @@ describe('StateDot.module.css', () => {
     expect(css).toContain('.spinnerTrack')
     expect(css).toContain('.spinnerArc')
     expect(css).toContain('@keyframes orsus-state-dot-spin')
-    expect(css).toContain('@keyframes orsus-state-dot-dash')
+    expect(css).toContain('@keyframes orsus-state-dot-lead')
+    expect(css).toContain('@keyframes orsus-state-dot-tail')
     expect(css).toMatch(/\.spinnerMotion[^{]*\{[^}]*animation: orsus-state-dot-spin 1\.5s linear infinite/su)
     expect(css).not.toMatch(/\.spinner\s*\{[^}]*animation:/su)
     expect(css).toContain('stroke-dasharray: 12 150')
-    expect(css).toContain('stroke-dasharray: 24 150')
-    expect(css).toContain('stroke-dashoffset: -6')
   })
 
   it('stops both animations and retains an intermediate arc for reduced motion', () => {

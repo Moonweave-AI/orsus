@@ -64,6 +64,8 @@ export type { LegacyMigrationOptions, LegacyMigrationReport } from './legacy-mig
 export { EMBEDDED_SCHEMA_VERSION, openEmbeddedDatabase, runImmediateTransaction } from './schema.ts'
 export { createEmbeddedMemoryStorage, EmbeddedMemoryStorage } from './storage.ts'
 export type { DurableEmbeddedFactControl } from './storage.ts'
+export { WorkerEmbeddedStorage } from './worker-client.ts'
+export type { EmbeddedStorageThreadLimits } from './worker-client.ts'
 export type {
   ApplyFeedbackAtomicInput,
   ApplyFeedbackAtomicResult,
@@ -125,6 +127,8 @@ export type {
   MemCellSearchHit,
   EnqueueMemoryJobInput,
   MemoryJobRecord,
+  RejectedPiece,
+  RejectedPieceInput,
   MemoryNamespaceKind,
   MemoryRelationKind,
   MemoryUtilityRecord,

@@ -423,6 +423,18 @@ describe('desktop host process', () => {
     expect((failure as DesktopHostFatalError).diagnostic).toBe(diagnostic)
     expect(Object.keys(failure!)).not.toContain('diagnostic')
   })
+
+  it('keeps what the person can act on, with only its declared fields', async () => {
+    const problem = { kind: 'database-busy', databasePath: '/data/orsus.sqlite', waitedMs: 5_000, extra: 'dropped' }
+    const host = hostProcess(projectWithHost(
+      `process.send({ type: 'fatal', message: 'startup failed', problem: ${JSON.stringify(problem)} }); process.disconnect()`,
+    ))
+    await expect(host.start()).rejects.toMatchObject({
+      startupProblem: { kind: 'database-busy', databasePath: '/data/orsus.sqlite', waitedMs: 5_000 },
+    })
+    const failure: unknown = await host.start().catch((error: unknown) => error)
+    expect(failure).not.toHaveProperty('startupProblem.extra')
+  })
 })
 
 it.each([null, 'stable-account'])('carries Platform identity %s over private IPC and clears credentials on shutdown', async (userId) => {

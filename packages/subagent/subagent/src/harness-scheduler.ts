@@ -8,9 +8,10 @@
 
 import { execFile, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, win32 } from 'node:path'
+import { renameSyncWithRetry } from '@moonweaveai/orsus-atomic-write'
 import { Context, Service } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import z from '@moonweaveai/schemastery'
@@ -45,6 +46,7 @@ import type {
 import { parseGitDiffStat } from './git-diff-stat.ts'
 import { isModelRefusal } from './harness-model.ts'
 import { readableConversation } from './harness-share.ts'
+import { classifyStartFailure, createOutputTail, errorOutputTail, withErrorOutput } from './start-failure.ts'
 import type {
   HarnessAdapterRunResult,
   HarnessExecutionHandle,
@@ -599,7 +601,20 @@ function runGenericCliProcess(
     detached: process.platform !== 'win32',
   })
   let output = ''
-  let stderr = ''
+  const stderr = createOutputTail()
+  const failure = (stage: 'start' | 'run', error: unknown, exitCode: number | null | undefined): string => {
+    const tail = stderr.text()
+    const named = classifyStartFailure({ error, output: tail, ...exitCode === undefined ? {} : { outcome: { exitCode } } })
+    const fields = [
+      `program: ${request.descriptor.displayName}`,
+      `stage: ${stage}`,
+      `category: ${named.category === 'unknown' ? 'process-start' : named.category}`,
+      ...named.code === undefined ? [] : [`code: ${named.code}`],
+      ...exitCode === undefined || exitCode === null ? [] : [`exit code: ${exitCode}`],
+    ]
+    const reason = error instanceof Error ? errorOutputTail(error.message) : tail
+    return withErrorOutput(`Subagent failure (${fields.join('; ')})`, reason)
+  }
   let suspended = false
   /** Signal the CLI and every program of its process group; Windows has no such signals. */
   const signalGroup = (signal: NodeJS.Signals | 0): boolean => {
@@ -657,13 +672,13 @@ function runGenericCliProcess(
     ended = true
     const { aborted } = request.signal
     if ('error' in end) {
-      return { output, stopReason: aborted ? 'aborted' : 'error', diagnostic: end.error.message, failoverEligible: !aborted }
+      return { output, stopReason: aborted ? 'aborted' : 'error', diagnostic: failure('start', end.error, undefined), failoverEligible: !aborted }
     }
     stream?.end()
     if (stream !== undefined) output = stream.text()
     if (aborted) return { output, stopReason: 'aborted' }
     if (end.code === 0) return { output: output.trim(), stopReason: 'completed' }
-    const detail = stderr.trim() || `CLI process exited with status ${String(end.code)}`
+    const detail = failure('run', undefined, end.code)
     return { output, stopReason: 'error', diagnostic: detail, failoverEligible: FAILOVER_DIAGNOSTIC_PATTERN.test(detail) }
   }
   const result = settle()
@@ -694,7 +709,7 @@ function runGenericCliProcess(
         text,
       })
     })
-    child.stderr.setEncoding('utf8').on('data', (text: string) => { stderr += text })
+    child.stderr.on('data', (chunk: Buffer) => { stderr.push(chunk) })
     // A CLI may end before it has read the prompt; `close` then reports its exit code and stderr.
     child.stdin.on('error', () => {})
     child.stdin.end(invocation.promptInArgv ? '' : `${request.prompt}\n`)
@@ -1434,7 +1449,7 @@ export class HarnessScheduler extends Service {
     try {
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(tmpPath, JSON.stringify(items), 'utf8')
-      renameSync(tmpPath, file)
+      renameSyncWithRetry(tmpPath, file)
     } catch (error: unknown) {
       rmSync(tmpPath, { force: true })
       this.ctx.logger.warn('harness-scheduler: could not save the transcript of %s: %o', run.runId, error)
@@ -1959,7 +1974,7 @@ export class HarnessScheduler extends Service {
       }
       mkdirSync(dirname(filePath), { recursive: true })
       writeFileSync(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
-      renameSync(tmpPath, filePath)
+      renameSyncWithRetry(tmpPath, filePath)
     } catch {
       rmSync(tmpPath, { force: true })
       // Best-effort persistence: disk faults must not abort active run transitions.

@@ -244,6 +244,8 @@ export interface WindowsElevationAssessment {
   readonly targetIntegrityLevel: number
   /** Actionable human-readable explanation when `blockedByUipi` is `true`. */
   readonly reason?: string | undefined
+  /** `elevated`: the target outranks Orsus. `unverified`: Windows did not let Orsus read the privileges. */
+  readonly blocker?: 'elevated' | 'unverified' | 'no-window' | undefined
 }
 
 /** UI Automation element metadata returned by point hit-testing or focus queries. */
@@ -394,7 +396,13 @@ export interface WindowsNativeBackend {
    * @param signal - Optional cancellation signal.
    * @returns Available native access paths.
    */
-  probeAccess?(signal?: AbortSignal): Promise<{ screenRecording: boolean; accessibility: boolean; listenEvent: boolean }>
+  probeAccess?(signal?: AbortSignal): Promise<{
+    screenRecording: boolean
+    accessibility: boolean
+    listenEvent: boolean
+    /** Why display enumeration failed, when `screenRecording` is false for that reason. */
+    displayFailure?: string | undefined
+  }>
   /** False for an incomplete adapter without the display, inspection and input-monitor bridges. */
   readonly fullDisplayAvailable?: boolean
   /**
@@ -673,12 +681,12 @@ export function isWindowsCaptureExclusionSupported(buildInfo: WindowsBuildInfo):
 /**
  * Verify that the host Windows build supports `WDA_EXCLUDEFROMCAPTURE`, failing loudly on older builds.
  * @param buildInfo - host Windows version and build numbers.
- * @throws HostScreenDriverError with code `'DISPLAY_UNAVAILABLE'` when build `< 19041`.
+ * @throws HostScreenDriverError with code `'CAPTURE_UNSUPPORTED'` when build `< 19041`.
  */
 export function assertWindowsCaptureExclusionSupported(buildInfo: WindowsBuildInfo): void {
   if (!isWindowsCaptureExclusionSupported(buildInfo)) {
     throw new HostScreenDriverError(
-      'DISPLAY_UNAVAILABLE',
+      'CAPTURE_UNSUPPORTED',
       `Windows build ${buildInfo.major}.${buildInfo.minor}.${buildInfo.build} does not support WDA_EXCLUDEFROMCAPTURE; Windows 10 2004 (build ${MIN_WIN10_EXCLUDE_CAPTURE_BUILD}+) is required to exclude Orsus windows from capture.`,
     )
   }
@@ -703,9 +711,14 @@ export function assessWindowsElevation(
   const blockedByAccess = targetToken.accessDenied === true || processToken.accessDenied === true
   const blockedByUipi = blockedByElevation || blockedByIntegrity || blockedByAccess
   const hwndLabel = targetHwnd === undefined ? '' : ` (HWND ${hwndKey(targetHwnd)})`
-  const reason = blockedByUipi
-    ? `Target window${hwndLabel} (PID ${targetToken.pid}) runs at a higher privilege or integrity level (elevated=${String(targetToken.elevated)}, IL=0x${targetToken.integrityLevel.toString(16)}) than Orsus (elevated=${String(processToken.elevated)}, IL=0x${processToken.integrityLevel.toString(16)}); Windows UIPI blocks synthetic input. Please take over and complete this elevated step directly.`
-    : undefined
+  const blocker = !blockedByUipi ? undefined : blockedByAccess ? 'unverified' as const : 'elevated' as const
+  const reason = blocker === 'elevated'
+    ? `Target window${hwndLabel} (PID ${targetToken.pid}) runs as administrator or at a higher integrity level (elevated=${String(targetToken.elevated)}, IL=0x${targetToken.integrityLevel.toString(16)}) than Orsus (elevated=${String(processToken.elevated)}, IL=0x${processToken.integrityLevel.toString(16)}); Windows UIPI blocks synthetic input. Please take over and complete this elevated step directly. No permission setting changes this.`
+    : processToken.accessDenied === true
+      ? 'Orsus could not read its own Windows privileges, so it cannot compare them with the target window. Input stays refused. Restart Orsus; do this step yourself until then.'
+      : blocker === 'unverified'
+        ? `Windows did not let Orsus read the privileges of the process that owns this window${hwndLabel} (PID ${targetToken.pid}). It may run as administrator, as the system or another user, or be protected. Input into it stays refused. Please do this step directly. No permission setting changes this.`
+        : undefined
   return {
     blockedByUipi,
     processElevated: processToken.elevated,
@@ -715,6 +728,7 @@ export function assessWindowsElevation(
     targetElevated: targetToken.elevated,
     targetIntegrityLevel: targetToken.integrityLevel,
     ...(reason === undefined ? {} : { reason }),
+    ...(blocker === undefined ? {} : { blocker }),
   }
 }
 
@@ -1012,6 +1026,11 @@ function isKoffiModule(value: unknown): value is KoffiModule {
     && 'call' in value && typeof value.call === 'function'
 }
 
+function failureName(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown error'
+  return 'code' in error && typeof error.code === 'string' ? error.code : error.name
+}
+
 async function defaultLoadKoffi(): Promise<KoffiModule> {
   const specifier = 'koffi'
   let imported: unknown
@@ -1019,8 +1038,8 @@ async function defaultLoadKoffi(): Promise<KoffiModule> {
     imported = await import(specifier)
   } catch (error) {
     throw new HostScreenDriverError(
-      'HELPER_CRASHED',
-      'Windows could not load the native "koffi" package. Check the installed runtime and processor architecture.',
+      'HELPER_UNAVAILABLE',
+      `Windows could not load the native "koffi" package (${failureName(error)}, ${process.arch}). No permission is missing. Reinstall Orsus for this processor, and check whether security software removed files from its folder.`,
       { cause: error },
     )
   }
@@ -1029,8 +1048,8 @@ async function defaultLoadKoffi(): Promise<KoffiModule> {
     : imported
   if (!isKoffiModule(candidate)) {
     throw new HostScreenDriverError(
-      'HELPER_CRASHED',
-      'The installed "koffi" module is missing native function or pointer operations.',
+      'HELPER_UNAVAILABLE',
+      'The installed "koffi" module is missing native function or pointer operations. Reinstall Orsus.',
     )
   }
   return candidate
@@ -1071,7 +1090,7 @@ function bindWin32Functions(koffi: KoffiModule, pointerSize: 4 | 8): BoundWin32F
   const kernel32 = koffi.load('kernel32.dll')
   const advapi32 = koffi.load('advapi32.dll')
   if (!isKoffiLibrary(user32) || !isKoffiLibrary(kernel32) || !isKoffiLibrary(advapi32)) {
-    throw new HostScreenDriverError('HELPER_CRASHED', 'Failed to bind Win32 system DLLs via koffi.')
+    throw new HostScreenDriverError('HELPER_UNAVAILABLE', 'Failed to bind Win32 system DLLs via koffi. Reinstall Orsus.')
   }
   return {
     pointerSize,
@@ -1195,7 +1214,11 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
     boundPromise ??= loadKoffi().then(koffi => bindWin32Functions(koffi, pointerSize)).catch((error: unknown) => {
       boundPromise = undefined
       if (error instanceof HostScreenDriverError) throw error
-      throw new HostScreenDriverError('HELPER_CRASHED', 'Windows native bindings could not be initialized.', { cause: error })
+      throw new HostScreenDriverError(
+        'HELPER_UNAVAILABLE',
+        `Windows native bindings could not be initialized (${failureName(error)}). No permission is missing. Reinstall Orsus, and check whether security software blocks it.`,
+        { cause: error },
+      )
     })
     return boundPromise
   }
@@ -1431,7 +1454,9 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       for (const packet of messages) {
         signal?.throwIfAborted()
         const ok = Boolean(fns.postMessageW(hwnd, packet.msg, packet.wParam, packet.lParam))
-        if (!ok && delivered) throw new HostScreenDriverError('PERMISSION_DENIED', 'Windows accepted only part of the input sequence.')
+        if (!ok && delivered) {
+          throw new HostScreenDriverError('INPUT_PARTIAL', 'Windows accepted only part of the input sequence. Check the window before repeating it.')
+        }
         if (!ok) return false
         delivered = true
       }
@@ -1454,19 +1479,28 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       const fns = await ensureBound()
       signal?.throwIfAborted()
       let screenRecording: boolean
+      let displayFailure: string | undefined
       try {
         screenRecording = isWindowsCaptureExclusionSupported(buildInfo) && fns.display.enumerateMonitors().length > 0
       } catch (error) {
         if (!(error instanceof HostScreenDriverError)) throw error
         screenRecording = false
+        displayFailure = error.message
       }
-      return { screenRecording, accessibility: fns.automation.available(), listenEvent: activityTick(fns) !== undefined }
+      return { screenRecording, accessibility: fns.automation.available(), listenEvent: activityTick(fns) !== undefined, displayFailure }
     },
 
     async isSessionLocked(signal?: AbortSignal): Promise<boolean | null> {
       signal?.throwIfAborted()
       const fns = await ensureBound()
-      const desktop = asHandleNumber(fns.openInputDesktop(0, 0, 0x0100))
+      let desktop: WindowsHwnd | undefined
+      try {
+        // DESKTOP_SWITCHDESKTOP: refused while another desktop (sign-in, UAC) receives input.
+        desktop = asHandleNumber(fns.openInputDesktop(0, 0, 0x0100))
+      } catch (_error) {
+        // A failing call says nothing about the lock, which is what `null` reports.
+        return null
+      }
       if (desktop === undefined) return true
       fns.closeDesktop(desktop)
       return false

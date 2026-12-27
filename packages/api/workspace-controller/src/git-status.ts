@@ -1,7 +1,7 @@
 /** Workspace-level git status for the Session workspace line. */
 
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/orsus-subprocess'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { RemoteError } from '@moonweaveai/orsus-typert-protocol'
 import { WorkspaceId } from '@moonweaveai/orsus-workspace'
 import { workspaceNotFound } from './commands.ts'
@@ -68,8 +68,27 @@ export function parseGitStatus(output: string): Extract<WorkspaceGitStatusValue,
   }
 }
 
+/** One `git status` in flight and the callers still waiting for it. */
+interface SharedRead {
+  readonly result: Promise<WorkspaceGitStatusValue>
+  readonly abort: AbortController
+  callers: number
+}
+
+/** The result of a shared read, or this caller's abort reason as soon as it aborts. */
+function unlessAborted<T>(result: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const aborted = (): void => { reject(signal.reason as Error) }
+    if (signal.aborted) aborted()
+    else signal.addEventListener('abort', aborted, { once: true })
+    void result.then(resolve, reject).finally(() => { signal.removeEventListener('abort', aborted) })
+  })
+}
+
 /** Reads the git status of one Workspace directory through the subprocess capability. */
 export class WorkspaceGitStatus {
+  private readonly reads = new Map<string, SharedRead>()
+
   /**
    * @param ctx - Host context carrying the Workspace registry and, when composed, the subprocess runtime.
    * @param timeoutMs - milliseconds a status command may run before it is terminated.
@@ -77,9 +96,9 @@ export class WorkspaceGitStatus {
   constructor(private readonly ctx: Context, private readonly timeoutMs: number) {}
 
   /**
-   * Read one Workspace's git status.
+   * Read one Workspace's git status. Requests for a directory whose status is being read share that git program.
    * @param request - Workspace to read.
-   * @param signal - caller lifetime; aborting terminates the git child.
+   * @param signal - caller lifetime; the git child is terminated once every caller sharing it has aborted.
    * @returns the status, or `repository: false` when the directory is outside a git work tree or git is not installed.
    * @throws RemoteError when the Workspace is unknown, no subprocess runtime is composed, or the command times out or fails.
    */
@@ -98,11 +117,40 @@ export class WorkspaceGitStatus {
       signal.throwIfAborted()
       return { repository: false }
     }
+    return this.shared(subprocess, executable, workspace.path, signal)
+  }
+
+  private async shared(
+    subprocess: SubprocessRuntime, executable: string, path: string, signal: AbortSignal,
+  ): Promise<WorkspaceGitStatusValue> {
+    let read = this.reads.get(path)
+    if (read === undefined) {
+      const abort = new AbortController()
+      read = { abort, callers: 0, result: this.status(subprocess, executable, path, abort.signal) }
+      this.reads.set(path, read)
+    }
+    read.callers++
+    const forget = (): void => { if (this.reads.get(path) === read) this.reads.delete(path) }
+    // A later request must see changes made after this status was read.
+    void read.result.then(forget, forget)
+    try {
+      return await unlessAborted(read.result, signal)
+    } finally {
+      if (--read.callers === 0) {
+        forget()
+        read.abort.abort()
+      }
+    }
+  }
+
+  private async status(
+    subprocess: SubprocessRuntime, executable: string, path: string, signal: AbortSignal,
+  ): Promise<WorkspaceGitStatusValue> {
     const timeout = AbortSignal.timeout(this.timeoutMs)
     const lifetime = AbortSignal.any([signal, timeout])
     const handle = subprocess.spawn({
       argv: [executable, ...SAFE_CONFIG, 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'],
-      cwd: workspace.path,
+      cwd: path,
       stdio: { stdin: 'ignore', stdout: { maxBytes: OUTPUT_MAX_BYTES }, stderr: { maxBytes: STDERR_TAIL_BYTES } },
       graceMs: TERMINATE_GRACE_MS,
       signal: lifetime,

@@ -17,7 +17,7 @@ import type {
 } from './controller.ts'
 import { AppsTab } from './directory/AppsTab.tsx'
 import { AppMissing, AppPage } from './directory/AppPage.tsx'
-import { ConnectDialog, type McpAppCommands } from './directory/ConnectDialog.tsx'
+import { ConnectDialog, type LocalWechatClient, type McpAppCommands } from './directory/ConnectDialog.tsx'
 import { DOMAIN_KEYS } from './directory/domains.ts'
 import {
   appRows, connectorMark, familyKey, FAMILIES, filterRows, NO_FILTER, type AppFilter, type AppRow,
@@ -30,6 +30,7 @@ import { formatPluginsHash, parsePluginsHash, type PluginsRoute, type PluginsTab
 import { SkillEditor } from './directory/SkillEditor.tsx'
 import type { AppsCommands, AppsModel } from './directory/source.ts'
 import { DetailBackRow, HeaderShowsWayBack } from './DetailBackRow.tsx'
+import { resolveBrandMark } from './BrandAppMark.tsx'
 import { WorkspaceLoadError } from './WorkspaceLoadError.tsx'
 import {
   AddFromInternetDialog, AddMarketplaceDialog, buildExportedMcpJson,
@@ -80,6 +81,8 @@ export interface CustomizeInjected {
   readonly openInbox?: ((draftId?: string) => void) | undefined
   /** Commands of connected apps. */
   readonly apps?: AppsCommands | undefined
+  /** Local WeChat desktop database discovery & onboarding client (`remote.messages`). */
+  readonly localWechat?: LocalWechatClient | undefined
   /** Open a new session with the text in the message box. */
   readonly openSession?: ((title: string, text: string) => void) | undefined
   /** Open the automation editor with a trigger of a connection. */
@@ -808,10 +811,13 @@ export function Customize(props: CustomizeProps): ReactNode {
     const entry = appView === undefined ? undefined : data?.catalogue.find(item => item.app === appView.id)
     const routeId = route.id ?? ''
     const resolvedName = appView?.name ?? matchedAppRow?.name ?? appTemplate?.name ?? appConnectors[0]?.name ?? (routeId === '' ? '' : pluginDisplayName(routeId))
-    const resolvedMark = appView?.mark
-      ?? entry?.mark
-      ?? matchedAppRow?.mark
-      ?? connectorMark(appTemplate?.slug ?? matchConnectorBrand(routeId))
+    const resolvedMark = resolveBrandMark(
+      routeId,
+      appView?.mark
+        ?? entry?.mark
+        ?? matchedAppRow?.mark
+        ?? connectorMark(appTemplate?.slug ?? matchConnectorBrand(routeId)),
+    )
     page = column(
       <>
         <DetailBackRow label={t('backToCustomize')} onBack={back} />
@@ -935,6 +941,7 @@ export function Customize(props: CustomizeProps): ReactNode {
             mark={dialog.mark}
             commands={apps}
             mcpCommands={mcpAppCommands}
+            localWechat={props.localWechat}
             existing={dialog.existing}
             onClose={() => { setDialog(null) }}
           />

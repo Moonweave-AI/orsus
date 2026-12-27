@@ -13,7 +13,7 @@ const path = z.string().refine(value => !value.startsWith('/') && !value.include
   && !value.split('/').some(segment => segment === '..' || segment === '.'), 'Use a path relative to the remote root')
 
 const netbird = collectionApp({
-  id: 'netbird', name: 'NetBird', family: 'monitoring', accent: '#3972e4', cost: 'own-account',
+  id: 'netbird', name: 'NetBird', family: 'monitoring', accent: '#3972e4', cost: 'own-account', mark: 'netbird',
   server: { kind: 'fixed', url: 'https://api.netbird.io', editable: true },
   auth: [tokenAuth({ prefix: 'Token ', help: {
     en: 'Create a personal access token with permission to list peers on this NetBird server.',
@@ -81,7 +81,7 @@ const netbird = collectionApp({
 })
 
 const tailscale = collectionApp({
-  id: 'tailscale', name: 'Tailscale', family: 'monitoring', accent: '#666666', cost: 'own-account',
+  id: 'tailscale', name: 'Tailscale', family: 'monitoring', accent: '#666666', cost: 'own-account', mark: 'tailscale',
   server: { kind: 'fixed', url: 'https://api.tailscale.com', editable: true },
   auth: [tokenAuth({ help: {
     en: 'Use an API access token with device read permission for the default tailnet. Device auth keys cannot read the API.',

@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/orsus-client-hmr",
-  "description": "Web client graph synchronization and rebuilt-bundle reload transport",
+  "description": "Delivery of client plugin graph changes and rebuilt bundles to open pages",
   "version": "0.2.0-beta.5",
   "publishConfig": {
     "access": "public"
@@ -22,6 +22,10 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
@@ -29,7 +33,9 @@
   "orsus": {
     "client": {
       "inject": [
-        "@moonweaveai/orsus-client-modules"
+        "@moonweaveai/orsus-client-modules",
+        "@moonweaveai/orsus-client-connection",
+        "@moonweaveai/orsus-api-gateway"
       ],
       "platform": "web",
       "immediately": true
@@ -45,14 +51,17 @@
   "devDependencies": {
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/orsus-client-modules": "workspace:*",
-    "@moonweaveai/orsus-host-webserver": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
-    "eventsource-parser": "^3.1.0"
+    "@moonweaveai/orsus-api-gateway": "workspace:*",
+    "@moonweaveai/orsus-client-connection": "workspace:*",
+    "@moonweaveai/orsus-plugin-manager": "workspace:*",
+    "@moonweaveai/orsus-typert-protocol": "workspace:*"
   },
   "files": [
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
+    "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ]
 }

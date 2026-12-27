@@ -5,6 +5,7 @@ import type { AccountKey } from './locales.ts'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { AccountAvatar } from './AccountAvatar.tsx'
 import { PLOT, activityTotals, activityWeeks, axisTicks, axisTop, lifetimeStats, plotX, plotY, type UsageReport } from './usage-view.ts'
+import { useUsage } from './use-usage.ts'
 import dialogCss from './SignInDialog.module.css'
 import css from './ProfileHome.module.css'
 
@@ -123,9 +124,7 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
   spaceMember?: SpaceMemberProfile
   t: (key: AccountKey) => string
 }) {
-  const [report, setReport] = useState<UsageReport | null>(null)
-  const [usageFailed, setUsageFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
+  const { report, reading, failed: usageFailed, retry } = useUsage(loadUsage)
   const [saved, setSaved] = useState<'name' | 'failed'>()
   const [heat, setHeat] = useState<Heat>('day')
   const [tip, setTip] = useState<Tip | null>(null)
@@ -133,14 +132,6 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
   const [draft, setDraft] = useState(name ?? '')
   const [crop, setCrop] = useState<string | null>(null)
   useEffect(() => { setDraft(name ?? '') }, [name])
-  useEffect(() => {
-    let current = true
-    setUsageFailed(false)
-    void loadUsage().then((value) => { if (current) setReport(value) }, () => {
-      if (current) setUsageFailed(true)
-    })
-    return () => { current = false }
-  }, [loadUsage, attempt])
   const save = (change: { name?: string; avatar?: string }) => {
     setSaved(undefined)
     void updateProfile?.(change).then(
@@ -208,8 +199,8 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
         </Button>)}
       </div>
     </div>
-    {usageFailed ? <p role="alert">{t('usageActivityFailed')} <Button variant="secondary" size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('usageRetry')}</Button></p>
-      : <div aria-busy={report === null}>
+    {usageFailed ? <p role="alert">{t('usageActivityFailed')} <Button variant="secondary" size="sm" onClick={retry}>{t('usageRetry')}</Button></p>
+      : <div aria-busy={report === null || reading}>
         {heat === 'day' ? <Heatmap days={report?.days ?? []} tip={tip} setTip={setTip} t={t} now={Date.now()} />
           : heat === 'week' ? <WeeklyActivity report={report} t={t} />
             : <CumulativeActivity report={report} t={t} />}

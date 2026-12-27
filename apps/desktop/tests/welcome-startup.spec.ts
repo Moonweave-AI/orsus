@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   stopHost: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   loadWorkspace: vi.fn<(url: string) => Promise<void>>().mockResolvedValue(undefined),
   showWorkspace: vi.fn(),
+  hideWorkspace: vi.fn(),
   showInactiveWorkspace: vi.fn(),
   focusWorkspace: vi.fn(),
   moveTopWorkspace: vi.fn(),
@@ -82,7 +83,7 @@ vi.mock('electron', () => ({
     restore = vi.fn()
     focus = state.focusWorkspace
     moveTop = state.moveTopWorkspace
-    hide = vi.fn()
+    hide = state.hideWorkspace
     show = state.showWorkspace
     showInactive = state.showInactiveWorkspace
     async loadURL(url: string) { state.contents = this.webContents; await state.loadWorkspace(url); this.ready?.() }
@@ -335,3 +336,37 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   expect(state.focusWorkspace).toHaveBeenCalledOnce()
 
 }, 30_000) // The first case pays the cold transform of the main.ts module graph (about 8s on macOS), not a hang.
+
+it('shows the main window during a slow start and lets the welcome page replace it', async () => {
+  vi.resetModules()
+  vi.clearAllMocks()
+  state.preference = 'zh'
+  state.hasApiKey = false
+  state.operations = undefined
+  state.accountState.mockResolvedValue({ status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
+  vi.useFakeTimers()
+  vi.stubEnv('ORSUS_DESKTOP_SEARXNG', '0')
+  vi.stubEnv('ORSUS_CLIENT_VERSION', '1.2.3')
+  vi.stubEnv('ORSUS_DESKTOP_DEV_PROJECT_DIR', '/development-profile')
+  vi.stubEnv('ORSUS_DESKTOP_NODE_BINARY', '/runtime/node')
+  vi.stubEnv('ORSUS_DESKTOP_PNPM_ENTRY', '/runtime/pnpm')
+  vi.stubEnv('ORSUS_DESKTOP_ORSUS_DIR', '/runtime/orsus')
+  vi.stubEnv('ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR', '/runtime/primary-runtime')
+  vi.stubEnv('ORSUS_DESKTOP_HOST_INSPECT_PORT', undefined)
+  vi.stubEnv('ORSUS_DESKTOP_OPEN_DEVTOOLS', '0')
+  vi.stubEnv('ORSUS_DESKTOP_MANDATORY_UPDATE_CONFIG', undefined)
+  vi.stubEnv('ORSUS_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
+  const reading = Promise.withResolvers<undefined>()
+  state.beforeRead.mockReturnValueOnce(reading.promise)
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.beforeRead).toHaveBeenCalledOnce() })
+  try {
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(state.showWorkspace).toHaveBeenCalledOnce()
+    expect(state.hideWorkspace).not.toHaveBeenCalled()
+  } finally {
+    reading.resolve(undefined)
+  }
+  await vi.waitFor(() => { expect(state.operations).toBeDefined() })
+  expect(state.hideWorkspace).toHaveBeenCalledOnce()
+}, 30_000)

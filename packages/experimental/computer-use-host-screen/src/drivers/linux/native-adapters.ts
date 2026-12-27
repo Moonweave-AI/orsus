@@ -16,6 +16,7 @@ import {
   HostScreenDriverError,
   type DriverInputAction,
   type HostScreenPermissions,
+  type HostScreenProblem,
   type HostScreenTargetInspection,
 } from '../../types.ts'
 import { keyNameToX11Keysym, type LinuxRawCapturedFrame } from './shared.ts'
@@ -1001,26 +1002,36 @@ export function createLiveX11NativeBackend(
     },
 
     async checkPermissions(signal?: AbortSignal): Promise<HostScreenPermissions> {
-      let screenRecording = false
-      try {
-        await runTextCommand('xrandr', ['--query'], env, config.requestTimeoutMs, signal)
-        screenRecording = true
-      } catch {
-        screenRecording = false
+      const probe = async (program: string, args: string[]): Promise<HostScreenProblem | undefined> => {
+        try {
+          await runTextCommand(program, args, env, config.requestTimeoutMs, signal)
+          return undefined
+        } catch (error) {
+          signal?.throwIfAborted()
+          return x11ProbeProblem(program, error)
+        }
       }
-      let listenEvent = false
-      try {
-        await runTextCommand('xinput', ['list', '--short'], env, config.requestTimeoutMs, signal)
-        listenEvent = true
-      } catch {
-        listenEvent = false
-      }
+      const capture = await probe('xrandr', ['--query'])
+      const activity = await probe('xinput', ['list', '--short'])
       const accessibility = await atspi.probe(signal)
+      // X11 has no permission to grant: a false flag always names the program or service that failed.
+      const problem: HostScreenProblem | undefined = capture !== undefined
+        ? { ...capture, stopsCapture: true }
+        : activity !== undefined
+          ? { ...activity, stopsCapture: false }
+          : accessibility
+            ? undefined
+            : {
+              code: 'HELPER_UNAVAILABLE',
+              message: 'The AT-SPI accessibility service is not available, so controls cannot be inspected. Install python3-gi and at-spi2-core and turn on accessibility in the desktop settings.',
+              stopsCapture: false,
+            }
       return {
-        screenRecording,
+        screenRecording: capture === undefined,
         accessibility,
-        listenEvent,
+        listenEvent: activity === undefined,
         sessionLocked: null,
+        ...(problem === undefined ? {} : { problem }),
       }
     },
 
@@ -1031,6 +1042,16 @@ export function createLiveX11NativeBackend(
       await Promise.all(monitors.values())
     },
   }
+}
+
+function x11ProbeProblem(program: string, error: unknown): HostScreenProblem {
+  if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    return { code: 'HELPER_UNAVAILABLE', message: `The program "${program}" is not installed. Install it with the system package manager, then check again.`, stopsCapture: true }
+  }
+  if (error instanceof Error && 'killed' in error && error.killed === true) {
+    return { code: 'HELPER_TIMEOUT', message: `The program "${program}" did not answer in time. Check again; if it repeats, restart the desktop session.`, stopsCapture: true }
+  }
+  return { code: 'DISPLAY_UNAVAILABLE', message: `"${program}" could not reach the X11 display. Start Orsus inside the graphical session and check DISPLAY.`, stopsCapture: true }
 }
 
 const portalPayload = z.object({
@@ -1054,7 +1075,7 @@ const portalPayload = z.object({
 })
 
 function portalUnavailable(): HostScreenDriverError {
-  return new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Wayland portal unavailable. Check screen sharing, Python GI and GStreamer.')
+  return new HostScreenDriverError('HELPER_UNAVAILABLE', 'Wayland portal unavailable. Check screen sharing, Python GI and GStreamer.')
 }
 
 /**
@@ -1172,7 +1193,7 @@ export function createLiveWaylandPortalBackend(
         child.stdin.write(line)
       })
       if (response.equals(Buffer.from('denied'))) {
-        throw new HostScreenDriverError('PERMISSION_DENIED', 'The Wayland sharing request was declined or cancelled.')
+        throw new HostScreenDriverError('SHARING_DECLINED', 'The Wayland sharing request was declined or cancelled. Try again and choose Share in the system dialog.')
       }
       if (response.equals(Buffer.from('failed'))) throw portalUnavailable()
       return response

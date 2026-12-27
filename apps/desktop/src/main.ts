@@ -70,11 +70,13 @@ import {
   beginPendingUpdateVerification,
   completePendingUpdateVerification,
   createPreUpdateBackup,
+  deferPendingUpdateVerification,
   markPendingUpdateFailed,
 } from './update-backup.ts'
 import { DesktopCommandManager } from './command-management.ts'
 import { serveWebDocument, authenticateWebHost, forwardWebRequest } from './web-document.ts'
 import { DesktopFatalRecovery } from './fatal-recovery.ts'
+import { requestDatabaseRestore } from './database-restore.ts'
 import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashReportSource } from './crash-report.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
 import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
@@ -84,6 +86,7 @@ import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
 import { desktopErrorState } from './startup-error.ts'
+import { startupProblemOf } from '@moonweaveai/orsus-app-boot'
 import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from './login-shell-environment.ts'
 import { DesktopMandatoryUpdatePolicy, resolveDesktopPolicyConfig, type DesktopPolicyState } from './mandatory-update-policy.ts'
 import { desktopClientMetadata, desktopClientVersion } from './client-metadata.ts'
@@ -157,6 +160,10 @@ const recovery = new DesktopFatalRecovery({
   },
   exit: () => { quitWithoutConfirmation() },
   restart: () => { app.relaunch(); quitWithoutConfirmation() },
+  restoreDatabase: (databasePath, backupPath) =>
+    requestDatabaseRestore(resolveDesktopPaths().home ?? defaultOrsusHome(), databasePath, backupPath),
+  openAddress: address => shell.openExternal(address),
+  logsDirectory: () => app.getPath('logs'),
   writeReport: (error, source) => persistCrashReport(error, source),
 })
 
@@ -324,6 +331,9 @@ function platformLoginUrl(authorizeUrl: string, platformOrigin?: string): string
   url.searchParams.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
   return url.href
 }
+
+/** A start longer than this shows the main window, whose boot page says that Orsus is still loading. */
+const STARTUP_WINDOW_DELAY_MS = 2_000
 
 function createWindow(preload: string, show = false, primary = false): BrowserWindow {
   const window = new BrowserWindow({
@@ -507,6 +517,8 @@ async function main(): Promise<void> {
   let mainWindow: BrowserWindow | undefined
   let welcomeWindow: BrowserWindow | undefined
   let enteredWorkspace = false
+  let shownWhileStarting = false
+  let startupReveal: ReturnType<typeof setTimeout> | undefined = undefined
   // NSIS passes --updated when it launches the application after installation.
   let raiseAfterUpdate = process.platform === 'win32' && process.argv.includes('--updated')
   let shellInstallerOwnsQuit = false
@@ -837,22 +849,32 @@ async function main(): Promise<void> {
   stopForRecovery = () => backend.close()
 
   let stopSearxng: DesktopSearxngProcess['stop'] | undefined
+  let searxngStarting: Promise<void> | undefined
+  /** Settles once the search address is known, so the Host does not wait for the search service to listen. */
+  const startSearxng = (): Promise<void> => {
+    if (stopSearxng !== undefined) return Promise.resolve()
+    if (searxngStarting !== undefined) return searxngStarting
+    const announced = Promise.withResolvers<undefined>()
+    void startDesktopSearxng({
+      home: join(paths.profile, '..', '..'),
+      dataDirectory: app.getPath('userData'),
+      primaryRuntime,
+      onOrigin: (origin) => { searxngOrigin = origin; announced.resolve(undefined) },
+    }).then(async (searxng) => {
+      searxngOrigin = searxng.origin
+      if (isQuitting()) await searxng.stop()
+      else stopSearxng = () => searxng.stop()
+    }).catch((searxngError: unknown) => {
+      searxngStarting = undefined
+      console.warn('desktop: bundled SearXNG unavailable; continuing with direct web-search fallback', searxngError)
+    }).finally(() => { announced.resolve(undefined) })
+    searxngStarting = announced.promise
+    return searxngStarting
+  }
   const reconcileBackend = (): Promise<void> => {
     startup ??= (async () => {
       await navigateMain(applicationUrl)
-      if (!stopSearxng) {
-        try {
-          const searxng = await startDesktopSearxng({
-            home: join(paths.profile, '..', '..'),
-            dataDirectory: app.getPath('userData'),
-            primaryRuntime,
-          })
-          searxngOrigin = searxng.origin
-          stopSearxng = () => searxng.stop()
-        } catch (searxngError) {
-          console.warn('desktop: bundled SearXNG unavailable; continuing with direct web-search fallback', searxngError)
-        }
-      }
+      await startSearxng()
       await backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
       })
@@ -869,7 +891,10 @@ async function main(): Promise<void> {
     })().catch((error: unknown) => {
       updateJournal?.action('workspace-failed')
       if (backupHome !== undefined) {
-        void markPendingUpdateFailed(backupHome, desktopErrorState(error).message).catch(() => undefined)
+        // Another program, a lock, or a damaged file is no fault of the update: the next start must not roll back.
+        void (startupProblemOf(error) === undefined
+          ? markPendingUpdateFailed(backupHome, desktopErrorState(error).message)
+          : deferPendingUpdateVerification(backupHome)).catch(() => undefined)
       }
       reportFatal(error, 'main')
       throw error
@@ -1807,6 +1832,7 @@ async function main(): Promise<void> {
     if (isQuitting() || recovery.active) return
     const state = await readWelcomeState()
     if (isQuitting() || backend.state.phase !== 'ready') return
+    clearTimeout(startupReveal)
     locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages)
     screenShell?.setLocale(locale.id)
     windowsLanguage = locale.id
@@ -1814,6 +1840,8 @@ async function main(): Promise<void> {
     if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
+      // The welcome window hides a main window shown during the start once it has opened.
+      shownWhileStarting = false
       await showWelcome()
     } else {
       await enterWorkspace()
@@ -1832,7 +1860,7 @@ async function main(): Promise<void> {
       return
     }
     // Startup and sign-out select the visible window before activation may reveal the workspace.
-    if (window === mainWindow && !enteredWorkspace) return
+    if (window === mainWindow && !enteredWorkspace && !shownWhileStarting) return
     if (window.isMinimized()) window.restore()
     window.show()
     window.focus()
@@ -2089,7 +2117,15 @@ async function main(): Promise<void> {
     }).catch((error: unknown) => { console.error(error) })
   }
   automaticCheck()
+  startupReveal = setTimeout(() => {
+    const window = mainWindow
+    if (isQuitting() || recovery.active || enteredWorkspace || welcomeWindow !== undefined
+      || window === undefined || window.isDestroyed()) return
+    shownWhileStarting = true
+    window.show()
+  }, STARTUP_WINDOW_DELAY_MS)
   await reconcileBackend().catch(() => undefined)
+  clearTimeout(startupReveal)
   // Window lifecycle callbacks run while backend startup is pending.
   if (isQuitting()) return
   const window = currentMainWindow()

@@ -1,14 +1,15 @@
 /**
- * Unified connect dialog for every app, regardless of how it connects (native account, access token, bot credentials,
- * OAuth 2.0, local REST bridge, remote MCP server, or local MCP program). Multiple connection ways appear as one
- * SegmentedControl inside this single dialog, with the recommended way selected first.
+ * Unified connect dialog for every app, regardless of how it connects (local desktop database, WeChat Hook / OneBot
+ * bridge, access token, bot credentials, OAuth 2.0, local REST bridge, remote MCP server, or local MCP program).
+ * Multiple connection ways appear as one SegmentedControl inside this single dialog, with the recommended way first.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { CircleCheck, Eye, EyeOff } from 'lucide-react'
-import { ErrorBar, AppMark, Button, Dialog, IconButton, Input, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
+import { CircleCheck, Eye, EyeOff, RefreshCw } from 'lucide-react'
+import { ErrorBar, Button, Dialog, IconButton, Input, SegmentedControl, Switch, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import { BrandAppMark } from '../BrandAppMark.tsx'
 import type { AppView } from '@moonweaveai/orsus-experimental-integrations'
-import type { AuthValues, ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
+import type { AuthValues, ConnectionView, OperationRule } from '@moonweaveai/orsus-experimental-integrations/types'
 import { safeWebUrl } from '../app-views/fields.ts'
 import type { InstallPluginOptions, Outcome, PluginAccessLevel } from '../controller.ts'
 import { splitCommandTokens } from '../InternetInstallDialog.tsx'
@@ -21,6 +22,23 @@ import css from './directory.module.css'
 
 /** Time between two questions about a sign-in in the browser. */
 export const SIGN_IN_POLL_MS = 2000
+
+/** One discovered local desktop WeChat account returned by `remote.messages.wechatDiscover`. */
+export interface LocalWechatCandidate {
+  readonly id: string
+  readonly label: string
+}
+
+/** Setup state returned by local WeChat account discovery / connection. */
+export type LocalWechatSetupState =
+  | { readonly status: 'ready'; readonly candidates: readonly LocalWechatCandidate[]; readonly connected?: string }
+  | { readonly status: 'unavailable'; readonly reason: string }
+
+/** Client bridge to `remote.messages` WeChat local database discovery and authorization. */
+export interface LocalWechatClient {
+  discover(signal: AbortSignal): Promise<LocalWechatSetupState>
+  connect(candidateId: string, signal: AbortSignal): Promise<LocalWechatSetupState>
+}
 
 /** Commands for connecting, testing, and managing MCP routes inside the unified app page and dialog. */
 export interface McpAppCommands {
@@ -46,6 +64,8 @@ export interface ConnectDialogProps {
   readonly mark?: string | undefined
   readonly commands?: AppsCommands | undefined
   readonly mcpCommands?: McpAppCommands | undefined
+  /** Optional local WeChat database discovery client (`remote.messages`). */
+  readonly localWechat?: LocalWechatClient | undefined
   /** Connection that signs in again; absent for a new account. */
   readonly existing?: ConnectionView | undefined
   readonly onClose: () => void
@@ -61,6 +81,40 @@ type ConnectionWay =
   | { readonly kind: 'native'; readonly id: string; readonly label: string; readonly method: AppView['auth'][number] }
   | { readonly kind: 'mcp'; readonly id: string; readonly label: string; readonly auth: 'oauth' | 'apikey' | 'local' }
 
+type DiscoveryState =
+  | { readonly phase: 'idle' }
+  | { readonly phase: 'loading' }
+  | { readonly phase: 'ready'; readonly candidates: readonly LocalWechatCandidate[]; readonly connected?: string }
+  | { readonly phase: 'unavailable'; readonly reason: string }
+
+const LOCAL_DB_METHODS = new Set(['local-db', 'local-qq'])
+
+function defaultAddressForMethod(app: AppView | undefined, methodId: string | undefined): string {
+  if (app === undefined) return ''
+  if (app.id === 'wechat') {
+    if (methodId === 'local-db') return 'https://local.wechat.orsus'
+    if (methodId === 'hook') return 'http://127.0.0.1:30001'
+    if (methodId === 'token') return 'https://api.weixin.qq.com/cgi-bin'
+  }
+  if (app.id === 'qq') {
+    if (methodId === 'onebot') return 'http://127.0.0.1:3000'
+    if (methodId === 'local-qq') return 'https://local.qq.orsus'
+    if (methodId === 'bot') return 'https://api.bot.qq.com'
+  }
+  if (app.id === 'dingtalk' && methodId === 'webhook-bot') {
+    return 'https://oapi.dingtalk.com'
+  }
+  return app.server.url ?? ''
+}
+
+function wechatUnavailableText(t: CustomizeT, reason: string): string {
+  if (reason === 'native-runtime-missing') return t('connect.wechatUnavailable.native-runtime-missing')
+  if (reason === 'no-local-account') return t('connect.wechatUnavailable.no-local-account')
+  if (reason === 'permission-required') return t('connect.wechatUnavailable.permission-required')
+  if (reason === 'needs-supported-authorization') return t('connect.wechatUnavailable.needs-supported-authorization')
+  return t('connect.wechatUnavailable.generic', { reason })
+}
+
 /** Join the address a member typed with the token page of the app. */
 function helpAddress(base: string, path: string): string | undefined {
   const trimmed = base.trim().replace(/\/+$/, '')
@@ -69,11 +123,11 @@ function helpAddress(base: string, path: string): string | undefined {
 
 /**
  * Render the unified connect dialog.
- * @param props - app and/or MCP template, commands, and optional connection being re-authenticated.
+ * @param props - app and/or MCP template, commands, optional local WeChat discovery client, and re-auth connection.
  * @returns the dialog.
  */
 export function ConnectDialog({
-  t, app, mcpTemplate, fallbackName, fallbackMcpId, mark, commands, mcpCommands, existing, onClose,
+  t, app, mcpTemplate, fallbackName, fallbackMcpId, mark, commands, mcpCommands, localWechat, existing, onClose,
 }: ConnectDialogProps): ReactNode {
   const zh = t('locale.code') === 'zh'
   const productName = app?.name ?? mcpTemplate?.name ?? fallbackName ?? 'App'
@@ -110,10 +164,17 @@ export function ConnectDialog({
   const [wayId, setWayId] = useState(initialWayId)
   const way = ways.find(item => item.id === wayId) ?? ways[0]
 
-  const [baseUrl, setBaseUrl] = useState(existing?.baseUrl ?? app?.server.url ?? '')
+  const initialNativeMethodId = way?.kind === 'native' ? way.method.id : undefined
+  const [baseUrl, setBaseUrl] = useState(() => existing?.baseUrl ?? defaultAddressForMethod(app, initialNativeMethodId))
   const [values, setValues] = useState<AuthValues>({})
   const [access, setAccess] = useState<'member' | 'space'>(existing?.access ?? 'member')
+  const [autoSend, setAutoSend] = useState(false)
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set())
+
+  // Local WeChat database candidate discovery (`remote.messages.wechatDiscover`).
+  const [discovery, setDiscovery] = useState<DiscoveryState>({ phase: 'idle' })
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string>('')
+  const [discoverSeq, setDiscoverSeq] = useState(0)
 
   // MCP connection fields (used when a `kind: 'mcp'` way is selected).
   const [mcpTarget, setMcpTarget] = useState(mcpTemplate?.target ?? '')
@@ -133,6 +194,33 @@ export function ConnectDialog({
       if (flow.current !== undefined && commands !== undefined) void commands.signInCancel(flow.current)
     }
   }, [commands])
+
+  const nativeMethod = way?.kind === 'native' ? way.method : undefined
+  const isLocalDbMethod = nativeMethod !== undefined && LOCAL_DB_METHODS.has(nativeMethod.id)
+  const isWechatLocalDb = app?.id === 'wechat' && nativeMethod?.id === 'local-db'
+
+  useEffect(() => {
+    if (!isWechatLocalDb || localWechat === undefined || existing !== undefined) return
+    const controller = new AbortController()
+    setDiscovery({ phase: 'loading' })
+    void localWechat.discover(controller.signal).then((result) => {
+      if (controller.signal.aborted || !alive.current) return
+      if (result.status === 'ready') {
+        setDiscovery({ phase: 'ready', candidates: result.candidates, ...(result.connected === undefined ? {} : { connected: result.connected }) })
+        const initial = result.candidates.find(c => c.id === result.connected) ?? result.candidates[0]
+        if (initial !== undefined) {
+          setSelectedCandidateId(initial.id)
+          setValues(current => ({ ...current, localAccount: initial.label }))
+        }
+      } else {
+        setDiscovery({ phase: 'unavailable', reason: result.reason })
+      }
+    }, () => {
+      if (controller.signal.aborted || !alive.current) return
+      setDiscovery({ phase: 'unavailable', reason: 'provider-disabled' })
+    })
+    return () => { controller.abort() }
+  }, [discoverSeq, existing, isWechatLocalDb, localWechat])
 
   const finish = (accountName: string): void => {
     flow.current = undefined
@@ -162,9 +250,30 @@ export function ConnectDialog({
     return () => { stopped = true; clearTimeout(timer) }
   }, [state, commands])
 
-  const nativeMethod = way?.kind === 'native' ? way.method : undefined
   const typedAddress = way?.kind === 'native' && app !== undefined
     && (app.server.kind === 'typed' || app.server.kind === 'editable')
+  const showAddressField = typedAddress && !isLocalDbMethod
+
+  const autoSendOps = useMemo(
+    () => (app?.family === 'messages'
+      ? app.operations.filter(op => op.effect === 'send' && op.requireApproval !== true)
+      : []),
+    [app],
+  )
+
+  const selectWay = (nextId: string): void => {
+    setWayId(nextId)
+    setValues({})
+    setMcpTestStatus(null)
+    const picked = ways.find(item => item.id === nextId)
+    if (picked?.kind === 'native') {
+      setBaseUrl(defaultAddressForMethod(app, picked.method.id))
+    } else if (picked?.kind === 'mcp' && mcpTemplate !== undefined) {
+      const matchesTpl = (picked.auth === 'local') === (mcpTemplate.transport === 'stdio')
+      setMcpTarget(matchesTpl ? mcpTemplate.target : '')
+    }
+    setState({ status: 'edit' })
+  }
 
   const buildMcpPayload = (): { readonly id: string; readonly options: InstallPluginOptions } | { readonly error: string } => {
     if (way?.kind !== 'mcp') return { error: t('fail.invalid-input') }
@@ -216,7 +325,7 @@ export function ConnectDialog({
     ? true
     : way.kind === 'native'
       ? (way.method.fields.some(field => field.required !== false && (values[field.key] ?? '').trim() === '')
-        || (app?.server.kind === 'typed' && baseUrl.trim() === ''))
+        || (app?.server.kind === 'typed' && showAddressField && baseUrl.trim() === ''))
       : (mcpTarget.trim() === '' || (way.auth === 'apikey' && mcpToken.trim() === ''))
 
   const busy = state.status === 'working' || state.status === 'waiting' || testingMcp
@@ -267,12 +376,45 @@ export function ConnectDialog({
     }
     if (app === undefined || commands === undefined) return
     setState({ status: 'working' })
+
+    let submitValues: AuthValues = values
+    // For local desktop WeChat DB, authorize/activate the selected discovered account via `remote.messages.wechatConnect` first.
+    if (isWechatLocalDb && existing === undefined && localWechat !== undefined && discovery.phase === 'ready') {
+      const chosen = discovery.candidates.find(c => c.id === selectedCandidateId) ?? discovery.candidates[0]
+      if (chosen !== undefined) {
+        const controller = new AbortController()
+        try {
+          const bound = await localWechat.connect(chosen.id, controller.signal)
+          if (!alive.current) return
+          if (bound.status !== 'ready') {
+            setState({ status: 'edit', customError: wechatUnavailableText(t, bound.reason) })
+            return
+          }
+          submitValues = { ...submitValues, localAccount: chosen.label }
+        } catch (error: unknown) {
+          if (!alive.current) return
+          setState({ status: 'edit', customError: error instanceof Error ? error.message : t('fail.unreachable') })
+          return
+        }
+      }
+    }
+
+    // Ensure every field declared on local-db/local-qq methods is present in `values` so mode detection is unambiguous.
+    if (isLocalDbMethod) {
+      const padded: Record<string, string> = { ...submitValues }
+      for (const f of way.method.fields) {
+        if (padded[f.key] === undefined) padded[f.key] = ''
+      }
+      submitValues = padded
+    }
+
+    const effectiveUrl = isLocalDbMethod ? defaultAddressForMethod(app, way.method.id) : baseUrl.trim()
     const input = {
       app: app.id,
       method: way.method.id,
-      values,
+      values: submitValues,
       access,
-      ...(typedAddress && baseUrl.trim() !== '' ? { baseUrl: baseUrl.trim() } : {}),
+      ...(typedAddress && effectiveUrl !== '' ? { baseUrl: effectiveUrl } : {}),
     }
     if (way.method.kind === 'oauth2') {
       const started = await commands.signInBegin(input)
@@ -288,10 +430,26 @@ export function ConnectDialog({
       })
       return
     }
-    const answer = existing === undefined ? await commands.connect(input) : await commands.check(existing.id, values)
+    const answer = existing === undefined ? await commands.connect(input) : await commands.check(existing.id, submitValues)
     if (!alive.current) return
-    if (answer.ok) finish(answer.value.account)
-    else setState({ status: 'edit', failure: answer })
+    if (answer.ok) {
+      if (existing === undefined && app.family === 'messages') {
+        const patch: { watch?: boolean; rules?: Record<string, OperationRule> } = {}
+        if (app.polls) patch.watch = true
+        if (autoSend && autoSendOps.length > 0) {
+          patch.rules = Object.fromEntries(autoSendOps.map(op => [op.id, 'allow' as const]))
+        }
+        if (patch.watch !== undefined || patch.rules !== undefined) {
+          // Best-effort live watch / auto-send activation right after connection succeeds.
+          const closed = (): boolean => !alive.current
+          await commands.update(answer.value.id, patch)
+          if (closed()) return
+        }
+      }
+      finish(answer.value.account)
+    } else {
+      setState({ status: 'edit', failure: answer })
+    }
   }
 
   const failure = state.status === 'edit' ? state.failure : undefined
@@ -301,13 +459,14 @@ export function ConnectDialog({
   const secretField = fieldsShown.find(field => field.kind === 'secret')?.key ?? fieldsShown[0]?.key
   const errorUnder = (place: string): ReactNode => {
     if (failure === undefined) return null
-    const here = place === 'address' ? at === 'address' && typedAddress : at === 'secret' && place === secretField
+    const here = place === 'address' ? at === 'address' && showAddressField : at === 'secret' && place === secretField
     return here ? <span className={css.fieldError} role="alert">{failureText(t, failure)}</span> : null
   }
-  const general = (failure !== undefined && !(at === 'address' && typedAddress) && !(at === 'secret' && secretField !== undefined))
+  const general = (failure !== undefined && !(at === 'address' && showAddressField) && !(at === 'secret' && secretField !== undefined))
     || customError !== undefined
   const helpUrl = nativeMethod?.helpPath === undefined ? undefined : helpAddress(baseUrl, nativeMethod.helpPath)
   const title = existing === undefined ? t('connect.title', { name: productName }) : t('connect.again', { name: productName })
+  const hasWechatHookFallback = app?.id === 'wechat' && ways.some(w => w.id === 'native:hook')
 
   return (
     <Dialog
@@ -319,10 +478,16 @@ export function ConnectDialog({
       onSubmit={() => { void submit() }}
       head={(
         <div className={css.dialogHead}>
-          <AppMark name={productName} mark={mark} />
+          <BrandAppMark name={productName} mark={mark} />
           <div>
             <h2 className={css.blockTitle}>{title}</h2>
-            <div className={css.meta}>{typedAddress || way?.kind === 'mcp' ? t('connect.direct') : t('connect.directVendor', { name: productName })}</div>
+            <div className={css.meta}>
+              {isLocalDbMethod
+                ? t('connect.localMode')
+                : typedAddress || way?.kind === 'mcp'
+                  ? t('connect.direct')
+                  : t('connect.directVendor', { name: productName })}
+            </div>
           </div>
         </div>
       )}
@@ -357,17 +522,7 @@ export function ConnectDialog({
                 id="connect-method"
                 label={t('connect.method')}
                 value={way?.id ?? ''}
-                onChange={(next) => {
-                  setWayId(next)
-                  setValues({})
-                  setMcpTestStatus(null)
-                  const picked = ways.find(item => item.id === next)
-                  if (picked?.kind === 'mcp' && mcpTemplate !== undefined) {
-                    const matchesTpl = (picked.auth === 'local') === (mcpTemplate.transport === 'stdio')
-                    setMcpTarget(matchesTpl ? mcpTemplate.target : '')
-                  }
-                  setState({ status: 'edit' })
-                }}
+                onChange={selectWay}
                 options={ways.map(item => ({ value: item.id, label: item.label }))}
               />
             </div>
@@ -375,7 +530,60 @@ export function ConnectDialog({
 
           {way?.kind === 'native' && (
             <>
-              {typedAddress && (
+              {isWechatLocalDb && localWechat !== undefined && existing === undefined && (
+                <div className={css.field}>
+                  <div className={css.candidateHead}>
+                    <span className={css.label}>{t('connect.wechatCandidates')}</span>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      icon={<RefreshCw size={12} />}
+                      disabled={busy || discovery.phase === 'loading'}
+                      onClick={() => { setDiscoverSeq(n => n + 1) }}
+                    >
+                      {t('connect.wechatRecheck')}
+                    </Button>
+                  </div>
+                  {discovery.phase === 'loading' && (
+                    <span className={css.help} role="status">{t('connect.wechatDiscovering')}</span>
+                  )}
+                  {discovery.phase === 'ready' && discovery.candidates.length > 0 && (
+                    <div className={css.candidateList} role="radiogroup" aria-label={t('connect.wechatCandidates')}>
+                      {discovery.candidates.map((cand) => {
+                        const checked = selectedCandidateId === cand.id
+                        return (
+                          <label key={cand.id} className={css.candidateRow} data-selected={checked ? 'true' : undefined}>
+                            <input
+                              type="radio"
+                              name="wechat-local-candidate"
+                              checked={checked}
+                              disabled={busy}
+                              onChange={() => {
+                                setSelectedCandidateId(cand.id)
+                                setValues(current => ({ ...current, localAccount: cand.label }))
+                              }}
+                            />
+                            <span className={css.lineText}>{cand.label}</span>
+                            {discovery.connected === cand.id && <Tag tone="success">{t('connect.wechatConnectedBadge')}</Tag>}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {discovery.phase === 'unavailable' && (
+                    <div className={css.notice} role="status">
+                      <span className={css.lineText}>{wechatUnavailableText(t, discovery.reason)}</span>
+                      {hasWechatHookFallback && (
+                        <Button size="xs" variant="secondary" onClick={() => { selectWay('native:hook') }}>
+                          {t('connect.wechatSwitchHook')}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {showAddressField && (
                 <label className={css.field}>
                   <span className={css.label}>{app.server.kind === 'editable' ? t('connect.addressOptional') : t('connect.address')}</span>
                   <Input
@@ -432,6 +640,20 @@ export function ConnectDialog({
                   {nativeMethod.help === undefined ? null : local(nativeMethod.help, zh)}
                   {(nativeMethod.scopes?.length ?? 0) > 0 && <> {t('connect.scopes', { scopes: (nativeMethod.scopes ?? []).join(', ') })}</>}
                   {helpUrl !== undefined && <> <a className={css.link} href={helpUrl} target="_blank" rel="noreferrer">{t('connect.openPage')}</a></>}
+                </div>
+              )}
+              {existing === undefined && app?.family === 'messages' && autoSendOps.length > 0 && !isLocalDbMethod && (
+                <div className={css.line}>
+                  <div className={css.lineText}>
+                    <div className={css.lineName}>{t('connect.autoSend')}</div>
+                    <div className={css.meta}>{t('connect.autoSendDesc')}</div>
+                  </div>
+                  <Switch
+                    label={t('connect.autoSend')}
+                    checked={autoSend}
+                    disabled={busy}
+                    onChange={setAutoSend}
+                  />
                 </div>
               )}
               {existing === undefined && (

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { installConnection, type ConnectionHandle } from '@moonweaveai/orsus-client-connection/client'
+import { carrierFailure } from '@moonweaveai/orsus-api-gateway/client'
+import { ConnectionLostError, installConnection, type ConnectionHandle } from '@moonweaveai/orsus-client-connection/client'
 import { apply, inject } from '../src/client/index.ts'
 import { createLocalOwnerBinding, type LocalOwnerRemote } from '../src/client/local-owner.ts'
 import type { SpaceLocalOwnerResult } from '../src/protocol.ts'
@@ -269,6 +270,29 @@ describe('local owner binding', () => {
     expect(calls).toHaveLength(2)
     await new Promise((resolve) => { setTimeout(resolve) })
     expect(binding.getPresentation?.('space-1') !== undefined).toBe(kept)
+  })
+
+  it.each([
+    ['could not reach the Host', new TypeError('Failed to fetch')],
+    ['was ended with its dropped connection', new ConnectionLostError()],
+  ])('keeps the retained render when a reconnection check %s', async (_case, cause) => {
+    const connection = fakeGeneration(1)
+    const answers: Answer[] = [{ ok: true, value: owner }, carrierFailure('spaceMemberSearch/localOwner', cause)]
+    const { remote } = fakeRemote(async () => answers.shift()!)
+    let listener: (() => void) | undefined
+    let state: ReturnType<ConnectionHandle['state']['getSnapshot']> = 'connected'
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal, undefined, {
+      getSnapshot: () => state,
+      subscribe: (notify) => { listener = notify; return () => { listener = undefined } },
+    })
+    await vi.waitFor(() => { expect(binding.getPresentation?.('space-1')).toBeDefined() })
+    const presentation = binding.getPresentation?.('space-1')
+    connection.change(undefined)
+    state = 'connecting'
+    listener?.()
+    await new Promise((resolve) => { setTimeout(resolve) })
+    expect(binding.getPresentation?.('space-1')).toBe(presentation)
+    expect(binding.isUnbound?.()).toBe(false)
   })
 
   it('keeps the retained render when a superseded reconnection check fails after the transport recovers', async () => {

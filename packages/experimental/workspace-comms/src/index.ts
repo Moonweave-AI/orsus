@@ -61,6 +61,7 @@ import {
 } from './swarm-history.ts'
 import { registerSwarmWorkActions, type SwarmWorkLimits } from './swarm-work.ts'
 import { watchChanges } from './sync.ts'
+import { createTurnWatch } from './turn-watch.ts'
 
 export * from './types.ts'
 export { workspaceCommsSpec } from './schema.ts'
@@ -88,8 +89,9 @@ export {
 } from './dynamic-planner.ts'
 export {
   RoomPostBudget, addressesEveryone, createFloorController, isPassReply, isStopCommand, maskQuotedAndCode,
-  type EnqueueFloorSequenceRequest, type FloorController,
+  type FloorController, type HandOverRequest, type RoundTarget, type StartRoundRequest, type TurnOutcome,
 } from './floor-controller.ts'
+export { createTurnWatch, type TurnWatch, type TurnWatchHooks } from './turn-watch.ts'
 export { createJitProvisioner, type JitProvisioner } from './jit-provisioner.ts'
 export {
   CHAT_LIST_CHANNELS_TOOL, CHAT_SEND_TOOL, PROACTIVE_CHAT_TOOL_NAMES, createProactiveChatTools,
@@ -143,6 +145,12 @@ export interface Config extends StartCheckpointLimits, SwarmWorkLimits {
   readonly sessionExcerptChars: number
   /** Most Inbox items `query` lists for a member. */
   readonly inboxWindow: number
+  /** Most Agents of one conversation that work at the same time; the others wait their turn. */
+  readonly agentsAtOnce: number
+  /** Time a turn may log and stream nothing, while it waits for nobody, before it is cancelled and marked failed. */
+  readonly turnSilenceMs: number
+  /** The same limit while one of the turn's tool calls is running, which may stay quiet for longer. */
+  readonly toolSilenceMs: number
 }
 
 /** Config input as written in cordis.yml. */
@@ -153,10 +161,14 @@ export const Config: z<ConfigInput, Config> = z.object({
   historyWindow: z.number().step(1).min(1).default(200),
   sessionExcerptChars: z.number().step(1).min(1).default(8192),
   inboxWindow: z.number().step(1).min(1).default(500),
+  agentsAtOnce: z.number().step(1).min(1).default(3),
+  turnSilenceMs: z.number().step(1).min(1_000).default(180_000),
+  toolSilenceMs: z.number().step(1).min(1_000).default(1_800_000),
   swarmWorkDays: z.number().step(1).min(1).default(14),
   swarmWorkSessions: z.number().step(1).min(1).default(500),
   swarmWorkRefreshMs: z.number().step(1).min(500).default(4_000),
   swarmWorkReadBatch: z.number().step(1).min(1).default(40),
+  swarmWorkReadMs: z.number().step(1).min(1).default(400),
   swarmSearchLimit: z.number().step(1).min(1).default(50),
   startCheckpointTimeoutMs: z.number().step(1).min(1).default(30_000),
   startCheckpointMaxFiles: z.number().step(1).min(1).default(100_000),
@@ -1163,12 +1175,16 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerStartCheckpoints(ctx, c, config)
     yield registerInbox(c, c.workspace)
     yield registerAllowances(c, c.workspace)
-    floorController = createFloorController(ctx, c)
-    yield () => {
-      floorController?.dispose()
+    const turnWatch = createTurnWatch(ctx, c)
+    yield () => { turnWatch.dispose() }
+    floorController = createFloorController(ctx, c, turnWatch)
+    const rounds = floorController
+    yield async () => {
+      rounds.dispose()
       floorController = undefined
+      await rounds.flush()
     }
-    missionScheduler = createMissionScheduler(ctx, c)
+    missionScheduler = createMissionScheduler(ctx, c, turnWatch)
     yield ctx.provide('collabCoordinator', missionScheduler)
     yield missionScheduler.onWaveChange((wave) => {
       if (closed) return

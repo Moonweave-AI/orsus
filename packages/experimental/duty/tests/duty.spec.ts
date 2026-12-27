@@ -1051,7 +1051,7 @@ describe('Duty Admission Subsystem', () => {
     const domain = await ctx.storageDomain.open(dutyDomainSpec)
     const service = new DutyServiceImpl(ctx, domain, ctx.residents, {
       clock: nightClock, globalDailyActivationCap: 3, directMessagesPerDay: 200, automationRunsPerDay: 100, maxConcurrentThreads: 2,
-      memoryRecallLimit: 10, ledgerRetentionDays: 0, triggerLimits: () => false,
+      memoryRecallLimit: 10, memoryRecallBudgetMs: 15_000, ledgerRetentionDays: 0, triggerLimits: () => false,
     })
     ctx.on('domain/changed', (change) => {
       if (change.domain === 'duty_ledger' && change.table === 'ledger') service.dispose()
@@ -1602,7 +1602,7 @@ describe('Duty Admission Subsystem', () => {
       globalDailyActivationCap: 100,
       directMessagesPerDay: 200, automationRunsPerDay: 100,
       maxConcurrentThreads: 3,
-      memoryRecallLimit: 5,
+      memoryRecallLimit: 5, memoryRecallBudgetMs: 15_000,
       ledgerRetentionDays: 0,
     })
     freshCtx.provide('duties', svc)
@@ -1731,7 +1731,7 @@ describe('Duty Admission Subsystem', () => {
     const domain = await fresh.storageDomain.open(dutyDomainSpec)
     const allowing = new DutyServiceImpl(fresh, domain, ctx.residents, {
       clock, globalDailyActivationCap: 3, directMessagesPerDay: 200, automationRunsPerDay: 100, maxConcurrentThreads: 2,
-      memoryRecallLimit: 0, ledgerRetentionDays: 1, triggerLimits: () => false,
+      memoryRecallLimit: 0, memoryRecallBudgetMs: 15_000, ledgerRetentionDays: 1, triggerLimits: () => false,
     })
     const remove = allowing.registerLifecycleAdmission({ denyAll: () => undefined, deny: () => undefined })
     allowing.setTriageHandler(async (candidates) => {
@@ -1756,7 +1756,7 @@ describe('Duty Admission Subsystem', () => {
     const domain = await ctx.storageDomain.open(dutyDomainSpec)
     const service = new DutyServiceImpl(ctx, domain, ctx.residents, {
       clock, globalDailyActivationCap: 3, directMessagesPerDay: 200, automationRunsPerDay: 100, maxConcurrentThreads: 2,
-      memoryRecallLimit: 0, ledgerRetentionDays: 0, triggerLimits: () => false,
+      memoryRecallLimit: 0, memoryRecallBudgetMs: 15_000, ledgerRetentionDays: 0, triggerLimits: () => false,
     })
     try {
       await service.deliverDirectMessage({

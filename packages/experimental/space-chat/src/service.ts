@@ -3,6 +3,7 @@
  * @module @moonweaveai/orsus-experimental-space-chat/service
  */
 
+import { createHash } from 'node:crypto'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { AgentBusService, BusEnvelope } from '@moonweaveai/orsus-experimental-agent-bus/types'
 import { dedupeMembers, deliverToAgent, memberKey } from '@moonweaveai/orsus-experimental-agent-bus'
@@ -73,6 +74,10 @@ export interface ChatWaveDeliveryOptions {
   readonly includeAfterCurrent?: boolean | undefined
   /** Human member sponsoring an agent-to-agent continuation so owner trust carries through. */
   readonly sponsorHuman?: Extract<MemberRef, { kind: 'human' }> | undefined
+  /** Aborted when the delivery must not start a turn anymore. */
+  readonly signal?: AbortSignal | undefined
+  /** Distinguishes a repeated delivery of the same message to the same resident. */
+  readonly turnKey?: string | undefined
 }
 
 /** Targeted per-step delivery request used by a collaboration coordinator to deliver an isolated slice. */
@@ -86,6 +91,8 @@ export interface DeliverStepRequest {
   readonly waveLedger?: readonly ChatWaveLedgerEntry[] | undefined
   readonly humanNames?: Readonly<Record<string, string>> | undefined
   readonly floorState?: ChatFloorState | undefined
+  /** Aborted when the delivery must not start a turn anymore. */
+  readonly signal?: AbortSignal | undefined
 }
 
 /** Targeted sequential floor-turn delivery request for one active agent member of a channel. */
@@ -93,10 +100,24 @@ export interface DeliverFloorTurnRequest {
   readonly channelId: ChannelId
   readonly messageId: ChatMessageId
   readonly resident: ResidentId
-  readonly floorState: ChatFloorState
+  /** Set for a turn that shares a round with teammates; the room blackboard then includes their later replies. */
+  readonly floorState?: ChatFloorState | undefined
   readonly missionDirective?: ChatMissionDirective | undefined
   readonly humanNames?: Readonly<Record<string, string>> | undefined
   readonly sponsorHuman?: Extract<MemberRef, { kind: 'human' }> | undefined
+  /** Whether the message asks this resident, rather than reaching it through a covering duty. Defaults to `true`. */
+  readonly mentioned?: boolean | undefined
+  /** Aborted when the delivery must not start a turn anymore. */
+  readonly signal?: AbortSignal | undefined
+  /** Distinguishes a repeated delivery of the same message to the same resident. */
+  readonly turnKey?: string | undefined
+}
+
+/** Suffix that makes a repeated or later-positioned delivery of one message its own delivery. */
+function turnSuffixOf(options: ChatWaveDeliveryOptions | undefined): string {
+  if (options?.turnKey !== undefined) return `:floor:${options.turnKey}`
+  const position = options?.floorState?.turnPosition
+  return position !== undefined && position > 1 ? `:floor:${position}` : ''
 }
 
 const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 5, maxHandoffHops: 8, defaultHandoffHops: 6, groupRetentionDays: 30 }
@@ -118,6 +139,8 @@ export class SpaceChat implements SpaceChatService {
   /** Threads whose allowance is being written. */
   private readonly granting = new Set<string>()
   private readonly converting = new Map<ChatMessageId, Promise<ConvertToTaskResult>>()
+  /** Posts with a request id that are still being stored. */
+  private readonly posting = new Map<ChatMessageId, Promise<PostedChat>>()
   /** One find-or-create in flight per member pair. */
   private readonly opening = new Map<string, Promise<ChatChannel>>()
 
@@ -681,6 +704,25 @@ export class SpaceChat implements SpaceChatService {
 
   async postMessage(author: MemberRef, request: PostMessageRequest & ChatWaveDeliveryOptions): Promise<PostedChat> {
     this.assertRunning()
+    if (request.requestId === undefined) return this.post(author, request)
+    const id = ChatMessageId(`msg-${createHash('sha256')
+      .update(JSON.stringify([request.channelId, memberKey(author), request.requestId])).digest('hex').slice(0, 32)}`)
+    const pending = this.posting.get(id)
+    if (pending !== undefined) return { ...await pending, deliveries: [], repeated: true }
+    const run = this.post(author, request, id)
+    this.posting.set(id, run)
+    try {
+      return await run
+    } finally {
+      this.posting.delete(id)
+    }
+  }
+
+  private async post(
+    author: MemberRef,
+    request: PostMessageRequest & ChatWaveDeliveryOptions,
+    requested?: ChatMessageId,
+  ): Promise<PostedChat> {
     const channel = this.requireChannel(request.channelId)
     this.assertMember(channel, author)
     const attachments = request.attachments?.map((file, index) => ({ ...file, id: ChatAttachmentId(String(index + 1)) }))
@@ -693,8 +735,9 @@ export class SpaceChat implements SpaceChatService {
       throw new SpaceChatError('message-deleted', 'The forwarded message was deleted.')
     }
     const traceSteps = request.traceSteps?.filter(step => step.tool.trim() !== '')
-    const message: ChatMessage = {
-      id: ChatMessageId(`msg-${this.createId()}`),
+    const stored = requested === undefined ? undefined : this.messageDomain.table('message').get(requested)
+    const message: ChatMessage = stored ?? {
+      id: requested ?? ChatMessageId(`msg-${this.createId()}`),
       channelId: channel.id,
       author,
       content,
@@ -736,11 +779,18 @@ export class SpaceChat implements SpaceChatService {
     const targets = uniqueResidents([...addressed, ...(routed === undefined ? covered : [])].filter(notAuthor))
     const mentionedSet = new Set<ResidentId>(addressed)
     const trigger = this.triggerFor(message, channel, targets)
-    await this.messageDomain.table('message').put(message.id, message)
-    this.announce?.(message, channel)
-    if (request.deliver === false) {
-      return { message: this.requireMessage(message.id), trigger, deliveries: [] }
+    if (stored === undefined) {
+      await this.messageDomain.table('message').put(message.id, message)
+      this.announce?.(message, channel)
     }
+    const repeated = stored === undefined ? {} : { repeated: true }
+    const unavailable: ChatDelivery[] = direct === undefined || known.has(direct) ? []
+      : [{ status: 'skipped', resident: direct, reason: 'unavailable' }]
+    if (request.deliver === false) {
+      const pending = targets.map(resident => ({ resident, mentioned: mentionedSet.has(resident) }))
+      return { message: this.requireMessage(message.id), trigger, deliveries: unavailable, pending, ...repeated }
+    }
+    if (stored !== undefined) return { message: this.requireMessage(message.id), trigger, deliveries: [], repeated: true }
     const waveOptions: ChatWaveDeliveryOptions | undefined =
       request.assignedSlice !== undefined || request.waveLedger !== undefined || request.humanNames !== undefined
         ? {
@@ -749,8 +799,7 @@ export class SpaceChat implements SpaceChatService {
           ...(request.humanNames === undefined ? {} : { humanNames: request.humanNames }),
         }
         : undefined
-    const deliveries: ChatDelivery[] = direct === undefined || known.has(direct) ? []
-      : [{ status: 'skipped', resident: direct, reason: 'unavailable' }]
+    const deliveries: ChatDelivery[] = [...unavailable]
     for (const resident of targets) {
       const delivery = await this.deliverResident(message, channel, resident, mentionedSet.has(resident), undefined, waveOptions)
       deliveries.push(delivery)
@@ -812,6 +861,7 @@ export class SpaceChat implements SpaceChatService {
       ...(request.waveLedger === undefined ? {} : { waveLedger: request.waveLedger }),
       ...(request.humanNames === undefined ? {} : { humanNames: request.humanNames }),
       ...(request.floorState === undefined ? {} : { floorState: request.floorState }),
+      ...(request.signal === undefined ? {} : { signal: request.signal }),
     }
     const delivery = await this.deliverResident(deliveryMessage, channel, request.resident, true, undefined, waveOptions)
     if (stored !== undefined && delivery.status === 'delivered') {
@@ -821,8 +871,8 @@ export class SpaceChat implements SpaceChatService {
   }
 
   /**
-   * Deliver one sequential floor turn for a stored channel message to a single active agent member,
-   * injecting `<floor_control>` and every reply committed after `messageId` into `<room_blackboard>`.
+   * Deliver one round turn for a stored channel message to a single active agent member. With a floor state the
+   * frame carries `<floor_control>`, and `<room_blackboard>` includes replies committed after `messageId`.
    * @param request - target channel, stored trigger message id, resident, floor state, and optional owner sponsor.
    * @returns the resident delivery outcome.
    */
@@ -834,13 +884,15 @@ export class SpaceChat implements SpaceChatService {
     }
     const stored = this.requireMessage(request.messageId)
     const waveOptions: ChatWaveDeliveryOptions = {
-      floorState: request.floorState,
+      ...(request.floorState === undefined ? {} : { floorState: request.floorState, includeAfterCurrent: true }),
       ...(request.missionDirective === undefined ? {} : { missionDirective: request.missionDirective }),
-      includeAfterCurrent: true,
       ...(request.humanNames === undefined ? {} : { humanNames: request.humanNames }),
       ...(request.sponsorHuman === undefined ? {} : { sponsorHuman: request.sponsorHuman }),
+      ...(request.signal === undefined ? {} : { signal: request.signal }),
+      ...(request.turnKey === undefined ? {} : { turnKey: request.turnKey }),
     }
-    const delivery = await this.deliverResident(stored, channel, request.resident, true, undefined, waveOptions)
+    const delivery = await this.deliverResident(
+      stored, channel, request.resident, request.mentioned ?? true, undefined, waveOptions)
     if (delivery.status === 'delivered') {
       await this.recordRun(stored.id, request.resident, delivery)
     }
@@ -1691,8 +1743,7 @@ export class SpaceChat implements SpaceChatService {
         ? this.directSender(channel, message.author, resident, mentioned, waveOptions?.sponsorHuman)
         : undefined
       if (sender !== undefined) {
-        const floorPos = waveOptions?.floorState?.turnPosition
-        const turnSuffix = floorPos !== undefined && floorPos > 1 ? `:floor:${floorPos}` : ''
+        const turnSuffix = turnSuffixOf(waveOptions)
         const dedupeMessageId = turnSuffix === '' ? message.id : ChatMessageId(`${message.id}${turnSuffix}`)
         decision = await duties.deliverDirectMessage({
           eventId: brandString<TriggerEventId>(`chat:${message.id}:${resident}${turnSuffix}`),
@@ -1702,6 +1753,7 @@ export class SpaceChat implements SpaceChatService {
           messageId: dedupeMessageId,
           occurredAt: new Date(message.createdAt),
           content: message.content,
+          ...(waveOptions?.signal === undefined ? {} : { signal: waveOptions.signal }),
           message: chatUserMessage(
             message,
             this.groupFrame(channel, message, resident, waveOptions),
@@ -1710,14 +1762,28 @@ export class SpaceChat implements SpaceChatService {
           ),
         })
       } else {
-        const event = this.triggerForResident(message, channel, resident)
-        decision = await duties.deliver(targetDutyId === undefined ? event : { ...event, targetDutyId })
+        const base = this.triggerForResident(message, channel, resident)
+        // A repeated delivery is its own event, so admission does not drop it as already seen.
+        const event = waveOptions?.turnKey === undefined
+          ? base
+          : {
+            ...base,
+            id: brandString<TriggerEventId>(`${base.id}:floor:${waveOptions.turnKey}`),
+            dedupeKey: `${base.dedupeKey}:floor:${waveOptions.turnKey}`,
+          }
+        const routed = targetDutyId === undefined ? event : { ...event, targetDutyId }
+        decision = waveOptions?.signal === undefined
+          ? await duties.deliver(routed)
+          : await duties.deliver(routed, { signal: waveOptions.signal })
       }
     } catch (error: unknown) {
       return this.failed(resident, 'admission', 'unknown', error)
     }
     if (decision.decision === 'activated' || decision.decision === 'coalesced') {
-      return { status: 'delivered', resident, mode: decision.decision, via: 'duty', sessionId: decision.sessionId }
+      return {
+        status: 'delivered', resident, mode: decision.decision, via: 'duty', sessionId: decision.sessionId,
+        ...(decision.withoutMemory === true ? { withoutMemory: true } : {}),
+      }
     }
     if (decision.decision === 'deferred') {
       // The direct-message route does not retry, so its sender is told when to send again.
@@ -1789,6 +1855,9 @@ export class SpaceChat implements SpaceChatService {
       agent = await this.residents.openThread(resident, TopicKey(`chat:${message.channelId}`))
     } catch (error: unknown) {
       return this.failed(resident, 'open-thread', 'not-delivered', error)
+    }
+    if (waveOptions?.signal?.aborted === true) {
+      return { status: 'skipped', resident, reason: 'unavailable', detail: 'The delivery was cancelled before the turn started.' }
     }
     let mode: ChatDeliveryMode
     try {

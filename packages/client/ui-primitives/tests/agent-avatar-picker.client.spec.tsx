@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { kit } from '../src/index.ts'
+import { drawingOf } from './drawing.client.ts'
 
 afterEach(() => {
   cleanup()
@@ -76,8 +77,8 @@ describe('AgentAvatarPicker', () => {
   })
 
   it('previews the automatic look that the pressed shape describes, by name before the agent exists and by id after', () => {
-    const shapesOf = (root: Element | null | undefined): string[] => [...(root?.querySelectorAll('path') ?? [])].map(path => path.getAttribute('d') ?? '')
-    const pressedShape = (): Element | undefined => screen.getAllByRole('button', { pressed: true }).find(button => button.getAttribute('data-active') === 'true' && button.querySelector('svg') !== null)
+    const shapesOf = (root: Element): string[] => [...drawingOf(root).querySelectorAll('path')].map(path => path.getAttribute('d') ?? '')
+    const pressedShape = (): Element => screen.getAllByRole('button', { pressed: true }).find(button => button.getAttribute('data-active') === 'true' && button.querySelector('img') !== null)!
     const referenceShape = (look: ReturnType<typeof kit.botLook>): string[] => {
       const { container: reference, unmount } = render(<kit.Bot name="Nova" avatar={kit.encodeBotAvatar(look.shapeId, look.colorId)} size={26} live={false} />)
       const paths = shapesOf(reference)

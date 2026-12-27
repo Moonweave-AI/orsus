@@ -1,6 +1,6 @@
 /** Frames of several windows: the first one that fires runs the work once and releases the others. */
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { addFrameWindow, createSnapshotStore, requestNextFrame } from '../src/index.ts'
+import { addFrameWindow, createSnapshotStore, requestNextFrame, requestPublication } from '../src/index.ts'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -100,5 +100,55 @@ describe('frames across windows', () => {
     store.set({ n: 2 })
     second.frame()
     expect(seen).toEqual([1, 2])
+  })
+})
+
+describe('publication', () => {
+  it('runs once on the next frame and releases its wait', () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const main = application()
+    const publish = vi.fn()
+    requestPublication(publish)
+    expect(publish).not.toHaveBeenCalled()
+    main.frame()
+    expect(publish).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('runs after a short wait in a hidden window, and ignores the frame that fires later', () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const main = application()
+    const publish = vi.fn()
+    requestPublication(publish)
+    const late = [...main.pending.values()]
+    vi.advanceTimersByTime(100)
+    expect(publish).toHaveBeenCalledOnce()
+    expect(main.pending.size).toBe(0)
+    for (const callback of late) callback(0)
+    expect(publish).toHaveBeenCalledOnce()
+  })
+
+  it('cancels both the frame and the wait', () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const main = application()
+    const publish = vi.fn()
+    requestPublication(publish)()
+    vi.advanceTimersByTime(100)
+    expect([main.pending.size, vi.getTimerCount()]).toEqual([0, 0])
+    expect(publish).not.toHaveBeenCalled()
+  })
+
+  it('runs in a microtask where the runtime has no frame clock', async () => {
+    vi.stubGlobal('requestAnimationFrame', undefined)
+    const publish = vi.fn()
+    const cancelled = vi.fn()
+    requestPublication(publish)
+    requestPublication(cancelled)()
+    await Promise.resolve()
+    expect(publish).toHaveBeenCalledOnce()
+    expect(cancelled).not.toHaveBeenCalled()
   })
 })

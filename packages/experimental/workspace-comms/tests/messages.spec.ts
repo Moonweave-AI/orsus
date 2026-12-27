@@ -382,19 +382,10 @@ describe('message kind', () => {
 
     const sent = await host.act(actor, 'sendMessage', { conv, text: 'Hello @Scout' })
     expect(sent.ok).toBe(true)
-    if (!sent.ok) throw new Error('sent')
-    expect(sent.value).toMatchObject({
-      deliveries: {
-        failed: 1,
-        failures: [
-          expect.objectContaining({
-            resident: 'scout',
-            name: 'Scout',
-            status: 'failed',
-            detail: expect.stringContaining('No model configured'),
-          }),
-        ],
-      },
+    await host.settle()
+
+    expect(host.domain.get('group', conv as never, actor)?.['floorQueue']).toMatchObject({
+      agents: [{ resident: 'scout', phase: 'failed', reason: 'start-failed', detail: expect.stringContaining('No model configured') }],
     })
   })
 
@@ -427,7 +418,8 @@ describe('message kind', () => {
       workspace: host.domain,
       deliverAnswer: () => true,
       now: () => host.clock.now().getTime(),
-      limits: { sessionExcerptChars: 8192, historyWindow: 200, inboxWindow: 500 },
+      limits: { sessionExcerptChars: 8192, historyWindow: 200, inboxWindow: 500,
+        agentsAtOnce: 3, turnSilenceMs: 180_000, toolSilenceMs: 1_800_000 },
     }
 
     // Human author mentioning self via email local-part + two multi-word agents + duplicate mention + typed mentions.

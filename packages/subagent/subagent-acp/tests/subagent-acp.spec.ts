@@ -1245,7 +1245,7 @@ describe('orsus-subagent-acp', () => {
     ).catch((cause: unknown) => cause)
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).message).toBe(
-      `subagent-acp: ${expectedFailure('stage: initialize; category: transport')}`,
+      `subagent-acp: ${expectedFailure('stage: initialize; category: not-installed; code: ENOENT')}`,
     )
     expect((error as Error).message).not.toContain(privateCommand)
   })
@@ -1351,7 +1351,7 @@ describe('orsus-subagent-acp', () => {
       env: {},
     })
     await expect(startExternalActivation(ctx, 'acp', request())).rejects.toThrow(
-      `subagent-acp: ${expectedFailure('stage: initialize; category: transport')}`,
+      `subagent-acp: ${expectedFailure('stage: initialize; category: not-installed; code: ENOENT')}`,
     )
   })
 

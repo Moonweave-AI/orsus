@@ -6,8 +6,9 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { FileText, Plus, SlidersHorizontal } from 'lucide-react'
 import { ErrorBar,
-  AppMark, Button, ErrorState, IconButton, Skeleton, Switch, kit,
+  Button, ErrorState, IconButton, Skeleton, Switch, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import { BrandAppMark } from '../BrandAppMark.tsx'
 import type {
   SidebarRightGuideEntryOwnerProps, UseSidebarRightTabInfo,
 } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
@@ -337,7 +338,7 @@ export function CustomizeTabView({
                     data-off={!row.enabled ? 'true' : undefined}
                     data-connection-id={row.id}
                   >
-                    <AppMark name={row.name} mark={row.mark} size={20} />
+                    <BrandAppMark name={row.name} mark={row.mark} size={20} />
                     <span className={css.itemBody}>
                       <span className={css.itemName} title={row.name}>{row.name}</span>
                       <span className={css.itemSub} title={row.subtitle}>{row.subtitle}</span>

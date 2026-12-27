@@ -85,8 +85,8 @@ describe('revisions', () => {
     expect(host.domain.get('group', conv as never, actor)!.rev).toBeGreaterThan(first)
   })
 
-  it('scopes RevisionBook counters per Space while reading legacy unscoped keys as fallback', async () => {
-    const entries = new Map<string, number>([['inbox:legacy-1', 7]])
+  it('keeps one rising counter per entity, above every per-Space row an earlier version stored', async () => {
+    const entries = new Map<string, number>([['group:ch', 2], ['spc-a\0group:ch', 9], ['spc-b\0group:ch', 4]])
     const stubDomain = {
       table: () => ({
         entries: () => entries.entries(),
@@ -95,11 +95,11 @@ describe('revisions', () => {
     }
     const { RevisionBook } = await import('../src/revisions.ts')
     const book = new RevisionBook(stubDomain as never, () => {})
-    expect(book.current('inbox', 'legacy-1', 'spc-a')).toBe(7)
-    expect(book.bump('inbox', 'legacy-1', 'spc-a')).toBe(8)
-    expect(book.current('inbox', 'legacy-1', 'spc-a')).toBe(8)
-    expect(book.current('inbox', 'legacy-1', 'spc-b')).toBe(7)
+    // A client that last saw 9 in one Space must see every later change as newer.
+    expect(book.current('group', 'ch')).toBe(9)
+    expect(book.bump('group', 'ch')).toBe(10)
+    expect(book.current('group', 'ch')).toBe(10)
     await book.flush()
-    expect(entries.get('spc-a\0inbox:legacy-1')).toBe(8)
+    expect(entries.get('group:ch')).toBe(10)
   })
 })

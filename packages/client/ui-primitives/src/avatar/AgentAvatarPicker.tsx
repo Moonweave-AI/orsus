@@ -6,9 +6,9 @@ import {
   ANIME_AVATAR_LICENSE,
   ANIME_AVATAR_ROSTER,
   ANIME_SERIES,
-  AnimeAvatar,
   type AnimeAvatarDef,
 } from './anime-avatar.tsx'
+import { Portrait } from './still-face.tsx'
 import {
   BOT_COLOR_PRESETS,
   BOT_PRESETS,
@@ -316,7 +316,7 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
                   onClick={() => { emitAnimeSeat(seat) }}
                   onKeyDown={(event) => { moveSeatSelection(event, index) }}
                 >
-                  <AnimeAvatar
+                  <Portrait
                     seat={seat}
                     size={compact ? 46 : 54}
                     theme={theme}

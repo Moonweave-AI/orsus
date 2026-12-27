@@ -131,7 +131,7 @@ describe('bootClient', () => {
         },
         'hmr-trigger': {
           apply: () => {
-            // Simulates client-hmr receiving an SSE graph update adding a late Host plugin mid-boot.
+            // Simulates client-hmr receiving a graph update adding a late Host plugin mid-boot.
             void modules.entries.sync(lateGraph).finally(() => { lateSyncReady.resolve(undefined) })
           },
         },

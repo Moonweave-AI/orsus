@@ -8,11 +8,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
-import { ErrorBar, AppMark, Button, DisclosureRow, IconInspectOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ErrorBar, Button, DisclosureRow, IconInspectOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { BrandAppMark } from '../BrandAppMark.tsx'
 import integrationsRemote from '@moonweaveai/orsus-experimental-integrations/remote'
 import type { AppView, DirectoryView, OperationView } from '@moonweaveai/orsus-experimental-integrations'
 import type { ConnectionView } from '@moonweaveai/orsus-experimental-integrations/types'
 import type { RemoteResult } from '@moonweaveai/orsus-typert-protocol'
+import { SharedDirectory } from '../directory/shared-directory.ts'
 import {
   humanizeOperation, parseConnectorSlice, stateCopy, type ConnectorToolBlockLike,
 } from './connector-model.ts'
@@ -132,7 +134,7 @@ export function ConnectorToolRow(props: ConnectorToolRowProps): ReactNode {
     <div className={css.toolCard} data-tool="connector_call" data-state={slice.state}>
       <span className={css.visuallyHidden}>{status.text}</span>
       <DisclosureRow
-        icon={<AppMark name={appDisplayName} mark={appView?.mark} size={16} />}
+        icon={<BrandAppMark name={appDisplayName} mark={appView?.mark} size={16} />}
         title={lineTitle}
         running={slice.state === 'preparing' || slice.state === 'running'}
         open={open}
@@ -229,8 +231,10 @@ export const connectorToolView = {
   /**
    * Register locale copy, directory cache lifecycle, and the `connector_call` toolview.
    * @param ctx - browser plugin context.
+   * @param options - `directory` shares reads with the other parts of the owning plugin.
    */
-  apply(ctx: Context): void {
+  apply(ctx: Context, options: { readonly directory?: SharedDirectory } = {}): void {
+    const shared = options.directory ?? new SharedDirectory()
     ctx.effect(() => ctx.locale.register(APP_VIEWS_NS, { zh: appViewsZh, en: appViewsEn }), 'connector-toolview: locale')
 
     const directoryStore = createSnapshotStore<DirectoryView | null>(null)
@@ -245,18 +249,18 @@ export const connectorToolView = {
       if (service?.directory === undefined) return
       const controller = new AbortController()
       inFlight = controller
-      void service.directory(controller.signal).then(
+      const directory = service.directory.bind(service)
+      // A scripted namespace may answer with the view itself.
+      void shared.read(async () => {
+        const answer = await directory()
+        return 'ok' in answer ? answer : { ok: true, value: answer }
+      }).then(
         (answer) => {
           if (controller.signal.aborted || disposed) return
           inFlight = null
-          if ('ok' in answer) {
-            if (answer.ok) {
-              settled = true
-              directoryStore.set(answer.value)
-            }
-          } else {
+          if (answer.ok) {
             settled = true
-            directoryStore.set(answer)
+            directoryStore.set(answer.value)
           }
         },
         () => { if (inFlight === controller) inFlight = null },
@@ -268,7 +272,17 @@ export const connectorToolView = {
       loadOnce()
     }
 
+    /** Read again after another window's change, showing the held view until the answer arrives. */
+    const refreshCache = (): void => {
+      inFlight?.abort()
+      inFlight = null
+      settled = false
+      if (wantLoad) loadOnce()
+    }
+
     const resetCache = (): void => {
+      // The owner of shared reads invalidates them itself.
+      if (options.directory === undefined) shared.invalidate()
       inFlight?.abort()
       inFlight = null
       settled = false
@@ -296,9 +310,11 @@ export const connectorToolView = {
 
     ctx.effect(() => {
       const stopReset = ctx.on('connection/reset', resetCache)
+      const stopChanges = shared.subscribe(refreshCache)
       return () => {
         disposed = true
         stopReset()
+        stopChanges()
         inFlight?.abort()
         inFlight = null
       }

@@ -46,4 +46,25 @@ describe('integrations namespace', () => {
     expect(await controller.settings({ pollSeconds: 60 }, signal())).toMatchObject({ pollSeconds: 60 })
     await expect(controller.settings({ receiptDays: 0 }, signal())).rejects.toMatchObject({ code: 'integrations/invalid-input' })
   })
+
+  it('streams a new directory revision after each change, to a verified member only', async () => {
+    world = await boot()
+    const controller = world.ctx.integrationsController
+    const lifetime = new AbortController()
+    await expect(controller.changes(lifetime.signal)[Symbol.asyncIterator]().next())
+      .rejects.toMatchObject({ code: 'integrations/unauthenticated' })
+    world.setInvocation('ada')
+    const stream = controller.changes(lifetime.signal)[Symbol.asyncIterator]()
+    const first = (await stream.next()).value as number
+    const later = stream.next()
+    await controller.connect(input, signal())
+    expect((await later).value).toBeGreaterThan(first)
+    const afterConnect = stream.next()
+    await controller.settings({ pollSeconds: 60 }, signal())
+    await afterConnect
+    const ended = stream.next()
+    lifetime.abort()
+    // A change that arrived while the caller was busy is still delivered before the stream ends.
+    if (!(await ended).done) expect((await stream.next()).done).toBe(true)
+  })
 })

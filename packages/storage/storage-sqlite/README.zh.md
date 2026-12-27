@@ -33,7 +33,7 @@ kind: "package-reference"
 
 ### 配置
 
-两个字段：数据库路径与 journal mode。`:memory:` 打开一个进程内数据库，其内容随进程消失。
+数据库路径必填，其余字段有默认值。`:memory:` 打开一个进程内数据库，其内容随进程消失。
 
 ```yaml
 - name: '@moonweaveai/orsus-storage'
@@ -49,12 +49,25 @@ kind: "package-reference"
 |---|---|---|
 | `path` | 必填 | SQLite 数据库文件路径，或 `:memory:` |
 | `journalMode` | `wal` | Journal mode：`wal`、`delete`、`truncate` 或 `persist` |
+| `busyTimeoutMs` | `5000` | 每个连接等待其他进程所持锁的时间；等待期间进程被阻塞 |
+| `ownerWaitMs` | `8000` | 启动时等待另一个 Orsus 程序释放数据库的时间 |
+| `backupIntervalMs` | `21600000` | 最新备份超过这个时长后另存一份新的；`0` 表示不备份 |
+| `backupStartDelayMs` | `60000` | 启动后经过这段时间才考虑第一次备份 |
+| `backupKeep` | `3` | 保留的备份份数 |
 
 `wal` 适合本地磁盘；回滚日志模式（`delete`／`truncate`／`persist`）适合 WAL 共享内存文件不可用的文件系统，例如网络挂载。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-storage-sqlite)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
 ### 可观察行为
 
-缺失的目录与数据库文件会以仅所有者可访问的权限创建（`0o700`／`0o600`）；已有数据库保持其既有模式。已存格式版本与描述符不同的单元拒绝 `version-mismatch`，盖有非当前物理布局版本的数据库会直接拒绝；不支持物理布局迁移。失败携带稳定的 `StorageError` 代码，写入操作完成后即已持久化。如果回滚本身失败，`commit-uncertain` 会隔离共享连接：所有单元及新打开操作都会拒绝，直到关闭并重新打开后端；仅关闭受影响领域不能恢复连接。
+缺失的目录与数据库文件会以仅所有者可访问的权限创建（`0o700`／`0o600`）；已有数据库保持其既有模式。已存格式版本与描述符不同的单元拒绝 `version-mismatch`，盖有非当前物理布局版本的数据库会直接拒绝；不支持物理布局迁移。失败携带稳定的 `StorageError` 代码；`busy`、`damaged` 与 `in-use` 还携带 `startupProblem`，即启动错误报告向使用者说明时所用的事实，写入操作完成后即已持久化。如果回滚本身失败，`commit-uncertain` 会隔离共享连接：所有单元及新打开操作都会拒绝，直到关闭并重新打开后端；仅关闭受影响领域不能恢复连接。
+
+### 一个数据库只供一个程序使用
+
+挂载的插件为本进程占用数据库：在 `<path>.owner-lock` 上持有 SQLite 独占锁，并把持有者的 profile 名、进程号、启动时间和本机 Web 地址写入 `<path>.owner.json`。第二个程序等待 `ownerWaitMs` 后以代码 `in-use` 启动失败。持有进程无论因何结束，操作系统都会释放锁，因此已死的进程不会阻止启动，也不会有任何进程被停止。
+
+### 备份与恢复
+
+插件运行期间用 SQLite 的在线备份把副本写入 `<path>.backups/`，保留最新的 `backupKeep` 份，副本通过 `PRAGMA quick_check` 后才算数。SQLite 无法读取的数据库，或在存在备份时被清空的数据库，会让启动以代码 `damaged` 失败，文件保持原样。只有使用者要求时才恢复：文件 `<path>.restore-request`（空文件，或 `{"backup":"<文件名>"}`）使下一次启动把损坏的文件改名为 `<path>.damaged-<时间>` 并放入备份。对未损坏数据库的请求会被删除，且不做恢复。
 
 -----
 
@@ -81,7 +94,10 @@ kind: "package-reference"
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | 插件入口：后端注册、`path`／`journalMode` 配置、单元表 |
+| [`src/index.ts`](src/index.ts) | 插件入口：配置、后端注册、备份计划、单元表 |
+| [`src/ownership.ts`](src/ownership.ts) | 一个数据库一个程序：锁与持有者记录 |
+| [`src/recovery.ts`](src/recovery.ts) | 备份、备份检查与按要求恢复 |
+| [`src/problems.ts`](src/problems.ts) | 具名失败与 SQLite 结果码 |
 | [`src/schema.ts`](src/schema.ts) | 打开顺序、物理布局版本、元数据表、记录表命名 |
 | [`src/unit.ts`](src/unit.ts) | 一个已打开单元：预处理语句、JSON 值解析、关闭 |
 
@@ -126,7 +142,8 @@ kind: "package-reference"
 这些限制说明本后端何时不合适，或何时需要特别的运维注意。它们是当前包约束，不是任务积压。
 
 - **同步驱动阻塞事件循环**——每次写入都是一次同步 `DatabaseSync` 调用；阻塞持续一个原语或一个完整批次，因此消费者必须让事务保持有限且规模适当。
-- **没有忙等待或重试策略**——持有写锁的竞争连接会立即拒绝操作，而不是等待；领域层的写入链在单进程内串行化写入，跨进程协调不在范围内。
+- **等锁会阻塞进程**——`busyTimeoutMs` 是 SQLite 的同步忙等处理，外部持有的锁会让本进程的所有请求停住，直到锁释放或时间用尽，随后该操作失败。
+- **恢复会丢失最新备份之后的改动**——备份是周期性的，损坏的文件会保留以便手工找回。
 - **只打开当前的物理布局版本**——任何其他已标记的 `user_version` 都会被拒绝而不是迁移（预发布立场）。
 - **打开顺序与查询提供方重复**——`openDatabase` 与 `session-query-sqlite` 都强制执行 SQLite 文件所有权约束，但两个包各自拥有不同的应用标识与 schema；没有共享介质辅助模块将二者耦合。
 

@@ -88,6 +88,15 @@ describe('agents on Home', () => {
   })
 })
 
+describe('a busy agent that no record names', () => {
+  it('shows what its running Session does, from the shared live state', () => {
+    const live = deriveHomeLiveSnapshot(home({ choices: { projects: [], agents: [{ id: 'scout', name: 'Scout', role: 'Writer' }], people: [] } }),
+      EMPTY_HOME_SLICES, [], 'en', t, ['scout'],
+      [{ sessionId: 'live-1', agentId: 'scout', state: 'thinking', since: NOW - HOUR, text: 'Reading the ledger' }])
+    expect(live.workingAgents).toMatchObject([{ id: 'scout', what: 'Reading the ledger', sessionId: 'live-1', startedAt: NOW - HOUR }])
+  })
+})
+
 describe('a stored run that no live Session stands behind', () => {
   it('does not list its agent as working', () => {
     const live = deriveHomeLiveSnapshot(home({ choices: { projects: [], agents: [{ id: 'scout', name: 'Scout' }], people: [] } }), {

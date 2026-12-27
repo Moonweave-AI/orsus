@@ -9,6 +9,7 @@ import { AddFilesMenu, LinkedFiles, OriginalFolder } from './LinkedFiles.tsx'
 import { UploadDialog, useExternalFileDrop, useMountFolder, type ImportEntry } from './Extra.tsx'
 import { currentSpaceId, FilesProvider, runtime, type Translate } from './runtime.tsx'
 import { getFs, setFsState, useFs, useOpenDirs, useSyncMountedFolder } from './store.ts'
+import { syncFiles } from './sync.ts'
 import { DRAWER_COVERS_PAGE_BELOW } from './viewport.ts'
 
 const defaultUsePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: FILES_PANEL_ID })
@@ -73,7 +74,7 @@ function Section({ wide, panelActive, dismissDrawer }: {
     void ws.load('tab')
     if (synced.current?.ws !== ws || synced.current.space !== space) {
       synced.current = { ws, space }
-      void ws.act('syncFiles', {})
+      void syncFiles()
     }
   }, [ws, space])
   useSyncMountedFolder({ rt, mountedFolder: s.mountedFolder, fileCount: s.fs.length, space, panelActive })

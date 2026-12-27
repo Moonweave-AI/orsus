@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronRight, Folder, GitBranch, Square } from 'lucide-react'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
-import { Button, ErrorBar, IconButton, isComposingKey, Switch, TextShimmer, toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, cliFailureWords, ErrorBar, IconButton, isComposingKey, Switch, TextShimmer, toolDisplayName } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { HarnessTranscriptItem } from '@moonweaveai/orsus-subagent/harness-types'
 import type { NS } from '../locales.ts'
@@ -11,7 +11,6 @@ import { CliLogo, workerDot } from './CliLogo.tsx'
 import { useNow } from './WorkerDock.tsx'
 import { formatElapsed } from './time.ts'
 import { ModelChoice } from './ModelChoice.tsx'
-import { failureWords } from './failure-words.ts'
 import css from './workers.module.css'
 
 /** Injected into the tab body. */
@@ -32,7 +31,7 @@ function Failure({ text, name, onSignIn, t }: {
   readonly onSignIn?: (() => void) | undefined
   readonly t: TranslateNS<typeof NS>
 }) {
-  const words = failureWords(text, name, t)
+  const words = cliFailureWords(text, name, t)
   if (words === undefined) return <div className={css.failure} role="alert">{text}</div>
   return (
     <div className={css.failure} role="alert">
