@@ -110,7 +110,7 @@ describe('resilient resident model resolution', () => {
       }),
     }), approval)
     const agent = await host.ctx.residents.openThread(id, TopicKey('main'))
-    expect(agent.session.header.cwd).toContain('/workspaces/')
+    expect(agent.session.header.cwd).toMatch(/[\\/]workspaces[\\/]/u)
     await prompt(host.ctx, agent.id, 'Hi Ada')
     expect(host.adapter.requests).toHaveLength(1)
     expect(host.adapter.requests[0]).toMatchObject({ provider: 'mock', model: 'mock' })

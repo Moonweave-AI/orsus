@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { managedGui } from '../src/managed-gui.ts'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
@@ -119,7 +120,7 @@ describe('environment-images plugin', () => {
 
   it('mounts ctx.environmentImages from the shipped catalog and removes it on dispose', async () => {
     ctx = new Context()
-    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    const catalogPath = fileURLToPath(new URL('../images/images.json', import.meta.url))
     apply(ctx, Config({ catalogPath }))
     expect(ctx.get('environmentImages')?.list().map(entry => entry.name)).toEqual(['env-core', 'env-docparse-grobid', 'env-gui'])
     expect(ctx.get('environmentImages')?.cachePlan().volume.mountPath).toBe('/cache')
@@ -147,7 +148,7 @@ describe('environment-images plugin', () => {
     ['equal cache directories', { cache: { ...CACHE, pixiDir: 'uv' } }, /must differ/],
   ])('fails at load for %s', (_label, override, message) => {
     ctx = new Context()
-    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    const catalogPath = fileURLToPath(new URL('../images/images.json', import.meta.url))
     const config = { catalogPath, registry: '', platforms: ['linux/arm64'], cache: CACHE, documentParsing: { serverName: 'docparse' }, ...override }
     expect(() => { apply(ctx, config as never) }).toThrow(message)
     expect(ctx.get('environmentImages')).toBeUndefined()
@@ -184,7 +185,7 @@ describe('on-demand services', () => {
     await ctx.plugin(createEnvironmentPlugin({ clock: createFakeClock(new Date(0)) }), EnvironmentConfig({}))
     const withdrawn = vi.fn()
     const register = vi.spyOn(ctx.environments, 'registerLazyServiceSource').mockReturnValue(withdrawn)
-    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    const catalogPath = fileURLToPath(new URL('../images/images.json', import.meta.url))
     apply(ctx, Config({ catalogPath }))
     await Promise.resolve()
     expect(register).toHaveBeenCalledTimes(1)
@@ -252,7 +253,7 @@ describe('multi-arch resolution, shipped catalog, imageOverrides, and default im
   })
 
   it('loads shipped images.json for linux/arm64, exposes defaultImageRef, and rejects unbuilt linux/amd64 without imageOverrides', () => {
-    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    const catalogPath = fileURLToPath(new URL('../images/images.json', import.meta.url))
     const ctx = new Context()
     try {
       apply(ctx, Config({ catalogPath }))
@@ -289,7 +290,7 @@ describe('multi-arch resolution, shipped catalog, imageOverrides, and default im
   it('retains explicit registry selection for the shipped catalog', () => {
     const ctx = new Context()
     try {
-      const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+      const catalogPath = fileURLToPath(new URL('../images/images.json', import.meta.url))
       apply(ctx, Config({ catalogPath, registry: 'registry.example.org' }))
       expect(ctx.get('environmentImages')?.defaultImageRef('gui')).toBe('registry.example.org/' + managedGui.catalogRef)
     } finally {
@@ -298,7 +299,7 @@ describe('multi-arch resolution, shipped catalog, imageOverrides, and default im
   })
 
   it('rejects unpinned and placeholder imageOverrides with IMAGE_NOT_PINNED', () => {
-    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    const catalogPath = fileURLToPath(new URL('../images/images.json', import.meta.url))
     for (const badRef of [
       'custom/env-gui:local',
       `custom/env-gui@sha256:${'f'.repeat(64)}`,
@@ -322,7 +323,7 @@ describe('multi-arch resolution, shipped catalog, imageOverrides, and default im
 
   it('honors imageOverrides (including on unbuilt platforms) and lets ctx.environments.resolve omit defaultImage without IMAGE_NOT_PINNED', async () => {
     const overrideGui = ImageRef(`custom/env-gui@${fakeDigest('override-gui')}`)
-    const catalogPath = new URL('../images/images.json', import.meta.url).pathname
+    const catalogPath = fileURLToPath(new URL('../images/images.json', import.meta.url))
     const ctx = new Context()
     try {
       await mountMemoryStorageDomain(ctx)

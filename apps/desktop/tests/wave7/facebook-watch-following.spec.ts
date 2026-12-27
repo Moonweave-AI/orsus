@@ -1,6 +1,7 @@
 /** Native Watchlist query ownership through the merged Desktop and Host consumers. */
 import { runInNewContext } from 'node:vm'
 import { webcrypto } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import { Peer } from '@moonweaveai/orsus-client-connection'
 import FeedController from '@moonweaveai/orsus-feed-collector'
@@ -163,7 +164,7 @@ it('collects the registered native Watchlist through Desktop and retains the sam
       content: { kind: 'summary', text: 'Native video caption\nSecond caption line.' } })
     const output = { item: { ...first, ref: undefined }, content: read.status === 'ok' ? read.content : undefined }
     await expect(JSON.stringify(output, null, 2) + '\n')
-      .toMatchFileSnapshot(new URL('./expected/facebook-watch-following-caption.json', import.meta.url).pathname)
+      .toMatchFileSnapshot(fileURLToPath(new URL('./expected/facebook-watch-following-caption.json', import.meta.url)))
     native.switchActor()
     expect(await feeds.collectForHost(source.id, 'F2', undefined, signal, key ?? undefined)).toEqual({ status: 'auth-required' })
     expect(await host.readItem(ref)).toEqual({ status: 'unavailable' })

@@ -11,6 +11,11 @@ import { bootEgressHarness } from './support/harness.ts'
 import { askDnsSocket } from './support/dns-client.ts'
 import { buildDnsQueryPacket } from '../src/dns.ts'
 
+/** Windows listens on named pipes, so the mounted directory stays empty there. */
+const SOCKET_FILES = process.platform === 'win32' ? [] : ['d.sock', 'g.sock', 'p.sock']
+/** Windows applies no POSIX owner or permission bits. */
+const posixIt = it.skipIf(process.platform === 'win32')
+
 describe('environment socket directory', () => {
   const cleanups: Array<() => Promise<void>> = []
   afterEach(async () => {
@@ -23,7 +28,7 @@ describe('environment socket directory', () => {
     return root
   }
 
-  it('names the three sockets in one directory and keeps the directory name a fixed length', () => {
+  posixIt('names the three sockets in one directory and keeps the directory name a fixed length', () => {
     const short = environmentSocketPaths('/r', 'a')
     const long = environmentSocketPaths('/r', 'x'.repeat(300))
     expect(short.directory).toHaveLength(long.directory.length)
@@ -35,7 +40,7 @@ describe('environment socket directory', () => {
     })
   })
 
-  it('creates the directory traversable by other users and not writable by them, and reuses an existing one', async () => {
+  posixIt('creates the directory traversable by other users and not writable by them, and reuses an existing one', async () => {
     const root = join(await tempRoot(), 'sock')
     const { directory } = environmentSocketPaths(root, 'env')
     await prepareSocketDirectory(root, directory)
@@ -45,7 +50,7 @@ describe('environment socket directory', () => {
     expect((await stat(directory)).mode & 0o777).toBe(0o711)
   })
 
-  it('refuses a socket root that other users can access, symlinks, or directories owned by another uid', async () => {
+  posixIt('refuses a socket root that other users can access, symlinks, or directories owned by another uid', async () => {
     const base = await tempRoot()
     const open = join(base, 'open')
     await mkdir(open, { mode: 0o755 })
@@ -75,7 +80,7 @@ describe('environment socket directory', () => {
     await expect(prepareSocketDirectory(privateRoot, ownedEnv, myUid + 1)).rejects.toMatchObject({ code: 'EGRESS_UPSTREAM_ERROR' })
   })
 
-  it('refuses to chmod a symlink or regular file in place of a Unix socket', async () => {
+  posixIt('refuses to chmod a symlink or regular file in place of a Unix socket', async () => {
     const base = await tempRoot()
     const victim = join(base, 'authorized_keys')
     await writeFile(victim, 'ssh-ed25519 AAAA', { mode: 0o600 })
@@ -99,10 +104,10 @@ describe('environment socket directory', () => {
     // Attaching again replaces the sockets in the directory a running container already mounts.
     const second = await harness.ctx.egress.attach({ environmentId, networkName: 'n', policy: { posture: 'balanced' } })
     expect(second.mounts[0]!.source).toBe(mounted)
-    expect((await readdir(mounted)).sort()).toEqual(['d.sock', 'g.sock', 'p.sock'])
+    expect((await readdir(mounted)).sort()).toEqual(SOCKET_FILES)
     // Releasing the replaced attachment leaves the directory to its successor.
     await first.release()
-    expect((await readdir(mounted)).sort()).toEqual(['d.sock', 'g.sock', 'p.sock'])
+    expect((await readdir(mounted)).sort()).toEqual(SOCKET_FILES)
     await second.release()
     await expect(stat(mounted)).rejects.toThrow()
   })

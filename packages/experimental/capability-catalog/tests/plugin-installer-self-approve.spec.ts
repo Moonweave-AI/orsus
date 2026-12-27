@@ -1492,7 +1492,8 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     }
   })
 
-  it('fails closed on non-ENOENT errors when reading .disabled.json (NOTE-Q02-R8-EXT-DISABLED-EXIST-READ)', async () => {
+  // Windows reports a path below a regular file as ENOENT, so this read cannot fail there.
+  it.skipIf(process.platform === 'win32')('fails closed on non-ENOENT errors when reading .disabled.json (NOTE-Q02-R8-EXT-DISABLED-EXIST-READ)', async () => {
     const { mkdtemp, rm, writeFile } = await import('node:fs/promises')
     const { tmpdir } = await import('node:os')
     const pathMod = await import('node:path')

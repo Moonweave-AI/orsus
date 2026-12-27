@@ -3,7 +3,7 @@
 import { access, mkdtemp, rm } from 'node:fs/promises'
 import { connect as netConnect } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildDnsAnswerResponse,
@@ -105,7 +105,8 @@ describe('DNS forwarder over a Unix socket', () => {
     const directory = await mkdtemp(join(tmpdir(), 'orsus-dns-'))
     cleanups.push(() => rm(directory, { recursive: true, force: true }))
     const handle = await startDnsForwarder({
-      socketPath: join(directory, 'd.sock'),
+      // Windows listens on named pipes, as the product does.
+      socketPath: process.platform === 'win32' ? `\\\\.\\pipe\\${basename(directory)}` : join(directory, 'd.sock'),
       idleTimeoutMs: 1000,
       ttlSeconds: 9,
       maxMessageBytes: 4096,

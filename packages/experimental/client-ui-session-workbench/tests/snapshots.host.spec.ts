@@ -12,6 +12,12 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { handleWorkbenchSnapshotMatch } from '../src/snapshots.ts'
 import { createSessionSnapshots, type SessionSnapshotId, type SessionSnapshots } from '../src/index.ts'
 
+const WINDOWS = process.platform === 'win32'
+/** Windows applies no POSIX permission bits, so a file or directory cannot be locked with them. */
+const posixIt = it.skipIf(WINDOWS)
+// Each case starts dozens of Git processes, which Windows starts far more slowly.
+if (WINDOWS) vi.setConfig({ testTimeout: 60_000 })
+
 const tempDirs: string[] = []
 
 function makeTempDir(): string {
@@ -44,6 +50,8 @@ const read = (root: string, path: string): string => readFileSync(join(root, pat
 function repo(files: Record<string, string> = { 'a.txt': 'a1\n' }): string {
   const root = makeTempDir()
   git(root, 'init', '-q', '-b', 'main')
+  // Git for Windows turns this on by default; the cases compare exact bytes.
+  git(root, 'config', 'core.autocrlf', 'false')
   for (const [path, content] of Object.entries(files)) write(root, path, content)
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '--allow-empty', '-m', 'init')
@@ -93,7 +101,7 @@ describe('session snapshots', () => {
     expect(read(root, 'a.txt')).toBe('a1\n')
     expect(read(root, 'untracked.txt')).toBe('u1\n')
     expect(read(root, 'gone.txt')).toBe('keep me\n')
-    expect(lstatSync(join(root, 'run.sh')).mode & 0o111).not.toBe(0)
+    if (!WINDOWS) expect(lstatSync(join(root, 'run.sh')).mode & 0o111).not.toBe(0)
     expect(existsSync(join(root, 'new'))).toBe(false)
 
     await restore(snapshots, restored.backup)
@@ -101,20 +109,23 @@ describe('session snapshots', () => {
     expect(read(root, 'untracked.txt')).toBe('u2\n')
     expect(read(root, 'new/deep/added.txt')).toBe('n\n')
     expect(existsSync(join(root, 'gone.txt'))).toBe(false)
-    expect(lstatSync(join(root, 'run.sh')).mode & 0o111).toBe(0)
+    if (!WINDOWS) expect(lstatSync(join(root, 'run.sh')).mode & 0o111).toBe(0)
   })
 
   it('handles names with spaces, quotes, newlines, glob characters and Chinese', async () => {
-    const names = ['with space.txt', 'q"uo\'te.txt', 'line\nbreak.txt', '中文 文件.md', '*.txt', ':(top)x', '-dash']
+    const portable = ['with space.txt', 'quo\'te.txt', '中文 文件.md', '[a]b.txt', '-dash']
+    // Windows refuses these characters in a file name.
+    const names = WINDOWS ? portable : [...portable, 'q"uo\'te.txt', 'line\nbreak.txt', '*.txt', ':(top)x']
+    const later = WINDOWS ? '另 一个.txt' : '另 一个\n.txt'
     const root = repo()
     for (const name of names) write(root, name, 'one\n')
     const snapshots = await service(root)
     const first = await capture(snapshots)
     for (const name of names) write(root, name, 'two\n')
-    write(root, '另 一个\n.txt', 'x')
+    write(root, later, 'x')
     await restore(snapshots, first)
     for (const name of names) expect(read(root, name)).toBe('one\n')
-    expect(existsSync(join(root, '另 一个\n.txt'))).toBe(false)
+    expect(existsSync(join(root, later))).toBe(false)
   })
 
   it('leaves ignored files, the index, HEAD, branches, stash and config alone, and runs no hook', async () => {
@@ -337,7 +348,7 @@ describe('session snapshots', () => {
     expect(git(root, 'for-each-ref')).not.toContain('refs/orsus')
   })
 
-  it('carries the message of a failed git command', async () => {
+  posixIt('carries the message of a failed git command', async () => {
     const root = repo()
     write(root, 'locked', 'x')
     chmodSync(join(root, 'locked'), 0o000)
@@ -393,7 +404,7 @@ describe('session snapshots', () => {
     expect(read(nested, 'n')).toBe('n2')
   })
 
-  it('puts the files back when a restore fails part way', async () => {
+  posixIt('puts the files back when a restore fails part way', async () => {
     const root = repo()
     write(root, 'first.txt', 'f1')
     write(root, 'locked/f', 'l1')
@@ -627,7 +638,7 @@ describe('session snapshots that cannot be trusted or completed', () => {
     expect(git(root, 'for-each-ref', 'refs/orsus')).toBe('')
   })
 
-  it('puts the files back when a new file cannot be removed', async () => {
+  posixIt('puts the files back when a new file cannot be removed', async () => {
     const root = repo({ 'a.txt': 'a1\n', 'locked/kept': 'k\n' })
     const snapshots = await service(root)
     const first = await capture(snapshots)

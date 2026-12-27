@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BenchError, type BenchSuite } from '../src/index.ts'
 import { createDatasetSuite, loadDatasetTasks } from '../src/suites/dataset-suite.ts'
@@ -12,7 +13,7 @@ import { disposeHosts, host, transcriptOf } from './support.ts'
 
 afterEach(disposeHosts)
 
-const fixtures = new URL('./fixtures/', import.meta.url).pathname
+const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url))
 const signal = new AbortController().signal
 const created: string[] = []
 afterEach(async () => {

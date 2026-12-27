@@ -229,7 +229,7 @@ describe('S1-10 adversarial security cases (ADV-15 to ADV-18)', () => {
     // 2. Mounted directory holds only the Unix sockets (no secret files); git configuration holds no secret either
     const mountSource = attachment.mounts[0]!.source
     const mountEntries = await readdir(mountSource)
-    expect(mountEntries.sort()).toEqual(['d.sock', 'g.sock', 'p.sock'])
+    expect(mountEntries.sort()).toEqual(process.platform === 'win32' ? [] : ['d.sock', 'g.sock', 'p.sock'])
     expect(attachment.env.GIT_CONFIG_PARAMETERS).toMatch(/^'url\..+\.insteadOf=.+'$/u)
     expect(attachment.env.GIT_CREDENTIAL_HELPER).toBeUndefined()
 

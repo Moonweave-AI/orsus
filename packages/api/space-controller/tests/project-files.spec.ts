@@ -64,7 +64,8 @@ describe('moveProjectEntry', () => {
     expect(await readFile(join(root, 'guides', 'a.md'), 'utf8')).toBe('alpha')
   })
 
-  it('reports permission failures as failed', async () => {
+  // Windows does not apply POSIX directory modes, so it cannot refuse this move.
+  it.skipIf(process.platform === 'win32')('reports permission failures as failed', async () => {
     const { root } = await project()
     await mkdir(join(root, 'locked'))
     await writeFile(join(root, 'locked', 'f.md'), 'f')
@@ -110,9 +111,9 @@ describe('trashProjectEntry', () => {
 describe('resolveTrashLocation', () => {
   it('selects the configured directory or the platform trash', () => {
     expect(resolveTrashLocation('/custom', 'win32', '/home/u', '')).toEqual({ files: '/custom', info: null })
-    expect(resolveTrashLocation('', 'darwin', '/Users/u', '')).toEqual({ files: '/Users/u/.Trash', info: null })
-    expect(resolveTrashLocation('', 'linux', '/home/u', '')).toEqual({ files: '/home/u/.local/share/Trash/files', info: '/home/u/.local/share/Trash/info' })
-    expect(resolveTrashLocation('', 'linux', '/home/u', '/data')).toEqual({ files: '/data/Trash/files', info: '/data/Trash/info' })
+    expect(resolveTrashLocation('', 'darwin', '/Users/u', '')).toEqual({ files: join('/Users/u', '.Trash'), info: null })
+    expect(resolveTrashLocation('', 'linux', '/home/u', '')).toEqual({ files: join('/home/u/.local/share/Trash', 'files'), info: join('/home/u/.local/share/Trash', 'info') })
+    expect(resolveTrashLocation('', 'linux', '/home/u', '/data')).toEqual({ files: join('/data', 'Trash', 'files'), info: join('/data', 'Trash', 'info') })
     expect(resolveTrashLocation('', 'win32', 'C:/u', '')).toBeNull()
   })
 })

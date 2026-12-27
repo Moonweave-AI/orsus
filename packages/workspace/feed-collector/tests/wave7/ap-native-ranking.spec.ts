@@ -1,4 +1,5 @@
 /** Native AP delivery metadata, exact chart selection and normal Host retention. */
+import { fileURLToPath } from 'node:url'
 import { Context } from '@moonweaveai/cordis'
 import { Peer } from '@moonweaveai/orsus-client-connection'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -96,7 +97,7 @@ it('runs the registered Host route and retains the exact ranked item synopsis af
     const output = { items: snapshot.items.map(({ ref: _ref, ...item }) => item),
       content: detail.status === 'ok' ? detail.content : undefined }
     await expect(JSON.stringify(output, null, 2) + '\n')
-      .toMatchFileSnapshot(new URL('../expected/ap-native-most-read.json', import.meta.url).pathname)
+      .toMatchFileSnapshot(fileURLToPath(new URL('../expected/ap-native-most-read.json', import.meta.url)))
     expect(fetcher.mock.calls.some(([url]) => url === apNativeMostReadRoute.url)).toBe(true)
     expect(fetcher.mock.calls.some(([url]) => url === origin + '/')).toBe(false)
   } finally {

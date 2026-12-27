@@ -1,4 +1,5 @@
 /** Native Top Viewers fields and request binding from TikTok's current desktop LIVE client. */
+import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FeedCollection } from '@moonweaveai/orsus-feed-collector/collection'
@@ -92,7 +93,7 @@ describe('TikTok LIVE native Top Viewers', () => {
     expect(collection.search({ mode: 'collected', source: source.id, flow: 'F4', query: 'Visible viewer' }, collection.snapshots()))
       .toMatchObject({ status: 'ok', items: [{ ref }] })
     await expect(JSON.stringify({ items, retained }, null, 2) + '\n')
-      .toMatchFileSnapshot(new URL('./expected/tiktok-live-top-viewers.en.txt', import.meta.url).pathname)
+      .toMatchFileSnapshot(fileURLToPath(new URL('./expected/tiktok-live-top-viewers.en.txt', import.meta.url)))
   })
 
   it('rejects an expired account before retention and an account switch after collection', async () => {

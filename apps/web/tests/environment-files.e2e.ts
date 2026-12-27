@@ -7,6 +7,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
 import { expect, it } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
@@ -25,9 +26,9 @@ const SOCKET = process.env['ORSUS_ENV_DOCKER_SOCKET']
   ?? (DOCKER_HOST?.startsWith('unix://') === true ? DOCKER_HOST.slice('unix://'.length) : '/var/run/docker.sock')
 /** Host directory for the helper sockets of a Linux Engine (`dataStreams: sockets`); a VM-backed Engine mounts none. */
 const SOCKET_PARENT = process.env['ORSUS_ENV_E2E_ROOT'] ?? homedir()
-const FIXTURE = new URL('../../../snapshots/web/lifecycle-chrome/session.v3.jsonl', import.meta.url).pathname
-const OVERLAY = new URL('./environment-files.overlay.yml', import.meta.url).pathname
-const INSTALL_ANCHORS = [new URL('../../../packages/experimental/client-ui-session-workbench/package.json', import.meta.url).pathname]
+const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v3.jsonl', import.meta.url))
+const OVERLAY = fileURLToPath(new URL('./environment-files.overlay.yml', import.meta.url))
+const INSTALL_ANCHORS = [fileURLToPath(new URL('../../../packages/experimental/client-ui-session-workbench/package.json', import.meta.url))]
 const PROMPT = 'Reply with the single word LIGHTHOUSE and stop.'
 const NOTE = 'resident-environment-note.txt'
 

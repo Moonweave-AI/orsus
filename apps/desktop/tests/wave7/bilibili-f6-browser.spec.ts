@@ -1,6 +1,7 @@
 /** Bilibili favorites and history through the production Desktop account and retention paths. */
 import { EventEmitter } from 'node:events'
 import { runInNewContext } from 'node:vm'
+import { fileURLToPath } from 'node:url'
 import type { WebContents } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { buildEvaluateExpression } from '@jackwener/opencli/browser/utils'
@@ -189,7 +190,7 @@ it('collects multiple own folders and history with a verified Desktop key and ac
     if (avDetail.status !== 'ok') throw new Error('Missing AV favorite detail')
     await expect(JSON.stringify({ item: { id: avDetail.hit.item.id, title: avDetail.hit.item.title, url: avDetail.hit.item.url },
       content: avDetail.content }, null, 2) + '\n')
-      .toMatchFileSnapshot(new URL('./expected/bilibili-av-description.json', import.meta.url).pathname)
+      .toMatchFileSnapshot(fileURLToPath(new URL('./expected/bilibili-av-description.json', import.meta.url)))
     foreignDetail = true
     expect(await feeds.readItem(owner, avRef)).toMatchObject({ status: 'ok', content: { kind: 'summary', text: 'Favorite list description' } })
     foreignDetail = false
