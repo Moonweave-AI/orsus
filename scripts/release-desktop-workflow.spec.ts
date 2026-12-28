@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import yaml from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 
@@ -9,6 +10,7 @@ interface WorkflowStep {
   if?: string
   uses?: string
   run?: string
+  env?: Record<string, string>
   shell?: string
   with?: Record<string, unknown>
   'continue-on-error'?: boolean
@@ -151,6 +153,38 @@ describe('release-desktop workflow', () => {
     const linuxStep = build!.steps.find(step => step.name === 'Package Linux Desktop')
     expect(linuxStep?.run).toContain(':unsigned')
     expect(linuxStep?.run).toContain('--prebuilt-core --fast-smoke')
+  })
+
+  it('clears older runs but lets a check of the default branch that still runs finish', async () => {
+    const step = workflow.jobs.preflight!.steps.find(({ name }) => name === 'Cancel and delete superseded workflow runs')
+    const code = /node -e '\n([\s\S]*)\n'/u.exec(step?.run ?? '')?.[1]
+    if (code === undefined) throw new Error('The clean-up step has no script')
+    const run = (id: number, values: object) => ({
+      id, name: 'CI', event: 'push', head_branch: 'main', head_sha: 'older', status: 'in_progress', conclusion: null, ...values,
+    })
+    const runs = [
+      run(1, {}),
+      run(2, { head_branch: 'update', event: 'pull_request' }),
+      run(3, { status: 'completed', conclusion: 'failure' }),
+      run(4, { name: 'Release Desktop', head_branch: 'v0.0.1' }),
+      run(5, { name: 'Release Desktop', status: 'completed', conclusion: 'success' }),
+    ]
+    const changed: string[] = []
+    const reply = (body: object) => ({ ok: true, status: 200, json: async () => body })
+    await new Promise<void>((done, fail) => {
+      runInNewContext(code, {
+        process: { env: { GITHUB_REPOSITORY: 'owner/name', CURRENT_RUN_ID: '9', COMMIT_SHA: 'tagged', DEFAULT_BRANCH: 'main' } },
+        setTimeout: (next: () => void) => { next() },
+        console: { log: () => { done() }, warn: (_text: string, error: Error) => { fail(error) } },
+        fetch: async (url: string, { method }: { method?: string }) => {
+          const path = url.split('/actions/runs')[1] ?? ''
+          if (method !== undefined) changed.push(`${method} ${path}`)
+          return reply(path.startsWith('?') ? { workflow_runs: runs } : { status: 'completed' })
+        },
+      })
+    })
+    expect(changed.sort()).toEqual(['DELETE /2', 'DELETE /3', 'DELETE /4', 'POST /2/cancel', 'POST /4/cancel'])
+    expect(step?.env?.DEFAULT_BRANCH).toBe('${{ github.event.repository.default_branch }}')
   })
 
   it('verifies every release asset, writes SHA256SUMS.txt, and publishes prereleases with scoped permissions', () => {

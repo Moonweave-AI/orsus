@@ -236,6 +236,7 @@ jobs:
           CURRENT_RUN_ID: ${{ github.run_id }}
           REUSE_RUN_ID: ${{ steps.plan.outputs.reuse_run_id }}
           CORE_RUN_ID: ${{ steps.plan.outputs.core_run_id }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           COMMIT_SHA="$(git rev-parse HEAD)"
@@ -272,6 +273,8 @@ jobs:
                 if (coreRunId && run.id === coreRunId) return false;
                 if (run.head_sha === commitSha && (run.status !== "completed" || run.conclusion === "success")) return false;
                 if (run.name === "Release Desktop" && run.conclusion === "success") return false;
+                // A release follows the default branch, whose checks must still be able to report a fault.
+                if (run.event === "push" && run.head_branch === process.env.DEFAULT_BRANCH && run.status !== "completed") return false;
                 return true;
               });
               const active = prune.filter(run => run.status !== "completed");
