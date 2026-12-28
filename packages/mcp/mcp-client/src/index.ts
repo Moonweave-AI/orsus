@@ -48,6 +48,14 @@ export { testMcpServer } from './probe.ts'
 export type { McpProbeResult } from './probe.ts'
 export { assertNoReservedHttpHeaders } from './transport.ts'
 export {
+  assertSafeColabMcpArgs, astralUvReleaseUrl, classifyMcpFailure, COLAB_MCP_COMMIT, COLAB_MCP_GIT_SPEC,
+  COLAB_MCP_PYTHON_VERSION, COLAB_MCP_REPO, downloadVerifiedUvArchive, formatClassifiedMcpError,
+  mergeProxyAndRuntimeEnv, normalizeColabMcpArgs, resolveStdioSpawnSpec,
+} from './uv-runtime.ts'
+export type {
+  EnsureUvOptions, McpDiagnosticCode, ResolvedStdioSpawn, ResolveStdioOptions,
+} from './uv-runtime.ts'
+export {
   beginMcpOAuth, completeMcpOAuth, createOAuthProvider, credentialOAuthStore, mcpOAuthStatus, revokeMcpOAuth,
 } from './oauth.ts'
 export type { McpOAuthOptions, McpOAuthRecord, McpOAuthRevocation, McpOAuthStatus, McpOAuthStore } from './oauth.ts'
