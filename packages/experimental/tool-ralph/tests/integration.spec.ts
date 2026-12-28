@@ -147,9 +147,11 @@ describe('orsus-tool-ralph over the real spawn and sandboxed PTC stack', () => {
       maxTokensResponse('unfinished child output'),
     ], { maxRounds: 2 })
     const children: Agent[] = []
-    ctx.on('workflow/agent-start', (_run, child) => {
-      const agent = ctx.agents.get(child.childId)
-      if (agent !== undefined) children.push(agent)
+    // `workflow/agent-start` comes back from the sandboxed process, and a child that fails at once is gone by then.
+    ctx.on('subagent/start', (child) => {
+      const agent = ctx.agents.get(child.id)
+      expect(agent).toBeDefined()
+      children.push(agent!)
     })
 
     const result = await ctx.tools.execute({
