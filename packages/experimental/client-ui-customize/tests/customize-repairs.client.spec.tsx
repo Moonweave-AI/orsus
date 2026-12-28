@@ -475,4 +475,58 @@ describe('Point E — WeChat & QQ folded into Apps and cleaned out of Plugins', 
     const img = await screen.findByAltText(en['connect.qqQrAlt'])
     expect(img.getAttribute('src')).toBe(`data:image/png;base64,${qrBase64}`)
   })
+
+  it('keeps WeChat local-db free of raw codes or wxid inputs and hides fixed Tencent URL on QQ Bot v2', async () => {
+    const wechatApp = baseApp({
+      id: 'wechat',
+      name: 'WeChat',
+      family: 'messages',
+      mark: 'wechat',
+      server: { kind: 'editable', url: 'http://127.0.0.1:30001' },
+      auth: [
+        { id: 'local-db', label: txt('Local WeChat (One-Click)', '本机微信一键连接（推荐）'), kind: 'fields', fields: [{ key: 'localAccount', label: txt('Local WeChat account ID', '本地微信账号 ID'), kind: 'text', required: false }] },
+        { id: 'hook', label: txt('WeChat Hook PC Bridge', 'WeChat Hook 本地桥接'), kind: 'fields', fields: [] },
+      ],
+    })
+    const localWechat = {
+      discover: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'provider-disabled' })),
+      connect: vi.fn(async () => ({ status: 'unavailable' as const, reason: 'provider-disabled' })),
+    }
+    render(<ConnectDialog t={tZh} app={wechatApp} commands={appsCommands()} localWechat={localWechat} onClose={vi.fn()} />)
+    expect(await screen.findByText(zh['connect.wechatUnavailable.provider-disabled'])).toBeTruthy()
+    expect(document.body.textContent).not.toContain('provider-disabled')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    cleanup()
+
+    const qqBotApp = baseApp({
+      id: 'qq',
+      name: 'QQ',
+      family: 'messages',
+      mark: 'qq',
+      server: { kind: 'editable', url: 'https://api.sgroup.qq.com' },
+      auth: [
+        {
+          id: 'bot',
+          label: txt('QQ Official Bot v2', 'QQ 官方机器人 v2'),
+          kind: 'fields',
+          fields: [
+            { key: 'appId', label: txt('AppID', '机器人 AppID'), kind: 'text', required: true },
+            { key: 'appSecret', label: txt('AppSecret', '机器人密钥'), kind: 'secret', required: true },
+          ],
+        },
+      ],
+    })
+    const connect = vi.fn(async () => ({ ok: true as const, value: conn({ app: 'qq' as ConnectionView['app'], account: 'Bot' }) }))
+    render(<ConnectDialog t={tZh} app={qqBotApp} commands={appsCommands({ connect })} onClose={vi.fn()} />)
+    expect(screen.queryByLabelText(zh['connect.addressOptional'])).toBeNull()
+    fireEvent.change(screen.getByLabelText('机器人 AppID'), { target: { value: '102030405' } })
+    fireEvent.change(screen.getByLabelText('机器人密钥'), { target: { value: 'sec-qq-bot' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh.connect })) })
+    expect(connect).toHaveBeenCalledWith(expect.objectContaining({
+      app: 'qq',
+      method: 'bot',
+      baseUrl: 'https://api.sgroup.qq.com',
+      values: { appId: '102030405', appSecret: 'sec-qq-bot' },
+    }))
+  })
 })

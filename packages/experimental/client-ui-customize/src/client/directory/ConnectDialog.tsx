@@ -117,7 +117,7 @@ function defaultAddressForMethod(app: AppView | undefined, methodId: string | un
   if (app === undefined) return ''
   if (app.id === 'wechat') {
     if (methodId === 'local-db') return 'https://local.wechat.orsus'
-    if (methodId === 'desktop-ui') return 'https://desktop.wechat.orsus'
+    if (methodId === 'wxauto' || methodId === 'desktop-ui') return 'http://127.0.0.1:19088'
     if (methodId === 'hook') return 'http://127.0.0.1:30001'
     if (methodId === 'token') return 'https://api.weixin.qq.com/cgi-bin'
   }
@@ -137,7 +137,8 @@ function wechatUnavailableText(t: CustomizeT, reason: string): string {
   if (reason === 'no-local-account') return t('connect.wechatUnavailable.no-local-account')
   if (reason === 'permission-required') return t('connect.wechatUnavailable.permission-required')
   if (reason === 'needs-supported-authorization') return t('connect.wechatUnavailable.needs-supported-authorization')
-  return t('connect.wechatUnavailable.generic', { reason: plainErrorSentence(t, reason) })
+  if (reason === 'provider-disabled' || reason === 'setup-failed') return t('connect.wechatUnavailable.provider-disabled')
+  return t('connect.wechatUnavailable.generic')
 }
 
 /** Join the address a member typed with the token page of the app. */
@@ -329,7 +330,7 @@ export function ConnectDialog({
 
   const typedAddress = way?.kind === 'native' && app !== undefined
     && (app.server.kind === 'typed' || app.server.kind === 'editable')
-  const showAddressField = !isColab && typedAddress && !isLocalDbMethod
+  const showAddressField = !isColab && typedAddress && !isLocalDbMethod && !(app.id === 'qq' && nativeMethod?.id === 'bot')
 
   const autoSendOps = useMemo(
     () => (app?.family === 'messages'
@@ -569,7 +570,9 @@ export function ConnectDialog({
   const failure = state.status === 'edit' ? state.failure : undefined
   const customError = state.status === 'edit' ? state.customError : undefined
   const at = failure === undefined ? undefined : failureField(failure)
-  const fieldsShown = isColab ? [] : (nativeMethod?.fields ?? [])
+  const fieldsShown = isColab
+    ? []
+    : (nativeMethod?.fields ?? []).filter(field => !(isWechatLocalDb && field.key === 'localAccount'))
   const secretField = fieldsShown.find(field => field.kind === 'secret')?.key ?? fieldsShown[0]?.key
   const errorUnder = (place: string): ReactNode => {
     if (failure === undefined) return null

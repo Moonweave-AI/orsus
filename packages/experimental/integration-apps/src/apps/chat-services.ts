@@ -363,7 +363,7 @@ function buildWechatApp(hostOf: LocalMessageHostResolver, wechatGuard: WechatSen
     label: { en: 'Local WeChat (One-Click)', zh: '本机微信一键连接（推荐）' },
     kind: 'fields',
     fields: [
-      field('localAccount', 'Local WeChat account ID (optional — auto-detect)', '本地微信账号 ID（留空自动发现）', { required: false, placeholder: 'wxid_... (optional)' }),
+      field('localAccount', 'Local WeChat account ID', '本地微信账号 ID', { required: false, placeholder: 'wxid_...' }),
     ],
     help: {
       en: [
