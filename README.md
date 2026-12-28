@@ -9,12 +9,12 @@
 English | [中文](README.zh.md)
 
 <p>
-<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-macos-arm64.dmg" title="macOS · Apple Silicon · v0.2.0-beta.6"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/get-macos.png" alt="Download macOS · Apple Silicon" width="164"></a>
-<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-windows-x64.exe" title="Windows · x64 · v0.2.0-beta.6"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/get-windows.png" alt="Download Windows · x64" width="164"></a>
-<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-x64.AppImage" title="Linux · x64 · AppImage · v0.2.0-beta.6"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/get-linux.png" alt="Download Linux · x64 · AppImage" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-macos-arm64.dmg" title="macOS · Apple Silicon · v0.2.0-beta.7"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/get-macos.png" alt="Download macOS · Apple Silicon" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-windows-x64.exe" title="Windows · x64 · v0.2.0-beta.7"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/get-windows.png" alt="Download Windows · x64" width="164"></a>
+<a href="https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-linux-x64.AppImage" title="Linux · x64 · AppImage · v0.2.0-beta.7"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/get-linux.png" alt="Download Linux · x64 · AppImage" width="164"></a>
 </p>
 
-<p><sub><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6">Preview v0.2.0-beta.6</a>　·　<a href="#download">Other builds</a>　·　<a href="#run-from-source">Web setup</a></sub></p>
+<p><sub><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.7">Preview v0.2.0-beta.7</a>　·　<a href="#download">Other builds</a>　·　<a href="#run-from-source">Web setup</a></sub></p>
 
 **In Orsus, your AI teammates get desks of their own.**
 
@@ -143,7 +143,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 <thead>
 <tr>
 <th width="13%">Feature</th>
-<th width="22%"><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-dark.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus.webp" alt="" width="21" valign="middle"></picture> Orsus</a></th>
+<th width="22%"><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.7"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus-dark.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/orsus.webp" alt="" width="21" valign="middle"></picture> Orsus</a></th>
 <th width="13%"><a href="https://github.com/anthropics/claude-code">Claude Code</a></th>
 <th width="13%"><a href="https://github.com/openai/codex">Codex</a></th>
 <th width="13%"><a href="https://github.com/openclaw/openclaw">OpenClaw</a></th>
@@ -154,7 +154,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 <tbody>
 <tr>
 <th align="left"><strong>Teamwork</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/cli-agents.webp" title="View demo · CLI teammates"><b>18 CLIs in one chat</b> ▸</a><br><sub>Mention the one you need</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/assets/readme/cli-agents.webp" title="View demo · CLI teammates"><b>18 CLIs in one chat</b> ▸</a><br><sub>Mention the one you need</sub></td>
 <td align="center">Agent teams¹</td>
 <td align="center">Parallel subagents</td>
 <td align="center">Channel routing</td>
@@ -163,7 +163,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 </tr>
 <tr>
 <th align="left"><strong>Runs on</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/devices.webp" title="View demo · Add an agent computer"><b>A desktop per agent</b> ▸</a><br><sub>Local and SSH hosts, too</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/assets/readme/devices.webp" title="View demo · Add an agent computer"><b>A desktop per agent</b> ▸</a><br><sub>Local and SSH hosts, too</sub></td>
 <td align="center">Local, cloud</td>
 <td align="center">Local, cloud</td>
 <td align="center">Host, sandbox</td>
@@ -172,7 +172,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 </tr>
 <tr>
 <th align="left"><strong>Oversight</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/sessions.webp" title="View demo · Session steps and tool calls"><b>See the whole team</b> ▸</a><br><sub>Inspect individual tool calls</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/assets/readme/sessions.webp" title="View demo · Session steps and tool calls"><b>See the whole team</b> ▸</a><br><sub>Inspect individual tool calls</sub></td>
 <td align="center">Shared task list</td>
 <td align="center">Agent threads</td>
 <td align="center">Subagent panel</td>
@@ -181,7 +181,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 </tr>
 <tr>
 <th align="left"><strong>Memory</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/memory-map.webp" title="View demo · Explore the memory graph"><b>See memory sources</b> ▸</a><br><sub>Correct it or let it go</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/assets/readme/memory-map.webp" title="View demo · Explore the memory graph"><b>See memory sources</b> ▸</a><br><sub>Correct it or let it go</sub></td>
 <td align="center">Auto memory</td>
 <td align="center">Local, opt-in</td>
 <td align="center">Markdown files</td>
@@ -190,7 +190,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 </tr>
 <tr>
 <th align="left"><strong>Automation</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/automations.webp" title="View demo · Automation rules and runs"><b>Notify the task owner</b> ▸</a><br><sub>When a task is done</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/assets/readme/automations.webp" title="View demo · Automation rules and runs"><b>Notify the task owner</b> ▸</a><br><sub>When a task is done</sub></td>
 <td align="center">Loops, timers</td>
 <td align="center">Scheduled tasks</td>
 <td align="center">Cron, webhooks</td>
@@ -199,7 +199,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 </tr>
 <tr>
 <th align="left"><strong>Extensions</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/plugins.webp" title="View demo · Apps and plugins"><b>Apps, skills, and MCP</b> ▸</a><br><sub>GitHub, Zotero, and more</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/assets/readme/plugins.webp" title="View demo · Apps and plugins"><b>Apps, skills, and MCP</b> ▸</a><br><sub>GitHub, Zotero, and more</sub></td>
 <td align="center">Skills, MCP</td>
 <td align="center">Plugins, MCP</td>
 <td align="center">Plugins, skills</td>
@@ -208,7 +208,7 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 </tr>
 <tr>
 <th align="left"><strong>Interfaces</strong></th>
-<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/assets/readme/pages.webp" title="View demo · Pages and boards"><b>Desktop and web</b> ▸</a><br><sub>Chat, boards, and docs</sub></td>
+<td><a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/assets/readme/pages.webp" title="View demo · Pages and boards"><b>Desktop and web</b> ▸</a><br><sub>Chat, boards, and docs</sub></td>
 <td align="center">CLI, IDE</td>
 <td align="center">App, CLI</td>
 <td align="center">Chat apps</td>
@@ -345,9 +345,9 @@ Let each try a different approach. Want a third opinion? Share the session in ch
 <details>
 <summary><b>Project documentation</b></summary>
 
-The table highlights representative workflows. Orsus refers to [v0.2.0-beta.6](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6). Install and sign in to each CLI locally. Other entries follow official documentation consulted on December 27, 2026.
+The table highlights representative workflows. Orsus refers to [v0.2.0-beta.7](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.7). Install and sign in to each CLI locally. Other entries follow official documentation consulted on December 27, 2026.
 
-- **Orsus**　[CLI catalog](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/client-ui-agent-team/README.md">Swarm</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/computer-use-env/README.md">Agent desktops</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/subsystems/memory.md">Memory</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/automations/README.md">Automations</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/providers.md">Models</a>
+- **Orsus**　[CLI catalog](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/client-ui-agent-team/README.md">Swarm</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/computer-use-env/README.md">Agent desktops</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/subsystems/memory.md">Memory</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/automations/README.md">Automations</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/user/guide/providers.md">Models</a>
 - **Claude Code**　[Agent teams](https://code.claude.com/docs/en/agent-teams) · [Auto memory](https://code.claude.com/docs/en/memory) · [Scheduling](https://code.claude.com/docs/en/scheduled-tasks) · [Models](https://code.claude.com/docs/en/model-config)
 - **Codex**　[Subagents](https://developers.openai.com/codex/subagents/) · [Local memory](https://developers.openai.com/codex/memories/) · [Scheduling](https://developers.openai.com/codex/app/automations/) · [Configuration](https://developers.openai.com/codex/config-reference/)
 - **OpenClaw**　[Routing](https://docs.openclaw.ai/concepts/multi-agent) · [Memory](https://docs.openclaw.ai/concepts/memory) · [Automations](https://docs.openclaw.ai/automation/cron-jobs) · [Sandboxing](https://docs.openclaw.ai/gateway/sandboxing) · [Subagents](https://docs.openclaw.ai/tools/subagents)
@@ -366,7 +366,7 @@ Install and sign in to your preferred CLI, then open **Settings → CLI agents**
 
 <p align="center"><a href="#cli-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli-phone.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-cli.webp" alt="Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, Cursor, Grok, GitHub Copilot, Qwen Code, Kimi, Goose, Amp, Cline, Auggie, Crush, Droid, Pi, Aider" width="780"></picture></a></p>
 
-Each CLI uses its own account and quota. Programs that can’t ask before acting are off by default. [CLI catalog](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/providers.md">Model providers</a>
+Each CLI uses its own account and quota. Programs that can’t ask before acting are off by default. [CLI catalog](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/subagent/subagent/src/harness-catalog.ts) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/user/guide/providers.md">Model providers</a>
 
 <a id="cli-list"></a>
 
@@ -404,7 +404,7 @@ Find a paper in Zotero, catch up on GitHub, or look for an opening in your calen
 
 <p align="center"><a href="#apps-list"><picture><source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-dark.webp"><source media="(min-width: 601px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps.webp"><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-phone-dark.webp"><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps-phone.webp"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/cards-apps.webp" alt="GitHub, GitLab, PostgreSQL, Grafana, Prometheus, Ollama, Hugging Face, Kaggle, Zotero, Notion, Obsidian, Joplin, QQ, WeChat, Feishu, Slack, Telegram, Discord, Gmail, Calendar, Google Docs, Nextcloud, Paperless-ngx, Pinterest" width="780"></picture></a></p>
 
-QQ connects through bots and WeChat through Official Accounts. On macOS, Orsus can also follow chats, groups and friends live and read-only, for WeChat accounts it already has access to. Connections have only been tested with simulated services. Available actions depend on your account and permissions. <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md">All integrations</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/.github/release-notes/v0.2.0-beta.6.md">Known limits</a>
+QQ connects through bots and WeChat through Official Accounts. On macOS, Orsus can also follow chats, groups and friends live and read-only, for WeChat accounts it already has access to. Connections have only been tested with simulated services. Available actions depend on your account and permissions. <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md">All integrations</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/.github/release-notes/v0.2.0-beta.7.md">Known limits</a>
 
 <a id="apps-list"></a>
 
@@ -417,45 +417,45 @@ Tested with a simulated service. Check your account permissions before connectin
 
 | App | Connection | What it does | Guide |
 | --- | --- | --- | --- |
-| **GitHub** | Access token | Search code, read pull requests and act on issues with permission. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **GitLab** | Access token | Find projects, read files and comment on issues or merge requests. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **PostgreSQL** | Database credentials | Inspect schemas, sample rows and run read-only SELECT queries. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Grafana** | Access token | Find dashboards, review alerts and add annotations with approval. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Prometheus** | Server credentials as required | Run instant or range PromQL queries and inspect alerts and targets. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Ollama** | Local server or token | List installed models, chat and request embeddings. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **GitHub** | Access token | Search code, read pull requests and act on issues with permission. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **GitLab** | Access token | Find projects, read files and comment on issues or merge requests. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **PostgreSQL** | Database credentials | Inspect schemas, sample rows and run read-only SELECT queries. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Grafana** | Access token | Find dashboards, review alerts and add annotations with approval. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Prometheus** | Server credentials as required | Run instant or range PromQL queries and inspect alerts and targets. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Ollama** | Local server or token | List installed models, chat and request embeddings. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
 
 **Research & notes**
 
 | App | Connection | What it does | Guide |
 | --- | --- | --- | --- |
-| **Hugging Face** | Public catalogue | Find metadata and links for models, datasets and Spaces. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/ai.md">Connection guide</a> |
-| **Kaggle** | Public catalogue | Search the public dataset catalogue by keyword. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/ai.md">Connection guide</a> |
-| **Zotero** | Local library | Read library items, collections, tags and saved searches. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Notion** | Integration token | Read shared pages, preview text and append a paragraph. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/knowledge.md">Connection guide</a> |
-| **Obsidian** | Local REST API | Read notes and inspect links between selected notes. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#connect-by-task">Connection guide</a> |
-| **Joplin** | Desktop token | Browse notebooks, search notes and update their contents. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Hugging Face** | Public catalogue | Find metadata and links for models, datasets and Spaces. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/ai.md">Connection guide</a> |
+| **Kaggle** | Public catalogue | Search the public dataset catalogue by keyword. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/ai.md">Connection guide</a> |
+| **Zotero** | Local library | Read library items, collections, tags and saved searches. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Notion** | Integration token | Read shared pages, preview text and append a paragraph. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/knowledge.md">Connection guide</a> |
+| **Obsidian** | Local REST API | Read notes and inspect links between selected notes. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#connect-by-task">Connection guide</a> |
+| **Joplin** | Desktop token | Browse notebooks, search notes and update their contents. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
 
 **Messaging**
 
 | App | Connection | What it does | Guide |
 | --- | --- | --- | --- |
-| **QQ** | Bot AppID and AppSecret | Use a recent message ID and its openid for a single reply to a direct or group message. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **WeChat** | Official Account token | Send customer-service text to an openid in the interaction window. Official Accounts only. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Feishu** | Access token | List conversations and read or send messages by conversation ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Slack** | Bot token | List conversations and read or send messages in a selected conversation. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Telegram** | BotFather token | Send to an existing direct chat, group or channel by chat ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Discord** | Bot token | Read recent messages or send a message by channel ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **QQ** | Bot AppID and AppSecret | Use a recent message ID and its openid for a single reply to a direct or group message. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **WeChat** | Official Account token | Send customer-service text to an openid in the interaction window. Official Accounts only. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Feishu** | Access token | List conversations and read or send messages by conversation ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Slack** | Bot token | List conversations and read or send messages in a selected conversation. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Telegram** | BotFather token | Send to an existing direct chat, group or channel by chat ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Discord** | Bot token | Read recent messages or send a message by channel ID. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
 
 **Content**
 
 | App | Connection | What it does | Guide |
 | --- | --- | --- | --- |
-| **Gmail** | Google OAuth | Read inbox headers and snippets or send plain text to one address. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/office.md">Connection guide</a> |
-| **Calendar** | Google OAuth | Read upcoming events on the primary Google calendar and create events without attendees. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/office.md">Connection guide</a> |
-| **Google Docs** | Google OAuth | Read paragraphs in the first tab and append text to the end. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/office.md">Connection guide</a> |
-| **Nextcloud** | WebDAV credentials | Browse folders, read or write files and view shares. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Paperless-ngx** | Access token | Find OCR documents, inspect tags and correspondents and add notes. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
-| **Pinterest** | OAuth token | Browse boards and saved Pins and search within the connected account. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/integration-apps/README.md#connect-by-task">Connection guide</a> |
+| **Gmail** | Google OAuth | Read inbox headers and snippets or send plain text to one address. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/office.md">Connection guide</a> |
+| **Calendar** | Google OAuth | Read upcoming events on the primary Google calendar and create events without attendees. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/office.md">Connection guide</a> |
+| **Google Docs** | Google OAuth | Read paragraphs in the first tab and append text to the end. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/office.md">Connection guide</a> |
+| **Nextcloud** | WebDAV credentials | Browse folders, read or write files and view shares. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Paperless-ngx** | Access token | Find OCR documents, inspect tags and correspondents and add notes. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#use-this-package">Connection guide</a> |
+| **Pinterest** | OAuth token | Browse boards and saved Pins and search within the connected account. | <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/integration-apps/README.md#connect-by-task">Connection guide</a> |
 
 </details>
 
@@ -465,15 +465,15 @@ Tested with a simulated service. Check your account permissions before connectin
 
 ### Download the desktop app
 
-Choose a build for your system and processor. Preview builds may be unsigned. If the first launch is blocked, choose **Open Anyway** in **System Settings → Privacy & Security** on macOS, or **More info → Run anyway** on Windows. Check the [checksums on the release page](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6) before opening your download.
+Choose a build for your system and processor. Preview builds may be unsigned. If the first launch is blocked, choose **Open Anyway** in **System Settings → Privacy & Security** on macOS, or **More info → Run anyway** on Windows. Check the [checksums on the release page](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.7) before opening your download.
 
 | System | Apple Silicon / ARM64 | Intel / AMD x64 |
 | --- | --- | --- |
-| **macOS** | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-macos-arm64.dmg) | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-macos-x64.dmg) |
-| **Windows** | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-windows-arm64.exe) | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-windows-x64.exe) |
-| **Linux** | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-arm64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-arm64.deb) | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-x64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.6/orsus-0.2.0-beta.6-linux-x64.deb) |
+| **macOS** | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-macos-arm64.dmg) | [DMG](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-macos-x64.dmg) |
+| **Windows** | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-windows-arm64.exe) | [EXE](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-windows-x64.exe) |
+| **Linux** | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-linux-arm64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-linux-arm64.deb) | [AppImage](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-linux-x64.AppImage) · [DEB](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.7/orsus-0.2.0-beta.7-linux-x64.deb) |
 
-[More downloads](https://github.com/Moonweave-AI/orsus/releases) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/SAFETY.md">Safety</a>
+[More downloads](https://github.com/Moonweave-AI/orsus/releases) · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/SAFETY.md">Safety</a>
 
 ### Your first session <a id="run"></a>
 
@@ -490,16 +490,16 @@ A **space** is where people, agents, and projects come together. A **workspace**
 You’ll need Node.js `^22.19.0 || >=24.0.0` and pnpm 11.
 
 ```sh
-git clone --branch v0.2.0-beta.6 https://github.com/Moonweave-AI/orsus.git
+git clone --branch v0.2.0-beta.7 https://github.com/Moonweave-AI/orsus.git
 cd orsus
 pnpm install
 pnpm run build
 pnpm orsus web
 ```
 
-Open the address printed in your terminal. The default is `http://127.0.0.1:3080`. <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/index.md">Web guide</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/development.md">Development</a>
+Open the address printed in your terminal. The default is `http://127.0.0.1:3080`. <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/user/guide/index.md">Web guide</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/development.md">Development</a>
 
-**Upgrading from an earlier beta**　Quit Orsus and back up `~/.orsus` or your `ORSUS_HOME` directory. You’ll need the backup to roll back because earlier versions, including beta.5, cannot read some newer data.
+**Upgrading from an earlier beta**　Quit Orsus and back up `~/.orsus` or your `ORSUS_HOME` directory. You’ll need the backup to roll back because earlier versions, including beta.6, cannot read some newer data.
 
 **Privacy and permissions**　Requests go to your provider and connected apps. The official DeepSeek API receives session logs by default. Turn this off in **Settings → General**. Orsus has not had a security audit. Approvals and sandboxing cannot guarantee isolation.
 
@@ -516,7 +516,7 @@ Computer use on macOS needs Screen Recording and Accessibility permissions. Agen
 
 ## Progress and roadmap <a id="progress"></a>
 
-Checked items are in beta.6. Experimental components are optional. Each group ends with an idea for the future.
+Checked items are in beta.7. Experimental components are optional. Each group ends with an idea for the future.
 
 <table>
 <tr>
@@ -565,14 +565,14 @@ Checked items are in beta.6. Experimental components are optional. Each group en
 </tr>
 </table>
 
-<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/client-ui-space-views/README.md">Space views</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/agent-team/README.md">Agent teams</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/architecture.md">Architecture</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/README.md">Experiments</a>
+<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/client-ui-space-views/README.md">Space views</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/agent-team/README.md">Agent teams</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/architecture.md">Architecture</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/README.md">Experiments</a>
 
 <p align="center"><img src="https://github.com/Moonweave-AI/orsus/releases/download/readme-pictures/section-5.webp" alt="" width="100%"></p>
 
 ## Dev Log <a id="dev-log"></a>
 
 <table>
-<tr><td nowrap>2026.12.27</td><td nowrap>v0.2.0-beta.7</td><td>In preparation: Orsus on Windows no longer runs without its window.</td></tr>
+<tr><td nowrap>2026.12.28</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.7">v0.2.0-beta.7</a></td><td>On Windows, Orsus no longer runs without its window. Memory searches stay fast in long conversations, and packages with security warnings are updated.</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6">v0.2.0-beta.6</a></td><td>Agents named together now work at once. SSH signs in with a password or key file, and WeChat can be read live on macOS.</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5">v0.2.0-beta.5</a></td><td>CLI agents joined group chats. Each agent can have its own computer, schedule, and daily limit.</td></tr>
 <tr><td nowrap>2026.12.26</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.4">v0.2.0-beta.4</a></td><td>Forty new faces arrived alongside Swarm, a map of connected memories, and automations triggered by app events.</td></tr>
@@ -612,7 +612,7 @@ What’s one small job you wish Orsus could take off your hands? Maybe it’s so
 
 - Join [GitHub Discussions](https://github.com/Moonweave-AI/orsus/discussions) and tell us what works well and where you still step in. Please hide private details in screenshots.
 - Made a plugin? Tag your repository with [`orsus-plugin`](https://github.com/topics/orsus-plugin) and include a working example so others can give it a try.
-- A short guide or an answer to a newcomer’s question also helps. External pull requests are currently closed. See the <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/CONTRIBUTING.md">contribution guide</a>.
+- A short guide or an answer to a newcomer’s question also helps. External pull requests are currently closed. See the <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/CONTRIBUTING.md">contribution guide</a>.
 
 <details>
 <summary><b>Developer links · architecture and extensions</b></summary>
@@ -621,7 +621,7 @@ What’s one small job you wish Orsus could take off your hands? Maybe it’s so
 
 Desktop, web, the CLI and SDK share a host. Configuration selects Cordis plugins. The append-only session log records the context seen by the model.
 
-<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/architecture.md">Architecture</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/cordis-primer.md">Cordis primer</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/docs/user/guide/python-sdk.md">Python SDK</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/experimental/README.md">Experimental packages</a>
+<a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/architecture.md">Architecture</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/cordis-primer.md">Cordis primer</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/docs/user/guide/python-sdk.md">Python SDK</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/experimental/README.md">Experimental packages</a>
 
 </details>
 
@@ -634,7 +634,7 @@ The Orsus recordings use sample data and scripted model and CLI responses.
 
 Orsus uses [Cordis](https://github.com/cordiverse/cordis) as its plugin framework. Its design is described in [*A Programming Paradigm for Spatiotemporal Composability*](https://arxiv.org/abs/2608.25512).
 
-Code is distributed under the [MIT license](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/LICENSE). Character names and designs belong to their respective owners. Review rights before distributing illustrations. Product marks belong to their makers. <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/BRAND_GUIDELINES.md">Brand guidelines</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/packages/client/ui-primitives/src/avatar/AVATAR-LICENSE.md">Avatar notice</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.6/THIRD_PARTY_NOTICES.md">Third-party notices</a> · [Board artwork credits](docs/assets/readme/team/CREDITS.txt)
+Code is distributed under the [MIT license](https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/LICENSE). Character names and designs belong to their respective owners. Review rights before distributing illustrations. Product marks belong to their makers. <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/BRAND_GUIDELINES.md">Brand guidelines</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/packages/client/ui-primitives/src/avatar/AVATAR-LICENSE.md">Avatar notice</a> · <a href="https://github.com/Moonweave-AI/orsus/blob/v0.2.0-beta.7/THIRD_PARTY_NOTICES.md">Third-party notices</a> · [Board artwork credits](docs/assets/readme/team/CREDITS.txt)
 
 </details>
 
