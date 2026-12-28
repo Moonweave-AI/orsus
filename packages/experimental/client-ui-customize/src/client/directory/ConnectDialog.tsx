@@ -605,7 +605,7 @@ export function ConnectDialog({
             <div className={css.meta}>
               {isLocalDbMethod
                 ? t('connect.localMode')
-                : typedAddress || way?.kind === 'mcp'
+                : showAddressField || (!isColab && way?.kind === 'mcp')
                   ? t('connect.direct')
                   : t('connect.directVendor', { name: productName })}
             </div>
