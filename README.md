@@ -572,6 +572,7 @@ Checked items are in beta.6. Experimental components are optional. Each group en
 ## Dev Log <a id="dev-log"></a>
 
 <table>
+<tr><td nowrap>2026.12.27</td><td nowrap>v0.2.0-beta.7</td><td>In preparation: Orsus on Windows no longer runs without its window.</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6">v0.2.0-beta.6</a></td><td>Agents named together now work at once. SSH signs in with a password or key file, and WeChat can be read live on macOS.</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5">v0.2.0-beta.5</a></td><td>CLI agents joined group chats. Each agent can have its own computer, schedule, and daily limit.</td></tr>
 <tr><td nowrap>2026.12.26</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.4">v0.2.0-beta.4</a></td><td>Forty new faces arrived alongside Swarm, a map of connected memories, and automations triggered by app events.</td></tr>

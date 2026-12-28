@@ -64,10 +64,17 @@ function launch(executable, args, env, hidden) {
 
 async function endProcess({ child, exit, exited }) {
   if (exited) return
-  if (process.platform === 'win32') await run('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
-  else child.kill('SIGTERM')
+  if (process.platform === 'win32') {
+    // taskkill also fails when one process of the tree ends by itself first; the wait below decides.
+    await run('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 30_000 })
+      .catch((error) => { console.warn(`window smoke: ${error.message}`) })
+  } else child.kill('SIGTERM')
   const settled = await Promise.race([exit.then(() => true), delay(35_000, false, { ref: false })])
   if (!settled) child.kill('SIGKILL')
+  // A surviving helper process can hold the pipes open, which would keep this script running.
+  child.stdout.destroy()
+  child.stderr.destroy()
+  child.unref()
 }
 
 async function checkStart(executable, hidden) {
@@ -103,7 +110,9 @@ async function checkStart(executable, hidden) {
     console.log(`window smoke: ${label} keeps its window after a second launch`)
   } finally {
     await endProcess(app)
+    // Windows can keep files of an ended process locked; the runner discards its temporary folder anyway.
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 })
+      .catch((error) => { console.warn(`window smoke: temporary profile left at ${root}: ${error.message}`) })
   }
 }
 

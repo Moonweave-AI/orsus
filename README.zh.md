@@ -572,6 +572,7 @@ pnpm orsus web
 ## Dev Log · 迭代日志 <a id="dev-log"></a>
 
 <table>
+<tr><td nowrap>2026.12.27</td><td nowrap>v0.2.0-beta.7</td><td>准备中：修复 Windows 上 Orsus 已运行却不显示窗口的问题。</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.6">v0.2.0-beta.6</a></td><td>一起点名的智能体可以同时开工。SSH 支持密码和密钥文件登录，macOS 上能实时查看微信。</td></tr>
 <tr><td nowrap>2026.12.27</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.5">v0.2.0-beta.5</a></td><td>群聊里也能叫来命令行智能体。每位搭档可以有自己的电脑、工作间隔和每日上限。</td></tr>
 <tr><td nowrap>2026.12.26</td><td nowrap><a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.4">v0.2.0-beta.4</a></td><td>40 个团子头像和智能体集群一起亮相。记忆有了关系图，应用里的新动静也能触发自动化。</td></tr>
