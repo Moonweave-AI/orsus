@@ -1,13 +1,13 @@
 /**
- * Addresses of the Plugins page. `#/plugins` and `#/plugins/<app>` show apps, `#/plugins/plugins[/<id>]` plugins, and
- * `#/plugins/skills[/<id>]` skills. `#/plugins?purpose=<group>` shows the apps of one group. Every `#/customize…` address leads to
- * the matching one.
+ * Addresses of the Plugins page. `#/plugins` and `#/plugins/<app>` show apps, `#/plugins/mcp[/<id>]` MCP servers,
+ * `#/plugins/plugins[/<id>]` plugins, and `#/plugins/skills[/<id>]` skills. `#/plugins?purpose=<group>` shows the apps
+ * of one group. Every `#/customize…` address leads to the matching one.
  */
 
 import { PURPOSE_GROUPS, type PurposeGroup } from './model.ts'
 
 /** Tabs of the Plugins page. */
-export type PluginsTab = 'apps' | 'plugins' | 'skills'
+export type PluginsTab = 'apps' | 'mcp' | 'plugins' | 'skills'
 
 /** One place on the Plugins page: a tab, and the entry whose page is open. */
 export interface PluginsRoute {
@@ -21,6 +21,7 @@ export interface PluginsRoute {
 const LEGACY: Readonly<Record<string, PluginsRoute>> = {
   plugins: { tab: 'plugins' },
   connectors: { tab: 'apps' },
+  mcp: { tab: 'mcp' },
   skills: { tab: 'skills' },
   feeds: { tab: 'plugins', id: 'feeds' },
   marketplace: { tab: 'plugins' },
@@ -53,7 +54,7 @@ export function parsePluginsHash(hash: string): PluginsRoute | undefined {
     const purpose = PURPOSE_GROUPS.find(group => group === asked)
     return purpose === undefined ? { tab: 'apps' } : { tab: 'apps', purpose }
   }
-  if (first === 'plugins' || first === 'skills') {
+  if (first === 'mcp' || first === 'plugins' || first === 'skills') {
     return more.length === 0 ? { tab: first } : { tab: first, id: decode(more.join('/')) }
   }
   return { tab: 'apps', id: decode(rest.join('/')) }

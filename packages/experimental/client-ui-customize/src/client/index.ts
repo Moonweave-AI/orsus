@@ -357,11 +357,13 @@ function unwrapSetupState(raw: unknown): LocalWechatSetupState {
   return { status: 'unavailable', reason: 'setup-failed' }
 }
 
+interface RemoteMessagesLike {
+  readonly wechatDiscover?: (signal: AbortSignal) => Promise<unknown>
+  readonly wechatConnect?: (candidate: string, signal: AbortSignal) => Promise<unknown>
+}
+
 function createLocalWechatClient(ctx: Context): LocalWechatClient {
-  const resolveMessagesRemote = (): {
-    readonly wechatDiscover?: (signal: AbortSignal) => Promise<unknown>
-    readonly wechatConnect?: (candidate: string, signal: AbortSignal) => Promise<unknown>
-  } | undefined => {
+  const resolveMessagesRemote = (): RemoteMessagesLike | undefined => {
     const direct: unknown = kit.optionalService(ctx, 'remote.messages')
     if (typeof direct === 'object' && direct !== null) {
       return direct

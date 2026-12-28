@@ -1,14 +1,15 @@
 /**
  * The Apps tab: featured showcase on top, 14 purpose groups with a sticky side list (collapsing to chips on narrow
- * screens), and unified product rows.
+ * screens and omitting the nav column cleanly when only one section is visible), and unified product rows with honest
+ * connection states.
  */
 
 import { useMemo, type ReactNode } from 'react'
 import { ArrowUpRight, Plus } from 'lucide-react'
-import { Button, EmptyState, IconButton, Tag } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, IconButton, Tag, relativeTime } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeT } from '../locales.ts'
 import {
-  effectiveRowState, featuredRankOf, filterRows, matchesQuery, PURPOSE_GROUPS, purposeKey,
+  effectiveRowState, featuredRankOf, filterRows, lastSuccessAtOf, matchesQuery, PURPOSE_GROUPS, purposeKey,
   type AppFilter, type AppRow, type PurposeGroup,
 } from './model.ts'
 import { DirectoryRow, MoreMenu, RowList, Section, Status, useViewOnly, type MoreItems } from './parts.tsx'
@@ -22,6 +23,8 @@ export interface AppsTabActions {
   readonly onConnect: (row: AppRow) => void
   /** Sign in again with the first account or MCP server that needs it. */
   readonly onSignIn: (row: AppRow) => void
+  /** Re-verify reachability of an unreachable or unverified account or MCP server. */
+  readonly onCheck?: ((row: AppRow) => void) | undefined
   /** Switch an MCP server on or off. */
   readonly onToggle: (row: AppRow, on: boolean) => void
   /** Remove an MCP server after a confirmation. */
@@ -38,6 +41,11 @@ export interface AppsTabProps extends AppsTabActions {
   readonly freeOnly: boolean
   readonly onFilter: (filter: AppFilter) => void
   readonly onClear: () => void
+}
+
+const shortAgo = (t: CustomizeT, at: number): string => {
+  const { unit, n } = relativeTime(at, Date.now())
+  return unit === 'now' ? t('time.now') : t(`time.${unit}`, { n })
 }
 
 /**
@@ -81,12 +89,23 @@ export function AppsTab(props: AppsTabProps): ReactNode {
     if (row.kind === 'app' || row.template !== undefined) {
       items.push({ id: 'add', label: t('dir.addAccount'), disabled: viewOnly !== undefined, onSelect: () => { props.onConnect(row) } })
     }
-    if (state === 'signin' || (mcpRow !== undefined && state === 'unreachable')) {
+    if (state === 'signin') {
       items.push({
         id: 'signin',
-        label: state === 'signin' ? t('dir.signInAgain') : t('retry'),
+        label: t('dir.signInAgain'),
         disabled: viewOnly !== undefined,
         onSelect: () => { props.onSignIn(mcpRow !== undefined && row.connections.length === 0 ? mcpRow : row) },
+      })
+    } else if (state === 'unreachable' || state === 'unverified') {
+      const targetRow = mcpRow !== undefined && row.connections.length === 0 ? mcpRow : row
+      items.push({
+        id: 'check',
+        label: state === 'unreachable' ? t('retry') : t('account.check'),
+        disabled: viewOnly !== undefined,
+        onSelect: () => {
+          if (props.onCheck !== undefined) props.onCheck(targetRow)
+          else props.onSignIn(targetRow)
+        },
       })
     }
     if (mcpRow !== undefined && row.connections.length === 0) {
@@ -101,14 +120,23 @@ export function AppsTab(props: AppsTabProps): ReactNode {
 
   const tagsOf = (row: AppRow): ReactNode => {
     const state = effectiveRowState(row)
+    const verifiedAt = state === 'connected' ? lastSuccessAtOf(row) : undefined
+    const showMetered = row.cost === 'metered' && state !== 'none' && state !== 'unconnectable'
     return (
       <>
-        {state === 'connected' && <Tag tone="neutral">{t('connected')}</Tag>}
+        {state === 'connected' && (
+          <Tag tone="success">
+            <Status tone="ok" />
+            {verifiedAt === undefined ? t('connected') : `${t('connected')} · ${shortAgo(t, verifiedAt)}`}
+          </Tag>
+        )}
+        {state === 'unverified' && <Tag tone="neutral"><Status tone="warn" />{t('connState.unverified')}</Tag>}
         {state === 'none' && <Tag tone="neutral">{t(`cost.${row.cost}`)}</Tag>}
-        {state === 'signin' && <Tag tone="warning">{t('dir.signInAgain')}</Tag>}
-        {state === 'unreachable' && <Tag tone="warning">{t('dir.unreachable')}</Tag>}
+        {state === 'signin' && <Tag tone="warning"><Status tone="warn" />{t('connState.expired')}</Tag>}
+        {state === 'unreachable' && <Tag tone="warning"><Status tone="warn" />{t('connState.unreachable')}</Tag>}
         {state === 'off' && <Tag tone="neutral">{t('dir.off')}</Tag>}
         {state === 'unconnectable' && <Tag tone="neutral">{t('dir.notYet')}</Tag>}
+        {showMetered && <Tag tone="neutral">{t('cost.metered')}</Tag>}
       </>
     )
   }
@@ -167,10 +195,11 @@ export function AppsTab(props: AppsTabProps): ReactNode {
     () => PURPOSE_GROUPS.filter(group => (purposeCounts.get(group) ?? 0) > 0 || filter.purpose === group),
     [purposeCounts, filter.purpose],
   )
+  const showNav = !filter.unconnectable && (visiblePurposes.length > 1 || filter.purpose !== undefined)
 
   return (
-    <div className={css.appsLayout}>
-      {!filter.unconnectable && (visiblePurposes.length > 1 || filter.purpose !== undefined) && (
+    <div className={css.appsLayout} data-nav={showNav ? 'true' : undefined}>
+      {showNav && (
         <nav className={css.purposeNav} aria-label={t('purpose.nav')}>
           <button
             type="button"

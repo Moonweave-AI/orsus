@@ -437,21 +437,21 @@ describe('Outcome notices', () => {
 describe('Plugin page of a removed plugin', () => {
   it('shows the not-found state with a way back', () => {
     const onBack = vi.fn()
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={undefined} backLabel={en.backToCustomize} onBack={onBack} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    render(<PluginPage t={t} model={model()} item={undefined} backLabel={en.backToCustomize} onBack={onBack} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
     expect(screen.getByText(en.pluginNotFound)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
     expect(onBack).toHaveBeenCalled()
   })
   it('handles an uninstalled connector with unknown or missing agents', () => {
     const onInstall = vi.fn()
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ id: 'mcp:new', kind: 'connector', installed: false, on: false, agents: ['ghost-agent'] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={onInstall} onRemove={vi.fn()} />)
+    render(<PluginPage t={t} model={model()} item={plugin({ id: 'mcp:new', kind: 'connector', installed: false, on: false, agents: ['ghost-agent'] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={onInstall} onRemove={vi.fn()} />)
     expect(screen.getByText(en.notConnected)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: hinted(en.connect) }))
     expect(onInstall).toHaveBeenCalledWith('mcp:new')
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
     expect(screen.getAllByText('ghost-agent').length).toBeGreaterThan(0)
     cleanup()
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ id: 'no-ag', agents: [] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    render(<PluginPage t={t} model={model()} item={plugin({ id: 'no-ag', agents: [] })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.agents) }))
     expect(screen.getAllByText(en.noAgentUsesItYet).length).toBeGreaterThan(0)
   })
@@ -507,7 +507,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     const renderSlot = vi.fn((slotName: string, { subject }: { readonly subject: { readonly kind: string; readonly row?: { readonly rowId: string } } }) => (
       slotName === 'plugins.detail.section' && subject.row !== undefined ? <p>{`form of ${subject.row.rowId}`}</p> : <p>{`${slotName} ${subject.kind}`}</p>
     ))
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model({ plugins: [bundle] })} item={bundle} backLabel={en.backToCustomize}
+    render(<PluginPage t={t} model={model({ plugins: [bundle] })} item={bundle} backLabel={en.backToCustomize}
       onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} renderSlot={renderSlot as never} />)
     for (const slot of ['actions', 'badge', 'section']) expect(screen.getByText(`plugins.detail.${slot} bundle`)).toBeTruthy()
     expect(renderSlot).toHaveBeenCalledWith('plugins.detail.actions', { subject: {
@@ -528,37 +528,38 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     expect(screen.queryByText('form of one')).toBeNull()
   })
 
-  it('renders structured tool objects, string tools, humanized component names (no raw @moonweaveai/orsus-*), and Settings config slots on PluginPage', () => {
+  it('renders structured tool objects, string tools, humanized component names (no raw @moonweaveai/orsus-*), localized fiber phases, and Settings config slots on PluginPage', () => {
     const renderSlot = vi.fn((slotName: string, owner: unknown, opts?: { readonly entryKey?: string }) => slotName.startsWith('plugins.detail.') ? null : (
       <div data-testid={`${slotName}:${opts?.entryKey ?? ''}`}>{JSON.stringify(owner)}</div>
     ))
-    const messagesBundle = plugin({
-      id: '@moonweaveai/orsus-experimental-messages-profile',
-      name: 'Messages',
-      desc: 'WeChat & QQ messages',
+    const bundle = plugin({
+      id: '@moonweaveai/orsus-experimental-git-profile',
+      name: 'Git',
+      desc: 'Git tools',
       group: 'bundle',
-      rows: [{ rowId: 'messages', moduleName: '@moonweaveai/orsus-experimental-messages', entryId: 'e-msg', enabled: true, fiberPhase: 'active' }],
+      rows: [{ rowId: 'git', moduleName: '@moonweaveai/orsus-experimental-git', entryId: 'e-git', enabled: true, fiberPhase: 'active' }],
       tools: [
         { name: 'read_messages', desc: 'Read synced chat history', perm: 'read' },
         'legacy_tool',
       ],
     })
     render(
-      <PluginPage onHookSecret={vi.fn()}
+      <PluginPage
         t={t}
-        model={model({ plugins: [messagesBundle] })}
-        item={messagesBundle}
+        model={model({ plugins: [bundle] })}
+        item={bundle}
         backLabel={en.backToCustomize}
         onBack={vi.fn()}
         onEnable={vi.fn()}
         onInstall={vi.fn()}
         onRemove={vi.fn()}
         renderSlot={renderSlot as never}
-        configSlots={{ itemIds: ['feed'], bundleKeys: [], rowKeys: ['@moonweaveai/orsus-experimental-messages-profile#messages'], activationKeys: [] }}
+        configSlots={{ itemIds: ['feed'], bundleKeys: [], rowKeys: ['@moonweaveai/orsus-experimental-git-profile#git'], activationKeys: [] }}
       />,
     )
-    // Zero raw @moonweaveai/orsus-* identifiers in visible UI.
+    // Zero raw @moonweaveai/orsus-* identifiers in visible UI; fiberPhase is localized.
     expect(document.body.textContent).not.toContain('@moonweaveai/orsus-')
+    expect(screen.getByText(en['fiber.active'])).toBeTruthy()
     expect(screen.getByText('read_messages')).toBeTruthy()
     expect(screen.getByText('Read synced chat history')).toBeTruthy()
     expect(screen.getByText('legacy_tool')).toBeTruthy()
@@ -566,10 +567,10 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.tools) }))
     expect(screen.getByText('read_messages')).toBeTruthy()
     expect(screen.getByText(en.permRead)).toBeTruthy()
-    // Settings sub-tab renders OneBot endpoint & mounted row config slots.
+    // Settings sub-tab renders mounted row config slots and no retired OneBot box.
     fireEvent.click(screen.getByRole('tab', { name: en.settings }))
-    expect(screen.getByText(/\/api\/automations\/onebot/)).toBeTruthy()
-    const slotNode = screen.getByTestId('plugins.row.config:@moonweaveai/orsus-experimental-messages-profile#messages')
+    expect(screen.queryByText(/\/api\/automations\/onebot/)).toBeNull()
+    const slotNode = screen.getByTestId('plugins.row.config:@moonweaveai/orsus-experimental-git-profile#git')
     expect(slotNode.closest('[data-plugin-config]')).not.toBeNull()
   })
 
@@ -628,7 +629,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     const renderSlot = vi.fn((slotName: string, _owner: unknown, opts?: { readonly entryKey?: string }) => (
       <div data-testid={`${slotName}:${opts?.entryKey ?? ''}`}>Rendered Feed Center</div>
     ))
-    const navTarget: CustomizeNavTarget = { seq: 1, tab: 'plugins', bundle: '@moonweaveai/orsus-experimental-messages-profile' }
+    const navTarget: CustomizeNavTarget = { seq: 1, tab: 'plugins', bundle: '@moonweaveai/orsus-experimental-git-profile' }
     const commands = {
       reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
       testConnector: vi.fn(async () => ({ ok: true, value: { ok: true, tools: [] } })),
@@ -643,6 +644,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     const richModel = model({
       plugins: [
         plugin({ id: 'feeds', name: 'Feeds', tier: 'core', group: 'capability', category: 'communication' }),
+        plugin({ id: '@moonweaveai/orsus-experimental-git-profile', name: 'Git', group: 'bundle', category: 'development', on: false }),
         plugin({ id: '@moonweaveai/orsus-experimental-messages-profile', name: 'Messages', group: 'bundle', category: 'communication', on: false }),
         plugin({ id: '@moonweaveai/orsus-tools', name: 'Core Tools Runtime', group: 'runtime', readOnly: true }),
       ],
@@ -658,15 +660,14 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
         commands={commands as never}
       />,
     )
-    expect(screen.getByRole('heading', { name: 'Messages' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: en.settings }))
-    expect(screen.getByText(/\/api\/automations\/onebot/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Git' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
-    // Raw runtime plumbing and dedicated Feeds capability are never duplicated in Plugins.
+    // Raw runtime plumbing, dedicated Feeds capability, and retired WeChat/QQ Messages bundle are never duplicated in Plugins.
     expect(screen.queryByText('Core Tools Runtime')).toBeNull()
-    expect(screen.getByText('Messages')).toBeTruthy()
+    expect(screen.queryByText('Messages')).toBeNull()
+    expect(screen.getByText('Git')).toBeTruthy()
     pickFilter(en['dir.filter.kind'], en['dir.tab.plugins'])
-    expect(screen.getByText('Messages')).toBeTruthy()
+    expect(screen.getByText('Git')).toBeTruthy()
     pickFilter(en.enabled)
     expect(screen.getByRole('button', { name: en.channelsFeeds })).toBeTruthy()
     pickFilter(en.enabled)
@@ -1463,11 +1464,11 @@ describe('Installing from the marketplace', () => {
     fireEvent.click(screen.getByRole('button', { name: hinted(en.connect) }))
     const dialog = screen.getByRole('dialog', { name: t('connect.title', { name: 'Linear' }) })
     expect(within(dialog).getByLabelText<HTMLInputElement>(en.connectorUrl).value).toBe('https://mcp.linear.app/mcp')
-    const methods = within(dialog).getByRole('tablist', { name: en['connect.method'] })
-    expect(within(methods).getByRole('tab', { name: en.connectorOauth }).getAttribute('aria-selected')).toBe('true')
-    fireEvent.click(within(methods).getByRole('tab', { name: en.connectorApiKey }))
-    expect(within(methods).getByRole('tab', { name: en.connectorApiKey }).getAttribute('aria-selected')).toBe('true')
-    expect(within(dialog).getByLabelText(en.connectorApiKey)).toBeTruthy()
+    const methods = within(dialog).getByRole('radiogroup', { name: en['connect.method'] })
+    expect(within(methods).getByRole<HTMLInputElement>('radio', { name: en.connectorOauth }).checked).toBe(true)
+    fireEvent.click(within(methods).getByRole('radio', { name: en.connectorApiKey }))
+    expect(within(methods).getByRole<HTMLInputElement>('radio', { name: en.connectorApiKey }).checked).toBe(true)
+    expect(within(dialog).getByLabelText(en.connectorApiKey, { selector: '#connect-mcp-token' })).toBeTruthy()
   })
 
   it('narrows the marketplace to one kind', async () => {
@@ -1508,7 +1509,7 @@ describe('Installing from the marketplace', () => {
 describe('Plugin and connector page actions', () => {
   const page = (item: PluginEntity, extra: Partial<Parameters<typeof PluginPage>[0]> = {}) => {
     const actions = { onEnable: vi.fn(), onReauth: vi.fn() }
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={item} backLabel={en.backToCustomize} onBack={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} {...actions} {...extra} />)
+    render(<PluginPage t={t} model={model()} item={item} backLabel={en.backToCustomize} onBack={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} {...actions} {...extra} />)
     return actions
   }
 
@@ -1606,7 +1607,7 @@ describe('Connector test results and missing plugin details', () => {
   })
 
   it('shows only the error code when the plugin error carries no detail', () => {
-    render(<PluginPage onHookSecret={vi.fn()} t={t} model={model()} item={plugin({ error: 'operation-error' })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
+    render(<PluginPage t={t} model={model()} item={plugin({ error: 'operation-error' })} backLabel={en.backToCustomize} onBack={vi.fn()} onEnable={vi.fn()} onInstall={vi.fn()} onRemove={vi.fn()} />)
     const alert = screen.getByRole('alert')
     expect(within(alert).getByText(t('pluginErrorCode', { code: 'operation-error' })).textContent).toBe('Code: operation-error')
     expect(alert.querySelectorAll('svg')).toHaveLength(2)

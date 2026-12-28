@@ -23,7 +23,12 @@ import {
   decodeOneBotMessage, decodeSlackMessage, decodeTeamsMessage, decodeTelegramMessage, decodeWechatHookMessage,
   decodeWecomKfMessage, directoryDigest, parseTimestampMs, readChatWebhook,
 } from './messaging-protocol.ts'
+import {
+  buildQqBotMessagePayload, probeLocalOneBotUrl, qqBotRoute, QqBotGatewaySupervisor, QqBotTokenCache, QqReplySequence,
+  recallQqBotMessage, sendQqBotMedia,
+} from './qqbot-v2.ts'
 import { watchPosition } from './watch-position.ts'
+import { WechatSendLimit } from './send-limit.ts'
 
 const id = z.string().min(1)
 const target = z.string().regex(/^[\w:@.+=-]{1,256}$/u)
@@ -216,6 +221,13 @@ function multiChatPoll(options: {
   }
 }
 
+/** Effect-scoped services of the QQ and WeChat apps. */
+export interface ChatRuntimeServices {
+  readonly qqTokenCache?: QqBotTokenCache
+  readonly qqGateway?: QqBotGatewaySupervisor
+  readonly wechatSendLimit?: WechatSendLimit
+}
+
 /* -------------------------------------------------------------------------- */
 /*  1. WeChat — Local DB (SQLCipher/WCDB4) + WeChat Hook PC + Official Acct   */
 /* -------------------------------------------------------------------------- */
@@ -285,7 +297,7 @@ function extractHookList(raw: unknown): readonly Record<string, unknown>[] {
   return []
 }
 
-function buildWechatApp(hostOf: LocalMessageHostResolver): AppDefinition {
+function buildWechatApp(hostOf: LocalMessageHostResolver, sendLimit: WechatSendLimit): AppDefinition {
   async function localWechatContacts(
     context: AppContext, kind: 'friend' | 'group', search: string | undefined, row: (contact: LocalWechatContact) => JsonValue,
   ): Promise<OperationResult> {
@@ -300,21 +312,21 @@ function buildWechatApp(hostOf: LocalMessageHostResolver): AppDefinition {
 
   const localDbAuth: AuthMethod = {
     id: 'local-db',
-    label: { en: 'Local WeChat DB (Recommended)', zh: '本地微信数据库（推荐）' },
+    label: { en: 'WeChat on this Mac (read only)', zh: '读取本机微信（仅 macOS 桌面版）' },
     kind: 'fields',
     fields: [
       field('localAccount', 'Local WeChat account ID (optional — auto-detect)', '本地微信账号 ID（留空自动发现）', { required: false, placeholder: 'wxid_... (optional)' }),
     ],
     help: {
       en: [
-        '1. Sign in to desktop WeChat on this computer.',
-        '2. Orsus automatically reads your local WeChat database in real time — full message history (text, image, voice, video, file), group names, group members, and friend names without needing an Official Account token.',
-        '3. On Windows/Linux or to enable automated outbound sending (text, image, file, voice, pat), switch to the "WeChat Hook PC Bridge" tab.',
+        '1. Sign in to WeChat on this Mac.',
+        '2. In the Orsus desktop app, choose the account Orsus finds. Orsus then reads its messages, groups, and friends on this computer. It cannot send.',
+        '3. Windows and Linux cannot read the local WeChat yet. Sending needs a WeChat bridge of another author.',
       ].join('\n'),
       zh: [
-        '1. 在本机登录桌面版微信。',
-        '2. Orsus 将通过本地微信数据库实时读取全部消息（文字、图片、语音、视频、文件）、群聊名称、群成员与好友备注/昵称，无需公众号 Token。',
-        '3. 若在 Windows/Linux 使用，或需要自动发送消息/图片/文件/拍一拍，请切换到「WeChat Hook 本地桥接」标签。',
+        '1. 在这台 Mac 上登录微信。',
+        '2. 在 Orsus 桌面版中选择找到的账号，Orsus 就能在本机读取它的消息、群聊和好友，但不能发送。',
+        '3. Windows 和 Linux 暂时不能读取本机微信。要发送消息，需要第三方开发的微信桥接。',
       ].join('\n'),
     },
     authorize: request => request,
@@ -680,6 +692,7 @@ function buildWechatApp(hostOf: LocalMessageHostResolver): AppDefinition {
           },
         )
       }
+      sendLimit.take(context.connection.id, chat, 'text')
       const raw = await hookRequest(context, [
         {
           method: 'POST',
@@ -720,6 +733,7 @@ function buildWechatApp(hostOf: LocalMessageHostResolver): AppDefinition {
       if (mode !== 'hook') {
         throw new IntegrationError('Sending WeChat images, files, or voice requires WeChat Hook PC Bridge.', 'INTEGRATION_NOT_ALLOWED')
       }
+      sendLimit.take(context.connection.id, chat, 'other')
       const endpoint = mediaType === 'image' ? 'SendImgMsg' : mediaType === 'voice' ? 'SendVoiceMsg' : 'SendFileMsg'
       const raw = await hookRequest(context, [
         { method: 'POST', path: endpoint, json: { wxid: chat, toWxid: chat, path: pathOrUrl, filePath: pathOrUrl, url: pathOrUrl } },
@@ -745,6 +759,7 @@ function buildWechatApp(hostOf: LocalMessageHostResolver): AppDefinition {
       if (mode !== 'hook') {
         throw new IntegrationError('WeChat pat requires WeChat Hook PC Bridge.', 'INTEGRATION_NOT_ALLOWED')
       }
+      sendLimit.take(context.connection.id, chat, 'other')
       await hookRequest(context, [
         { method: 'POST', path: 'SendPatMsg', json: { chatroomId: chat, roomid: chat, wxid: user, pattedUser: user } },
       ])
@@ -964,14 +979,6 @@ function detectQqMode(context: AppContext): QqMode {
   return 'onebot'
 }
 
-async function qqBotToken(context: AppContext): Promise<{ readonly authorization: string; readonly 'x-union-appid': string }> {
-  const appId = required(context, 'appId')
-  const token = await context.http.json(z.object({ access_token: id }), {
-    path: 'app/getAppAccessToken', method: 'POST', json: { appId, clientSecret: required(context, 'appSecret') },
-  })
-  return { authorization: 'QQBot ' + token.access_token, 'x-union-appid': appId }
-}
-
 const onebotEnvelope = z.object({
   status: z.string().optional(),
   retcode: z.number().optional(),
@@ -999,7 +1006,52 @@ function parseNumericQqId(raw: string): number {
   return num
 }
 
-function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
+function buildQqApp(
+  hostOf: LocalMessageHostResolver,
+  qqTokenCache: QqBotTokenCache,
+  qqGateway: QqBotGatewaySupervisor,
+): AppDefinition {
+  const qqBotHeaders = (context: AppContext) => qqTokenCache.getHeaders(context)
+  const replies = new QqReplySequence()
+  const reply = (messageId: string) => ({ messageId, seq: replies.next(messageId) })
+
+  const officialBotAuth: AuthMethod = {
+    id: 'bot',
+    label: { en: 'QQ Official Bot (Recommended)', zh: 'QQ 官方机器人（推荐）' },
+    kind: 'fields',
+    fields: [
+      field('appId', 'AppID', 'AppID'),
+      field('appSecret', 'AppSecret', '应用密钥 AppSecret', { kind: 'secret' }),
+    ],
+    help: {
+      en: [
+        '1. Open q.qq.com, pick your bot, and copy its AppID and AppSecret from the development settings.',
+        '2. Turn on "Watch for changes" on the app page to receive messages. Orsus keeps a connection to QQ open while it runs; no public address is needed.',
+        '3. QQ limits how often a bot may write and reply, and recall works for two minutes.',
+      ].join('\n'),
+      zh: [
+        '1. 打开 QQ 开放平台（q.qq.com），在机器人的开发设置里复制 AppID 和 AppSecret。',
+        '2. 在应用页面打开「关注新消息」才能收到消息。Orsus 运行时保持与 QQ 的连接，不需要公网地址。',
+        '3. QQ 限制机器人发送和回复的次数，撤回只在两分钟内有效。',
+      ].join('\n'),
+    },
+    authorize: request => request,
+  }
+
+  const localQqAuth: AuthMethod = {
+    id: 'local-qq',
+    label: { en: 'QQ on this computer (read only)', zh: '读取本机 QQ（只读）' },
+    kind: 'fields',
+    fields: [
+      field('localQqAccount', 'QQ number filter (optional)', 'QQ 号筛选（留空读取全部）', { required: false, placeholder: '123456789' }),
+    ],
+    help: {
+      en: 'Reads the group chats, friend chats, and history that the local QQ bridge of Orsus collects. It cannot send. The ready-made bridge with QR sign-in exists only in the desktop app on Apple silicon Macs; other systems need the bridge set up in the settings.',
+      zh: '读取 Orsus 本地 QQ 桥接收集到的群聊、好友和历史消息，不能发送。现成的扫码桥接只在 Apple 芯片 Mac 的桌面版里提供，其他系统需要先在设置中配置。',
+    },
+    authorize: request => request,
+  }
+
   const onebotAuth: AuthMethod = {
     id: 'onebot',
     label: { en: 'OneBot v11 Bridge', zh: 'OneBot v11 本地桥接' },
@@ -1010,20 +1062,14 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
     ],
     help: {
       en: [
-        'Works with NapCatQQ, LLOneBot and Lagrange.OneBot:',
-        '1. Install NapCatQQ, LLOneBot, or Lagrange.OneBot alongside desktop QQ and enable its OneBot v11 HTTP server (default http://127.0.0.1:3000).',
-        '2. Paste the HTTP Access Token if you configured one (otherwise leave empty).',
-        '3. Optional zero-latency push: add Orsus\'s Webhook URL to OneBot HTTP POST reporting with the webhook secret.',
-        '4. Automatically refreshes all QQ group names, friend names, group members, full chat history, every message type (text, image, voice, video, file, reply, sticker, card, forward, poke), and supports proactive auto-send.',
-        'These bridges are programs of other authors; Orsus neither ships nor checks them. QQ may restrict accounts that use them, so decide for yourself. The official bot works without them.',
+        '1. Run NapCatQQ, LLOneBot, or Lagrange.OneBot next to desktop QQ and turn on its OneBot v11 HTTP server.',
+        '2. Enter its access token if you set one.',
+        'These programs are made by others; Orsus neither ships nor checks them. QQ may restrict accounts that use them.',
       ].join('\n'),
       zh: [
-        '支持 NapCatQQ、LLOneBot 和 Lagrange.OneBot：',
-        '1. 在本机运行 NapCatQQ、LLOneBot 或 Lagrange.OneBot，并开启 OneBot v11 HTTP 服务（默认 http://127.0.0.1:3000）。',
-        '2. 如设置了 HTTP Access Token 请填写下方密钥，未设置可留空。',
-        '3. 可选实时推送：在 OneBot 的 HTTP POST 上报中填入 Orsus 推送地址与连接密钥，可毫秒级接收全类型消息与戳一戳。',
-        '4. 自动实时同步全部 QQ 群名称、好友备注/昵称、群成员、完整历史消息及图片/语音/视频/文件/表情/合并转发/卡片，并支持主动自动发送。',
-        '这类桥接由第三方开发，Orsus 不提供也未检验这些程序。QQ 可能限制使用它们的账号，请自行判断；官方机器人方式无需安装它们。',
+        '1. 在本机运行 NapCatQQ、LLOneBot 或 Lagrange.OneBot，并开启它的 OneBot v11 HTTP 服务。',
+        '2. 如果设置了访问密钥，填在下面。',
+        '这些程序由第三方开发，Orsus 不提供也未检验。QQ 可能限制使用它们的账号。',
       ].join('\n'),
     },
     authorize(request, values) {
@@ -1033,47 +1079,10 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
     },
   }
 
-  const localQqAuth: AuthMethod = {
-    id: 'local-qq',
-    label: { en: 'Local QQ Capture Bridge', zh: '本地 QQ 采集桥接' },
-    kind: 'fields',
-    fields: [
-      field('localQqAccount', 'QQ number filter (optional)', 'QQ 号筛选（留空读取全部）', { required: false, placeholder: '123456789' }),
-    ],
-    help: {
-      en: 'Reads real-time QQ group chats, friend chats, and complete message history already captured by Orsus\'s local QQ runtime bridge. Switch to OneBot v11 to also send messages automatically.',
-      zh: '直接读取 Orsus 本地 QQ 桥接采集到的全部实时消息、历史记录、群聊与好友名称。如需自动发送消息请使用「OneBot v11 本地桥接」。',
-    },
-    authorize: request => request,
-  }
-
-  const officialBotAuth: AuthMethod = {
-    id: 'bot',
-    label: { en: 'QQ Official Bot', zh: 'QQ 官方机器人' },
-    kind: 'fields',
-    fields: [
-      field('appId', 'AppID', 'AppID'),
-      field('appSecret', 'AppSecret', '应用密钥 AppSecret', { kind: 'secret' }),
-    ],
-    help: {
-      en: [
-        '1. Open QQ Open Platform (q.qq.com) -> Bot -> Development Settings -> copy AppID and AppSecret.',
-        '2. Set the server URL above to https://api.bot.qq.com.',
-        '3. Configure IP whitelist and set Orsus\'s Webhook URL as your callback address.',
-      ].join('\n'),
-      zh: [
-        '1. 登录 QQ 开放平台（q.qq.com）-> 机器人 -> 开发设置，复制 AppID 与 AppSecret。',
-        '2. 将上方服务器地址改为 https://api.bot.qq.com。',
-        '3. 配置 IP 白名单并将 Orsus 推送地址填入事件回调。',
-      ].join('\n'),
-    },
-    authorize: request => request,
-  }
-
   async function checkQq(context: AppContext): Promise<string> {
     const mode = detectQqMode(context)
     if (mode === 'bot') {
-      await qqBotToken(context)
+      await qqBotHeaders(context)
       return required(context, 'appId')
     }
     if (mode === 'local-qq') {
@@ -1081,11 +1090,32 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
       const acct = context.secret('localQqAccount')?.trim()
       return acct ? `QQ ${acct}` : `Local QQ (${convs.length} chats)`
     }
-    const data = asRecord(await onebotCall(context, 'get_login_info'))
-    const uid = asStr(data?.['user_id'])
-    const nick = asStr(data?.['nickname'])
-    if (uid === '' && nick === '') throw new IntegrationError('Invalid OneBot get_login_info answer', 'INTEGRATION_BAD_ANSWER')
-    return nick !== '' && uid !== '' ? `${nick} (${uid})` : (uid || nick)
+    try {
+      const data = asRecord(await onebotCall(context, 'get_login_info'))
+      const uid = asStr(data?.['user_id'])
+      const nick = asStr(data?.['nickname'])
+      if (uid === '' && nick === '') throw new IntegrationError('Invalid OneBot get_login_info answer', 'INTEGRATION_BAD_ANSWER')
+      return nick !== '' && uid !== '' ? `${nick} (${uid})` : (uid || nick)
+    } catch (error: unknown) {
+      if (context.connection.baseUrl.startsWith('http://127.0.0.1:')) {
+        const discovered = await probeLocalOneBotUrl(context.connection.baseUrl, context.signal)
+        if (discovered !== undefined && discovered !== context.connection.baseUrl.replace(/\/+$/u, '')) {
+          throw new IntegrationError(
+            `OneBot was not reachable at ${context.connection.baseUrl}, but a bridge responded at ${discovered}.`,
+            'INTEGRATION_FAILED',
+            {
+              problem: 'unreachable',
+              cause: error,
+              local: {
+                en: `No OneBot server answered at ${context.connection.baseUrl}, but one was detected at ${discovered}. Update the server address to ${discovered} and retry.`,
+                zh: `在 ${context.connection.baseUrl} 未连接到 OneBot，但在 ${discovered} 检测到正在运行的本地桥接，请将地址改为 ${discovered} 后重试。`,
+              },
+            },
+          )
+        }
+      }
+      throw error
+    }
   }
 
   async function listOnebotGroups(context: AppContext): Promise<{
@@ -1194,7 +1224,25 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
         const groups = convs.filter(c => c.kind === 'group').map(c => ({ id: c.id, groupId: c.id.replace(/^qq:group:/u, ''), name: c.name, memberCount: 0 }))
         return { data: groups.slice(0, context.maxItems) }
       }
-      return { data: [] }
+      try {
+        const headers = await qqBotHeaders(context)
+        const guilds = await context.http.json(
+          z.array(z.object({ id, name: z.string(), member_count: z.number().optional() })),
+          { path: 'users/@me/guilds', headers },
+        )
+        return {
+          data: guilds.slice(0, context.maxItems).map(g => ({
+            id: `guild:${g.id}`,
+            groupId: g.id,
+            name: g.name,
+            memberCount: g.member_count ?? 0,
+          })),
+        }
+      } catch (error: unknown) {
+        // A bot without the guild permission still works in groups and private chats.
+        if (error instanceof IntegrationError && (error.problem === 'forbidden' || error.problem === 'rejected')) return { data: [] }
+        throw error
+      }
     },
   })
 
@@ -1259,35 +1307,59 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
         const rows = await listLocalQqMessages(hostOf(), chat, context.secret('localQqAccount'), context.maxItems)
         return { data: rows.slice(0, context.maxItems) }
       }
-      return { data: [] }
+      if (qqGateway.status(context.connection.id) === undefined) {
+        throw new IntegrationError('A QQ bot only sees messages that arrive while it is watched.', 'INTEGRATION_NOT_ALLOWED', {
+          local: {
+            en: 'A QQ bot keeps no history. Turn on "Watch for changes"; messages arriving from then on appear here.',
+            zh: 'QQ 机器人读不到历史消息。请打开「关注新消息」，之后收到的消息会显示在这里。',
+          },
+        })
+      }
+      const recent = qqGateway.listRecentMessages(context.connection.id, chat, context.maxItems)
+      return {
+        data: recent.map(row => ({
+          id: row.id,
+          author: row.authorName ?? row.author,
+          text: row.text,
+          messageType: row.messageType,
+          at: row.isoAt,
+          ...(row.quotedMessageId === undefined ? {} : { quotedMessageId: row.quotedMessageId }),
+        })),
+      }
     },
   })
 
   const sendMessageOp = operation({
     id: 'messages.send',
     title: { en: 'Send QQ message', zh: '发送 QQ 消息' },
-    description: 'Proactively send a QQ group (`group:<id>`) or private (`private:<id>`) message via OneBot v11, or send via Official Bot.',
+    description: 'Proactively send a QQ group (`group:<id>`) or private (`private:<id>`) message via QQ Official Bot v2 (text or Markdown) or OneBot v11.',
     effect: 'send',
     input: z.strictObject({
       chat: target.describe('group:<id>, private:<id>, QQ number, or Official Bot openid'),
       text: z.string().min(1).max(4000).regex(/\S/u),
-      messageId: id.max(512).regex(/^\S+$/u).optional().describe('Optional original message ID for reply'),
+      messageId: id.max(512).regex(/^\S+$/u).optional().describe('Optional original message ID for passive reply'),
+      referenceMessageId: id.max(512).regex(/^\S+$/u).optional().describe('Optional quoted message ID'),
+      markdown: z.boolean().optional().describe('Send using QQ Bot v2 Markdown format (msg_type: 2)'),
     }),
     preview: ({ chat, text }) => `QQ · ${chat}\n\n${text}`,
-    async run(context, { chat, text, messageId }) {
+    async run(context, { chat, text, messageId, referenceMessageId, markdown }) {
       const mode = detectQqMode(context)
       if (mode === 'local-qq') {
-        throw new IntegrationError('Local QQ capture mode is read-only. Switch to OneBot v11 Bridge to send QQ messages.', 'INTEGRATION_NOT_ALLOWED')
+        throw new IntegrationError('Local QQ capture mode is read-only. Switch to QQ Official Bot v2 or OneBot v11 Bridge to send QQ messages.', 'INTEGRATION_NOT_ALLOWED')
       }
       if (mode === 'bot') {
-        const isGroup = chat.startsWith('group:')
-        const cleanChat = chat.replace(/^group:/u, '')
+        const route = qqBotRoute(chat)
         const receipt = await context.http.json(z.object({ id }), {
-          headers: await qqBotToken(context),
+          headers: await qqBotHeaders(context),
           method: 'POST',
-          path: isGroup ? 'v2/groups/{chat}/messages' : 'v2/users/{chat}/messages',
-          params: { chat: cleanChat },
-          json: { ...(messageId ? { msg_id: messageId, msg_seq: 1 } : {}), msg_type: 0, content: text },
+          path: route.path,
+          params: { chat: route.id },
+          json: buildQqBotMessagePayload(route, {
+            text,
+            ...(markdown === undefined ? {} : { markdown }),
+            ...(messageId === undefined ? {} : { reply: reply(messageId) }),
+            ...(referenceMessageId === undefined ? {} : { referenceMessageId }),
+          }),
         })
         return { data: { chat, receipt: receipt.id } }
       }
@@ -1300,6 +1372,79 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
         isGroup ? { group_id: numericId, message: body } : { user_id: numericId, message: body },
       ))
       return { data: { chat, receipt: asStr(data?.['message_id']) || 'sent' } }
+    },
+  })
+
+  const sendMediaOp = operation({
+    id: 'messages.media',
+    title: { en: 'Send QQ image, voice, video or file', zh: '发送 QQ 图片/语音/视频/文件' },
+    description: 'Upload and send rich media to a QQ user or group via Official Bot v2 or OneBot v11.',
+    effect: 'send',
+    input: z.strictObject({
+      chat: target.describe('group:<id>, private:<id>, or Official Bot openid'),
+      mediaType: z.enum(['image', 'video', 'voice', 'file']),
+      url: z.url({ protocol: /^https?$/u }).max(2048).describe('Web address of the file'),
+      caption: z.string().max(1000).optional(),
+      messageId: id.max(512).regex(/^\S+$/u).optional(),
+    }),
+    preview: ({ chat, mediaType, url }) => `QQ (${mediaType}) · ${chat}\n\n${url}`,
+    async run(context, { chat, mediaType, url, caption, messageId }) {
+      const mode = detectQqMode(context)
+      if (mode === 'local-qq') {
+        throw new IntegrationError('Local QQ capture mode is read-only.', 'INTEGRATION_NOT_ALLOWED')
+      }
+      const isGroup = chat.startsWith('group:') || chat.startsWith('qq:group:')
+      if (mode === 'bot') {
+        const receipt = await sendQqBotMedia(context, await qqBotHeaders(context), {
+          chat,
+          mediaType,
+          url,
+          ...(caption === undefined ? {} : { caption }),
+          ...(messageId === undefined ? {} : { reply: reply(messageId) }),
+        })
+        return { data: { chat, mediaType, receipt } }
+      }
+      const numericId = parseNumericQqId(chat)
+      const cqKind = mediaType === 'voice' ? 'record' : mediaType
+      // Message segments, unlike CQ text, cannot be extended by the content of the address or the caption.
+      const body: JsonValue[] = [
+        { type: cqKind, data: { file: url } },
+        ...(caption === undefined ? [] : [{ type: 'text', data: { text: caption } }]),
+      ]
+      const data = asRecord(await onebotCall(
+        context,
+        isGroup ? 'send_group_msg' : 'send_private_msg',
+        isGroup ? { group_id: numericId, message: body } : { user_id: numericId, message: body },
+      ))
+      return { data: { chat, mediaType, receipt: asStr(data?.['message_id']) || 'sent' } }
+    },
+  })
+
+  const recallOp = operation({
+    id: 'messages.recall',
+    title: { en: 'Recall QQ message', zh: '撤回 QQ 消息' },
+    description: 'Recall a recently sent QQ message within the platform 2-minute recall window via Official Bot v2 or OneBot v11.',
+    effect: 'delete',
+    input: z.strictObject({
+      chat: target.describe('group:<id>, private:<id>, or Official Bot openid'),
+      messageId: id.max(512).regex(/^\S+$/u),
+    }),
+    preview: ({ chat, messageId }) => `QQ recall · ${chat} · #${messageId}`,
+    async run(context, { chat, messageId }) {
+      const mode = detectQqMode(context)
+      if (mode === 'local-qq') {
+        throw new IntegrationError('Local QQ capture mode is read-only.', 'INTEGRATION_NOT_ALLOWED')
+      }
+      if (mode === 'bot') {
+        await recallQqBotMessage(context, await qqBotHeaders(context), {
+          chat,
+          messageId,
+        })
+        return { data: { chat, messageId, recalled: true } }
+      }
+      const numericMsgId = Number(messageId)
+      await onebotCall(context, 'delete_msg', { message_id: Number.isSafeInteger(numericMsgId) ? numericMsgId : messageId })
+      return { data: { chat, messageId, recalled: true } }
     },
   })
 
@@ -1324,11 +1469,11 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
           return { data: { chat, receipt: asStr(data?.['message_id']) || 'sent' } }
         }
         const receipt = await context.http.json(z.object({ id }), {
-          headers: await qqBotToken(context),
+          headers: await qqBotHeaders(context),
           method: 'POST',
           path: group ? 'v2/groups/{chat}/messages' : 'v2/users/{chat}/messages',
           params: { chat },
-          json: { msg_id: messageId, msg_seq: 1, msg_type: 0, content: text },
+          json: buildQqBotMessagePayload(qqBotRoute(`${group ? 'group' : 'private'}:${chat}`), { text, reply: reply(messageId) }),
         })
         return { data: { chat, receipt: receipt.id } }
       },
@@ -1346,7 +1491,19 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
     }),
     async poll(context, cursor) {
       const mode = detectQqMode(context)
-      if (mode === 'bot') return { events: [], cursor: cursor ?? '' }
+      if (mode === 'bot') {
+        await qqGateway.ensureStarted(context, () => qqBotHeaders(context))
+        const failed = qqGateway.failure(context.connection.id)
+        if (failed !== undefined) {
+          // A fresh token and gateway are tried at the next poll.
+          if (failed.problem === 'signed-out') qqTokenCache.clear(context.connection.id)
+          if (failed.problem !== 'unreachable') qqGateway.stop(context.connection.id)
+          throw failed
+        }
+        const eventsFromGw = qqGateway.drainEvents(context.connection.id)
+        const gwState = qqGateway.status(context.connection.id)
+        return { events: eventsFromGw, cursor: gwState?.seq === null || gwState?.seq === undefined ? (cursor ?? '') : String(gwState.seq) }
+      }
 
       if (mode === 'local-qq') {
         const convs = await listLocalQqConversations(hostOf(), context.secret('localQqAccount'), 80)
@@ -1453,9 +1610,12 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
       en: 'OneBot v11 (NapCat/LLOneBot/Lagrange), local QQ bridge & Official Bot — live messages, history, groups & friends',
       zh: '支持 OneBot v11（NapCat/LLOneBot/Lagrange）、本地 QQ 桥接与官方机器人：实时消息、完整历史、群聊与好友名单',
     },
-    server: { kind: 'fixed', url: 'http://127.0.0.1:3000', editable: true },
-    auth: [onebotAuth, localQqAuth, officialBotAuth],
-    operations: [accountOp, groupsOp, contactsOp, groupMembersOp, messagesOp, sendMessageOp, qqReplyOp(false), qqReplyOp(true)],
+    server: { kind: 'fixed', url: 'https://api.sgroup.qq.com', editable: true },
+    auth: [officialBotAuth, localQqAuth, onebotAuth],
+    operations: [
+      accountOp, groupsOp, contactsOp, groupMembersOp, messagesOp, sendMessageOp, sendMediaOp, recallOp,
+      qqReplyOp(false), qqReplyOp(true),
+    ],
     events,
     presentation: {
       accent: '#12b7f5',
@@ -1473,6 +1633,7 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
       },
       drafts: {
         'messages.send': { kind: 'message', to: ['chat'], text: 'text' },
+        'messages.media': { kind: 'message', to: ['chat'], text: 'url' },
         'messages.reply': { kind: 'message', to: ['chat'], text: 'text' },
         'messages.group': { kind: 'message', to: ['chat'], text: 'text' },
       },
@@ -1482,7 +1643,7 @@ function buildQqApp(hostOf: LocalMessageHostResolver): AppDefinition {
       { en: 'Read the latest 30 messages in QQ group 123456', zh: '读取 QQ 群 123456 最近 30 条完整历史消息' },
       { en: 'Send an update to QQ group group:123456', zh: '向 QQ 群 group:123456 发送项目进展通知' },
     ],
-    tested: 'OneBot v11 HTTP fixtures, local QQ bridge & QQ Official Bot fixtures',
+    tested: 'QQ Official Bot, OneBot v11, and local QQ bridge fixtures; not tried with a real account',
     async check(context) {
       return { account: await checkQq(context) }
     },
@@ -2814,14 +2975,22 @@ function buildDingtalkApp(): AppDefinition {
 }
 
 /**
- * Create the nine core chat service definitions wired to the Host's optional local WeChat/QQ runtime bridge.
+ * Create the nine core chat service definitions wired to the Host's optional local WeChat/QQ runtime bridge
+ * and effect-scoped WeChat/QQ automation services.
  * @param host - lazy resolver returning the mounted Host local message runtime and WeChat onboarding provider.
+ * @param runtime - optional effect-scoped token cache, QQ WebSocket gateway supervisor, and WeChat rate guard.
  * @returns core chat `AppDefinition` entries (`qq`, `wechat`, `wecom`, `slack`, `telegram`, `discord`, `feishu`, `teams`, `dingtalk`).
  */
-export function createChatApps(host: LocalMessageHostResolver = EMPTY_HOST): readonly AppDefinition[] {
+export function createChatApps(
+  host: LocalMessageHostResolver = EMPTY_HOST,
+  runtime: ChatRuntimeServices = {},
+): readonly AppDefinition[] {
+  const qqTokenCache = runtime.qqTokenCache ?? new QqBotTokenCache()
+  const qqGateway = runtime.qqGateway ?? new QqBotGatewaySupervisor()
+  const wechatSendLimit = runtime.wechatSendLimit ?? new WechatSendLimit()
   return [
-    buildQqApp(host),
-    buildWechatApp(host),
+    buildQqApp(host, qqTokenCache, qqGateway),
+    buildWechatApp(host, wechatSendLimit),
     buildWecomApp(),
     buildSlackApp(),
     buildTelegramApp(),

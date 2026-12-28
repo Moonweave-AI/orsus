@@ -29,6 +29,26 @@ const ISSUE_KEYS: Record<DraftIssue, ConnectorsLocaleKey> = {
   name: 'issueName', command: 'issueCommand', url: 'issueUrl', redirect: 'issueRedirect',
 }
 
+const RAW_ERROR_RULES: readonly (readonly [RegExp, ConnectorsLocaleKey])[] = [
+  [/\[ORSUS_MCP_NO_PYTHON\]|no\s+python|python3?['"`]?\s+not\s+found/i, 'errNoPython'],
+  [/\[ORSUS_MCP_NO_UV\]|uvx?['"`]?\s+not\s+found|missing\s+uv\b/i, 'errNoUv'],
+  [/\[ORSUS_MCP_PROXY_ERROR\]|127\.0\.0\.1:7890|socksio|socks5?h?:\/\/|proxy\s+(?:error|refused|unreachable|connect)/i, 'errProxy'],
+  [/UND_ERR_(?:SOCKET|CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT)|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch\s+failed|socket\s+hang\s+up/i, 'errUnreachable'],
+  [/\bENOENT\b|\bEACCES\b|\bEPERM\b/i, 'errProgramMissing'],
+]
+
+const LOOKS_RAW_ERROR = /\[[A-Z0-9_]{5,}\]|UND_ERR_|ECONN|ENOTFOUND|ETIMEDOUT|ENOENT|\bat\s+\S+:\d+:\d+|TypeError:/
+
+function plainConnectorError(t: Translate, raw: string): string {
+  const trimmed = raw.trim()
+  if (trimmed === '') return ''
+  for (const [pattern, key] of RAW_ERROR_RULES) {
+    if (pattern.test(trimmed)) return t(key)
+  }
+  const firstLine = trimmed.split(/\r?\n/, 1)[0]?.trim() ?? ''
+  return LOOKS_RAW_ERROR.test(trimmed) ? t('errUnreachable') : firstLine
+}
+
 /** One server's connection, sign-in and result line, with its actions. */
 function ServerRow({ server, face, state, t, confirm, awaiting, onSignIn }: {
   readonly server: McpServerView
@@ -55,7 +75,7 @@ function ServerRow({ server, face, state, t, confirm, awaiting, onSignIn }: {
         {connection === undefined || connection.failedAttempts === 0 ? null
           : <span className={css.meta}>{fill(t('attempts'), { count: connection.failedAttempts, max: connection.maxAttempts })}</span>}
       </div>
-      {connection?.lastError === undefined ? null : <p className={css.error}>{connection.lastError}</p>}
+      {connection?.lastError === undefined ? null : <p className={css.error}>{plainConnectorError(t, connection.lastError)}</p>}
       {oauth === undefined ? null : (
         <p className={css.meta}>
           {oauth.signedIn ? t('signedIn') : t('signedOut')}
@@ -170,12 +190,12 @@ function AddDialog({ face, t, onClose }: { readonly face: Actions; readonly t: T
   }
   const busy = testing || adding
   let testLine: ReactNode = null
-  if (test?.kind === 'refused') testLine = <ErrorBar onDismiss={() => { setTest(undefined) }}>{fill(t('testRefused'), { error: test.message })}</ErrorBar>
+  if (test?.kind === 'refused') testLine = <ErrorBar onDismiss={() => { setTest(undefined) }}>{fill(t('testRefused'), { error: plainConnectorError(t, test.message) })}</ErrorBar>
   else if (test?.result.ok === true) {
     testLine = <p className={css.ok} role="status">{fill(t('testPassed'), { count: test.result.tools.length, ms: test.result.durationMs })}</p>
   } else if (test !== undefined) {
     const { error } = test.result as { error: string }
-    testLine = <ErrorBar onDismiss={() => { setTest(undefined) }}>{fill(t('testFailed'), { error })}</ErrorBar>
+    testLine = <ErrorBar onDismiss={() => { setTest(undefined) }}>{fill(t('testFailed'), { error: plainConnectorError(t, error) })}</ErrorBar>
   }
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} title={t('addTitle')} closeLabel={t('close')} description={t('addDescription')}

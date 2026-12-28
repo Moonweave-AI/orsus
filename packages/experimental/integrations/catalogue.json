@@ -4318,5 +4318,21 @@
     "upstream": "https://api.nasa.gov/",
     "mark": "nasa",
     "app": "nasa"
+  },
+  {
+    "id": "D064",
+    "name": "Google Colab",
+    "family": "ai",
+    "admission": "account",
+    "priority": "P1",
+    "summary": {
+      "en": "Run Python on Google's CPUs, GPUs and TPUs with your own account.",
+      "zh": "用自己的账号在 Google 的 CPU、GPU 和 TPU 上运行 Python。"
+    },
+    "license": "Proprietary service; official command line tool is Apache-2.0",
+    "cost": "own-account",
+    "upstream": "https://github.com/googlecolab/google-colab-cli",
+    "app": "colab",
+    "mark": "colab"
   }
 ]

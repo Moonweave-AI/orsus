@@ -46,7 +46,7 @@
 
 /* One row per extension, separated by hairlines. */
 .shelfGrid { display: flex; flex-direction: column; margin-inline: -8px; }
-.shelfCard { display: flex; align-items: center; gap: 16px; min-height: 52px; box-sizing: border-box; padding: 8px; border-block-start: var(--dsw-border-width) solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-6); transition: background var(--dsw-dur-color); min-width: 0; }
+.shelfCard { display: flex; align-items: center; gap: 16px; min-height: 52px; box-sizing: border-box; padding: 8px; border-block-start: var(--dsw-border-width) solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-6); transition: background var(--dsw-dur-color); min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 56px; }
 .shelfCard:hover, .shelfCard:focus-within { background: var(--dsw-state-hover); }
 .shelfCard[data-dim='true'] .shelfTitle { color: var(--dsw-text-3); }
 .shelfHit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--dsw-radius-6); }
@@ -80,7 +80,6 @@
 .configSection { display: flex; flex-direction: column; gap: 12px; }
 .configSlot { padding: 16px; border-radius: var(--dsw-radius-12); border: var(--dsw-border-width) solid var(--dsw-border-subtle); }
 .feedEmbed { margin-top: 8px; width: 100%; min-width: 0; }
-.onebotBox { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-block: var(--dsw-border-width) solid var(--dsw-border-subtle); }
 .toolRow { display: flex; flex-direction: column; gap: 3px; }
 .toolHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); color: var(--dsw-text-2); white-space: nowrap; }

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.0-beta.7/wechat-qq-in-apps/guide.md
+/:
+  en: 88eac62bf825a087
+  zh: b815214fb52ef7f2
+/find-the-wechat-and-qq-settings-under-apps:
+  en: 492654cf35b39446
+  zh: 1284e9e8c6d1dca5
+/find-the-wechat-and-qq-settings-under-apps/change:
+  en: c81488c09fc2936f
+  zh: 45fe6726c8f8c8ee
+/find-the-wechat-and-qq-settings-under-apps/migration:
+  en: c0c681b94e081f5b
+  zh: 1304c7bb712f2c66

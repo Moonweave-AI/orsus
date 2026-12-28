@@ -57,7 +57,10 @@ export function DirectoryRow({ name, summary, mark, glyph, tags, dim, onOpen, hr
     <>
       {glyph ?? <BrandAppMark name={name} mark={mark} className={css.markTile} />}
       <span className={css.text}>
-        <span className={css.name}><span className={css.nameText}>{name}</span>{tags}</span>
+        <span className={css.name}>
+          <span className={css.nameText}>{name}</span>
+          {tags !== undefined && tags !== null && tags !== false && <span className={css.tags}>{tags}</span>}
+        </span>
         <span className={css.desc}>{summary}</span>
       </span>
     </>

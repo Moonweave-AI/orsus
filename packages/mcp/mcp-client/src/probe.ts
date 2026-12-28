@@ -7,6 +7,7 @@
 import { Client, type OAuthClientProvider } from '@modelcontextprotocol/client'
 import { resolveProtocolPolicy, versionNegotiationOf } from './connection.ts'
 import { createTransport } from './transport.ts'
+import { formatClassifiedMcpError } from './uv-runtime.ts'
 import type { Config } from './index.ts'
 
 /** What a test connection found. */
@@ -45,7 +46,16 @@ export async function testMcpServer(config: Config, authProvider?: OAuthClientPr
     { name: 'orsus-mcp-client-test', version: '0.0.1' },
     { versionNegotiation: versionNegotiationOf(resolveProtocolPolicy(config, `mcp-client(${config.serverName})`)) },
   )
-  const transport = createTransport(config, authProvider)
+  let transport: ReturnType<typeof createTransport>
+  try {
+    transport = createTransport(config, authProvider)
+  } catch (error) {
+    return {
+      ok: false,
+      error: formatClassifiedMcpError(error, config.transport === 'stdio' ? config.command : undefined),
+      durationMs: Date.now() - started,
+    }
+  }
   const signal = AbortSignal.timeout(config.toolCallTimeoutMs)
   try {
     await client.connect(transport, { signal })
@@ -61,9 +71,13 @@ export async function testMcpServer(config: Config, authProvider?: OAuthClientPr
   } catch (error) {
     const elapsed = Date.now() - started
     if (signal.aborted) {
-      return { ok: false, error: `Connection timed out after ${config.toolCallTimeoutMs}ms`, durationMs: elapsed }
+      return { ok: false, error: `[ORSUS_MCP_TIMEOUT] Connection timed out after ${config.toolCallTimeoutMs}ms`, durationMs: elapsed }
     }
-    return { ok: false, error: error instanceof Error ? error.message : String(error), durationMs: elapsed }
+    return {
+      ok: false,
+      error: formatClassifiedMcpError(error, config.transport === 'stdio' ? config.command : undefined),
+      durationMs: elapsed,
+    }
   } finally {
     // A transport the client never attached has no client-owned close.
     try { await (client.transport === undefined ? transport.close() : client.close()) } catch (closeError) {

@@ -1,7 +1,8 @@
 /**
  * Unified connect dialog for every app, regardless of how it connects (local desktop database, WeChat Hook / OneBot
- * bridge, access token, bot credentials, OAuth 2.0, local REST bridge, remote MCP server, or local MCP program).
- * Multiple connection ways appear as one SegmentedControl inside this single dialog, with the recommended way first.
+ * bridge, local QQ bridge with inline QR sign-in, access token, bot credentials, OAuth 2.0, Google Colab,
+ * remote MCP server, or local MCP program).
+ * Multiple connection ways appear inside one scrollable SegmentedControl, with the recommended way first.
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -14,14 +15,18 @@ import { safeWebUrl } from '../app-views/fields.ts'
 import type { InstallPluginOptions, Outcome, PluginAccessLevel } from '../controller.ts'
 import { splitCommandTokens } from '../InternetInstallDialog.tsx'
 import type { CustomizeT } from '../locales.ts'
+import type { DirectoryKey } from './locales.ts'
 import type { McpConnectorTemplate } from '../mcp-templates.ts'
-import { failureField, failureText } from './failure.ts'
+import { failureField, failureText, plainErrorSentence } from './failure.ts'
 import { local } from './model.ts'
 import type { AppsCommands, AppsFailure } from './source.ts'
 import css from './directory.module.css'
 
 /** Time between two questions about a sign-in in the browser. */
 export const SIGN_IN_POLL_MS = 2000
+
+/** The Host's answer that carries Google's sign-in page of the official Colab tool. */
+const COLAB_SIGN_IN = /^\[ORSUS_COLAB_SIGN_IN\] flow=(\S+) url=(https:\/\/accounts\.google\.com\/\S+)$/
 
 /** One discovered local desktop WeChat account returned by `remote.messages.wechatDiscover`. */
 export interface LocalWechatCandidate {
@@ -34,7 +39,7 @@ export type LocalWechatSetupState =
   | { readonly status: 'ready'; readonly candidates: readonly LocalWechatCandidate[]; readonly connected?: string }
   | { readonly status: 'unavailable'; readonly reason: string }
 
-/** Client bridge to `remote.messages` WeChat local database discovery and authorization. */
+/** Client bridge to `remote.messages` WeChat local database discovery. */
 export interface LocalWechatClient {
   discover(signal: AbortSignal): Promise<LocalWechatSetupState>
   connect(candidateId: string, signal: AbortSignal): Promise<LocalWechatSetupState>
@@ -64,7 +69,9 @@ export interface ConnectDialogProps {
   readonly mark?: string | undefined
   readonly commands?: AppsCommands | undefined
   readonly mcpCommands?: McpAppCommands | undefined
-  /** Optional local WeChat database discovery client (`remote.messages`). */
+  /** Open the local message settings (reading and export of WeChat and QQ); absent where they are not installed. */
+  readonly onMessageSettings?: (() => void) | undefined
+  /** Optional local WeChat client (`remote.messages`). */
   readonly localWechat?: LocalWechatClient | undefined
   /** Connection that signs in again; absent for a new account. */
   readonly existing?: ConnectionView | undefined
@@ -89,6 +96,16 @@ type DiscoveryState =
 
 const LOCAL_DB_METHODS = new Set(['local-db', 'local-qq'])
 
+/** One plain line under a WeChat or QQ way of signing in, keyed by app and way. */
+const WAY_HINTS: Readonly<Record<string, DirectoryKey>> = {
+  'wechat:native:local-db': 'connect.way.wechatLocal',
+  'wechat:native:hook': 'connect.way.wechatHook',
+  'wechat:native:token': 'connect.way.wechatOfficial',
+  'qq:native:bot': 'connect.way.qqBot',
+  'qq:native:local-qq': 'connect.way.qqLocal',
+  'qq:native:onebot': 'connect.way.qqOnebot',
+}
+
 function defaultAddressForMethod(app: AppView | undefined, methodId: string | undefined): string {
   if (app === undefined) return ''
   if (app.id === 'wechat') {
@@ -99,7 +116,7 @@ function defaultAddressForMethod(app: AppView | undefined, methodId: string | un
   if (app.id === 'qq') {
     if (methodId === 'onebot') return 'http://127.0.0.1:3000'
     if (methodId === 'local-qq') return 'https://local.qq.orsus'
-    if (methodId === 'bot') return 'https://api.bot.qq.com'
+    if (methodId === 'bot') return 'https://api.sgroup.qq.com'
   }
   if (app.id === 'dingtalk' && methodId === 'webhook-bot') {
     return 'https://oapi.dingtalk.com'
@@ -112,7 +129,9 @@ function wechatUnavailableText(t: CustomizeT, reason: string): string {
   if (reason === 'no-local-account') return t('connect.wechatUnavailable.no-local-account')
   if (reason === 'permission-required') return t('connect.wechatUnavailable.permission-required')
   if (reason === 'needs-supported-authorization') return t('connect.wechatUnavailable.needs-supported-authorization')
-  return t('connect.wechatUnavailable.generic', { reason })
+  if (reason === 'provider-disabled') return t('connect.wechatUnavailable.provider-disabled')
+  if (reason === 'unsupported-host') return t('connect.wechatUnavailable.native-runtime-missing')
+  return t('connect.wechatUnavailable.generic')
 }
 
 /** Join the address a member typed with the token page of the app. */
@@ -123,14 +142,15 @@ function helpAddress(base: string, path: string): string | undefined {
 
 /**
  * Render the unified connect dialog.
- * @param props - app and/or MCP template, commands, optional local WeChat discovery client, and re-auth connection.
+ * @param props - app and/or MCP template, commands, optional local messaging bridge client, and re-auth connection.
  * @returns the dialog.
  */
 export function ConnectDialog({
-  t, app, mcpTemplate, fallbackName, fallbackMcpId, mark, commands, mcpCommands, localWechat, existing, onClose,
+  t, app, mcpTemplate, fallbackName, fallbackMcpId, mark, commands, mcpCommands, localWechat, onMessageSettings, existing, onClose,
 }: ConnectDialogProps): ReactNode {
   const zh = t('locale.code') === 'zh'
   const productName = app?.name ?? mcpTemplate?.name ?? fallbackName ?? 'App'
+  const isColab = app?.id === 'colab'
 
   const ways = useMemo<readonly ConnectionWay[]>(() => {
     const list: ConnectionWay[] = []
@@ -184,6 +204,9 @@ export function ConnectDialog({
   const [testingMcp, setTestingMcp] = useState(false)
 
   const [state, setState] = useState<State>({ status: 'edit' })
+  // A Colab sign-in that waits for the code Google's page shows.
+  const [colabPage, setColabPage] = useState<{ readonly flow: string; readonly url: string } | undefined>(undefined)
+  const [colabCode, setColabCode] = useState('')
   const flow = useRef<string | undefined>(undefined)
   const alive = useRef(true)
 
@@ -198,6 +221,7 @@ export function ConnectDialog({
   const nativeMethod = way?.kind === 'native' ? way.method : undefined
   const isLocalDbMethod = nativeMethod !== undefined && LOCAL_DB_METHODS.has(nativeMethod.id)
   const isWechatLocalDb = app?.id === 'wechat' && nativeMethod?.id === 'local-db'
+  const isQqLocalBridge = app?.id === 'qq' && nativeMethod?.id === 'local-qq'
 
   useEffect(() => {
     if (!isWechatLocalDb || localWechat === undefined || existing !== undefined) return
@@ -238,7 +262,10 @@ export function ConnectDialog({
       const answer = await commands.signInState(state.flow)
       if (stopped) return
       if (!answer.ok) { flow.current = undefined; setState({ status: 'edit', failure: answer }); return }
-      if (answer.value.status === 'connected') { finish(answer.value.connection.account); return }
+      if (answer.value.status === 'connected') {
+        finish(answer.value.connection.account)
+        return
+      }
       if (answer.value.status === 'failed') {
         flow.current = undefined
         setState({ status: 'edit', failure: { ok: false, reason: answer.value.problem, message: answer.value.message } })
@@ -252,7 +279,7 @@ export function ConnectDialog({
 
   const typedAddress = way?.kind === 'native' && app !== undefined
     && (app.server.kind === 'typed' || app.server.kind === 'editable')
-  const showAddressField = typedAddress && !isLocalDbMethod
+  const showAddressField = !isColab && typedAddress && !isLocalDbMethod && !(app.id === 'qq' && nativeMethod?.id === 'bot')
 
   const autoSendOps = useMemo(
     () => (app?.family === 'messages'
@@ -321,12 +348,16 @@ export function ConnectDialog({
     }
   }
 
-  const missing = way === undefined
-    ? true
-    : way.kind === 'native'
-      ? (way.method.fields.some(field => field.required !== false && (values[field.key] ?? '').trim() === '')
-        || (app?.server.kind === 'typed' && showAddressField && baseUrl.trim() === ''))
-      : (mcpTarget.trim() === '' || (way.auth === 'apikey' && mcpToken.trim() === ''))
+  // A local WeChat connection needs an account that was actually found on this computer.
+  const noLocalAccount = isWechatLocalDb && existing === undefined && discovery.phase !== 'ready'
+  const missing = isColab
+    ? commands === undefined || (colabPage !== undefined && colabCode.trim() === '')
+    : way === undefined || noLocalAccount
+      ? true
+      : way.kind === 'native'
+        ? (way.method.fields.some(field => field.required !== false && (values[field.key] ?? '').trim() === '')
+          || (app?.server.kind === 'typed' && showAddressField && baseUrl.trim() === ''))
+        : (mcpTarget.trim() === '' || (way.auth === 'apikey' && mcpToken.trim() === ''))
 
   const busy = state.status === 'working' || state.status === 'waiting' || testingMcp
 
@@ -351,15 +382,36 @@ export function ConnectDialog({
     if (typeof val === 'object' && val !== null && 'ok' in val && val.ok === true && 'tools' in val && Array.isArray(val.tools)) {
       setMcpTestStatus(t('connect.mcpTestedOk', { n: val.tools.length }))
     } else {
-      const msg = typeof val === 'object' && val !== null && 'error' in val && typeof val.error === 'string' && val.error !== ''
+      const rawErr = typeof val === 'object' && val !== null && 'error' in val && typeof val.error === 'string'
         ? val.error
-        : t('connectorTestFailed')
-      setState({ status: 'edit', customError: msg })
+        : undefined
+      setState({ status: 'edit', customError: plainErrorSentence(t, rawErr, 'fail.unreachable') })
     }
   }
 
   const submit = async (): Promise<void> => {
-    if (way === undefined || missing || busy) return
+    if (busy) return
+    if (isColab) {
+      if (commands === undefined || missing) return
+      setState({ status: 'working' })
+      const submitted: AuthValues = colabPage === undefined ? {} : { flow: colabPage.flow, code: colabCode.trim() }
+      const answer = existing === undefined
+        ? await commands.connect({ app: app.id, method: app.auth[0]?.id ?? 'google', values: submitted, access })
+        : await commands.check(existing.id, submitted)
+      if (!alive.current) return
+      setColabCode('')
+      if (answer.ok) { finish(answer.value.account); return }
+      const [, signInFlow, url] = COLAB_SIGN_IN.exec(answer.message) ?? []
+      if (signInFlow !== undefined && url !== undefined) {
+        setColabPage({ flow: signInFlow, url })
+        setState({ status: 'edit' })
+        return
+      }
+      setColabPage(undefined)
+      setState({ status: 'edit', failure: answer })
+      return
+    }
+    if (way === undefined || missing) return
     if (way.kind === 'mcp') {
       if (mcpCommands === undefined) return
       const built = buildMcpPayload()
@@ -371,7 +423,7 @@ export function ConnectDialog({
       const outcome = await mcpCommands.install(built.id, built.options)
       if (!alive.current) return
       if (outcome.ok) finish(productName)
-      else setState({ status: 'edit', customError: t(outcome.key) })
+      else setState({ status: 'edit', customError: plainErrorSentence(t, t(outcome.key)) })
       return
     }
     if (app === undefined || commands === undefined) return
@@ -393,7 +445,8 @@ export function ConnectDialog({
           submitValues = { ...submitValues, localAccount: chosen.label }
         } catch (error: unknown) {
           if (!alive.current) return
-          setState({ status: 'edit', customError: error instanceof Error ? error.message : t('fail.unreachable') })
+          const msg = error instanceof Error ? error.message : undefined
+          setState({ status: 'edit', customError: plainErrorSentence(t, msg, 'fail.unreachable') })
           return
         }
       }
@@ -455,7 +508,9 @@ export function ConnectDialog({
   const failure = state.status === 'edit' ? state.failure : undefined
   const customError = state.status === 'edit' ? state.customError : undefined
   const at = failure === undefined ? undefined : failureField(failure)
-  const fieldsShown = nativeMethod?.fields ?? []
+  const fieldsShown = isColab
+    ? []
+    : (nativeMethod?.fields ?? []).filter(field => !(isWechatLocalDb && field.key === 'localAccount'))
   const secretField = fieldsShown.find(field => field.kind === 'secret')?.key ?? fieldsShown[0]?.key
   const errorUnder = (place: string): ReactNode => {
     if (failure === undefined) return null
@@ -467,6 +522,39 @@ export function ConnectDialog({
   const helpUrl = nativeMethod?.helpPath === undefined ? undefined : helpAddress(baseUrl, nativeMethod.helpPath)
   const title = existing === undefined ? t('connect.title', { name: productName }) : t('connect.again', { name: productName })
   const hasWechatHookFallback = app?.id === 'wechat' && ways.some(w => w.id === 'native:hook')
+  const settingsButton = onMessageSettings === undefined ? null : (
+    <Button size="xs" variant="secondary" onClick={onMessageSettings}>{t('connect.messageSettings')}</Button>
+  )
+  const rescanButton = (
+    <Button size="xs" variant="ghost" icon={<RefreshCw size={12} />} disabled={busy} onClick={() => { setDiscoverSeq(n => n + 1) }}>
+      {t('connect.wechatRecheck')}
+    </Button>
+  )
+  // The one action offered when this computer's WeChat cannot be read, chosen by the reason.
+  const unavailableAction = (reason: string): ReactNode => {
+    if (reason === 'no-local-account' || reason === 'permission-required') return rescanButton
+    if (reason !== 'native-runtime-missing' && reason !== 'unsupported-host') return settingsButton
+    return hasWechatHookFallback
+      ? <Button size="xs" variant="secondary" onClick={() => { selectWay('native:hook') }}>{t('connect.wechatSwitchHook')}</Button>
+      : null
+  }
+  // The choices: the recommended way first; WeChat and QQ group their other ways under one heading.
+  const wayChoices = (group: typeof ways): ReactNode => group.map((item) => {
+    const hint = app === undefined ? undefined : WAY_HINTS[`${app.id}:${item.id}`]
+    return (
+      <label key={item.id} className={css.candidateRow} data-selected={way?.id === item.id ? 'true' : undefined}>
+        <input type="radio" name="connect-method" checked={way?.id === item.id} disabled={busy} onChange={() => { selectWay(item.id) }} />
+        <span className={css.lineText}>
+          <span className={css.lineName}>{item.label}</span>
+          {hint !== undefined && <span className={css.help}>{t(hint)}</span>}
+        </span>
+      </label>
+    )
+  })
+  const grouped = (app?.id === 'wechat' || app?.id === 'qq') && ways.length > 2
+  const primaryLabel = state.status === 'working'
+    ? t('connect.checking')
+    : isColab ? t(colabPage === undefined ? 'connect.colabAction' : 'connect.colabFinish') : t('connect')
 
   return (
     <Dialog
@@ -484,7 +572,7 @@ export function ConnectDialog({
             <div className={css.meta}>
               {isLocalDbMethod
                 ? t('connect.localMode')
-                : typedAddress || way?.kind === 'mcp'
+                : showAddressField || (!isColab && way?.kind === 'mcp')
                   ? t('connect.direct')
                   : t('connect.directVendor', { name: productName })}
             </div>
@@ -496,14 +584,14 @@ export function ConnectDialog({
         : (
           <>
             <span className={css.footNote}>{t('connect.asks')}</span>
-            {way?.kind === 'mcp' && mcpCommands !== undefined && (
+            {!isColab && way?.kind === 'mcp' && mcpCommands !== undefined && (
               <Button variant="secondary" loading={testingMcp} disabled={mcpTarget.trim() === '' || busy} onClick={() => { void runMcpTest() }}>
                 {testingMcp ? t('testingConnection') : t('testConnection')}
               </Button>
             )}
             <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
             <Button variant="primary" loading={state.status === 'working'} disabled={missing || busy} onClick={() => { void submit() }}>
-              {state.status === 'working' ? t('connect.checking') : t('connect')}
+              {primaryLabel}
             </Button>
           </>
         )}
@@ -515,145 +603,26 @@ export function ConnectDialog({
         </div>
       ) : (
         <div className={css.form}>
-          {ways.length > 1 && existing === undefined && (
-            <div className={css.field}>
-              <span className={css.label}>{t('connect.method')}</span>
-              <SegmentedControl
-                id="connect-method"
-                label={t('connect.method')}
-                value={way?.id ?? ''}
-                onChange={selectWay}
-                options={ways.map(item => ({ value: item.id, label: item.label }))}
-              />
-            </div>
-          )}
-
-          {way?.kind === 'native' && (
+          {isColab ? (
             <>
-              {isWechatLocalDb && localWechat !== undefined && existing === undefined && (
+              <div className={css.colabCard}>
+                <p>{t('connect.colabIntro')}</p>
+                <p className={css.help}>{t('connect.colabPrivacy')}</p>
+              </div>
+              {state.status === 'working' && <span className={css.help} role="status">{t('connect.colabPreparing')}</span>}
+              {colabPage !== undefined && (
                 <div className={css.field}>
-                  <div className={css.candidateHead}>
-                    <span className={css.label}>{t('connect.wechatCandidates')}</span>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      icon={<RefreshCw size={12} />}
-                      disabled={busy || discovery.phase === 'loading'}
-                      onClick={() => { setDiscoverSeq(n => n + 1) }}
-                    >
-                      {t('connect.wechatRecheck')}
-                    </Button>
-                  </div>
-                  {discovery.phase === 'loading' && (
-                    <span className={css.help} role="status">{t('connect.wechatDiscovering')}</span>
-                  )}
-                  {discovery.phase === 'ready' && discovery.candidates.length > 0 && (
-                    <div className={css.candidateList} role="radiogroup" aria-label={t('connect.wechatCandidates')}>
-                      {discovery.candidates.map((cand) => {
-                        const checked = selectedCandidateId === cand.id
-                        return (
-                          <label key={cand.id} className={css.candidateRow} data-selected={checked ? 'true' : undefined}>
-                            <input
-                              type="radio"
-                              name="wechat-local-candidate"
-                              checked={checked}
-                              disabled={busy}
-                              onChange={() => {
-                                setSelectedCandidateId(cand.id)
-                                setValues(current => ({ ...current, localAccount: cand.label }))
-                              }}
-                            />
-                            <span className={css.lineText}>{cand.label}</span>
-                            {discovery.connected === cand.id && <Tag tone="success">{t('connect.wechatConnectedBadge')}</Tag>}
-                          </label>
-                        )
-                      })}
-                    </div>
-                  )}
-                  {discovery.phase === 'unavailable' && (
-                    <div className={css.notice} role="status">
-                      <span className={css.lineText}>{wechatUnavailableText(t, discovery.reason)}</span>
-                      {hasWechatHookFallback && (
-                        <Button size="xs" variant="secondary" onClick={() => { selectWay('native:hook') }}>
-                          {t('connect.wechatSwitchHook')}
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {showAddressField && (
-                <label className={css.field}>
-                  <span className={css.label}>{app.server.kind === 'editable' ? t('connect.addressOptional') : t('connect.address')}</span>
+                  <a className={css.link} href={safeWebUrl(colabPage.url)} target="_blank" rel="noopener noreferrer">{t('connect.colabPage')}</a>
+                  <label className={css.label} htmlFor="connect-colab-code">{t('connect.colabCode')}</label>
                   <Input
-                    data-autofocus=""
-                    value={baseUrl}
-                    inputMode="url"
+                    id="connect-colab-code"
                     autoComplete="off"
                     spellCheck={false}
-                    placeholder={app.server.placeholder ?? app.server.url}
-                    disabled={busy || existing !== undefined}
-                    onChange={(event) => { setBaseUrl(event.target.value) }}
-                  />
-                  {errorUnder('address')}
-                </label>
-              )}
-              {fieldsShown.map(field => (
-                <div key={field.key} className={css.field}>
-                  <label className={css.label} htmlFor={`connect-${field.key}`}>{local(field.label, zh)}</label>
-                  <div className={css.secret}>
-                    <Input
-                      id={`connect-${field.key}`}
-                      type={field.kind === 'secret' && !shown.has(field.key) ? 'password' : 'text'}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder={field.placeholder}
-                      disabled={busy}
-                      value={values[field.key] ?? ''}
-                      onChange={(event) => {
-                        const { value } = event.target
-                        setValues(current => ({ ...current, [field.key]: value }))
-                      }}
-                    />
-                    {field.kind === 'secret' && (
-                      <IconButton
-                        icon={shown.has(field.key) ? EyeOff : Eye}
-                        label={t(shown.has(field.key) ? 'connect.hide' : 'connect.show', { name: local(field.label, zh) })}
-                        pressed={shown.has(field.key)}
-                        onClick={() => {
-                          setShown((current) => {
-                            const next = new Set(current)
-                            if (!next.delete(field.key)) next.add(field.key)
-                            return next
-                          })
-                        }}
-                      />
-                    )}
-                  </div>
-                  {errorUnder(field.key)}
-                </div>
-              ))}
-              {nativeMethod !== undefined && (nativeMethod.help !== undefined || nativeMethod.helpPath !== undefined
-                || (nativeMethod.scopes?.length ?? 0) > 0) && (
-                <div className={css.help}>
-                  {nativeMethod.help === undefined ? null : local(nativeMethod.help, zh)}
-                  {(nativeMethod.scopes?.length ?? 0) > 0 && <> {t('connect.scopes', { scopes: (nativeMethod.scopes ?? []).join(', ') })}</>}
-                  {helpUrl !== undefined && <> <a className={css.link} href={helpUrl} target="_blank" rel="noreferrer">{t('connect.openPage')}</a></>}
-                </div>
-              )}
-              {existing === undefined && app?.family === 'messages' && autoSendOps.length > 0 && !isLocalDbMethod && (
-                <div className={css.line}>
-                  <div className={css.lineText}>
-                    <div className={css.lineName}>{t('connect.autoSend')}</div>
-                    <div className={css.meta}>{t('connect.autoSendDesc')}</div>
-                  </div>
-                  <Switch
-                    label={t('connect.autoSend')}
-                    checked={autoSend}
                     disabled={busy}
-                    onChange={setAutoSend}
+                    value={colabCode}
+                    onChange={(event) => { setColabCode(event.target.value) }}
                   />
+                  <span className={css.help}>{t('connect.colabCodeHelp')}</span>
                 </div>
               )}
               {existing === undefined && (
@@ -669,70 +638,223 @@ export function ConnectDialog({
                 </div>
               )}
             </>
-          )}
-
-          {way?.kind === 'mcp' && (
+          ) : (
             <>
-              <label className={css.field}>
-                <span className={css.label}>{way.auth === 'local' ? t('connectorCommand') : t('connectorUrl')}</span>
-                <Input
-                  data-autofocus=""
-                  value={mcpTarget}
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder={way.auth === 'local' ? t('connectorCommandPlaceholder') : t('connectorUrlPlaceholder')}
-                  disabled={busy}
-                  onChange={(event) => { setMcpTarget(event.target.value); setMcpTestStatus(null) }}
-                />
-              </label>
-              {way.auth === 'apikey' && (
-                <div className={css.field}>
-                  <label className={css.label} htmlFor="connect-mcp-token">{t('connectorApiKey')}</label>
-                  <div className={css.secret}>
+              {ways.length > 1 && existing === undefined && (
+                <div className={css.field} role="radiogroup" aria-label={t('connect.method')}>
+                  <span className={css.label}>{t('connect.method')}</span>
+                  <div className={css.candidateList}>{wayChoices(grouped ? ways.slice(0, 1) : ways)}</div>
+                  {grouped && (
+                    <>
+                      <span className={css.help}>{t('connect.otherWays')}</span>
+                      <div className={css.candidateList}>{wayChoices(ways.slice(1))}</div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {way?.kind === 'native' && (
+                <>
+                  {isWechatLocalDb && localWechat !== undefined && existing === undefined && (
+                    <div className={css.field}>
+                      <div className={css.candidateHead}>
+                        <span className={css.label}>{t('connect.wechatCandidates')}</span>
+                        {discovery.phase === 'ready' && rescanButton}
+                      </div>
+                      {discovery.phase === 'loading' && (
+                        <span className={css.help} role="status">{t('connect.wechatDiscovering')}</span>
+                      )}
+                      {discovery.phase === 'ready' && discovery.candidates.length > 0 && (
+                        <div className={css.candidateList} role="radiogroup" aria-label={t('connect.wechatCandidates')}>
+                          {discovery.candidates.map((cand) => {
+                            const checked = selectedCandidateId === cand.id
+                            return (
+                              <label key={cand.id} className={css.candidateRow} data-selected={checked ? 'true' : undefined}>
+                                <input
+                                  type="radio"
+                                  name="wechat-local-candidate"
+                                  checked={checked}
+                                  disabled={busy}
+                                  onChange={() => {
+                                    setSelectedCandidateId(cand.id)
+                                    setValues(current => ({ ...current, localAccount: cand.label }))
+                                  }}
+                                />
+                                <span className={css.lineText}>{cand.label}</span>
+                                {discovery.connected === cand.id && <Tag tone="success">{t('connect.wechatConnectedBadge')}</Tag>}
+                              </label>
+                            )
+                          })}
+                        </div>
+                      )}
+                      {discovery.phase === 'unavailable' && (
+                        <div className={css.notice} role="status">
+                          <span className={css.lineText}>{wechatUnavailableText(t, discovery.reason)}</span>
+                          {unavailableAction(discovery.reason)}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {isQqLocalBridge && existing === undefined && (
+                    <div className={css.notice} role="status">
+                      <span className={css.lineText}>{t('connect.qqLocalNeeds')}</span>
+                      {settingsButton}
+                    </div>
+                  )}
+
+                  {showAddressField && (
+                    <label className={css.field}>
+                      <span className={css.label}>{app.server.kind === 'editable' ? t('connect.addressOptional') : t('connect.address')}</span>
+                      <Input
+                        data-autofocus=""
+                        value={baseUrl}
+                        inputMode="url"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={app.server.placeholder ?? app.server.url}
+                        disabled={busy || existing !== undefined}
+                        onChange={(event) => { setBaseUrl(event.target.value) }}
+                      />
+                      {errorUnder('address')}
+                    </label>
+                  )}
+                  {fieldsShown.map(field => (
+                    <div key={field.key} className={css.field}>
+                      <label className={css.label} htmlFor={`connect-${field.key}`}>{local(field.label, zh)}</label>
+                      <div className={css.secret}>
+                        <Input
+                          id={`connect-${field.key}`}
+                          type={field.kind === 'secret' && !shown.has(field.key) ? 'password' : 'text'}
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder={field.placeholder}
+                          disabled={busy}
+                          value={values[field.key] ?? ''}
+                          onChange={(event) => {
+                            const { value } = event.target
+                            setValues(current => ({ ...current, [field.key]: value }))
+                          }}
+                        />
+                        {field.kind === 'secret' && (
+                          <IconButton
+                            icon={shown.has(field.key) ? EyeOff : Eye}
+                            label={t(shown.has(field.key) ? 'connect.hide' : 'connect.show', { name: local(field.label, zh) })}
+                            pressed={shown.has(field.key)}
+                            onClick={() => {
+                              setShown((current) => {
+                                const next = new Set(current)
+                                if (!next.delete(field.key)) next.add(field.key)
+                                return next
+                              })
+                            }}
+                          />
+                        )}
+                      </div>
+                      {errorUnder(field.key)}
+                    </div>
+                  ))}
+                  {nativeMethod !== undefined && (nativeMethod.help !== undefined || nativeMethod.helpPath !== undefined
+                    || (nativeMethod.scopes?.length ?? 0) > 0) && (
+                    <div className={css.help}>
+                      {nativeMethod.help === undefined ? null : local(nativeMethod.help, zh)}
+                      {(nativeMethod.scopes?.length ?? 0) > 0 && <> {t('connect.scopes', { scopes: (nativeMethod.scopes ?? []).join(', ') })}</>}
+                      {helpUrl !== undefined && <> <a className={css.link} href={helpUrl} target="_blank" rel="noreferrer">{t('connect.openPage')}</a></>}
+                    </div>
+                  )}
+                  {existing === undefined && app?.family === 'messages' && autoSendOps.length > 0 && !isLocalDbMethod && (
+                    <div className={css.line}>
+                      <div className={css.lineText}>
+                        <div className={css.lineName}>{t('connect.autoSend')}</div>
+                        <div className={css.meta}>{t('connect.autoSendDesc')}</div>
+                      </div>
+                      <Switch
+                        label={t('connect.autoSend')}
+                        checked={autoSend}
+                        disabled={busy}
+                        onChange={setAutoSend}
+                      />
+                    </div>
+                  )}
+                  {existing === undefined && (
+                    <div className={css.field}>
+                      <span className={css.label}>{t('connect.who')}</span>
+                      <SegmentedControl
+                        id="connect-access"
+                        label={t('connect.who')}
+                        value={access}
+                        onChange={setAccess}
+                        options={[{ value: 'member', label: t('access.member') }, { value: 'space', label: t('access.space') }]}
+                      />
+                    </div>
+                  )}
+                </>
+              )}
+
+              {way?.kind === 'mcp' && (
+                <>
+                  <label className={css.field}>
+                    <span className={css.label}>{way.auth === 'local' ? t('connectorCommand') : t('connectorUrl')}</span>
                     <Input
-                      id="connect-mcp-token"
-                      type={shown.has('mcpToken') ? 'text' : 'password'}
+                      data-autofocus=""
+                      value={mcpTarget}
                       autoComplete="off"
                       spellCheck={false}
-                      placeholder={mcpTemplate?.headerPlaceholder ?? t('connectorHeaderValuePlaceholder')}
+                      placeholder={way.auth === 'local' ? t('connectorCommandPlaceholder') : t('connectorUrlPlaceholder')}
                       disabled={busy}
-                      value={mcpToken}
-                      onChange={(event) => { setMcpToken(event.target.value); setMcpTestStatus(null) }}
+                      onChange={(event) => { setMcpTarget(event.target.value); setMcpTestStatus(null) }}
                     />
-                    <IconButton
-                      icon={shown.has('mcpToken') ? EyeOff : Eye}
-                      label={t(shown.has('mcpToken') ? 'connect.hide' : 'connect.show', { name: t('connectorApiKey') })}
-                      pressed={shown.has('mcpToken')}
-                      onClick={() => {
-                        setShown((current) => {
-                          const next = new Set(current)
-                          if (!next.delete('mcpToken')) next.add('mcpToken')
-                          return next
-                        })
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-              {way.auth === 'local' && mcpTemplate?.envHint !== undefined && (
-                <label className={css.field}>
-                  <span className={css.label}>{t('envVarsLabel')}</span>
-                  <Input
-                    value={mcpEnvText}
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder={`${mcpTemplate.envHint.split(',')[0]?.trim() ?? 'API_KEY'}=...`}
-                    disabled={busy}
-                    onChange={(event) => { setMcpEnvText(event.target.value) }}
-                  />
-                  <span className={css.help}>{t('connectorEnvHint', { vars: mcpTemplate.envHint })}</span>
-                </label>
-              )}
-              {mcpTestStatus !== null && (
-                <div className={css.notice} data-tone="success" role="status">
-                  <CircleCheck size={16} aria-hidden="true" />
-                  <span>{mcpTestStatus}</span>
-                </div>
+                  </label>
+                  {way.auth === 'apikey' && (
+                    <div className={css.field}>
+                      <label className={css.label} htmlFor="connect-mcp-token">{t('connectorApiKey')}</label>
+                      <div className={css.secret}>
+                        <Input
+                          id="connect-mcp-token"
+                          type={shown.has('mcpToken') ? 'text' : 'password'}
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder={mcpTemplate?.headerPlaceholder ?? t('connectorHeaderValuePlaceholder')}
+                          disabled={busy}
+                          value={mcpToken}
+                          onChange={(event) => { setMcpToken(event.target.value); setMcpTestStatus(null) }}
+                        />
+                        <IconButton
+                          icon={shown.has('mcpToken') ? EyeOff : Eye}
+                          label={t(shown.has('mcpToken') ? 'connect.hide' : 'connect.show', { name: t('connectorApiKey') })}
+                          pressed={shown.has('mcpToken')}
+                          onClick={() => {
+                            setShown((current) => {
+                              const next = new Set(current)
+                              if (!next.delete('mcpToken')) next.add('mcpToken')
+                              return next
+                            })
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {way.auth === 'local' && mcpTemplate?.envHint !== undefined && (
+                    <label className={css.field}>
+                      <span className={css.label}>{t('envVarsLabel')}</span>
+                      <Input
+                        value={mcpEnvText}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={`${mcpTemplate.envHint.split(',')[0]?.trim() ?? 'API_KEY'}=...`}
+                        disabled={busy}
+                        onChange={(event) => { setMcpEnvText(event.target.value) }}
+                      />
+                      <span className={css.help}>{t('connectorEnvHint', { vars: mcpTemplate.envHint })}</span>
+                    </label>
+                  )}
+                  {mcpTestStatus !== null && (
+                    <div className={css.notice} data-tone="success" role="status">
+                      <CircleCheck size={16} aria-hidden="true" />
+                      <span>{mcpTestStatus}</span>
+                    </div>
+                  )}
+                </>
               )}
             </>
           )}

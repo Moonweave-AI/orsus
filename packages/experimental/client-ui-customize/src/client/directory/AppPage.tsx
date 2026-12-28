@@ -18,14 +18,15 @@ import type { AppView, TriggerView, WebhookView } from '@moonweaveai/orsus-exper
 import type {
   AppCost, CatalogueEntry, ConnectionView, OperationEffect, OperationRule, ReceiptView,
 } from '@moonweaveai/orsus-experimental-integrations/types'
-import type { AgentRef } from '../controller.ts'
+import type { AgentRef, Outcome } from '../controller.ts'
 import type { CustomizeKey, CustomizeT } from '../locales.ts'
 import type { McpConnectorTemplate } from '../mcp-templates.ts'
 import type { PluginEntity, PluginToolEntry } from '../types.ts'
+import { HookSecret } from '../automations/HookSecret.tsx'
 import type { McpAppCommands } from './ConnectDialog.tsx'
-import { failureText } from './failure.ts'
+import { failureText, plainErrorSentence } from './failure.ts'
 import { ScopeRow } from './ScopeRow.tsx'
-import { local } from './model.ts'
+import { isConnectionSignedOut, isConnectionUnreachable, isConnectionVerified, local } from './model.ts'
 import { MoreMenu, Status, useViewOnly, type MoreItems } from './parts.tsx'
 import type { AppsCommands, AppsFailure } from './source.ts'
 import type { DirectoryKey } from './locales.ts'
@@ -60,6 +61,10 @@ export interface AppPageProps {
   readonly freeOnly: boolean
   readonly commands?: AppsCommands | undefined
   readonly mcpCommands?: McpAppCommands | undefined
+  /** Open the local message settings shown on the WeChat and QQ pages. */
+  readonly onMessageSettings?: (() => void) | undefined
+  /** Create or replace the webhook secret used by QQ OneBot v11 automation deliveries. */
+  readonly onHookSecret?: ((renew: boolean) => Promise<Outcome>) | undefined
   /** Open a new session with the text in the message box. */
   readonly onTry: (text: string) => void
   /** Open the automation editor with this trigger of a connection. */
@@ -126,10 +131,12 @@ export function AppExamples({ t, name, mark, examples, onTry }: {
 export function AppPage(props: AppPageProps): ReactNode {
   const {
     t, app, mcpTemplate, mcpConnectors = [], fallbackName, fallbackSummary, mark, entry,
-    connections, agents = [], people = [], freeOnly, commands, mcpCommands, onTry, onConnect,
+    connections, agents = [], people = [], freeOnly, commands, mcpCommands, onHookSecret, onMessageSettings, onTry, onConnect,
   } = props
   const zh = t('locale.code') === 'zh'
   const viewOnly = useViewOnly()
+  const isColab = app?.id === 'colab'
+  const onebotUrl = `${typeof window !== 'undefined' && window.location.origin !== '' ? window.location.origin : 'http://127.0.0.1:3080'}/api/automations/onebot`
 
   const productName = app?.name ?? mcpTemplate?.name ?? mcpConnectors[0]?.name ?? fallbackName ?? 'App'
   const productSummary = app !== undefined
@@ -148,9 +155,12 @@ export function AppPage(props: AppPageProps): ReactNode {
   const [renaming, setRenaming] = useState<ConnectionView | null>(null)
 
   const installedMcp = useMemo(() => mcpConnectors.filter(c => c.installed), [mcpConnectors])
-  const connectedMcp = useMemo(() => installedMcp.filter(c => c.on && c.conn !== 'error' && c.conn !== 'signin'), [installedMcp])
+  const connectedMcp = useMemo(() => installedMcp.filter(c => c.on && c.conn === 'ok'), [installedMcp])
   const attentionMcp = useMemo(() => installedMcp.filter(c => c.on && (c.conn === 'error' || c.conn === 'signin')), [installedMcp])
-  const anyConnected = connections.length > 0 || connectedMcp.length > 0
+  const signedOutConnections = useMemo(() => connections.filter(isConnectionSignedOut), [connections])
+  const unreachableConnections = useMemo(() => connections.filter(isConnectionUnreachable), [connections])
+  const hasAnyAccount = connections.length > 0 || installedMcp.length > 0
+  const anyConnected = connections.some(isConnectionVerified) || connectedMcp.length > 0
 
   const mcpTools = useMemo(() => {
     const map = new Map<string, NormalizedMcpTool>()
@@ -235,13 +245,18 @@ export function AppPage(props: AppPageProps): ReactNode {
   ]
 
   const problemLine = (connection: ConnectionView): string => {
-    if (connection.status === 'signed-out' || connection.problem !== undefined) {
+    if (isConnectionSignedOut(connection)) {
       return connection.problem === undefined
         ? t('fail.signed-out')
         : failureText(t, { reason: connection.problem, message: '' })
     }
-    if (connection.status === 'unreachable') return t('fail.unreachable')
+    if (isConnectionUnreachable(connection)) {
+      return failureText(t, { reason: connection.problem ?? 'unreachable', message: '' })
+    }
     const account = connection.account === '' ? t('account.signedIn') : t('account.signedInAs', { account: connection.account })
+    if (!isConnectionVerified(connection)) {
+      return `${account} · ${t('connState.unverifiedHint')}`
+    }
     const parts = [account]
     if (connection.lastUsedAt !== undefined) {
       parts.push(t('account.lastUsed', { when: ago(t, connection.lastUsedAt) }))
@@ -261,7 +276,7 @@ export function AppPage(props: AppPageProps): ReactNode {
         trigger={trigger => (
           withStatus ? (
             <Button {...trigger} size="sm" variant="secondary" aria-label={t('app.forAccount', { name: current.label })}>
-              <Status tone={current.status === 'ready' ? 'ok' : 'warn'} />{current.label}<ChevronDown size={14} aria-hidden="true" />
+              <Status tone={isConnectionVerified(current) ? 'ok' : 'warn'} />{current.label}<ChevronDown size={14} aria-hidden="true" />
             </Button>
           ) : (
             <Button {...trigger} size="sm" variant="ghost">
@@ -290,13 +305,13 @@ export function AppPage(props: AppPageProps): ReactNode {
         </div>
         <div className={css.actions}>
           <Button
-            variant={!anyConnected ? 'primary' : 'secondary'}
+            variant={!hasAnyAccount ? 'primary' : 'secondary'}
             icon={<Plus size={14} />}
             disabled={viewOnly !== undefined || paid}
             title={viewOnly}
             onClick={() => { onConnect() }}
           >
-            {!anyConnected ? t('connect') : t('dir.addAccount')}
+            {!hasAnyAccount ? (isColab ? t('connect.colabAction') : t('connect')) : t('dir.addAccount')}
           </Button>
           {anyConnected && firstExample !== undefined && (
             <Button variant="primary" icon={<MessageSquare size={14} />} onClick={() => { onTry(firstExample) }}>
@@ -309,22 +324,57 @@ export function AppPage(props: AppPageProps): ReactNode {
       {viewOnly !== undefined && <div className={css.notice} role="status">{viewOnly}</div>}
       {paid && <div className={css.notice} role="status">{t('app.paidRefused')}</div>}
       {failure !== null && <ErrorBar onDismiss={() => { setFailure(null) }}>{failureText(t, failure)}</ErrorBar>}
-      {attentionMcp.map(server => (
-        <ErrorBar key={server.id} tone={server.conn === 'error' ? 'danger' : 'warning'}>
-          <span className={css.lineText} title={server.connNote}>{t(server.conn === 'error' ? 'connFailed' : 'needsSignIn')}</span>
-          {mcpCommands !== undefined && (
-            <Button
-              variant="secondary"
-              size="xs"
-              icon={server.conn === 'error' ? <IconRefreshOutlineRegular size={14} /> : undefined}
-              disabled={viewOnly !== undefined}
-              onClick={() => { void mcpCommands.reauth(server.id) }}
-            >
-              {server.conn === 'error' ? t('retry') : t('reauthorize')}
+      {signedOutConnections.map(conn => (
+        <ErrorBar key={`signed-out:${conn.id}`} tone="warning">
+          <span className={css.lineText}>{`${conn.label} · ${t('connState.expired')} — ${problemLine(conn)}`}</span>
+          {conn.editable && (
+            <Button variant="secondary" size="xs" disabled={viewOnly !== undefined} onClick={() => { onConnect(conn) }}>
+              {t('dir.signInAgain')}
             </Button>
           )}
         </ErrorBar>
       ))}
+      {unreachableConnections.map(conn => (
+        <ErrorBar key={`unreachable:${conn.id}`} tone="warning">
+          <span className={css.lineText}>{`${conn.label} · ${t('connState.unreachable')} — ${problemLine(conn)}`}</span>
+          {commands !== undefined && (
+            <Button
+              variant="secondary"
+              size="xs"
+              icon={<IconRefreshOutlineRegular size={14} />}
+              disabled={viewOnly !== undefined}
+              onClick={() => { void run(commands.check(conn.id)) }}
+            >
+              {t('retry')}
+            </Button>
+          )}
+        </ErrorBar>
+      ))}
+      {attentionMcp.map((server) => {
+        const plainReason = plainErrorSentence(
+          t,
+          server.connNote,
+          server.conn === 'error' ? 'fail.unreachable' : 'fail.signed-out',
+        )
+        return (
+          <ErrorBar key={server.id} tone={server.conn === 'error' ? 'danger' : 'warning'}>
+            <span className={css.lineText}>
+              {`${t(server.conn === 'error' ? 'connState.unreachable' : 'connState.expired')} — ${plainReason}`}
+            </span>
+            {mcpCommands !== undefined && (
+              <Button
+                variant="secondary"
+                size="xs"
+                icon={server.conn === 'error' ? <IconRefreshOutlineRegular size={14} /> : undefined}
+                disabled={viewOnly !== undefined}
+                onClick={() => { void mcpCommands.reauth(server.id) }}
+              >
+                {server.conn === 'error' ? t('retry') : t('reauthorize')}
+              </Button>
+            )}
+          </ErrorBar>
+        )
+      })}
 
       <AppExamples t={t} name={productName} mark={mark} examples={exampleTexts} onTry={onTry} />
 
@@ -468,48 +518,78 @@ export function AppPage(props: AppPageProps): ReactNode {
             <span>{t('app.noAccountAccess')}</span>
           </p>
         )}
-        {connections.map(connection => (
-          <div key={connection.id} className={css.line} role="group" aria-label={connection.label}>
-            <Status tone={connection.status === 'ready' ? 'ok' : 'warn'} />
-            <div className={css.lineText}>
-              <div className={css.lineName}>{connection.label}</div>
-              <div className={css.meta}>{problemLine(connection)}</div>
-            </div>
-            {connection.status === 'signed-out' && connection.editable && (
-              <Button size="sm" variant="secondary" onClick={() => { onConnect(connection) }}>{t('dir.signInAgain')}</Button>
-            )}
-            <kit.Menu
-              align="end"
-              items={(['member', 'space'] as const).map(access => ({
-                id: access,
-                label: t(`access.${access}`),
-                checked: connection.access === access,
-                role: 'menuitemradio',
-                onSelect: () => { if (commands !== undefined) void run(commands.update(connection.id, { access })) },
-              }))}
-              trigger={trigger => (
-                <Button
-                  {...trigger}
-                  size="sm"
-                  variant="secondary"
-                  disabled={!connection.editable || commands === undefined}
-                  aria-label={t('account.accessFor', { name: connection.label, access: t(`access.${connection.access}`) })}
-                >
-                  {t(`access.${connection.access}`)}<ChevronDown size={14} aria-hidden="true" />
+        {connections.map((connection) => {
+          const verified = isConnectionVerified(connection)
+          const signedOut = isConnectionSignedOut(connection)
+          const unreachable = isConnectionUnreachable(connection)
+          const unverified = !verified && !signedOut && !unreachable
+          return (
+            <div key={connection.id} className={css.line} role="group" aria-label={connection.label}>
+              <Status tone={verified ? 'ok' : 'warn'} />
+              <div className={css.lineText}>
+                <div className={css.lineName}>
+                  <span>{connection.label}</span>
+                  {verified && <Tag tone="success">{t('connected')}</Tag>}
+                  {unreachable && <Tag tone="warning">{t('connState.unreachable')}</Tag>}
+                  {signedOut && <Tag tone="warning">{t('connState.expired')}</Tag>}
+                  {unverified && <Tag tone="neutral">{t('connState.unverified')}</Tag>}
+                </div>
+                <div className={css.meta}>{problemLine(connection)}</div>
+              </div>
+              {signedOut && connection.editable && (
+                <Button size="sm" variant="secondary" onClick={() => { onConnect(connection) }}>{t('dir.signInAgain')}</Button>
+              )}
+              {unreachable && commands !== undefined && (
+                <Button size="sm" variant="secondary" disabled={viewOnly !== undefined} onClick={() => { void run(commands.check(connection.id)) }}>
+                  {t('retry')}
                 </Button>
               )}
-            />
-            {connection.editable && <MoreMenu label={t('dir.moreFor', { name: connection.label })} items={accountMenu(connection)} />}
-          </div>
-        ))}
+              {unverified && commands !== undefined && (
+                <Button size="sm" variant="ghost" disabled={viewOnly !== undefined} onClick={() => { void run(commands.check(connection.id)) }}>
+                  {t('account.check')}
+                </Button>
+              )}
+              <kit.Menu
+                align="end"
+                items={(['member', 'space'] as const).map(access => ({
+                  id: access,
+                  label: t(`access.${access}`),
+                  checked: connection.access === access,
+                  role: 'menuitemradio',
+                  onSelect: () => { if (commands !== undefined) void run(commands.update(connection.id, { access })) },
+                }))}
+                trigger={trigger => (
+                  <Button
+                    {...trigger}
+                    size="sm"
+                    variant="secondary"
+                    disabled={!connection.editable || commands === undefined}
+                    aria-label={t('account.accessFor', { name: connection.label, access: t(`access.${connection.access}`) })}
+                  >
+                    {t(`access.${connection.access}`)}<ChevronDown size={14} aria-hidden="true" />
+                  </Button>
+                )}
+              />
+              {connection.editable && <MoreMenu label={t('dir.moreFor', { name: connection.label })} items={accountMenu(connection)} />}
+            </div>
+          )
+        })}
         {installedMcp.map((server) => {
-          const ok = server.on && server.conn !== 'error' && server.conn !== 'signin'
+          const ok = server.on && server.conn === 'ok'
+          const signedOut = server.on && server.conn === 'signin'
+          const unreachable = server.on && server.conn === 'error'
+          const unverified = server.on && server.conn === undefined
           return (
             <div key={server.id} className={css.line} role="group" aria-label={server.name}>
               <Status tone={ok ? 'ok' : !server.on ? 'off' : 'warn'} />
               <div className={css.lineText}>
                 <div className={css.lineName}>
-                  {server.name} <Tag tone="neutral">{ok ? t('connected') : !server.on ? t('dir.off') : t('dir.unreachable')}</Tag>
+                  <span>{server.name}</span>
+                  {ok && <Tag tone="success">{t('connected')}</Tag>}
+                  {!server.on && <Tag tone="neutral">{t('dir.off')}</Tag>}
+                  {signedOut && <Tag tone="warning">{t('connState.expired')}</Tag>}
+                  {unreachable && <Tag tone="warning">{t('connState.unreachable')}</Tag>}
+                  {unverified && <Tag tone="neutral">{t('connState.unverified')}</Tag>}
                 </div>
                 <div className={css.meta}>
                   {server.transport === 'stdio' ? t('connectorTransportStdio') : t('connectorTransportHttp')}
@@ -640,6 +720,27 @@ export function AppPage(props: AppPageProps): ReactNode {
         {app?.webhook !== undefined && current !== undefined && current.editable && commands !== undefined && (
           <Deliveries key={current.id} t={t} setup={local(app.webhook, zh)} connection={current} commands={commands} />
         )}
+        {app?.id === 'qq' && onHookSecret !== undefined && (
+          <div className={css.onebotSettings} role="group" aria-label={t('channel.onebotEndpoint')}>
+            <div className={css.label}>{t('channel.onebotEndpoint')}</div>
+            <HookSecret t={t} address={onebotUrl} hint={t('channel.onebotHint')} disabled={viewOnly !== undefined} onCreate={onHookSecret} />
+          </div>
+        )}
+        {(app?.id === 'wechat' || app?.id === 'qq') && onMessageSettings !== undefined && (
+          <div className={css.line}>
+            <div className={css.lineText}>
+              <div className={css.lineName}>{t('app.localMessages')}</div>
+              <div className={css.meta}>{t('app.localMessagesHint')}</div>
+            </div>
+            <Button size="sm" variant="secondary" onClick={onMessageSettings}>{t('app.localMessagesOpen')}</Button>
+          </div>
+        )}
+        {isColab && (
+          <div className={css.colabCard}>
+            <p>{t('connect.colabIntro')}</p>
+            <p className={css.help}>{t('connect.colabPrivacy')}</p>
+          </div>
+        )}
         <dl className={css.kv}>
           <dt>{t('info.cost')}</dt><dd>{t(costKey(productCost))}</dd>
           {entry !== undefined && <><dt>{t('info.licence')}</dt><dd>{entry.license}</dd></>}
@@ -647,9 +748,11 @@ export function AppPage(props: AppPageProps): ReactNode {
           <dd>
             {app?.server.kind === 'fixed'
               ? t('info.data.fixed', { url: app.server.url ?? productName })
-              : mcpTemplate !== undefined && mcpTemplate.transport === 'streamable-http'
-                ? t('info.data.fixed', { url: mcpTemplate.target })
-                : t('info.data.own')}
+              : isColab
+                ? t('info.data.fixed', { url: 'https://colab.research.google.com' })
+                : mcpTemplate !== undefined && mcpTemplate.transport === 'streamable-http'
+                  ? t('info.data.fixed', { url: mcpTemplate.target })
+                  : t('info.data.own')}
           </dd>
           {app !== undefined && <><dt>{t('info.tested')}</dt><dd>{app.tested}</dd></>}
           {installedMcp.map(server => (
