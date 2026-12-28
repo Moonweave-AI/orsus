@@ -35,6 +35,16 @@ const PICTURE = [
   'base64 -w0 /tmp/screen.png',
 ].join('\n')
 
+/** Fails a step that stands still with its name, before the time of the whole test is used up. */
+async function within<T>(minutes: number, step: string, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => { reject(new Error(`computer e2e: ${step} did not finish in ${String(minutes)} minutes`)) }, minutes * 60_000)
+  })
+  try { return await Promise.race([work, limit]) }
+  finally { clearTimeout(timer) }
+}
+
 it('runs one agent computer from import to removal', async (test) => {
   const skip = (reason: string): never => {
     // A CI job that must test fails here; a skipped test would leave the job green.
@@ -61,10 +71,10 @@ it('runs one agent computer from import to removal', async (test) => {
   const environmentId = EnvironmentId(`env_${randomUUID().slice(0, 8)}`)
   let instance: string | undefined
   try {
-    let probe = await provider.probe()
+    let probe = await within(2, 'the search for an engine', provider.probe())
     if (!probe.available) {
       try {
-        probe = await provider.prepareRuntime()
+        probe = await within(12, 'the start of the engine', provider.prepareRuntime())
       } catch (error) {
         skip(`no engine: ${error instanceof Error ? error.message : String(error)}`)
       }
@@ -80,11 +90,11 @@ it('runs one agent computer from import to removal', async (test) => {
       volumes: [], network: { posture: 'disabled' }, resources: { cpus: 2, memoryMiB: 4096, gpus: 0 },
       idleSuspendMinutes: 5, destroyAfterDays: 1, guiIdleStopMinutes: 10,
     }
-    instance = (await provider.create(environment, environmentId)).instanceId
-    await provider.start(instance)
+    instance = (await within(8, 'the import of the image', provider.create(environment, environmentId))).instanceId
+    await within(3, 'the start of the computer', provider.start(instance))
 
     const engine = new EngineClient(spec)
-    const detection = await provider.detectRuntime()
+    const detection = await within(1, 'the second search for the engine', provider.detectRuntime())
     if (detection.status !== 'available') throw new Error('The engine stopped answering.')
     engine.setSocketPath(detection.runtime.socketPath)
     const signal = AbortSignal.timeout(180_000)
@@ -96,8 +106,8 @@ it('runs one agent computer from import to removal', async (test) => {
     expect(png.subarray(1, 4).toString()).toBe('PNG')
     expect(png.length).toBeGreaterThan(5000)
 
-    await provider.stop(instance)
-    await provider.remove(instance, false)
+    await within(2, 'the stop of the computer', provider.stop(instance))
+    await within(2, 'the removal of the computer', provider.remove(instance, false))
     instance = undefined
   } finally {
     try {

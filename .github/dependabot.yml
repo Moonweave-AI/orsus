@@ -1,5 +1,6 @@
 version: 2
 
+# Every pull request runs the whole CI. One weekly pull request per group keeps the runners free for main and releases.
 updates:
   - package-ecosystem: "npm"
     directory: "/"
@@ -8,10 +9,23 @@ updates:
       - "vendor/**"
     schedule:
       interval: "cron"
-      cronjob: "0 4 * * *"
+      cronjob: "0 4 * * 1"
       timezone: "Asia/Shanghai"
     cooldown:
       default-days: 30
+    open-pull-requests-limit: 3
+    groups:
+      # The editor packages only work together in one version.
+      lexical:
+        patterns:
+          - "lexical"
+          - "@lexical/*"
+      npm:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     labels:
       - "kind/dependency"
       - "area/infra"
@@ -20,10 +34,15 @@ updates:
     directory: "/python/sdk"
     schedule:
       interval: "cron"
-      cronjob: "0 4 * * *"
+      cronjob: "0 4 * * 1"
       timezone: "Asia/Shanghai"
     cooldown:
       default-days: 30
+    open-pull-requests-limit: 1
+    groups:
+      python-sdk:
+        patterns:
+          - "*"
     labels:
       - "kind/dependency"
       - "area/infra"
@@ -32,10 +51,15 @@ updates:
     directory: "/"
     schedule:
       interval: "cron"
-      cronjob: "0 4 * * *"
+      cronjob: "0 4 * * 1"
       timezone: "Asia/Shanghai"
     cooldown:
       default-days: 30
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns:
+          - "*"
     labels:
       - "kind/dependency"
       - "area/infra"
