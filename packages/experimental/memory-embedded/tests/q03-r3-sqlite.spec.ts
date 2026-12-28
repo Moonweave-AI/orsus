@@ -118,7 +118,7 @@ describe('Q03 R3 SQLite v22 regressions', () => {
       INSERT INTO retain_checkpoints (tenant_id, namespace, session_id, seq_start, seq_end, passage_target_tokens, passage_max_tokens, completed_memcell_ids_json)
       VALUES ('t1', 'team:s', 'sess_legacy', 1, 2, 100, 200, NULL);
       UPDATE meta SET schema_version = 21 WHERE singleton = 1;
-      DELETE FROM schema_migrations WHERE version = 22;
+      DELETE FROM schema_migrations WHERE version >= 22;
       DROP INDEX IF EXISTS idx_v9_tombstones_target_rev;
     `)
     initial.close()
@@ -126,7 +126,6 @@ describe('Q03 R3 SQLite v22 regressions', () => {
     const upgraded = openEmbeddedDatabase({ dbPath })
     onTestFinished(() => { upgraded.close() })
     expect(upgraded.prepare('SELECT schema_version FROM meta').get()).toEqual({ schema_version: EMBEDDED_SCHEMA_VERSION })
-    expect(EMBEDDED_SCHEMA_VERSION).toBe(22)
     expect(upgraded.prepare("SELECT target_revision FROM v9_tombstones WHERE tombstone_id = 'tmb_legacy'").get())
       .toEqual({ target_revision: null })
     expect(upgraded.prepare("SELECT reservation_owner, reservation_expires_at FROM retain_checkpoints WHERE session_id = 'sess_legacy'").get())

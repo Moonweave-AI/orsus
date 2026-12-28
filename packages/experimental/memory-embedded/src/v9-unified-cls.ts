@@ -1849,7 +1849,7 @@ export function searchUnifiedBm25InTx(
       `SELECT rp.passage_id, rp.namespace, rp.observation_id, rp.event_time, rp.recorded_at,
               rp.superseded_at, rp.superseded_by_fact_id, rp.record_json, (-bm25(passages_fts)) AS score
        FROM passages_fts
-       JOIN raw_passages rp ON rp.tenant_id = passages_fts.tenant_id AND rp.passage_id = passages_fts.passage_id
+       CROSS JOIN raw_passages rp ON rp.tenant_id = passages_fts.tenant_id AND rp.passage_id = passages_fts.passage_id
        WHERE passages_fts MATCH ? AND rp.tenant_id = ? AND rp.namespace IN (${nsPh})
          AND rp.source_atom = 1 AND rp.retention_status = 'active'
          AND NOT EXISTS (SELECT 1 FROM layer0_tombstones lt WHERE lt.tenant_id = rp.tenant_id AND lt.target_type = 'passage' AND lt.target_id = rp.passage_id)
@@ -1877,7 +1877,7 @@ export function searchUnifiedBm25InTx(
       db,
       `SELECT e.*, (-bm25(v9_episodes_fts)) AS score
        FROM v9_episodes_fts
-       JOIN v9_episodes e ON e.tenant_id = v9_episodes_fts.tenant_id AND e.episode_id = v9_episodes_fts.episode_id
+       CROSS JOIN v9_episodes e ON e.tenant_id = v9_episodes_fts.tenant_id AND e.episode_id = v9_episodes_fts.episode_id
        WHERE v9_episodes_fts MATCH ? AND e.tenant_id = ? AND e.namespace IN (${nsPh}) AND e.retention_status = 'active'
          AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = e.tenant_id AND vt.target_type = 'v9_episode' AND vt.target_id = e.episode_id)
        ORDER BY score DESC LIMIT ?`,
@@ -1898,7 +1898,7 @@ export function searchUnifiedBm25InTx(
       `SELECT f.fact_id, f.revision, f.namespace, f.valid_from, f.valid_to, f.recorded_from, f.recorded_to,
               f.supersedes_fact_ids_json, f.extends_fact_ids_json, f.record_json, (-bm25(memory_fts)) AS score
        FROM memory_fts
-       JOIN fact_versions f ON f.tenant_id = memory_fts.tenant_id AND f.fact_id = memory_fts.object_id AND f.revision = CAST(memory_fts.revision AS INTEGER)
+       CROSS JOIN fact_versions f ON f.tenant_id = memory_fts.tenant_id AND f.fact_id = memory_fts.object_id AND f.revision = CAST(memory_fts.revision AS INTEGER)
        WHERE memory_fts MATCH ? AND memory_fts.object_kind = 'fact'
          AND memory_fts.tenant_id = ? AND memory_fts.namespace IN (${nsPh})
          AND f.tenant_id = ? AND f.namespace IN (${nsPh})
@@ -1926,7 +1926,7 @@ export function searchUnifiedBm25InTx(
       db,
       `SELECT s.*, (-bm25(v9_syntheses_fts)) AS score
        FROM v9_syntheses_fts
-       JOIN v9_syntheses s ON s.tenant_id = v9_syntheses_fts.tenant_id AND s.synthesis_id = v9_syntheses_fts.synthesis_id AND s.revision = v9_syntheses_fts.revision
+       CROSS JOIN v9_syntheses s ON s.tenant_id = v9_syntheses_fts.tenant_id AND s.synthesis_id = v9_syntheses_fts.synthesis_id AND s.revision = v9_syntheses_fts.revision
        WHERE v9_syntheses_fts MATCH ? AND s.tenant_id = ? AND s.namespace IN (${nsPh})
          AND s.retention_status = 'active' AND s.is_latest = 1 AND s.dirty = 0
          AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = s.revision))

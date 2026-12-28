@@ -568,7 +568,7 @@ const groupedAssertionWithdrawalOrdinals = `(
 )`
 
 const factClosureWitnessesVisible = `NOT EXISTS (
-    SELECT 1 FROM fact_closure_witnesses w
+    SELECT 1 FROM fact_closure_witnesses w INDEXED BY fact_closure_witnesses_revision_idx
     WHERE w.tenant_id = f.tenant_id AND w.namespace = f.namespace AND w.fact_id = f.fact_id AND w.revision = f.revision
       AND ((w.source_type = 'observation' AND EXISTS (
         SELECT 1 FROM tombstones t WHERE t.tenant_id = w.tenant_id AND t.namespace = w.namespace AND t.target_id = w.source_id
@@ -602,6 +602,9 @@ const factReadWithdrawalClause = `
   ))
   END
   AND ${factClosureWitnessesVisible}`
+
+/** Scopes that were deleted as a whole; the comparison evaluates this list once per statement. */
+const DELETED_SCOPES = "SELECT tenant_id, namespace FROM tombstones WHERE target_type = 'scope'"
 
 const searchIndexes = [
   'memory_fts', 'passages_fts', 'trajectories_fts', 'memcells_fts', 'mental_models_fts',
@@ -1836,8 +1839,7 @@ export class EmbeddedMemoryStorage {
     const read = () => queryAllRows(this.#db,
       `SELECT normalized_alias, raw_alias, entity_id, created_at FROM entity_aliases a
        WHERE tenant_id = ? AND namespace = ? AND entity_type IN ('studio_entity', 'legacy_entity')
-         AND NOT EXISTS (SELECT 1 FROM tombstones t
-           WHERE t.tenant_id = a.tenant_id AND t.namespace = a.namespace AND t.target_type = 'scope')
+         AND (a.tenant_id, a.namespace) NOT IN (${DELETED_SCOPES})
        ORDER BY created_at DESC, entity_id`, tenantId, namespace,
     ).map(row => ({
       normalized_alias: colString(row['normalized_alias']), raw_alias: colString(row['raw_alias']),
@@ -3219,7 +3221,7 @@ export class EmbeddedMemoryStorage {
       params.push(input.tenant_id, ...input.namespaces, input.lineage_of)
     }
     if (input.conflict_candidates === true) {
-      const peer = `SELECT 1 FROM fact_versions peer
+      const peer = `SELECT 1 FROM fact_versions peer INDEXED BY fact_versions_slot_idx
           WHERE peer.tenant_id = f.tenant_id AND peer.namespace = f.namespace AND peer.slot_key = f.slot_key
             AND peer.fact_id <> f.fact_id AND peer.cardinality = 'single' AND peer.recorded_to IS NULL
             AND peer.valid_to IS NULL AND peer.retention_status = 'active'`
@@ -3289,21 +3291,19 @@ export class EmbeddedMemoryStorage {
       clauses.push(
         `NOT EXISTS (
            SELECT 1 FROM tombstones t
-           WHERE t.tenant_id = f.tenant_id AND (
-             (t.target_type = 'fact' AND t.target_id = f.fact_id)
-             OR (t.target_type = 'scope' AND t.namespace = f.namespace)
-           )
+           WHERE t.tenant_id = f.tenant_id AND t.target_type = 'fact' AND t.target_id = f.fact_id
          )`,
+        `(f.tenant_id, f.namespace) NOT IN (${DELETED_SCOPES})`,
         `CASE WHEN ${groupedAssertionPredicate}
           THEN orsus_assertion_support_v1(f.record_json, ${groupedAssertionWithdrawalOrdinals})
             AND ${factClosureWitnessesVisible}
           ELSE (NOT EXISTS (
             SELECT 1 FROM json_each(f.record_json, '$.source_refs') src
-            JOIN tombstones t ON t.tenant_id = f.tenant_id AND t.target_type = 'observation'
+            CROSS JOIN tombstones t ON t.tenant_id = f.tenant_id AND t.target_type = 'observation'
               AND t.target_id IN (src.value->>'observation_id', src.value->>'original_source_id')
           ) AND NOT EXISTS (
             SELECT 1 FROM json_each(f.record_json, '$.source_refs') src
-            JOIN layer0_tombstones t ON t.tenant_id = f.tenant_id AND t.target_type = 'passage'
+            CROSS JOIN layer0_tombstones t ON t.tenant_id = f.tenant_id AND t.target_type = 'passage'
               AND t.target_id = src.value->>'passage_id'
           ))
         END`,
@@ -4401,6 +4401,7 @@ export class EmbeddedMemoryStorage {
         ${factReadWithdrawalClause}
         AND NOT EXISTS (
           SELECT 1 FROM tombstones t WHERE t.tenant_id = f.tenant_id
+            AND t.target_id IN ('F:' || f.fact_id || ':v' || f.revision, json_extract(f.record_json, '$.source_memcell_id'))
             AND (t.target_id = 'F:' || f.fact_id || ':v' || f.revision OR (
               NOT ${groupedAssertionPredicate} AND t.target_id = json_extract(f.record_json, '$.source_memcell_id')
             ))
@@ -4865,7 +4866,9 @@ export class EmbeddedMemoryStorage {
          WHERE (
            o.observation_id IS NULL OR o.retention_status IN ('tombstoned', 'purged')
            OR EXISTS (
-             SELECT 1 FROM tombstones t WHERE t.tenant_id = l.tenant_id AND (
+             SELECT 1 FROM tombstones t WHERE t.tenant_id = l.tenant_id AND t.target_id IN (
+               o.namespace, o.observation_id, 'O:' || o.observation_id || ':v1', o.original_source_id
+             ) AND (
                (t.target_type = 'scope' AND t.target_id = o.namespace)
                OR (t.target_type = 'observation' AND t.target_id IN (
                  o.observation_id, 'O:' || o.observation_id || ':v1', o.original_source_id

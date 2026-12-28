@@ -377,7 +377,7 @@ export function searchMemCellsBm25InTx(
     db,
     `SELECT mc.record_json, -bm25(memcells_fts, 0.0, 0.0, 0.0, 0.0, ?, ?) AS score
      FROM memcells_fts
-     JOIN memcells mc
+     CROSS JOIN memcells mc
        ON mc.tenant_id = memcells_fts.tenant_id AND mc.memcell_id = memcells_fts.memcell_id AND mc.namespace = memcells_fts.namespace
      WHERE memcells_fts MATCH ?
        AND mc.tenant_id = ?
@@ -391,9 +391,11 @@ export function searchMemCellsBm25InTx(
        )
        AND NOT EXISTS (
          SELECT 1 FROM tombstones t
-         WHERE t.tenant_id = mc.tenant_id
-           AND (t.target_id = mc.namespace OR t.target_id = mc.memcell_id
-             OR t.target_id IN (SELECT value FROM json_each(mc.record_json, '$.observation_ids')))
+         WHERE t.tenant_id = mc.tenant_id AND t.target_id IN (mc.namespace, mc.memcell_id)
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM json_each(mc.record_json, '$.observation_ids') ref
+         CROSS JOIN tombstones t WHERE t.tenant_id = mc.tenant_id AND t.target_id = ref.value
        )
      ORDER BY score DESC, mc.memcell_id ASC
      LIMIT ?`,

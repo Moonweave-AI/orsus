@@ -327,6 +327,7 @@ export function readSourceEmbeddingPage(
       AND NOT EXISTS (SELECT 1 FROM tombstones t WHERE t.tenant_id = o.tenant_id
         AND t.target_id IN (o.namespace, o.observation_id, o.original_source_id))
       AND NOT EXISTS (SELECT 1 FROM layer0_tombstones t WHERE t.tenant_id = p.tenant_id
+        AND t.target_id IN (p.passage_id, o.observation_id, o.original_source_id)
         AND ((t.target_type = 'passage' AND t.target_id = p.passage_id)
           OR (t.target_type = 'observation' AND t.target_id IN (o.observation_id, o.original_source_id))))
     ORDER BY ${byObservation ? 'p.start_code_point, p.passage_id' : 'p.passage_id'} LIMIT ?
@@ -429,7 +430,7 @@ function passageView(
     'COALESCE(published.event_time, published.recorded_at)', input.valid_time ?? { relation: 'any' }, input.recorded_time_cutoff)
   return {
     clause: `AND (rp.source_atom = 0 OR NOT EXISTS (
-      SELECT 1 FROM raw_passages published
+      SELECT 1 FROM raw_passages published INDEXED BY raw_passages_obs_idx
       WHERE published.tenant_id = rp.tenant_id AND published.namespace = rp.namespace
         AND published.observation_id = rp.observation_id AND published.session_id = rp.session_id
         AND published.source_atom = 0 AND published.retention_status = 'active'
@@ -490,7 +491,7 @@ export function searchPassagesBm25InTx(
     db,
     `SELECT rp.record_json, -bm25(passages_fts, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ?, ?, 0.0) AS score
      FROM passages_fts
-     JOIN raw_passages rp
+     CROSS JOIN raw_passages rp
        ON rp.tenant_id = passages_fts.tenant_id AND rp.passage_id = passages_fts.passage_id AND rp.namespace = passages_fts.namespace
      WHERE passages_fts MATCH ?
        AND rp.tenant_id = ?
@@ -630,11 +631,13 @@ export function getSourcePassagesInTx(db: DatabaseSync, input: SourcePassageLook
       && Number.isSafeInteger(source.start) && Number.isSafeInteger(source.end)
       && source.start >= 0 && source.end > source.start)))
   if (locators.length === 0) return []
+  // CROSS JOIN and INDEXED BY keep each locator on its own observation: without table statistics SQLite may
+  // choose an order or an index that reads every passage of the tenant once per locator.
   const rows = queryAllRows(db, `SELECT picked.record_json, MIN(CAST(locator.key AS INTEGER)) AS first_locator
     FROM json_each(?) locator
     CROSS JOIN json_each((
       SELECT json_group_array(passage_id) FROM (
-        SELECT rp.passage_id FROM raw_passages rp
+        SELECT rp.passage_id FROM raw_passages rp INDEXED BY raw_passages_source_seek_idx
         JOIN observations o ON o.tenant_id = rp.tenant_id
           AND o.namespace = rp.namespace AND o.observation_id = rp.observation_id
         WHERE rp.tenant_id = ?
@@ -658,7 +661,7 @@ export function getSourcePassagesInTx(db: DatabaseSync, input: SourcePassageLook
         ORDER BY rp.start_code_point, rp.passage_id LIMIT ?
       )
     )) ids
-    JOIN raw_passages picked ON picked.tenant_id = ? AND picked.passage_id = ids.value
+    CROSS JOIN raw_passages picked ON picked.tenant_id = ? AND picked.passage_id = ids.value
     GROUP BY picked.passage_id, picked.start_code_point, picked.record_json
     ORDER BY first_locator, picked.start_code_point, picked.passage_id LIMIT ?`,
   JSON.stringify(locators), input.tenant_id, ...time.values, input.limit, input.tenant_id, input.limit)
@@ -850,7 +853,7 @@ export function searchTrajectoriesInTx(
     candidateSets.push(`fts AS MATERIALIZED (
       SELECT e.trajectory_id, -bm25(trajectories_fts, 0.0, 0.0, 0.0, ${String(cjkColumnWeight)}, ${String(codeColumnWeight)}) AS score
       FROM trajectories_fts
-      JOIN eligible e ON e.tenant_id = trajectories_fts.tenant_id
+      CROSS JOIN eligible e ON e.tenant_id = trajectories_fts.tenant_id
         AND e.namespace = trajectories_fts.namespace AND e.trajectory_id = trajectories_fts.trajectory_id
       WHERE trajectories_fts MATCH ?
     )`)

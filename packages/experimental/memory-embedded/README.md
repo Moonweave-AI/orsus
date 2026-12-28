@@ -67,6 +67,8 @@ Canonical source vectors with a source-encoder fingerprint use a separate partia
 
 Schema `17` adds an index on original-source links from observations to facts. Existing references stay in their saved format. Earlier embedded binaries refuse to open the upgraded database.
 
+Schema `23` gives unfinished Retain jobs, and those that ended with an expired lease or a failed projection, one new set of attempts. Opening the database also refreshes SQLite's table statistics from a bounded sample; a database that cannot be measured opens without them. Queries that visit one source or fact at a time fix their join order and index, so their cost follows the rows they name, with or without statistics.
+
 Ungrouped facts that cite required source fragments still depend on every required fragment. Grouped assertions use `SourceRef.derivation_groups` on their exact source spans. Each complete group can support the revision on its own. Revoking a span withdraws the groups that need it. A surviving complete group keeps the eligible revision readable. Tombstone replay applies the same logic to the revision’s assertion evidence and retains separate closure checks.
 
 Dated fact changes preserve supported historical intervals and never extend an earlier end. A correction or undated retraction invalidates the old proposition for later recorded-time queries while earlier transaction revisions retain what was known at the time. SQLite stores fact revision references with the prepared Retain action so a retry uses the committed result within its authorized scope and deletion epoch.

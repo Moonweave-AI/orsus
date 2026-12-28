@@ -20,7 +20,7 @@ import { migrateUnifiedClsV9InTx } from './v9-unified-cls.ts'
 export type { EmbeddedJournalMode, OpenEmbeddedDbOptions, ResolvedEmbeddedMemorySpec }
 
 /** Monotonic schema version written by `@moonweaveai/orsus-experimental-memory-embedded`. */
-export const EMBEDDED_SCHEMA_VERSION = 22
+export const EMBEDDED_SCHEMA_VERSION = 23
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -1037,8 +1037,21 @@ export function normalizeSubjectLookupKey(subject: string): string {
 }
 
 /**
+ * Let SQLite measure the tables whose statistics are missing or outdated, reading a bounded part of each. Without
+ * them it assumes that one or two equal columns leave about ten rows, while usually every row has the same tenant.
+ * @param db - Open database with the current schema.
+ */
+function refreshStatistics(db: DatabaseSync): void {
+  try {
+    db.exec('PRAGMA optimize = 0x10012;')
+  } catch (_error: unknown) {
+    // A busy or damaged database answers the same queries without statistics; the next open measures again.
+  }
+}
+
+/**
  * Open and initialize an embedded `node:sqlite` database file with WAL mode, foreign keys,
- * busy timeout, and forward-only schema version validation.
+ * busy timeout, forward-only schema version validation, and current table statistics.
  * @param options - Database file path and SQLite PRAGMA options (or pre-resolved spec).
  * @returns Initialized `DatabaseSync` handle.
  */
@@ -1073,6 +1086,7 @@ export function openEmbeddedDatabase(options: OpenEmbeddedDbOptions | ResolvedEm
     }
 
     initializeEmbeddedSchema(db, spec)
+    refreshStatistics(db)
     return db
   } catch (error: unknown) {
     db.close()
@@ -1410,6 +1424,17 @@ function initializeEmbeddedSchema(db: DatabaseSync, spec: ResolvedEmbeddedMemory
       db.prepare('UPDATE meta SET schema_version = 22 WHERE singleton = 1').run()
       db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (22, ?, ?)')
         .run('q03_r3_parity_and_fences', nowIso)
+    }
+    if (storedVersion < 23) {
+      // The passage lookup of a long session could outlast every attempt, so those jobs start over once.
+      db.prepare(`UPDATE jobs SET status = 'pending', attempts = 0, available_at = ?, leased_until = NULL, lease_owner = NULL,
+          last_error = NULL, fence = fence + 1, updated_at = ?
+        WHERE job_type = 'segment' AND json_extract(payload_json, '$.projection') = 'retain.v8'
+          AND (status IN ('running', 'retry') OR (status = 'dead' AND last_error IN ('lease_expired', 'RETAIN_PROJECTION_FAILED')))`,
+      ).run(nowIso, nowIso)
+      db.prepare('UPDATE meta SET schema_version = 23 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (23, ?, ?)')
+        .run('retry_interrupted_retain_jobs', nowIso)
     }
   })
 }
