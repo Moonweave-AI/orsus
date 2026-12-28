@@ -13,9 +13,9 @@ import { ErrorBar,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { BrandAppMark } from './BrandAppMark.tsx'
 import { AppExamples } from './directory/AppPage.tsx'
+import { plainErrorSentence } from './directory/failure.ts'
 import { connectorMark, familyKey, type AppRow } from './directory/model.ts'
 import dir from './directory/directory.module.css'
-import { HookSecret } from './automations/HookSecret.tsx'
 import type { AgentRef, CustomizeModel, Outcome, PluginAccessLevel } from './controller.ts'
 import { DetailBackRow } from './DetailBackRow.tsx'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
@@ -34,7 +34,20 @@ import { ViewOnly } from './view-only.ts'
 
 const { AgentAvatar, Badge, IconButton, PageFrame, SettingCard, SettingItem, Switch } = kit
 
-const MESSAGES_BUNDLE_ID = '@moonweaveai/orsus-experimental-messages-profile'
+const FIBER_PHASE_KEYS: Readonly<Record<string, CustomizeKey>> = {
+  active: 'fiber.active',
+  starting: 'fiber.starting',
+  pending: 'fiber.pending',
+  stopped: 'fiber.stopped',
+  inactive: 'fiber.inactive',
+  failed: 'fiber.failed',
+  disposing: 'fiber.disposing',
+}
+
+function localizedFiberPhase(phase: string, t: CustomizeT): string {
+  const key = FIBER_PHASE_KEYS[phase.toLowerCase()]
+  return key === undefined ? humanizePluginName(phase) : t(key)
+}
 
 const ACRONYMS: Readonly<Record<string, string>> = {
   ai: 'AI',
@@ -87,10 +100,6 @@ export function humanizePluginName(raw: string): string {
   const words = stripped.split('-').filter(Boolean)
   if (words.length === 0) return raw
   return words.map(word => ACRONYMS[word.toLowerCase()] ?? `${word.charAt(0).toUpperCase()}${word.slice(1)}`).join(' ')
-}
-
-function originUrl(): string {
-  return typeof window !== 'undefined' && window.location.origin !== '' ? window.location.origin : 'http://127.0.0.1:3080'
 }
 
 /** Slot renderer subset passed down from the Customize panel for capability, bundle, activation, and row configuration pages. */
@@ -308,8 +317,8 @@ export interface PluginPageProps {
   readonly onEnable: (id: string, on: boolean) => void
   readonly onInstall: (id: string) => void
   readonly onRemove: (item: PluginEntity) => void
-  /** Create or replace the secret with which outside programs start this Space's automations. */
-  readonly onHookSecret: (renew: boolean) => Promise<Outcome>
+  /** Retained as optional prop for compatibility; QQ OneBot webhook settings live on the QQ app page. */
+  readonly onHookSecret?: ((renew: boolean) => Promise<Outcome>) | undefined
   /** Optional reauthorization handler for connectors needing attention. */
   readonly onReauth?: ((id: string) => void) | undefined
   /** Optional connection probe handler for connected MCP connectors. */
@@ -361,7 +370,7 @@ function subjectOf(item: PluginEntity, itemSlotKey: string | undefined): Plugins
  */
 export function PluginPage({
   t, model, item, initialTab, backLabel, onBack, onEnable, onInstall, onRemove, onReauth, onTestConnector, renderSlot, configSlots, getConfigForm,
-  onHookSecret, onTry, family, indexTitle,
+  onTry, family, indexTitle,
 }: PluginPageProps): ReactNode {
   const [tab, setTab] = useState<DetailTab>(initialTab ?? 'overview')
   const viewOnly = useContext(ViewOnly)
@@ -383,8 +392,6 @@ export function PluginPage({
   const connector = item.kind === 'connector'
   const core = item.tier === 'core'
   const readOnly = item.readOnly === true
-  const isMessagesBundle = item.id === MESSAGES_BUNDLE_ID
-  const onebotUrl = `${originUrl()}/api/automations/onebot`
   const knownAgentIds = new Set(model.agents.map(agent => agent.id))
   const agentRows: readonly { readonly id: string; readonly name: string; readonly avatar?: string | undefined; readonly level: PluginAccessLevel }[] = [
     ...model.agents.map(agent => ({ id: agent.id, name: agent.name, avatar: agent.avatar, level: resolveAgentLevel(agent, item) })),
@@ -397,7 +404,7 @@ export function PluginPage({
   const rowKeys = matchingRowConfigKeys(item, configSlots)
   const subject = subjectOf(item, itemSlotKey)
   const hasConfig = renderSlot !== undefined && (hasItemSlot || hasBundleSlot || rowKeys.length > 0)
-  const hasSettingsTab = hasConfig || isMessagesBundle
+  const hasSettingsTab = hasConfig
   const normalizedTools = [...new Map((item.tools ?? []).map((tool) => {
     const normalized = normalizeTool(tool)
     return [normalized.name, normalized] as const
@@ -482,12 +489,20 @@ export function PluginPage({
         {item.error !== undefined && item.error !== '' && (
           <ErrorBar>
             <span className={css.grow}>{pluginErrorText(item.error, t)}</span>
-            <span className={css.errorDetail}>{t('pluginErrorCode', { code: item.error })}{item.errorDetail === undefined ? null : ` · ${item.errorDetail}`}</span>
+            <span className={css.errorDetail}>
+              {t('pluginErrorCode', { code: item.error })}
+              {item.errorDetail === undefined ? null : ` · ${plainErrorSentence(t, item.errorDetail, 'fail.generic')}`}
+            </span>
           </ErrorBar>
         )}
         {attention && (
           <ErrorBar tone={item.conn === 'error' ? 'danger' : 'warning'}>
-            <span className={css.grow} title={item.connNote}>{t(item.conn === 'error' ? 'connFailed' : 'needsSignIn')}</span>
+            <span className={css.grow}>
+              {t(item.conn === 'error' ? 'connState.unreachable' : 'connState.expired')}
+              {item.connNote !== undefined && item.connNote.trim() !== ''
+                ? ` · ${plainErrorSentence(t, item.connNote, item.conn === 'error' ? 'fail.unreachable' : 'fail.signed-out')}`
+                : ` · ${t(item.conn === 'error' ? 'connFailed' : 'needsSignIn')}`}
+            </span>
             {onReauth !== undefined && (
               <Button variant="secondary" size="xs" icon={item.conn === 'error' ? <IconRefreshOutlineRegular size={14} /> : undefined} onClick={() => { onReauth(item.id) }} disabled={viewOnly !== undefined} title={viewOnly}>
                 {item.conn === 'error' ? t('retry') : t('reauthorize')}
@@ -543,7 +558,11 @@ export function PluginPage({
                                 {humanizePluginName(row.rowId) !== rowTitle && <span className={css.ds}>{humanizePluginName(row.rowId)}</span>}
                               </div>
                               <span className={css.grow} />
-                              {row.fiberPhase !== undefined && <Badge {...(row.fiberPhase === 'failed' ? { dot: 'danger' as const } : {})}>{row.fiberPhase}</Badge>}
+                              {row.fiberPhase !== undefined && (
+                                <Badge {...(row.fiberPhase === 'failed' ? { dot: 'danger' as const } : {})}>
+                                  {localizedFiberPhase(row.fiberPhase, t)}
+                                </Badge>
+                              )}
                               {subject?.kind === 'bundle' && renderSlot !== undefined && row.enabled === true && row.readOnly !== true && (
                                 <IconButton
                                   icon={SlidersHorizontal}
@@ -659,54 +678,44 @@ export function PluginPage({
               )
             )}
             {activeTab === 'settings' && hasSettingsTab && (
-              <>
-                {isMessagesBundle && (
-                  <section className={css.onebotBox} aria-label={t('channel.onebotEndpoint')}>
-                    <div className={css.fieldLabel}>{t('channel.onebotEndpoint')}</div>
-                    <HookSecret t={t} address={onebotUrl} hint={t('channel.onebotHint')} disabled={viewOnly !== undefined} onCreate={onHookSecret} />
-                  </section>
+              <section className={css.configSection} aria-label={t('configuration')}>
+                <div className={css.sectionLabel}>{t('configuration')}</div>
+                {itemSlotKey !== undefined && hasItemSlot && (
+                  <ConfigSlotMount
+                    slotName="plugins.item"
+                    entryKey={itemSlotKey}
+                    formNamespace={itemSlotKey}
+                    renderSlot={renderSlot}
+                    getConfigForm={getConfigForm}
+                  />
                 )}
-                {hasConfig && (
-                  <section className={css.configSection} aria-label={t('configuration')}>
-                    <div className={css.sectionLabel}>{t('configuration')}</div>
-                    {itemSlotKey !== undefined && hasItemSlot && (
-                      <ConfigSlotMount
-                        slotName="plugins.item"
-                        entryKey={itemSlotKey}
-                        formNamespace={itemSlotKey}
-                        renderSlot={renderSlot}
-                        getConfigForm={getConfigForm}
-                      />
-                    )}
-                    {hasBundleSlot && (
-                      <ConfigSlotMount
-                        slotName="plugins.bundle.config"
-                        entryKey={item.id}
-                        formNamespace={item.id}
-                        renderSlot={renderSlot}
-                        getConfigForm={getConfigForm}
-                      />
-                    )}
-                    {rowKeys.map(rowKey => (
-                      <ConfigSlotMount
-                        key={rowKey}
-                        slotName="plugins.row.config"
-                        entryKey={rowKey}
-                        formNamespace={rowKey.slice(item.id.length + 1)}
-                        renderSlot={renderSlot}
-                        getConfigForm={getConfigForm}
-                      />
-                    ))}
-                  </section>
+                {hasBundleSlot && (
+                  <ConfigSlotMount
+                    slotName="plugins.bundle.config"
+                    entryKey={item.id}
+                    formNamespace={item.id}
+                    renderSlot={renderSlot}
+                    getConfigForm={getConfigForm}
+                  />
                 )}
-              </>
+                {rowKeys.map(rowKey => (
+                  <ConfigSlotMount
+                    key={rowKey}
+                    slotName="plugins.row.config"
+                    entryKey={rowKey}
+                    formNamespace={rowKey.slice(item.id.length + 1)}
+                    renderSlot={renderSlot}
+                    getConfigForm={getConfigForm}
+                  />
+                ))}
+              </section>
             )}
           </div>
           <DetailMetaAside t={t} agents={names}>
             <div className={css.k}>{t('status')}</div>
             <div className={css.v}>
               {core ? t('alwaysOn')
-                : connector ? t(!item.installed || !item.on ? 'notConnected' : item.conn === 'signin' ? 'needsSignIn' : item.conn === 'error' ? 'dir.unreachable' : 'connected')
+                : connector ? t(!item.installed || !item.on ? 'notConnected' : item.conn === 'signin' ? 'connState.expired' : item.conn === 'error' ? 'connState.unreachable' : item.conn === 'ok' ? 'connected' : 'connState.unverified')
                   : t(!item.installed ? 'notInstalled' : item.on ? 'enabled' : 'disabled')}
             </div>
             <div className={css.k}>{t('source')}</div>

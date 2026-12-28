@@ -453,6 +453,22 @@ describe('ConnectorsSection', () => {
     expect(ensure).toHaveBeenCalled()
   })
 
+  it('turns raw socket, proxy, and missing-Python errors into plain localized sentences', () => {
+    const { face } = connectors()
+    const rawState: ConnectorsState = {
+      ...READY,
+      servers: [
+        { name: 'proxy-srv', oauth: false, removable: true, connection: { status: 'failed', toolCount: 0, failedAttempts: 1, maxAttempts: 5, lastError: 'TypeError: fetch failed (UND_ERR_SOCKET via 127.0.0.1:7890)' } },
+        { name: 'py-srv', oauth: false, removable: true, connection: { status: 'failed', toolCount: 0, failedAttempts: 1, maxAttempts: 5, lastError: '[ORSUS_MCP_NO_PYTHON] python3 not found' } },
+      ],
+    }
+    render(<ConnectorsSection {...sectionProps(face, rawState)} />)
+    expect(screen.getByText(en.errProxy)).toBeTruthy()
+    expect(screen.getByText(en.errNoPython)).toBeTruthy()
+    expect(document.body.textContent).not.toContain('UND_ERR_SOCKET')
+    expect(document.body.textContent).not.toContain('ORSUS_MCP_NO_PYTHON')
+  })
+
   it('wires server error dismissal and recovers the add dialog when test or add rejects', async () => {
     const dismissNotice = vi.fn()
     const test = vi.fn(() => Promise.reject(new Error('transport closed')))

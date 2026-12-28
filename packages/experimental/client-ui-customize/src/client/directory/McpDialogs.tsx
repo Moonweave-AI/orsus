@@ -12,6 +12,7 @@ import {
 import type { CustomizeT } from '../locales.ts'
 import { MCP_CONNECTOR_TEMPLATES, type McpConnectorTemplate } from '../mcp-templates.ts'
 import { SquircleGlyph } from '../SquircleGlyph.tsx'
+import { plainErrorSentence } from './failure.ts'
 import { connectorMark } from './model.ts'
 import dir from './directory.module.css'
 import css from '../Customize.module.css'
@@ -110,7 +111,13 @@ export function AddConnectorDialog({
       if (typeof val === 'object' && val !== null && 'ok' in val && val.ok === true && 'tools' in val && Array.isArray(val.tools)) {
         setTestState({ status: 'ok', message: t('connectorTestOk', { n: val.tools.length }) })
       } else {
-        setTestState({ status: 'error', message: t('connectorTestFailed') })
+        const rawErr = typeof val === 'object' && val !== null && 'error' in val && typeof val.error === 'string'
+          ? val.error
+          : undefined
+        setTestState({
+          status: 'error',
+          message: rawErr === undefined ? t('connectorTestFailed') : plainErrorSentence(t, rawErr, 'fail.unreachable'),
+        })
       }
     })
   }

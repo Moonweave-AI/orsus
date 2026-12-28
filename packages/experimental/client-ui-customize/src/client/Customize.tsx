@@ -19,8 +19,10 @@ import { AppsTab } from './directory/AppsTab.tsx'
 import { AppMissing, AppPage } from './directory/AppPage.tsx'
 import { ConnectDialog, type LocalWechatClient, type McpAppCommands } from './directory/ConnectDialog.tsx'
 import { DOMAIN_KEYS } from './directory/domains.ts'
+import { McpTab } from './directory/McpTab.tsx'
 import {
-  appRows, connectorMark, familyKey, FAMILIES, filterRows, NO_FILTER, type AppFilter, type AppRow,
+  appRows, connectorMark, familyKey, FAMILIES, filterRows, isConnectionSignedOut, isConnectionUnreachable, isConnectionVerified,
+  NO_FILTER, type AppFilter, type AppRow,
 } from './directory/model.ts'
 import { Confirm, AddConnectorDialog, ExchangeDialog } from './directory/McpDialogs.tsx'
 import { RowsSkeleton } from './directory/parts.tsx'
@@ -63,6 +65,15 @@ const { I, Menu } = kit
 type MenuItems = Parameters<typeof Menu>[0]['items']
 
 const isDedicatedFeedItem = (item: PluginEntity): boolean => item.id === 'feeds'
+
+const RETIRED_MESSAGING_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  '@moonweaveai/orsus-experimental-messages-profile',
+  '@moonweaveai/orsus-experimental-messages',
+  '@moonweaveai/orsus-experimental-client-ui-messages',
+])
+
+const isRetiredMessagingPlugin = (item: { readonly id: string; readonly pkg?: string | undefined }): boolean =>
+  RETIRED_MESSAGING_PLUGIN_IDS.has(item.id) || (item.pkg !== undefined && RETIRED_MESSAGING_PLUGIN_IDS.has(item.pkg))
 
 function connectorTestNotice(outcome: Outcome, t: CustomizeT): OutcomeNotice {
   if (!outcome.ok) return { text: t(outcome.key), tone: 'danger' }
@@ -336,9 +347,18 @@ export function Customize(props: CustomizeProps): ReactNode {
   useEffect(() => { void apps?.reload() }, [apps])
 
   useEffect(() => {
+    if (route.tab === 'plugins' && route.id !== undefined && RETIRED_MESSAGING_PLUGIN_IDS.has(route.id)) {
+      navigate({ tab: 'apps', id: 'wechat' })
+    }
+  }, [navigate, route.id, route.tab])
+
+  useEffect(() => {
     if (nav.seq === 0 || CONSUMED.get(commands) === nav.seq) return
     CONSUMED.set(commands, nav.seq)
-    if (nav.bundle !== undefined) navigate({ tab: 'plugins', id: nav.bundle })
+    if (nav.bundle !== undefined) {
+      if (RETIRED_MESSAGING_PLUGIN_IDS.has(nav.bundle)) navigate({ tab: 'apps', id: 'wechat' })
+      else navigate({ tab: 'plugins', id: nav.bundle })
+    }
     else if (nav.tab === 'channels') navigate({ tab: 'plugins', id: 'feeds' })
     else if (nav.tab === 'connectors') navigate({ tab: 'apps' })
     else if (nav.tab === 'skills') navigate({ tab: 'skills' })
@@ -463,18 +483,18 @@ export function Customize(props: CustomizeProps): ReactNode {
     return inFilter(domain) && matchesWithTaxonomy(q, [copy.name, copy.desc, item.name, item.desc, item.pkg], domain, item.tags, t)
   }
   const sourceMatches = (official: boolean): boolean => filter.source === 'all' || (filter.source === 'official') === official
-  const listed = model.plugins.filter(item => item.group !== 'runtime' && !isDedicatedFeedItem(item))
+  const listed = model.plugins.filter(item => item.group !== 'runtime' && !isDedicatedFeedItem(item) && !isRetiredMessagingPlugin(item))
   const isBuiltIn = (item: PluginEntity): boolean => item.tier === 'core' || item.readOnly === true
   const installed = listed.filter(item => item.installed && !isBuiltIn(item) && (!filter.enabled || item.on)
     && sourceMatches(item.tier !== 'workspace') && pluginMatches(item))
   const builtIn = listed.filter(item => item.installed && isBuiltIn(item) && filter.source !== 'community' && pluginMatches(item))
   const bundles = filter.enabled ? [] : model.plugins.filter(item => item.group === 'bundle' && !item.installed
-    && sourceMatches(item.tier !== 'workspace') && pluginMatches(item))
+    && !isRetiredMessagingPlugin(item) && sourceMatches(item.tier !== 'workspace') && pluginMatches(item))
   const knownBundleIds = new Set(model.plugins.filter(item => item.group === 'bundle')
     .flatMap(item => item.pkg !== undefined && item.pkg !== '' ? [item.id as string, item.pkg] : [item.id as string]))
   const marketRows = marketEntries.filter((entry) => {
-    if (filter.enabled || knownBundleIds.has(entry.id) || (filter.hideInstalled && entry.installed) || !sourceMatches(entry.official)
-      || (filter.kind !== 'all' && (entry.kind ?? 'plugin') !== filter.kind)) return false
+    if (filter.enabled || knownBundleIds.has(entry.id) || isRetiredMessagingPlugin(entry) || (filter.hideInstalled && entry.installed)
+      || !sourceMatches(entry.official) || (filter.kind !== 'all' && (entry.kind ?? 'plugin') !== filter.kind)) return false
     const copy = marketCopy(entry, t)
     const domain = domainOfMarketEntry(entry)
     return inFilter(domain) && matchesWithTaxonomy(q, [copy.name, copy.desc, entry.name, entry.desc, entry.id], domain, entry.keywords, t)
@@ -509,18 +529,19 @@ export function Customize(props: CustomizeProps): ReactNode {
   }), [commands, run, setNotice, t])
 
   // The entry an address names.
-  const matchedAppRow = tab === 'apps' && route.id !== undefined
+  const isAppLikeTab = tab === 'apps' || tab === 'mcp'
+  const matchedAppRow = isAppLikeTab && route.id !== undefined
     ? rows.find(row => row.id === route.id || row.servers?.some(server => server.id === route.id))
     : undefined
-  const appView = tab === 'apps' && route.id !== undefined
+  const appView = isAppLikeTab && route.id !== undefined
     ? (matchedAppRow?.app ?? data?.apps.find(app => app.id === route.id))
     : undefined
-  const appTemplate = tab === 'apps' && route.id !== undefined
+  const appTemplate = isAppLikeTab && route.id !== undefined
     ? (matchedAppRow?.template
       ?? MCP_CONNECTOR_TEMPLATES.find(item => item.id === route.id || item.slug === matchConnectorBrand(route.id ?? '')))
     : undefined
   const appConnectors = useMemo<readonly PluginEntity[]>(() => {
-    if (tab !== 'apps' || route.id === undefined) return []
+    if (!isAppLikeTab || route.id === undefined) return []
     const list: PluginEntity[] = []
     const pushUnique = (item: PluginEntity | undefined): void => {
       if (item !== undefined && !list.some(existing => existing.id === item.id)) list.push(item)
@@ -537,9 +558,9 @@ export function Customize(props: CustomizeProps): ReactNode {
       }
     }
     return list
-  }, [appTemplate, matchedAppRow, model.connectors, route.id, tab])
+  }, [appTemplate, isAppLikeTab, matchedAppRow, model.connectors, route.id])
 
-  const template = tab === 'apps' && route.id !== undefined && appView === undefined
+  const template = isAppLikeTab && route.id !== undefined && appView === undefined
     ? MCP_CONNECTOR_TEMPLATES.find(item => item.id === route.id) : undefined
   const marketEntry = opened !== undefined && opened.id === route.id ? opened : marketEntries.find(entry => entry.id === route.id)
   const pluginItem = tab !== 'skills' && route.id !== undefined && appView === undefined
@@ -637,35 +658,44 @@ export function Customize(props: CustomizeProps): ReactNode {
       { type: 'sep' },
       { id: 'unconnectable', label: t('dir.group.unconnectable'), checked: appFilter.unconnectable, onSelect: () => { setAppFilter(current => ({ ...current, unconnectable: !current.unconnectable })) } },
     ]
-    : tab === 'plugins'
+    : tab === 'mcp'
       ? [
-        categoryChoice,
-        choices('source', t('dir.filter.source'), [['official', t('official')], ['community', t('community')]] as const,
-          filter.source === 'all' ? undefined : filter.source, (source) => { setFilter(current => ({ ...current, source: source ?? 'all' })) }),
-        choices('kind', t('dir.filter.kind'), [['plugin', t('dir.tab.plugins')], ['mcp', t('dir.mcpServer')], ['skill', t('dir.tab.skills')]] as const,
-          filter.kind === 'all' ? undefined : filter.kind, (kind) => { setFilter(current => ({ ...current, kind: kind ?? 'all' })) }),
-        { type: 'sep' },
-        enabledChoice,
-        { id: 'hide-installed', label: t('hideInstalled'), checked: filter.hideInstalled, onSelect: () => { setFilter(current => ({ ...current, hideInstalled: !current.hideInstalled })) } },
+        choices('state', t('dir.filter.state'), [['connected', t('dir.group.connected')], ['none', t('dir.filter.notConnected')], ['attention', t('dir.filter.attention')]] as const, appFilter.state,
+          (state) => { setAppFilter(current => ({ ...current, state })) }),
       ]
-      : [
-        categoryChoice,
-        choices('scope', t('scope'), [['space', t('space')], ['personal', t('personal')], ['plugin', t('plugin')]] as const,
-          filter.scope === 'all' ? undefined : filter.scope, (scope) => { setFilter(current => ({ ...current, scope: scope ?? 'all' })) }),
-        { type: 'sep' },
-        enabledChoice,
-      ]
+      : tab === 'plugins'
+        ? [
+          categoryChoice,
+          choices('source', t('dir.filter.source'), [['official', t('official')], ['community', t('community')]] as const,
+            filter.source === 'all' ? undefined : filter.source, (source) => { setFilter(current => ({ ...current, source: source ?? 'all' })) }),
+          choices('kind', t('dir.filter.kind'), [['plugin', t('dir.tab.plugins')], ['mcp', t('dir.mcpServer')], ['skill', t('dir.tab.skills')]] as const,
+            filter.kind === 'all' ? undefined : filter.kind, (kind) => { setFilter(current => ({ ...current, kind: kind ?? 'all' })) }),
+          { type: 'sep' },
+          enabledChoice,
+          { id: 'hide-installed', label: t('hideInstalled'), checked: filter.hideInstalled, onSelect: () => { setFilter(current => ({ ...current, hideInstalled: !current.hideInstalled })) } },
+        ]
+        : [
+          categoryChoice,
+          choices('scope', t('scope'), [['space', t('space')], ['personal', t('personal')], ['plugin', t('plugin')]] as const,
+            filter.scope === 'all' ? undefined : filter.scope, (scope) => { setFilter(current => ({ ...current, scope: scope ?? 'all' })) }),
+          { type: 'sep' },
+          enabledChoice,
+        ]
   const filtering = tab === 'apps'
     ? appFilter.purpose !== undefined || appFilter.family !== undefined || appFilter.cost !== undefined || appFilter.state !== undefined || appFilter.unconnectable
-    : Object.entries(filter).some(([key, value]) => value !== NO_EXTENSION_FILTER[key as keyof ExtensionFilter])
+    : tab === 'mcp'
+      ? appFilter.state !== undefined
+      : Object.entries(filter).some(([key, value]) => value !== NO_EXTENSION_FILTER[key as keyof ExtensionFilter])
   const clear = (): void => {
     setQ('')
-    if (tab === 'apps') setAppFilter(NO_FILTER)
+    if (tab === 'apps' || tab === 'mcp') setAppFilter(NO_FILTER)
     else setFilter(NO_EXTENSION_FILTER)
   }
   const searchLabel = tab === 'apps'
     ? t('dir.searchApps', { n: filterRows(rows, appFilter).length })
-    : t(tab === 'plugins' ? 'dir.searchPlugins' : 'dir.searchSkills')
+    : tab === 'mcp'
+      ? t('dir.searchMcp')
+      : t(tab === 'plugins' ? 'dir.searchPlugins' : 'dir.searchSkills')
 
   const toolbar = (
     <div className={dir.head}>
@@ -675,6 +705,7 @@ export function Customize(props: CustomizeProps): ReactNode {
         onChange={(next) => { open({ tab: next as TabId }) }}
         tabs={[
           { id: 'apps', label: t('dir.tab.apps') },
+          { id: 'mcp', label: t('dir.tab.mcp') },
           { id: 'plugins', label: t('dir.tab.plugins') },
           { id: 'skills', label: t('dir.tab.skills') },
         ]}
@@ -731,9 +762,22 @@ export function Customize(props: CustomizeProps): ReactNode {
           onOpen={(row) => { open({ tab: 'apps', id: row.id }) }}
           onConnect={connectRow}
           onSignIn={(row) => {
-            const existing = row.connections.find(item => item.status === 'signed-out')
+            const existing = row.connections.find(isConnectionSignedOut)
             if (row.app !== undefined && existing !== undefined) {
               openUnifiedConnect({ app: row.app, mcpTemplate: row.template, mark: row.mark, existing })
+            } else {
+              reauth(row.id)
+            }
+          }}
+          onCheck={(row) => {
+            const target = row.connections.find(isConnectionUnreachable)
+              ?? row.connections.find(conn => !isConnectionVerified(conn))
+              ?? row.connections[0]
+            if (target !== undefined && apps !== undefined) {
+              void apps.check(target.id).then((answer) => {
+                if (answer.ok) setNotice({ text: t('connected'), tone: 'success' })
+                else setNotice({ text: failureText(t, answer), tone: 'danger' })
+              })
             } else {
               reauth(row.id)
             }
@@ -742,6 +786,34 @@ export function Customize(props: CustomizeProps): ReactNode {
           onRemove={(row) => { if (row.connector !== undefined) setDialog({ kind: 'remove', item: row.connector }) }}
         />
       </>
+    )
+  } else if (tab === 'mcp') {
+    body = (
+      <McpTab
+        t={t}
+        connectors={model.connectors}
+        templates={MCP_CONNECTOR_TEMPLATES}
+        query={q}
+        stateFilter={appFilter.state}
+        onOpenServer={(connector) => { open({ tab: 'mcp', id: connector.id }) }}
+        onOpenTemplate={(tpl) => { open({ tab: 'mcp', id: tpl.id }) }}
+        onConnectTemplate={(tpl) => {
+          const matchingApp = data?.apps.find(item => item.id === tpl.slug)
+          openUnifiedConnect({
+            app: matchingApp,
+            mcpTemplate: tpl,
+            fallbackName: tpl.name,
+            fallbackMcpId: tpl.id,
+            mark: connectorMark(tpl.slug),
+          })
+        }}
+        onAddCustom={() => { setDialog({ kind: 'addConnector' }) }}
+        onTest={testConnector}
+        onReauth={reauth}
+        onToggle={enable}
+        onRemove={(item) => { setDialog({ kind: 'remove', item }) }}
+        onClear={clear}
+      />
     )
   } else if (tab === 'plugins') {
     body = (
@@ -801,13 +873,19 @@ export function Customize(props: CustomizeProps): ReactNode {
       >
         <div className={dir.col}>
           <h1 className={css.srOnly}>{t('customize')}</h1>
+          {!model.online && model.status !== 'error' && (
+            <ErrorBar tone="warning">
+              <span className={css.grow}>{t('dir.offlineNotice')}</span>
+              <Button size="xs" variant="secondary" onClick={() => { commands.reload(); void apps?.reload() }}>{t('retry')}</Button>
+            </ErrorBar>
+          )}
           {model.viewer === true && <div className={css.banner} data-v="warning" role="status">{t('reason.act.viewer')}</div>}
           {toolbar}
           {body}
         </div>
       </div>
     )
-  } else if (tab === 'apps' && (appView !== undefined || appTemplate !== undefined || appConnectors.length > 0)) {
+  } else if (isAppLikeTab && (appView !== undefined || appTemplate !== undefined || appConnectors.length > 0)) {
     const entry = appView === undefined ? undefined : data?.catalogue.find(item => item.app === appView.id)
     const routeId = route.id ?? ''
     const resolvedName = appView?.name ?? matchedAppRow?.name ?? appTemplate?.name ?? appConnectors[0]?.name ?? (routeId === '' ? '' : pluginDisplayName(routeId))
@@ -837,6 +915,8 @@ export function Customize(props: CustomizeProps): ReactNode {
           freeOnly={data?.settings.freeOnly ?? true}
           commands={apps}
           mcpCommands={mcpAppCommands}
+          localWechat={props.localWechat}
+          onHookSecret={renew => commands.createWebhookSecret(renew)}
           onTry={(text) => { props.openSession?.(resolvedName, text) }}
           onAutomate={(connection, trigger) => { props.openAutomationEditor?.(connection, trigger) }}
           onConnect={(existing) => {
@@ -861,7 +941,7 @@ export function Customize(props: CustomizeProps): ReactNode {
       </>,
       t('channelsFeeds'),
     )
-  } else if (model.status === 'loading' || (tab === 'apps' && connected.status === 'loading' && pluginItem === undefined)) {
+  } else if (model.status === 'loading' || (isAppLikeTab && connected.status === 'loading' && pluginItem === undefined)) {
     page = column(<RowsSkeleton label={t('loading')} />, t('customize'))
   } else if (tab === 'skills') {
     page = (
@@ -881,7 +961,7 @@ export function Customize(props: CustomizeProps): ReactNode {
         onDelete={(skill) => { setDialog({ kind: 'delete', skill }) }}
       />
     )
-  } else if (tab === 'apps') {
+  } else if (isAppLikeTab) {
     page = column(<AppMissing t={t} onBack={back} />, t('customize'))
   } else {
     page = (

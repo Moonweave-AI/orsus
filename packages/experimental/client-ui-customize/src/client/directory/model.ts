@@ -86,7 +86,7 @@ export function featuredRankOf(row: Pick<AppRow, 'id' | 'template'>): number | u
 }
 
 /** Connection state of a row. */
-export type RowState = 'connected' | 'signin' | 'unreachable' | 'off' | 'none' | 'unconnectable'
+export type RowState = 'connected' | 'unverified' | 'signin' | 'unreachable' | 'off' | 'none' | 'unconnectable'
 
 /** Section of the Apps tab. */
 export type RowGroup = 'connected' | 'free' | 'account' | 'unconnectable'
@@ -151,10 +151,11 @@ const DOMAIN_FAMILY: Readonly<Record<ExtensionDomainCategory, AppFamily>> = {
 }
 
 const FAMILY_OF_BRAND: Readonly<Partial<Record<string, AppFamily>>> = {
-  figma: 'design', sentry: 'monitoring', 'google-drive': 'files', linear: 'tasks', cloudflare: 'code',
+  colab: 'ai', figma: 'design', sentry: 'monitoring', 'google-drive': 'files', linear: 'tasks', cloudflare: 'code',
 }
 
 const MARK_OF_BRAND: Readonly<Record<string, string>> = {
+  colab: 'colab',
   postgres: 'postgresql',
   'google-drive': 'googledrive',
   playwright: 'playwright',
@@ -249,12 +250,59 @@ function familyText(family: AppFamily, purpose: PurposeGroup): string {
 const haystack = (family: AppFamily, purpose: PurposeGroup, ...texts: readonly (string | undefined)[]): string =>
   `${texts.filter(text => text !== undefined).join(' ')} ${familyText(family, purpose)}`.toLowerCase()
 
-/** State of an app from its connections: one working account is enough to call it connected. */
+/**
+ * Whether a native connection has a verified successful call or health check without an active error.
+ * A stored credential alone never counts as verified connected.
+ * @param connection - native connection snapshot.
+ * @returns true only when status is ready, no problem is recorded, and a check or call timestamp exists.
+ */
+export function isConnectionVerified(connection: ConnectionView): boolean {
+  return connection.status === 'ready'
+    && connection.problem === undefined
+    && (connection.checkedAt !== undefined || connection.lastUsedAt !== undefined)
+}
+
+/**
+ * Whether a native connection has expired or rejected credentials and needs sign-in again.
+ * @param connection - native connection snapshot.
+ * @returns true when sign-in expired or was rejected.
+ */
+export function isConnectionSignedOut(connection: ConnectionView): boolean {
+  return connection.status === 'signed-out' || connection.problem === 'signed-out'
+}
+
+/**
+ * Whether a native connection is signed in but currently failing reachability or server checks.
+ * @param connection - native connection snapshot.
+ * @returns true when signed in yet unreachable or reporting a non-auth problem.
+ */
+export function isConnectionUnreachable(connection: ConnectionView): boolean {
+  return connection.status === 'unreachable'
+    || (connection.status === 'ready' && connection.problem !== undefined && connection.problem !== 'signed-out')
+}
+
+/**
+ * Latest verified call or health-check timestamp (Unix ms) across all verified accounts of a row, or `undefined`.
+ * @param row - unified product row.
+ * @returns latest successful timestamp in Unix milliseconds, or undefined.
+ */
+export function lastSuccessAtOf(row: Pick<AppRow, 'connections'>): number | undefined {
+  let latest: number | undefined
+  for (const connection of row.connections) {
+    if (!isConnectionVerified(connection)) continue
+    const at = connection.lastUsedAt ?? connection.checkedAt
+    if (at !== undefined && (latest === undefined || at > latest)) latest = at
+  }
+  return latest
+}
+
+/** State of an app from its connections: never green on a stored token alone; errors beat healthy accounts. */
 function stateOf(connections: readonly ConnectionView[]): RowState {
   if (connections.length === 0) return 'none'
-  if (connections.some(connection => connection.status === 'signed-out')) return 'signin'
-  if (connections.every(connection => connection.status === 'unreachable')) return 'unreachable'
-  return 'connected'
+  if (connections.some(isConnectionSignedOut)) return 'signin'
+  if (connections.some(isConnectionUnreachable)) return 'unreachable'
+  if (connections.some(isConnectionVerified)) return 'connected'
+  return 'unverified'
 }
 
 const groupOf = (state: RowState, cost: AppCost): RowGroup =>
@@ -262,14 +310,16 @@ const groupOf = (state: RowState, cost: AppCost): RowGroup =>
 
 /**
  * Effective connection state of a merged product row across its native accounts and attached MCP servers.
+ * Problems (`signin`, `unreachable`) always take precedence over green `connected`.
  * @param row - merged product row.
- * @returns combined visual state.
+ * @returns combined honest visual state.
  */
 export function effectiveRowState(row: AppRow): RowState {
   const routes = [row, ...(row.servers ?? [])]
-  if (routes.some(route => route.state === 'connected')) return 'connected'
   if (routes.some(route => route.state === 'signin')) return 'signin'
   if (routes.some(route => route.state === 'unreachable')) return 'unreachable'
+  if (routes.some(route => route.state === 'connected')) return 'connected'
+  if (routes.some(route => route.state === 'unverified')) return 'unverified'
   if (routes.some(route => route.state === 'off')) return 'off'
   return row.state
 }
@@ -364,7 +414,8 @@ export function appRows(input: AppRowsInput): readonly AppRow[] {
     const state: RowState = !connector.installed ? 'none'
       : !connector.on ? 'off'
         : connector.conn === 'signin' ? 'signin'
-          : connector.conn === 'error' ? 'unreachable' : 'connected'
+          : connector.conn === 'error' ? 'unreachable'
+            : connector.conn === 'ok' ? 'connected' : 'unverified'
     const serverName = productOf(connector.id.replace(/^mcp:/, ''))
     const product = brand ?? (products.has(serverName) ? serverName : productOf(connector.name))
     const serverSummary = connector.desc.trim() !== ''
@@ -463,14 +514,14 @@ export function filterRows(rows: readonly AppRow[], filter: AppFilter): readonly
     if (filter.purpose !== undefined && row.purpose !== filter.purpose) return false
     if (filter.family !== undefined && row.family !== filter.family) return false
     const routes = [row, ...(row.servers ?? [])]
-    if (filter.state === 'none' && routes.some(route => route.group === 'connected')) return false
+    if (filter.state === 'none' && routes.some(route => route.state !== 'none' && route.state !== 'unconnectable')) return false
     return routes.some((route) => {
       if (filter.cost !== undefined && route.cost !== filter.cost) return false
-      if (filter.state === 'connected') return route.group === 'connected'
+      if (filter.state === 'connected') return route.state === 'connected'
       if (filter.state === 'none') return route.state === 'none'
       if (filter.state === 'attention') {
         return route.state === 'signin' || route.state === 'unreachable'
-          || route.connections.some(connection => connection.status !== 'ready')
+          || route.connections.some(connection => connection.status !== 'ready' || connection.problem !== undefined)
       }
       return true
     })

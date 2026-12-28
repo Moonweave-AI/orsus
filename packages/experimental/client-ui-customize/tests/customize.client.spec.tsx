@@ -528,16 +528,16 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     expect(screen.queryByText('form of one')).toBeNull()
   })
 
-  it('renders structured tool objects, string tools, humanized component names (no raw @moonweaveai/orsus-*), and Settings config slots on PluginPage', () => {
+  it('renders structured tool objects, string tools, humanized component names (no raw @moonweaveai/orsus-*), localized fiber phases, and Settings config slots on PluginPage', () => {
     const renderSlot = vi.fn((slotName: string, owner: unknown, opts?: { readonly entryKey?: string }) => slotName.startsWith('plugins.detail.') ? null : (
       <div data-testid={`${slotName}:${opts?.entryKey ?? ''}`}>{JSON.stringify(owner)}</div>
     ))
-    const messagesBundle = plugin({
-      id: '@moonweaveai/orsus-experimental-messages-profile',
-      name: 'Messages',
-      desc: 'WeChat & QQ messages',
+    const bundle = plugin({
+      id: '@moonweaveai/orsus-experimental-git-profile',
+      name: 'Git',
+      desc: 'Git tools',
       group: 'bundle',
-      rows: [{ rowId: 'messages', moduleName: '@moonweaveai/orsus-experimental-messages', entryId: 'e-msg', enabled: true, fiberPhase: 'active' }],
+      rows: [{ rowId: 'git', moduleName: '@moonweaveai/orsus-experimental-git', entryId: 'e-git', enabled: true, fiberPhase: 'active' }],
       tools: [
         { name: 'read_messages', desc: 'Read synced chat history', perm: 'read' },
         'legacy_tool',
@@ -546,19 +546,20 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     render(
       <PluginPage onHookSecret={vi.fn()}
         t={t}
-        model={model({ plugins: [messagesBundle] })}
-        item={messagesBundle}
+        model={model({ plugins: [bundle] })}
+        item={bundle}
         backLabel={en.backToCustomize}
         onBack={vi.fn()}
         onEnable={vi.fn()}
         onInstall={vi.fn()}
         onRemove={vi.fn()}
         renderSlot={renderSlot as never}
-        configSlots={{ itemIds: ['feed'], bundleKeys: [], rowKeys: ['@moonweaveai/orsus-experimental-messages-profile#messages'], activationKeys: [] }}
+        configSlots={{ itemIds: ['feed'], bundleKeys: [], rowKeys: ['@moonweaveai/orsus-experimental-git-profile#git'], activationKeys: [] }}
       />,
     )
-    // Zero raw @moonweaveai/orsus-* identifiers in visible UI.
+    // Zero raw @moonweaveai/orsus-* identifiers in visible UI; fiberPhase is localized.
     expect(document.body.textContent).not.toContain('@moonweaveai/orsus-')
+    expect(screen.getByText(en['fiber.active'])).toBeTruthy()
     expect(screen.getByText('read_messages')).toBeTruthy()
     expect(screen.getByText('Read synced chat history')).toBeTruthy()
     expect(screen.getByText('legacy_tool')).toBeTruthy()
@@ -566,10 +567,10 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(en.tools) }))
     expect(screen.getByText('read_messages')).toBeTruthy()
     expect(screen.getByText(en.permRead)).toBeTruthy()
-    // Settings sub-tab renders OneBot endpoint & mounted row config slots.
+    // Settings sub-tab renders mounted row config slots and no retired OneBot box.
     fireEvent.click(screen.getByRole('tab', { name: en.settings }))
-    expect(screen.getByText(/\/api\/automations\/onebot/)).toBeTruthy()
-    const slotNode = screen.getByTestId('plugins.row.config:@moonweaveai/orsus-experimental-messages-profile#messages')
+    expect(screen.queryByText(/\/api\/automations\/onebot/)).toBeNull()
+    const slotNode = screen.getByTestId('plugins.row.config:@moonweaveai/orsus-experimental-git-profile#git')
     expect(slotNode.closest('[data-plugin-config]')).not.toBeNull()
   })
 
@@ -628,7 +629,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     const renderSlot = vi.fn((slotName: string, _owner: unknown, opts?: { readonly entryKey?: string }) => (
       <div data-testid={`${slotName}:${opts?.entryKey ?? ''}`}>Rendered Feed Center</div>
     ))
-    const navTarget: CustomizeNavTarget = { seq: 1, tab: 'plugins', bundle: '@moonweaveai/orsus-experimental-messages-profile' }
+    const navTarget: CustomizeNavTarget = { seq: 1, tab: 'plugins', bundle: '@moonweaveai/orsus-experimental-git-profile' }
     const commands = {
       reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
       testConnector: vi.fn(async () => ({ ok: true, value: { ok: true, tools: [] } })),
@@ -643,6 +644,7 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
     const richModel = model({
       plugins: [
         plugin({ id: 'feeds', name: 'Feeds', tier: 'core', group: 'capability', category: 'communication' }),
+        plugin({ id: '@moonweaveai/orsus-experimental-git-profile', name: 'Git', group: 'bundle', category: 'development', on: false }),
         plugin({ id: '@moonweaveai/orsus-experimental-messages-profile', name: 'Messages', group: 'bundle', category: 'communication', on: false }),
         plugin({ id: '@moonweaveai/orsus-tools', name: 'Core Tools Runtime', group: 'runtime', readOnly: true }),
       ],
@@ -658,15 +660,14 @@ describe('Structured tools, config slots, Feeds pill, Marketplace, and deep-link
         commands={commands as never}
       />,
     )
-    expect(screen.getByRole('heading', { name: 'Messages' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: en.settings }))
-    expect(screen.getByText(/\/api\/automations\/onebot/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Git' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.backToCustomize }))
-    // Raw runtime plumbing and dedicated Feeds capability are never duplicated in Plugins.
+    // Raw runtime plumbing, dedicated Feeds capability, and retired WeChat/QQ Messages bundle are never duplicated in Plugins.
     expect(screen.queryByText('Core Tools Runtime')).toBeNull()
-    expect(screen.getByText('Messages')).toBeTruthy()
+    expect(screen.queryByText('Messages')).toBeNull()
+    expect(screen.getByText('Git')).toBeTruthy()
     pickFilter(en['dir.filter.kind'], en['dir.tab.plugins'])
-    expect(screen.getByText('Messages')).toBeTruthy()
+    expect(screen.getByText('Git')).toBeTruthy()
     pickFilter(en.enabled)
     expect(screen.getByRole('button', { name: en.channelsFeeds })).toBeTruthy()
     pickFilter(en.enabled)
